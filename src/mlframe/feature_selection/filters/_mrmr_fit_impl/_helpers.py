@@ -624,7 +624,7 @@ def fe_decide_on_subsample(
         else:
             _defer = _replay_is_deferred(X, _store)
             for r in recipes:
-                _lazy_col = _deferred_replay_column(r, X, _store) if _defer else None
+                _lazy_col = _deferred_replay_column(r, X, _store, (_idx, _X_sub)) if _defer else None
                 if _lazy_col is not None:
                     _full_cols[r.name] = _lazy_col
                     continue
@@ -652,16 +652,31 @@ def _replay_is_deferred(X: Any, store: Any) -> bool:
     return bool(floor > 0 and store is not None and np.dtype(store) == np.float32 and hasattr(X, "iloc") and len(X) >= floor)
 
 
-def _deferred_replay_column(recipe: Any, X: Any, store: Any) -> Any:
+def _deferred_replay_column(recipe: Any, X: Any, store: Any, subsample: "tuple[np.ndarray, Any] | None" = None) -> Any:
     """The winner ``recipe`` as a :class:`LazyEngineeredColumn` replayed on ``X`` when it is read, or ``None`` when its values are not floats (codes keep their own dtype and are replayed now).
 
-    The recipe is tried on the first rows first, so a recipe that cannot be replayed fails here, at the decision, as the eager replay did, and the family falls back to the full-data decision."""
+    The recipe is tried on the first rows first, so a recipe that cannot be replayed fails here, at the decision, as the eager replay did, and the family falls back to the full-data decision.
+
+    ``subsample`` is the decision subsample ``(sorted row index, the frame of those rows)``: with the bin pool on (``MLFRAME_FE_LAZY_BIN_POOL``) the column holds the recipe's values on those rows and
+    can replay any row block, so the discretisation reads int8 codes streamed block by block instead of the full-length values (see ``_lazy_bin_pool``)."""
     from ..engineered_recipes import apply_recipe
+    from .._lazy_bin_pool import bin_pool_enabled
     from .._lazy_engineered import LazyEngineeredColumn
 
     head = np.asarray(apply_recipe(recipe, X.iloc[: min(len(X), 2048)]))
     if head.dtype.kind != "f":
         return None
+    pool = subsample is not None and bin_pool_enabled()
+    sub_idx = sub_values = None
+    if pool and subsample is not None:
+        sub_idx = np.asarray(subsample[0], dtype=np.int64)
+        sub_values = np.asarray(apply_recipe(recipe, subsample[1])).astype(store, copy=False)
+        if sub_values.shape[0] != sub_idx.shape[0] or not bool(np.all(np.diff(sub_idx) > 0)):
+            sub_idx = sub_values = None
+
+    def compute_block(start: int, stop: int) -> np.ndarray:
+        """The replay on the rows ``start:stop`` alone."""
+        return np.asarray(apply_recipe(recipe, X.iloc[start:stop])).astype(store, copy=False)
 
     def compute() -> np.ndarray:
         """The replay of the recipe on every row, in the dtype the eager replay stored."""
@@ -671,7 +686,7 @@ def _deferred_replay_column(recipe: Any, X: Any, store: Any) -> Any:
         """The replay on the first ``rows`` rows alone (what a slice of the column at the top of a frame reads, without the full-length replay)."""
         return np.asarray(apply_recipe(recipe, X.iloc[:rows])).astype(store, copy=False)
 
-    return LazyEngineeredColumn(compute, len(X), head_replay=compute_head)
+    return LazyEngineeredColumn(compute, len(X), head_replay=compute_head, block_replay=compute_block if pool else None, sub_idx=sub_idx, sub_values=sub_values)
 
 
 def _replay_store_dtype() -> Any:

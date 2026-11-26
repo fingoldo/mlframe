@@ -490,6 +490,65 @@ _NUMERIC_BLOCK_BYTES = 256 * 1024 * 1024
 """Bytes of the float copy of one block of numeric columns in ``categorize_dataset``: a frame wider than this goes through in column blocks, so the copy of the whole frame (3.4 GB at 500000 x 1715 float32) never exists."""
 
 
+def _pooled_codes(df: Any, numerical_cols: list, binning: Any, binning_kwargs: Optional[dict], missing_strategy: str) -> dict:
+    """The stored bin codes of the lazy engineered columns among ``numerical_cols`` whose pool serves this binning (``_lazy_bin_pool``), by name: their values are not materialised. Empty when the pool is
+    off, the binning is not one it serves, or the frame has no lazy column."""
+    from .._lazy_bin_pool import bin_pool_enabled, pool_spec_key
+    from .._lazy_engineered import LazyEngineeredDtype
+
+    if not bin_pool_enabled() or not hasattr(df, "dtypes"):
+        return {}
+    key = pool_spec_key(binning, binning_kwargs, missing_strategy)
+    if key is None:
+        return {}
+    wanted = set(numerical_cols)
+    out: dict = {}
+    for name, dt in df.dtypes.items():
+        if name not in wanted or not isinstance(dt, LazyEngineeredDtype):
+            continue
+        hit = df[name].array.bin_codes(key)
+        if hit is not None:
+            out[name] = hit
+    return out
+
+
+def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict, all_cols: list, n_rows: int, dtype: type) -> np.ndarray:
+    """The code matrix of ``all_cols``: the columns of ``data`` (``rest_cols``) and the pooled codes, in the frame's order and the narrowest type that holds both."""
+    pooled_max = max(int(edges.size) + 1 for edges, _ in pooled.values())
+    out_dtype: np.dtype = np.dtype(_narrow_code_dtype(dtype, pooled_max))
+    if data is not None:
+        out_dtype = np.result_type(out_dtype, data.dtype)
+    out = np.empty((n_rows, len(all_cols)), dtype=out_dtype)
+    at = {c: j for j, c in enumerate(rest_cols)}
+    for j, c in enumerate(all_cols):
+        if c in pooled:
+            out[:, j] = pooled[c][1]
+        else:
+            assert data is not None
+            out[:, j] = data[:, at[c]]
+    return out
+
+
+def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int) -> np.ndarray:
+    """The code matrix of ``cols`` made in blocks of ``block_cols`` columns, each written into the final matrix as it is made (``np.concatenate`` of the list held the blocks AND the result, 2 x 477 MB of
+    int8 codes at 500000 x 1000); the matrix takes the widest code type any block needed, the one a single pass would have chosen, and is widened only when a later block needs more than the first."""
+    if len(cols) <= block_cols:
+        return codes_of(cols)  # type: ignore[no-any-return]
+    data = None
+    at = 0
+    for c0 in range(0, len(cols), block_cols):
+        part = codes_of(cols[c0 : c0 + block_cols])
+        if data is None:
+            data = np.empty((part.shape[0], len(cols)), dtype=part.dtype)
+        elif np.result_type(data.dtype, part.dtype) != data.dtype:
+            data = data.astype(np.result_type(data.dtype, part.dtype))
+        data[:, at : at + part.shape[1]] = part
+        at += part.shape[1]
+        del part
+    assert data is not None  # more columns than one block: at least two blocks ran
+    return data
+
+
 def _row_count(df: Any) -> int:
     """Rows of a pandas or polars frame."""
     return int(df.height) if hasattr(df, "height") else len(df)
@@ -604,23 +663,15 @@ def categorize_dataset(
             _assign_nan_bin_codes(data, _nan_mask, per_col_bins if per_column_edges else None, n_bins, arr)
         return data
 
+    all_numerical_cols = numerical_cols
+    pooled = {} if _is_polars else _pooled_codes(df, numerical_cols, binning, binning_kwargs, missing_strategy)
+    if pooled:
+        numerical_cols = [c for c in numerical_cols if c not in pooled]
     block_cols = max(1, int(_NUMERIC_BLOCK_BYTES // max(1, _row_count(df) * np.dtype(_dt).itemsize)))
-    if len(numerical_cols) <= block_cols:
-        data = _codes_of(numerical_cols)
-    else:
-        # each block is written into the final matrix as it is made (``np.concatenate`` of the list held the blocks AND the result, 2 x 477 MB of int8 codes at 500000 x 1000); the matrix takes the widest
-        # code type any block needed, the one a single pass would have chosen, and is widened in place of a copy only when a later block needs more than the first
-        data = None
-        at = 0
-        for c0 in range(0, len(numerical_cols), block_cols):
-            part = _codes_of(numerical_cols[c0 : c0 + block_cols])
-            if data is None:
-                data = np.empty((part.shape[0], len(numerical_cols)), dtype=part.dtype)
-            elif np.result_type(data.dtype, part.dtype) != data.dtype:
-                data = data.astype(np.result_type(data.dtype, part.dtype))
-            data[:, at : at + part.shape[1]] = part
-            at += part.shape[1]
-            del part
+    data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols)
+    if pooled:
+        data = _merge_pooled_codes(data, numerical_cols, pooled, all_numerical_cols, _row_count(df), dtype)
+        numerical_cols = all_numerical_cols
 
     categorical_cols, new_vals = _factorize_categorical_columns(_is_polars, categorical_cols_detected, df, pl, max_categorical_cardinality, categorical_fold_min_support, categorical_fold_target)
     data, dtype = _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtype, data)
