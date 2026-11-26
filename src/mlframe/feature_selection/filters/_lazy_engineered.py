@@ -108,7 +108,11 @@ class _ColumnCache:
     def bound(self) -> int:
         """The bytes the cache may hold now: its own bound, or what the machine has available above ``CACHE_RESERVE_BYTES`` (never below the floor) when it is tight."""
         available = _available_bytes()
-        return self.max_bytes if available is None else min(self.max_bytes, max(CACHE_FLOOR_BYTES, available - CACHE_RESERVE_BYTES))
+        own = self.max_bytes
+        pooled = int(STATS["pool_code_bytes"]) + int(STATS["pool_sub_bytes"])
+        if self is _CACHE and pooled > 0:  # the value cache shares its budget with the bin pool's codes and subsample values: what the pool holds is not held again as values
+            own = max(min(own, CACHE_FLOOR_BYTES), own - pooled)
+        return own if available is None else min(own, max(CACHE_FLOOR_BYTES, available - CACHE_RESERVE_BYTES))
 
     def put(self, key: Any, values: np.ndarray) -> None:
         """Remember ``values``; the oldest columns go when the total exceeds the bound (a single column above the bound is not kept)."""
@@ -205,7 +209,12 @@ def release_caches() -> int:
 register_cache_releaser(release_caches)
 
 #: Counters of the process (columns created, replays run, reads answered by the cache, bytes replayed): what the profile of a fit reads to see how often a lazy column is computed.
-STATS = {"created": 0, "replayed": 0, "cache_hits": 0, "replayed_bytes": 0, "head_replays": 0, "gather_hits": 0}
+#: The bin pool (``_lazy_bin_pool``): columns whose codes were made, the bytes of codes and of held subsample values (both net of collected columns), reads of codes answered by the pool, row gathers
+#: answered by the held subsample, and columns the pool declined (non-finite or low-cardinality values).
+STATS = {
+    "created": 0, "replayed": 0, "cache_hits": 0, "replayed_bytes": 0, "head_replays": 0, "gather_hits": 0,
+    "pool_columns": 0, "pool_code_bytes": 0, "pool_sub_bytes": 0, "pool_code_hits": 0, "pool_take_hits": 0, "pool_declined": 0, "pool_block_replays": 0,
+}
 _STATS_LOCK = threading.Lock()  # the prefetch pool replays columns on several threads: a bare ``+=`` on a dict value loses increments
 
 
@@ -266,14 +275,27 @@ class LazyEngineeredColumn(ExtensionArray):
         length: int,
         values: "Optional[np.ndarray]" = None,
         head_replay: "Optional[Callable[[int], np.ndarray]]" = None,
+        block_replay: "Optional[Callable[[int, int], np.ndarray]]" = None,
+        sub_idx: "Optional[np.ndarray]" = None,
+        sub_values: "Optional[np.ndarray]" = None,
     ) -> None:
         self._replay = replay
         self._head_replay = head_replay  # replays the first ``rows`` rows alone (the recipe is row-wise: the transform of any batch is what the full replay holds for its rows)
+        self._block_replay = block_replay  # replays the rows ``start:stop`` alone (the bin pool streams the codes with it)
         self._length = int(length)
         self._values = values  # set for a held (sliced / concatenated) column: ``replay`` is then None
         self._key = next(_SERIAL)
+        # the decision subsample (sorted row index and the float32 values of the recipe on those rows), held when the bin pool is on; the codes of the column by binning spec key
+        self._sub_idx = None if sub_idx is None else np.asarray(sub_idx, dtype=np.int64)
+        self._sub_values = None if sub_values is None else np.ascontiguousarray(sub_values, dtype=np.float32).reshape(-1)
+        self._codes: "dict[Any, Optional[tuple[np.ndarray, np.ndarray]]]" = {}
+        self._codes_lock = threading.Lock()
         if replay is not None:
             _count("created")
+        if self._sub_values is not None:
+            if self._sub_idx is None or self._sub_idx.shape[0] != self._sub_values.shape[0]:
+                raise ValueError("the subsample values of a lazy engineered column need their row index, of the same length")
+            _count("pool_sub_bytes", int(self._sub_values.nbytes))
 
     # ---- construction -------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -354,6 +376,9 @@ class LazyEngineeredColumn(ExtensionArray):
             start, stop, step = item.indices(self._length)
             if (start, step) == (0, 1):
                 return self if stop == self._length else self._head(stop)
+            if step == 1 and self._block_replay is not None and self._values is None and _CACHE.get(self._key) is None:
+                # a row block (the code stream of a column whose recipe reads this one): replayed on those rows alone, not by computing the whole column
+                return LazyEngineeredColumn.from_values(np.ascontiguousarray(self._block_replay_counted(start, max(start, stop)), dtype=np.float32).reshape(-1))
         values = self.materialize()
         if isinstance(item, (int, np.integer)):
             return values[item]
@@ -386,9 +411,88 @@ class LazyEngineeredColumn(ExtensionArray):
         mask: np.ndarray = np.isnan(self.materialize())
         return mask
 
+    # ---- the bin pool ------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    def subsample_rows(self, idx: np.ndarray) -> "Optional[np.ndarray]":
+        """The values of the rows ``idx`` from the held decision subsample when every one of them is in it (``None`` otherwise): a gate or a family cutting the decision rows reads no replay."""
+        sub_idx, sub_values = self._sub_idx, self._sub_values
+        if sub_idx is None or sub_values is None or idx.shape[0] == 0 or idx.shape[0] > sub_idx.shape[0]:
+            return None
+        if idx.shape[0] == sub_idx.shape[0] and np.array_equal(idx, sub_idx):
+            return sub_values
+        pos = np.searchsorted(sub_idx, idx)
+        if bool((pos >= sub_idx.shape[0]).any()):
+            return None
+        if not np.array_equal(sub_idx[pos], idx):
+            return None
+        out: np.ndarray = sub_values[pos]
+        return out
+
+    def bin_codes(self, key: Any) -> "Optional[tuple[np.ndarray, np.ndarray]]":
+        """``(edges, codes)`` of the binning spec ``key`` (see ``_lazy_bin_pool.pool_spec_key``): made once per key by streaming the recipe in row blocks with edges from the subsample, then held;
+        ``None`` when the column has no subsample or recipe, or the pool declined it."""
+        from ._lazy_bin_pool import pool_edges, stream_codes
+
+        if key is None or self._sub_values is None or self._block_replay is None:
+            return None
+        with self._codes_lock:
+            if key in self._codes:
+                hit = self._codes[key]
+                if hit is not None:
+                    _count("pool_code_hits")
+                return hit
+            edges = pool_edges(self._sub_values, self._length, key)
+            codes: "Optional[np.ndarray]" = None
+            if edges is None:
+                _count("pool_declined")
+                self._codes[key] = None
+                return None
+            if edges is not None:
+                cached = self._values if self._values is not None else _CACHE.get(self._key)
+                if cached is not None:  # the values are at hand: no replay
+                    codes = stream_codes(lambda a, b: cached[a:b], self._length, edges)
+                else:
+                    codes = stream_codes(self._block_replay_counted, self._length, edges)
+            if codes is None:
+                _count("pool_declined")
+                self._codes[key] = None
+                return None
+            codes.flags.writeable = False
+            self._codes[key] = (edges, codes)
+            _count("pool_columns")
+            _count("pool_code_bytes", int(codes.nbytes))
+            _count("pool_code_hits")
+            return edges, codes
+
+    def _block_replay_counted(self, start: int, stop: int) -> np.ndarray:
+        """One block replay of the recipe, counted."""
+        assert self._block_replay is not None
+        _count("pool_block_replays")
+        return self._block_replay(start, stop)
+
+    def pool_bytes(self) -> int:
+        """Bytes the pool holds for this column (subsample values and codes)."""
+        held = 0 if self._sub_values is None else int(self._sub_values.nbytes)
+        return held + sum(int(v[1].nbytes) for v in self._codes.values() if v is not None)
+
+    def __del__(self) -> None:
+        """Take the pool bytes of a collected column off the counters."""
+        try:
+            if self._sub_values is not None:
+                _count("pool_sub_bytes", -int(self._sub_values.nbytes))
+            codes = sum(int(v[1].nbytes) for v in self._codes.values() if v is not None)
+            if codes:
+                _count("pool_code_bytes", -codes)
+        except Exception:
+            pass
+
     def take(self, indices: Any, *, allow_fill: bool = False, fill_value: Any = None) -> "LazyEngineeredColumn":
         """The rows at ``indices`` as a held column (``-1`` is filled with ``fill_value`` or NaN when ``allow_fill``)."""
         idx = np.asarray(indices, dtype=np.int64)
+        if self._values is None and not (allow_fill and bool((idx < 0).any())):
+            held = self.subsample_rows(idx)
+            if held is not None:
+                _count("pool_take_hits")
+                return LazyEngineeredColumn.from_values(held)
         if 0 < idx.shape[0] <= GATHER_MAX_SHARE * self._length and not (allow_fill and bool((idx < 0).any())):  # pandas asks for a fill even when no index is -1
             return self._gather(idx)
         values = self.materialize()
