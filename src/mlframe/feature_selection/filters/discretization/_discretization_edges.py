@@ -143,7 +143,8 @@ def _knuth_bin_edges(a: np.ndarray, edge_type: str = "quantile", m_max_cap: int 
         # through equal-frequency spacing - empirically closes ~half the
         # bench gap to FD on skewed / heavy-tailed distributions.
         quantiles = np.linspace(0.0, 100.0, best_M + 1)
-        return np.asarray(np.nanpercentile(a, quantiles))
+        # equal-mass percentiles repeat on a column dominated by one value; repeated edges are phantom bins and, with ``searchsorted(side='right')``, collapse the column into one occupied bin (AUD23-12)
+        return np.unique(np.asarray(np.nanpercentile(a, quantiles)))
     return np.linspace(a_min, a_max, best_M + 1)
 
 @njit(nogil=True, cache=True)
