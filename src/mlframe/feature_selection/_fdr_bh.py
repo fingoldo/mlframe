@@ -8,13 +8,14 @@ from __future__ import annotations
 import numpy as np
 
 
-def benjamini_hochberg_reject(p_values, alpha: float, dtype=np.float64) -> np.ndarray:  # Intentional float64: p-values feed a cumulative threshold; the caller picks the dtype
+def benjamini_hochberg_reject(p_values, alpha: float, dtype=None) -> np.ndarray:
     """Boolean mask, ``True`` where the null is rejected at FDR ``alpha`` across all tested hypotheses.
 
     Sorts the p-values, finds the largest rank whose p-value is at most ``rank / m * alpha``, and rejects every hypothesis at or below that rank.
-    ``dtype`` is the float type the p-values are compared in.
+    ``dtype`` is the float type the p-values are compared in; by default the input's own float type (float32 for anything that is not a float array).
     """
-    p = np.asarray(p_values, dtype=dtype)
+    raw = np.asarray(p_values)
+    p = raw.astype(dtype if dtype is not None else (raw.dtype if raw.dtype.kind == "f" else np.float32), copy=False)
     m = p.size
     if m == 0:
         return np.zeros(0, dtype=bool)
