@@ -12,8 +12,8 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import sys
 import threading
-import traceback
 from collections.abc import Iterator
 from typing import Any
 
@@ -85,9 +85,20 @@ _STATE_LOCK = threading.Lock()
 
 
 def _where() -> str:
-    """The innermost four mlframe frames of the calling stack as ``module:function:line``, outermost first."""
-    frames = [f for f in traceback.extract_stack(limit=18) if "mlframe" in f.filename and "_gpu_alloc_trace" not in f.filename]
-    return " < ".join(f"{f.filename.replace(chr(92), '/').rsplit('/', 1)[-1][:-3]}:{f.name}:{f.lineno}" for f in reversed(frames[-4:]))
+    """The innermost four mlframe frames among the 18 innermost frames of the calling stack as ``module:function:line``, innermost first.
+
+    Read from the frame objects: ``traceback.extract_stack`` calls ``linecache.checkcache`` for every frame (a file ``stat`` each), which made this 1.6 to 2.7 s of
+    the main thread of a 300000 x 300 fit; the string is the same."""
+    out: "list[str]" = []
+    f = sys._getframe(1)
+    depth = 0
+    while f is not None and depth < 18 and len(out) < 4:
+        name = f.f_code.co_filename
+        if "mlframe" in name and "_gpu_alloc_trace" not in name:
+            out.append(f"{name.replace(chr(92), '/').rsplit('/', 1)[-1][:-3]}:{f.f_code.co_name}:{f.f_lineno}")
+        f = f.f_back
+        depth += 1
+    return " < ".join(out)
 
 
 class _TracingAllocator:
