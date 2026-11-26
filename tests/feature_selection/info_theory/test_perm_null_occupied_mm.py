@@ -11,6 +11,7 @@ true (null=0) MI several-fold tighter on such columns.
 import numpy as np
 
 from mlframe.feature_selection.filters._permutation_null import (
+    maxt_floor,
     pooled_permutation_null_gain_floor,
 )
 
@@ -131,7 +132,7 @@ def _legacy_gain_floor_python(
             if mi > best:
                 best = mi
         maxes[k] = best
-    return float(np.quantile(maxes, quantile))
+    return maxt_floor(maxes, quantile)  # the same order-statistic convention as production (AUD23-16); the test pins the reduction order, not the quantile rule
 
 
 def test_njit_gain_floor_bit_identical_to_legacy_python_body():

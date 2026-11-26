@@ -52,6 +52,17 @@ from ._numba_utils_shuffle import bounded, next_state, seed_state
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 
 
+def maxt_floor(maxes: np.ndarray, quantile: float) -> float:
+    """The maxT floor at ``quantile``: the ``ceil((B + 1) * quantile)``-th smallest of the ``B`` null maxima. A candidate whose statistic exceeds it has the add-one p-value ``(1 + R) / (B + 1) <= 1 - quantile`` that the
+    exact gates test, so the floor and the gates agree on the threshold. ``np.quantile`` interpolated linearly between two order statistics, a floor slightly below that threshold (AUD23-16).
+    """
+    ordered = np.sort(np.asarray(maxes, dtype=np.float64).ravel())  # Intentional float64: order statistic of the null maxima, exact ties
+    if ordered.size == 0:
+        return 0.0
+    rank = int(np.ceil((ordered.size + 1) * float(quantile))) - 1
+    return float(ordered[min(max(rank, 0), ordered.size - 1)])
+
+
 def _default_pair_maxt_max_rows() -> int:
     """HALF the unified screen subsample (``UNIFIED_FE_SUBSAMPLE_N`` // 2 = 15000 at the 30k default).
 
@@ -202,8 +213,15 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
 def _resident_floor_maxes(
-    scaled_flat: np.ndarray, offsets: np.ndarray, _jc: np.ndarray, _hx: np.ndarray, _mm: np.ndarray, h_y: float, y_perms_dev: Optional[Any],
-    y_perms: Optional[np.ndarray], inv_n: float,
+    scaled_flat: np.ndarray,
+    offsets: np.ndarray,
+    _jc: np.ndarray,
+    _hx: np.ndarray,
+    _mm: np.ndarray,
+    h_y: float,
+    y_perms_dev: Optional[Any],
+    y_perms: Optional[np.ndarray],
+    inv_n: float,
 ) -> Optional[np.ndarray]:
     """Per-shuffle MAX corrected MI from the resident cupy twin; None on any GPU fault (circuit breaker tripped) so the caller runs the exact njit kernel."""
     # Admission before the device upload of the scaled codes and (when they are host-born) the (nperm, n) labels: a refusal is not a GPU
@@ -212,7 +230,13 @@ def _resident_floor_maxes(
 
     _upload_bytes = int(scaled_flat.nbytes) + (0 if y_perms_dev is not None or y_perms is None else int(y_perms.nbytes))
     if not fe_gpu_has_vram_cushion(2 * _upload_bytes):
-        log_throttle(logger, "permnull_order1.vram_cushion", logging.WARNING, "order-1 maxT permutation null: no VRAM cushion for %d upload bytes, using the CPU njit kernel", _upload_bytes)
+        log_throttle(
+            logger,
+            "permnull_order1.vram_cushion",
+            logging.WARNING,
+            "order-1 maxT permutation null: no VRAM cushion for %d upload bytes, using the CPU njit kernel",
+            _upload_bytes,
+        )
         return None
     try:
         from ._permutation_null_resident import pooled_gain_floor_perms_cupy
@@ -275,7 +299,14 @@ def _device_target_shuffles(y_codes: np.ndarray, n: int, nperm: int, fdr_dt: typ
 
 
 def _order1_candidate_stats(
-    factors_data: np.ndarray, factors_nbins: np.ndarray, candidate_indices: np.ndarray, y_idx: int, nbins_y: int, inv_n: float, n: int, ky_eff: int,
+    factors_data: np.ndarray,
+    factors_nbins: np.ndarray,
+    candidate_indices: np.ndarray,
+    y_idx: int,
+    nbins_y: int,
+    inv_n: float,
+    n: int,
+    ky_eff: int,
     cardinality_bias_correction: bool,
 ) -> tuple[list, list, list, list]:
     """Per-candidate scaled codes, joint cardinalities, marginal entropies and Miller-Madow biases of the order-1 pool (the ``y_index`` column is skipped)."""
@@ -292,7 +323,9 @@ def _order1_candidate_stats(
             continue
         xc = np.ascontiguousarray(factors_data[:, ci]).astype(np.int64)
         if xc.size and (int(xc.min()) < 0 or int(xc.max()) >= nb):
-            raise ValueError(f"candidate column {ci} holds codes in [{int(xc.min())}, {int(xc.max())}] outside [0, {nb}) of its nbins: the joint-count kernel indexes its table by them")
+            raise ValueError(
+                f"candidate column {ci} holds codes in [{int(xc.min())}, {int(xc.max())}] outside [0, {nb}) of its nbins: the joint-count kernel indexes its table by them"
+            )
         # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
         xcounts = np.bincount(xc, minlength=nb).astype(np.float64)
         px = xcounts[xcounts > 0] * inv_n
@@ -360,7 +393,9 @@ def pooled_permutation_null_gain_floor(
     inv_n = 1.0 / n
     y_codes = np.ascontiguousarray(factors_data[:, y_idx]).astype(np.int64)
     if int(y_codes.min()) < 0 or int(y_codes.max()) >= nbins_y:
-        raise ValueError(f"target codes in [{int(y_codes.min())}, {int(y_codes.max())}] lie outside [0, {nbins_y}) of its nbins: the joint-count kernel indexes its table by them")
+        raise ValueError(
+            f"target codes in [{int(y_codes.min())}, {int(y_codes.max())}] lie outside [0, {nbins_y}) of its nbins: the joint-count kernel indexes its table by them"
+        )
 
     # H(y) is invariant under permutation (relabelling only); H(x) too. Only the
     # joint H(x, y_perm) changes per shuffle, so precompute the invariants once.
@@ -453,7 +488,7 @@ def pooled_permutation_null_gain_floor(
             float(inv_n),
         )
 
-    return float(np.quantile(maxes, float(quantile)))
+    return maxt_floor(maxes, float(quantile))
 
 
 @numba.njit(cache=True, nogil=True)
@@ -535,7 +570,9 @@ def _pairwise_occupied_joint_k(
     if pa.size == 0:
         return np.empty(0, dtype=np.int64)
     used, inverse = np.unique(np.concatenate([pa, pb]), return_inverse=True)
-    columns_cm = gather_columns_cm(np.asarray(factors_data), used, dtype=np.asarray(factors_data).dtype)  # only the columns the pairs touch, one contiguous row each, gathered on every core
+    columns_cm = gather_columns_cm(
+        np.asarray(factors_data), used, dtype=np.asarray(factors_data).dtype
+    )  # only the columns the pairs touch, one contiguous row each, gathered on every core
     n_pairs = int(pa.shape[0])
     with parallel_kernel_entry():
         return np.asarray(_occupied_joint_k_cm_njit(columns_cm, inverse[:n_pairs].astype(np.int64), inverse[n_pairs:].astype(np.int64), nb[pa], nb[pb]))
@@ -594,7 +631,9 @@ def _validate_code_ranges(data: np.ndarray, nbins: np.ndarray, columns: np.ndarr
     bad = np.flatnonzero((lo < 0) | (hi >= np.asarray(nbins, dtype=np.int64)[used]))
     if bad.size:
         c, low, high = int(used[bad[0]]), int(lo[bad[0]]), int(hi[bad[0]])
-        raise ValueError(f"column {c} holds codes in [{low}, {high}] outside [0, {int(nbins[c])}) of its nbins entry: the joint-count kernel indexes its table by them")
+        raise ValueError(
+            f"column {c} holds codes in [{low}, {high}] outside [0, {int(nbins[c])}) of its nbins entry: the joint-count kernel indexes its table by them"
+        )
 
 
 def _validate_pair_columns(factors_data, nbins, pair_a, pair_b) -> None:
@@ -665,7 +704,9 @@ def _sequential_label_shuffles(classes_y: np.ndarray, k: int, random_seed: Any) 
     return y_perms
 
 
-def _resolve_mm_bias(mm_debias: bool, mm_bias: "np.ndarray | None", factors_data: np.ndarray, pa: np.ndarray, pb: np.ndarray, nb: np.ndarray, k_y: int) -> "np.ndarray | None":
+def _resolve_mm_bias(
+    mm_debias: bool, mm_bias: "np.ndarray | None", factors_data: np.ndarray, pa: np.ndarray, pb: np.ndarray, nb: np.ndarray, k_y: int
+) -> "np.ndarray | None":
     """The per-pair Miller-Madow bias vector (occupied joint-K), permutation-invariant, or ``None`` without ``mm_debias``.
 
     ``mm_bias`` is the vector a caller already computed on these rows (``pairwise_mm_joint_bias``; the row cap is off in this mode, so its rows are the ones scored here): used as given instead of counting
@@ -684,20 +725,47 @@ def _resolve_mm_bias(mm_debias: bool, mm_bias: "np.ndarray | None", factors_data
 
 
 def _scaled_floor_or_none(
-    factors_data: np.ndarray, nbins: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray, n_permutations: int, quantile: float, random_seed: Any, device_only: bool
+    factors_data: np.ndarray,
+    nbins: np.ndarray,
+    pair_a: np.ndarray,
+    pair_b: np.ndarray,
+    classes_y: np.ndarray,
+    freqs_y: np.ndarray,
+    n_permutations: int,
+    quantile: float,
+    random_seed: Any,
+    device_only: bool,
 ) -> "float | None":
     """The mm-debiased floor from a row subsample (``_pair_floor_scaled``), or ``None`` when the exact floor has to be computed; the decision is logged at INFO."""
     from ._pair_floor_scaled import scaled_pair_floor
 
     floor_scaled, scaling = scaled_pair_floor(
-        pooled_pair_permutation_null_joint_mi_floor, factors_data, nbins, pair_a, pair_b, classes_y, freqs_y,
-        n_permutations=n_permutations, quantile=quantile, random_seed=random_seed, device_only=device_only, k_joint_of_pairs=_pairwise_occupied_joint_k,
+        pooled_pair_permutation_null_joint_mi_floor,
+        factors_data,
+        nbins,
+        pair_a,
+        pair_b,
+        classes_y,
+        freqs_y,
+        n_permutations=n_permutations,
+        quantile=quantile,
+        random_seed=random_seed,
+        device_only=device_only,
+        k_joint_of_pairs=_pairwise_occupied_joint_k,
     )
     if floor_scaled is not None:
-        logger.info("order-2 maxT floor %.3e from %d of %d rows (calibration rho %.3f, factor %.3f)", floor_scaled, scaling["n_sub"], int(factors_data.shape[0]), scaling["rho"], scaling["factor"])
+        logger.info(
+            "order-2 maxT floor %.3e from %d of %d rows (calibration rho %.3f, factor %.3f)",
+            floor_scaled,
+            scaling["n_sub"],
+            int(factors_data.shape[0]),
+            scaling["rho"],
+            scaling["factor"],
+        )
     elif "rho" in scaling or "n_sub" in scaling:
         logger.info("order-2 maxT floor computed on every row: %s", scaling.get("why"))
     return floor_scaled
+
 
 def _pooled_shuffle_maxima(factors_data, pa, pb, nb, classes_y, fy, K, random_seed, mm_bias, device_only, cap):
     """The K per-shuffle maxima of the pair pool's joint MI: the maxT null sample the floor takes its quantile of."""
@@ -848,15 +916,23 @@ def pooled_pair_permutation_null_joint_mi_floor(
     if n_pairs * K * n >= _PAIR_FLOOR_MEMO_MIN_WORK:
         from ._pair_mi_perm_cuda import floor_backend_choice as _backend_choice
 
-        memo_key = _PAIR_FLOOR_MEMO.key([factors_data, pa, pb, nb, classes_y, fy], K, random_seed, bool(mm_debias), bool(device_only), int(joint_cardinality_cap()), _backend_choice(n, n_pairs))
+        memo_key = _PAIR_FLOOR_MEMO.key(
+            [factors_data, pa, pb, nb, classes_y, fy],
+            K,
+            random_seed,
+            bool(mm_debias),
+            bool(device_only),
+            int(joint_cardinality_cap()),
+            _backend_choice(n, n_pairs),
+        )
         remembered = _PAIR_FLOOR_MEMO.get(memo_key)
         if remembered is not None:
-            return float(np.quantile(remembered, float(quantile)))
+            return maxt_floor(remembered, float(quantile))
     maxes = _pooled_shuffle_maxima(factors_data, pa, pb, nb, classes_y, fy, K, random_seed, mm_bias, device_only, joint_cardinality_cap())
 
     if memo_key is not None:
         _PAIR_FLOOR_MEMO.put(memo_key, maxes)
-    return float(np.quantile(maxes, float(quantile)))
+    return maxt_floor(maxes, float(quantile))
 
 
 def pooled_triple_permutation_null_joint_mi_floor(
@@ -943,7 +1019,7 @@ def pooled_triple_permutation_null_joint_mi_floor(
         mis = all_mis[k]
         maxes[k] = float(np.max(mis)) if mis.size else 0.0
 
-    return float(np.quantile(maxes, float(quantile)))
+    return maxt_floor(maxes, float(quantile))
 
 
 def pairwise_mm_joint_bias(
