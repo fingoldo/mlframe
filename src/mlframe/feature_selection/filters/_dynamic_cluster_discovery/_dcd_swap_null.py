@@ -36,7 +36,6 @@ import numpy as np
 from numba import njit, prange
 
 from ..info_theory import conditional_mi, entropy, merge_vars, mi
-from .._numba_utils import unpack_and_sort
 
 if TYPE_CHECKING:
     from . import DCDState
@@ -188,6 +187,20 @@ def _member_null_cmi_prange_grouped(shuffles, nb_x, order_z, start_z, order_yz, 
     return int(exceed.sum())
 
 
+def _grouped_exceed_count(shuffles, nb_x, z_classes, yz_classes, z_nclasses, yz_nclasses, entropy_z, entropy_yz, member_rel) -> int:
+    """Draws at or above ``member_rel``: on the device when the tuning entry (``dcd_member_null_backend``, work = rows x draws) says so and the device accepts it, else the host grouped kernel."""
+    from ._dcd_swap_null_gpu import exceed_count_gpu, member_null_device_chosen
+
+    if member_null_device_chosen(int(shuffles.shape[1]), int(shuffles.shape[0])):
+        done = exceed_count_gpu(shuffles, nb_x, z_classes, yz_classes, entropy_z, entropy_yz, member_rel)
+        if done is not None:
+            return int(done)
+    order_z, start_z = _group_layout(z_classes.astype(np.int64), int(z_nclasses))
+    order_yz, start_yz = _group_layout(yz_classes.astype(np.int64), int(yz_nclasses))
+    ks = np.arange(shuffles.shape[1] + 1, dtype=np.float64)  # Intentional float64: exact c * ln c of the integer counts
+    return int(_member_null_cmi_prange_grouped(shuffles, nb_x, order_z, start_z, order_yz, start_yz, ks * np.log(np.maximum(ks, 1.0)), entropy_z, entropy_yz, member_rel))
+
+
 def _narrowest_code_dtype(nb_x: int) -> type:
     """The narrowest integer dtype that holds codes ``0 .. nb_x - 1`` (shuffling does not depend on the dtype: the same draws of ``rng.shuffle`` for the same length)."""
     if nb_x <= 127:
@@ -283,8 +296,8 @@ def run_member_null(
             z_arr = np.sort(np.array(S_minus_anchor, dtype=np.int64))
             z_classes, fz, z_nclasses = merge_vars(state.factors_data, z_arr, None, fnbins)
             entropy_z = float(entropy(fz))
-            yz_arr = unpack_and_sort(target_arr_m, z_arr)
-            yz_classes, fyz, yz_nclasses = merge_vars(state.factors_data, yz_arr, None, fnbins)
+            # Y is melted onto a copy of the classes of Z (the partition of (Y, Z) does not depend on the order of the melt): one melt of the long conditioning set, not two (4.7 s of both at 500000 rows)
+            yz_classes, fyz, yz_nclasses = merge_vars(state.factors_data, np.sort(target_arr_m), None, fnbins, current_nclasses=z_nclasses, final_classes=z_classes.copy())
             entropy_yz = float(entropy(fyz))
         else:
             # No-Z: I(X;Y). H(X) is permutation-invariant (shuffle preserves the marginal) -> hoist it too.
@@ -322,11 +335,7 @@ def run_member_null(
             rng_m.shuffle(s)
             shuffles[b] = s
         if grouped:
-            order_z, start_z = _group_layout(z_classes.astype(np.int64), int(z_nclasses))
-            order_yz, start_yz = _group_layout(yz_classes.astype(np.int64), int(yz_nclasses))
-            ks = np.arange(n + 1, dtype=np.float64)  # Intentional float64: exact c * ln c of the integer counts
-            clogc = ks * np.log(np.maximum(ks, 1.0))
-            n_exceed = _member_null_cmi_prange_grouped(shuffles, nb_x, order_z, start_z, order_yz, start_yz, clogc, entropy_z, entropy_yz, float(member_rel))
+            n_exceed = _grouped_exceed_count(shuffles, nb_x, z_classes, yz_classes, z_nclasses, yz_nclasses, entropy_z, entropy_yz, float(member_rel))
         elif has_z:
             n_exceed = _member_null_cmi_prange(
                 shuffles, nb_x, z_classes.astype(np.int64), int(z_nclasses),

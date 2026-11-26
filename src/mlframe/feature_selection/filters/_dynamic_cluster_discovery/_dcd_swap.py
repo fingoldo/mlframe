@@ -341,8 +341,10 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
                 _z_arr_a = np.sort(np.array(S_minus_anchor, dtype=np.int64))
                 _z_classes_a, _fz_a, _z_nclasses_a = _merge_a(data_with_rep, _z_arr_a, None, np.asarray(nbins_with_rep, dtype=np.int64))
                 _h_z_a = float(_entropy_a(_fz_a))
-                _yz_arr_a = np.sort(np.concatenate([target_arr, _z_arr_a]))
-                _yz_classes_a, _fyz_a, _yz_nclasses_a = _merge_a(data_with_rep, _yz_arr_a, None, np.asarray(nbins_with_rep, dtype=np.int64))
+                # Y melted onto a copy of the classes of Z: one melt of the long conditioning set instead of two (the partition of (Y, Z) does not depend on the melt order)
+                _yz_classes_a, _fyz_a, _yz_nclasses_a = _merge_a(
+                    data_with_rep, np.sort(target_arr), None, np.asarray(nbins_with_rep, dtype=np.int64), current_nclasses=_z_nclasses_a, final_classes=_z_classes_a.copy()
+                )
                 _h_yz_a = float(_entropy_a(_fyz_a))
             else:
                 # No-Z: I(rep; y). H(rep) is permutation-invariant (shuffle preserves the marginal) -> hoist it too.
