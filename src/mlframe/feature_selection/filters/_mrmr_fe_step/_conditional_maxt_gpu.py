@@ -159,7 +159,7 @@ def _padded_bytes(cp, a2d, stride):
     return out
 
 
-def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: Any, n: int, p: int, B: int, ky: int, kz: int, max_w: int) -> np.ndarray:
+def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: Any, n: int, p: int, B: int, ky: int, kz: int, max_w: int, dev_cache: "dict | None" = None) -> np.ndarray:
     """One launch over every (target, column) pair: the byte kernel when the codes fit a byte, version 1 otherwise; ``(B, p)`` double sums on the host."""
     w_d = cp.asarray(np.ascontiguousarray(widths, dtype=np.int64))
     # Intentional float64: the kernel writes double sums
@@ -167,7 +167,13 @@ def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: A
     shared = kz * max_w * ky * 4
     if max_w <= 256 and int(codes.max()) <= 255:
         stride = -(-n // _ROW_ALIGN) * _ROW_ALIGN
-        codes_d = _padded_bytes(cp, np.ascontiguousarray(codes, dtype=np.uint8), stride)
+        # The code matrix is the same for every strong operand of one gate (the caller owns ``dev_cache`` for the gate's lifetime): it is uploaded and padded once, not per operand (250 MB a call at 250000 rows x 1000 columns).
+        if dev_cache is not None and dev_cache.get("codes") is not None and dev_cache.get("stride") == stride and dev_cache.get("src") is codes:
+            codes_d = dev_cache["codes"]
+        else:
+            codes_d = _padded_bytes(cp, np.ascontiguousarray(codes, dtype=np.uint8), stride)
+            if dev_cache is not None:
+                dev_cache.update(codes=codes_d, stride=stride, src=codes)
         ys_d = _padded_bytes(cp, targets_d, stride)
         z_d = _padded_bytes(cp, cp.asarray(z).reshape(1, -1), stride)[0]
         _kernel_u8(cp)((p * B,), (_THREADS,), (codes_d, w_d, ys_d, z_d, np.int32(n), np.int32(stride), np.int32(p), np.int32(B), np.int32(ky), np.int32(kz), np.int32(max_w), out), shared_mem=shared)  # launch-ok: 256 threads, the size of the static reduction array of the kernel
@@ -211,7 +217,7 @@ def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets
         return None
 
 
-def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndarray, z: np.ndarray, ky: int, kz: int, n_permutations: int, seed: int) -> "np.ndarray | None":
+def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndarray, z: np.ndarray, ky: int, kz: int, n_permutations: int, seed: int, dev_cache: "dict | None" = None) -> "np.ndarray | None":
     """``(n_permutations + 1, p)``: row 0 the conditional MI of every column for the observed target ``y``, the other rows for ``y`` shuffled within the strata of ``z``, all drawn and counted on the device.
 
     The host draws these targets with one ``rng.permutation`` per stratum and permutation (about 150 ms for 40 permutations of 100000 rows, five times the kernel); here one flat radix sort of
@@ -237,7 +243,7 @@ def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndar
         targets = cp.empty((int(n_permutations) + 1, n), dtype=cp.int32)
         targets[0] = y_d
         targets[1:, order] = flat
-        return _launch(cp, codes, widths, targets, z_d, n, p, int(n_permutations) + 1, ky, kz, int(widths.max()))
+        return _launch(cp, codes, widths, targets, z_d, n, p, int(n_permutations) + 1, ky, kz, int(widths.max()), dev_cache)
     except Exception as exc:  # no device / out of memory / compile failure: the host draws and counts
         log_throttle(
             logger, "conditional_maxt_gpu_unavailable", logging.WARNING,

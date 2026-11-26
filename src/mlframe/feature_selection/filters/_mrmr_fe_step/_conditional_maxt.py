@@ -180,6 +180,7 @@ class ConditionalPartnerGate:
         self._cache: "dict[int, Optional[tuple[np.ndarray, float]]]" = {}
         self._prep: "Optional[tuple]" = None  # filled by ``_prepared``
         self._prep_built = False
+        self._dev_cache: dict = {}  # the device copy of the shared code matrix, made on the first strong operand and freed with the gate
 
     def clears(self, weak_idx: int, strong_idx: int) -> bool:
         """Whether column ``weak_idx`` carries information about the target beyond column ``strong_idx`` that stands out among all the candidate partners.
@@ -236,7 +237,7 @@ class ConditionalPartnerGate:
         if _device_allowed(codes):
             from ._conditional_maxt_gpu import conditional_mi_null_device
 
-            null = conditional_mi_null_device(codes, widths, y, z, ky, kz, N_PERMUTATIONS, self._seed + 7919 * strong_idx)
+            null = conditional_mi_null_device(codes, widths, y, z, ky, kz, N_PERMUTATIONS, self._seed + 7919 * strong_idx, self._dev_cache)
             if null is not None:
                 observed[:] = null[0]
                 return observed, float(np.quantile(null[1:].max(axis=1), QUANTILE))
