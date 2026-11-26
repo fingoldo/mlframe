@@ -40,6 +40,11 @@ def _use_bitset_accept() -> bool:
     return os.environ.get("MLFRAME_HONEST_ROOT_SPLIT", "accept").strip().lower() == "accept"
 
 
+#: Rows up to which the float32 split scores of the root-split kernels rank the cuts as the double-precision ones do: the error of one score is about 1e-7 x n nats (measured: 0.006 at 5e4, 0.063 at 5e5, 0.51 at 5e6,
+#: 10 at 5e7 rows) against the 0.5-nat window of the two-pass kernel, and two scores are compared, so 2e6 rows (0.2 per score) keeps the difference inside the window.
+FLOAT_SCAN_MAX_ROWS = 2_000_000
+
+
 def _bitset_accept(cp, order, tie, y_raw_perm, n, n_perm, kc, min_split_size, alpha, h_full, tab_full, d_gain, d_ncand, d_idx) -> bool:
     """The bitset acceptance scan into the three output vectors; ``False`` (nothing written) when it does not apply or the device refuses, so the per-step kernel runs."""
     try:
@@ -111,6 +116,8 @@ def _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx
         elif n_classes_total == 2:
             ybits = _pack_bits_cached(y_raw_perm)
             root_kernel, _full_table = _root_split_kernel(cp)
+            if n > FLOAT_SCAN_MAX_ROWS:
+                log_throttle(logger, "honest_null_float_scan_rows", logging.WARNING, "honest null: %d rows exceed the %d at which the float32 split scores are safe (the error of one score is about 1e-7 x n nats, 0.5 nats at 5e6 rows: the cut it picks may differ from the double-precision one)", n, FLOAT_SCAN_MAX_ROWS)
             threads = block_size_for(root_kernel, work_items=n_perm * kc)
             root_kernel(
                 ((n_perm * kc + threads - 1) // threads,),
