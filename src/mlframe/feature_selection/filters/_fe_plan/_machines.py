@@ -50,6 +50,26 @@ class MachineFacts:
     gpus: tuple[GpuFacts, ...] = ()
 
 
+#: The frames of host RAM one stage is planned to hold. 4/3 (the three cascades together hold about four frames, measured 2026-11-24 before the int8 bin pool and the lazy columns) kept every pair of
+#: cascades apart at 500000 x 1000: 161 s of early_b, mid_a and mid_b one after another. At 0.8 (about 2.4 frames for three, the working set measured at that size) the planner ran early_b and mid_a together
+#: (121 s for the three) and the fit took 694.0 s against 741.6 and 743.6 s; the lowest commit headroom was 2.24 GB (1.38 GB in the serial runs), no allocation failure. The planner still runs two stages side
+#: by side only when their demand fits the RAM free at that moment.
+DEFAULT_RAM_FRAMES = 0.8
+
+
+def default_ram_frames() -> float:
+    """The RAM a stage is planned to hold, in frames of the fit: ``MLFRAME_FE_STAGE_RAM_FRAMES`` (a positive number) or ``DEFAULT_RAM_FRAMES``; a bad value keeps the default."""
+    raw = os.environ.get("MLFRAME_FE_STAGE_RAM_FRAMES", "").strip()
+    if not raw:
+        return DEFAULT_RAM_FRAMES
+    try:
+        value = float(raw)
+    except ValueError:
+        logger.warning("MLFRAME_FE_STAGE_RAM_FRAMES=%r is not a number; keeping %.2f", raw, DEFAULT_RAM_FRAMES)
+        return DEFAULT_RAM_FRAMES
+    return value if value > 0.0 else DEFAULT_RAM_FRAMES
+
+
 @dataclass(frozen=True)
 class StageSpec:
     """A stage to plan: its name (the store key), its reference wall (seconds at 100000 x 100), its device peak (MB at 50000 rows) and the frames of host RAM it holds."""
@@ -57,7 +77,7 @@ class StageSpec:
     name: str
     reference_s: float
     vram_mb: float
-    ram_frames: float = 4.0 / 3.0
+    ram_frames: float = field(default_factory=lambda: default_ram_frames())
     share: float = STAGE_SHARE
 
 

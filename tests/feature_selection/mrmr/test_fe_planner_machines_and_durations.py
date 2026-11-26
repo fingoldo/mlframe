@@ -146,3 +146,16 @@ def test_plan_waves_groups_stages_that_start_together_in_order():
     assert plan_waves([P("b", 0.0), P("a", 0.0), P("c", 5.0)], names) == [[0, 1], [2]]
     assert plan_waves([P("a", 0.0), P("b", 3.0), P("c", 6.0)], names) == [[0], [1], [2]]
     assert device_of("gpu1") == 1 and device_of("cpu") is None
+
+
+def test_the_ram_a_stage_holds_is_tunable_by_environment_and_a_bad_value_keeps_the_default(monkeypatch):
+    """``MLFRAME_FE_STAGE_RAM_FRAMES`` sets the frames of host RAM a planned stage holds; unset, non-numeric or non-positive keeps the default (0.8)."""
+    from mlframe.feature_selection.filters._fe_plan import _machines as M
+
+    monkeypatch.delenv("MLFRAME_FE_STAGE_RAM_FRAMES", raising=False)
+    assert StageSpec("s", 1.0, 1.0).ram_frames == pytest.approx(M.DEFAULT_RAM_FRAMES) == pytest.approx(0.8)
+    monkeypatch.setenv("MLFRAME_FE_STAGE_RAM_FRAMES", "1.5")
+    assert StageSpec("s", 1.0, 1.0).ram_frames == pytest.approx(1.5)
+    for bad in ("x", "0", "-1"):
+        monkeypatch.setenv("MLFRAME_FE_STAGE_RAM_FRAMES", bad)
+        assert M.default_ram_frames() == pytest.approx(M.DEFAULT_RAM_FRAMES)
