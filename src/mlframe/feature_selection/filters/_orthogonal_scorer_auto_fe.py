@@ -168,6 +168,13 @@ def _complete_in_one_batch(s, Xmat, y_arr, complete, batch, call):
     return out
 
 
+def _shared_column_values(scorer, Xmat, y_arr, params, batch):
+    """``batch(Xmat)`` through the fit-scoped per-column memo shared with the scorers' own variant gates (``cached_column_values``); a plain batch outside a fit scope."""
+    from ._orthogonal_univariate_fe._orth_scoring_memo import cached_column_values
+
+    return cached_column_values(np.ascontiguousarray(Xmat), y_arr, scorer=scorer, params=params, batch=batch)
+
+
 def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copula_n_bins, dcor_n_sample, call):
     """Scores of the batchable scorer ``s`` for every column of ``Xmat`` in one call (``call`` is the per-column dispatcher the non-finite KSG case falls back to)."""
     if s == "plug_in":
@@ -187,8 +194,10 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
     elif s == "dcor":
         from ._orthogonal_dcor_fe import _dcor_batch
 
-        # dCor shares one subsample index set across columns (same seed), so the batch equals each per-column call bit for bit.
-        return _dcor_batch(Xmat, y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state))
+        # dCor shares one subsample index set across columns (same seed), so the batch equals each per-column call bit for bit (and the per-column memo is exact).
+        return _shared_column_values(
+            "dcor", Xmat, y_arr, (int(dcor_n_sample), int(random_state)), lambda m: _dcor_batch(m, y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state))
+        )
     elif s == "hsic":
         from ._orthogonal_hsic_fe import _hsic_batch
 

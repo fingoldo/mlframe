@@ -104,7 +104,6 @@ from ._numba_utils import _joint_mi_3d_njit
 from ._mi_greedy_cmi_fe import quantile_bin_columns
 from ._orthogonal_shared import coerce_y_classif, quantile_bin_batched as _quantile_bin_batched
 from ._orthogonal_univariate_fe import (
-    _mi_classif_batch,
     generate_univariate_basis_features,
 )
 from mlframe.utils.log_throttle import log_throttle
@@ -122,6 +121,12 @@ __all__ = [
     "hybrid_orth_mi_jmim_fe",
     "hybrid_orth_mi_jmim_fe_with_recipes",
 ]
+
+def _batched_code_columns(arr: np.ndarray, nbins: int) -> list[np.ndarray]:
+    """One code vector per column of the all-finite ``arr`` from the batched quantile (uint8 when ``nbins`` <= 255, else int64): the binner jmim and tc share."""
+    codes = _quantile_bin_batched(arr, nbins=int(nbins), dtype=np.uint8 if int(nbins) <= 255 else np.int64)
+    return [np.ascontiguousarray(codes[:, j]) for j in range(codes.shape[1])]
+
 
 def _bin_columns(
     df: pd.DataFrame, nbins: int,
@@ -153,20 +158,30 @@ def _bin_columns(
         arr64 = np.ascontiguousarray(arr, dtype=_crit_np_dtype())
     except (TypeError, ValueError):
         arr64 = None
+    from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
+
     if arr64 is not None and np.isfinite(arr64).all():
-        bins_arr = _quantile_bin_batched(arr64, nbins=int(nbins), dtype=np.uint8 if int(nbins) <= 255 else np.int64)
-        ks = [(int(bins_arr[:, j].max()) + 1) if bins_arr.shape[0] else 1 for j in range(bins_arr.shape[1])]
+        # Codes per column from the fit-scoped memo shared with tc's binner (the same batched quantile, same nbins, same code dtype).
+        code_cols = cached_quantile_codes(arr64, nbins=int(nbins), method="quantile", compute=lambda a: _batched_code_columns(a, int(nbins)))
+        ks = [(int(c.max()) + 1) if c.shape[0] else 1 for c in code_cols]
         ks = [max(1, k) for k in ks]
         # The columns are kept at the narrowest width that holds their codes (an eighth of int64 when every column has at most 255 levels, which the quantile bins always do): the consumers cast a column to
         # int64 or uint8 at the point of use (``_candidate_score``, ``_jmim_scores_device``), so the values they see are the same; the int64 copies of 100000 x 572 columns held 590 MB (PLAN-10).
         _narrow = np.uint8 if ks and max(ks) <= 255 else np.int64
-        bins = [np.ascontiguousarray(bins_arr[:, j], dtype=_narrow) for j in range(bins_arr.shape[1])]
+        bins = [np.ascontiguousarray(c, dtype=_narrow) for c in code_cols]
         return bins, ks, names
     # Fallback: per-column path preserves the NaN / Inf handling of
     # ``_quantile_bin`` for mixed-finite data.
     bins = []
     ks = []
-    for b in quantile_bin_columns(df[names].to_numpy(), nbins):
+    _fallback = np.asarray(df[names].to_numpy())
+    try:
+        _codes = cached_quantile_codes(
+            np.ascontiguousarray(_fallback, dtype=_crit_np_dtype()), nbins=int(nbins), method="quantile", compute=lambda a: quantile_bin_columns(a, int(nbins), dtype=quantile_code_dtype(int(nbins)))
+        )
+    except (TypeError, ValueError):
+        _codes = quantile_bin_columns(_fallback, nbins)
+    for b in _codes:
         b = b.astype(np.int64)
         k = int(b.max()) + 1 if b.size else 1
         bins.append(b)
@@ -350,10 +365,9 @@ def score_features_by_jmim(
     # column so the JMIM ranking is comparable across columns with very
     # different source-marginal magnitudes.
     y_int = coerce_y_classif(y)
-    raw_mi = _mi_classif_batch(
-        raw_X.to_numpy(dtype=_crit_np_dtype()), y_int, nbins=int(n_bins),
-    )
-    raw_mi_map = dict(zip(list(raw_X.columns), raw_mi.tolist()))
+    from ._orthogonal_univariate_fe._orth_scoring_memo import shared_raw_mi_baseline
+
+    raw_mi_map = shared_raw_mi_baseline(list(raw_X.columns), raw_X.to_numpy(dtype=_crit_np_dtype()), y_int, nbins=int(n_bins))  # shared with tc / cmim in one fit
 
     sel_bins, sel_ks = _jmim_reference_bins(raw_X, engineered_X, current_support, n_bins)
 

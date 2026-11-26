@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
-from typing import Iterator, Optional, Sequence, cast
+from typing import Callable, Iterator, Optional, Sequence, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -110,6 +110,18 @@ def cached_raw_mi_baseline(
             _memo[keys[c]] = fv
     return result
 
+def shared_raw_mi_baseline(cols: Sequence[str], raw_mat: np.ndarray, y_int: np.ndarray, *, nbins: int) -> dict[str, float]:
+    """:func:`cached_raw_mi_baseline` for the variants that joined the shared memos (jmim, cmim); a plain batch under ``MLFRAME_ORTH_SHARED_MEMO=0``."""
+    from ._orth_mi_backends import _mi_classif_batch
+
+    if orth_shared_memo_enabled():
+        return cached_raw_mi_baseline(cols, raw_mat, y_int, nbins=nbins)
+    cols = list(cols)
+    if not cols:
+        return {}
+    return dict(zip(cols, (float(v) for v in _mi_classif_batch(raw_mat, y_int, nbins=nbins).tolist())))
+
+
 def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
     """KSG MI of every column of the finite matrix ``X`` against the discrete target codes ``y_codes`` (``ksg_mi_discrete_target_columns``: each column draws its Kraskov noise
     from its own ``RandomState(random_state)``, so a column's value depends on its content alone), remembered per column within an active :func:`orth_scoring_memo_scope`.
@@ -141,6 +153,95 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
         for j, v in zip(missing, np.asarray(fresh).tolist()):
             out[j] = v
             _memo[keys[j]] = float(v)
+    return out
+
+
+def orth_shared_memo_enabled() -> bool:
+    """Whether the cross-variant shared memos (quantile codes, per-column scorer values, the basis in-flight guard, meta's correlation matrix) are on;
+    ``MLFRAME_ORTH_SHARED_MEMO=0`` turns them off, every call then computes as if it were alone."""
+    import os
+
+    return os.environ.get("MLFRAME_ORTH_SHARED_MEMO", "1").strip() != "0"
+
+
+def _shared_memo() -> "dict | None":
+    """The fit-scoped table when a scope is active and the shared memos are on, else ``None``."""
+    memo = _SCORING_MEMO["cache"]
+    if memo is None or not orth_shared_memo_enabled():
+        return None
+    return cast(dict, memo)
+
+
+def _column_keys(X: np.ndarray, tag: tuple) -> list[tuple]:
+    """One key per column of the 2-D ``X``: ``tag`` plus the column's dtype, length and content hash (columns hashed from one transposed copy)."""
+    from .._fe_resident_operands import _content_hash
+
+    rows = np.ascontiguousarray(X.T)
+    return [(*tag, str(rows.dtype), int(rows.shape[1]), _content_hash(rows[j])) for j in range(rows.shape[0])]
+
+
+def _array_hash(a: np.ndarray) -> tuple:
+    """Content key of a whole array (``y`` and the like): dtype, shape and hash."""
+    from .._fe_resident_operands import _content_hash
+
+    arr = np.ascontiguousarray(np.asarray(a))
+    return (str(arr.dtype), arr.shape, _content_hash(arr))
+
+
+def quantile_code_dtype(nbins: int) -> type:
+    """The dtype the shared quantile codes are stored at: bytes when ``nbins`` <= 255, else int64 (callers cast to the width they compute at)."""
+    return np.uint8 if int(nbins) <= 255 else np.int64
+
+
+def cached_quantile_codes(X: np.ndarray, *, nbins: int, method: str, compute: "Callable[[np.ndarray], Sequence[np.ndarray]]") -> list[np.ndarray]:
+    """Per-column quantile codes of the 2-D ``X`` from ``compute(sub_matrix)`` (one code vector per column), remembered per column within an active
+    :func:`orth_scoring_memo_scope`.
+
+    jmim, cmim and tc bin the same raw and engineered columns with the same ``nbins``: the binners code each column from its own values alone, so a column's
+    codes depend on its content, ``nbins`` and the binner (``method``). ``method="quantile"`` is the equi-frequency code of ``_quantile_bin``: the batched
+    ``quantile_bin_batched`` and the blocked ``quantile_bin_columns`` both reproduce it (equal codes, checked by the tests), so jmim, tc and cmim share one entry;
+    ``compute`` returns codes at :func:`quantile_code_dtype`. The misses are binned in ONE ``compute`` call. The stored vectors are shared between callers:
+    they are read-only (``writeable=False``), the consumers cast or read them."""
+    memo = _shared_memo()
+    if memo is None or X.ndim != 2 or X.shape[1] == 0:
+        return [np.asarray(c) for c in compute(X)]
+    keys = _column_keys(X, ("qcodes", str(method), int(nbins)))
+    out: list = [memo.get(k) for k in keys]
+    missing = [j for j, v in enumerate(out) if v is None]
+    if missing:
+        fresh = compute(X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing]))
+        for j, codes in zip(missing, fresh):
+            arr = np.asarray(codes)
+            arr.flags.writeable = False
+            memo[keys[j]] = arr
+            out[j] = arr
+    return cast("list[np.ndarray]", out)
+
+
+def cached_column_values(X: np.ndarray, y: np.ndarray, *, scorer: str, params: tuple, batch: "Callable[[np.ndarray], np.ndarray]") -> np.ndarray:
+    """``batch(X)`` (one score per column of the 2-D ``X`` against ``y``), remembered per column within an active :func:`orth_scoring_memo_scope`.
+
+    Only for scorers whose value of a column is the same whatever other columns share its batch (plug-in MI, copula MI, dCor and HSIC with one seeded
+    subsample drawn from ``y``'s length and the seed): the key is the column content, ``y``, the scorer name and ``params`` (its hyper-parameters and seed).
+    The misses are scored in ONE ``batch`` call."""
+    memo = _shared_memo()
+    if memo is None or X.ndim != 2 or X.shape[1] == 0:
+        return np.asarray(batch(X), dtype=np.float64)  # Intentional float64: scorer values as a double precision vector
+    keys = _column_keys(X, ("colscore", str(scorer), tuple(params), _array_hash(y)))
+    out = np.empty(X.shape[1], dtype=np.float64)  # Intentional float64: scorer values as a double precision vector
+    missing = []
+    for j, k in enumerate(keys):
+        hit = memo.get(k)
+        if hit is None:
+            missing.append(j)
+        else:
+            out[j] = hit
+    if missing:
+        sub = X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing])
+        fresh = np.asarray(batch(sub), dtype=np.float64).ravel()  # Intentional float64: scorer values
+        for j, v in zip(missing, fresh.tolist()):
+            out[j] = v
+            memo[keys[j]] = float(v)
     return out
 
 

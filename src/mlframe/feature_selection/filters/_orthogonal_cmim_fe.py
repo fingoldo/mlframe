@@ -122,7 +122,6 @@ from ._mi_greedy_cmi_fe import (
 from ._fe_content_memo import content_memo
 from ._orthogonal_shared import coerce_y_classif
 from ._orthogonal_univariate_fe import (
-    _mi_classif_batch,
     generate_univariate_basis_features,
 )
 from mlframe.utils.log_throttle import log_throttle
@@ -331,8 +330,17 @@ def _reference_support_bins(raw_X: pd.DataFrame, engineered_X: pd.DataFrame, cur
             len(engineered_X),
         )
         use_support = raw_X
-    sel_bins = quantile_bin_columns(use_support.to_numpy(dtype=_crit_np_dtype()), int(n_bins))
+    sel_bins = [np.asarray(c, dtype=np.int64) for c in _shared_quantile_codes(use_support.to_numpy(dtype=_crit_np_dtype()), int(n_bins))]
     return sel_bins, list(use_support.columns)
+
+
+def _shared_quantile_codes(arr: np.ndarray, n_bins: int) -> list:
+    """``quantile_bin_columns`` codes of every column of ``arr`` through the fit-scoped code memo shared with jmim / tc (equal codes: both reproduce ``_quantile_bin``)."""
+    from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
+
+    return cached_quantile_codes(
+        np.ascontiguousarray(arr), nbins=int(n_bins), method="quantile", compute=lambda a: quantile_bin_columns(a, int(n_bins), dtype=quantile_code_dtype(int(n_bins)))
+    )
 
 
 @content_memo()
@@ -537,10 +545,9 @@ def score_features_by_cmim(
     y_int = coerce_y_classif(y)
     from ._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-    raw_mi = _mi_classif_batch(
-        raw_X.to_numpy(dtype=_dt), y_int, nbins=int(n_bins),
-    )
-    raw_mi_map = dict(zip(list(raw_X.columns), raw_mi.tolist()))
+    from ._orthogonal_univariate_fe._orth_scoring_memo import shared_raw_mi_baseline
+
+    raw_mi_map = shared_raw_mi_baseline(list(raw_X.columns), raw_X.to_numpy(dtype=_dt), y_int, nbins=int(n_bins))  # shared with jmim / tc in one fit
 
     sel_bins, support_col_names = _reference_support_bins(raw_X, engineered_X, current_support, n_bins)
 
@@ -577,7 +584,8 @@ def score_features_by_cmim(
             filtered_by_source[source] = [entry for entry, sname in zip(full_cache, support_col_names) if sname != source]
         return filtered_by_source[source]
 
-    eng_bins = quantile_bin_columns(engineered_X.to_numpy(dtype=_crit_np_dtype()), int(n_bins), dtype=np.int16)  # int16 codes: 2 bytes a value, not 8  # every candidate column binned at once (not one device round trip per column)
+    # every candidate column binned at once (not one device round trip per column), from the fit-scoped code memo shared with jmim / tc; int16 codes: 2 bytes a value, not 8
+    eng_bins = [np.asarray(c, dtype=np.int16) for c in _shared_quantile_codes(engineered_X.to_numpy(dtype=_crit_np_dtype()), int(n_bins))]
     eng_sources = [source_of_engineered_name(eng_name) for eng_name in engineered_X.columns]
     device_scores = _cmim_min_scores(eng_bins, y_bin, sel_bins, support_col_names, eng_sources, int(n_bins))
     if device_scores is None:
