@@ -161,7 +161,18 @@ class TestSwapFiresAtDefaultNpermutations:
             verbose=0,
             random_seed=0,
         ).fit(X, y)
-        # Deterministic gate alone still accepts the denoising swap on perfect dups.
-        assert (
-            int(m.dcd_["n_swaps"]) >= 1
-        ), f"full_npermutations=0 must still allow swaps via the deterministic gate (no null requested); got n_swaps={m.dcd_['n_swaps']}."
+        # No null is requested, so the deterministic margin (``dcd_swap_gain_threshold``, 5 percent) is the sole gate: the aggregate of the duplicates gains about 1 percent over the
+        # anchor on the fit's own bins (the aggregate is binned like the anchor, so it no longer wins by resolution), which does not clear it.
+        assert int(m.dcd_["n_swaps"]) == 0, f"without a null the 5 percent margin is the only gate; got n_swaps={m.dcd_['n_swaps']}."
+        # With the margin removed the deterministic gate alone commits the swap: the opt-out of the null does not force a null, it only drops the statistical arbiter.
+        m0 = MRMR(
+            dcd_enable=True,
+            fe_max_steps=0,
+            dcd_tau_cluster=0.4,
+            dcd_cluster_size_threshold=2,
+            dcd_swap_gain_threshold=0.0,
+            full_npermutations=0,
+            verbose=0,
+            random_seed=0,
+        ).fit(X, y)
+        assert int(m0.dcd_["n_swaps"]) >= 1, f"full_npermutations=0 with no margin must commit on the deterministic gate; got n_swaps={m0.dcd_['n_swaps']}."
