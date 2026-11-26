@@ -21,8 +21,11 @@ Design decisions (all measurement-backed, see ``_benchmarks/bench_cell_binning_f
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import threading
 
+from collections import OrderedDict
 from collections.abc import Sequence
 from typing import Callable, Optional, Any
 
@@ -394,6 +397,35 @@ def _oof_stat_columns(
     return oof
 
 
+_FOLD_LAYOUT_MEMO: "OrderedDict[tuple, tuple]" = OrderedDict()
+_Y_CODES_MEMO: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+_MEMO_LOCK = threading.Lock()
+_MEMO_ENTRIES = 4
+
+
+def _fold_layout(n: int, n_folds: int, seed: int) -> tuple:
+    """``(fold_ids, [row indices of each fold])`` of a seeded random split of ``n`` rows into ``n_folds``: the same for every call of one fit with this size and seed (the full-row refit of the winners calls the family once per
+    (group, aggregate) pair; the permutation of 500000 rows cost 33 ms and the fold indices 8 ms each time). Read-only, so a shared copy cannot be altered."""
+    key = (n, n_folds, seed)
+    with _MEMO_LOCK:
+        hit = _FOLD_LAYOUT_MEMO.get(key)
+        if hit is not None:
+            _FOLD_LAYOUT_MEMO.move_to_end(key)
+            return hit
+    fold_ids = np.empty(n, dtype=np.int64)
+    fold_ids[np.random.default_rng(seed).permutation(n)] = np.arange(n) % n_folds
+    tests = [np.where(fold_ids == f)[0] for f in range(n_folds)]
+    fold_ids.flags.writeable = False
+    for t in tests:
+        t.flags.writeable = False
+    value = (fold_ids, tests)
+    with _MEMO_LOCK:
+        _FOLD_LAYOUT_MEMO[key] = value
+        while len(_FOLD_LAYOUT_MEMO) > _MEMO_ENTRIES:
+            _FOLD_LAYOUT_MEMO.popitem(last=False)
+    return value
+
+
 def fit_binned_numeric_agg(
     X: pd.DataFrame, y: np.ndarray, *,
     group_num_cols: Sequence[str], agg_num_cols: Sequence[str],
@@ -413,9 +445,7 @@ def fit_binned_numeric_agg(
     # policy dtype (float32 by default, MLFRAME_CRIT_DTYPE_RELAXED=0 restores float64), which halves the output frame.
     out_dtype = _crit_np_dtype()
     y_arr = np.asarray(y, dtype=_crit_np_dtype()).ravel()  # noqa: F841 (kept for parity / future y-aware gating)
-    rng = np.random.default_rng(int(random_state))
-    fold_ids = np.empty(n, dtype=np.int64)
-    fold_ids[rng.permutation(n)] = np.arange(n) % int(n_folds)
+    fold_ids, _fold_test_all = _fold_layout(n, int(n_folds), int(random_state))
 
     # Stored columns are written straight into one preallocated (feature, row) block, so the output is a single copy:
     # no per-name dict alongside a stacked frame. k_max is the upper bound of the stored columns, the view is trimmed below.
@@ -436,7 +466,7 @@ def fit_binned_numeric_agg(
     # Fold membership depends ONLY on ``f`` (not on gcol/acol), yet the per-(gcol, acol) OOF loop below
     # recomputed ``np.where(fold_ids == f)`` every pair*fold. Precompute it ONCE per call (bit-identical -
     # same indices, just hoisted out of the pair loops).
-    _fold_test = None if recipe_only else [np.where(fold_ids == f)[0] for f in range(int(n_folds))]
+    _fold_test = None if recipe_only else _fold_test_all
     from ._fe_deadline import fe_deadline_passed, warn_deadline_truncation
 
     _visited = list(_visited_group_cols(group_num_cols, pairs))
@@ -584,6 +614,24 @@ def _top_agg_by_variance(X, acands, max_agg_cols):
 
 
 def _group_selection_y_codes(y: Any) -> np.ndarray:
+    """``_group_selection_y_codes_uncached`` memoised by the content of ``y``: the refit of the winners asks for the same target once per (group, aggregate) pair (86 ms each at 500000 rows)."""
+    y_arr = np.ascontiguousarray(np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64).ravel())  # Intentional float64: the codes are made from the double values
+    key = (y_arr.shape[0], hashlib.blake2b(y_arr.tobytes(), digest_size=16).digest())
+    with _MEMO_LOCK:
+        hit = _Y_CODES_MEMO.get(key)
+        if hit is not None:
+            _Y_CODES_MEMO.move_to_end(key)
+            return hit
+    codes = _group_selection_y_codes_uncached(y_arr)
+    codes.flags.writeable = False
+    with _MEMO_LOCK:
+        _Y_CODES_MEMO[key] = codes
+        while len(_Y_CODES_MEMO) > _MEMO_ENTRIES:
+            _Y_CODES_MEMO.popitem(last=False)
+    return codes
+
+
+def _group_selection_y_codes_uncached(y: Any) -> np.ndarray:
     """Integer codes of ``y`` for the group relevance proxy: its classes when it has few distinct values, else its deciles; computed in double precision so large integer labels stay distinct."""
     y_arr = np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64).ravel()  # Intentional float64: float32 merges integer labels above 2**24
     if not _has_more_distinct_than(y_arr, FEW_CLASSES_MAX):  # already categorical / few classes
