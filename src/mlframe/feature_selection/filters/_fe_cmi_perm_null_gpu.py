@@ -503,21 +503,21 @@ def _sparse_batched_entropy_k(cp, keys2d, inv_n: float):
     are the RUNS of equal keys after a per-column sort; a run's length is the cell count. Returns
     ``(h[nperm] f64, k[nperm] i64)`` device vectors. Same occupied-cell definition as the dense bincount
     path -> identical partition counts; only the fp summation order differs (~1e-15)."""
-    n = int(keys2d.shape[0])
-    S = device_sort(keys2d, axis=0)
-    b = cp.empty(S.shape, dtype=cp.bool_)
-    b[0, :] = True
-    b[1:, :] = S[1:, :] != S[:-1, :]  # run starts
-    idx = cp.arange(n, dtype=cp.int64)[:, None]
-    rs = cp.maximum.accumulate(cp.where(b, idx, np.int64(0)), axis=0)  # run-start index per element
-    is_end = cp.empty(S.shape, dtype=cp.bool_)
-    is_end[-1, :] = True
-    is_end[:-1, :] = b[1:, :]  # run-end elements
-    re = cp.minimum.accumulate(cp.where(is_end, idx, np.int64(n))[::-1, :], axis=0)[::-1, :]
+    n, m = int(keys2d.shape[0]), int(keys2d.shape[1])
+    # One sort per column laid out as a row, the runs of equal keys found from a start flag per element (``flatnonzero`` and ``diff``): the running maximum this used (``maximum.accumulate``) is not
+    # implemented by cupy 13.6.
+    flat = device_sort(cp.ascontiguousarray(keys2d.T), axis=1).reshape(-1)
+    starts = cp.empty(flat.shape[0], dtype=cp.bool_)
+    starts[0] = True
+    starts[1:] = flat[1:] != flat[:-1]
+    starts[::n] = True  # a run never crosses a column
+    pos = cp.flatnonzero(starts)
+    runs = cp.diff(pos, append=cp.asarray([flat.shape[0]], dtype=pos.dtype))
+    col = pos // n
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
-    p = (re - rs + 1).astype(cp.float64) * inv_n  # cell probability, valid at run starts
-    h = -(cp.where(b, p * cp.log(p), 0.0)).sum(axis=0)
-    k = b.sum(axis=0, dtype=cp.int64)
+    p = runs.astype(cp.float64) * inv_n  # cell probability of each run
+    h = -cp.bincount(col, weights=p * cp.log(p), minlength=m)
+    k = cp.bincount(col, minlength=m).astype(cp.int64)
     return h, k
 
 
