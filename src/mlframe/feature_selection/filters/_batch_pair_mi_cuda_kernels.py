@@ -729,6 +729,10 @@ def batch_pair_mi_cuda_row_chunked(
     # fixes let the accumulator alone reach ~6GB on a 4GB card when pair-chunking wasn't done at all).
     # This does mean factors_data row-chunks get re-uploaded once per pair-subchunk; that's a bounded,
     # cheap H2D transfer (~1-30ms per chunk, measured) traded for never over-allocating the accumulator.
+    # With one row chunk (every row fits the chunk budget at once) the chunk is the same for every pair-subchunk: upload it once and keep it for the loop. Its device memory is what each subchunk iteration held
+    # anyway, so the peak does not grow; with several row chunks keeping them all would exceed the chunk budget, so those are re-uploaded per subchunk as before (AUD23-21).
+    keep_chunk = n_row_chunks == 1 and n_pair_subchunks > 1
+    resident_chunk: "tuple | None" = None
     for pair_start in range(0, n_pairs, pair_subchunk_rows):
         pair_end = min(pair_start + pair_subchunk_rows, n_pairs)
         sub_n_pairs = pair_end - pair_start
@@ -740,8 +744,13 @@ def batch_pair_mi_cuda_row_chunked(
         for row_start in range(0, n_samples, row_chunk_rows):
             row_end = min(row_start + row_chunk_rows, n_samples)
             chunk_rows = row_end - row_start
-            d_data_chunk = _nb_cuda.to_device(np.ascontiguousarray(factors_data_c[row_start:row_end], dtype=np.int32))
-            d_cy_chunk = _nb_cuda.to_device(classes_y_c[row_start:row_end])
+            if resident_chunk is not None:
+                d_data_chunk, d_cy_chunk = resident_chunk
+            else:
+                d_data_chunk = _nb_cuda.to_device(np.ascontiguousarray(factors_data_c[row_start:row_end], dtype=np.int32))
+                d_cy_chunk = _nb_cuda.to_device(classes_y_c[row_start:row_end])
+                if keep_chunk:
+                    resident_chunk = (d_data_chunk, d_cy_chunk)
             if shared_mem_bytes > 0 and _CUDA_HIST_KERNEL_SHARED is not None:
                 _CUDA_HIST_KERNEL_SHARED[sub_n_pairs, threads_per_block, 0, shared_mem_bytes](
                     d_data_chunk, d_pa, d_pb, d_nb, d_cy_chunk, d_joint, d_fx, chunk_rows, max_joint, n_classes_y,
