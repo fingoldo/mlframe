@@ -16,7 +16,7 @@ import argparse
 import orjson
 import sys
 
-from pyutilz.performance.kernel_tuning.registry import get_registry, retune_all, tune_spec
+from pyutilz.performance.kernel_tuning.registry import get_registry, tune_spec
 from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 
 from ._discovery import discover_specs
@@ -177,21 +177,10 @@ def cmd_refresh(specs: dict, kernel: str) -> int:
 
 
 def cmd_refresh_all(specs: dict) -> int:
-    """Tune all discovered specs (force=True) across unique GPU models.
-
-    The count printed is the count retune_all actually tuned: it re-discovers the specs itself, so the count of ``specs`` may differ, and
-    an empty result is a failure, not an exit-0 success (audit 31-F9).
-    """
-    # retune_all returns {(model, kernel_name): n_regions} -- one row per (GPU
-    # model / "cpu", kernel) so multi-model hosts aren't clobbered.
-    results = retune_all(package="mlframe", force=True)
-    if not results:
-        print("refresh-all: no kernel was tuned")
-        return 1
-    print(f"Refreshed {len(results)} (model, kernel) result(s) (force=True)...")
-    for (model, kernel_name), n in sorted(results.items()):
-        print(f"  [{model}] {kernel_name}: {n} region(s)")
-    return 0
+    """Sweep every discovered spec (force=True), each in its own child process, with the same single-flight lock, per-kernel limit and failure report as ``ensure``."""
+    # ``retune_all(package="mlframe")`` imports every module of the package to find the tuners, and benchmark scripts among them poison the process (``sys.modules["cupy"] = None``, CUDA
+    # hidden), so it swept the GPU kernels with no GPU. The specs found by ``discover_specs`` (files read, only the registering modules imported) are swept one child process each, as ``ensure`` does.
+    return cmd_ensure(specs, force=True)
 
 
 def cmd_clear(specs: dict, kernel: str) -> int:

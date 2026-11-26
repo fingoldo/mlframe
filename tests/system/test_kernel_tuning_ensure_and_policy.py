@@ -418,3 +418,10 @@ def test_sweep_child_imports_the_parent_mlframe_source_root(monkeypatch):
     expected_root = os.path.dirname(os.path.dirname(os.path.abspath(mlframe.__file__)))
     assert seen["env"]["PYTHONPATH"].split(os.pathsep) == [expected_root, "keep_me"]
     assert sys.executable  # the child is this interpreter
+
+
+def test_refresh_all_sweeps_every_kernel_even_the_current_ones_without_the_import_everything_retune(fake_world, monkeypatch):
+    """``refresh-all`` sweeps each discovered spec in its own child, fresh ones too; it never calls pyutilz ``retune_all`` (which imports every benchmark module and so ran the GPU sweeps with cupy poisoned)."""
+    assert not hasattr(cli, "retune_all"), "refresh-all must not go through the import-everything retune"
+    assert cli.cmd_refresh_all(fake_world.specs) == 0
+    assert sorted(fake_world.tuned) == ["a", "b", "c", "g"]

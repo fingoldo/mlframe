@@ -280,6 +280,7 @@ def cmd_ensure(
     max_minutes: Optional[float] = None,
     advisory: bool = False,
     per_kernel_minutes: float = DEFAULT_PER_KERNEL_MINUTES,
+    force: bool = False,
 ) -> int:
     """Tune the missing/stale kernels; with ``check`` only report them.
 
@@ -287,14 +288,14 @@ def cmd_ensure(
     budget is spent (the rest stay missing and are reported). ``per_kernel_minutes``: each kernel is swept in its own process and stopped after this long. ``advisory``: never fail - report what is out of date and exit 0.
 
     Exit code: 0 when everything is current afterwards (or ``advisory``), 1 when ``check`` finds work, 2 when a sweep failed, 3 when the budget ran out first or a sweep hit its per-kernel limit. Only one
-    tuning run per machine at a time: a second one reports that a run is in progress and exits 0.
+    tuning run per machine at a time: a second one reports that a run is in progress and exits 0. ``force``: sweep every selected kernel whatever its status (``refresh-all``).
     """
     cuda = _cuda_present()
     if if_cuda and not cuda:
         return 0
     cache = KernelTuningCache()
     status = survey(specs, only, cache, cuda)
-    todo = [spec for spec in _selected(specs, only, cuda) if status[spec.kernel_name] != FRESH]
+    todo = [spec for spec in _selected(specs, only, cuda) if force or status[spec.kernel_name] != FRESH]
     if check or not todo:
         _print_survey(status)
         return 0 if (advisory or not todo) else 1
