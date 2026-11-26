@@ -136,6 +136,42 @@ from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair pre
 )
 
 
+def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, numeric_vars: Any) -> tuple:
+    """``(pairs, pair MI, sum of operand MIs, MI of operand 0, MI of operand 1)`` of the 2-tuples of ``sorted_pairs`` (in its order) that are not in ``checked_pairs``, have both operands among
+    ``numeric_vars`` and a positive sum of operand MIs. The same filter as a per-pair loop, in array form (one pass over 373501 pairs took about 5 s of Python at 500000 x 1000)."""
+    keys = list(sorted_pairs)
+    if not keys:
+        return [], [], [], [], []
+    lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
+    pick = np.flatnonzero(lens == 2)
+    if pick.size == 0:
+        return [], [], [], [], []
+    keys2 = [keys[i] for i in pick.tolist()] if pick.size != len(keys) else keys
+    vals = np.array([sorted_pairs[k] for k in keys2]) if pick.size != len(keys) else np.array(list(sorted_pairs.values()))
+    arr = np.array(keys2, dtype=np.int64)
+    keep = np.ones(len(keys2), dtype=bool)
+    if checked_pairs:
+        keep &= ~np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
+    nums = sorted(int(v) for v in numeric_vars)
+    if not nums:
+        return [], [], [], [], []
+    top = max(nums) + 1
+    lut = np.zeros(top, dtype=bool)
+    lut[nums] = True
+    inside = (arr[:, 0] >= 0) & (arr[:, 1] >= 0) & (arr[:, 0] < top) & (arr[:, 1] < top)
+    keep &= inside
+    safe = np.where(inside[:, None], arr, 0)
+    keep &= lut[safe[:, 0]] & lut[safe[:, 1]]
+    single = np.zeros(top, dtype=np.array([cached_MIs[(nums[0],)]]).dtype)
+    for v in nums:
+        single[v] = cached_MIs[(v,)]
+    m0, m1 = single[safe[:, 0]], single[safe[:, 1]]
+    ies = m0 + m1
+    keep &= ies > 0
+    idx = np.flatnonzero(keep).tolist()
+    return [keys2[i] for i in idx], vals[idx].tolist(), ies[idx].tolist(), m0[idx].tolist(), m1[idx].tolist()
+
+
 def _prepass_gate_and_usability_candidates(
     *, cached_MIs, checked_pairs, numeric_vars_to_consider, data, sort_dict_by_value,
     cached_operand, usability_enabled, yc_shape_ok, gate_kwargs, sorted_pairs=None,
@@ -168,24 +204,7 @@ def _prepass_gate_and_usability_candidates(
     from ._pair_admission_batch import batched_asymmetric_relax_verdicts
 
     # one pass over the candidate pairs collects the eligible ones with their joint MI, the sum and the pair of operand MIs; the gate state of all of them is then resolved in array form
-    _eligible: list = []
-    _e_pmi: list = []
-    _e_ies: list = []
-    _e_s0: list = []
-    _e_s1: list = []
-    for _pk, _pmi in sorted_pairs.items():
-        if len(_pk) != 2 or _pk in checked_pairs or _pk[0] not in numeric_vars_to_consider or _pk[1] not in numeric_vars_to_consider:
-            continue
-        _m0 = cached_MIs[(_pk[0],)]
-        _m1 = cached_MIs[(_pk[1],)]
-        _ies = _m0 + _m1
-        if _ies <= 0:
-            continue
-        _eligible.append(_pk)
-        _e_pmi.append(_pmi)
-        _e_ies.append(_ies)
-        _e_s0.append(_m0)
-        _e_s1.append(_m1)
+    _eligible, _e_pmi, _e_ies, _e_s0, _e_s1 = _eligible_pairs(sorted_pairs, cached_MIs, checked_pairs, numeric_vars_to_consider)
     _relax = batched_asymmetric_relax_verdicts(gate_kwargs["self"], _eligible, gate_kwargs.get("_synergy_added_idx"), data, gate_kwargs["classes_y"])
     from ._pair_gate_batch import resolve_pair_gates_batch
 
@@ -207,12 +226,13 @@ def _prepass_gate_and_usability_candidates(
                 _ok = _usable_operand[_op] = bool(_val is not None and _val.shape[0] == data.shape[0])
             return _ok
 
-        for _pk, _pmi, _gate in zip(_eligible, _e_pmi, _gates):
-            if (_gate[0] and _gate[1]) or _pmi <= 0:
-                continue  # usability never consulted: normal gates already satisfied, or pair_mi<=0
-            if not (_has_usable_value(_pk[0]) and _has_usable_value(_pk[1])):
-                continue
-            _need_usability.append(_pk)
+        # the pairs whose usability is consulted: failing the normal gates, with a positive pair MI, both operands usable (array form: the per-pair Python loop was 10 s of 25 at 500000 x 1000)
+        if _eligible:
+            _pass = np.fromiter((bool(g[0] and g[1]) for g in _gates), dtype=bool, count=len(_gates))
+            _cand = np.flatnonzero(~_pass & (np.asarray(_e_pmi) > 0))
+            _ops = {op for i in _cand.tolist() for op in _eligible[i]}
+            _good = {op for op in _ops if _has_usable_value(op)}
+            _need_usability.extend(_eligible[i] for i in _cand.tolist() if _eligible[i][0] in _good and _eligible[i][1] in _good)
     return _gate_cache, _need_usability
 
 
