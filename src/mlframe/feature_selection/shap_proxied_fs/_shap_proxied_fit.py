@@ -86,7 +86,7 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
             _booster_kind = self._resolve_booster_kind()
             # The catboost ``cat_features`` template (iter78) is forwarded to the booster, but the
             # surrounding pipeline is NOT categorical-aware: the prefilter densifies ``X.values``
-            # to float64 (crashes on string/categorical columns inside ``f_classif_chunked``), the
+            # to float64 (Intentional float64: a finiteness probe only; crashes on string/categorical columns inside ``f_classif_chunked``), the
             # clustering treats columns as numeric, and column-slicing between stages does not
             # remap name-based ``cat_features``. Fail fast with an actionable message here instead
             # of the obscure downstream ValueError. Numeric-only fits (cat_features unset) are fine.
@@ -255,7 +255,7 @@ class ShapProxiedFitMixin(ShapProxiedFitStepsMixin):
                 return_per_fold_phi_mean=want_per_fold_phi,
                 cache_dir=self.cache_dir, cv_policy=getattr(self, "_search_cv_policy", None))
         base, per_fold_phi_mean, phi, phi_var, y_phi = self._fit_step2_want_var_want(want_var, want_per_fold_phi, shap_out)
-        kept = np.flatnonzero(np.isfinite(np.asarray(base, dtype=np.float64)))
+        kept = np.flatnonzero(np.isfinite(np.asarray(base, dtype=np.float64)))  # Intentional float64: finiteness probe, exact widening of float32 scores
         if kept.size == np.asarray(base).shape[0]:
             return want_per_fold_phi, base, per_fold_phi_mean, phi, phi_var, y_phi, X_proxy, y_search, None
         if kept.size == 0:
