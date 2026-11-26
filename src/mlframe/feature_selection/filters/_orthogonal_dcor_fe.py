@@ -352,15 +352,18 @@ def score_features_by_dcor_uplift(
     # (y, n_sample, random_state) - IDENTICAL for the raw-baseline batch below and the engineered-matrix
     # batch right after it. Build it ONCE and thread it into both _dcor_batch calls.
     _y_side = _dcor_y_side_prep(y_arr, len(raw_X), n_sample=int(n_sample), random_state=int(random_state))
-    raw_mi = _dcor_batch(
-        raw_X.to_numpy(dtype=np.float64), y_arr,  # Intentional float64: the distance-correlation batch computes distances at double, matching the shared y-side prep
-        n_sample=int(n_sample), random_state=int(random_state), y_side=_y_side,
-    )
+    from ._orthogonal_univariate_fe._orth_scoring_memo import cached_column_values
+
+    def _batch(mat: np.ndarray) -> np.ndarray:
+        """dCor of every column of ``mat`` on the shared subsample."""
+        return _dcor_batch(mat, y_arr, n_sample=int(n_sample), random_state=int(random_state), y_side=_y_side)
+
+    # Per-column values from the fit-scoped memo (one seeded subsample for every column, so a column's dCor does not depend on its batch): the ensemble / auto
+    # scorers score the same raw and engineered columns.
+    _params = (int(n_sample), int(random_state))
+    raw_mi = cached_column_values(raw_X.to_numpy(dtype=np.float64), y_arr, scorer="dcor", params=_params, batch=_batch)  # Intentional float64: distances at double
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
-    eng_mi = _dcor_batch(
-        engineered_X.to_numpy(dtype=np.float64), y_arr,  # Intentional float64: the distance-correlation batch computes distances at double, matching the shared y-side prep
-        n_sample=int(n_sample), random_state=int(random_state), y_side=_y_side,
-    )
+    eng_mi = cached_column_values(engineered_X.to_numpy(dtype=np.float64), y_arr, scorer="dcor", params=_params, batch=_batch)  # Intentional float64: distances at double
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):
         source = source_of_engineered_name(eng_name)

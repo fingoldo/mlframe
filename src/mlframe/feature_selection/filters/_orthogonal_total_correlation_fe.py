@@ -92,7 +92,7 @@ from mlframe.feature_selection.filters._relative_uplift import relative_uplift
 import pandas as pd
 
 from ._mi_greedy_cmi_fe import _quantile_bin, _renumber_joint
-from ._orthogonal_shared import coerce_y_classif, quantile_bin_batched as _quantile_bin_batched
+from ._orthogonal_shared import coerce_y_classif
 from ._orthogonal_univariate_fe import (
     generate_univariate_basis_features,
     cached_raw_mi_baseline,
@@ -188,8 +188,11 @@ def _bin_dataframe_batched(
         arr64 = None
     if arr64 is not None and np.isfinite(arr64).all():
         # codes as bytes when they fit (``bincount`` takes them, ``_factorize_pack`` casts to int64 at the point of use): the int64 block was 8 bytes a cell, the largest holder at 500000 rows (PLAN-10)
-        bins_arr = _quantile_bin_batched(arr64, nbins=int(nbins), dtype=np.uint8 if int(nbins) <= 255 else np.int64)
-        return [np.ascontiguousarray(bins_arr[:, j]) for j in range(bins_arr.shape[1])]
+        from ._orthogonal_jmim_fe import _batched_code_columns
+        from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes
+
+        # per-column codes from the fit-scoped memo shared with jmim / cmim (the same quantile codes of the same pool)
+        return cached_quantile_codes(arr64, nbins=int(nbins), method="quantile", compute=lambda a: _batched_code_columns(a, int(nbins)))
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     return [
         _quantile_bin(

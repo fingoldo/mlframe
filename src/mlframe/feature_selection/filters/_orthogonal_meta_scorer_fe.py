@@ -307,13 +307,34 @@ def _abs_pearson_matrix(X_num: pd.DataFrame) -> np.ndarray:
     return np.asarray(_pairwise_complete_abs_corr(q, q))
 
 
+def _shared_abs_corr(X_num: pd.DataFrame) -> Optional[np.ndarray]:
+    """The ``|Pearson|`` matrix from the fit-scoped ``cached_dense_finite_corr_matrix`` (the build cluster-basis and diff-basis share, same dtype), or ``None``
+    outside a fit scope, under ``MLFRAME_ORTH_SHARED_MEMO=0`` or when a value is missing (the mean-fill there is not the pairwise-complete form used here).
+
+    On all-finite columns the two agree on the off-diagonal maximum: the shared build drops constant columns, whose correlations are NaN here and skipped."""
+    from ._fe_usability_signal import _crit_np_dtype
+    from ._orthogonal_univariate_fe._orth_scoring_memo import _shared_memo, cached_dense_finite_corr_matrix
+
+    if _shared_memo() is None:
+        return None
+    try:
+        if not np.isfinite(X_num.to_numpy(dtype=_crit_np_dtype())).all():
+            return None
+    except (TypeError, ValueError):
+        return None
+    _names, corr = cached_dense_finite_corr_matrix(X_num, list(X_num.columns), dtype=_crit_np_dtype())
+    return corr
+
+
 def _inter_x_max_corr(X_num: pd.DataFrame) -> float:
     """Max ``|Pearson|`` among off-diagonal column pairs (0.0 for fewer than two columns or on numeric failure)."""
     # inter_x_max_corr: max |Pearson| among off-diagonal pairs. Redundancy
     # proxy that powers the L75 xor_redundant -> CMIM routing.
     try:
         if X_num.shape[1] >= 2:
-            corr_mat = _abs_pearson_matrix(X_num)
+            corr_mat = _shared_abs_corr(X_num)
+            if corr_mat is None:
+                corr_mat = _abs_pearson_matrix(X_num)
             d = corr_mat.shape[0]
             mask = ~np.eye(d, dtype=bool)
             finite_off = corr_mat[mask]

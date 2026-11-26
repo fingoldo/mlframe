@@ -340,8 +340,9 @@ from ._orth_basis_memo import (  # basis memo moved to _orth_basis_memo
 )
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
+_BASIS_INFLIGHT: "dict[tuple, list]" = {}  # content key -> [per-key build lock, waiters]; guarded by _BASIS_MEMO_LOCK
 
-@fe_timed("univariate_basis")
+
 def _copy_on_write_active() -> bool:
     """Whether pandas copy-on-write is in force (always from pandas 3, an option before)."""
     try:
@@ -353,6 +354,7 @@ def _copy_on_write_active() -> bool:
         return False
 
 
+@fe_timed("univariate_basis")  # was on _copy_on_write_active (a probe), so the basis build itself went untimed
 def generate_univariate_basis_features(
     X: pd.DataFrame,
     *,
@@ -368,15 +370,51 @@ def generate_univariate_basis_features(
 
     A hit returns a deep copy re-indexed to the caller's frame, so a caller that edits its result cannot corrupt the stored one."""
     key = _basis_memo_key(X, cols, degrees, basis, dedup_collinear_sources, dedup_corr_threshold, y, basis_routing)
-    if key is not None:
+    if key is None:
+        return _generate_and_store_basis(X, None, cols, degrees, basis, dedup_collinear_sources, dedup_corr_threshold, y, basis_routing)
+    out = _basis_memo_hit(key, X)
+    if out is not None:
+        return out
+    from ._orth_scoring_memo import orth_shared_memo_enabled
+
+    if not orth_shared_memo_enabled():
+        return _generate_and_store_basis(X, key, cols, degrees, basis, dedup_collinear_sources, dedup_corr_threshold, y, basis_routing)
+    # In-flight guard: the concurrent variant lanes ask for the same expansion at about the same time; the first builds it, the others wait on its per-key
+    # lock and then read the memo, instead of each building the pool.
+    with _BASIS_MEMO_LOCK:
+        entry = _BASIS_INFLIGHT.get(key)
+        if entry is None:
+            entry = _BASIS_INFLIGHT[key] = [threading.Lock(), 0]
+        entry[1] += 1
+    try:
+        with entry[0]:
+            out = _basis_memo_hit(key, X)
+            if out is not None:
+                return out
+            return _generate_and_store_basis(X, key, cols, degrees, basis, dedup_collinear_sources, dedup_corr_threshold, y, basis_routing)
+    finally:
         with _BASIS_MEMO_LOCK:
-            hit = _BASIS_MEMO.get(key)
-            # Under copy-on-write (pandas 3, or the option on) a shallow copy shares the blocks until a caller writes to one, which then copies that block alone: the hit costs no memory and cannot corrupt
-            # the stored columns. Without it a shallow copy would share writable blocks, so the deep copy stays (PLAN-10: 687 MB of deep copies at 100000 x 1000).
-            out = hit.copy(deep=not _copy_on_write_active()) if hit is not None else None
-        if out is not None:
-            out.index = X.index
-            return out
+            entry[1] -= 1
+            if entry[1] == 0 and _BASIS_INFLIGHT.get(key) is entry:
+                del _BASIS_INFLIGHT[key]
+
+
+def _basis_memo_hit(key: tuple, X: pd.DataFrame) -> "pd.DataFrame | None":
+    """The memoised expansion of ``key`` re-indexed to ``X``, or ``None``."""
+    with _BASIS_MEMO_LOCK:
+        hit = _BASIS_MEMO.get(key)
+        # Under copy-on-write (pandas 3, or the option on) a shallow copy shares the blocks until a caller writes to one, which then copies that block alone: the hit costs no memory and cannot corrupt
+        # the stored columns. Without it a shallow copy would share writable blocks, so the deep copy stays (PLAN-10: 687 MB of deep copies at 100000 x 1000).
+        out = hit.copy(deep=not _copy_on_write_active()) if hit is not None else None
+    if out is not None:
+        out.index = X.index
+    return out
+
+
+def _generate_and_store_basis(
+    X: pd.DataFrame, key: "tuple | None", cols: Any, degrees: Any, basis: str, dedup_collinear_sources: bool, dedup_corr_threshold: float, y: Any, basis_routing: str,
+) -> pd.DataFrame:
+    """Build the expansion and remember it under ``key`` (when hashable and within the memo's size bound)."""
     result = _generate_univariate_basis_features_impl(
         X, cols=cols, degrees=degrees, basis=basis, dedup_collinear_sources=dedup_collinear_sources, dedup_corr_threshold=dedup_corr_threshold, y=y, basis_routing=basis_routing,
     )
