@@ -124,6 +124,79 @@ def _member_null_mi_prange(shuffles, nb_x, y_classes, y_nclasses, entropy_x, ent
     return int(exceed.sum())
 
 
+#: A dense (conditioning classes x ``nb_x``) histogram is zeroed and scanned per draw and per joint; from this many cells the grouped count (rows sorted by conditioning class once) is used instead. A 500000-row
+#: fit with a near-distinct conditioning set has 24 million cells (190 MB) per histogram, two of them per draw, 199 draws: the null of one member swap took 26 s.
+GROUPED_MIN_CELLS = 1 << 20
+
+
+@njit(cache=True, nogil=True)
+def _group_layout(classes, nclasses):
+    """``(order, start)``: the rows grouped by class (counting sort, stable), ``order[start[g]:start[g + 1]]`` are the rows of class ``g``."""
+    n = classes.shape[0]
+    start = np.zeros(nclasses + 1, dtype=np.int64)
+    for i in range(n):
+        start[classes[i] + 1] += 1
+    for k in range(nclasses):
+        start[k + 1] += start[k]
+    fill = start[:-1].copy()
+    order = np.empty(n, dtype=np.int64)
+    for i in range(n):
+        c = classes[i]
+        order[fill[c]] = i
+        fill[c] += 1
+    return order, start
+
+
+@njit(cache=True, nogil=True)
+def _cells_clogc(x_by_row, order, start, clogc, cnt):
+    """``sum over the occupied cells (class, x) of c * ln c`` for the candidate values ``x_by_row`` (one per row) against the grouped conditioning classes: a group of one row adds 0, so only groups of two or
+    more rows are looked at, and ``cnt`` (zero on entry and on exit, ``nb_x`` long) counts the values of one group. The joint entropy is ``ln n - sum / n``."""
+    total = 0.0
+    for g in range(start.shape[0] - 1):
+        a = start[g]
+        b = start[g + 1]
+        if b - a < 2:
+            continue
+        for i in range(a, b):
+            cnt[x_by_row[order[i]]] += 1
+        for i in range(a, b):
+            v = x_by_row[order[i]]
+            c = cnt[v]
+            if c > 0:
+                total += clogc[c]
+                cnt[v] = 0
+    return total
+
+
+@njit(parallel=True, cache=True, nogil=True)
+def _member_null_cmi_prange_grouped(shuffles, nb_x, order_z, start_z, order_yz, start_yz, clogc, entropy_z, entropy_yz, member_rel) -> int:
+    """``_member_null_cmi_prange`` without the dense histograms: H(X,Z) and H(X,Y,Z) of every draw from the grouped counts. The draws and the partitions are those of the dense kernel; the entropies agree to the
+    summation order (about 1e-15)."""
+    B = shuffles.shape[0]
+    n = shuffles.shape[1]
+    ln_n = np.log(float(n))
+    exceed = np.zeros(B, dtype=np.int64)
+    for b in prange(B):
+        cnt = np.zeros(nb_x, dtype=np.int64)
+        h_xz = ln_n - _cells_clogc(shuffles[b], order_z, start_z, clogc, cnt) / n
+        h_xyz = ln_n - _cells_clogc(shuffles[b], order_yz, start_yz, clogc, cnt) / n
+        val = h_xz + entropy_yz - entropy_z - h_xyz
+        if val < 0.0:
+            val = 0.0
+        if val >= member_rel:
+            exceed[b] = 1
+    return int(exceed.sum())
+
+
+def _narrowest_code_dtype(nb_x: int) -> type:
+    """The narrowest integer dtype that holds codes ``0 .. nb_x - 1`` (shuffling does not depend on the dtype: the same draws of ``rng.shuffle`` for the same length)."""
+    if nb_x <= 127:
+        return np.int8
+    if nb_x <= 32767:
+        return np.int16
+    return np.int64
+
+
 def _run_member_null_serial(*, state, member_idx, member_rel, B_, rng_m, target_arr_m, S_minus_anchor, entropy_z, entropy_yz, member_col_orig, logger) -> float:
     """Exact legacy serial mutate-and-restore path - fallback for tiny ``B`` where prange spawn is not worth
     it. Preserves the try/except fail-closed (return 1.0) + finally-restore semantics."""
@@ -239,14 +312,22 @@ def run_member_null(
     try:
         n = member_col_orig.shape[0]
         # Pre-generate all B shuffles SERIALLY with the SAME rng_m as the serial path (bit-identical multiset).
-        base_col = member_col_orig.astype(np.int64)
-        shuffles = np.empty((B_, n), dtype=np.int64)
+        nb_x = int(fnbins[member_idx])
+        grouped = has_z and int(z_nclasses) * nb_x >= GROUPED_MIN_CELLS
+        # the grouped kernel reads the codes only as indices of a counter: the narrowest dtype holds B draws of 500000 rows in 100 MB instead of 800 MB, and the shuffles are the same
+        base_col: np.ndarray = member_col_orig.astype(_narrowest_code_dtype(nb_x) if grouped else np.int64)
+        shuffles = np.empty((B_, n), dtype=base_col.dtype)
         for b in range(B_):
             s = base_col.copy()
             rng_m.shuffle(s)
             shuffles[b] = s
-        nb_x = int(fnbins[member_idx])
-        if has_z:
+        if grouped:
+            order_z, start_z = _group_layout(z_classes.astype(np.int64), int(z_nclasses))
+            order_yz, start_yz = _group_layout(yz_classes.astype(np.int64), int(yz_nclasses))
+            ks = np.arange(n + 1, dtype=np.float64)  # Intentional float64: exact c * ln c of the integer counts
+            clogc = ks * np.log(np.maximum(ks, 1.0))
+            n_exceed = _member_null_cmi_prange_grouped(shuffles, nb_x, order_z, start_z, order_yz, start_yz, clogc, entropy_z, entropy_yz, float(member_rel))
+        elif has_z:
             n_exceed = _member_null_cmi_prange(
                 shuffles, nb_x, z_classes.astype(np.int64), int(z_nclasses),
                 yz_classes.astype(np.int64), int(yz_nclasses), entropy_z, entropy_yz, float(member_rel),
