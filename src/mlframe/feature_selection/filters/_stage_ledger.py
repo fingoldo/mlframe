@@ -38,11 +38,12 @@ def frame_gb(n_rows: int, n_cols: int, itemsize: int = 4) -> float:
     return float(n_rows) * float(n_cols) * float(itemsize) / 2**30
 
 
-def record(name: str, t0: float, t1: float, *, device: Optional[str] = None, in_gb: Optional[float] = None) -> None:
-    """Append one stage event; ``t0`` and ``t1`` are epoch seconds (``time.time()``)."""
+def record(name: str, t0: float, t1: float, *, device: Optional[str] = None, in_gb: Optional[float] = None, **extra: Any) -> None:
+    """Append one stage event; ``t0`` and ``t1`` are epoch seconds (``time.time()``). ``extra`` adds fields (the planner's planned start, end and machine of the stage)."""
     if not enabled():
         return
     event = {"name": str(name), "t0": float(t0), "t1": float(t1), "thread": threading.get_ident(), "thread_name": threading.current_thread().name, "device": device, "in_gb": in_gb}
+    event.update(extra)
     with _LOCK:
         _EVENTS.append(event)
 

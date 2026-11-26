@@ -1,0 +1,178 @@
+"""The stage duration store: the realized walls of the FE stages on this machine, the planner's durations (section 2a, item 1 of the speed plan).
+
+Every planned fit records the wall of each stage it ran (the three FE cascades, the hybrid variant lanes) with the frame's rows and columns. An entry keeps the exponential average of the wall per
+cell (``wall / (rows * cols)``), so a stage measured at one size is estimated at another by the cell count, and a card that throttles or is shared is seen by the next plan. The store lives in the
+process and is persisted as JSON in the host directory of the kernel tuning cache (``<KTC cache dir>/<hardware fingerprint>/mlframe_fe_stage_durations.json``): a new GPU, driver or CPU is a new
+fingerprint and starts empty. Without pyutilz the store is in-process only.
+
+The estimate of a stage is, in order: the store's entry; a time the KTC holds for it (``lookup("mlframe_fe_stage_wall", stage=..., kind=...)`` returning a region with ``seconds`` and optionally
+``cells``; none are written today, the KTC holds backend choices, see PLAN-SPEED-26); the relative wall of ``STAGE_WEIGHTS`` (seconds at 100000 x 100) scaled by the cells.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+from typing import Any, Callable, Optional
+
+import orjson
+
+logger = logging.getLogger(__name__)
+
+#: The weight of a new wall in the exponential average.
+EMA_ALPHA = 0.3
+#: The frame the reference walls (``STAGE_WEIGHTS``, ``_GROUP_WEIGHTS``) were measured on.
+REFERENCE_CELLS = 100_000 * 100
+FILE_NAME = "mlframe_fe_stage_durations.json"
+KTC_KERNEL = "mlframe_fe_stage_wall"
+_VERSION = 1
+
+
+def _default_path() -> Optional[str]:
+    """The JSON file in the KTC host directory of this machine, or ``None`` without pyutilz (the store is then in-process only)."""
+    try:
+        from pyutilz.performance.kernel_tuning.cache.cache_base import host_cache_dir
+
+        return os.path.join(host_cache_dir(), FILE_NAME)
+    except Exception as exc:  # no pyutilz or an unreadable fingerprint: the durations still work in-process
+        logger.debug("stage durations: no KTC host directory (%r); the store is not persisted", exc)
+        return None
+
+
+class StageDurationStore:
+    """Exponential averages of the realized wall per cell of every stage, by stage key and kind of machine (``"gpu"`` or ``"cpu"``)."""
+
+    def __init__(self, path: Optional[str] = None, *, alpha: float = EMA_ALPHA, persist: bool = True) -> None:
+        self.path = path
+        self.alpha = float(alpha)
+        self.persist = bool(persist) and path is not None
+        self._lock = threading.Lock()
+        self._entries: "dict[str, dict[str, float]]" = {}
+        if self.persist:
+            self._load()
+
+    @staticmethod
+    def key(stage: str, kind: str) -> str:
+        """The entry name of ``stage`` run on a machine of ``kind``."""
+        return f"{stage}@{kind}"
+
+    def _load(self) -> None:
+        """Read the persisted entries; a missing or corrupt file starts empty."""
+        assert self.path is not None
+        try:
+            with open(self.path, "rb") as fh:
+                data = orjson.loads(fh.read())
+        except FileNotFoundError:
+            return
+        except Exception as exc:  # a corrupt file is replaced at the next save
+            logger.warning("stage durations: %s unreadable (%r); starting empty", self.path, exc)
+            return
+        if isinstance(data, dict) and data.get("version") == _VERSION and isinstance(data.get("entries"), dict):
+            self._entries = {str(k): dict(v) for k, v in data["entries"].items() if isinstance(v, dict) and float(v.get("rate", 0.0)) > 0.0}
+
+    def _save(self) -> None:
+        """Write the entries atomically (a temporary file renamed over the old one)."""
+        if not self.persist or self.path is None:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            tmp = f"{self.path}.{os.getpid()}.{threading.get_ident()}.tmp"
+            with open(tmp, "wb") as fh:
+                fh.write(orjson.dumps({"version": _VERSION, "entries": self._entries}, option=orjson.OPT_SORT_KEYS))
+            os.replace(tmp, self.path)
+        except Exception as exc:  # best-effort: the in-process entries stay valid for this fit
+            logger.warning("stage durations: could not save %s (%r)", self.path, exc)
+
+    def record(self, stage: str, kind: str, wall_s: float, rows: int, cols: int) -> None:
+        """Fold one realized wall into the average of ``stage`` on ``kind`` and persist the store."""
+        cells = float(max(1, int(rows))) * float(max(1, int(cols)))
+        if not (wall_s > 0.0):
+            return
+        rate = float(wall_s) / cells
+        with self._lock:
+            k = self.key(stage, kind)
+            e = self._entries.get(k)
+            if e is None:
+                e = {"rate": rate, "n": 0.0}
+            else:
+                e["rate"] = (1.0 - self.alpha) * float(e["rate"]) + self.alpha * rate
+            e["n"] = float(e.get("n", 0.0)) + 1.0
+            e.update(last_wall=float(wall_s), rows=float(rows), cols=float(cols))
+            self._entries[k] = e
+            self._save()
+
+    def estimate(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
+        """The average wall per cell of ``stage`` on ``kind`` times the cells of ``rows x cols``, or ``None`` when nothing was recorded."""
+        with self._lock:
+            e = self._entries.get(self.key(stage, kind))
+        if e is None:
+            return None
+        return float(e["rate"]) * float(max(1, int(rows))) * float(max(1, int(cols)))
+
+    def entries(self) -> "dict[str, dict[str, float]]":
+        """A copy of the entries."""
+        with self._lock:
+            return {k: dict(v) for k, v in self._entries.items()}
+
+
+_STORE: Optional[StageDurationStore] = None
+_STORE_LOCK = threading.Lock()
+
+
+def get_store() -> StageDurationStore:
+    """The process store, persisted under the KTC host directory when pyutilz is installed."""
+    global _STORE
+    with _STORE_LOCK:
+        if _STORE is None:
+            _STORE = StageDurationStore(_default_path())
+        return _STORE
+
+
+def set_store(store: Optional[StageDurationStore]) -> None:
+    """Replace the process store (tests; ``None`` makes the next :func:`get_store` build it again)."""
+    global _STORE
+    with _STORE_LOCK:
+        _STORE = store
+
+
+def ktc_prior(stage: str, kind: str, rows: int, cols: int, cache_getter: "Optional[Callable[[], Any]]" = None) -> Optional[float]:
+    """A wall the kernel tuning cache holds for ``stage`` on ``kind`` (lookup only, never a sweep), scaled to ``rows x cols`` by its ``cells``; ``None`` when it holds none."""
+    try:
+        if cache_getter is None:
+            from .._kernel_tuning import get_kernel_tuning_cache
+
+            cache_getter = get_kernel_tuning_cache
+        cache = cache_getter()
+        if cache is None:
+            return None
+        region = cache.lookup(KTC_KERNEL, stage=stage, kind=kind)
+    except Exception as exc:  # a KTC without the entry or unreadable: no prior
+        logger.debug("stage durations: no KTC prior for %s (%r)", stage, exc)
+        return None
+    if not isinstance(region, dict):
+        return None
+    seconds = region.get("seconds")
+    if not isinstance(seconds, (int, float)) or seconds <= 0:
+        return None
+    cells = region.get("cells")
+    if isinstance(cells, (int, float)) and cells > 0:
+        return float(seconds) * float(max(1, int(rows))) * float(max(1, int(cols))) / float(cells)
+    return float(seconds)
+
+
+def stage_seconds(
+    stage: str, kind: str, rows: int, cols: int, reference_s: float, *, store: Optional[StageDurationStore] = None, cache_getter: "Optional[Callable[[], Any]]" = None
+) -> "tuple[float, str]":
+    """The planned wall of ``stage`` on ``kind`` and its source (``"store"``, ``"ktc"`` or ``"reference"``)."""
+    s = store if store is not None else get_store()
+    got = s.estimate(stage, kind, rows, cols)
+    if got is not None and got > 0.0:
+        return got, "store"
+    prior = ktc_prior(stage, kind, rows, cols, cache_getter)
+    if prior is not None:
+        return prior, "ktc"
+    return float(reference_s) * float(max(1, int(rows))) * float(max(1, int(cols))) / REFERENCE_CELLS, "reference"
+
+
+__all__ = ["StageDurationStore", "get_store", "ktc_prior", "set_store", "stage_seconds"]

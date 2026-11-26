@@ -56,12 +56,14 @@ def plan_stage_slots(
     min_budget_bytes: int = MIN_STAGE_BUDGET_BYTES,
     facts: "Sequence[tuple[int, int, int]] | None" = None,
     vram_weights: "Sequence[float] | None" = None,
+    assign: "Sequence[int] | None" = None,
 ) -> "list[DeviceSlot] | None":
     """One :class:`DeviceSlot` per stage (same order as ``weights``), or ``None`` when some stage would get less than ``min_budget_bytes``.
 
     ``weights`` are the relative costs of the stages (their measured walls, say): they place the stages on devices. ``vram_weights`` (default: ``weights``) split each
     device's memory among its stages: a stage's memory need is not its wall (at 50000 x 100 the shortest cascade, early_b, peaked highest), and budgets by wall
     sent it into out-of-memory fallbacks. ``facts`` overrides the probe with ``[(device id, free bytes, SM count)]``, for tests and for hosts that probed already.
+    ``assign`` fixes the device of every stage (the planner of ``_fe_plan`` chose it); a device that is not among the facts refuses the plan.
     """
     mem_w = list(weights) if vram_weights is None else list(vram_weights)
     if len(mem_w) != len(weights):
@@ -82,6 +84,12 @@ def plan_stage_slots(
     load = {d: 0.0 for d, _f, _s in facts}
     placed: "dict[int, list[int]]" = {d: [] for d, _f, _s in facts}
     sms = {d: s for d, _f, s in facts}
+    if assign is not None:
+        if len(assign) != len(weights) or any(int(d) not in placed for d in assign):
+            return None
+        for i, d in enumerate(assign):
+            placed[int(d)].append(i)
+        order = []
     for i in order:
         best = min(load, key=lambda d: (load[d] + float(weights[i])) / sms[d])
         load[best] += float(weights[i])

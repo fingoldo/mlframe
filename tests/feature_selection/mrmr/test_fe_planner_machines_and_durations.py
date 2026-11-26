@@ -1,0 +1,148 @@
+"""The planner's inputs: the stage duration store (average, persistence, sources), the machine model (cores, RAM, cards, decision rows) and the waves of a plan. Pure logic: no device, no fit."""
+
+import numpy as np
+import pytest
+
+from mlframe.feature_selection.filters._fe_plan import plan
+from mlframe.feature_selection.filters._fe_plan._durations import StageDurationStore, ktc_prior, stage_seconds
+from mlframe.feature_selection.filters._fe_plan._machines import (
+    GpuFacts,
+    MachineFacts,
+    StageSpec,
+    build_stage_model,
+    decision_rows,
+    device_of,
+    plan_waves,
+)
+
+GB = 1 << 30
+SPECS = [StageSpec("early_b", 14.0, 461.0), StageSpec("mid_a", 34.0, 274.0), StageSpec("mid_b", 18.0, 110.0)]
+
+
+def _seconds(spec, kind):
+    """A deterministic wall: the reference seconds, doubled on the host."""
+    return spec.reference_s * (2.0 if kind == "cpu" else 1.0), "reference"
+
+
+def test_the_store_averages_exponentially_and_scales_by_cells(tmp_path):
+    """The first record sets the rate, later ones move it by alpha; the estimate scales with rows x columns."""
+    s = StageDurationStore(str(tmp_path / "d.json"), alpha=0.5, persist=False)
+    s.record("mid_a", "gpu", 10.0, 1000, 10)
+    assert s.estimate("mid_a", "gpu", 1000, 10) == pytest.approx(10.0)
+    s.record("mid_a", "gpu", 20.0, 1000, 10)
+    assert s.estimate("mid_a", "gpu", 1000, 10) == pytest.approx(15.0)
+    assert s.estimate("mid_a", "gpu", 2000, 10) == pytest.approx(30.0)
+    assert s.estimate("mid_a", "cpu", 1000, 10) is None and s.estimate("other", "gpu", 1000, 10) is None
+    s.record("mid_a", "gpu", 0.0, 1000, 10)  # a non-positive wall is ignored
+    assert s.entries()["mid_a@gpu"]["n"] == 2.0
+
+
+def test_the_store_persists_and_survives_a_corrupt_file(tmp_path):
+    """A second store on the same path reads what the first wrote; garbage in the file starts empty."""
+    path = str(tmp_path / "d.json")
+    a = StageDurationStore(path)
+    a.record("early_b", "gpu", 8.0, 500, 20)
+    b = StageDurationStore(path)
+    assert b.estimate("early_b", "gpu", 500, 20) == pytest.approx(8.0)
+    with open(path, "wb") as fh:
+        fh.write(b"not json")
+    assert StageDurationStore(path).entries() == {}
+
+
+def test_the_planned_seconds_name_their_source(tmp_path):
+    """Store first, then a KTC prior (scaled by its cells), then the reference scaled to the frame."""
+    s = StageDurationStore(str(tmp_path / "d.json"), persist=False)
+    sec, src = stage_seconds("mid_a", "gpu", 100_000, 100, 34.0, store=s, cache_getter=lambda: None)
+    assert src == "reference" and sec == pytest.approx(34.0)
+    sec, src = stage_seconds("mid_a", "gpu", 200_000, 100, 34.0, store=s, cache_getter=lambda: None)
+    assert sec == pytest.approx(68.0)
+
+    class Cache:
+        """A KTC with one entry."""
+
+        def lookup(self, kernel, **dims):
+            """The entry for mid_a on a card, 10 s at 1e6 cells."""
+            return {"seconds": 10.0, "cells": 1e6} if dims.get("stage") == "mid_a" else None
+
+    assert ktc_prior("mid_a", "gpu", 2_000, 1_000, lambda: Cache()) == pytest.approx(20.0)
+    sec, src = stage_seconds("mid_a", "gpu", 2_000, 1_000, 34.0, store=s, cache_getter=lambda: Cache())
+    assert src == "ktc" and sec == pytest.approx(20.0)
+    s.record("mid_a", "gpu", 5.0, 2_000, 1_000)
+    assert stage_seconds("mid_a", "gpu", 2_000, 1_000, 34.0, store=s, cache_getter=lambda: Cache()) == (pytest.approx(5.0), "store")
+
+
+def test_the_decision_rows_follow_the_shared_subsample_not_the_frame():
+    """The shared subsample index sets the rows (never above the frame's); without it the estimator's subsample size; else the frame."""
+
+    class E:
+        """An estimator with a shared subsample of 30000 rows."""
+
+        _fe_shared_subsample_idx = np.arange(30_000)
+
+    assert decision_rows(E(), 1_000_000) == 30_000
+    assert decision_rows(E(), 10_000) == 10_000
+
+    class F:
+        """An estimator that only names the subsample size."""
+
+        fe_check_pairs_subsample_n = 65_536
+
+    assert decision_rows(F(), 1_000_000) == 65_536
+    assert decision_rows(object(), 123_456) == 123_456
+
+
+@pytest.mark.parametrize(
+    "gpus, expected",
+    [
+        ((), {"cpu"}),  # no card: the host mode only
+        ((GpuFacts(0, 4 * GB, 6),), {"gpu0"}),  # one card with room
+        ((GpuFacts(0, 4 * GB, 6), GpuFacts(1, 12 * GB, 20)), {"gpu0", "gpu1"}),  # two cards of different size
+        ((GpuFacts(0, GB // 2, 6),), {"cpu"}),  # a card whose free memory is below the cushion: the host
+    ],
+)
+def test_the_modes_of_a_stage_follow_the_cards_that_hold_it(gpus, expected):
+    """A stage has a mode on every card with room for its need, and a host mode only when no card has."""
+    m = build_stage_model(SPECS[:1], MachineFacts(cores=8, ram_free=8.0 * GB, gpus=gpus), rows=1_000_000, cols=100, vram_rows=30_000, seconds=_seconds)
+    assert {mode.machine for mode in m.instance.by_name()[SPECS[0].name].modes} == expected
+
+
+def test_the_vram_need_scales_with_the_decision_rows_not_the_frame():
+    """At 1M rows with a 30000-row decision subsample the need is the 50000-row peak (the floor of the scaling), so three stages fit a 4 GB card side by side."""
+    facts = MachineFacts(cores=8, ram_free=32.0 * GB, gpus=(GpuFacts(0, 4 * GB, 6),))
+    small = build_stage_model(SPECS, facts, rows=1_000_000, cols=100, vram_rows=30_000, seconds=_seconds)
+    big = build_stage_model(SPECS, facts, rows=1_000_000, cols=100, vram_rows=1_000_000, seconds=_seconds)
+    assert all(any(mode.machine == "gpu0" for mode in t.modes) for t in small.instance.tasks)
+    assert any(all(mode.machine == "cpu" for mode in t.modes) for t in big.instance.tasks)  # scaled by the full rows no stage would fit the card
+
+
+def test_a_128_core_host_without_cards_overlaps_three_stages():
+    """Three stages each holding a third of the cores run together on a big host: the makespan is the longest stage, not the sum."""
+    facts = MachineFacts(cores=128, ram_free=512.0 * GB, gpus=())
+    m = build_stage_model(SPECS, facts, rows=100_000, cols=100, vram_rows=100_000, seconds=_seconds)
+    p = plan(m.instance, time_limit_s=0.2)
+    assert p.makespan == pytest.approx(max(2.0 * s.reference_s for s in SPECS), rel=1e-6)
+
+
+def test_the_gil_and_the_cores_keep_a_fourth_stage_out():
+    """A fourth stage would exceed the interpreter lock's capacity of one (each holds a third): it waits, as the four-lane overlap measured slower."""
+    four = [*SPECS, StageSpec("early_a", 25.0, 486.0)]
+    m = build_stage_model(four, MachineFacts(cores=128, ram_free=512.0 * GB, gpus=()), rows=100_000, cols=100, vram_rows=100_000, seconds=_seconds)
+    p = plan(m.instance, time_limit_s=0.2)
+    pl = list(p.placements.values())
+    assert max(sum(1 for q in pl if q.start <= x.start + 1e-9 < q.end) for x in pl) <= 3, "four stages ran at once"
+    assert max(q.start for q in pl) > 0.0, "the fourth stage did not wait"
+
+
+def test_plan_waves_groups_stages_that_start_together_in_order():
+    """Placements become waves by start time; inside a wave the stage order."""
+
+    class P:
+        """A placement."""
+
+        def __init__(self, task, start):
+            self.task, self.start = task, start
+
+    names = ["a", "b", "c"]
+    assert plan_waves([P("b", 0.0), P("a", 0.0), P("c", 5.0)], names) == [[0, 1], [2]]
+    assert plan_waves([P("a", 0.0), P("b", 3.0), P("c", 6.0)], names) == [[0], [1], [2]]
+    assert device_of("gpu1") == 1 and device_of("cpu") is None

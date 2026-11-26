@@ -56,12 +56,33 @@ def _run_four_stages_together(self, stages, after_early_a, _y_np, _X_step_input,
     return None
 
 
+def _run_later_cascades(self, later, n_rows, n_cols):
+    """The results of early_b, mid_a and mid_b run together on the best placement the machine allows, or ``None`` when they have to run one after another: the planner of
+    ``filters/_fe_plan`` first (``_fe_stage_planned``), then the three together when they fit the RAM, else the fastest order-keeping waves that do (``_fe_stage_waves``)."""
+    from ._fe_stage_planned import planner_enabled, run_planned_cascades
+
+    outs = run_planned_cascades(self, later, n_rows, n_cols) if planner_enabled() else None
+    if outs is not None:
+        return outs
+    if memory_allows_concurrency(n_rows, n_cols):
+        # no device plan for four stages: the three later cascades together, as before
+        return run_stages_concurrently(self, later, n_rows=n_rows)
+    from ._fe_stage_waves import plan_stage_waves, run_stage_waves
+
+    waves = plan_stage_waves(n_rows, n_cols)
+    if waves is None:
+        return None
+    logging.getLogger(__name__).info("FE stage concurrency: the cascades run in waves %s (early_b, mid_a, mid_b = 0, 1, 2)", waves)
+    return run_stage_waves(self, later, waves, n_rows=n_rows)
+
+
 def _run_fe_stage_cascades(self, X, y, verbose, fe_max_steps, _y_np, _fe_family_on, _fe_budget_ok, _fit_entry_nan_mask, recipes):
     """Run early_a, early_b, mid_a and mid_b on the same step-input frame; return the merged frame and the raw input columns recorded before FE."""
     # A constant or all-NaN input column carries no signal, and as an operand it only dilutes the candidate pools (the orth triplet seeds, the pair budget): the stages read the step input without
     # them, and the frame that continues keeps every column, so the support indices and the recorded raw columns are unchanged.
     # A lap ends with its stage; an unset hook (tests passing a plain callable) is skipped.
     _close_lap = getattr(_fe_family_on, "close_lap", lambda: None)
+    self.fe_plan_report_ = {}  # this fit's plans (``_fe_stage_planned``): the hybrid variant lanes of early_a, then the later cascades
     _X_full = X
     _dead = [c for c, reason in (getattr(self, "degenerate_columns_", None) or {}).items() if reason in ("constant", "all_nan")]
     _X_step_input = fe_drop_columns(_X_full, _dead)
@@ -156,19 +177,7 @@ def _run_fe_stage_cascades(self, X, y, verbose, fe_max_steps, _y_np, _fe_family_
     if dominant_candidate(X, _y_np) is not None:
         return X, _raw_input_cols_pre_fe
     if concurrency_enabled():
-        _later = [_stage_early_b, _stage_mid_a, _stage_mid_b]
-        if memory_allows_concurrency(len(_X_step_input), _X_step_input.shape[1]):
-            # no device plan for four stages: the three later cascades together, as before
-            outs = run_stages_concurrently(self, _later, n_rows=len(_X_step_input))
-        else:
-            # the three do not fit the RAM together: the fastest order-keeping split into waves that do (``_fe_stage_waves``), or one after the other when none has two stages
-            from ._fe_stage_waves import plan_stage_waves, run_stage_waves
-
-            _waves = plan_stage_waves(len(_X_step_input), _X_step_input.shape[1])
-            outs = None
-            if _waves is not None:
-                logging.getLogger(__name__).info("FE stage concurrency: the cascades run in waves %s (early_b, mid_a, mid_b = 0, 1, 2)", _waves)
-                outs = run_stage_waves(self, _later, _waves, n_rows=len(_X_step_input))
+        outs = _run_later_cascades(self, [_stage_early_b, _stage_mid_a, _stage_mid_b], len(_X_step_input), _X_step_input.shape[1])
         if outs is not None:
             for out in outs:
                 X = _fe_merge_new_columns(X, out, _X_step_input)

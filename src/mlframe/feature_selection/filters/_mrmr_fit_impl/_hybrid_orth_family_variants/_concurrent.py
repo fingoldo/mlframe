@@ -12,7 +12,10 @@ from __future__ import annotations
 import logging
 import os
 import functools
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
+
+if TYPE_CHECKING:
+    from ..._fe_plan._machines import StageSpec
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +43,9 @@ def run_groups_concurrently(
     self: Any, X: Any, kwargs: dict, groups: "tuple[Callable[..., Any], Callable[..., Any], Callable[..., Any], Callable[..., Any]]",
 ) -> Optional[Any]:
     """The frame after all four groups, or ``None`` when no device plan exists for the concurrent groups (the caller then runs them in order)."""
+    from ..._fe_plan._machines import decision_rows
     from .._fe_stage_concurrency import merge_stage_state, private_copy, run_stages_concurrently, snapshot
+    from .._fe_stage_planned import _set_report, planner_enabled, run_planned_lanes
     from .._fe_stage_merge import _fe_merge_new_columns
 
     g1, g2, g3, g4 = groups
@@ -94,7 +99,17 @@ def run_groups_concurrently(
         columns, as in every other variant); only the three-gate stage needs group 1's columns and stays after the groups."""
         return stage(g1_head, 0)(holder), stage(bootstrap_stage, 4)(holder), stage(ksg_stage, 5)(holder)
 
-    outs = run_stages_concurrently(_Holder(), [lane_head_with_group2_stages, lane_with_tail, lane_group4_with_routing], _GROUP_WEIGHTS, vram_weights=_GROUP_VRAM_WEIGHTS, n_rows=len(X))
+    lanes = [lane_head_with_group2_stages, lane_with_tail, lane_group4_with_routing]
+    outs = None
+    plan_report: dict = {}
+    if planner_enabled():
+        # the plan of ``filters/_fe_plan`` (``_fe_stage_planned``): the lanes in waves on the cards the plan chose; ``None`` (no plan, nothing ran) keeps the device gate below
+        outs = run_planned_lanes(
+            lanes, hybrid_lane_specs(), group="hybrid_variants", rows=len(X), cols=int(X.shape[1]), vram_rows=decision_rows(self, len(X)), report=plan_report
+        )
+    if outs is None:
+        plan_report = {}
+        outs = run_stages_concurrently(_Holder(), lanes, _GROUP_WEIGHTS, vram_weights=_GROUP_VRAM_WEIGHTS, n_rows=len(X))
     if outs is None:
         return None
     by_slot = {slot: est for slot, est in copies}
@@ -126,7 +141,17 @@ def run_groups_concurrently(
         _drop_repeated_features(self)
         _fold_recipes(recipes, base_recipes, private_recipes[slot], skip=set(dup))
         acc = _fe_merge_new_columns(acc, out, X)
+    if plan_report:
+        _set_report(self, "hybrid_variants", plan_report)
     return acc
+
+
+def hybrid_lane_specs() -> "list[StageSpec]":
+    """The three lanes with their reference walls (seconds at 100000 x 100) and device peaks (MB at 50000 rows), the store keys of their realized walls."""
+    from ..._fe_plan._machines import StageSpec
+
+    names = ("head_group2", "group3_tail", "group4_routing")
+    return [StageSpec(n, float(w), float(v)) for n, w, v in zip(names, _GROUP_WEIGHTS, _GROUP_VRAM_WEIGHTS)]
 
 
 def _fold_group2_stage(self: Any, acc: Any, X: Any, base_state: Any, base_cols: "set[str]", est: Any, private: dict, out: Any, recipes: dict, base_recipes: dict) -> Any:

@@ -1,0 +1,189 @@
+"""The machines of a fit and the scheduling instance of a set of independent FE stages on them (section 2a, item 2 of the speed plan).
+
+A machine is the host (``"cpu"``) or one visible GPU (``"gpu{d}"``). The cumulative resources are the free memory of every card (``vram{d}``, its free bytes less a cushion), the free host RAM
+(``ram``), the logical cores (``cores``) and the interpreter lock (``gil``, capacity 1). A stage has a mode on every card whose free memory holds its VRAM need; it has a host mode only when no card
+can hold it (or there is no card), since the cascades' own device paths cannot be told to stay on the host. The VRAM need of a stage is its measured peak (MB at 50000 rows) scaled by the DECISION
+rows of the fit (the shared FE subsample the families score on), not by ``len(X)``: scaling by the full rows over-estimated the need tenfold at 1M rows and refused every overlap on a 4 GB card
+(PLAN-SPEED-22, 41). Each stage holds a third of the cores and of the interpreter lock: three stages may overlap, four may not (PLAN-SPEED-41 measured the four-lane overlap slower on 4 cores).
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional, Sequence
+
+from ._model import Instance, Mode, Task
+
+logger = logging.getLogger(__name__)
+
+#: Device memory kept free beside the stages (the same cushion ``plan_stage_slots`` keeps).
+VRAM_CUSHION_BYTES = 1 << 30
+#: The smallest budget of a stage slot (``_fe_device_scheduler.MIN_STAGE_BUDGET_BYTES``).
+MIN_STAGE_BYTES = 256 << 20
+#: Rows the stage VRAM peaks were measured at.
+VRAM_MEASURED_ROWS = 50_000
+#: The share of the cores and of the interpreter lock one stage holds.
+STAGE_SHARE = 1.0 / 3.0
+#: A host mode on a machine with cards runs this many times longer than the stage's device estimate, until the store has measured it.
+HOST_SLOWDOWN = 2.0
+
+
+@dataclass(frozen=True)
+class GpuFacts:
+    """A visible card: its index, the bytes the fit can still use on it, its SM count and name."""
+
+    device_id: int
+    free_bytes: int
+    sms: int = 1
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class MachineFacts:
+    """The host: logical cores, free RAM in bytes and the visible cards."""
+
+    cores: int
+    ram_free: float
+    gpus: tuple[GpuFacts, ...] = ()
+
+
+@dataclass(frozen=True)
+class StageSpec:
+    """A stage to plan: its name (the store key), its reference wall (seconds at 100000 x 100), its device peak (MB at 50000 rows) and the frames of host RAM it holds."""
+
+    name: str
+    reference_s: float
+    vram_mb: float
+    ram_frames: float = 4.0 / 3.0
+    share: float = STAGE_SHARE
+
+
+@dataclass
+class StageModel:
+    """The instance of a stage set and what it was built from (the source of every duration, the facts)."""
+
+    instance: Instance
+    sources: "dict[str, str]" = field(default_factory=dict)
+    facts: Optional[MachineFacts] = None
+
+
+def probe_machine() -> MachineFacts:
+    """The facts of this host now: ``os.cpu_count()``, the free RAM and every visible card's free memory (driver free plus the default pool's cached blocks) and SM count."""
+    from mlframe.system import host_memory
+
+    cores = int(os.cpu_count() or 1)
+    try:
+        ram = float(host_memory()[0])
+    except Exception as exc:  # an unreadable RAM figure: assume room for one stage at a time, the sequential order
+        logger.info("planner: free RAM unreadable (%r)", exc)
+        ram = 0.0
+    gpus: list[GpuFacts] = []
+    try:
+        import cupy as cp
+
+        from .._fe_device_scheduler import _device_facts
+
+        for d, free_b, sms in _device_facts(cp, None):
+            try:
+                name = str(cp.cuda.runtime.getDeviceProperties(d).get("name", b"").decode(errors="replace"))
+            except Exception:  # best-effort: the name is for the report only
+                name = ""
+            gpus.append(GpuFacts(int(d), int(free_b), int(sms), name))
+    except Exception as exc:  # no cupy or no device: a host-only machine
+        logger.debug("planner: no usable card (%r)", exc)
+    return MachineFacts(cores=cores, ram_free=ram, gpus=tuple(gpus))
+
+
+def decision_rows(estimator: Any, n_rows: int) -> int:
+    """The rows the FE families score on: the shared FE subsample when the fit drew one, else the subsample size the estimator would draw, else ``n_rows``."""
+    n = int(n_rows)
+    idx = getattr(estimator, "_fe_shared_subsample_idx", None)
+    if idx is not None:
+        try:
+            return max(1, min(n, len(idx)))
+        except TypeError:
+            pass
+    size = None
+    resolver = getattr(estimator, "_default_screen_subsample_n", None)
+    try:
+        if callable(resolver):
+            size = resolver()
+        if size is None:
+            size = getattr(estimator, "fe_check_pairs_subsample_n", None)
+        if size is not None and int(size) > 0:
+            return max(1, min(n, int(size)))
+    except Exception as exc:  # an unusual estimator: the full rows, the conservative answer
+        logger.debug("planner: subsample size unreadable (%r)", exc)
+    return max(1, n)
+
+
+def build_stage_model(
+    specs: Sequence[StageSpec],
+    facts: MachineFacts,
+    *,
+    rows: int,
+    cols: int,
+    vram_rows: int,
+    seconds: "Callable[[StageSpec, str], tuple[float, str]]",
+    scale: "Optional[Sequence[float]]" = None,
+) -> StageModel:
+    """The instance of the independent stages ``specs`` on ``facts``.
+
+    ``seconds(spec, kind)`` gives a stage's wall on a machine of kind ``"gpu"`` or ``"cpu"`` and its source; a card runs it in ``wall * (most SMs / its SMs)``. ``scale`` multiplies the durations (the
+    correction of a rolling re-plan). ``vram_rows`` are the decision rows."""
+    cells_bytes = float(max(1, rows)) * float(max(1, cols)) * 4.0
+    capacity: "dict[str, float]" = {"cores": float(max(1, facts.cores)), "gil": 1.0, "ram": max(0.0, float(facts.ram_free))}
+    for g in facts.gpus:
+        capacity[f"vram{g.device_id}"] = float(max(0, int(g.free_bytes) - VRAM_CUSHION_BYTES))
+    top_sms = max((max(1, g.sms) for g in facts.gpus), default=1)
+    tasks = []
+    sources: "dict[str, str]" = {}
+    for i, spec in enumerate(specs):
+        factor = float(scale[i]) if scale is not None else 1.0
+        cores = max(1.0, min(capacity["cores"], float(math.floor(capacity["cores"] * spec.share + 1e-9))))
+        # a single stage always fits the RAM (it runs alone in the sequential order too); the demand decides what may overlap
+        ram = min(capacity["ram"], spec.ram_frames * cells_bytes) if capacity["ram"] > 0 else 0.0
+        base = {"cores": cores, "gil": min(1.0, spec.share), "ram": ram}
+        vram_need = max(float(MIN_STAGE_BYTES), float(spec.vram_mb) * float(1 << 20) * max(1.0, float(vram_rows) / VRAM_MEASURED_ROWS))
+        modes: list[Mode] = []
+        gpu_s = None
+        if facts.gpus:
+            gpu_s, src = seconds(spec, "gpu")
+            sources[spec.name] = src
+            modes.extend(
+                Mode(f"gpu{g.device_id}", gpu_s * factor * top_sms / max(1, g.sms), dict(base, **{f"vram{g.device_id}": vram_need}))
+                for g in facts.gpus
+                if vram_need <= capacity[f"vram{g.device_id}"]
+            )
+        if not modes:
+            cpu_s, src = seconds(spec, "cpu")
+            if gpu_s is not None and src == "reference":
+                cpu_s = gpu_s * HOST_SLOWDOWN  # a card that cannot hold the stage: the host path, slower than the device estimate until measured
+            sources[spec.name] = src
+            modes.append(Mode("cpu", cpu_s * factor, base))
+        tasks.append(Task(spec.name, tuple(modes)))
+    return StageModel(Instance(tuple(tasks), capacity), sources, facts)
+
+
+def plan_waves(placements: "Sequence[Any]", names: Sequence[str]) -> "list[list[int]]":
+    """The plan's placements as waves of stage indices: the stages planned to start together run together, the waves in the order of their starts; inside a wave the stage order."""
+    index = {n: i for i, n in enumerate(names)}
+    waves: "list[list[int]]" = []
+    current_start: Optional[float] = None
+    for p in sorted(placements, key=lambda p: (p.start, index[p.task])):
+        if current_start is None or p.start > current_start + 1e-6:
+            waves.append([])
+            current_start = p.start
+        waves[-1].append(index[p.task])
+    return [sorted(w) for w in waves]
+
+
+def device_of(machine: str) -> Optional[int]:
+    """The card index of a machine name, ``None`` for the host."""
+    return int(machine[3:]) if machine.startswith("gpu") else None
+
+
+__all__ = ["GpuFacts", "MachineFacts", "StageModel", "StageSpec", "build_stage_model", "decision_rows", "device_of", "plan_waves", "probe_machine"]

@@ -19,6 +19,7 @@ On by default since 2026-11-03 (``MLFRAME_FE_STAGE_CONCURRENCY=0`` turns it off)
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import logging
 import os
@@ -215,6 +216,34 @@ def _stages_fit_device(vram_weights: "Sequence[float]", n_rows: int) -> bool:
     return True
 
 
+def _stage_slots(stages: Sequence[Any], weights: Sequence[float], vram_weights: Sequence[float], n_rows: "int | None", devices: "Sequence[int | None] | None") -> "list[Any] | None":
+    """One device slot per stage (``None`` for a host stage), or ``None`` when no plan exists: the planner's cards when ``devices`` is given, else the scaled-peak gate and the memory split."""
+    from .._fe_device_scheduler import plan_stage_slots
+
+    if devices is not None:
+        if len(devices) != len(stages):
+            raise ValueError("devices must have one entry per stage")
+        on_card = [i for i, d in enumerate(devices) if d is not None]
+        slots: "list[Any]" = [None] * len(stages)
+        if on_card:
+            card_slots = plan_stage_slots(
+                [weights[i] for i in on_card], vram_weights=[vram_weights[i] for i in on_card], assign=[int(devices[i]) for i in on_card]  # type: ignore[arg-type]
+            )
+            if card_slots is None or len(card_slots) != len(on_card):
+                logger.info("FE stage concurrency: the planned device slots are refused (a stage would get too little VRAM); running the stages one by one")
+                return None
+            for i, slot in zip(on_card, card_slots):
+                slots[i] = slot
+        return slots
+    if n_rows is not None and not _stages_fit_device(vram_weights, int(n_rows)):
+        return None
+    planned = plan_stage_slots(list(weights), vram_weights=list(vram_weights))
+    if planned is None or len(planned) != len(stages):
+        logger.info("FE stage concurrency: no device plan (a stage would get too little VRAM); running the cascades one by one")
+        return None
+    return list(planned)
+
+
 def run_stages_concurrently(
     estimator: Any,
     stages: Sequence[Callable[[Any], Any]],
@@ -222,23 +251,23 @@ def run_stages_concurrently(
     merge_count: "Callable[[list], int] | None" = None,
     vram_weights: "Sequence[float] | None" = None,
     n_rows: "int | None" = None,
+    devices: "Sequence[int | None] | None" = None,
 ) -> "list[Any] | None":
     """Results of ``stages`` (each called with a private copy of ``estimator``) run together, one per device slot, or ``None`` when no plan exists (the caller then runs them in order).
 
     The estimator's attributes are merged back in stage order before returning. A stage's exception is raised after all workers ended, for the first failing stage in order.
     ``merge_count(outcomes)`` (called with the first stage's result, the rest ``None``) may keep only the first stages' state, as a sequential run that stops after
     them (a dominant candidate) would; the dropped stages' results come back as ``None`` and their failures are ignored, since a sequential run never ran them.
+    ``devices`` (the planner of ``_fe_plan``) fixes the card of every stage, ``None`` for a host stage, which runs without a slot of its own; the planner has checked the stages' memory against
+    every card's capacity, so the scaled-peak gate is skipped.
     """
-    from .._fe_device_scheduler import plan_stage_slots, stage_device_slot
+    from .._fe_device_scheduler import stage_device_slot
     from .._fit_context import capture_fit_context, fit_context_scope
 
     if vram_weights is None:
         vram_weights = STAGE_VRAM_WEIGHTS if len(stages) == 3 else (STAGE_VRAM_WEIGHTS_WITH_EARLY_A if len(stages) == 4 else weights)
-    if n_rows is not None and not _stages_fit_device(vram_weights, int(n_rows)):
-        return None
-    slots = plan_stage_slots(list(weights), vram_weights=list(vram_weights))
-    if slots is None or len(slots) != len(stages):
-        logger.info("FE stage concurrency: no device plan (a stage would get too little VRAM); running the cascades one by one")
+    slots = _stage_slots(stages, weights, vram_weights, n_rows, devices)
+    if slots is None:
         return None
     base = snapshot(estimator)
     copies = [private_copy(estimator) for _ in stages]
@@ -253,7 +282,8 @@ def run_stages_concurrently(
         epoch0 = time.time() if stage_ledger.enabled() else 0.0
         stage_failed = True
         try:
-            with fe_deadline_scope(deadline), fit_context_scope(context), stage_device_slot(slots[i], i):
+            slot_scope = stage_device_slot(slots[i], i) if slots[i] is not None else contextlib.nullcontext()
+            with fe_deadline_scope(deadline), fit_context_scope(context), slot_scope:
                 out = stages[i](copies[i])
             stage_failed = False
             return out
@@ -261,8 +291,9 @@ def run_stages_concurrently(
             try:
                 close_thread_laps()  # the stage's last family lap ends with the stage, on this worker thread
                 if epoch0:  # the stage ledger: the cascade, the device slot it ran in and the step-input frame it read
-                    stage_ledger.record(f"fe_stage_{i}", epoch0, time.time(), device=f"gpu:{slots[i].device_id}", in_gb=input_gb)
-                _synchronize_device(slots[i].device_id)  # the wall is the stage's work, not the launch of its last kernel
+                    stage_ledger.record(f"fe_stage_{i}", epoch0, time.time(), device=f"gpu:{slots[i].device_id}" if slots[i] is not None else "cpu", in_gb=input_gb)
+                if slots[i] is not None:
+                    _synchronize_device(slots[i].device_id)  # the wall is the stage's work, not the launch of its last kernel
             except Exception as cleanup_exc:
                 if not stage_failed:
                     raise

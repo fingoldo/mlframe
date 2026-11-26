@@ -57,6 +57,7 @@ def test_a_fit_whose_cascades_do_not_fit_together_selects_as_the_sequential_one(
     n = 1500
     X = pd.DataFrame(rng.standard_normal((n, 8)), columns=[f"x{i}" for i in range(8)])
     y = pd.Series(((X["x0"] * X["x1"] + 0.5 * X["x2"] + 0.3 * rng.standard_normal(n)) > 0).astype(int))
+    monkeypatch.setenv("MLFRAME_FE_PLANNER", "0")  # the planner (``_fe_stage_planned``) places the cascades first when it is on; this is the path without it
     monkeypatch.setattr(R, "memory_allows_concurrency", lambda *a: False)
     planned = []
     real_plan = W.plan_stage_waves
@@ -67,3 +68,21 @@ def test_a_fit_whose_cascades_do_not_fit_together_selects_as_the_sequential_one(
     sequential = make_fast_mrmr().fit(X, y)
     monkeypatch.setattr(W, "plan_stage_waves", real_plan)
     assert list(waved.get_feature_names_out()) == list(sequential.get_feature_names_out())
+
+
+def test_the_planner_and_the_waves_select_the_same_as_the_sequential_run(monkeypatch):
+    """The same fit with the planner on (the default), with it off and the gate refusing the three together, and one stage after another: one selection."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl import _fe_stage_cascade_run as R
+    from tests.feature_selection.conftest import make_fast_mrmr
+
+    rng = np.random.default_rng(5)
+    n = 1500
+    X = pd.DataFrame(rng.standard_normal((n, 8)), columns=[f"x{i}" for i in range(8)])
+    y = pd.Series(((X["x0"] * X["x1"] + 0.5 * X["x2"] + 0.3 * rng.standard_normal(n)) > 0).astype(int))
+    planned = make_fast_mrmr().fit(X, y)
+    assert isinstance(getattr(planned, "fe_plan_report_", None), dict)
+    monkeypatch.setenv("MLFRAME_FE_PLANNER", "0")
+    monkeypatch.setattr(R, "memory_allows_concurrency", lambda *a: False)
+    monkeypatch.setattr(W, "plan_stage_waves", lambda *a, **k: None)
+    sequential = make_fast_mrmr().fit(X, y)
+    assert list(planned.get_feature_names_out()) == list(sequential.get_feature_names_out())
