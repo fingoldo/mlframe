@@ -72,15 +72,60 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
     return use_device
 
 
-def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, rtol: float = 1e-9, atol: float | None = None, residency: bool = False) -> Any:
+#: the placements of the data a caller of a host-versus-device kernel can have, as ``(input, output)``: host arrays and a host result (the default), device-resident inputs read back on the host, and device-resident
+#: inputs with the result kept on the device.
+SWEEP_PLACEMENTS = (("host", "host"), ("device", "host"), ("device", "device"))
+
+
+def _cupy_usable() -> bool:
+    """Whether cupy can be imported (the placements beyond host / host exist only then)."""
+    import importlib.util
+
+    return importlib.util.find_spec("cupy") is not None
+
+
+def _everywhere(value: Any, convert: Callable[[Any], Any]) -> Any:
+    """``convert`` applied to every numeric array in ``value`` (tuples, lists and dicts are walked); everything else is returned as it is."""
+    if isinstance(value, tuple):
+        return tuple(_everywhere(v, convert) for v in value)
+    if isinstance(value, list):
+        return [_everywhere(v, convert) for v in value]
+    if isinstance(value, dict):
+        return {k: _everywhere(v, convert) for k, v in value.items()}
+    return convert(value)
+
+
+def _to_device(value: Any) -> Any:
+    """A numeric host array as a device array (other values untouched)."""
+    if isinstance(value, np.ndarray) and value.dtype.kind in "biuf" and value.size:
+        import cupy as cp
+
+        return cp.asarray(value)
+    return value
+
+
+def _to_host(value: Any) -> Any:
+    """A device array as a host array (other values untouched)."""
+    if hasattr(value, "__cuda_array_interface__") and hasattr(value, "get"):
+        import cupy as cp
+
+        return cp.asnumpy(value)
+    return value
+
+
+def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, rtol: float = 1e-9, atol: float | None = None, residency: "bool | str" = "auto") -> Any:
     """The kernel-tuning sweep of a host-versus-device kernel: time both per row count and require the device to agree with the host.
 
     ``host`` and ``device`` are the two callables; ``owner`` is the module's ``__name__``, in which ``_SWEEP_ROWS`` and ``_sweep_inputs`` are looked up at call time, so the module
     can define them after the sweep is built. ``atol`` defaults to ``rtol``.
 
-    ``residency=True`` makes the sweep scenario-aware (for an entry declared with ``residencies=``): the returned tuner takes ``data_in_residency`` and ``data_out_residency``, the
-    inputs are placed by the module's ``_sweep_place(inputs, residency)`` outside the timing, and both callables receive ``data_out_residency=`` and return their result in that
-    placement as a host-comparable value (a vector reduced on the side the result lives, so the comparison adds one small copy to both backends alike)."""
+    The verdict of a sweep holds for the placement of the data it timed, so the sweep runs once per placement of ``SWEEP_PLACEMENTS`` (the returned tuner carries them as ``.residencies``, which
+    ``kernel_tuner`` takes for the entry): ``residency="auto"`` (the default, needs cupy) places the module's inputs on the device for the device-resident scenarios by itself, hands the host
+    callable host copies of them (the read-back is part of what a host kernel costs on data that lives on the device), hands the device callable the device arrays (and, if it cannot take them,
+    host copies: a pessimistic time, never an error) and converts the results to the side the scenario names. ``residency=True`` is the explicit contract: the module defines
+    ``_sweep_place(inputs, residency)`` and both callables take ``data_out_residency=`` and return their result in that placement as a host-comparable value. ``residency=False`` keeps the host-only sweep."""
+    explicit = residency is True
+    automatic = residency == "auto" and _cupy_usable()
 
     def _run_sweep(data_in_residency: str = "host", data_out_residency: str = "host") -> list:
         """Time the host and the device kernel per row count in the given data placement; the device must agree with the host."""
@@ -89,11 +134,31 @@ def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, r
         module = sys.modules[owner]
         make_inputs = module._sweep_inputs
         host_fn, device_fn = host, device
-        if residency:
-            place = vars(module).get("_sweep_place", lambda inputs, res: inputs)  # optional module hook, see the docstring
+        if explicit or (automatic and "_sweep_place" in vars(module)):
+            place = vars(module).get("_sweep_place", lambda inputs, res: inputs)  # module hook, see the docstring
             make_inputs = lambda dims: place(module._sweep_inputs(dims), data_in_residency)  # noqa: E731 - small adapter
             host_fn = lambda *a: host(*a, data_out_residency=data_out_residency)  # noqa: E731
             device_fn = lambda *a: device(*a, data_out_residency=data_out_residency)  # noqa: E731
+        elif automatic:
+            on_device = data_in_residency == "device"
+            result_side = _to_device if data_out_residency == "device" else _to_host
+            if on_device:
+                make_inputs = lambda dims: _everywhere(module._sweep_inputs(dims), _to_device)  # noqa: E731 - small adapter
+
+            def host_fn(*a: Any) -> Any:
+                """The host kernel on host copies of the inputs, its result on the side of the scenario."""
+                return _everywhere(host(*_everywhere(a, _to_host)), result_side)
+
+            def device_fn(*a: Any) -> Any:
+                """The device kernel on the inputs as placed (host copies when it cannot take device arrays), its result on the side of the scenario."""
+                try:
+                    out = device(*a)
+                except Exception:  # a kernel that only reads host arrays: the scenario then pays the read-back, which is its honest cost
+                    if not on_device:
+                        raise
+                    out = device(*_everywhere(a, _to_host))
+                return _everywhere(out, result_side)
+
         return list(
             sweep_backend_grid(
                 {"host": host_fn, "device": device_fn},
@@ -106,6 +171,8 @@ def host_device_sweep(owner: str, host: Any, device: Any, *, repeats: int = 3, r
             )
         )
 
+    if explicit or automatic:
+        _run_sweep.residencies = SWEEP_PLACEMENTS  # type: ignore[attr-defined]
     return _run_sweep
 
 
