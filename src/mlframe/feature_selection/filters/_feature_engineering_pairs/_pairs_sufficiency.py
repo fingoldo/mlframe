@@ -55,6 +55,17 @@ def _hats(u: np.ndarray, k: int) -> np.ndarray:
     return np.asarray(np.maximum(0.0, 1.0 - np.abs(u[:, None] - knots[None, :]) / width))
 
 
+def _solve_spd(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
+    """Solve ``matrix @ w = rhs`` for the symmetric positive definite normal-equation matrix (a Gram matrix plus the ridge). The Cholesky route takes 0.11 ms for a 100 x 100 system; ``np.linalg.solve`` (LU) took 3 ms on
+    an idle 8-thread OpenBLAS and 13 ms inside a fit, where its threads contend with the other stages (15 solves of a pair's test were 0.19 of its 0.34 s). A matrix that is not numerically positive definite falls back to LU."""
+    from scipy.linalg import LinAlgError, cho_factor, cho_solve
+
+    try:
+        return np.asarray(cho_solve(cho_factor(matrix, check_finite=False), rhs, check_finite=False))
+    except LinAlgError:
+        return np.asarray(np.linalg.solve(matrix, rhs))
+
+
 def _oof_errors(basis: np.ndarray, y: np.ndarray, folds: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
     """Per-row out-of-fold ``(absolute error, squared error)`` of a ridge fit of ``y`` on ``basis`` (normal equations per fold, the Gram matrix built once)."""
     n, width = basis.shape
@@ -68,7 +79,7 @@ def _oof_errors(basis: np.ndarray, y: np.ndarray, folds: np.ndarray) -> "tuple[n
     for fold in range(FOLDS):
         test = folds == fold
         held = basis[test]
-        weights = np.linalg.solve(gram - (held.T @ held) + penalty, moment - held.T @ y[test])
+        weights = _solve_spd(gram - (held.T @ held) + penalty, moment - held.T @ y[test])
         residual[test] = y[test] - held @ weights
     return np.abs(residual), residual**2
 
