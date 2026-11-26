@@ -199,3 +199,20 @@ class TestRandomFourierE2E:
         m2 = pickle.loads(pickle.dumps(m))  # nosec B301 -- round-trip of a locally-created, trusted object
         Xt_after = m2.transform(X)
         pd.testing.assert_frame_equal(Xt_before, Xt_after)
+
+
+def test_apply_rff_params_row_blocks_equal_one_product():
+    """The row-blocked projection stores the same values as one whole-frame double product (memory fix for 1M rows)."""
+    import numpy as np
+
+    from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+    from mlframe.feature_selection.filters._random_fourier_features_fe import _apply_rff_params, _draw_rff_params
+
+    rng = np.random.default_rng(3)
+    X = rng.standard_normal((300_000, 5)).astype(np.float32)
+    W, b = _draw_rff_params(5, 64, 0)
+    got = _apply_rff_params(X, W, b, 1.7)
+    Z = (X.astype(np.float64) @ W) / 1.7 + b
+    want = np.asarray(np.sqrt(2.0 / 64) * np.cos(Z), dtype=_crit_np_dtype())
+    assert got.dtype == want.dtype
+    np.testing.assert_array_equal(got, want)
