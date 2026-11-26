@@ -47,7 +47,7 @@ class MRMRParams(BaseModel):
     quantization_nbins: int = 10
     quantization_dtype: Any = None
     max_categorical_cardinality: int | None = 127
-    categorical_fold_strategy: str = "frequency"
+    categorical_fold_strategy: Literal["frequency", "min_support", "target_stat"] = "frequency"
     categorical_fold_min_support: int = 5
     binning_scheme: Literal["quantile", "uniform", "mdlp", "mdlp_validated", "optimal_joint", "mah", "bayesian_blocks"] = "quantile"
     nbins_rule: Literal["rice_capped", "sturges", "freedman_diaconis", "knuth", "fixed"] | None = None
@@ -115,7 +115,7 @@ class MRMRParams(BaseModel):
     fe_keep_linearly_usable_raw_operands: bool | None = None
     redundancy_policy: str = "drop"
     fe_raw_redundancy_retain_frac: float = 0.15
-    fe_stability_vote_enable: bool | None = True
+    fe_stability_vote_enable: bool | None = None
     fe_stability_vote_k: int | str = 5
     fe_stability_vote_quorum: float = 0.6
     fe_rung_schedule_enable: bool = True
@@ -135,7 +135,7 @@ class MRMRParams(BaseModel):
     fe_escalation_fourier_max_freqs: int = 3
     fe_escalation_max_candidates_per_pair: int = 3
     fe_escalation_pairness_margin: float = 1.15
-    fe_escalation_underdelivery_enable: bool | None = True
+    fe_escalation_underdelivery_enable: bool | None = None
     fe_escalation_underdelivery_excess_frac: float = 0.05
     fe_escalation_underdelivery_self_ratio: float = 3.0
     fe_synergy_prevalence_rescue_enable: bool = True
@@ -151,7 +151,7 @@ class MRMRParams(BaseModel):
     fe_min_pair_mi_prevalence: float | str = 1.05
     fe_min_engineered_mi_prevalence: float = 0.9
     fe_mm_debias_prevalence: bool = True
-    fe_acceptance: str = "conditional_mi"
+    fe_acceptance: Literal["conditional_mi", "prevalence_ratio"] = "conditional_mi"
     fe_engineered_cmi_retain_frac: float = 0.15
     fe_engineered_cmi_significance_escape_margin: float = 3.0
     fe_engineered_cmi_max_candidates: int = 64
@@ -170,12 +170,12 @@ class MRMRParams(BaseModel):
     fe_max_polynom_coeff: float = 10.0
     fe_hermite_l2_penalty: float = 0.05
     fe_polynomial_basis: str = "chebyshev"
-    fe_pair_prewarp_enable: bool | None = True
+    fe_pair_prewarp_enable: bool | None = None
     fe_pair_prewarp_basis: str = "chebyshev"
     fe_pair_prewarp_max_degree: int = 4
     fe_gate_med_enable: bool = True
     fe_pair_prewarp_uplift_threshold: float = 1.2
-    fe_mi_estimator: str = "plugin"
+    fe_mi_estimator: Literal["plugin", "ksg"] = "plugin"
     fe_optimizer: str = "cupy_kernel"
     fe_warm_start: bool = True
     fe_multi_fidelity: bool = True

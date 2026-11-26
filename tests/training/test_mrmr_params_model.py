@@ -59,3 +59,16 @@ def test_dumped_values_construct_an_mrmr_with_the_same_settings():
     selector = MRMR(**kwargs)
     assert selector.quantization_nbins == 6
     assert selector.quantization_method == "uniform"
+
+
+def test_the_string_options_with_a_fixed_menu_are_refused_at_instantiation():
+    """AUD23-31: ``categorical_fold_strategy``, ``fe_acceptance`` and ``fe_mi_estimator`` are ``Literal`` fields, so a typo raises when the params are built, not at the start of ``fit``."""
+    import pytest
+    from pydantic import ValidationError
+
+    from mlframe.training.fs_params.mrmr import MRMRParams
+
+    for name, bad in (("categorical_fold_strategy", "freq"), ("fe_acceptance", "conditional_MI"), ("fe_mi_estimator", "kde")):
+        with pytest.raises(ValidationError):
+            MRMRParams(**{name: bad})
+    MRMRParams(categorical_fold_strategy="target_stat", fe_acceptance="prevalence_ratio", fe_mi_estimator="ksg")
