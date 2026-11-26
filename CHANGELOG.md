@@ -11,6 +11,7 @@ history.
 
 ## [Unreleased]
 ### Fixed
+- Lazy engineered columns keep int8 bin codes made from the decision subsample instead of full float values (`MLFRAME_FE_LAZY_BIN_POOL=0` restores the values path); the hybrid orthogonal variants share quantile codes, scorer values, the raw MI baseline and meta's correlation matrix within a fit (`MLFRAME_ORTH_SHARED_MEMO=0`); the FE stage planner runs cascades and hybrid lanes in planned waves with a duration store and re-planning (`MLFRAME_FE_PLANNER=0`); the FE pair sweep can score pairs on several threads with results equal to the serial loop (`MLFRAME_FE_PAIR_WORKERS`, off by default).
 - The quantile bin edges of a column are read off the distinct values and counts the edge search already computes for it (`quantiles_from_runs`), so the column is sorted once, not twice: 160 columns of 500000 rows 2.8 -> 2.4 s and 17.0 -> 14.9 CPU-seconds, the same edges.
 - The quantile bin edges of a float32 column held in double precision (the form the edge search reads its columns in) come from the radix sort of its float32 copy instead of `np.percentile`: 23.2 -> 12.5 ms for 500000 values, the same edges.
 - The MDLP edge search can take the sort, the distinct values and the duplicate-pair collapse of its columns from the device in blocks of 8 (`MLFRAME_MDLP_GPU_PRESORT=1`; two fused kernels, page-locked downloads, the same edges: 2.87 against 3.16 s and 11.0 against 15.8 CPU-seconds for 160 columns of 500000 rows on an idle card). Off by default: a paired 500000 x 1000 fit with it took 628.5 s against 482.7 s without it.
