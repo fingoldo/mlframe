@@ -5,6 +5,8 @@ Carved out of ``_binned_numeric_agg_fe``, which re-exports every name so the his
 
 from __future__ import annotations
 
+from ._fast_host_ops import stack_columns
+
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_values
 from typing import Any, cast
 import logging
@@ -236,7 +238,7 @@ def _cheap_mi_group_selection(X: pd.DataFrame, gcands: Sequence[str], y_codes: n
         valid_names.append(g)
         valid_cols.append(cv)
     if valid_names:
-        mat = np.ascontiguousarray(np.column_stack(valid_cols))
+        mat = stack_columns(valid_cols)
         y_codes_i64 = np.ascontiguousarray(y_codes, dtype=np.int64)
         mis = _cheap_mi_batch_njit(mat, y_codes_i64, int(nbins))
         for g, mi in zip(valid_names, mis):

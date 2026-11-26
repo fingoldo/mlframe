@@ -17,6 +17,8 @@ never changes selection.
 """
 from __future__ import annotations
 
+from .._fast_host_ops import stack_columns
+
 from typing import Any, Sequence
 
 import numpy as np
@@ -48,7 +50,7 @@ def collect_and_score(matrices: Sequence[Any], y_codes: np.ndarray, nbins: int =
     # (100000 x 500: 83 ms of host cast plus 49 ms of upload of the 170 ms call); a mix with any wider or non-float column is promoted to double precision as before.
     # Intentional float64: promotion target for a mix that holds a wide or non-float column
     target = np.float32 if all(v.dtype == np.float32 for v in valid) else np.float64
-    big = np.ascontiguousarray(np.column_stack([v if v.dtype == target else v.astype(target) for v in valid]))
+    big = stack_columns([v if v.dtype == target else v.astype(target) for v in valid])
     from .._fe_batch_dispatch import fe_batch_mi
     mi = np.asarray(fe_batch_mi(big, y_codes, nbins))
 

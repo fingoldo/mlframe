@@ -55,6 +55,8 @@ grid bins by percentile edge from ``_GATE_AUTO_EDGE_MIN_ROWS`` rows (same gates,
 scan and the device. ``audits/2026-10-22/profiles/_conditional_gate_fe.md`` has the figures."""
 from __future__ import annotations
 
+from ._fast_host_ops import stack_columns
+
 import logging
 import os
 from dataclasses import dataclass
@@ -319,7 +321,7 @@ def best_existing_op_mi_many(arrs: dict, key_list: Sequence[Sequence[str]], yi: 
     fresh = list(dict.fromkeys(c for k in keys for c in k if c not in raw_mi_memo))
     for a in range(0, len(fresh), _BASELINE_BATCH_COLS):
         part = fresh[a : a + _BASELINE_BATCH_COLS]
-        mis = _mi_classif_batch(np.ascontiguousarray(np.column_stack([np.asarray(arrs[c], dtype=dt) for c in part])), y64, nbins=nbins, rank_binning=rank)
+        mis = _mi_classif_batch(stack_columns([np.asarray(arrs[c], dtype=dt) for c in part]), y64, nbins=nbins, rank_binning=rank)
         for c, m in zip(part, mis):
             raw_mi_memo[c] = float(m)
     out = [0.0] * len(keys)
@@ -333,7 +335,7 @@ def best_existing_op_mi_many(arrs: dict, key_list: Sequence[Sequence[str]], yi: 
             spans.append((i, len(cands), len(cands) + len(mine)))
             cands.extend(mine)
             i += 1
-        mis = _mi_classif_batch(np.ascontiguousarray(np.column_stack(cands).astype(dt, copy=False)), y64, nbins=nbins, rank_binning=rank)
+        mis = _mi_classif_batch(stack_columns(cands).astype(dt, copy=False), y64, nbins=nbins, rank_binning=rank)
         for idx, lo, hi in spans:
             out[idx] = float(max(float(np.max(mis[lo:hi])), max(raw_mi_memo[c] for c in keys[idx])))
     return out
@@ -609,7 +611,7 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     if not cols:
         return [], []
     arrs = [np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols]
-    mat = np.ascontiguousarray(np.column_stack(arrs))
+    mat = stack_columns(arrs)
     # Class-B :311 collapse: this ``mat`` is the FIT-CONSTANT raw column_stack of the (sorted)
     # candidate columns - a pure relevance baseline re-scored across the fit. Under STRICT-residency it already
     # routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311; ride the resident-operand
