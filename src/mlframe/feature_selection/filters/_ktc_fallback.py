@@ -26,6 +26,18 @@ def rows_fallback(owner: str, name: str = "DEVICE_FALLBACK_ROWS") -> "Callable[[
     return _fallback_choice
 
 
+def _placement(operands: Any, data_in_residency: "str | None", data_out_residency: "str | None") -> dict:
+    """The placement keys of ``TunerSpec.choose`` that the caller gave (none: the entry for host-in / host-out answers)."""
+    out: dict = {}
+    if operands is not None:
+        out["operands"] = operands
+    if data_in_residency is not None:
+        out["data_in_residency"] = data_in_residency
+    if data_out_residency is not None:
+        out["data_out_residency"] = data_out_residency
+    return out
+
+
 def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pairs: bool = False) -> Any:
     """The device-or-host decision of a kernel module whose ``kernel_tuner`` entry sits in ``_SPEC`` (module named ``owner``, pass ``__name__``).
 
@@ -36,29 +48,30 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
     logger = logging.getLogger(owner)
 
-    def _decide(work: int) -> bool:
-        """Whether ``work`` (rows, or rows x pairs) runs on the device."""
+    def _decide(work: int, placement: "dict | None" = None) -> bool:
+        """Whether ``work`` (rows, or rows x pairs) runs on the device; ``placement`` (``operands`` / ``data_in_residency`` / ``data_out_residency``) selects the scenario entry of the caller's data."""
         module = sys.modules[owner]
         floor = module.DEVICE_FALLBACK_ROWS
         spec = module._SPEC
         if spec is None:
             return bool(work >= floor)
         try:
-            return bool(str(spec.choose(n_samples=work)) == "device")
+            return bool(str(spec.choose(n_samples=work, **(placement or {}))) == "device")
         except Exception as exc:
             log_throttle(logger, f"{owner}.ktc_choose_failed", logging.WARNING, "%s: KTC choose() failed (%s: %s); the %d-row floor decides", label, type(exc).__name__, exc, floor)
             return bool(work >= floor)
 
     if pairs:
 
-        def pair_device_chosen(n: int, n_pairs: int) -> bool:
-            """Whether ``n_pairs`` pairs over ``n`` rows are scored on the device (the work is rows x pairs)."""
-            return _decide(int(n) * int(n_pairs))
+        def pair_device_chosen(n: int, n_pairs: int, *, operands: Any = None, data_in_residency: "str | None" = None, data_out_residency: "str | None" = None) -> bool:
+            """Whether ``n_pairs`` pairs over ``n`` rows are scored on the device (the work is rows x pairs); the keyword placement (the live arrays as ``operands``, or the named residencies) picks the
+            scenario the data is in, host / host when none is given."""
+            return _decide(int(n) * int(n_pairs), _placement(operands, data_in_residency, data_out_residency))
 
         return pair_device_chosen
 
-    def use_device(n_rows: int) -> bool:
-        """Whether ``n_rows`` rows take the device path."""
+    def use_device(n_rows: int, *, operands: Any = None, data_in_residency: "str | None" = None, data_out_residency: "str | None" = None) -> bool:
+        """Whether ``n_rows`` rows take the device path; the keyword placement (the live arrays as ``operands``, or the named residencies) picks the scenario the data is in, host / host when none is given."""
         from ._gpu_policy import gpu_globally_disabled
 
         if gpu_globally_disabled():
@@ -67,7 +80,7 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
             forced = os.environ.get(env, "").strip()
             if forced in ("0", "1"):
                 return forced == "1"
-        return _decide(int(n_rows))
+        return _decide(int(n_rows), _placement(operands, data_in_residency, data_out_residency))
 
     return use_device
 

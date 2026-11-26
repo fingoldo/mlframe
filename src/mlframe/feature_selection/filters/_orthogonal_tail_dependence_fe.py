@@ -107,7 +107,7 @@ def tail_dependence_columns(cols_rows: "np.ndarray | None", y: np.ndarray, *, q:
     v = _rank_to_uniform(np.asarray(y).ravel())
     from ._tail_dependence_gpu import tail_dependence_columns_device, use_device
 
-    if use_device(n):
+    if use_device(n, data_in_residency="device" if device_block is not None else "host"):
         on_device = tail_dependence_columns_device(device_block if device_block is not None else np.ascontiguousarray(cols_rows), v, float(q))
         if on_device is not None:  # bit-identical to the host kernel; None leaves the columns to it
             return on_device
