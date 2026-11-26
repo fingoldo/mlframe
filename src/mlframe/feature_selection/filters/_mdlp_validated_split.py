@@ -102,6 +102,7 @@ from ._numba_utils import _entropy_from_counts_njit
 # The best-split search of every significance-validated path (the observed split and each of the permutation draws) is the incremental kernel: O(1) per candidate instead of O(K_y), 6.5x faster at
 # n = 10 000, K_y = 16 with the same candidates and tie rule (gains agree to 1e-13; the best index differs only where two candidates tie exactly). The old kernel stays in supervised_binning.
 from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
+from .supervised_binning import _edge_between
 from .supervised_binning import integer_class_codes as _integer_class_codes
 
 
@@ -497,7 +498,7 @@ def _mdlp_recurse_validated_bfs(
             best_idx, best_gain, _h_full, _n_l, _n_r = _mdlp_best_split_njit(x_node, y_compact, int(n_classes_full), min_split_size)
             if best_idx < 0 or best_gain <= 0.0:
                 continue
-            best_split = 0.5 * (x_node[best_idx] + x_node[best_idx + 1])
+            best_split = _edge_between(x_node[best_idx], x_node[best_idx + 1])
             if tree_wide_alpha is not None:
                 _alpha = tree_wide_alpha
             else:
@@ -584,7 +585,7 @@ def _mdlp_recurse_validated(
     best_idx, best_gain, _h_full, _n_l, _n_r = _mdlp_best_split_njit(x, y_compact, int(n_classes_full), int(min_split_size))
     if best_idx < 0 or best_gain <= 0.0:
         return
-    best_split = 0.5 * (x[best_idx] + x[best_idx + 1])
+    best_split = _edge_between(x[best_idx], x[best_idx + 1])
     # Depth-adjusted alpha (Bonferroni over the exponentially-growing candidate-node count per level) is
     # OPTIONAL (default off, benched both ways below) - classic ChiMerge/Chi2 use a single fixed
     # significance level per decision, not a multiplicity correction across the whole recursion tree.
@@ -802,7 +803,7 @@ def _mdlp_recurse_oos_validated(
     best_idx, best_gain, _h_full, _n_l, _n_r = _mdlp_best_split_njit(x_train, y_train_c, int(n_classes_full), int(min_split_size))
     if best_idx < 0 or best_gain <= 0.0:
         return
-    best_split = 0.5 * (x_train[best_idx] + x_train[best_idx + 1])
+    best_split = _edge_between(x_train[best_idx], x_train[best_idx + 1])
 
     # Map holdout labels into the SAME class space as train; labels train never saw are stamped -1
     # (dropped by ``_holdout_gain`` - they carry no evidence about whether train's cut generalizes).

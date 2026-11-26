@@ -143,6 +143,13 @@ def _synchronize_device(device_id: int) -> None:
         cp.cuda.Device().synchronize()
 
 
+def _appended_since(held: Any, before: list, rebuilt: list) -> list:
+    """The items an earlier stage appended to the target's list ``held`` after ``before`` (its value at the start of the wave), left out of ``rebuilt`` (a later stage's own list): without them the rebuild dropped them (AUD23-05)."""
+    if not (isinstance(held, list) and _same(held[: len(before)], before)):
+        return []
+    return [item for item in held[len(before) :] if not any(_same(item, other) for other in rebuilt)]
+
+
 def merge_stage_state(target: Any, base: "dict[str, Any]", stage_copies: Sequence[Any]) -> None:
     """Fold the changes of ``stage_copies`` (in stage order) relative to ``base`` into ``target``."""
     created: "dict[str, Any]" = {}
@@ -163,7 +170,7 @@ def merge_stage_state(target: Any, base: "dict[str, Any]", stage_copies: Sequenc
                 if _same(value[: len(before)], before):
                     getattr(target, name).extend(value[len(before) :])  # appended: only the new items
                 elif not _same(value, before):
-                    setattr(target, name, list(value))  # rebuilt: the last stage wins
+                    setattr(target, name, list(value) + _appended_since(getattr(target, name), before, value))  # rebuilt: this stage's list, plus what an earlier stage appended
             elif isinstance(value, dict) and isinstance(before, dict):
                 changed = {k: v for k, v in value.items() if k not in before or not _same(before[k], v)}
                 getattr(target, name).update(changed)
@@ -172,7 +179,16 @@ def merge_stage_state(target: Any, base: "dict[str, Any]", stage_copies: Sequenc
             elif not _same(value, before):
                 setattr(target, name, value)
     for name, value in created.items():
-        setattr(target, name, value)
+        held = getattr(target, name, None) if hasattr(target, name) else None
+        # ``base`` lacks the name, so a value already on the target was put there by an earlier merge call of the same wave (one call per group): fold into it instead of replacing it
+        if isinstance(value, list) and isinstance(held, list):
+            held.extend(value)
+        elif isinstance(value, dict) and isinstance(held, dict):
+            held.update(value)
+        elif isinstance(value, set) and isinstance(held, set):
+            held.update(value)
+        else:
+            setattr(target, name, value)
 
 
 #: Rows of the fit the stage peaks above were measured at; the peaks grow about linearly with the rows.

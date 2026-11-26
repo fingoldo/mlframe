@@ -575,7 +575,7 @@ def _mrmr_identity_cache_key(estimator, X, y, sample_weight=None) -> str:
     return key + "_p_" + hashlib.blake2b(repr(signature).encode("utf-8"), digest_size=8).hexdigest()
 
 
-def _full_x_content_hash(X) -> str:
+def _full_x_content_hash(X, fresh: bool = False) -> str:
     """Full-content blake2b digest over X for collision-free cache keying.
 
     The cheap 1024-strided ``_content_array_signature`` is still used as a fast-path discriminator but two
@@ -594,11 +594,14 @@ def _full_x_content_hash(X) -> str:
     iter627 (perf): single-entry memo on (id(X), X.shape). MRMR.fit
     calls this twice with the same X (signature key + store key);
     the second call returns the cached hash without re-hashing.
+
+    ``fresh=True`` ignores the memo (and refreshes it): the FIRST call of a fit passes it, because the memo key holds only the id and a 1024-row sample, so an in-place edit of an unsampled cell between two fits
+    of the same frame object would otherwise return the old digest and replay the old ``support_`` (AUD23-01). Only the second call of the same fit may trust the memo.
     """
     sh = getattr(X, "shape", None)
     try:
         if _is_named_frame(X):
-            return _full_named_frame_hash(X, sh)
+            return _full_named_frame_hash(X, sh, fresh)
         if hasattr(X, "to_numpy"):
             try:
                 arr = X.to_numpy()
@@ -621,7 +624,7 @@ def _full_x_content_hash(X) -> str:
         id_shape = (id(X), sh if sh is not None else (None,), _content_array_signature(arr))
         # Compare the key and fetch the value under one lock. As two unlocked reads, a concurrent writer could publish another frame's
         # digest between them, and this would return that digest for this frame whichever field the writer set first.
-        hit = _x_hash_memo_hit(X, id_shape)
+        hit = None if fresh else _x_hash_memo_hit(X, id_shape)
         if hit is not None:
             return hit
         # blake2b reads the contiguous array via the buffer protocol directly
@@ -647,13 +650,13 @@ def _full_x_content_hash(X) -> str:
         return ""
 
 
-def _full_named_frame_hash(X, sh) -> str:
+def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
     """``_full_x_content_hash`` for a pandas / polars frame: one blake2b updated column by column, behind the same single-slot memo."""
     columns = list(X.columns)
     # The memo key needs only the cheap strided signature, so a hit returns before any column is extracted and copied (the extraction was paid on every call,
     # hit or miss).
     id_shape = (id(X), sh if sh is not None else (None,), _content_array_signature(X))
-    hit = _x_hash_memo_hit(X, id_shape)
+    hit = None if fresh else _x_hash_memo_hit(X, id_shape)
     if hit is not None:
         return hit
     buffers = []

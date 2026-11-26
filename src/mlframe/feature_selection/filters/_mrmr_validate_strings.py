@@ -130,6 +130,8 @@ def _validate_categorical_fold(self):
 
 def _validate_string_params(self):
     """Raise ValueError on bad constructor strings. Each branch lists the accepted values verbatim so the error message is actionable."""
+    from .mrmr._mrmr_param_constants import _VALID_FE_ACCEPTANCES, _VALID_FE_MI_ESTIMATORS
+
     _checks = (
         ("quantization_method", self._VALID_QUANTIZATION_METHODS),
         ("nan_strategy", self._VALID_NAN_STRATEGIES),
@@ -140,6 +142,9 @@ def _validate_string_params(self):
         ("fe_binary_preset", self._VALID_FE_BINARY_PRESETS),
         ("cluster_aggregate_mode", self._VALID_CLUSTER_AGGREGATE_MODES),
         ("mi_correction", self._VALID_MI_CORRECTIONS),
+        # a typo in either silently took the default branch (``fe_acceptance`` compared with ``==``, ``fe_mi_estimator`` read deep inside the polynomial search)
+        ("fe_acceptance", _VALID_FE_ACCEPTANCES),
+        ("fe_mi_estimator", _VALID_FE_MI_ESTIMATORS),
         ("redundancy_aggregator", self._VALID_REDUNDANCY_AGGREGATORS),
         ("stability_selection_method", self._VALID_STABILITY_SELECTION_METHODS),
         # DCD distance / swap-method strings.

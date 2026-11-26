@@ -546,6 +546,14 @@ def _mdlp_best_split_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, n_classes:
 
 
 @njit(nogil=True, cache=True)
+def _edge_between(lo, hi):
+    """The split value between two adjacent distinct sorted values, ``lo < hi``: their midpoint, or ``lo`` when the midpoint rounds up to ``hi`` (adjacent floats). The rows are cut by ``x <= edge``, so an edge
+    equal to ``hi`` would put the rows at ``hi`` on the left and could empty a side (AUD23-61)."""
+    mid = 0.5 * (lo + hi)
+    return lo if mid >= hi else mid
+
+
+@njit(nogil=True, cache=True)
 def _mdlp_best_split_inc_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, n_classes: int, min_split_size: int):
     """Same search and return value as :func:`_mdlp_best_split_njit`, with O(1) work per candidate instead of O(K_y).
 
@@ -663,7 +671,7 @@ def _mdlp_recurse_njit(
     best_idx, best_gain, h_full, n_l, n_r = _mdlp_best_split_njit(x, y_compact, int(n_classes_full), int(min_split_size))
     if best_idx < 0 or best_gain <= 0.0:
         return
-    best_split = 0.5 * (x[best_idx] + x[best_idx + 1])
+    best_split = _edge_between(x[best_idx], x[best_idx + 1])
     # Compute left/right entropies for the MDL test (njit recompute is cheap).
     # bench-attempt-rejected (2026-07-05): fusing counts_left/right + h_l/h_r OUT of _mdlp_best_split_njit
     # (snapshot at the winning boundary, return them) to skip these np.bincount x2 + entropy x2 measured

@@ -23,6 +23,8 @@ _VALID_MRMR_REDUNDANCY_ALGOS = ("fleuret", "pld_max", "pld_mean")
 # estimators (KSG, MINE, InfoNet, MIST, fastMI, aggregators) are intentionally NOT routed into the MRMR hot loop.
 # opt-in validation sets.
 _VALID_MI_CORRECTIONS = ("none", "miller_madow", "chao_shen")
+_VALID_FE_ACCEPTANCES = ("conditional_mi", "prevalence_ratio")
+_VALID_FE_MI_ESTIMATORS = ("plugin", "ksg")
 _VALID_REDUNDANCY_AGGREGATORS = (None, "jmim", "auto")
 _VALID_STABILITY_SELECTION_METHODS = (
     "classic", "cluster", "complementary_pairs",

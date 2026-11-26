@@ -6,6 +6,7 @@ import math
 import numpy as np
 from numba import njit
 
+from .._chao_shen import _joint_chao_shen_mi_njit
 from ._state_and_dispatch import use_mi_chao_shen, use_mi_miller_madow, use_su_normalization
 
 @njit(nogil=True, cache=True)
@@ -93,21 +94,11 @@ def compute_mi_cs_from_classes(
     n = len(classes_x)
     K_x = len(freqs_x)
     K_y = len(freqs_y)
-    counts_x = np.zeros(K_x, dtype=np.int64)
-    counts_y = np.zeros(K_y, dtype=np.int64)
     joint_counts = np.zeros((K_x, K_y), dtype=np.int64)
     for k in range(n):
-        cx = classes_x[k]
-        cy = classes_y[k]
-        counts_x[cx] += 1
-        counts_y[cy] += 1
-        joint_counts[cx, cy] += 1
-    h_x = _chao_shen_entropy_from_counts(counts_x, n)
-    h_y = _chao_shen_entropy_from_counts(counts_y, n)
-    joint_flat = joint_counts.reshape(K_x * K_y)
-    h_xy = _chao_shen_entropy_from_counts(joint_flat, n)
-    mi = h_x + h_y - h_xy
-    return mi if mi > 0.0 else 0.0
+        joint_counts[classes_x[k], classes_y[k]] += 1
+    # ONE Good-Turing coverage from the joint table for all three terms (see ``_joint_chao_shen_mi_njit``): a coverage per term made H_x + H_y - H_xy incommensurable and inflated the MI of sparse joints (AUD23-22).
+    return _joint_chao_shen_mi_njit(joint_counts)
 
 @njit(nogil=True, cache=True)
 def compute_mi_from_classes(

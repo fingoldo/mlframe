@@ -787,7 +787,7 @@ def batch_pair_mi_cuda(
     around this; direct callers should gate on :data:`_CUDA_AVAIL`.
 
     Shared-memory budget caps (sized for cc 6.x 48 KB per-block budget):
-      * Max joint cardinality (``nbins[a] * nbins[b]``): ``MAX_JOINT_BINS_CUDA = 128``
+      * Max joint cardinality (``nbins[a] * nbins[b]``): ``MAX_JOINT_BINS_CUDA``, derived from the device's shared memory (256 on a 48 KB block, 128 where the probe fails)
       * Max target cardinality (``n_classes_y``): ``MAX_Y_BINS_CUDA = 16``
     Callers exceeding either limit must fall back to the CPU kernel.
 

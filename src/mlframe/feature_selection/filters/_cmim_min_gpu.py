@@ -30,6 +30,7 @@ from ._raw_module_cache import RawModuleCache
 logger = logging.getLogger(__name__)
 
 MAX_CELLS = 6144  # int32 cells of the joint table of one pair held in shared memory (24 KB)
+MAX_SHARED_BYTES = 48 * 1024  # the per-block static-plus-dynamic shared memory every supported card allows: the joint table AND the three marginals must fit it (AUD23-65)
 
 _SRC = render(
     r"""
@@ -193,7 +194,8 @@ def _prepare(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], n_bins: int
         return None
     kx, ky = int(n_bins), int(y_i.max()) + 1
     kzs = z_mat.max(axis=1).astype(np.int32) + 1
-    if kx * ky * int(kzs.max()) > MAX_CELLS:
+    kz_top = int(kzs.max())
+    if kx * ky * kz_top > MAX_CELLS or 4 * (kx * ky * kz_top + kx * kz_top + ky * kz_top + kz_top) > MAX_SHARED_BYTES:
         return None
     return np.ascontiguousarray(x), y_i, z_mat, kzs, kx, ky
 

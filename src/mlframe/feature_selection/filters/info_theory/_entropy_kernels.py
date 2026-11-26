@@ -8,14 +8,18 @@ import numpy as np
 from numba import njit
 
 from .._njit_key_helpers import arr2str, unpack_and_sort
+from .._chao_shen import chao_shen_entropy_from_counts
 from ._class_encoding import merge_vars, joint_freqs_2var
 
 
 @njit(cache=True, nogil=True)
 def entropy(freqs: np.ndarray, min_occupancy: float = 0) -> float:
-    """Shannon entropy in nats. Bins below ``min_occupancy`` (or zero by default) are filtered out before the log to avoid ``0 * log(0)``."""
+    """Shannon entropy in nats. Bins below ``min_occupancy`` (or zero by default) are filtered out before the log to avoid ``0 * log(0)``; with ``min_occupancy`` the bins that stay are renormalised to sum 1."""
     if min_occupancy:
         freqs = freqs[freqs >= min_occupancy]
+        mass = freqs.sum()
+        if mass > 0:
+            freqs = freqs / mass  # the bins that stay are the distribution; without the rescale the result is the entropy of no distribution (AUD23-25)
     else:
         freqs = freqs[freqs > 0]
     return float(-(np.log(freqs) * freqs).sum())
@@ -138,6 +142,9 @@ def entropy_miller_madow(freqs: np.ndarray, n_samples: int, min_occupancy: float
     """
     if min_occupancy:
         freqs = freqs[freqs >= min_occupancy]
+        mass = freqs.sum()
+        if mass > 0:
+            freqs = freqs / mass  # as in ``entropy``: the kept bins are renormalised (AUD23-25)
     else:
         freqs = freqs[freqs > 0]
     h_plugin = -(np.log(freqs) * freqs).sum()
@@ -387,10 +394,22 @@ def mi_chao_shen(
         dtype=dtype,
     )
     n_samples = factors_data.shape[0] if factors_data.ndim > 1 else len(factors_data)
-    h_x = entropy_chao_shen(freqs_x, n_samples)
-    h_y = entropy_chao_shen(freqs_y, n_samples)
-    h_xy = entropy_chao_shen(freqs_xy, n_samples)
-    mi_cs = h_x + h_y - h_xy
+    # One Good-Turing coverage from the joint counts for all three terms, as ``_chao_shen._joint_chao_shen_mi_njit`` does (a coverage per term inflated the MI of sparse joints, AUD23-22).
+    counts_x = np.rint(freqs_x[freqs_x > 0] * n_samples).astype(np.int64)
+    counts_y = np.rint(freqs_y[freqs_y > 0] * n_samples).astype(np.int64)
+    counts_xy = np.rint(freqs_xy[freqs_xy > 0] * n_samples).astype(np.int64)
+    total = 0
+    singletons = 0
+    for i in range(len(counts_xy)):
+        total += counts_xy[i]
+        if counts_xy[i] == 1:
+            singletons += 1
+    if total <= 0:
+        return 0.0
+    coverage = 1.0 - singletons / total
+    if coverage <= 1e-12:
+        coverage = -1.0  # all-singleton joint: each term falls back to its local estimate
+    mi_cs = chao_shen_entropy_from_counts(counts_x, coverage) + chao_shen_entropy_from_counts(counts_y, coverage) - chao_shen_entropy_from_counts(counts_xy, coverage)
     return float(mi_cs) if mi_cs > 0.0 else 0.0
 
 
