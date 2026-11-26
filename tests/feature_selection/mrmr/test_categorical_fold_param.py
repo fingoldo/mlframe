@@ -25,8 +25,21 @@ def test_bad_values_fail_at_fit_start(kwargs):
     """An unknown strategy, ``None``, a support below 2 or a non-integer support is a ``ValueError`` before any work."""
     X = pd.DataFrame({"a": np.arange(60, dtype=float), "b": np.arange(60)[::-1].astype(float)})
     y = (np.arange(60) > 30).astype(int)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=next(iter(kwargs))):
         MRMR(verbose=0, **kwargs).fit(X, y)
+
+
+def test_min_support_folds_thin_levels_and_frequency_does_not():
+    """The value the fit hands down changes the codes: with a support of 5 the two thin levels (2 and 3 rows) share one bucket, without it (``None``) every level keeps its own code."""
+    from mlframe.feature_selection.filters.discretization._categorical_encoding import cap_categorical_cardinality
+
+    col = np.repeat(np.arange(6), [40, 30, 20, 5, 2, 3]).astype(np.float64)[:, None]
+    kept = cap_categorical_cardinality(col.copy(), 64, min_support=None)
+    folded = cap_categorical_cardinality(col.copy(), 64, min_support=5)
+    assert len(np.unique(kept)) == 6
+    assert len(np.unique(folded)) == 5, "the 2-row and 3-row levels must share one bucket"
+    thin = folded[col[:, 0] >= 4, 0]
+    assert len(np.unique(thin)) == 1
 
 
 @pytest.mark.parametrize("strategy,expected", [("frequency", None), ("min_support", 7)])

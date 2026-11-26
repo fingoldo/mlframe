@@ -41,3 +41,16 @@ def test_the_divergence_from_the_recommendation_is_recorded_where_it_is_decided(
     doc = (MRMR.recommend_default_scorer.__doc__ or "").lower()
     assert "bench-attempt-rejected" in doc, "the default diverges from the recommendation with no recorded reason on the recommendation itself"
     assert default in doc, f"the reason does not name the shipped default {default!r}"
+
+
+def test_the_recommended_scorer_can_be_set_and_fitted():
+    """The recommendation is a value a fit takes: a small hybrid-orth fit with it as the default scorer runs to the end and selects a column of the informative pair."""
+    import numpy as np
+    import pandas as pd
+
+    rng = np.random.default_rng(0)
+    n = 600
+    X = pd.DataFrame({"a": rng.standard_normal(n), "b": rng.standard_normal(n), "noise": rng.standard_normal(n)})
+    y = (X["a"] + 0.2 * rng.standard_normal(n) > 0).astype(int)
+    sel = MRMR(verbose=0, random_seed=0, fe_max_steps=0, fe_hybrid_orth_default_scorer=MRMR.recommend_default_scorer()).fit(X, y)
+    assert "a" in list(np.asarray(sel.feature_names_in_)[np.asarray(sel.support_, dtype=int)]) or "a" in list(sel.get_feature_names_out())

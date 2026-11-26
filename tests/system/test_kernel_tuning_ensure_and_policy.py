@@ -80,6 +80,15 @@ def test_status_distinguishes_fresh_stale_and_missing():
     assert _ensure.spec_status(_spec("b"), cache, "cv") == "missing"
 
 
+def test_status_counts_an_entry_per_declared_data_placement():
+    """A kernel declared for several data placements is fresh only when every placement's entry is tuned and current."""
+    spec = _spec("k")
+    spec.scenario_specs = lambda: [_spec("k"), _spec("k__device_host")]
+    assert _ensure.spec_status(spec, _Cache(tuned={"k"}), "cv") == "missing"
+    assert _ensure.spec_status(spec, _Cache(tuned={"k", "k__device_host"}), "cv") == "fresh"
+    assert _ensure.spec_status(spec, _Cache(tuned={"k"}, stale={"k__device_host"}), "cv") == "stale"
+
+
 def test_ensure_tunes_only_missing_and_stale_kernels(fake_world):
     """a is current and is left alone; b (missing), c (stale) and the GPU kernel g are tuned."""
     assert _ensure.cmd_ensure(fake_world.specs) == 0

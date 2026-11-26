@@ -71,6 +71,7 @@ def _compile_typed_dict_suite() -> None:
 
 
 _BACKGROUND_STARTED = False
+_BACKGROUND_LOCK = threading.Lock()
 
 
 def start_background_prewarm() -> None:
@@ -80,9 +81,12 @@ def start_background_prewarm() -> None:
 
     bench-attempt-rejected (2026-11-07, 100000 x 100 all families, fresh process per run, alternating): off 77.6 / 77.7 s, on 77.0 / 78.6 s. No gain, so it is not the default."""
     global _BACKGROUND_STARTED
-    if _BACKGROUND_STARTED or os.environ.get("MLFRAME_SKIP_NUMBA_WARMUP") == "1" or os.environ.get("MLFRAME_FIT_BACKGROUND_PREWARM", "0").strip() != "1":
+    if os.environ.get("MLFRAME_SKIP_NUMBA_WARMUP") == "1" or os.environ.get("MLFRAME_FIT_BACKGROUND_PREWARM", "0").strip() != "1":
         return
-    _BACKGROUND_STARTED = True
+    with _BACKGROUND_LOCK:  # check and set as one step: two fits entering together must start one thread
+        if _BACKGROUND_STARTED:
+            return
+        _BACKGROUND_STARTED = True
     import threading
 
     def _run() -> None:

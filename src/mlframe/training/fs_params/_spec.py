@@ -44,6 +44,9 @@ def _mrmr_enums() -> Dict[str, Tuple[Any, ...]]:
         "fe_hybrid_orth_cluster_basis_aggregator": c._VALID_FE_HYBRID_ORTH_CLUSTER_BASIS_AGGREGATORS,
         "mi_normalization": c._VALID_MI_NORMALIZATIONS,
         "group_mi_aggregate": c._VALID_GROUP_MI_AGGREGATES,
+        "categorical_fold_strategy": c._VALID_CATEGORICAL_FOLD_STRATEGIES,
+        "fe_acceptance": c._VALID_FE_ACCEPTANCES,
+        "fe_mi_estimator": c._VALID_FE_MI_ESTIMATORS,
     }
 
 

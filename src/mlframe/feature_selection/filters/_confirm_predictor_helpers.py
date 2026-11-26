@@ -275,6 +275,19 @@ class _ConfirmPrefetch:
         for idx, gain in fresh:
             self.futures[idx] = _PREFETCH_POOL.submit(self.confirm, self.ctx, self.ctx.candidates[idx], gain)
 
+    def close(self) -> None:
+        """Cancel the confirmations that have not started and wait for the ones running: a verdict nobody reads must not keep reading ``ctx`` while the caller swaps its matrix or goes on to the next
+        confirmation (AUD23-53). Errors of abandoned verdicts are dropped (they were never going to be used)."""
+        futures, self.futures = list(self.futures.values()), {}
+        for fut in futures:
+            fut.cancel()
+        for fut in futures:
+            if not fut.cancelled():
+                try:
+                    fut.result()
+                except Exception:  # nosec B110 - the verdict was abandoned; its failure is of no use to the walk
+                    logger.debug("an abandoned prefetched confirmation failed", exc_info=True)
+
     def result(self, idx: Any, X: Any, gain: Any) -> Any:
         """The prefetched verdict of candidate ``idx``, or its confirmation run now when it was not submitted."""
         fut = self.futures.pop(idx, None)
@@ -301,6 +314,29 @@ def confirm_in_gain_order(
     Returns ``(best_gain, cand_confirmed, any_cand_considered, nconsec_unconfirmed, total_checked, total_disproved, patience_triggered,
     next_best_candidate_idx, X, next_best_gain, confidence)``.
     """
+    prefetch = _ConfirmPrefetch(ctx, _gain_order, expected_gains, confirm_candidate)
+    try:
+        return _walk_in_gain_order(prefetch, ctx, _gain_order, expected_gains, best_gain, nconsec_unconfirmed, total_checked, total_disproved, patience_triggered, confidence, confirm_candidate, find_best_partial_gain, get_candidate_name)
+    finally:
+        prefetch.close()
+
+
+def _walk_in_gain_order(
+    prefetch: _ConfirmPrefetch,
+    ctx: Any,
+    _gain_order: np.ndarray,
+    expected_gains: np.ndarray,
+    best_gain: float,
+    nconsec_unconfirmed: int,
+    total_checked: int,
+    total_disproved: int,
+    patience_triggered: bool,
+    confidence: float,
+    confirm_candidate: Callable[..., Any],
+    find_best_partial_gain: Callable[..., Any],
+    get_candidate_name: Callable[..., Any],
+) -> tuple:
+    """The walk of ``confirm_in_gain_order`` (see there) over a prefetch the caller closes."""
     candidates = ctx.candidates
     min_relevance_gain = ctx.min_relevance_gain
     selected_vars = ctx.selected_vars
@@ -318,7 +354,6 @@ def confirm_in_gain_order(
     cand_confirmed = False
     any_cand_considered = False
 
-    prefetch = _ConfirmPrefetch(ctx, _gain_order, expected_gains, confirm_candidate)
     for n, next_best_candidate_idx in enumerate(_gain_order):
         prefetch.top_up(n)
         next_best_gain = expected_gains[next_best_candidate_idx]

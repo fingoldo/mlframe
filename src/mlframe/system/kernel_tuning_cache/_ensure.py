@@ -47,10 +47,11 @@ def spec_status(spec: Any, cache: Any, code_version: Optional[str] = None) -> st
 
     The test is the one ``tune_spec(skip_existing=True)`` applies, so ``ensure --check`` and the sweep it triggers can never disagree.
     """
-    if not cache.has(spec.kernel_name):
-        return MISSING
     cv = code_version if code_version is not None else spec_code_version(spec)
-    return STALE if cache.code_version_stale(spec.kernel_name, cv) else FRESH
+    names = [s.kernel_name for s in spec.scenario_specs()] if hasattr(spec, "scenario_specs") else [spec.kernel_name]
+    if any(not cache.has(n) for n in names):  # an entry per declared data placement: one missing placement is a missing tuning
+        return MISSING
+    return STALE if any(cache.code_version_stale(n, cv) for n in names) else FRESH
 
 
 def _cuda_present() -> bool:

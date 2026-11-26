@@ -24,7 +24,9 @@ from mlframe.training.fs_params._spec import SPECS
 def test_the_generated_model_has_no_drift_against_the_constructor(spec):
     """No parameter added, removed, re-defaulted, made (non-)required or retyped since the module was generated."""
     model = getattr(importlib.import_module(f"mlframe.training.fs_params.{spec.key}"), spec.class_name)
-    assert signature_models.signature_drift(model, spec.target(), exclude=spec.exclude, check_annotations=False) == []
+    drift = signature_models.signature_drift(model, spec.target(), exclude=spec.exclude, check_annotations=True)
+    # a parameter that takes a config object is ``Any`` in the model by design (the object is passed through unvalidated); every other annotation (Literal, int, str, ...) must match
+    assert [d for d in drift if not d.endswith("typing.Any in the model")] == []
 
 
 def test_the_generator_check_passes():
