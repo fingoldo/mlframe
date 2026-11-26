@@ -14,6 +14,7 @@ import logging
 from mlframe.utils.log_throttle import log_throttle
 from typing import Any, Optional, Sequence
 
+import numpy as np
 import pandas as pd
 
 from ._fe_usability_signal import _crit_np_dtype
@@ -35,10 +36,32 @@ class HostCandidates:
         self._qbin = quantile_bin
         self._codes = candidate_codes
         self.names = list(feat_df.columns)
+        self._chunk: "dict[str, Any]" = {}
+
+    #: Candidate columns binned together by the host block binner (one radix-sort block instead of a quantile + searchsorted per column: 6 ms a 100000-row column).
+    _BATCH_COLUMNS = 32
 
     def codes(self, name: str, nbins: int) -> Any:
-        """Equi-frequency codes of the candidate *name* (resident under the strict-resident path)."""
-        return self._codes(self._df[name].to_numpy(dtype=_crit_np_dtype()), nbins, self._qbin)
+        """Equi-frequency codes of the candidate *name* (resident under the strict-resident path). On the host path the codes of the next ``_BATCH_COLUMNS`` candidates are made in one block (equal to the per-column binner's)."""
+        hit = self._chunk.get((name, nbins))
+        if hit is not None:
+            return hit
+        col = self._df[name].to_numpy(dtype=_crit_np_dtype())
+        try:
+            from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
+
+            resident = bool(fe_gpu_strict_resident_enabled())
+        except Exception:  # nosec B110 - no probe: take the per-column path
+            resident = True
+        if resident or not np.isfinite(col).all() or name not in self.names:
+            return self._codes(col, nbins, self._qbin)
+        from ._mi_greedy_cmi_fe import quantile_bin_columns
+
+        i = self.names.index(name)
+        names = self.names[i : i + self._BATCH_COLUMNS]
+        block = np.column_stack([col] + [self._df[nm].to_numpy(dtype=_crit_np_dtype()) for nm in names[1:]])
+        self._chunk = {(nm, nbins): c for nm, c in zip(names, quantile_bin_columns(block, nbins, dtype=np.int64))}
+        return self._chunk[(name, nbins)]
 
 
 class DeviceOofCandidates:
