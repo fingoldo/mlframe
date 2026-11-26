@@ -115,6 +115,7 @@ from ._pairs_gates import (
     _PREWARP_UNARY,
 )
 from ._pairs_score import _score_one_pair
+from ._pairs_concurrent import plan_worker_buffers, requested_pair_workers, score_pairs_concurrently
 
 # Subsample default for the FE pair-search entry point: the single ``_feature_engineering_mem_budget.UNIFIED_FE_SUBSAMPLE_N``
 # source of truth (30k), imported from the leaf that defines it so this package does not load the facade at import time.
@@ -400,18 +401,13 @@ def check_prospective_fe_pairs(
         _sweep_best_mi, _gpu_mat_on, _op_code_arr_all, _op_code_arr, _mi_band, _fe_env_gate, _pair_family_alpha = _check_prospective_fe_pairs_part5(
             binary_transformations, quantization_nbins, classes_y, freqs_y, prospective_pairs,
         )
-        for (
-            raw_vars_pair,
-            pair_mi,
-        ), _uplift in (
-            pair_pbar := tqdmu(prospective_pairs.items(), desc="pair", leave=False, disable=not verbose)
-        ):  # better to start considering form the most prospective pairs with highest mis ratio!
-
-            _pair_res_entry, best_config, best_mi = _score_one_pair(
-                raw_vars_pair=raw_vars_pair, pair_mi=pair_mi, pair_family_alpha=_pair_family_alpha, chunk_state=st._chunk_state,
-                rejection_records=st._rejection_records, rejection_ledger_out=rejection_ledger_out, X=X, transformed_vars=transformed_vars,
+        # Everything _score_one_pair reads that is the same for every pair; the per-pair ledgers, candidate buffer, RNG, worker budget and kernel choice
+        # are passed per call (the concurrent path gives each worker its own, see _pairs_concurrent).
+        _common = dict(
+                pair_family_alpha=_pair_family_alpha, chunk_state=st._chunk_state,
+                X=X, transformed_vars=transformed_vars,
                 vars_transformations=vars_transformations, binary_transformations=binary_transformations, unary_transformations=unary_transformations,
-                pair_combs=st.pair_combs, final_transformed_vals_shared=st.final_transformed_vals_shared, _need_recompute_map=st._need_recompute_map,
+                pair_combs=st.pair_combs, _need_recompute_map=st._need_recompute_map,
                 _chunk_global_batch=st._chunk_global_batch, _chunk_buffer=st._chunk_buffer, _pair_to_chunk=st._pair_to_chunk, _fe_chunks=st._fe_chunks,
                 _pair_valid_combs=st._pair_valid_combs, _fe_defer_float=st._fe_defer_float, _gpu_mat_on=_gpu_mat_on, _op_code_arr=_op_code_arr,
                 _op_code_arr_all=_op_code_arr_all, _mi_band=_mi_band, _fe_env_gate=_fe_env_gate, classes_y=classes_y, classes_y_safe=classes_y_safe,
@@ -429,17 +425,40 @@ def check_prospective_fe_pairs(
                 fe_pair_usability_admission_min_corr=fe_pair_usability_admission_min_corr,
                 fe_pair_usability_admission_pairness_margin=fe_pair_usability_admission_pairness_margin, cols=cols, original_cols=original_cols,
                 _use_subsample=_use_subsample, _X_full=st._X_full, _full_n_rows=_full_n_rows, _prewarp_spec_by_var=st._prewarp_spec_by_var,
-                _gate_med_median_by_var=st._gate_med_median_by_var, engineered_operand_values=engineered_operand_values, _rng_extval=st._rng_extval,
-                _n_workers=st._n_workers, times_spent=times_spent, verbose=verbose, serial_main_thread=serial_main_thread, _extval_raw_col=_extval_raw_col,
+                _gate_med_median_by_var=st._gate_med_median_by_var, engineered_operand_values=engineered_operand_values,
+                times_spent=times_spent, verbose=verbose, _extval_raw_col=_extval_raw_col,
                 _safe_abs_corr=_safe_abs_corr, _raw_operand_abs_corr=_raw_operand_abs_corr, _transformed_operand_abs_corr=_transformed_operand_abs_corr,
                 _operand_marginal_mi=_operand_marginal_mi, _operand_discretized=_operand_discretized, batch_mi_with_noise_gate=batch_mi_with_noise_gate,
                 use_su_normalization=use_su_normalization, discretize_array=discretize_array, discretize_2d_quantile_batch=discretize_2d_quantile_batch,
                 mi_direct=mi_direct, get_new_feature_name=get_new_feature_name, _rebuild_full_survivor_col=_rebuild_full_survivor_col,
                 _can_hoist_shared_buffer=_can_hoist_shared_buffer, _fe_gpu_discretize_enabled=_fe_gpu_discretize_enabled,
+        )
+        pair_pbar = tqdmu(prospective_pairs.items(), desc="pair", leave=False, disable=not verbose)
+        _pair_workers, _pair_buffers = 1, None
+        if requested_pair_workers() > 1 and len(prospective_pairs) > 1:
+            _pair_workers, _pair_buffers = plan_worker_buffers(requested_pair_workers(), st.final_transformed_vals_shared, st._n_workers, _can_hoist_shared_buffer)
+        if _pair_workers > 1:
+
+            def _consume(raw_vars_pair, pair_mi, _pair_res_entry, best_config, best_mi):
+                """Fold one scored pair into the result, in pair order, as the serial loop does."""
+                _check_prospective_fe_pairs_part9(
+                    _pair_res_entry, st, raw_vars_pair, best_config, cols, pair_mi, rejection_ledger_out, verbose, best_mi, _sweep_best_mi, pair_pbar,
+                )
+
+            score_pairs_concurrently(
+                workers=_pair_workers, buffers=cast(list, _pair_buffers), items=pair_pbar, common=_common, score_one_pair=_score_one_pair, consume=_consume, st=st,
+                rejection_ledger_out=rejection_ledger_out, serial_main_thread=serial_main_thread, operand_marginal_mi=_operand_marginal_mi,
             )
-            _check_prospective_fe_pairs_part9(
-                _pair_res_entry, st, raw_vars_pair, best_config, cols, pair_mi, rejection_ledger_out, verbose, best_mi, _sweep_best_mi, pair_pbar,
-            )
+        else:
+            for (raw_vars_pair, pair_mi), _uplift in pair_pbar:  # better to start considering form the most prospective pairs with highest mis ratio!
+                _pair_res_entry, best_config, best_mi = _score_one_pair(
+                    raw_vars_pair=raw_vars_pair, pair_mi=pair_mi, rejection_records=st._rejection_records, rejection_ledger_out=rejection_ledger_out,
+                    final_transformed_vals_shared=st.final_transformed_vals_shared, _rng_extval=st._rng_extval, _n_workers=st._n_workers,
+                    serial_main_thread=serial_main_thread, **_common,
+                )
+                _check_prospective_fe_pairs_part9(
+                    _pair_res_entry, st, raw_vars_pair, best_config, cols, pair_mi, rejection_ledger_out, verbose, best_mi, _sweep_best_mi, pair_pbar,
+                )
 
         _check_prospective_fe_pairs_part6(st, prospective_pairs, prewarp_specs_out, gate_med_specs_out)
 
