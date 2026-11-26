@@ -194,12 +194,23 @@ def _prepass_gate_and_usability_candidates(
     )
     _gate_cache.update(zip(_eligible, _gates))
     if usability_enabled and yc_shape_ok:
+        # Only "has a value of the right length" is asked here, never the value: it is decided once per OPERAND, not once per pair. Asking ``cached_operand`` per pair made every pair of a
+        # 1000-column pool re-resolve its two operands (a pool of 1500 operands has 1.1 million pairs); an engineered operand whose column the bounded memo had evicted was rebuilt each
+        # time, which kept a 500000 x 1000 fit in this loop for over half an hour. The values themselves are fetched later, only for the pairs that need them.
+        _usable_operand: dict = {}
+
+        def _has_usable_value(_op: Any) -> bool:
+            """Whether the operand resolves to a column as long as ``data`` (memoised per operand)."""
+            _ok = _usable_operand.get(_op)
+            if _ok is None:
+                _val = cached_operand(_op)
+                _ok = _usable_operand[_op] = bool(_val is not None and _val.shape[0] == data.shape[0])
+            return _ok
+
         for _pk, _pmi, _gate in zip(_eligible, _e_pmi, _gates):
             if (_gate[0] and _gate[1]) or _pmi <= 0:
                 continue  # usability never consulted: normal gates already satisfied, or pair_mi<=0
-            _o0 = cached_operand(_pk[0])
-            _o1 = cached_operand(_pk[1])
-            if _o0 is None or _o1 is None or _o0.shape[0] != data.shape[0] or _o1.shape[0] != data.shape[0]:
+            if not (_has_usable_value(_pk[0]) and _has_usable_value(_pk[1])):
                 continue
             _need_usability.append(_pk)
     return _gate_cache, _need_usability
