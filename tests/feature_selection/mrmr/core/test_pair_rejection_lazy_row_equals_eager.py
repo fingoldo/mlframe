@@ -28,3 +28,20 @@ def test_rows_equal_and_cap_is_shared():
             assert set(g) == set(w)
             for k in w:
                 assert (g[k] == w[k]) or (g[k] != g[k] and w[k] != w[k]), k
+
+
+def test_columnar_frame_equals_the_row_dict_frame():
+    """``compute_fe_rejection_ledger`` (columnar) equals the frame of the expanded row dicts, for pair rows mixed with dict rows, with and without ``feature_names_in_``."""
+    import numpy as np
+    import pandas as pd
+
+    cols = ["a", "b", "c", "d"]
+    for names in (None, np.array(cols)):
+        est = SimpleNamespace(_fe_rejection_records_=[], feature_names_in_=names)
+        L.record_pair_rejection(est, (0, 1), "order2_maxt_floor", 0.2, 0.3, "below_maxt_floor", 1, cols)
+        L.record_fe_rejection(est, gate="g", candidate="x", operands=(1, 2), operator="op", observed=0.5, threshold=0.1, reason="r", step=2)
+        L.record_pair_rejection(est, (2, 3), "marginal_pair_mi_prescreen", float("nan"), 0.1, "prevalence_ratio", 2, cols)
+        want = pd.DataFrame(L.ledger_rows(est._fe_rejection_records_), columns=list(L._LEDGER_COLUMNS))
+        L._resolve_index_columns(est, want)
+        got = L.compute_fe_rejection_ledger(est)
+        pd.testing.assert_frame_equal(got.reset_index(drop=True), want.reset_index(drop=True), check_dtype=False)

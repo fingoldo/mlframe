@@ -340,6 +340,33 @@ def ledger_rows(records: Any) -> list:
     return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
 
 
+def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.DataFrame:
+    """The ledger frame built column by column: a :class:`PairRejection` contributes its fields straight to the column lists (a row dict per record and a frame from a list of 500000 dicts took 8 s), the
+    other records are the dicts they always were. A pair row's operand names come from the fit's working column names only when the estimator has no ``feature_names_in_`` to resolve them from afterwards
+    (``_resolve_index_columns`` rewrites the column when it has)."""
+    have_names = getattr(mrmr_self, "feature_names_in_", None) is not None
+    out: dict = {c: [] for c in columns}
+    cand, oper, optr, gate, obs, thr, mrg, reason, step, onames = (out[c] for c in ("candidate", "operands", "operator", "gate", "observed", "threshold", "margin", "reason", "step", "operand_names"))
+    nan = float("nan")
+    for r in records:
+        if isinstance(r, PairRejection):
+            o, t = _safe_float(r.observed), _safe_float(r.threshold)
+            cand.append(str(r.pair))
+            oper.append(_operands_str(r.pair))
+            optr.append("pair")
+            gate.append(str(r.gate))
+            obs.append(o)
+            thr.append(t)
+            mrg.append(o - t if (o == o and t == t and abs(o) != float("inf") and abs(t) != float("inf")) else nan)
+            reason.append(str(r.reason))
+            step.append(int(r.step))
+            onames.append("" if have_names else "(" + ", ".join(str(r.cols[i]) for i in r.pair) + ")")
+        else:
+            for c in columns:
+                out[c].append(r.get(c))
+    return pd.DataFrame(out, columns=columns)
+
+
 def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
     """Build the ``fe_rejection_ledger_`` DataFrame from ``_fe_rejection_records_``.
 
@@ -351,7 +378,7 @@ def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
     if not records:
         return empty
     try:
-        df = pd.DataFrame(ledger_rows(records), columns=columns)
+        df = _ledger_frame(mrmr_self, records, columns)
     except Exception as exc:
         logger.warning("MRMR fe_rejection_ledger_ build failed (%s); returning empty.", exc)
         return empty
