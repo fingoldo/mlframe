@@ -26,7 +26,8 @@ def test_device_equals_host(with_support, monkeypatch):
     raw, eng, y = _data()
     support = raw[["x2", "x3"]] if with_support else None
     monkeypatch.setenv("MLFRAME_DCD_MEMBER_RELEVANCE_DEVICE", "1")
+    monkeypatch.setenv("MLFRAME_TC_SCORE_DEVICE", "1")
     dev = T.score_features_by_tc_uplift(raw, eng, y, current_support=support).set_index("engineered_col")
-    monkeypatch.setenv("MLFRAME_DCD_MEMBER_RELEVANCE_DEVICE", "0")
+    monkeypatch.setenv("MLFRAME_TC_SCORE_DEVICE", "0")
     host = T.score_features_by_tc_uplift(raw, eng, y, current_support=support).set_index("engineered_col")
     assert np.allclose(dev.loc[host.index, "engineered_mi"].to_numpy(), host["engineered_mi"].to_numpy(), rtol=1e-9, atol=1e-11)

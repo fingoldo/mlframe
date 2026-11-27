@@ -341,8 +341,10 @@ def _tc_new_info_device(eng_bins: list, y_bin: np.ndarray, joint_s_invariant: Op
         from ._dynamic_cluster_discovery._dcd_cmi_long_z_gpu import cmi_from_class_codes_device, member_relevance_device_chosen
         from ._fast_host_ops import rows_of_columns
 
+        import os
+
         n = int(y_bin.shape[0])
-        if not eng_bins or not member_relevance_device_chosen(n * len(eng_bins)):
+        if os.environ.get("MLFRAME_TC_SCORE_DEVICE", "0").strip() != "1" or not eng_bins or not member_relevance_device_chosen(n * len(eng_bins)):
             return None
         z = np.zeros(n, dtype=np.int64) if joint_s_invariant is None else np.asarray(joint_s_invariant, dtype=np.int64)
         yz = np.asarray(y_bin, dtype=np.int64) if joint_sy_invariant is None else np.asarray(joint_sy_invariant, dtype=np.int64)
