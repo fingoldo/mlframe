@@ -626,7 +626,9 @@ def categorize_dataset(
             if len(cols) > 8:
                 # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
                 # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
-                arr = np.stack([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
+                from .._fast_host_ops import rows_of_columns
+
+                arr = rows_of_columns([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
             else:
                 arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
 
