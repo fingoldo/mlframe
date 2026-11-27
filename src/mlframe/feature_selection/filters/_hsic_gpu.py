@@ -92,9 +92,10 @@ def hsic_biased_columns_gpu(xs_rows: np.ndarray, lc: np.ndarray, sigmas: np.ndar
         dt = crit_float_dtype()
         real = "float" if dt == cp.float32 else "double"
         kern = _hsic_kernel(real)
-        lc64 = np.ascontiguousarray(lc, dtype=np.float64)  # Intentional float64: the trace is summed in double, as the host kernel sums it
-        diag = float(np.trace(lc64))
-        lc_d = cp.asarray(lc64)
+        # a resident block (a device-side stage's centred kernel matrix or columns) is used where it is; a host block is uploaded
+        lc_d = cp.ascontiguousarray(lc, dtype=cp.float64) if isinstance(lc, cp.ndarray) else cp.asarray(np.ascontiguousarray(lc, dtype=np.float64))  # Intentional float64: the trace is summed in double, as the host kernel sums it
+        diag = float(cp.trace(lc_d))
+        sigmas = cp.asnumpy(sigmas) if isinstance(sigmas, cp.ndarray) else sigmas  # the bandwidths are k scalars: host
         s = np.where(sigmas > 0.0, sigmas, 1.0)
         inv = np.ascontiguousarray(1.0 / (2.0 * s * s), dtype=np.float64)  # Intentional float64: the bandwidth term is formed in double, as on the host
         free = int(cp.cuda.Device().mem_info[0])
@@ -108,9 +109,13 @@ def hsic_biased_columns_gpu(xs_rows: np.ndarray, lc: np.ndarray, sigmas: np.ndar
             stop = min(k, start + width)
             # Centre each row in float64 BEFORE narrowing: the kernel uses only pairwise differences, which a row offset does not change, but a
             # float32 offset of 1e6 has a step of 0.06 and snaps a 0.01-spread column.
-            rows_c = np.asarray(xs_rows[start:stop], dtype=np.float64)  # Intentional float64: the kernel matrices are double, as the HSIC reference
-            rows_c = rows_c - rows_c.mean(axis=1, keepdims=True)
-            xs_d = cp.asarray(np.ascontiguousarray(rows_c).astype(dt, copy=False))
+            if isinstance(xs_rows, cp.ndarray):
+                rows_d = xs_rows[start:stop].astype(cp.float64)  # Intentional float64: the kernel matrices are double, as the HSIC reference
+                xs_d = cp.ascontiguousarray((rows_d - rows_d.mean(axis=1, keepdims=True)).astype(dt))
+            else:
+                rows_c = np.asarray(xs_rows[start:stop], dtype=np.float64)  # Intentional float64: the kernel matrices are double, as the HSIC reference
+                rows_c = rows_c - rows_c.mean(axis=1, keepdims=True)
+                xs_d = cp.asarray(np.ascontiguousarray(rows_c).astype(dt, copy=False))
             tot = cp.empty(stop - start, dtype=cp.float64)  # Intentional float64: {ACC} sums
             kern((stop - start,), (threads,), (xs_d, lc_d, cp.asarray(inv[start:stop]), np.int32(m), np.int32(stop - start), tot), shared_mem=shared)
             out[start:stop] = (diag + 2.0 * tot.get()) / float(denom)

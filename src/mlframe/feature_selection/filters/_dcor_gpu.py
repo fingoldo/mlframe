@@ -68,6 +68,13 @@ def _dcor_kernel() -> Any:
     return _KERNEL[0]
 
 
+def _f64_on_device(cp: Any, a: Any) -> Any:
+    """``a`` as a contiguous double array on the device: a device array (a stage whose block is already resident) is widened in place of a host round trip, a host array is uploaded."""
+    if isinstance(a, cp.ndarray):
+        return cp.ascontiguousarray(a, dtype=cp.float64)  # Intentional float64: dCor moments in double
+    return cp.asarray(np.ascontiguousarray(a, dtype=np.float64))  # Intentional float64: dCor moments in double
+
+
 def dcor_columns_gpu(xs: np.ndarray, b: np.ndarray) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """``(dcov2, dvar2_x)`` of every row of ``xs`` ``(k, m)`` against the double-centred ``b`` ``(m, m)``, as ``_dcor_columns_kernel`` fills them; ``None`` on a device
     fault or a subsample over ``_MAX_M`` (the caller runs the host kernel). The columns go up in blocks bounded by a quarter of the free VRAM."""
@@ -82,7 +89,7 @@ def dcor_columns_gpu(xs: np.ndarray, b: np.ndarray) -> "Optional[tuple[np.ndarra
         if m < 1 or m > _MAX_M:
             return None
         kern = _dcor_kernel()
-        b_d = cp.asarray(np.ascontiguousarray(b, dtype=np.float64))  # Intentional float64: dCor moments in double
+        b_d = _f64_on_device(cp, b)
         free = int(cp.cuda.Device().mem_info[0])
         width = max(1, min(k, (free // 4) // max(1, m * 8)))
         # the reduction halves blockDim.x over 4 dynamic partials per thread: a power of two; 256 keeps m doubles + the partials within the 48 KB block limit at m = 4096
@@ -91,7 +98,7 @@ def dcor_columns_gpu(xs: np.ndarray, b: np.ndarray) -> "Optional[tuple[np.ndarra
         mm = float(m) * float(m)
         for start in range(0, k, width):
             stop = min(k, start + width)
-            xs_d = cp.asarray(np.ascontiguousarray(xs[start:stop], dtype=np.float64))  # Intentional float64: dCor moments in double
+            xs_d = _f64_on_device(cp, xs[start:stop])
             sums = cp.empty((stop - start) * 4, dtype=cp.float64)  # Intentional float64: dCor moments in double
             kern((stop - start,), (threads,), (xs_d, b_d, np.int32(m), np.int32(stop - start), sums), shared_mem=shared)
             s = sums.get().reshape(-1, 4)
