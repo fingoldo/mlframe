@@ -65,7 +65,15 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
         def pair_device_chosen(n: int, n_pairs: int, *, operands: Any = None, data_in_residency: "str | None" = None, data_out_residency: "str | None" = None) -> bool:
             """Whether ``n_pairs`` pairs over ``n`` rows are scored on the device (the work is rows x pairs); the keyword placement (the live arrays as ``operands``, or the named residencies) picks the
-            scenario the data is in, host / host when none is given."""
+            scenario the data is in, host / host when none is given. Like the rows chooser: never when the GPU is globally disabled, and ``env`` (``0`` / ``1``) forces a side."""
+            from ._gpu_policy import gpu_globally_disabled
+
+            if gpu_globally_disabled():
+                return False
+            if env is not None:
+                forced = os.environ.get(env, "").strip()
+                if forced in ("0", "1"):
+                    return forced == "1"
             return _decide(int(n) * int(n_pairs), _placement(operands, data_in_residency, data_out_residency))
 
         return pair_device_chosen

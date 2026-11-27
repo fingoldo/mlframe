@@ -42,7 +42,8 @@ category contract: no NaN propagation, no KeyError).
 from __future__ import annotations
 
 import logging
-from typing import Callable, Optional, Sequence
+from collections.abc import Sequence
+from typing import Callable, Optional
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -50,6 +51,7 @@ from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 
 from ._fold_cell_stats import fold_cell_sum_cnt
+from ._cat_num_interaction_gpu import cat_num_device_chosen
 from ._target_encoding_fe import _column_to_str, _smooth, sorted_string_codes
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -547,12 +549,45 @@ def cat_num_interaction_with_recipes(
     fold_ids = np.empty(n, dtype=np.int64)
     fold_ids[perm] = np.arange(n) % int(n_folds)
     fold_rows = [np.flatnonzero(fold_ids == f) for f in range(int(n_folds))]  # shared by every (cat, num) pair
+    _prepared: Optional[dict] = None
+    _dev_blocks: dict = {}
     for cat in cat_cols:
         # cats/unique_cats/inverse/n_cats depend only on cat (not num); hoist out of the inner num loop.
         cats = _column_to_str(X[cat])
         unique_cats, inverse = sorted_string_codes(cats)
         n_cats = unique_cats.shape[0]
+        done: set = set()
+        if len(num_cols) > 0 and cat_num_device_chosen(n, len(num_cols)):
+            # the device fits the numeric columns of this category in blocks (see ``_cat_num_interaction_gpu``); a block it declines falls to the per-pair host fit below
+            from ._cat_num_interaction_gpu import BLOCK_COLUMNS, cat_num_block_device, prepare_columns
+
+            if _prepared is None:  # prepared columns and global means depend on the numeric column only: once for all categories
+                _prepared = {}
+                _dev_blocks = {}
+            for b0 in range(0, len(num_cols), BLOCK_COLUMNS):
+                block = list(num_cols[b0 : b0 + BLOCK_COLUMNS])
+                missing = [c for c in block if c not in _prepared]
+                if missing:
+                    _prepared.update(zip(missing, zip(*prepare_columns([X[c].to_numpy() for c in missing]))))
+                wide = [_prepared[c][0] for c in block]
+                gms = np.array([_prepared[c][1] for c in block], dtype=np.float64)  # Intentional float64: the host fit's global means
+                got = cat_num_block_device(inverse, n_cats, fold_ids, wide, int(n_folds), float(smoothing), global_means=gms, dev_cache=_dev_blocks, block_key=b0)
+                if got is None:
+                    break
+                resid_block, full_sum, full_cnt, gmeans = got
+                for j, num in enumerate(block):
+                    name = engineered_name_cat_num_residual(cat, num)
+                    lookup = {
+                        str(unique_cats[k]): (_smooth(full_sum[j, k] / full_cnt[j, k], full_cnt[j, k], float(gmeans[j]), smoothing) if full_cnt[j, k] > 0.0 else float(gmeans[j]))
+                        for k in range(n_cats)
+                    }
+                    new_cols[name] = resid_block[j]
+                    appended.append(name)
+                    recipes.append(build_cat_num_residual_recipe(name=name, cat_name=cat, num_name=num, lookup=lookup, global_mean=float(gmeans[j]), smoothing=float(smoothing)))
+                    done.add(num)
         for num in num_cols:
+            if num in done:
+                continue
             name = engineered_name_cat_num_residual(cat, num)
             residual, raw_rec = cat_num_interaction_fit(
                 X, y, cat, num,
