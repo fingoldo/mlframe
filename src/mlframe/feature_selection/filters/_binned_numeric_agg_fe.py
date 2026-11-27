@@ -821,7 +821,8 @@ def binned_numeric_agg_with_recipes(
       target with NO cell-conditional structure yields ZERO columns - the family probes cheaply and exits without
       perturbing selection, which is what makes an ON-by-default flip safe. On a positive response it keeps the
       MI-relevant survivors (escalation is then just the standard MRMR screen over them)."""
-    cols = _auto_detect_numeric_cols(X)
+    # the detection scans every column of the frame: skipped when the caller names both the group and the aggregate columns (the refit of each winner pair does: 70 scans of 400 columns at 500000 rows)
+    cols = _auto_detect_numeric_cols(X) if (not group_num_cols or not agg_num_cols) else []
     gcands = [c for c in (group_num_cols or cols) if c in X.columns]
     acands = [c for c in (agg_num_cols or cols) if c in X.columns]
     if not gcands or not acands:
