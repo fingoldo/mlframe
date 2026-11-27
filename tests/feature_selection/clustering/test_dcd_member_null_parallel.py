@@ -157,7 +157,7 @@ def test_mi_col_matches_mi_no_z():
     ],
 )
 def test_member_null_parallel_matches_serial_decision(n, ncols, nb, n_z, B):
-    """Parallel member-null p-value == serial (up to one 1/(B+1) FP tie-flip) AND identical accept/reject."""
+    """Parallel member-null p-value agrees with the serial one to sampling error (independent draws) AND the accept/reject decision is identical."""
     data, nbins = _synth(n, ncols, nb, seed=7)
     member_idx, y_idx = 0, ncols - 1
     z_idx = list(range(1, 1 + n_z))
@@ -188,7 +188,9 @@ def test_member_null_parallel_matches_serial_decision(n, ncols, nb, n_z, B):
 
     alpha = 0.05
     assert (p_serial < alpha) == (p_par < alpha), f"decision flipped: p_serial={p_serial} p_par={p_par}"
-    assert abs(p_serial - p_par) <= 1.0 / (B + 1) + 1e-12, f"p diverged >1/(B+1): {p_serial} vs {p_par}"
+    # the parallel path draws its shuffles on every core from per-draw seeds (not the serial path's stream): two independent B-draw estimates of one permutation p-value, so they agree to a few standard errors
+    p_mid = min(max(0.5 * (p_serial + p_par), 1.0 / (B + 1)), 1.0 - 1.0 / (B + 1))
+    assert abs(p_serial - p_par) <= 4.0 * (2.0 * p_mid * (1.0 - p_mid) / B) ** 0.5 + 1.0 / (B + 1), f"p diverged beyond sampling error: {p_serial} vs {p_par}"
 
 
 def test_run_member_null_does_not_mutate_factors_data():

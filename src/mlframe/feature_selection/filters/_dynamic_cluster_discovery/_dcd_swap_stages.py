@@ -116,6 +116,7 @@ def stage_relevance(st: Any, state: Any, anchor: int, selected_vars: list, targe
     # Build a candidate matrix with rep appended.
     assert state.factors_data is not None, "DCD swap candidate scoring requires a populated DCDState.factors_data"
     st.new_col_idx = int(state.factors_data.shape[1])
+    st.anchor_idx = int(anchor)
     st.data_with_rep = stack_columns([state.factors_data, st.rep_binned])
     st.nbins_with_rep = np.concatenate([
         np.asarray(state.factors_nbins, dtype=np.int64),
@@ -190,6 +191,10 @@ def _long_z_relevances(st: Any, state: Any, anchor: int, target: Any, S_minus_an
     return float(rep[0]), float(anc[0])
 
 
+#: the aggregate is tried against its sampling error only when its relevance is at least this share of the anchor's (a clear loser is not worth the jackknife).
+_NEAR_TIE = 0.85
+
+
 def stage_member_scoring(st: Any, state: Any, entropy_cache: Optional[dict], full_npermutations: int) -> Optional[SwapDecision]:
     """Score every cluster member (anchor refinement) and apply the pre-filter gates; branch A (no swap) is returned here."""
     from . import SwapDecision
@@ -233,6 +238,21 @@ def stage_member_scoring(st: Any, state: Any, entropy_cache: Optional[dict], ful
     st._null_will_run = int(full_npermutations or 0) > 0
     if st._null_will_run:
         st.aggregate_gate = st.rep_relevance > st.anchor_rel
+        if not st.aggregate_gate and st.rep_relevance > _NEAR_TIE * st.anchor_rel:
+            # a near tie: the plug-in estimates of the aggregate and the anchor differ by less than their sampling error (an aggregate of noisy copies is as informative as the anchor or a little more, and
+            # a gap of that size is not resolved at a few thousand rows), so the point comparison is a coin flip. The paired jackknife standard error of the difference decides whether the aggregate is
+            # worse than the anchor by more than that error; the permutation null below stays the significance test.
+            from ._dcd_paired_gate import paired_cmi_difference_se
+
+            _se = paired_cmi_difference_se(st.data_with_rep, st.nbins_with_rep, st.new_col_idx, st.anchor_idx, st.target_arr, np.asarray(S_minus_anchor, dtype=np.int64), seed=int(getattr(state, "_perm_seed", 0)))
+            st.gate_se = _se
+            if _se is not None:
+                from scipy.stats import norm
+
+                # one-sided at the swap level: the swap is dropped only when the aggregate is SIGNIFICANTLY worse than the anchor (z = 1.645 at alpha 0.05)
+                _z = float(norm.isf(min(max(float(state.swap_alpha), 1e-6), 0.5)))
+                if st.rep_relevance + _z * _se >= st.anchor_rel:
+                    st.aggregate_gate = True
         st.member_gate = st.best_member_idx >= 0 and st.best_member_rel > st.anchor_rel
     else:
         st.aggregate_gate = st.rep_relevance > st.anchor_rel * st.gain_factor
