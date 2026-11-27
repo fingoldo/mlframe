@@ -545,6 +545,42 @@ def _occupied_joint_k_cm_njit(columns_cm, slot_a, slot_b, nb_a, nb_b):
     return out
 
 
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _occupied_joint_k_cm_twophase_njit(columns_cm, slot_a, slot_b, nb_a, nb_b):
+    """:func:`_occupied_joint_k_cm_njit` with branch-free marking loops: a row is marked in the ``seen`` table by a store (no test of the cell first), the first ``6 x cells`` rows in one loop (about the
+    rows a dense table needs: ``cells x ln(cells)``), then the table is counted and the scan continues in chunks of ``cells`` rows, counting after each, until every cell is occupied or the rows end.
+
+    The first version tested ``seen[code] == 0`` on every row, a branch the predictor cannot learn while the table fills: 2.4 ns a row single-threaded against 1.1 ns here (the same integer counts), 5.6 s
+    for 499500 pairs of 20000 rows on 8 threads, and 2.1 times faster on the 500000-row pairs whose scan stops early."""
+    n = columns_cm.shape[1]
+    n_pairs = slot_a.shape[0]
+    out = np.empty(n_pairs, dtype=np.int64)
+    for p in prange(n_pairs):
+        col_a = columns_cm[slot_a[p]]
+        col_b = columns_cm[slot_b[p]]
+        width = nb_b[p]
+        cells = nb_a[p] * width
+        seen = np.zeros(cells, dtype=np.uint8)
+        first = min(n, max(2048, 6 * cells))
+        for i in range(first):
+            seen[np.int64(col_a[i]) * width + np.int64(col_b[i])] = 1
+        cnt = 0
+        for c in range(cells):
+            cnt += seen[c]
+        i0 = first
+        step = max(2048, cells)
+        while cnt < cells and i0 < n:
+            i1 = min(n, i0 + step)
+            for i in range(i0, i1):
+                seen[np.int64(col_a[i]) * width + np.int64(col_b[i])] = 1
+            cnt = 0
+            for c in range(cells):
+                cnt += seen[c]
+            i0 = i1
+        out[p] = cnt
+    return out
+
+
 def _pairwise_occupied_joint_k(
     factors_data: np.ndarray,
     pair_a: np.ndarray,
@@ -575,7 +611,7 @@ def _pairwise_occupied_joint_k(
     )  # only the columns the pairs touch, one contiguous row each, gathered on every core
     n_pairs = int(pa.shape[0])
     with parallel_kernel_entry():
-        return np.asarray(_occupied_joint_k_cm_njit(columns_cm, inverse[:n_pairs].astype(np.int64), inverse[n_pairs:].astype(np.int64), nb[pa], nb[pb]))
+        return np.asarray(_occupied_joint_k_cm_twophase_njit(columns_cm, inverse[:n_pairs].astype(np.int64), inverse[n_pairs:].astype(np.int64), nb[pa], nb[pb]))
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
