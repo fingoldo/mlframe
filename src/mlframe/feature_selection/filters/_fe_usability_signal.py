@@ -189,6 +189,14 @@ def _subsample_for_corr(*arrs):
     return tuple(a[::st] for a in arrs)
 
 
+def _flat_subsample(*arrs):
+    """The 1-D arrays as ``_crit_np_dtype()``, strided-subsampled TOGETHER to the |corr| row cap and made contiguous: the same values as ``np.asarray(a, dtype).ravel()`` followed by ``_subsample_for_corr``,
+    without the ``ravel`` copy of the whole column first (a strided column of a frame matrix is gathered through a cache line an element, 8 ms for 500000 rows, to keep 30000 of them)."""
+    flat = [np.asarray(a, dtype=_crit_np_dtype()) for a in arrs]
+    flat = [a if a.ndim == 1 else a.ravel() for a in flat]
+    return tuple(np.ascontiguousarray(a) for a in _subsample_for_corr(*flat))
+
+
 def abs_pearson(y: np.ndarray, v: np.ndarray) -> float:
     """``|Pearson corr|`` of ``y`` vs ``v`` over jointly-FINITE rows; 0.0 when <2 valid rows or either is
     constant / non-finite. Outlier-inflated by construction - which is exactly the tail-concentrated signal
@@ -259,9 +267,7 @@ def _single_operand_usability_corr(y, x):
     pairs sharing this operand. Runs the SAME cast/subsample pipeline ``usability_form_corrs`` uses internally
     (``_subsample_for_corr`` strides purely off array length, so subsampling ``(y, x)`` alone here is
     bit-identical to what a joint ``(y, x0, x1)`` subsample would produce for this same ``y``/``x`` pair)."""
-    _yc = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-    _xc = np.asarray(x, dtype=_crit_np_dtype()).ravel()
-    _yc, _xc = _subsample_for_corr(_yc, _xc)
+    _yc, _xc = _flat_subsample(y, x)
     with np.errstate(over="ignore", invalid="ignore"):
         _xsq = _xc * _xc
     return max(_abs_pearson_fast(_yc, _xc), _abs_pearson_fast(_yc, _xsq))
@@ -312,10 +318,7 @@ def usability_form_corrs(
     accumulation). Lets a caller with a per-operand cache (a small pool of raw columns recurs across a much
     larger pool of pairs) skip re-deriving the 2-of-9 forms that never change for a given operand."""
     _eps = 1e-12
-    _y = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-    _x0 = np.asarray(x0, dtype=_crit_np_dtype()).ravel()
-    _x1 = np.asarray(x1, dtype=_crit_np_dtype()).ravel()
-    _y, _x0, _x1 = _subsample_for_corr(_y, _x0, _x1)  # forms + corr run on the subsample (not just abs_pearson)
+    _y, _x0, _x1 = _flat_subsample(y, x0, x1)  # forms + corr run on the subsample (not just abs_pearson)
 
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         # Reuse the squares (single AND pair numerators) and the floored denominators (each used by two ratio
@@ -405,10 +408,7 @@ def pair_is_tail_concentrated_rankaware(
     predicate runs once per candidate pair - tens of thousands of times in a wide FE fit - against a much
     smaller pool of recurring raw operands)."""
     try:
-        _y = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-        _x0 = np.asarray(x0, dtype=_crit_np_dtype()).ravel()
-        _x1 = np.asarray(x1, dtype=_crit_np_dtype()).ravel()
-        _y, _x0, _x1 = _subsample_for_corr(_y, _x0, _x1)  # subsample once; the ranks + forms below reuse it
+        _y, _x0, _x1 = _flat_subsample(y, x0, x1)  # subsample once; the ranks + forms below reuse it
         # Reuse the |corr|-leader pair form from usability_form_corrs instead of rebuilding + re-abs_pearson-ing the
         # identical 5 forms (this predicate is ~15% of a wide FE fit at ~85k calls; the recompute was pure waste).
         _cp, _cs, _best_form = usability_form_corrs(

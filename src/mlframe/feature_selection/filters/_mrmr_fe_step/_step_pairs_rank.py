@@ -87,8 +87,11 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
             for _idx in (_pk[0], _pk[1]):
                 if _idx not in _op_row_of_m:
                     _op_row_of_m[_idx] = len(_op_rows_m)
-                    _full = cached_operand(_idx)
-                    _sub = _full[::_stride_m] if _stride_m > 1 else _full
+                    _strided_m = getattr(cached_operand, "strided", None)
+                    _sub = _strided_m(_idx, _stride_m) if (_strided_m is not None and _stride_m > 1) else None  # only the subsample's rows leave the frame (no full-column copy)
+                    if _sub is None:
+                        _full = cached_operand(_idx)
+                        _sub = _full[::_stride_m] if _stride_m > 1 else _full
                     _op_rows_m.append(np.asarray(_sub, dtype=_dtype_m))
                     _sc = cached_single_corr(_idx)
                     _sc_rows_m.append(float(_sc) if _sc is not None else 0.0)
