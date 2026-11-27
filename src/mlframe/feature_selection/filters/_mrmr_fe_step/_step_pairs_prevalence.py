@@ -10,6 +10,8 @@ from typing import Any, Optional, cast
 
 import numpy as np
 
+from .._fe_family_timing import fe_timed
+
 from mlframe.utils.env_flags import env_int
 from mlframe.utils.log_throttle import log_throttle
 
@@ -74,6 +76,7 @@ from .._fe_usability_signal import (  # shared leaf helpers (numpy-only, no cycl
 )
 
 
+@fe_timed("stage:pair_prescan_keys")
 def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, numeric_vars_to_consider, cached_operand, n_rows, max_prescan) -> list:
     """Return the pair keys to usability-scan, highest joint MI first, skipping pairs whose operands are missing or not ``n_rows`` long.
 
@@ -124,6 +127,7 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
     return scan_pks
 
 
+@fe_timed("stage:pair_scan_best_corrs")
 def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     """The best-form linear |corr| against the continuous target of every pair of ``scan_pks`` (in scan order), scored in memory-sized blocks; with ``extra_stride > 1`` on every ``extra_stride``-th row of the
     scan's own subsample (a coarse estimate)."""
@@ -278,6 +282,7 @@ def _dominant_pair_by_linear_corr(scan_pks, ya_pre, cached_operand):
     return _dominant_pair_by_linear_corr_exact(sub, ya_pre, cached_operand)
 
 
+@fe_timed("stage:pair_relax_prescan")
 def _maybe_relax_prevalence_for_tail_concentrated_pool(
     *, self, cached_MIs, numeric_vars_to_consider, data, num_fs_steps, verbose,
     fe_min_pair_mi_prevalence, cached_operand, sorted_pairs=None, sort_dict_by_value=None,
