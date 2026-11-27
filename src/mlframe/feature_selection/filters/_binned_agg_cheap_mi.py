@@ -188,9 +188,11 @@ def _cheap_mi_group_selection_device(X: pd.DataFrame, gcands: Sequence[str], y_c
     width = max(2, _GROUP_SELECTION_BLOCK_BYTES // (n * int(np.dtype(dt).itemsize)))
     out: dict = {}
     usable: list = []
-    for g in gcands:
-        cv = np.asarray(fe_column_values(X, g), dtype=dt)
-        if not np.isfinite(cv).all() or float(np.min(cv)) == float(np.max(cv)):
+    from ._column_scan import finite_non_constant
+
+    cvs = [np.asarray(fe_column_values(X, g), dtype=dt) for g in gcands]
+    for g, ok in zip(gcands, finite_non_constant(cvs).tolist() if cvs else []):  # one pass per column on the backend the tuning entry chooses (isfinite, min and max were three numpy passes)
+        if not ok:
             out[g] = 0.0
             continue
         usable.append(g)
