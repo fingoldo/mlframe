@@ -210,6 +210,24 @@ def _narrowest_code_dtype(nb_x: int) -> type:
     return np.int64
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _parallel_shuffles(base_col, seeds):
+    """``(len(seeds), n)`` matrix whose row ``b`` is a Fisher-Yates shuffle of ``base_col`` drawn from the generator seeded with ``seeds[b]`` (rows in parallel, each seeded in its own thread)."""
+    n = base_col.shape[0]
+    out = np.empty((seeds.shape[0], n), dtype=base_col.dtype)
+    for b in prange(seeds.shape[0]):
+        np.random.seed(seeds[b])
+        row = out[b]
+        for i in range(n):
+            row[i] = base_col[i]
+        for i in range(n - 1, 0, -1):
+            j = np.random.randint(0, i + 1)
+            t = row[i]
+            row[i] = row[j]
+            row[j] = t
+    return out
+
+
 def _run_member_null_serial(*, state, member_idx, member_rel, B_, rng_m, target_arr_m, S_minus_anchor, entropy_z, entropy_yz, member_col_orig, logger) -> float:
     """Exact legacy serial mutate-and-restore path - fallback for tiny ``B`` where prange spawn is not worth
     it. Preserves the try/except fail-closed (return 1.0) + finally-restore semantics."""
@@ -323,17 +341,14 @@ def run_member_null(
         )
 
     try:
-        n = member_col_orig.shape[0]
-        # Pre-generate all B shuffles SERIALLY with the SAME rng_m as the serial path (bit-identical multiset).
+        # Pre-generate all B shuffles (in parallel; see below).
         nb_x = int(fnbins[member_idx])
         grouped = has_z and int(z_nclasses) * nb_x >= GROUPED_MIN_CELLS
         # the grouped kernel reads the codes only as indices of a counter: the narrowest dtype holds B draws of 500000 rows in 100 MB instead of 800 MB, and the shuffles are the same
         base_col: np.ndarray = member_col_orig.astype(_narrowest_code_dtype(nb_x) if grouped else np.int64)
-        shuffles = np.empty((B_, n), dtype=base_col.dtype)
-        for b in range(B_):
-            s = base_col.copy()
-            rng_m.shuffle(s)
-            shuffles[b] = s
+        # the draws are Fisher-Yates shuffles of the member column on every core, each from its own seed taken from ``rng_m`` (the 199 sequential host shuffles of 500000 rows were 2.2 s); a shuffle is a uniform
+        # permutation whichever generator draws it, so the p-value is the same valid permutation null (the draws differ from the serial path's, which stays for B below the parallel threshold)
+        shuffles = _parallel_shuffles(base_col, rng_m.integers(0, 2**31 - 1, size=B_, dtype=np.int64))
         if grouped:
             n_exceed = _grouped_exceed_count(shuffles, nb_x, z_classes, yz_classes, z_nclasses, yz_nclasses, entropy_z, entropy_yz, float(member_rel))
         elif has_z:

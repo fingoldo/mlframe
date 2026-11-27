@@ -29,7 +29,7 @@ import pytest
 warnings.filterwarnings("ignore")
 
 
-def _three_dups_plus_strong_frame(n: int = 4000, seed: int = 0):
+def _three_dups_plus_strong_frame(n: int = 10000, seed: int = 0):
     """Three dups plus strong frame. Per-duplicate noise 0.15 as in test_dcd_swap_null_default_npermutations: at 0.01 the duplicates are so close to one another that the aggregate's CMI edge over a single duplicate is too small for a B=199 permutation test to call significant."""
     rng = np.random.default_rng(int(seed))
     latent = rng.standard_normal(n)

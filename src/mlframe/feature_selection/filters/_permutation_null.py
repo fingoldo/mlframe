@@ -581,7 +581,7 @@ def _occupied_joint_k_cm_twophase_njit(columns_cm, slot_a, slot_b, nb_a, nb_b):
     return out
 
 
-def _pairwise_occupied_joint_k(
+def _pairwise_occupied_joint_k_host(
     factors_data: np.ndarray,
     pair_a: np.ndarray,
     pair_b: np.ndarray,
@@ -612,6 +612,20 @@ def _pairwise_occupied_joint_k(
     n_pairs = int(pa.shape[0])
     with parallel_kernel_entry():
         return np.asarray(_occupied_joint_k_cm_twophase_njit(columns_cm, inverse[:n_pairs].astype(np.int64), inverse[n_pairs:].astype(np.int64), nb[pa], nb[pb]))
+
+
+def _pairwise_occupied_joint_k(factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray) -> np.ndarray:
+    """:func:`_pairwise_occupied_joint_k_host`, from the device when the kernel-tuning entry ``occupied_joint_k_backend`` chooses it for this many rows x pairs and the rows are at most 200000 (the same integer counts; the host kernel stops a pair as soon as its table is full, which the device does not, so 500000-row pairs stay on the host: 0.81 s against 1.54 s for 50000 pairs)."""
+    try:
+        from ._occupied_joint_k_gpu import occupied_joint_k_device, occupied_joint_k_device_chosen
+
+        if int(np.shape(pair_a)[0]) and int(factors_data.shape[0]) <= 200_000 and occupied_joint_k_device_chosen(int(factors_data.shape[0]) * int(np.shape(pair_a)[0])):
+            got = occupied_joint_k_device(factors_data, pair_a, pair_b, nbins)
+            if got is not None:
+                return got
+    except ImportError:  # no device module: the host count
+        pass
+    return _pairwise_occupied_joint_k_host(factors_data, pair_a, pair_b, nbins)
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
