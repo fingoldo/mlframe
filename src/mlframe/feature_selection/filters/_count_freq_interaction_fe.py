@@ -248,6 +248,7 @@ def cat_num_interaction_fit(
     unique_cats: Optional[np.ndarray] = None,
     inverse: Optional[np.ndarray] = None,
     n_cats: Optional[int] = None,
+    fold_rows: Optional[list] = None,
 ) -> tuple[np.ndarray, dict]:
     """Fit OOF target-mean residual for the (cat_col, num_col) pair.
 
@@ -269,7 +270,7 @@ def cat_num_interaction_fit(
         global mean of num. ``alpha = smoothing``: a category needs ~alpha
         rows before its raw per-cell mean dominates the prior.
     random_state : int, default 0
-    fold_ids, cats, unique_cats, inverse, n_cats : optional
+    fold_ids, cats, unique_cats, inverse, n_cats, fold_rows : optional
         Precomputed values a Cartesian-product caller (``cat_num_interaction_with_recipes``) already holds:
         ``fold_ids`` depends only on ``(len(X), n_folds, random_state)``, ``cats``/``unique_cats``/``inverse``/
         ``n_cats`` only on ``cat_col``; both are identical across every ``num_col`` a caller iterates for the
@@ -327,13 +328,17 @@ def cat_num_interaction_fit(
 
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     oof_pred = np.full(n, global_mean, dtype=np.float64)
-    inv_arr = inverse.astype(np.int64, copy=False)
+    inv_arr = np.ascontiguousarray(inverse, dtype=np.int64)
+    # the kernel's dtypes once per pair, not once per fold call (six full-array conversions of 200000 rows each took 7 s of 20 s for 360 pairs)
+    num64 = np.ascontiguousarray(num_vals, dtype=np.float64)  # Intentional float64: the kernel accumulates in double (parity with the np.add.at reference)
+    fold64 = np.ascontiguousarray(fold_ids, dtype=np.int64)
+    if fold_rows is None:
+        fold_rows = [np.flatnonzero(fold64 == f) for f in range(int(n_folds))]
     for f in range(int(n_folds)):
-        train_mask = (fold_ids != f) & finite_mask
-        if not train_mask.any():
-            continue
         # Per-category sum / count from rows in folds != f (and finite num).
-        cell_sum, cell_cnt = fold_cell_sum_cnt(inv_arr, num_vals, fold_ids, f, n_cats, valid=finite_mask)
+        cell_sum, cell_cnt = fold_cell_sum_cnt(inv_arr, num64, fold64, f, n_cats, valid=finite_mask, trusted_codes=True)
+        if not cell_cnt.any():  # no finite row outside fold f: nothing to predict from (the same rows the old ``train_mask.any()`` test looked for)
+            continue
         # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
         cell_means_fold = np.full(n_cats, global_mean, dtype=np.float64)
         nz = cell_cnt > 0.0
@@ -342,8 +347,8 @@ def cat_num_interaction_fit(
             # Vectorized Micci-Barreca shrinkage.
             shrunk = (cell_cnt * raw + smoothing * global_mean) / (cell_cnt + smoothing)
             cell_means_fold = np.where(nz, shrunk, global_mean)
-        test_mask = fold_ids == f
-        oof_pred[test_mask] = cell_means_fold[inv_arr[test_mask]]
+        rows = fold_rows[f]
+        oof_pred[rows] = cell_means_fold[inv_arr[rows]]
 
     # Residual: num - OOF per-cell mean. Rows with NaN num get residual 0
     # (no information available for them).
@@ -351,7 +356,7 @@ def cat_num_interaction_fit(
 
     # Full-data lookup for transform-time replay (smoothed per-category mean
     # of num computed on the entire training set).
-    full_sum, full_cnt = fold_cell_sum_cnt(inv_arr, num_vals, fold_ids, -1, n_cats, valid=finite_mask)
+    full_sum, full_cnt = fold_cell_sum_cnt(inv_arr, num64, fold64, -1, n_cats, valid=finite_mask, trusted_codes=True)
     lookup: dict[str, float] = {}
     for cat_idx in range(n_cats):
         if full_cnt[cat_idx] > 0.0:
@@ -541,6 +546,7 @@ def cat_num_interaction_with_recipes(
     perm = rng.permutation(n)
     fold_ids = np.empty(n, dtype=np.int64)
     fold_ids[perm] = np.arange(n) % int(n_folds)
+    fold_rows = [np.flatnonzero(fold_ids == f) for f in range(int(n_folds))]  # shared by every (cat, num) pair
     for cat in cat_cols:
         # cats/unique_cats/inverse/n_cats depend only on cat (not num); hoist out of the inner num loop.
         cats = _column_to_str(X[cat])
@@ -558,6 +564,7 @@ def cat_num_interaction_with_recipes(
                 unique_cats=unique_cats,
                 inverse=inverse,
                 n_cats=n_cats,
+                fold_rows=fold_rows,
             )
             new_cols[name] = residual
             appended.append(name)

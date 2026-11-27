@@ -27,11 +27,11 @@ def _cell_sum_cnt_kernel(codes, y, fold_ids, skip_fold, valid, use_valid, n_cell
 
 
 def fold_cell_sum_cnt(
-    codes: np.ndarray, y: np.ndarray, fold_ids: np.ndarray, skip_fold: int, n_cells: int, valid: Optional[np.ndarray] = None
+    codes: np.ndarray, y: np.ndarray, fold_ids: np.ndarray, skip_fold: int, n_cells: int, valid: Optional[np.ndarray] = None, *, trusted_codes: bool = False
 ) -> tuple[np.ndarray, np.ndarray]:
     """Per-cell (sum, count) of y over rows outside fold ``skip_fold`` (``skip_fold=-1`` keeps every row), optionally restricted to ``valid``.
 
-    Summation runs in row order exactly like ``np.add.at`` on the boolean-masked arrays, so the result is bit-identical.
+    Summation runs in row order exactly like ``np.add.at`` on the boolean-masked arrays, so the result is bit-identical. Arrays already contiguous in the kernel's dtypes (int64 codes and fold ids, float64 y, bool valid) are passed without a copy.
     """
     use_valid = valid is not None
     v = np.ascontiguousarray(valid, dtype=np.bool_) if valid is not None else np.ones(1, dtype=np.bool_)
@@ -39,7 +39,7 @@ def fold_cell_sum_cnt(
     n_rows = int(codes.shape[0])
     if int(np.shape(y)[0]) != n_rows or int(np.shape(fold_ids)[0]) != n_rows or (use_valid and int(v.shape[0]) != n_rows):
         raise ValueError("fold_cell_sum_cnt: codes, y, fold_ids and valid must have the same number of rows")
-    if n_rows and (int(codes.min()) < 0 or int(codes.max()) >= int(n_cells)):
+    if n_rows and not trusted_codes and (int(codes.min()) < 0 or int(codes.max()) >= int(n_cells)):  # ``trusted_codes``: the caller built the codes in range (dense factorize codes), two passes saved a call
         raise ValueError(f"fold_cell_sum_cnt: codes must lie in [0, n_cells={int(n_cells)})")
     sums, counts = _cell_sum_cnt_kernel(
         codes,
