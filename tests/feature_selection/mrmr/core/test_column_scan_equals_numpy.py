@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from mlframe.feature_selection.filters import _column_scan as S
+from mlframe.feature_selection.filters import _column_scan as scan
 
 
 def _reference(cols):
@@ -37,7 +37,7 @@ def test_scan_equals_numpy(kind, backend):
     if backend == "device":
         pytest.importorskip("cupy")
     cols = _columns(kind)
-    fin, lo, hi = (S._scan_host if backend == "host" else S._scan_device)(cols)
+    fin, lo, hi = (scan._scan_host if backend == "host" else scan._scan_device)(cols)
     rf, rl, rh = _reference(cols)
     assert np.array_equal(fin, rf)
     assert np.array_equal(lo[rf], rl[rf]) and np.array_equal(hi[rf], rh[rf])
@@ -45,5 +45,5 @@ def test_scan_equals_numpy(kind, backend):
 
 def test_finite_non_constant_mask():
     """The constant, NaN, inf and all-NaN columns drop; the others stay."""
-    mask = S.finite_non_constant(_columns("views"))
+    mask = scan.finite_non_constant(_columns("views"))
     assert [j for j, ok in enumerate(mask.tolist()) if not ok] == [2, 4, 6, 8]

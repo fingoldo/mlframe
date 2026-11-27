@@ -10,7 +10,8 @@ else from the ``DEVICE_FALLBACK_ROWS`` floor.
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import numba
 import numpy as np
@@ -28,7 +29,7 @@ DEVICE_FALLBACK_ROWS = 20_000_000
 _BLOCK_BYTES = 128 * 1024 * 1024
 _SWEEP_COLS = 40
 _SWEEP_ROWS = [_SWEEP_COLS * r for r in (10_000, 50_000, 250_000, 1_000_000)]
-_SALT = 1
+_SALT = 2
 
 
 #: rows per block of the matrix pass.
@@ -133,35 +134,81 @@ def _scan_host(columns):
     return finite, lo, hi
 
 
+_KERNEL_SRC = r"""
+extern "C" __global__ void column_scan(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, double* __restrict__ part_lo, double* __restrict__ part_hi,
+                                       unsigned char* __restrict__ part_bad) {
+    const int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j >= b) return;
+    const long long r0 = (long long)blockIdx.y * rows_per_chunk;
+    const long long r1 = min(n, r0 + rows_per_chunk);
+    {T} mn = ({T})(1.0 / 0.0), mx = -({T})(1.0 / 0.0);
+    unsigned char bad = 0;
+    for (long long i = r0; i < r1; ++i) {
+        const {T} x = m[i * b + j];
+        if (!isfinite(x)) { bad = 1; } else { mn = fmin(mn, x); mx = fmax(mx, x); }
+    }
+    const long long o = (long long)blockIdx.y * b + j;
+    part_lo[o] = (double)mn; part_hi[o] = (double)mx; part_bad[o] = bad;
+}
+"""
+_KERNELS: dict = {}
+_ROWS_PER_CHUNK = 256
+_THREADS = 128
+
+
+def _kernel(cp, dtype):
+    """The compiled one-pass scan kernel for ``dtype`` (float32 or float64)."""
+    key = np.dtype(dtype).str
+    if key not in _KERNELS:
+        ctype = "float" if np.dtype(dtype) == np.float32 else "double"
+        _KERNELS[key] = cp.RawModule(code=_KERNEL_SRC.replace("{T}", ctype)).get_function("column_scan")
+    return _KERNELS[key]
+
+
+def scan_matrix_device(md):
+    """``(all finite, min, max)`` per column of the device matrix ``md`` ``(n, b)`` (float32 or float64, C order): ONE pass over the matrix, a thread per column and row chunk (the reads of a warp are
+    consecutive columns of one row, coalesced), partial results per chunk reduced on the device; the three results come back to the host."""
+    import cupy as cp
+
+    n, b = int(md.shape[0]), int(md.shape[1])
+    chunks = -(-n // _ROWS_PER_CHUNK)
+    lo = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: exact comparison of the ends of float32 and float64 columns
+    hi = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: exact comparison of the ends of float32 and float64 columns
+    bad = cp.empty((chunks, b), dtype=cp.uint8)
+    _kernel(cp, md.dtype)(((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), lo, hi, bad))  # launch-ok: 128 threads a column tile, one chunk of rows a block row
+    return cp.asnumpy(~bad.any(axis=0)), cp.asnumpy(lo.min(axis=0)), cp.asnumpy(hi.max(axis=0))
+
+
 def _scan_device(columns):
-    """The device scan of blocks of columns (reduced down the rows of an ``(n, b)`` block for the views of one matrix, of a stacked ``(b, n)`` block for the rest); a failure raises."""
+    """The device scan of blocks of columns: each block is uploaded as an ``(n, b)`` row-major matrix (a row-wise copy of the views of one matrix, a stacked transpose for separate columns) and scanned by
+    :func:`scan_matrix_device`; a failure raises."""
     import cupy as cp
 
     k = len(columns)
     n = int(columns[0].shape[0])
-    itemsize = max(int(np.dtype(c.dtype).itemsize) for c in columns)
-    width = max(1, _BLOCK_BYTES // max(1, n * itemsize))
+    dt = np.result_type(*[c.dtype for c in columns])
+    if dt not in (np.float32, np.float64):
+        raise TypeError(f"device column scan takes float32 / float64 columns, got {dt}")
+    width = max(1, _BLOCK_BYTES // max(1, n * int(np.dtype(dt).itemsize)))
     finite = np.empty(k, dtype=bool)
-    lo = np.empty(k, dtype=np.float64)  # Intentional float64: the minimum and maximum of float32 and float64 columns are compared exactly
-    hi = np.empty(k, dtype=np.float64)  # Intentional float64: the minimum and maximum of float32 and float64 columns are compared exactly
+    lo = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
+    hi = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
 
-    def reduce_block(block, axis, positions):
-        """Reduce one uploaded block and store the answers of ``positions``."""
-        fin = cp.isfinite(block)
-        finite[positions] = cp.asnumpy(fin.all(axis=axis))
-        lo[positions] = cp.asnumpy(cp.where(fin, block, cp.inf).min(axis=axis)).astype(np.float64)  # Intentional float64: exact comparison of ends
-        hi[positions] = cp.asnumpy(cp.where(fin, block, -cp.inf).max(axis=axis)).astype(np.float64)  # Intentional float64: exact comparison of ends
+    def run(block_host, positions):
+        """Upload one ``(n, b)`` block and store the scan of its columns at ``positions``."""
+        f, a, z = scan_matrix_device(cp.asarray(np.ascontiguousarray(block_host, dtype=dt)))
+        finite[positions], lo[positions], hi[positions] = f, a, z
 
     groups, other = _partition(columns)
     for m, positions, idx in groups:
         for j0 in range(0, len(positions), width):
             sel = idx[j0 : j0 + width]
-            # (n, b): a row-wise copy of the wanted columns; a run of neighbouring columns is a plain slice (the advanced index of a (500000, 400) matrix took 4 s)
+            # a run of neighbouring columns is a plain slice (the advanced index of a (500000, 400) matrix took 4 s)
             part = m[:, int(sel[0]) : int(sel[-1]) + 1] if sel.size and int(sel[-1]) - int(sel[0]) + 1 == sel.size and bool((np.diff(sel) == 1).all()) else m[:, sel]
-            reduce_block(cp.asarray(np.ascontiguousarray(part)), 0, positions[j0 : j0 + width])
+            run(part, positions[j0 : j0 + width])
     for j0 in range(0, len(other), width):
         pos = other[j0 : j0 + width]
-        reduce_block(cp.asarray(np.stack([np.asarray(columns[p]) for p in pos])), 1, pos)
+        run(np.stack([np.asarray(columns[p]) for p in pos], axis=1), pos)
     return finite, lo, hi
 
 
@@ -175,15 +222,39 @@ def _sweep_inputs(dims: dict) -> tuple:
     return (cols,)
 
 
-def _sweep_host(columns: Any) -> np.ndarray:
+#: the placements of the data a caller can have: separate host columns (the scan has to bring them to the device), or one device matrix a device-side stage already holds (the device reads it in place; the
+#: host has to read it back first). The answer is three small host arrays either way, so the output side is the host.
+_SWEEP_RESIDENCIES = [("host", "host"), ("device", "host")]
+
+
+def _sweep_place(inputs: tuple, residency: str) -> tuple:
+    """The sweep inputs for the placement: the host columns as they are, or one ``(n, b)`` device matrix of them."""
+    if residency != "device":
+        return inputs
+    import cupy as cp
+
+    return (cp.asarray(np.stack(inputs[0], axis=1)),)
+
+
+def _columns_of(x: Any) -> "list[np.ndarray]":
+    """The host columns of a sweep input (a device matrix is read back first: what a host scan costs on device-resident data)."""
+    if isinstance(x, list):
+        return x
+    import cupy as cp
+
+    m = cp.asnumpy(x)
+    return [m[:, j] for j in range(m.shape[1])]
+
+
+def _sweep_host(x: Any, data_out_residency: str = "host") -> np.ndarray:
     """The host scan as one comparable matrix."""
-    f, lo, hi = _scan_host(columns)
+    f, lo, hi = _scan_host(_columns_of(x))
     return np.column_stack([f.astype(np.float64), lo, hi])  # Intentional float64: comparison matrix
 
 
-def _sweep_device(columns: Any) -> np.ndarray:
-    """The device scan as one comparable matrix."""
-    f, lo, hi = _scan_device(columns)
+def _sweep_device(x: Any, data_out_residency: str = "host") -> np.ndarray:
+    """The device scan as one comparable matrix (a device matrix is scanned in place)."""
+    f, lo, hi = _scan_device(x) if isinstance(x, list) else scan_matrix_device(x)
     return np.column_stack([f.astype(np.float64), lo, hi])  # Intentional float64: comparison matrix
 
 
@@ -192,11 +263,12 @@ try:
 
     _SPEC: Any = kernel_tuner(
         kernel_name="column_scan_backend",
-        variant_fns=(_scan_matrix_njit, _scan_column_njit),
-        tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=0.0, atol=0.0, residency=False),  # the columns live in a host frame in both cases
+        variant_fns=(_scan_matrix_njit, _scan_column_njit, _scan_device, scan_matrix_device),
+        tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=0.0, atol=0.0, residency=True),
         axes={"n_samples": list(_SWEEP_ROWS)},
         fallback=rows_fallback(__name__),
         gpu_capable=True,
+        residencies=tuple(_SWEEP_RESIDENCIES),
         salt=_SALT,
         cli_label="column_scan_backend",
     )
