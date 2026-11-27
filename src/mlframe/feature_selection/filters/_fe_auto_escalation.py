@@ -421,6 +421,46 @@ def _select_eligible_pairs(
     return _rescue, eligible
 
 
+#: Absolute rank correlation from which the two operands of a pair are one signal under a monotone map: their interaction carries nothing a unary form of either does not.
+_DUPLICATE_OPERAND_RANK_CORR = 0.98
+
+
+def _drop_duplicate_operand_pairs(eligible: list, X: Any, eng_cont: "dict | None", info: dict, max_rows: int = 20000) -> list:
+    """``eligible`` without the pairs whose operands are monotone copies of each other (|Spearman| >= ``_DUPLICATE_OPERAND_RANK_CORR`` on an evenly spaced sample of ``max_rows`` rows).
+
+    The richer-basis columns of such a pair re-express the one signal both operands carry; they joined the dynamic cluster of the operands, the aggregate built from them listed both raw columns
+    among its sources and the support kept both (an anti-correlated pair, ``-x + 0.05 noise``, ended as ``x``, ``-x`` and their aggregate). The dropped pairs are named in ``info``."""
+    kept: list = []
+    dropped: list = []
+    for entry in eligible:
+        _pair, _mi, na, nb = entry
+        try:
+            a = _resolve_operand(X, na, eng_cont)
+            b = _resolve_operand(X, nb, eng_cont)
+            if a is None or b is None or len(a) != len(b) or len(a) < 30:
+                kept.append(entry)
+                continue
+            step = max(1, len(a) // int(max_rows))
+            a, b = np.asarray(a[::step], dtype=np.float64), np.asarray(b[::step], dtype=np.float64)  # Intentional float64: rank statistic
+            ok = np.isfinite(a) & np.isfinite(b)
+            if int(ok.sum()) < 30:
+                kept.append(entry)
+                continue
+            ra = np.argsort(np.argsort(a[ok], kind="stable"), kind="stable").astype(np.float64)  # Intentional float64: rank statistic
+            rb = np.argsort(np.argsort(b[ok], kind="stable"), kind="stable").astype(np.float64)  # Intentional float64: rank statistic
+            if float(np.std(ra)) > 0.0 and float(np.std(rb)) > 0.0 and abs(float(np.corrcoef(ra, rb)[0, 1])) >= _DUPLICATE_OPERAND_RANK_CORR:
+                dropped.append((na, nb))
+                continue
+        except Exception as exc:  # the pair stays: escalation only proposes, the gates decide
+            logger.debug("escalation duplicate-operand check skipped for %s,%s: %s", na, nb, exc)
+        kept.append(entry)
+    if dropped:
+        info["skipped_duplicate_operand_pairs"] = dropped
+        info["eligible_pairs"] = [(na, nb) for _, _, na, nb in kept]
+        info["eligible_idx"] = [tuple(pair) for pair, _, _, _ in kept]
+    return kept
+
+
 def _propose_pair_candidates(
     self: Any, eligible: list, X: Any, eng_cont: Any, n_rows: int, capture_vals: dict | None, y_f: np.ndarray, y_dense: np.ndarray,
     poly_degree: int, min_val_corr: float, max_freqs: int, per_pair_cap: int, nbins: int,
@@ -555,6 +595,7 @@ def run_fe_auto_escalation(
     )
 
     _rescue, eligible = _select_eligible_pairs(failed_pairs, cols, raw_names, rescue_pairs, max_pairs, info, marginal_mi)
+    eligible = _drop_duplicate_operand_pairs(eligible, X, eng_cont, info)
     if not eligible:
         return []
 
