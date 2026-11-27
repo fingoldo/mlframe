@@ -19,11 +19,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Walls of groups 1, 3 and 4 in a warm 100k x 100 fit (6.6, 2.1, 6.2 s): they place the groups on the device slots.
-_GROUP_WEIGHTS = (8.2, 2.1, 6.2)
+#: Walls of the lanes in a warm 100k x 100 fit (group 1's head with the bootstrap and KSG stages of group 2, group 3, the tail of group 1, group 4, the routing stage): they place the lanes on the device
+#: slots. Group 3 with the tail was one lane of 2.1 s and group 4 with the routing stage one of 6.2 s; at 500000 x 1000 those two lanes ran 95 and 97 s one family after another while 3 of 8 cores
+#: worked, and the shares below are the split the family walls of that fit gave (55 / 40 and 80 / 17 s).
+_GROUP_WEIGHTS = (8.2, 1.2, 0.9, 5.1, 1.1)
 #: Device-pool peaks of the three groups (MB at 50000 rows): the 486 MB peak of the whole early_a cascade split by the walls above. They split a device's memory among the groups and, scaled
 #: linearly with the rows, decide whether the groups fit the device together (they run one after another when they do not, as the FE cascades do).
-_GROUP_VRAM_WEIGHTS = (216.0, 69.0, 203.0)
+_GROUP_VRAM_WEIGHTS = (216.0, 40.0, 29.0, 170.0, 33.0)
 
 
 def hybrid_variant_concurrency_enabled() -> bool:
@@ -73,18 +75,11 @@ def run_groups_concurrently(
 
         return run
 
-    def lane_with_tail(holder: Any) -> Any:
-        """Group 3, then the tail of group 1 (adaptive_arity, adaptive_degree, conditional_routing) in the same device slot: group 3 is the shortest group and the tail is independent of the head."""
-        return stage(g3, 1)(holder), stage(functools.partial(_hybrid_orth_family_variants_group1_tail, routing=False), 3)(holder)
+    tail_stage = stage(functools.partial(_hybrid_orth_family_variants_group1_tail, routing=False), 3)  # adaptive_arity and adaptive_degree: independent of the head and of group 3
 
     def routing_stage(*, X, self, _fe_family_on, _y_np, _hybrid_orth_pre_recipes, verbose, **_rest):
         """The conditional-routing stage of group 1's tail on the step input."""
         return _stage_conditional_routing(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
-
-    def lane_group4_with_routing(holder: Any) -> Any:
-        """Group 4, then the routing stage of group 1's tail in the same device slot: at 100000 x 100 the lanes ended at 7.2 / 9.0 / 6.8 s with the whole tail in group 3's lane; the stage reads
-        the raw numeric columns only, like every other variant, and is folded right after the rest of the tail."""
-        return stage(g4, 2)(holder), stage(routing_stage, 6)(holder)
 
     def bootstrap_stage(*, X, self, _fe_family_on, _y_np, _hybrid_orth_pre_recipes, verbose, **_rest):
         """The bootstrap stage of group 2 on the step input."""
@@ -99,7 +94,8 @@ def run_groups_concurrently(
         columns, as in every other variant); only the three-gate stage needs group 1's columns and stays after the groups."""
         return stage(g1_head, 0)(holder), stage(bootstrap_stage, 4)(holder), stage(ksg_stage, 5)(holder)
 
-    lanes = [lane_head_with_group2_stages, lane_with_tail, lane_group4_with_routing]
+    # the routing stage reads the raw numeric columns only, like every other variant, and is folded right after the rest of the tail; every lane has its own estimator copy and recipe dict
+    lanes = [lane_head_with_group2_stages, stage(g3, 1), tail_stage, stage(g4, 2), stage(routing_stage, 6)]
     outs = None
     plan_report: dict = {}
     if planner_enabled():
@@ -113,7 +109,7 @@ def run_groups_concurrently(
     if outs is None:
         return None
     by_slot = {slot: est for slot, est in copies}
-    (out1, out_boot, out_ksg), (out3, out_tail), (out4, out_routing) = outs
+    (out1, out_boot, out_ksg), out3, out_tail, out4, out_routing = outs
 
     # group 1 first, onto the real estimator, then group 2 on the frame and state group 1 left, exactly as in the sequential run
     merge_stage_state(self, base_state, [by_slot[0]])
@@ -147,10 +143,10 @@ def run_groups_concurrently(
 
 
 def hybrid_lane_specs() -> "list[StageSpec]":
-    """The three lanes with their reference walls (seconds at 100000 x 100) and device peaks (MB at 50000 rows), the store keys of their realized walls."""
+    """The five lanes with their reference walls (seconds at 100000 x 100) and device peaks (MB at 50000 rows), the store keys of their realized walls."""
     from ..._fe_plan._machines import StageSpec
 
-    names = ("head_group2", "group3_tail", "group4_routing")
+    names = ("head_group2", "group3", "group1_tail", "group4", "routing")
     return [StageSpec(n, float(w), float(v)) for n, w, v in zip(names, _GROUP_WEIGHTS, _GROUP_VRAM_WEIGHTS)]
 
 

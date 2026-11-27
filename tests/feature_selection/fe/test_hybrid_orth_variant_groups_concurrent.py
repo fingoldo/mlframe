@@ -71,6 +71,7 @@ def test_groups_run_one_after_another_when_their_peaks_do_not_fit_the_device(mon
         return False
 
     monkeypatch.setattr(C, "_stages_fit_device", _no_fit)
+    monkeypatch.setenv("MLFRAME_FE_PLANNER", "0")  # the device-fit gate belongs to the earlier scheduler; the planner places the lanes by its own model
     X = pd.DataFrame({"a": range(10)})
     ran = []
     groups = tuple((lambda X, **k: ran.append(1) or X) for _ in range(4))
