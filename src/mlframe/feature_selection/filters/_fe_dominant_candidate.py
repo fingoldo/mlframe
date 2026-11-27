@@ -44,6 +44,8 @@ _BLOCK_BYTES = 256 * 1024 * 1024
 #: Rows of the evenly spaced sample a long frame is screened on, and the frame length from which the screen is used (below it the sample is no cheaper than the frame).
 _SCREEN_ROWS = 65_536
 _SCREEN_MIN_ROWS = 4 * _SCREEN_ROWS
+#: Fewest rows of a supplied decision subsample the screen accepts as its sample (fewer: the evenly spaced rows are used).
+_SCREEN_MIN_SAMPLE = 20_000
 #: A column survives the screen when its corrected MI on the sample reaches this share of the sample's H(y). The bar of a dominant column is 0.99 of H(y) on all rows; the plug-in MI of 65536 rows
 #: is within a few thousandths of the full-length value, so a column that clears the bar is nowhere near 0.9 on the sample.
 _SCREEN_FRACTION = 0.9
@@ -83,7 +85,7 @@ def _entropy_and_bias(codes: np.ndarray) -> "tuple[float, float]":
     return float(-(p * np.log(p)).sum()), (_N_BINS - 1) * (len(p) - 1) / (2.0 * len(codes))
 
 
-def _screened(X: Any, names: "list[str]", codes: np.ndarray) -> "list[str]":
+def _screened(X: Any, names: "list[str]", codes: np.ndarray, sample_idx: "np.ndarray | None" = None) -> "list[str]":
     """The columns of ``names`` that can still be dominant after a look at an evenly spaced sample of the rows (all of them when the sample cannot tell).
 
     Scoring every column of a 500000 x 1400 frame at full length stacked 2.8 GB on one thread (21 s in a 500k x 1000 fit, both devices idle); the sample is an eighth of the rows, and the full-length
@@ -91,7 +93,12 @@ def _screened(X: Any, names: "list[str]", codes: np.ndarray) -> "list[str]":
     n = len(codes)
     if n < _SCREEN_MIN_ROWS:
         return names
-    rows = np.linspace(0, n - 1, _SCREEN_ROWS).astype(np.int64)
+    if sample_idx is not None and _SCREEN_MIN_SAMPLE <= len(sample_idx) <= n:
+        # the rows of the fit's shared decision subsample: the lazy engineered columns of the frame hold their values on exactly those rows, so the sample costs no replay (taking evenly spaced
+        # rows of a frame whose engineered columns are lazy replayed every one of them at full length: 25 s of the main thread at 500000 x 1000)
+        rows = np.asarray(sample_idx, dtype=np.int64)
+    else:
+        rows = np.linspace(0, n - 1, _SCREEN_ROWS).astype(np.int64)
     sample_codes = codes[rows]
     h_sample, bias_sample = _entropy_and_bias(sample_codes)
     if h_sample <= 0 or h_sample < _SCREEN_MIN_ENTROPY_OVER_BIAS * bias_sample:
@@ -101,7 +108,7 @@ def _screened(X: Any, names: "list[str]", codes: np.ndarray) -> "list[str]":
     return [names[j] for j in keep]
 
 
-def dominant_candidate(X: Any, y: Any, n_rows_min: int = _MIN_ROWS) -> "str | None":
+def dominant_candidate(X: Any, y: Any, n_rows_min: int = _MIN_ROWS, sample_idx: "np.ndarray | None" = None) -> "str | None":
     """Name of a numeric column of ``X`` whose corrected MI with ``y`` reaches ``_DOMINANT_FRACTION`` of H(y), else None."""
     if os.environ.get("MLFRAME_FE_DOMINANT_STOP", "1") == "0":
         return None
@@ -114,7 +121,7 @@ def dominant_candidate(X: Any, y: Any, n_rows_min: int = _MIN_ROWS) -> "str | No
         return None
     names = [c for c in fe_columns(X) if fe_is_numeric_col(X, c)]
     if names:
-        names = _screened(X, names, codes)
+        names = _screened(X, names, codes, sample_idx)
     if not names:
         return None
     mi = _column_mis(X, names, codes)

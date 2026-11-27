@@ -48,7 +48,9 @@ def try_discretize_2d_cuda(
             # minutes before the OS silently kills the process - the try/except below never fires
             # because there is no exception to catch. Reject BEFORE attempting the upload, mirroring
             # every other GPU-FE dispatch site's ``_fe_gpu_vram.fe_gpu_has_vram_cushion`` guard.
-            _bytes_needed = arr.nbytes * 2 + (arr.shape[0] * arr.shape[1] * np.dtype(dtype).itemsize)
+            # the percentile kernel sorts a copy of the whole array and asks for about 8 x the array as scratch (a 60-million-cell float32 frame wanted 2.4 GB of a 4 GB card against the 0.6 GB this estimate gave,
+            # and the failed attempt cost time and pool state before the host kernel ran): 2 x the array was 4 x too low
+            _bytes_needed = arr.nbytes * 8 + (arr.shape[0] * arr.shape[1] * np.dtype(dtype).itemsize)
             _vram_ok = True
             _free_gb = _total_gb = None
             _free_b: Optional[int] = None

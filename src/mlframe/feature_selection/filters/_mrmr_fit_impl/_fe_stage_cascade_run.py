@@ -174,7 +174,7 @@ def _run_fe_stage_cascades(self, X, y, verbose, fe_max_steps, _y_np, _fe_family_
     X, _raw_input_cols_pre_fe = _after_early_a(_stage_early_a(self))
     _close_lap()
     # One column that already carries nearly all of y leaves nothing for the remaining families to add.
-    if dominant_candidate(X, _y_np) is not None:
+    if dominant_candidate(X, _y_np, sample_idx=getattr(self, "_fe_shared_subsample_idx", None)) is not None:
         return X, _raw_input_cols_pre_fe
     if concurrency_enabled():
         outs = _run_later_cascades(self, [_stage_early_b, _stage_mid_a, _stage_mid_b], len(_X_step_input), _X_step_input.shape[1])
