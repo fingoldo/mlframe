@@ -435,8 +435,9 @@ def check_prospective_fe_pairs(
         )
         pair_pbar = tqdmu(prospective_pairs.items(), desc="pair", leave=False, disable=not verbose)
         _pair_workers, _pair_buffers = 1, None
-        if requested_pair_workers() > 1 and len(prospective_pairs) > 1:
-            _pair_workers, _pair_buffers = plan_worker_buffers(requested_pair_workers(), st.final_transformed_vals_shared, st._n_workers, _can_hoist_shared_buffer)
+        _asked_workers = requested_pair_workers(len(X), len(numeric_vars_to_consider))
+        if _asked_workers > 1 and len(prospective_pairs) > 1:
+            _pair_workers, _pair_buffers = plan_worker_buffers(_asked_workers, st.final_transformed_vals_shared, st._n_workers, _can_hoist_shared_buffer)
         if _pair_workers > 1:
 
             def _consume(raw_vars_pair, pair_mi, _pair_res_entry, best_config, best_mi):

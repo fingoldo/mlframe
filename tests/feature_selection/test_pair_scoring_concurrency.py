@@ -220,11 +220,25 @@ def test_ticket_orders_draws_and_survives_abort():
     assert not t.is_alive(), "abort did not release a waiting pair"
 
 
-def test_unset_env_keeps_the_serial_loop(monkeypatch):
-    """Default (no env): the concurrent path is never entered."""
+def test_unset_env_keeps_the_serial_loop_on_a_large_frame(monkeypatch):
+    """Default (no env) on a frame above the auto size: the concurrent path is never entered."""
     monkeypatch.delenv(_pairs_concurrent.PAIR_WORKERS_ENV, raising=False)
+    monkeypatch.setattr(_pairs_concurrent, "_AUTO_MAX_CELLS", 0)
+    assert _pairs_concurrent.requested_pair_workers(500, 10) == 1
     assert _pairs_concurrent.requested_pair_workers() == 1
     called: list = []
     monkeypatch.setattr(_pairs_core, "score_pairs_concurrently", lambda **kw: called.append(1))
     _pairs_core.check_prospective_fe_pairs(**_inputs(0, n=500))
     assert not called
+
+
+def test_unset_env_uses_the_auto_workers_on_a_small_frame(monkeypatch):
+    """Default (no env) on a small frame of a host with enough cores: the auto worker count; an explicit value wins."""
+    monkeypatch.delenv(_pairs_concurrent.PAIR_WORKERS_ENV, raising=False)
+    monkeypatch.setattr(_pairs_concurrent.os, "cpu_count", lambda: 8)
+    assert _pairs_concurrent.requested_pair_workers(100_000, 100) == _pairs_concurrent._AUTO_WORKERS
+    assert _pairs_concurrent.requested_pair_workers(500_000, 1000) == 1
+    monkeypatch.setattr(_pairs_concurrent.os, "cpu_count", lambda: 4)
+    assert _pairs_concurrent.requested_pair_workers(100_000, 100) == 1
+    monkeypatch.setenv(_pairs_concurrent.PAIR_WORKERS_ENV, "2")
+    assert _pairs_concurrent.requested_pair_workers(500_000, 1000) == 2

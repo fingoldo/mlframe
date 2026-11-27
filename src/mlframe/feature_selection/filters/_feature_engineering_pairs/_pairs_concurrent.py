@@ -31,11 +31,20 @@ PAIR_WORKERS_ENV = "MLFRAME_FE_PAIR_WORKERS"
 _MAX_PAIR_WORKERS = 8
 
 
-def requested_pair_workers() -> int:
-    """Pair-scoring threads asked for through ``MLFRAME_FE_PAIR_WORKERS`` (1 when unset or unparsable)."""
+#: Pair-scoring threads used without ``MLFRAME_FE_PAIR_WORKERS`` on a frame of at most ``_AUTO_MAX_CELLS`` cells (rows x columns), when the host has ``_AUTO_MIN_CORES`` cores. At 100000 x 100 three workers took the
+#: wall from 43.2 s (mean of five runs) to 39.7 s and the pair stage from 7.3-12.1 s to 6.4-7.1 s; at 500000 x 1000 they shared the 4 GB card, hit its pool limit (out-of-memory fallbacks) and the stage went from 87 to 103 s.
+_AUTO_WORKERS = 3
+_AUTO_MAX_CELLS = 30_000_000
+_AUTO_MIN_CORES = 6
+
+
+def requested_pair_workers(n_rows: "int | None" = None, n_cols: "int | None" = None) -> int:
+    """Pair-scoring threads: ``MLFRAME_FE_PAIR_WORKERS`` when set (1 when unparsable), else ``_AUTO_WORKERS`` for a frame of known size up to ``_AUTO_MAX_CELLS`` cells on a host of at least ``_AUTO_MIN_CORES`` cores, else 1."""
     raw = os.environ.get(PAIR_WORKERS_ENV, "").strip()
     if not raw:
-        return 1
+        if n_rows is None or n_cols is None or int(n_rows) * int(n_cols) > _AUTO_MAX_CELLS or (os.cpu_count() or 1) < _AUTO_MIN_CORES:
+            return 1
+        return _AUTO_WORKERS
     try:
         return max(1, min(_MAX_PAIR_WORKERS, int(raw)))
     except ValueError:
