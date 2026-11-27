@@ -1,0 +1,142 @@
+"""Device twin of ``_searchsorted_2d_right_njit_parallel`` for a finite float32 frame: the codes of every column against its inner bin edges.
+
+The host kernel compares each value with the padded edge matrix of its column (a binary search, parallel over rows); at 500000 x 1000 that is the last host pass of ``categorize_dataset`` after the edges
+(``_partition_edges_gpu``). Here a block of columns goes up as float32 rows and one launch counts, per value, the edges not above it (``searchsorted(side="right")``) by binary search over the column's edges in
+shared memory, comparing in double precision as the host does; the codes come back in the narrow code dtype of the frame. Equal to the host kernel for every finite input. Host or device is chosen by the
+kernel-tuning entry ``partition_codes_backend`` (work = rows x columns).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Optional
+
+import numpy as np
+
+from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["partition_codes_device", "partition_codes_device_chosen"]
+
+_BLOCK_SHARE = 0.4
+#: cells (rows x columns) from which the device takes the frame before a sweep has run.
+DEVICE_FALLBACK_ROWS = 4_000_000
+_SWEEP_ROWS = [200_000, 1_000_000, 4_000_000, 16_000_000, 64_000_000]
+_SWEEP_COLS = 100
+_SALT = 1
+
+
+_CODES_SRC = r"""
+extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {
+    extern __shared__ double edge_s[];
+    const long long col = blockIdx.y;
+    for (int e = threadIdx.x; e < n_edges; e += blockDim.x) edge_s[e] = edges[col * n_edges + e];
+    __syncthreads();
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        const double v = (double)x[col * n + i];
+        int lo = 0, hi = n_edges;
+        while (lo < hi) {
+            const int mid = (lo + hi) >> 1;
+            if (edge_s[mid] <= v) lo = mid + 1; else hi = mid;
+        }
+        out[col * n + i] = (CODE_T)lo;
+    }
+}
+"""
+_C_TYPES = {1: "signed char", 2: "short", 4: "int", 8: "long long"}
+_CODE_MODULES: dict = {}
+
+
+def _codes_kernel(cp: Any, itemsize: int) -> Any:
+    """The compiled ``edge_codes`` kernel writing codes of ``itemsize`` bytes."""
+    if itemsize not in _CODE_MODULES:
+        _CODE_MODULES[itemsize] = cp.RawModule(code=_CODES_SRC.replace("CODE_T", _C_TYPES[itemsize]))
+    return _CODE_MODULES[itemsize].get_function("edge_codes")
+
+
+def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any) -> "Optional[np.ndarray]":
+    """The ``(n, k)`` codes of the finite float32 matrix ``arr`` against the inner edges of each column (``searchsorted(edges, x, side="right")``: the number of edges not above the value), as the host
+    kernel ``_searchsorted_2d_right_njit_parallel`` gives them, computed per column block on the device; ``None`` when the device cannot take it (not float32, no device, no room)."""
+    try:
+        import cupy as cp
+
+        dt = np.dtype(code_dtype)
+        if arr.ndim != 2 or arr.dtype != np.float32 or dt.itemsize not in _C_TYPES or dt.kind != "i":
+            return None
+        n, k = int(arr.shape[0]), int(arr.shape[1])
+        n_edges = max((int(np.size(e)) for e in edges_per_col), default=0)
+        if k == 0 or n == 0:
+            return None
+        padded = np.full((k, max(n_edges, 1)), np.inf, dtype=np.float64)  # Intentional float64: the edges are compared in double, as the host kernel does
+        for j, e in enumerate(edges_per_col):
+            if np.size(e):
+                padded[j, : np.size(e)] = e
+        free, _total = cp.cuda.runtime.memGetInfo()
+        width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * (4 + 2 * dt.itemsize)))))
+        kernel = _codes_kernel(cp, dt.itemsize)
+        threads = 256
+        grid_x = int(min((n + threads - 1) // threads, 256))
+        out = np.empty((n, k), dtype=dt)
+        rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
+        for j0 in range(0, k, width):
+            j1 = min(k, j0 + width)
+            b = j1 - j0
+            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
+            if not bool(cp.isfinite(xd).all()):
+                return None  # the host kernel walks a NaN past every edge; this one has no such contract
+            ed = cp.asarray(np.ascontiguousarray(padded[j0:j1]))
+            codes = cp.empty((b, n), dtype=dt)
+            kernel((grid_x, b), (threads,), (xd, ed, np.int32(padded.shape[1]), np.int64(n), codes), shared_mem=8 * padded.shape[1])
+            out[:, j0:j1] = cp.ascontiguousarray(codes.T).get()
+        return out
+    except Exception as exc:  # no device / out of memory: the host kernel answers
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "partition_codes_gpu_unavailable", logging.WARNING, "device edge codes unavailable (%s: %s); the host kernel runs", type(exc).__name__, exc)
+        return None
+
+
+def _sweep_inputs(dims: dict) -> tuple:
+    """``(matrix, inner edges (columns, 47))`` of ``dims["n_samples"]`` cells: 100 standard-normal float32 columns with their quantile edges."""
+    n = max(500, int(dims["n_samples"]) // _SWEEP_COLS)
+    arr = np.random.default_rng(0).standard_normal((n, _SWEEP_COLS)).astype(np.float32)
+    edges = np.quantile(arr.astype(np.float64), np.linspace(0.0, 1.0, 49)[1:-1], axis=0).T  # Intentional float64: edges are double
+    return (arr, np.ascontiguousarray(edges))
+
+
+def _sweep_host(arr: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """The host kernel's codes."""
+    from ._kernels import _searchsorted_2d_right_njit_parallel
+
+    out = np.empty(arr.shape, dtype=np.int8)
+    _searchsorted_2d_right_njit_parallel(np.ascontiguousarray(edges.T), arr, out)
+    return out
+
+
+def _sweep_device(arr: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """The device codes; a failure raises, so it is never recorded as a host time."""
+    got = partition_codes_device(arr, list(edges), np.int8)
+    if got is None:
+        raise RuntimeError("partition_codes_backend: the device path declined the sweep input")
+    return got
+
+
+try:
+    from pyutilz.performance.kernel_tuning.registry import kernel_tuner
+
+    _SPEC: Any = kernel_tuner(
+        kernel_name="partition_codes_backend",
+        variant_fns=(),  # the two backends are timed by the sweep callable
+        tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=0.0, atol=0.0, residency=False),  # the frame lives in host memory in both cases
+        axes={"n_samples": list(_SWEEP_ROWS)},
+        fallback=rows_fallback(__name__),
+        gpu_capable=True,
+        salt=_SALT,
+        cli_label="partition_codes_backend",
+    )
+except Exception as e:  # best-effort: without a tuner entry the floor decides
+    logger.warning("kernel_tuner spec build for partition_codes_backend failed: %s", e)
+    _SPEC = None
+
+partition_codes_device_chosen = ktc_device_chooser(__name__, "partition_codes_backend", env="MLFRAME_PARTITION_CODES_DEVICE", pairs=False)

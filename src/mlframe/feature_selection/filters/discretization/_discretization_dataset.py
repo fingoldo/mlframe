@@ -352,9 +352,16 @@ def _discretize_with_binning(
     _y_arr = None
     if _needs_y and y_for_strategy is not None:
         _y_arr = np.asarray(y_for_strategy).ravel()
-    edges_per_col = per_feature_edges(
-        arr, y=_y_arr, method=binning.edge_method, cache_dir=cache_dir, **_strategy_kwargs,
-    )
+    edges_per_col = None
+    if not _needs_y and cache_dir is None and binning.edge_method == "partition":
+        # the quantile partition with a count rule of the row count alone: one device sort per column block gives every column's order statistics (host builder for the columns the plain recipe does not cover)
+        from ._partition_edges_gpu import partition_edges_device
+
+        edges_per_col = partition_edges_device(arr, _strategy_kwargs)
+    if edges_per_col is None:
+        edges_per_col = per_feature_edges(
+            arr, y=_y_arr, method=binning.edge_method, cache_dir=cache_dir, **_strategy_kwargs,
+        )
     # Dispatcher-level silent-degenerate-fallback guardrail: ``per_feature_edges`` already
     # logs a per-column WARNING when a strategy returns empty edges for a column with real variance (see
     # its own guardrail), but ``categorize_dataset`` is the actual top-level entry MRMR.fit calls and it
@@ -420,6 +427,12 @@ def _discretize_with_binning(
     # the float64 edges, byte-identical to pre-upcasting the whole column (see the kernel's own
     # docstring) - avoids an (n_rows, n_cols) float64 copy on top of the input buffer.
     # Reachable from the FE pair sweep's threaded paths; see mlframe._numba_parallel_guard.
+    from ._partition_codes_gpu import partition_codes_device, partition_codes_device_chosen
+
+    if arr.dtype == np.float32 and n_edges_max and partition_codes_device_chosen(n_rows * n_cols):
+        _dev_codes = partition_codes_device(arr, edges_per_col, data.dtype)  # the same codes from the device (None: it declined, the host kernel runs)
+        if _dev_codes is not None:
+            return _dev_codes, per_col_bins
     with parallel_kernel_entry():
         # The codes are written straight into ``data`` (their values are below ``max_bins``, validated against ``dtype`` above): no (n_rows, n_cols) int64 temporary and no cast pass.
         _searchsorted_2d_right_njit_parallel(edges_padded, arr, data)

@@ -1,0 +1,175 @@
+"""Device twin of the per-column quantile edges of ``per_feature_edges`` (partition scheme, quantile, a count rule that depends on the row count only).
+
+The default MRMR binning (quantile partition, ``rice_capped``) gives every finite column the same bin count, and the host builds the inner edges of each column on its own: the distinct values and counts,
+a radix sort and numpy's linear quantiles, one column per pool thread (45 s of a 500000 x 1000 fit, the GPU idle). Here a block of columns goes up as float32, ONE 64-bit radix sort (``column | value bits |
+row id``) orders every column of the block, and only the order statistics the edges read (two per quantile) and the distinct count of each column come back. The edges are made on the host from those order
+statistics with numpy's own ``_lerp`` arithmetic (the host builder's ``_quantiles_of_sorted_njit``), so they are the host edges to the last bit. A column the plain recipe does not cover (at most
+``low_card_cap`` distinct values: midpoint edges; repeated quantiles: de-duplication and the sparse-dominance fallback) is built by the host builder, so the result is the host's list for every column.
+Host or device is chosen by the kernel-tuning entry ``partition_edges_backend`` (work = rows x columns).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Optional
+
+import numpy as np
+
+from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["partition_edges_device", "partition_edges_device_chosen", "quantile_order_stats_device"]
+
+#: device bytes per cell of a block: float32 values, 64-bit keys and their sorted copy, the gathered order statistics.
+_BYTES_PER_CELL = 28
+_BLOCK_SHARE = 0.4
+#: cells (rows x columns) from which the device takes the frame before a sweep has run.
+DEVICE_FALLBACK_ROWS = 4_000_000
+_SWEEP_ROWS = [200_000, 1_000_000, 4_000_000, 16_000_000, 64_000_000]
+_SWEEP_COLS = 100
+_SALT = 1
+
+
+def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarray:
+    """numpy's linear-quantile interpolation (``_lerp``) of the order statistics ``lower`` / ``upper`` at the fractions ``t``, in double precision: ``(b, q)`` arrays in, ``(b, q)`` edges out."""
+    diff = upper - lower
+    return np.where(t >= 0.5, upper - diff * (1.0 - t), lower + diff * t)
+
+
+def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple[np.ndarray, np.ndarray]]":
+    """``(full edges (k, n_bins + 1), distinct finite value counts (k,))`` of every column of the finite float32 matrix ``arr`` (``n_bins + 1`` linear quantiles at ``linspace(0, 100, n_bins + 1)``, as
+    numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room)."""
+    try:
+        import cupy as cp
+
+        if arr.ndim != 2 or arr.dtype != np.float32 or int(arr.shape[0]) < 2 or int(n_bins) < 2:
+            return None
+        n, k = int(arr.shape[0]), int(arr.shape[1])
+        row_bits = max(1, (n - 1).bit_length())
+        free, _total = cp.cuda.runtime.memGetInfo()
+        width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
+        if 32 + row_bits + max(1, (width - 1).bit_length()) > 64:
+            width = max(1, 1 << (64 - 32 - row_bits))
+        q = np.linspace(0.0, 100.0, n_bins + 1) / 100.0
+        v = q * (n - 1)
+        lo = np.floor(v).astype(np.int64)
+        t = v - lo  # a quantile at the last position has t = 0, so the interpolation is the maximum itself, as numpy's
+        lo = np.minimum(lo, n - 1)
+        hi = np.minimum(lo + 1, n - 1)
+        rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
+        full = np.empty((k, n_bins + 1), dtype=np.float64)  # Intentional float64: the edges are double, as the host builder's
+        distinct = np.empty(k, dtype=np.int64)
+        lo_d, hi_d = cp.asarray(lo), cp.asarray(hi)
+        mask_low = cp.uint64((1 << row_bits) - 1)
+        for j0 in range(0, k, width):
+            j1 = min(k, j0 + width)
+            b = j1 - j0
+            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)  # (b, n), one contiguous row per column
+            if not bool(cp.isfinite(xd).all()):
+                return None
+            bits = (xd + cp.float32(0.0)).view(cp.uint32)  # + 0.0 reads -0.0 as 0.0, as the comparisons do
+            flip = cp.where((bits >> 31) != 0, cp.uint32(0xFFFFFFFF), cp.uint32(0x80000000))
+            key = (bits ^ flip).astype(cp.uint64)
+            cols = (cp.arange(b, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
+            packed = cp.sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
+            del key, cols
+            ordered = packed >> cp.uint64(row_bits)  # column | value bits: equal values share it
+            distinct[j0:j1] = cp.asnumpy((ordered[:, 1:] != ordered[:, :-1]).sum(axis=1)) + 1
+            del ordered
+            rows_lo = (packed[:, lo_d] & mask_low).astype(cp.int64)
+            rows_hi = (packed[:, hi_d] & mask_low).astype(cp.int64)
+            del packed
+            lower = cp.take_along_axis(xd, rows_lo, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
+            upper = cp.take_along_axis(xd, rows_hi, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
+            part = _lerp_edges(lower, upper, t[None, :])
+            full[j0:j1] = part
+        return full, distinct
+    except Exception as exc:  # no device / out of memory: the host builder answers
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "partition_edges_gpu_unavailable", logging.WARNING, "device partition edges unavailable (%s: %s); the host builder runs", type(exc).__name__, exc)
+        return None
+
+
+def _count_of(rule: str, n: int, cap: int, alpha: float) -> "int | None":
+    """The bin count of a count rule that depends on the finite row count only (``rice_capped``, ``sturges``), else ``None``."""
+    from .._adaptive_nbins import rice_capped_nbins, sturges_nbins
+
+    if rule == "rice_capped":
+        return int(rice_capped_nbins(n, alpha, cap))
+    if rule == "sturges":
+        return int(min(sturges_nbins(n), int(cap)))
+    return None
+
+
+def partition_edges_device(arr: np.ndarray, kwargs: dict) -> "Optional[list]":
+    """The list of inner bin edges per column of the finite float32 matrix ``arr`` as ``per_feature_edges`` gives it for the quantile partition, built on the device where the plain recipe applies and by the
+    host builder for the other columns; ``None`` when the call is not of this kind (another scheme or rule, other keyword arguments, not float32) or the device declines."""
+    if kwargs.get("partition") != "quantile" or arr.dtype != np.float32 or arr.ndim != 2:
+        return None
+    known = {"partition", "count_rule", "nbins_cap", "fixed_nbins", "low_card_cap", "qs_alpha"}
+    if any(key not in known for key in kwargs):
+        return None
+    n = int(arr.shape[0])
+    n_bins = _count_of(str(kwargs.get("count_rule")), n, int(kwargs.get("nbins_cap", 48)), float(kwargs.get("qs_alpha", 0.30)))
+    if n_bins is None or n_bins < 2 or not partition_edges_device_chosen(n * int(arr.shape[1])):
+        return None
+    got = quantile_order_stats_device(arr, n_bins)
+    if got is None:
+        return None
+    full, distinct = got
+    low_card_cap = int(kwargs.get("low_card_cap", 32))
+    plain = (distinct > low_card_cap) & (np.diff(full, axis=1) > 0.0).all(axis=1)  # distinct quantiles: no de-duplication, no sparse-dominance fallback
+    out: list = [None] * int(arr.shape[1])
+    from .._adaptive_nbins_columns import _compute_col_edges_uncached
+
+    for j in range(int(arr.shape[1])):
+        if plain[j]:
+            out[j] = np.ascontiguousarray(full[j, 1:-1])
+        else:
+            out[j] = _compute_col_edges_uncached(np.ascontiguousarray(arr[:, j]), "partition", "quantile", kwargs, None, low_card_cap)[0]
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+def _sweep_inputs(dims: dict) -> tuple:
+    """``(frame matrix, kwargs)``: ``dims["n_samples"]`` cells as 100 standard-normal float32 columns."""
+    n = max(500, int(dims["n_samples"]) // _SWEEP_COLS)
+    return (np.random.default_rng(0).standard_normal((n, _SWEEP_COLS)).astype(np.float32), {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10})
+
+
+def _sweep_host(arr: np.ndarray, kwargs: dict) -> np.ndarray:
+    """The host builder's edges of every column as a (columns, edges) matrix."""
+    from .._adaptive_nbins import per_feature_edges
+
+    return np.asarray(per_feature_edges(arr, y=None, method="partition", **kwargs), dtype=np.float64)  # Intentional float64: comparison matrix
+
+
+def _sweep_device(arr: np.ndarray, kwargs: dict) -> np.ndarray:
+    """The device edges of the same frame; a failure raises, so it is never recorded as a host time."""
+    n_bins = _count_of(str(kwargs["count_rule"]), int(arr.shape[0]), int(kwargs["nbins_cap"]), 0.30)
+    got = quantile_order_stats_device(arr, int(n_bins or 2))
+    if got is None:
+        raise RuntimeError("partition_edges_backend: the device path declined the sweep input")
+    return np.asarray(got[0][:, 1:-1], dtype=np.float64)  # Intentional float64: comparison matrix
+
+
+try:
+    from pyutilz.performance.kernel_tuning.registry import kernel_tuner
+
+    _SPEC: Any = kernel_tuner(
+        kernel_name="partition_edges_backend",
+        variant_fns=(),  # the two backends are timed by the sweep callable
+        tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=0.0, atol=0.0, residency=False),  # the columns live in a host frame in both cases
+        axes={"n_samples": list(_SWEEP_ROWS)},
+        fallback=rows_fallback(__name__),
+        gpu_capable=True,
+        salt=_SALT,
+        cli_label="partition_edges_backend",
+    )
+except Exception as e:  # best-effort: without a tuner entry the floor decides
+    logger.warning("kernel_tuner spec build for partition_edges_backend failed: %s", e)
+    _SPEC = None
+
+partition_edges_device_chosen = ktc_device_chooser(__name__, "partition_edges_backend", env="MLFRAME_PARTITION_EDGES_DEVICE", pairs=False)

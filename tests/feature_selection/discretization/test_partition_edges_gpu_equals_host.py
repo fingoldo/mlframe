@@ -1,0 +1,79 @@
+"""The device partition edges (one radix sort per column block) equal ``per_feature_edges``'s for every column: continuous, low-cardinality, constant, heavy-tie and sparse columns."""
+
+import numpy as np
+import pytest
+
+from mlframe.feature_selection.filters._adaptive_nbins import per_feature_edges
+from mlframe.feature_selection.filters.discretization import _partition_edges_gpu as M
+
+pytestmark = pytest.mark.skipif(not M.quantile_order_stats_device(np.zeros((4, 1), dtype=np.float32), 2), reason="no usable CUDA device")
+
+
+def _frame(n=20000, seed=5):
+    """Continuous, skewed, integer-valued, binary, constant, 95-percent-zero and heavy-tie float32 columns."""
+    rng = np.random.default_rng(seed)
+    cols = [rng.standard_normal(n), rng.lognormal(size=n), rng.integers(0, 6, n).astype(float), rng.integers(0, 2, n).astype(float), np.full(n, 3.0)]
+    sparse = np.where(rng.random(n) < 0.95, 0.0, rng.standard_normal(n))
+    ties = np.round(rng.standard_normal(n) * 40.0) / 40.0
+    cols += [sparse, ties, -rng.exponential(size=n), np.where(rng.random(n) < 0.5, -0.0, 0.0) + rng.integers(0, 2000, n)]
+    return np.ascontiguousarray(np.stack(cols, axis=1).astype(np.float32))
+
+
+@pytest.mark.parametrize("rule", ["rice_capped", "sturges"])
+def test_edges_equal_host_per_column(rule, monkeypatch):
+    """Every column's edge vector equals the host builder's, bit for bit."""
+    monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
+    arr = _frame()
+    kw = {"partition": "quantile", "count_rule": rule, "nbins_cap": 48, "fixed_nbins": 10}
+    got = M.partition_edges_device(arr, kw)
+    ref = per_feature_edges(arr, y=None, method="partition", **kw)
+    assert got is not None and len(got) == len(ref)
+    for j, (a, b) in enumerate(zip(got, ref)):
+        assert np.array_equal(np.asarray(a), np.asarray(b)), j
+
+
+def test_column_major_frame_gives_same_edges(monkeypatch):
+    """A column-major frame (columns contiguous, as the fit stacks them) gives the edges of the row-major one."""
+    monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
+    arr = _frame()
+    kw = {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10}
+    a = M.partition_edges_device(arr, kw)
+    b = M.partition_edges_device(np.asfortranarray(arr), kw)
+    assert all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def test_declines_other_recipes(monkeypatch):
+    """A data-dependent count rule, a non-float32 frame, a non-finite frame and unknown keywords are left to the host builder."""
+    monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
+    arr = _frame()
+    base = {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10}
+    assert M.partition_edges_device(arr, {**base, "count_rule": "freedman_diaconis"}) is None
+    assert M.partition_edges_device(arr.astype(np.float64), base) is None
+    assert M.partition_edges_device(arr, {**base, "extra": 1}) is None
+    bad = arr.copy()
+    bad[3, 0] = np.nan
+    assert M.partition_edges_device(bad, base) is None
+
+
+def test_device_codes_equal_host_kernel(monkeypatch):
+    """The device codes equal ``_searchsorted_2d_right_njit_parallel``'s for every column, edges taken from the host builder, in int8 and int16, row- and column-major."""
+    from mlframe.feature_selection.filters.discretization import _partition_codes_gpu as C
+    from mlframe.feature_selection.filters.discretization._kernels import _searchsorted_2d_right_njit_parallel
+
+    monkeypatch.setenv("MLFRAME_PARTITION_CODES_DEVICE", "1")
+    arr = _frame()
+    kw = {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10}
+    edges = per_feature_edges(arr, y=None, method="partition", **kw)
+    width = max(int(e.size) for e in edges)
+    padded = np.full((width, arr.shape[1]), np.inf)
+    for j, e in enumerate(edges):
+        padded[: e.size, j] = e
+    for dt in (np.int8, np.int16):
+        ref = np.empty(arr.shape, dtype=dt)
+        _searchsorted_2d_right_njit_parallel(padded, arr, ref)
+        for frame in (arr, np.asfortranarray(arr)):
+            got = C.partition_codes_device(frame, edges, dt)
+            assert got is not None and got.dtype == dt and np.array_equal(got, ref)
+    bad = arr.copy()
+    bad[7, 2] = np.inf
+    assert C.partition_codes_device(bad, edges, np.int8) is None
