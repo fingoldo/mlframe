@@ -106,9 +106,23 @@ class ContentMemo:
         return out
 
 
+def _column_in_matrix(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
+    """``(matrix, column index)`` when the 1-D ``c`` is a column view of a C-contiguous ``(n, K)`` matrix (a frame built from a 2-D array), else ``None``."""
+    base = c.base
+    if not (isinstance(base, np.ndarray) and base.ndim == 2 and base.flags.c_contiguous and c.ndim == 1 and base.shape[0] == c.shape[0] and base.dtype == c.dtype and c.strides[0] == base.strides[0]):
+        return None
+    off = c.__array_interface__["data"][0] - base.__array_interface__["data"][0]
+    item = base.dtype.itemsize
+    if off < 0 or off % item or off // item >= base.shape[1]:
+        return None
+    return base, off // item
+
+
 def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
-    """``np.ascontiguousarray(np.column_stack(columns))`` for equal-length 1-D columns, made 8 columns at a time through a transposed block: the write of ``column_stack`` strides by the row width
-    (2.5 to 3 times slower: 0.10 s against 0.035 s for 100 columns of 100000 float32 rows). Same values, dtype ``result_type`` of the columns."""
+    """``np.ascontiguousarray(np.column_stack(columns))`` for equal-length 1-D columns. Runs of neighbouring columns that are views of one C-contiguous ``(n, K)`` matrix (a frame built from a 2-D array: the
+    columns are ``K * itemsize`` bytes apart row to row) are copied from the matrix as a block, row by row (a pass down one such column costs a cache line an element: 8 ms for 500000 rows, 3.3 s for 400
+    columns, against 0.2 s for the block copy); the other columns are put together eight at a time through a transposed block (``column_stack`` writes with a stride of the row width: 2.5 to 3 times
+    slower). Same values, dtype ``result_type`` of the columns."""
     columns = list(columns)
     k = len(columns)
     if k == 0:
@@ -116,7 +130,23 @@ def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
     first = np.asarray(columns[0])
     if first.ndim != 1 or any(np.ndim(c) != 1 for c in columns):
         return np.ascontiguousarray(np.column_stack(columns))
-    out = np.empty((first.shape[0], k), dtype=np.result_type(*columns))
-    for j in range(0, k, 8):
-        out[:, j : j + 8] = np.stack(columns[j : j + 8]).T
+    dt = np.result_type(*columns)
+    out = np.empty((first.shape[0], k), dtype=dt)
+    where = [_column_in_matrix(c) if c.dtype == dt else None for c in columns]
+    j = 0
+    while j < k:
+        w = where[j]
+        if w is not None:
+            e = j + 1
+            while e < k and where[e] is not None and where[e][0] is w[0] and where[e][1] == where[e - 1][1] + 1:
+                e += 1
+            if e - j >= 2:
+                out[:, j:e] = w[0][:, w[1] : w[1] + (e - j)]
+                j = e
+                continue
+        e = j + 1
+        while e < k and e - j < 8 and (where[e] is None):
+            e += 1
+        out[:, j:e] = np.stack(columns[j:e]).T
+        j = e
     return out

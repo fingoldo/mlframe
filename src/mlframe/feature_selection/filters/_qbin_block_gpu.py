@@ -9,6 +9,8 @@ the quantile edges are taken for all columns together with the same lerp the per
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._fe_gpu_vram import current_memory_pool
 
 import logging
@@ -221,7 +223,8 @@ def group_mi_block_gpu(columns: Sequence[np.ndarray], y_codes: np.ndarray, nbins
 
         def block_mi(c0: int, c1: int) -> "np.ndarray | None":
             """The MI of the columns ``c0:c1`` (one sort, one fused kernel); columns are independent, so blocks join into the one-pass result."""
-            xd = cp.asarray(np.stack([np.ascontiguousarray(c) for c in columns[c0:c1]], axis=0), dtype=dt)  # (block, n), one contiguous row per column
+            # the block is gathered as an (n, block) matrix (a row-wise copy for the columns of one frame matrix, see ``stack_columns``) and transposed on the device: one contiguous row per column
+            xd = cp.ascontiguousarray(cp.asarray(stack_columns(list(columns[c0:c1])), dtype=dt).T)
             xs = device_sort(xd, axis=1)
             xlo = xs[:, lo]
             edges = cp.ascontiguousarray((xlo + (xs[:, hi] - xlo) * (pos - lo)[None, :]).T)  # (nbins - 1, block)
