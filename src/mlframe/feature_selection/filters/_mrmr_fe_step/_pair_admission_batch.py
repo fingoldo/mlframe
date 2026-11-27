@@ -16,6 +16,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 from mlframe.utils.env_flags import env_int
 
@@ -83,6 +84,7 @@ def _resident_codes(data: np.ndarray, stride: int) -> Any:
     return cp.asarray(np.ascontiguousarray(data[::stride]))
 
 
+@fe_timed("stage:pair_perm_null_admissions")
 def batched_perm_null_admissions(self: Any, gate_cache: dict, cached_MIs: dict, data: np.ndarray, classes_y: np.ndarray) -> dict:
     """``{pair: admitted}`` for every pair of ``gate_cache`` that fails prevalence and clears the max-T floor, in the analytic-null regime; ``{}`` when the
     admission is disabled, the regime does not apply or the device path fails (the per-pair path then decides every pair)."""
@@ -135,6 +137,7 @@ def _score_groups(self: Any, groups: dict, cached_MIs: dict, data: np.ndarray, c
     return out
 
 
+@fe_timed("stage:pair_asym_relax")
 def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx: Any, data: np.ndarray, classes_y: np.ndarray) -> dict:
     """``{pair: relaxed}`` for the asymmetric synergy pairs of ``pairs`` (exactly one bootstrap-added operand): the relaxation of
     ``_resolve_pair_prevalence_gate`` holds when ``CMI(boot; y | partner)`` clears its conditional null by at least the null floor. Grouped by partner,

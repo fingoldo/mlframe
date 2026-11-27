@@ -12,10 +12,12 @@ import logging
 from typing import Any
 
 import numpy as np
+from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
+@fe_timed("stage:pair_gates_batch")
 def resolve_pair_gates_batch(
     pairs: "list[tuple]", pair_mis: "list", ind_sums: "list", singles: "tuple[list, list]", *, scalar_resolve: Any, self: Any, data: Any, classes_y: Any, _pair_resident: Any, _pair_mm_bias: dict,
     _pair_maxt_floor: float, _synergy_added_idx: Any, fe_min_pair_mi_prevalence: float, _synergy_prev_resolved: float, _prevalence_debias_auto: bool, col_codes_cache: dict, conditional_gate: Any,

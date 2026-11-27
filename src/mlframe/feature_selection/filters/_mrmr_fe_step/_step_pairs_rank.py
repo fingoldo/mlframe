@@ -51,6 +51,7 @@ def _pair_gate_resident_enabled(*, n: int | None = None, p: int | None = None) -
         return False
 
 
+@fe_timed("stage:pair_usability_verdicts")
 def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, cached_operand, cached_single_corr) -> dict:
     """Batched replacement for calling ``pair_is_tail_concentrated_rankaware`` once per pair in
     ``need_usability`` (a list of ``raw_vars_pair`` tuples already known to need the usability-admission
@@ -172,6 +173,7 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
     return [keys2[i] for i in idx], vals[idx].tolist(), ies[idx].tolist(), m0[idx].tolist(), m1[idx].tolist()
 
 
+@fe_timed("stage:pair_prepass")
 def _prepass_gate_and_usability_candidates(
     *, cached_MIs, checked_pairs, numeric_vars_to_consider, data, sort_dict_by_value,
     cached_operand, usability_enabled, yc_shape_ok, gate_kwargs, sorted_pairs=None,
