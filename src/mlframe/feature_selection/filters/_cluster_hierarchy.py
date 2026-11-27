@@ -38,6 +38,8 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+
+from ._fast_host_ops import rows_of_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 from mlframe.utils.log_throttle import log_throttle
@@ -105,7 +107,7 @@ def _su_codes_of_finite_columns(columns: list, n_bins: int) -> list:
     block = max(1, (128 << 20) // (np.dtype(_crit_np_dtype()).itemsize * max(n, 1)))
     for j0 in range(0, len(columns), block):
         part = columns[j0 : j0 + block]
-        v = np.ascontiguousarray(np.stack([np.asarray(c, dtype=_crit_np_dtype()) for c in part]))
+        v = rows_of_columns([np.asarray(c, dtype=_crit_np_dtype()) for c in part])  # strided frame columns by the tiled transpose, not one cache line an element
         ok = np.isfinite(v).all(axis=1)
         if not ok.any():
             continue
@@ -129,7 +131,7 @@ def _su_codes_into(columns: list, n_bins: int, factors_data: np.ndarray, nbins: 
     from .discretization._quantile_radix import quantile_bin_block_fast as quantile_bin_block
 
     n = int(columns[0].shape[0])
-    v = np.ascontiguousarray(np.stack([np.asarray(c, dtype=_crit_np_dtype()) for c in columns]))
+    v = rows_of_columns([np.asarray(c, dtype=_crit_np_dtype()) for c in columns])  # strided frame columns by the tiled transpose (10.6 s of np.stack at 500000 x 1000)
     ok = np.flatnonzero(np.isfinite(v).all(axis=1))
     if ok.size:
         codes = np.empty((ok.size, n), dtype=np.int16)

@@ -44,3 +44,20 @@ def test_frame_and_array_inputs_match_the_per_column_quantiser():
         np.testing.assert_array_equal(fd, ref_fd)
         np.testing.assert_array_equal(fn, ref_fn)
         assert len(names) == frame.shape[1]
+
+
+def test_quantiser_codes_equal_for_strided_and_separate_columns():
+    """The SU quantiser's codes for columns that are strided views of one matrix equal those of the same columns held as separate arrays."""
+    import numpy as np
+
+    from mlframe.feature_selection.filters import _cluster_hierarchy as CH
+
+    rng = np.random.default_rng(0)
+    m = rng.standard_normal((6000, 40)).astype(np.float32)
+    strided = [m[:, j] for j in range(40)]
+    flat = [np.ascontiguousarray(c) for c in strided]
+    got = [np.zeros((6000, 40), dtype=np.int8), np.zeros(40, dtype=np.int64)]
+    ref = [np.zeros((6000, 40), dtype=np.int8), np.zeros(40, dtype=np.int64)]
+    CH._su_codes_into(strided, 10, got[0], got[1], 0)
+    CH._su_codes_into(flat, 10, ref[0], ref[1], 0)
+    assert np.array_equal(got[0], ref[0]) and np.array_equal(got[1], ref[1])
