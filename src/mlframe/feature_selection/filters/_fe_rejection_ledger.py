@@ -301,6 +301,45 @@ def record_fe_rejection(
         log_throttle(logger, "_fe_rejection_ledger.rejection_failed", logging.WARNING, "MRMR FE rejection ledger record failed (%s); skipping.", exc)
 
 
+class PairRejection:
+    """A pair-screen rejection kept as raw values and written out as a ledger row only when the ledger is read. The screen of a wide pool rejects hundreds of thousands of pairs; formatting
+    the candidate, operand and name strings of each as it happens took seconds of Python (about 25 us a record at 500000 x 1000) for rows nobody reads in most fits."""
+
+    __slots__ = ("cols", "gate", "observed", "pair", "reason", "step", "threshold")
+
+    def __init__(self, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> None:
+        self.pair, self.gate, self.observed, self.threshold, self.reason, self.step, self.cols = pair, gate, observed, threshold, reason, step, cols
+
+    def as_row(self) -> dict:
+        """The full ledger row (the dict ``record_fe_rejection`` would have appended for the same arguments)."""
+        obs, thr = _safe_float(self.observed), _safe_float(self.threshold)
+        mrg = obs - thr if (np.isfinite(obs) and np.isfinite(thr)) else float("nan")
+        return {
+            "candidate": str(self.pair), "operands": _operands_str(self.pair), "operator": "pair", "gate": str(self.gate), "observed": obs, "threshold": thr, "margin": mrg,
+            "reason": str(self.reason), "step": int(self.step), "operand_names": "(" + ", ".join(str(self.cols[i]) for i in self.pair) + ")",
+        }
+
+
+def record_pair_rejection(mrmr_self: Any, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> None:
+    """:func:`record_fe_rejection` for a raw pair of the pair screen, without the string work: the row is a :class:`PairRejection`, expanded by :func:`ledger_rows` when the ledger is read.
+    Capped exactly like ``record_fe_rejection`` (the cap marker and the later drops are its)."""
+    records = getattr(mrmr_self, "_fe_rejection_records_", None)
+    if records is not None:
+        _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
+        if len(records) < int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg):
+            records.append(PairRejection(pair, gate, observed, threshold, reason, step, cols))
+            return
+    record_fe_rejection(
+        mrmr_self, gate=gate, candidate=str(pair), operands=pair, operator="pair", operand_names="(" + ", ".join(str(cols[i]) for i in pair) + ")",
+        observed=observed, threshold=threshold, reason=reason, step=step,
+    )
+
+
+def ledger_rows(records: Any) -> list:
+    """``records`` with every :class:`PairRejection` written out as its row (other records are rows already)."""
+    return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
+
+
 def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
     """Build the ``fe_rejection_ledger_`` DataFrame from ``_fe_rejection_records_``.
 
@@ -312,7 +351,7 @@ def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
     if not records:
         return empty
     try:
-        df = pd.DataFrame(list(records), columns=columns)
+        df = pd.DataFrame(ledger_rows(records), columns=columns)
     except Exception as exc:
         logger.warning("MRMR fe_rejection_ledger_ build failed (%s); returning empty.", exc)
         return empty

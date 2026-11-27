@@ -21,7 +21,7 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 from mlframe.utils.log_throttle import log_throttle
 
-from .._fe_rejection_ledger import fe_rejection_ledger_saturated as _ledger_saturated, record_fe_rejection as _record_fe_rejection
+from .._fe_rejection_ledger import fe_rejection_ledger_saturated as _ledger_saturated, record_pair_rejection as _record_pair_rejection
 
 from .._fe_usability_signal import (  # shared leaf helpers (numpy-only, no cycle)
     _single_operand_usability_corr,
@@ -500,14 +500,7 @@ def _score_prospective_pairs_part2(
                         # dropped because its MM-debiased joint MI did not clear the order-2 max-T
                         # permutation null floor. Record observed=joint MI vs threshold=floor.
                         if not _ledger_saturated(self):  # a full ledger drops the record: skip building its strings
-                            _record_fe_rejection(
-                                self, gate="order2_maxt_floor",
-                                candidate=str(raw_vars_pair), operands=raw_vars_pair, operator="pair",
-                                operand_names="(" + ", ".join(str(cols[_i]) for _i in raw_vars_pair) + ")",
-                                observed=_pair_mi_floor_cmp, threshold=_pair_maxt_floor,
-                                reason=("xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi"),
-                                step=int(num_fs_steps),
-                            )
+                            _record_pair_rejection(self, raw_vars_pair, "order2_maxt_floor", _pair_mi_floor_cmp, _pair_maxt_floor, ("xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi"), int(num_fs_steps), cols)
                     continue
                 # Prevalence + order-2 maxT gate state (synergy debiasing, asymmetric-synergy CMI
                 # relaxation, MM-debias floor comparison - see ``_resolve_pair_prevalence_gate``'s
@@ -633,14 +626,7 @@ def _score_prospective_pairs_part1(
         if not _passes_prevalence:
             # observed = joint MI; threshold = marginal-sum * prevalence bar.
             if not _ledger_saturated(self):  # a full ledger drops the record: skip building its strings
-                _record_fe_rejection(
-                    self, gate="marginal_pair_mi_prescreen",
-                    candidate=str(raw_vars_pair), operands=raw_vars_pair, operator="pair",
-                    operand_names="(" + ", ".join(str(cols[_i]) for _i in raw_vars_pair) + ")",
-                    observed=pair_mi, threshold=ind_elems_mi_sum * _prev_thresh,
-                    reason=("synergy_prevalence" if _is_synergy_pair else "prevalence_ratio"),
-                    step=int(num_fs_steps),
-                )
+                _record_pair_rejection(self, raw_vars_pair, "marginal_pair_mi_prescreen", pair_mi, ind_elems_mi_sum * _prev_thresh, ("synergy_prevalence" if _is_synergy_pair else "prevalence_ratio"), int(num_fs_steps), cols)
             # SECOND-CHANCE RESCUE (see ``_prevalence_failed_synergy`` above):
             # a SYNERGY pair that cleared the order-2 maxT floor but only missed
             # the stricter raw-MI synergy ratio is handed to the auto-escalation,
@@ -664,13 +650,7 @@ def _score_prospective_pairs_part1(
         else:
             # prevalence passed but the MM-debiased joint MI missed the max-T floor.
             if not _ledger_saturated(self):  # a full ledger drops the record: skip building its strings
-                _record_fe_rejection(
-                    self, gate="order2_maxt_floor",
-                    candidate=str(raw_vars_pair), operands=raw_vars_pair, operator="pair",
-                    operand_names="(" + ", ".join(str(cols[_i]) for _i in raw_vars_pair) + ")",
-                    observed=_pair_mi_floor_cmp, threshold=_pair_maxt_floor,
-                    reason="below_maxt_floor", step=int(num_fs_steps),
-                )
+                _record_pair_rejection(self, raw_vars_pair, "order2_maxt_floor", _pair_mi_floor_cmp, _pair_maxt_floor, "below_maxt_floor", int(num_fs_steps), cols)
     return _pair_mi_floor_cmp, var
 
 
