@@ -193,6 +193,8 @@ def _long_z_relevances(st: Any, state: Any, anchor: int, target: Any, S_minus_an
 
 #: the aggregate is tried against its sampling error only when its relevance is at least this share of the anchor's (a clear loser is not worth the jackknife).
 _NEAR_TIE = 0.85
+#: the share of rows on which the codes of the aggregate and of the anchor must differ for a near tie to be decided by the standard error.
+_MIN_CODE_DISAGREEMENT = 0.05
 
 
 def stage_member_scoring(st: Any, state: Any, entropy_cache: Optional[dict], full_npermutations: int) -> Optional[SwapDecision]:
@@ -246,7 +248,12 @@ def stage_member_scoring(st: Any, state: Any, entropy_cache: Optional[dict], ful
 
             _se = paired_cmi_difference_se(st.data_with_rep, st.nbins_with_rep, st.new_col_idx, st.anchor_idx, st.target_arr, np.asarray(S_minus_anchor, dtype=np.int64), seed=int(getattr(state, "_perm_seed", 0)))
             st.gate_se = _se
-            if _se is not None:
+            # the aggregate must DIFFER from the anchor at the resolution of the codes: copies that are the same column (the codes of the aggregate and of the anchor agree on all but a few rows) leave no noise to
+            # average out, so a tie between them is a tie of one column with itself and nothing is swapped for
+            _differs = float(np.mean(np.asarray(st.data_with_rep)[:, st.new_col_idx] != np.asarray(st.data_with_rep)[:, st.anchor_idx])) >= _MIN_CODE_DISAGREEMENT
+            # an anchor that is itself a swapped-in aggregate is only replaced by a strictly better one: a tie within the error would trade an aggregate for a smaller aggregate of the same cluster, round after round
+            _anchor_is_aggregate = str(state.cols[st.anchor_idx]).startswith("_dcd_") if state.cols is not None and 0 <= st.anchor_idx < len(state.cols) else False
+            if _se is not None and _differs and not _anchor_is_aggregate and _se > 1e-9 * max(float(st.anchor_rel), 1e-12):
                 from scipy.stats import norm
 
                 # one-sided at the swap level: the swap is dropped only when the aggregate is SIGNIFICANTLY worse than the anchor (z = 1.645 at alpha 0.05)

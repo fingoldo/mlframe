@@ -122,11 +122,12 @@ class TestDCDPoolPrune:
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = _collinear_frame()
-        sel = MRMR(dcd_enable=True, dcd_tau_cluster=0.5, verbose=0).fit(X, y)
+        # Feature engineering is off: with it on (the default) the fit builds columns of its own from the copies (``f0__par_*``, ``add(gate_med(f2_copy), gate_med(f3_copy))``), the clusters then form among
+        # those engineered columns and the raw copies are not members at all; this test is about the clusters DCD forms among the raw copies and the keys of ``cluster_anchors``.
+        sel = MRMR(dcd_enable=True, dcd_tau_cluster="auto", fe_max_steps=0, verbose=0).fit(X, y)  # auto: a fixed SU tolerance moves with the bin count (the noisiest copy sits just under 0.5)
         assert sel.dcd_["n_anchors"] >= 1
         anchors = sel.dcd_["cluster_anchors"]
-        # FE is on by default, so the selected engineered child ``f0__par_*`` (index 6 here) can anchor the cluster instead of the raw
-        # strongest copy f0. The contract that holds either way: the signal copies share one cluster and no noise column joins it.
+        # The contract: the signal copies share one cluster and no noise column joins it.
         members = set().union(*(set(v) for v in anchors.values()))
         assert members, f"the signal copies must form a cluster; got {anchors}"
         assert members <= {0, 1, 2, 3}, f"only the signal copies f0..f3 may join a cluster; got {anchors}"
