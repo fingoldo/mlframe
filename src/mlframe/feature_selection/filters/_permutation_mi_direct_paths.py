@@ -77,6 +77,11 @@ def _mi_direct_analytic_null(
         if len(x) == 1:
             _ix = int(x[0])
             _nb_x = int(factors_nbins[_ix])
+            if int(classes_y.shape[0]) != _n_rows:
+                # the kernel walks the rows of ``factors_data`` and reads the target at the same index: a shorter target is read past its end (garbage labels, a corrupted heap)
+                import traceback
+
+                raise ValueError(f"mi_direct: {_n_rows} rows of factors_data against {int(classes_y.shape[0])} target classes (column {_ix}); called from: " + " < ".join(f"{f.name}:{f.lineno}@{f.filename.rsplit(chr(92), 1)[-1]}" for f in traceback.extract_stack()[-9:-1]))
             _ax_mi, _ax_bx = _relevance_mi_1var_fused(factors_data, _ix, _nb_x, classes_y, freqs_y)
             if _ax_bx < 0:
                 # a code beyond the declared bin count (or a class label beyond the target's): the MI does not depend on the declared count, so the histogram is widened to the column's own range
