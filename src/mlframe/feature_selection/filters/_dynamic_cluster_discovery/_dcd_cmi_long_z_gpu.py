@@ -20,7 +20,7 @@ from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["cmi_columns_shared_z_device", "member_relevance_device_chosen"]
+__all__ = ["cmi_columns_shared_z_device", "cmi_from_class_codes_device", "member_relevance_device_chosen"]
 
 #: rows x candidates from which the device takes the call before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
@@ -114,6 +114,47 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "dcd_cmi_long_z_gpu_unavailable", logging.WARNING, "device shared-Z CMI unavailable (%s: %s); the host loop runs", type(exc).__name__, exc)
+        return None
+
+
+def cmi_from_class_codes_device(cand_rows: np.ndarray, z_code: np.ndarray, yz_code: np.ndarray) -> "Optional[np.ndarray]":
+    """``(p,)`` plug-in ``I(X_j; Y | Z)`` of the code rows ``cand_rows`` ``(p, n)`` (small non-negative integers) given the dense class codes of ``Z`` and of ``(Y, Z)`` (both ``(n,)``), the same sort-based
+    sums as :func:`cmi_columns_shared_z_device`; ``None`` when the device cannot take it. With ``Z`` one class (all zeros) and ``(Y, Z)`` the classes of ``Y`` this is ``I(X_j; Y)``."""
+    try:
+        import cupy as cp
+
+        from .._device_sort_safe import device_room, device_sort, release_cached_blocks
+
+        p, n = int(cand_rows.shape[0]), int(cand_rows.shape[1])
+        if p == 0 or n < 2:
+            return np.zeros(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
+        try:
+            z_d = cp.asarray(np.ascontiguousarray(z_code, dtype=np.int64))
+            yz_d = cp.asarray(np.ascontiguousarray(yz_code, dtype=np.int64))
+            kz, kyz = int(z_d.max()) + 1, int(yz_d.max()) + 1
+            nbx = np.asarray(cand_rows.max(axis=1), dtype=np.int64) + 1
+            if max(kz, kyz) * int(nbx.max()) >= (1 << _COL_SHIFT) or n >= (1 << 30):
+                return None
+            s_z = float(_xlogx_sum(cp, device_sort(z_d))[0])
+            s_yz = float(_xlogx_sum(cp, device_sort(yz_d))[0])
+            out = np.empty(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
+            width = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
+            for c0 in range(0, p, width):
+                x = cp.asarray(np.ascontiguousarray(cand_rows[c0 : c0 + width])).astype(cp.int64)
+                b = int(x.shape[0])
+                nb = cp.asarray(nbx[c0 : c0 + b])[:, None]
+                col = (cp.arange(b, dtype=cp.int64) << _COL_SHIFT)[:, None]
+                s_xz = _xlogx_sum(cp, device_sort((col + z_d[None, :] * nb + x).ravel()))
+                s_xyz = _xlogx_sum(cp, device_sort((col + yz_d[None, :] * nb + x).ravel()))
+                out[c0 : c0 + b] = np.maximum(cp.asnumpy((s_z + s_xyz - s_xz - s_yz) / float(n))[:b], 0.0)
+                del x, col
+            return out
+        finally:
+            release_cached_blocks(cp)
+    except Exception as exc:  # no device / out of memory: the host loop answers
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "dcd_cmi_codes_gpu_unavailable", logging.WARNING, "device CMI of code rows unavailable (%s: %s); the host loop runs", type(exc).__name__, exc)
         return None
 
 

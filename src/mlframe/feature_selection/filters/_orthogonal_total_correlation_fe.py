@@ -334,6 +334,24 @@ def _tc_new_info(
     return new_info_term
 
 
+def _tc_new_info_device(eng_bins: list, y_bin: np.ndarray, joint_s_invariant: Optional[np.ndarray], joint_sy_invariant: Optional[np.ndarray]) -> "Optional[np.ndarray]":
+    """``I(c; y | S)`` of every binned candidate (the value ``_tc_new_info`` returns: ``H(c, S) + H(S, y) - H(S) - H(c, S, y)``, or ``I(c; y)`` without a support) from sorted keys on the device, in one pass
+    over blocks of candidates; ``None`` when the device is not chosen for this many rows x candidates or declines (the host loop then runs)."""
+    try:
+        from ._dynamic_cluster_discovery._dcd_cmi_long_z_gpu import cmi_from_class_codes_device, member_relevance_device_chosen
+        from ._fast_host_ops import rows_of_columns
+
+        n = int(y_bin.shape[0])
+        if not eng_bins or not member_relevance_device_chosen(n * len(eng_bins)):
+            return None
+        z = np.zeros(n, dtype=np.int64) if joint_s_invariant is None else np.asarray(joint_s_invariant, dtype=np.int64)
+        yz = np.asarray(y_bin, dtype=np.int64) if joint_sy_invariant is None else np.asarray(joint_sy_invariant, dtype=np.int64)
+        return cmi_from_class_codes_device(rows_of_columns([np.asarray(b) for b in eng_bins]), z, yz)
+    except Exception as exc:  # the host loop answers
+        logger.debug("total-correlation device scoring unavailable (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
 def _support_joint_invariants(sup_bins: list, sup_sum_H: float, y_bin: np.ndarray, y_H: float) -> tuple:
     """Candidate-independent support-side quantities: ``(joint_s, joint_sy, H_S, tc_before)`` (joints are None without a support)."""
     # Layer 86 optimization: pre-compute the support-side joints ONCE.
@@ -463,12 +481,13 @@ def score_features_by_tc_uplift(
     eng_bins = _bin_dataframe_batched(engineered_X, nbins=int(n_bins))
     eng_names_list = list(engineered_X.columns)
 
+    new_info = _tc_new_info_device(eng_bins, y_bin, joint_s_invariant, joint_sy_invariant)  # every candidate's I(c; y | S) from sorted keys on the device, or None: the per-candidate host loop
     rows: list[dict] = []
     for j, eng_name in enumerate(eng_names_list):
         source = source_of_engineered_name(eng_name)
         baseline = float(raw_mi_map.get(source, 0.0))
         cand_bin = eng_bins[j]
-        new_info_term = _tc_new_info(cand_bin, y_bin, y_H, sup_sum_H, tc_before, H_S, joint_s_invariant, joint_sy_invariant)
+        new_info_term = float(new_info[j]) if new_info is not None else _tc_new_info(cand_bin, y_bin, y_H, sup_sum_H, tc_before, H_S, joint_s_invariant, joint_sy_invariant)
         uplift = relative_uplift(new_info_term, baseline)
         rows.append({
             "engineered_col": eng_name,
