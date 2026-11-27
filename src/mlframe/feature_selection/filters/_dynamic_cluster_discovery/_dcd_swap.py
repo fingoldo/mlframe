@@ -370,11 +370,12 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
                 # are read read-only from ``data_with_rep`` (already built once above), only the shuffled
                 # rep column is passed directly into the kernel.
                 # the draws are Fisher-Yates shuffles on every core from per-draw seeds taken from ``rng`` (as the member null's: 199 sequential host shuffles of 500000 rows were 2.2 s, and the int64 matrix of
-                # them 800 MB), in the narrowest dtype that holds the codes; a shuffle is a uniform permutation whichever generator draws it, so the p-value is the same valid permutation null
-                from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _narrowest_code_dtype, _parallel_shuffles
+                # them 800 MB), as int64 rows; a shuffle is a uniform permutation whichever generator draws it, so the p-value is the same valid permutation null
+                from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _parallel_shuffles
 
                 nb_x = int(nbins_with_rep[new_col_idx])
-                shuffles = _parallel_shuffles(np.asarray(rep_binned).astype(_narrowest_code_dtype(nb_x)), rng.integers(0, 2**31 - 1, size=B, dtype=np.int64))
+                # int64: the dense-histogram kernel below is the one specialised and fast on int64 rows (narrow int8 rows made the DCD stage 17.6 -> 34 s in a 500000 x 1000 fit)
+                shuffles = _parallel_shuffles(np.asarray(rep_binned, dtype=np.int64), rng.integers(0, 2**31 - 1, size=B, dtype=np.int64))
                 if S_minus_anchor:
                     # Statically guaranteed non-None here: the ``if S_minus_anchor:`` hoist branch above
                     # (mirroring this same condition) always populates these before this point is reached.
