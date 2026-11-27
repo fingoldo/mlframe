@@ -30,7 +30,16 @@ logger = logging.getLogger(__name__)
 
 def _rebind_swapped_refs(ctx: "ScreenContext", data_ref: dict, factors_data: np.ndarray, factors_nbins: np.ndarray, factors_names: Sequence[str]) -> tuple:
     """Adopt the extended matrix refs a swap left in ``data_ref`` (``data``/``nbins``/``cols``) and publish them on ``ctx``; returns the four loop-local refs."""
-    factors_data = data_ref.get("data", factors_data)
+    swapped = data_ref.get("data", factors_data)
+    if swapped is not factors_data and int(swapped.shape[0]) != int(factors_data.shape[0]):
+        # the swap works on the DCD state's matrix, which holds every row, while the screen runs on its subsample (its target codes have the subsample's length): the columns the swap appended are cut to
+        # the screen's rows, or the later confirmations would pair full-row data with the subsample's target (the fused relevance kernel then read the target past its end)
+        rows = ctx.honest_eval_rows
+        if rows is None or int(np.shape(rows)[0]) != int(factors_data.shape[0]):
+            raise RuntimeError(f"DCD swap: the swapped matrix has {int(swapped.shape[0])} rows, the screen {int(factors_data.shape[0])}, and no subsample index maps one onto the other")
+        extra = swapped[:, int(factors_data.shape[1]) :]
+        swapped = np.ascontiguousarray(np.column_stack([factors_data, extra[np.asarray(rows, dtype=np.int64)]])) if extra.shape[1] else factors_data
+    factors_data = swapped
     factors_nbins = data_ref.get("nbins", factors_nbins)
     factors_names = data_ref.get("cols", factors_names)
     # data_copy is re-aliased to the extended factors_data; the Fleuret permutation njit saves+restores the columns it shuffles, so no whole-matrix copy is needed.
