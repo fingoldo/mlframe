@@ -104,7 +104,7 @@ def _abs_pearson_njit(y, v):
     return -c if c < 0.0 else c
 
 
-def usability_operand_continuous(self: Any, X: Any, cols: Any, var_idx: Any, contiguous: bool = True) -> Optional[np.ndarray]:
+def usability_operand_continuous(self: Any, X: Any, cols: Any, var_idx: Any, contiguous: bool = False) -> Optional[np.ndarray]:
     """RAW CONTINUOUS values (outliers INTACT) for a cols-space operand index, or None if unresolvable.
 
     Usability is scored on the raw operands, NOT the binned codes: binning clips the outlier tail into the
@@ -113,8 +113,9 @@ def usability_operand_continuous(self: Any, X: Any, cols: Any, var_idx: Any, con
     row-aligned with the binned matrix and the continuous y); an ENGINEERED operand (no raw position) returns
     None, so usability credit is claimed only for raw-operand pairs.
 
-    ``contiguous=False`` returns a 1-D column as it lies in the frame (a strided view of a frame matrix is not copied: ``ravel`` of one gathers every element through a cache line, 8 ms for 500000 rows),
-    for a caller that reads only a strided subsample of it."""
+    A 1-D column is returned as it lies in the frame (a strided view of a frame matrix is not copied: ``ravel`` of one gathers every element through a cache line, 8 ms for 500000 rows, and the copies
+    outgrew the operand memo of the pair ranking, so every pass re-extracted them: 25 s of a 500000 x 1000 fit); the memo keeps views for free and the readers take a strided subsample of them. ``contiguous=True``
+    returns the contiguous copy."""
     try:
         if cols is None or X is None:
             return None
