@@ -538,6 +538,17 @@ def _batch_pair_usability_corr_cuda_warp_typed(
 
     n_pairs = pair_a.shape[0]
     n_forms = form_ids.shape[0]
+    if ft is np.float32 and n_pairs > 0 and n_forms > 0 and os.environ.get("MLFRAME_USABILITY_CORR_KERNEL", "fused").strip().lower() == "fused":
+        # all forms of a pair in one warp (3.4-3.7 times the generic kernel, equal values; see _pair_usability_fused); the generic kernel below is the fallback
+        from ._pair_usability_fused import fused_pair_corr_f32
+
+        try:
+            fused = fused_pair_corr_f32(y_d, operand_d, pair_a, pair_b, form_ids, _EPS_DENOM_FLOOR, _CV2_DEGENERATE_FLOOR)
+        except Exception as exc:  # no cupy / a device fault: the generic kernel runs
+            log_throttle(logger, "usability_fused_failed", logging.WARNING, "fused usability kernel unavailable (%s: %s); the generic warp kernel runs", type(exc).__name__, exc)
+            fused = None
+        if fused is not None:
+            return np.asarray(fused, dtype=crit_float_dtype())
     out_d = _nb_cuda.device_array((n_pairs, n_forms), dtype=ft)
 
     if n_pairs > 0 and n_forms > 0 and os.environ.get("MLFRAME_USABILITY_CORR_KERNEL", "generic").strip().lower() == "specialised":
