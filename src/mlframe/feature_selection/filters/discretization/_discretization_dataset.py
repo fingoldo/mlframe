@@ -603,7 +603,8 @@ def categorize_dataset(
         discretize_2d_array,
     )
 
-    df = _maybe_collect_lazy(df)
+    with fe_family_timer("stage:categorize_collect_lazy"):
+        df = _maybe_collect_lazy(df)
     if binning is not None and binning.is_fixed:
         method, n_bins = binning.scheme, binning.fixed_nbins  # ``nbins_rule='fixed'``: the fixed-count discretiser with the scheme as its partition
 
@@ -622,11 +623,13 @@ def categorize_dataset(
         numerical_cols = [name for name, dt in df.schema.items() if not _is_pl_cat(dt)]
         categorical_cols_detected = [name for name, dt in df.schema.items() if _is_pl_cat(dt)]
     else:
-        numerical_cols = df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist()
+        with fe_family_timer("stage:categorize_detect_dtypes"):
+            numerical_cols = df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist()
         categorical_cols_detected = None
 
     _dt = _discretize_input_dtype()
-    df, _dt = _exact_integer_columns(df, numerical_cols, _dt, _is_polars)
+    with fe_family_timer("stage:categorize_exact_integer_scan"):
+        df, _dt = _exact_integer_columns(df, numerical_cols, _dt, _is_polars)
     def _codes_of(cols: list) -> np.ndarray:
         """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own)."""
         if _is_polars:
@@ -699,16 +702,19 @@ def categorize_dataset(
         return data
 
     all_numerical_cols = numerical_cols
-    pooled = {} if _is_polars else _pooled_codes(df, numerical_cols, binning, binning_kwargs, missing_strategy)
+    with fe_family_timer("stage:categorize_pooled_codes"):
+        pooled = {} if _is_polars else _pooled_codes(df, numerical_cols, binning, binning_kwargs, missing_strategy)
     if pooled:
         numerical_cols = [c for c in numerical_cols if c not in pooled]
     block_cols = max(1, int(_NUMERIC_BLOCK_BYTES // max(1, _row_count(df) * np.dtype(_dt).itemsize)))
-    data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols)
+    with fe_family_timer("stage:categorize_codes_in_blocks"):
+        data = None if (pooled and not numerical_cols) else _codes_in_blocks(_codes_of, numerical_cols, block_cols)
     if pooled:
         data = _merge_pooled_codes(data, numerical_cols, pooled, all_numerical_cols, _row_count(df), dtype)
         numerical_cols = all_numerical_cols
 
-    categorical_cols, new_vals = _factorize_categorical_columns(_is_polars, categorical_cols_detected, df, pl, max_categorical_cardinality, categorical_fold_min_support, categorical_fold_target)
+    with fe_family_timer("stage:categorize_factorize_categorical"):
+        categorical_cols, new_vals = _factorize_categorical_columns(_is_polars, categorical_cols_detected, df, pl, max_categorical_cardinality, categorical_fold_min_support, categorical_fold_target)
     with fe_family_timer("stage:categorize_encode_categorical"):
         data, dtype = _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtype, data)
 
