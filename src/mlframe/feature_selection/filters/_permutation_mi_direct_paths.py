@@ -84,8 +84,10 @@ def _mi_direct_analytic_null(
                 _y_lo, _y_hi = int(np.min(classes_y)), int(np.max(classes_y))
                 if _col_lo < 0 or _y_lo < 0 or _y_hi >= int(freqs_y.shape[0]):
                     raise ValueError(f"mi_direct: codes of column {_ix} span [{_col_lo}, {_col_hi}] (declared bins {_nb_x}), target classes [{_y_lo}, {_y_hi}] for {int(freqs_y.shape[0])} frequencies")
-                log_throttle(logger, "mi_direct.code_beyond_bins", logging.WARNING, "mi_direct: column %d holds codes up to %d but declares %d bins; the histogram is widened", _ix, _col_hi, _nb_x)
+                log_throttle(logger, "mi_direct.code_beyond_bins", logging.WARNING, "mi_direct: column %d holds codes up to %d but declares %d bins (the kernel saw value %s, code %d); the histogram is widened", _ix, _col_hi, _nb_x, _ax_mi, _ax_bx)
                 _ax_mi, _ax_bx = _relevance_mi_1var_fused(factors_data, _ix, _col_hi + 1, classes_y, freqs_y)
+                if _ax_bx < 0:
+                    raise ValueError(f"mi_direct: the fused relevance of column {_ix} still reports value {_ax_mi} out of range (code {_ax_bx}) with {_col_hi + 1} bins, target classes [{_y_lo}, {_y_hi}] for {int(freqs_y.shape[0])} frequencies, dtypes {factors_data.dtype}/{classes_y.dtype}")
             if analytic_null_applicable(_n_rows, _ax_bx, _by):
                 _ax_nm, _ax_p = analytic_mi_null(_ax_mi, _n_rows, _ax_bx, _by)
                 if return_null_mean:

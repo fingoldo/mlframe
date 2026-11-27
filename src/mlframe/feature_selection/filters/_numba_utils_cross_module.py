@@ -546,7 +546,7 @@ def _relevance_mi_1var_fused(
 ) -> tuple:
     """Fused single-variable raw MI I(X_ix; Y) + occupied-x-bin count in ONE O(n) pass.
 
-    Returns ``(mi, bx)`` (``(-1.0, -1)`` when a code or class label lies outside ``[0, nb_x)`` / ``[0, len(freqs_y))``) where ``mi`` is BIT-IDENTICAL to
+    Returns ``(mi, bx)`` (``(offending value, -1)`` for a code outside ``[0, nb_x)``, ``(offending value, -2)`` for a class label outside ``[0, len(freqs_y))``) where ``mi`` is BIT-IDENTICAL to
     ``compute_mi_from_classes(*merge_vars(factors_data, [ix], ...)[:2], classes_y, freqs_y)``
     and ``bx`` equals the pruned ``len(freqs_x)`` (occupied x-bins) that
     ``merge_vars`` returns - exactly the two quantities the ANALYTIC-null branch of
@@ -581,8 +581,10 @@ def _relevance_mi_1var_fused(
     for k in range(n):
         xv = factors_data[k, ix]
         yv = classes_y[k]
-        if xv < 0 or xv >= nb_x or yv < 0 or yv >= K_y:
-            return -1.0, -1  # a code outside the declared bins: the caller widens the bins or raises (an unchecked write here corrupted the heap)
+        if xv < 0 or xv >= nb_x:
+            return float(xv), -1  # a code outside the declared bins: the caller widens the bins or raises (an unchecked write here corrupted the heap)
+        if yv < 0 or yv >= K_y:
+            return float(yv), -2  # a class label beyond the target's frequencies
         joint[xv, yv] += 1
     inv_n = 1.0 / n
     total = 0.0

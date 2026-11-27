@@ -22,10 +22,10 @@ def test_in_range_codes_give_the_same_mi_whatever_the_declared_bins_above_the_ra
 
 
 def test_code_beyond_declared_bins_is_reported_not_written():
-    """A code at the declared bin count, a negative code and a class beyond the frequencies each return (-1, -1)."""
+    """A code at the declared bin count or negative reports -1, a class beyond the frequencies -2."""
     x, y, fy = _data()
-    assert _relevance_mi_1var_fused(x, 0, 5, y, fy) == (-1.0, -1)
+    assert _relevance_mi_1var_fused(x, 0, 5, y, fy)[1] == -1
     x2 = x.copy()
     x2[7, 0] = -1
-    assert _relevance_mi_1var_fused(x2, 0, 6, y, fy) == (-1.0, -1)
-    assert _relevance_mi_1var_fused(x, 0, 6, y, fy[:2]) == (-1.0, -1)
+    assert _relevance_mi_1var_fused(x2, 0, 6, y, fy)[1] == -1
+    assert _relevance_mi_1var_fused(x, 0, 6, y, fy[:2])[1] == -2
