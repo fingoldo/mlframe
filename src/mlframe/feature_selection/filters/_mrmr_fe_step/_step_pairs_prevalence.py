@@ -160,8 +160,15 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     if extra_stride > 1:
         _y_batch = np.ascontiguousarray(_y_batch[::extra_stride])
 
+    _strided_fetch = getattr(cached_operand, "strided", None)
+
     def _op_rows_of(idx: int) -> np.ndarray:
-        """One operand's row, subsampled with the y rows."""
+        """One operand's row, subsampled with the y rows (read at the subsample's own rows only when the operand is not memoised: a 500000-row column of a strided frame cost 8 ms to gather, 30000 of its rows 0.5 ms)."""
+        if _strided_fetch is not None and _stride_pre > 1:
+            _row = _strided_fetch(idx, _stride_pre)
+            if _row is None:
+                return cast(np.ndarray, cached_operand(idx))  # unresolvable operand: the caller's own None handling
+            return cast(np.ndarray, _row[::extra_stride] if extra_stride > 1 else _row)
         _op_full = cached_operand(idx)
         _row = _op_full[::_stride_pre] if _stride_pre > 1 else _op_full
         return cast(np.ndarray, _row[::extra_stride] if extra_stride > 1 else _row)

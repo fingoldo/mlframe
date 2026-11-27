@@ -290,6 +290,18 @@ def _make_cached_operand(self: Any, X: Any, cols: Any, *, max_entries: int) -> C
             _memo.popitem(last=False)
         return _val
 
+    def _strided(_idx, _stride):
+        """Operand ``_idx`` taken at every ``_stride``-th row, contiguous: from the memo when the whole column is there, else straight from the frame without materialising (or memoising) the full column."""
+        for _memo in (_view_cache, _owned_cache):
+            _hit = _memo.get(_idx)
+            if _hit is not None:
+                return np.ascontiguousarray(_hit[::_stride])
+        _val = _usability_operand_continuous(self, X, cols, _idx, contiguous=False)
+        if _val is None:
+            return None
+        return np.ascontiguousarray(np.asarray(_val, dtype=_op_cache_dtype())[::_stride])
+
+    _cached_operand.strided = _strided  # type: ignore[attr-defined]
     return _cached_operand
 
 

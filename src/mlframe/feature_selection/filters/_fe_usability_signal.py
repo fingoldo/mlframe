@@ -104,14 +104,17 @@ def _abs_pearson_njit(y, v):
     return -c if c < 0.0 else c
 
 
-def usability_operand_continuous(self: Any, X: Any, cols: Any, var_idx: Any) -> Optional[np.ndarray]:
+def usability_operand_continuous(self: Any, X: Any, cols: Any, var_idx: Any, contiguous: bool = True) -> Optional[np.ndarray]:
     """RAW CONTINUOUS values (outliers INTACT) for a cols-space operand index, or None if unresolvable.
 
     Usability is scored on the raw operands, NOT the binned codes: binning clips the outlier tail into the
     top code, destroying the very magnitude that carries a tail-concentrated ratio's signal (why a binned-code
     OLS proxy cannot recover it). A raw feature resolves by name from ``X`` (the full-n input frame / array,
     row-aligned with the binned matrix and the continuous y); an ENGINEERED operand (no raw position) returns
-    None, so usability credit is claimed only for raw-operand pairs."""
+    None, so usability credit is claimed only for raw-operand pairs.
+
+    ``contiguous=False`` returns a 1-D column as it lies in the frame (a strided view of a frame matrix is not copied: ``ravel`` of one gathers every element through a cache line, 8 ms for 500000 rows),
+    for a caller that reads only a strided subsample of it."""
     try:
         if cols is None or X is None:
             return None
@@ -121,7 +124,8 @@ def usability_operand_continuous(self: Any, X: Any, cols: Any, var_idx: Any) -> 
         _nm = cols[_i]
         if hasattr(X, "columns"):
             if _nm in getattr(X, "columns", []):
-                return np.asarray(X[_nm], dtype=_crit_np_dtype()).ravel()
+                _col = np.asarray(X[_nm], dtype=_crit_np_dtype())
+                return _col if (not contiguous and _col.ndim == 1) else _col.ravel()
             return None
         # feature_names_in_ is an ndarray; "or []" would test truthiness and raise on a multi-element array.
         _names = list(getattr(self, "feature_names_in_", []))
