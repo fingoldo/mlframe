@@ -84,6 +84,12 @@ def batched_member_relevance(
         z = np.array(s_minus_anchor, dtype=np.int64)
         # the shared-Z loop needs the candidates, the target and the support to be disjoint column sets (a repeated column would change the joint)
         if not (np.isin(cand, z).any() or np.isin(cand, target_arr).any() or np.isin(z, target_arr).any() or np.unique(z).size != z.size):
+            from ._dcd_cmi_long_z_gpu import cmi_columns_shared_z_device, member_relevance_device_chosen
+
+            if member_relevance_device_chosen(int(factors_data.shape[0]) * int(cand.shape[0])):
+                got = cmi_columns_shared_z_device(factors_data, cand, np.asarray(target_arr, dtype=np.int64), z, np.asarray(factors_nbins, dtype=np.int64))
+                if got is not None:
+                    return got
             return np.asarray(_cmi_loop_shared_z(factors_data, cand, np.asarray(target_arr, dtype=np.int64), z, np.asarray(factors_nbins, dtype=np.int64)))
         vin = np.empty(0, dtype=np.int64)
         return np.asarray(

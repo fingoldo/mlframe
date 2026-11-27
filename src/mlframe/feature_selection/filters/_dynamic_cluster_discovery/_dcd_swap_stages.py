@@ -130,6 +130,11 @@ def stage_relevance(st: Any, state: Any, anchor: int, selected_vars: list, targe
     try:
         from ..info_theory import mi, conditional_mi
         if S_minus_anchor:
+            _dev = _long_z_relevances(st, state, anchor, target, S_minus_anchor)
+            if _dev is not None:
+                st.rep_relevance, st.anchor_rel = _dev
+                st.target, st.S_minus_anchor, st.conditional_mi, st.mi = target, S_minus_anchor, conditional_mi, mi
+                return None
             st.rep_relevance = float(conditional_mi(
                 factors_data=st.data_with_rep,
                 x=np.array([st.new_col_idx], dtype=np.int64),
@@ -165,6 +170,24 @@ def stage_relevance(st: Any, state: Any, anchor: int, selected_vars: list, targe
         return SwapDecision(accept=False)
     st.target, st.S_minus_anchor, st.conditional_mi, st.mi = target, S_minus_anchor, conditional_mi, mi
     return None
+
+
+def _long_z_relevances(st: Any, state: Any, anchor: int, target: Any, S_minus_anchor: list) -> "tuple[float, float] | None":
+    """``(I(rep; Y | Z), I(anchor; Y | Z))`` of the two single-column relevances of a swap from the device shared-Z CMI (the same plug-in values as the host ``conditional_mi``, to 1e-12), or ``None`` when the
+    sets are not disjoint, the device is not chosen or it declines: the host calls then run. The two columns live in two matrices (the one with the replacement column appended and the state's)."""
+    from ._dcd_cmi_long_z_gpu import cmi_columns_shared_z_device, member_relevance_device_chosen
+
+    z = np.asarray(S_minus_anchor, dtype=np.int64)
+    y = np.asarray(target, dtype=np.int64)
+    if np.isin(z, y).any() or np.unique(z).size != z.size or np.isin(int(anchor), z) or np.isin(int(st.new_col_idx), z) or np.isin(int(st.new_col_idx), y) or np.isin(int(anchor), y):
+        return None
+    if not member_relevance_device_chosen(int(st.data_with_rep.shape[0])):
+        return None
+    rep = cmi_columns_shared_z_device(st.data_with_rep, np.asarray([st.new_col_idx], dtype=np.int64), y, z, np.asarray(st.nbins_with_rep, dtype=np.int64))
+    anc = cmi_columns_shared_z_device(state.factors_data, np.asarray([int(anchor)], dtype=np.int64), y, z, np.asarray(state.factors_nbins, dtype=np.int64))
+    if rep is None or anc is None:
+        return None
+    return float(rep[0]), float(anc[0])
 
 
 def stage_member_scoring(st: Any, state: Any, entropy_cache: Optional[dict], full_npermutations: int) -> Optional[SwapDecision]:
