@@ -435,7 +435,7 @@ def test_dispatcher_refused_vram_cushion_falls_back_to_cpu(monkeypatch, caplog):
     # a card that cannot hold the whole matrix first streams it in operand blocks (``cuda_warp_blocked``); the CPU table is the answer when no block fits either
     import mlframe.feature_selection.filters.batch_pair_usability_corr_gpu as _mod
 
-    monkeypatch.setattr(_mod, "_try_blocked_backend", lambda *a, **k: None)
+    monkeypatch.setattr(_mod, "operand_block_limit", lambda *a, **k: 0)
     with caplog.at_level(logging.WARNING):
         dispatched, backend = dispatch_batch_pair_usability_corr(y, operand_matrix, pair_a, pair_b)
     assert backend == "cpu"
