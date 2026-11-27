@@ -86,8 +86,28 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
     else:
         from pyutilz.pythonlib import sort_dict_by_value as _sort_dict_by_value_fallback
         _sorted_pairs_local = _sort_dict_by_value_fallback(cached_MIs)
-    scan_pks = []
-    scanned = 0
+    # array form of the per-pair walk (one pass over 373501 pairs was seconds of Python at 500000 x 1000): the 2-tuples among the numeric operands, in reversed order, the first ``max_prescan`` of
+    # them are visited, and of those the ones whose two operands are usable (each operand is looked up once) are kept
+    keys = list(reversed(list(_sorted_pairs_local.keys())))
+    if not keys:
+        return []
+    lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
+    pick = np.flatnonzero(lens == 2)
+    if pick.size == 0:
+        return []
+    keys2 = [keys[i] for i in pick.tolist()] if pick.size != len(keys) else keys
+    arr = np.array(keys2, dtype=np.int64)
+    nums = sorted(int(v) for v in numeric_vars_to_consider)
+    if not nums:
+        return []
+    top = max(nums) + 1
+    lut = np.zeros(top, dtype=bool)
+    lut[nums] = True
+    inside = (arr >= 0).all(axis=1) & (arr < top).all(axis=1)
+    safe = np.where(inside[:, None], arr, 0)
+    visited = np.flatnonzero(inside & lut[safe[:, 0]] & lut[safe[:, 1]])
+    if max_prescan > 0:
+        visited = visited[: int(max_prescan)]
     usable: dict = {}  # operand index -> whether its column exists and is ``n_rows`` long; each operand is looked up once, not once per pair (376k extractions at 600 columns)
 
     def _usable(idx: int) -> bool:
@@ -98,17 +118,9 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
             ok = usable[idx] = op is not None and op.shape[0] == n_rows
         return bool(ok)
 
-    for _pk in reversed(_sorted_pairs_local.keys()):
-        if len(_pk) != 2:
-            continue
-        if _pk[0] not in numeric_vars_to_consider or _pk[1] not in numeric_vars_to_consider:
-            continue
-        if max_prescan > 0 and scanned >= max_prescan:
-            break
-        scanned += 1
-        if not (_usable(_pk[0]) and _usable(_pk[1])):
-            continue
-        scan_pks.append(_pk)
+    good = {int(o) for o in np.unique(arr[visited])} if visited.size else set()
+    good = {o for o in good if _usable(o)}
+    scan_pks = [keys2[i] for i in visited.tolist() if keys2[i][0] in good and keys2[i][1] in good]
     return scan_pks
 
 
