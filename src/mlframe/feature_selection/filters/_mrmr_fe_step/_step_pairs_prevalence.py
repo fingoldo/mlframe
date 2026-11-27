@@ -122,6 +122,17 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
         return bool(ok)
 
     good = {int(o) for o in np.unique(arr[visited])} if visited.size else set()
+    if len(good) > 8:
+        # The operand values are built on first use (a lazy engineered column replays its recipe: 11 s for the operands of a 500000 x 1000 pool, one after the other); they are independent, so the
+        # first touch runs on the edge-jobs pool and the checks below find them in the memo.
+        from concurrent.futures import ThreadPoolExecutor
+
+        from .._adaptive_nbins import _resolve_edge_jobs
+
+        _jobs = _resolve_edge_jobs(None, len(good))
+        if _jobs > 1:
+            with ThreadPoolExecutor(max_workers=_jobs) as _pool:
+                list(_pool.map(_usable, sorted(good)))
     good = {o for o in good if _usable(o)}
     scan_pks = [keys2[i] for i in visited.tolist() if keys2[i][0] in good and keys2[i][1] in good]
     return scan_pks
@@ -225,6 +236,7 @@ _COARSE_MAX_SHARE = 0.2
 _COARSE_NOISE_MAX = 0.12
 
 
+@fe_timed("stage:pair_coarse_keep")
 def coarse_pair_form_keep(y_batch: np.ndarray, operand_matrix: np.ndarray, pair_a: Any, pair_b: Any, min_corr: float) -> Optional[np.ndarray]:
     """A boolean mask of the pairs that can still reach ``min_corr`` in their best pair form on all rows, from a coarse pass over about ``_COARSE_ROWS`` rows, or ``None`` (every pair stays) when the pass does not pay
     or cannot be trusted: a small pool, too few rows, coarse values too noisy (heavy-tailed columns) or a margin that keeps more than ``_COARSE_MAX_SHARE`` of the pairs.

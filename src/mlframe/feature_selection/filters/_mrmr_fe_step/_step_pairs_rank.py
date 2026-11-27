@@ -27,7 +27,7 @@ from .._fe_usability_signal import (  # shared leaf helpers (numpy-only, no cycl
     _single_operand_usability_corr,
     usability_operand_continuous as _usability_operand_continuous,
 )
-from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
 
 # Pair forms the usability scan evaluates per pair (the five pair forms of ALL_PAIR_FORM_IDS).
 
@@ -104,11 +104,12 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
         _idx_m = np.arange(len(need_usability)) if _keep_m is None else np.flatnonzero(_keep_m)
         if _idx_m.size == 0:
             return {_pk: False for _pk in need_usability}
-        _verdicts_m = batch_pair_tail_concentration_rankaware(
-            _y_batch_m, _operand_matrix_m, _pair_a_m[_idx_m], _pair_b_m[_idx_m],
-            min_corr=_min_corr_m, pairness_margin=_margin_m, max_rank_frac=_rank_frac_m,
-            single_corr=_single_corr_m,
-        )
+        with fe_family_timer("stage:pair_rankaware_batch"):
+            _verdicts_m = batch_pair_tail_concentration_rankaware(
+                _y_batch_m, _operand_matrix_m, _pair_a_m[_idx_m], _pair_b_m[_idx_m],
+                min_corr=_min_corr_m, pairness_margin=_margin_m, max_rank_frac=_rank_frac_m,
+                single_corr=_single_corr_m,
+            )
         for _pk in need_usability:
             _usability_verdict[_pk] = False
         for _i, _v in zip(_idx_m.tolist(), _verdicts_m):
