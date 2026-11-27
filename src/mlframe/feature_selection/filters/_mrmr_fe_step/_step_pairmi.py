@@ -89,10 +89,11 @@ def _prefill_cached_pair_mis(
     site goes through this one function so the canonicalisation cannot be dropped at one of them.
     """
     written = 0
-    for i in range(int(pair_a.shape[0])):
-        key = tuple(sorted((int(pair_a[i]), int(pair_b[i]))))
+    a, b = np.asarray(pair_a), np.asarray(pair_b)
+    # canonical (low, high) keys and the values as Python scalars in two array calls, then one dict pass (a per-pair ``tuple(sorted(...))`` was seconds at 500000 pairs); same keys, same first-write-wins
+    for key, value in zip(zip(np.minimum(a, b).tolist(), np.maximum(a, b).tolist()), np.asarray(mi_values, dtype=np.float64).tolist()):
         if key not in cached_confident_MIs and key not in cached_MIs:
-            cached_MIs[key] = float(mi_values[i])
+            cached_MIs[key] = value
             written += 1
     return written
 
