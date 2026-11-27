@@ -83,18 +83,6 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
         _op_row_of_m: dict = {}
         _op_rows_m: list = []
         _sc_rows_m: list = []
-        # the single-operand correlation of every operand is a pass over its full column (5 ms at 500000 rows, about 1000 operands one after the other): independent, so it runs on the edge-jobs pool
-        # and the loop below finds the values (and the operand columns they needed) in the memos
-        _uniq_ops = sorted({int(_i) for _pk in need_usability for _i in (_pk[0], _pk[1])})
-        if len(_uniq_ops) > 8:
-            from concurrent.futures import ThreadPoolExecutor
-
-            from .._adaptive_nbins import _resolve_edge_jobs
-
-            _jobs_m = _resolve_edge_jobs(None, len(_uniq_ops))
-            if _jobs_m > 1:
-                with ThreadPoolExecutor(max_workers=_jobs_m) as _pool_m:
-                    list(_pool_m.map(cached_single_corr, _uniq_ops))
         for _pk in need_usability:
             for _idx in (_pk[0], _pk[1]):
                 if _idx not in _op_row_of_m:
