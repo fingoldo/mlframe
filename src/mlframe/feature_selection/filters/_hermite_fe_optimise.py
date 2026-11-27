@@ -14,8 +14,11 @@ binner, ``mi_from_codes_tile``), chosen per host against the host scorer by the 
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from mlframe.feature_selection.filters._ksg_dispatch import ksg_mi_columns
@@ -791,7 +794,7 @@ def _baseline_mi_pair(x_a, x_b, y, *, discrete_target: bool, n_neighbors: int = 
             mi_a = _plugin_mi_regression_njit(x_a_arr, y_arr, plugin_n_bins)
             mi_b = _plugin_mi_regression_njit(x_b_arr, y_arr, plugin_n_bins)
         return float(max(mi_a, mi_b))
-    Xn = np.column_stack([x_a, x_b])
+    Xn = stack_columns([x_a, x_b])
     return float(ksg_mi_columns(Xn, y, discrete_target=discrete_target, n_neighbors=n_neighbors, random_state=ksg_random_state(random_state)).max())
 
 

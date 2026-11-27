@@ -11,6 +11,8 @@ entry ``cat_num_interaction_backend`` (work = rows x numeric columns), else from
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Any, Optional
 
@@ -120,7 +122,7 @@ def _sweep_host(frame: Any, y: Any, cat: str, nums: "list[str]") -> np.ndarray:
     from ._count_freq_interaction_fe import cat_num_interaction_fit
 
     folds = _fold_ids(len(frame))
-    return np.column_stack([np.asarray(cat_num_interaction_fit(frame, y, cat, num, fold_ids=folds)[0], dtype=np.float64) for num in nums])  # Intentional float64: comparison matrix
+    return stack_columns([np.asarray(cat_num_interaction_fit(frame, y, cat, num, fold_ids=folds)[0], dtype=np.float64) for num in nums])  # Intentional float64: comparison matrix
 
 
 def _sweep_device(frame: Any, y: Any, cat: str, nums: "list[str]") -> np.ndarray:

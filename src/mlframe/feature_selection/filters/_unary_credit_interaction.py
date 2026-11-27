@@ -11,6 +11,8 @@ Where the columns come from is the caller's business (``_fe_unary_credit``): the
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import numpy as np
 
 from ._fe_credit_parsimony import rank_hats
@@ -48,14 +50,14 @@ def partner_basis(raw: np.ndarray, current: np.ndarray, credited: bool = False) 
     the only degree of freedom the test needs: nine degrees of freedom less, the power of a faint product in a heavy-tailed column is much higher."""
     z = robust_scaled(current)
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
-    return z[:, None] if credited else np.column_stack([z, rank_hats(np.asarray(raw, dtype=np.float64), HATS)])
+    return z[:, None] if credited else stack_columns([z, rank_hats(np.asarray(raw, dtype=np.float64), HATS)])
 
 
 def _block(values: np.ndarray, basis: np.ndarray) -> np.ndarray:
     """``[v, v * b_1, ..., v * b_K]``: the column and its product with every function of the partner."""
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     values = np.asarray(values, dtype=np.float64)
-    return np.column_stack([values, values[:, None] * basis])
+    return stack_columns([values, values[:, None] * basis])
 
 
 class _PartnerDesign:
@@ -89,9 +91,9 @@ def oof_fold_gains_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.n
     """Out-of-fold relative MAE reduction per fold of ``[1, mains, basis, f(x) block]`` against ``[1, mains, basis, x block]``: a form that only explains part of the leftover and throws the identity's effect away is no candidate."""
     n = y.size
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
-    base = np.column_stack([np.ones(n), *[np.asarray(m, dtype=np.float64) for m in mains], basis])
-    mae_id = fold_mae(y, np.column_stack([base, _block(x, basis)]))
-    return np.asarray((mae_id - fold_mae(y, np.column_stack([base, _block(apply_form(form, x), basis)]))) / np.maximum(mae_id, 1e-300))
+    base = stack_columns([np.ones(n), *[np.asarray(m, dtype=np.float64) for m in mains], basis])
+    mae_id = fold_mae(y, stack_columns([base, _block(x, basis)]))
+    return np.asarray((mae_id - fold_mae(y, stack_columns([base, _block(apply_form(form, x), basis)]))) / np.maximum(mae_id, 1e-300))
 
 
 def oof_replacement_gain_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm) -> float:
@@ -102,7 +104,7 @@ def oof_replacement_gain_interaction(y: np.ndarray, mains: "list[np.ndarray]", x
 def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
     """Pointwise out-of-fold squared errors of ``[1, mains, basis, f(x) block]``."""
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
-    design = np.column_stack([np.ones(y.size), *[np.asarray(m, dtype=np.float64) for m in mains], basis, _block(apply_form(form, x), basis)])
+    design = stack_columns([np.ones(y.size), *[np.asarray(m, dtype=np.float64) for m in mains], basis, _block(apply_form(form, x), basis)])
     fold = np.arange(y.size) % folds
     err = np.empty(y.size)
     for k in range(folds):
@@ -141,7 +143,7 @@ def _test_column(
         return best, float(per_form[best]), 1.0, int(np.argmax(observed[:, best]))
     masked = np.where(usable, per_form, -np.inf)
     which = int(np.argmax(observed[:, int(np.argmax(masked))]))
-    errors = np.column_stack([oof_squared_errors_interaction(y, mains, x, bases[which], f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
+    errors = stack_columns([oof_squared_errors_interaction(y, mains, x, bases[which], f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     best = simplest_tied(np.where(indistinguishable(errors, top, usable), per_form, -np.inf), [f.name for f in forms], float(per_form.max()))
     return best, float(per_form[best]), p, int(np.argmax(observed[:, best]))
@@ -154,7 +156,7 @@ def tied_form_names_interaction(
     usable = np.array([oof_replacement_gain_interaction(y, mains, x, basis, f) > 0.0 for f in forms])
     if not usable.any():
         return ()
-    errors = np.column_stack([oof_squared_errors_interaction(y, mains, x, basis, f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
+    errors = stack_columns([oof_squared_errors_interaction(y, mains, x, basis, f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     return tuple(sorted({forms[i].name for i in np.flatnonzero(indistinguishable(errors, top, usable))} - {forms[chosen].name}))
 
@@ -175,9 +177,9 @@ def heldout_mae_gain_interaction(
     def mae(v_fit: np.ndarray, v_test: np.ndarray) -> float:
         """MAE of the model with the block of ``v`` on the test rows."""
         # Intentional float64: regression sums of squares and p-values of the interaction credit test
-        design_fit = np.column_stack([np.ones(y_fit.size), *[np.asarray(m, dtype=np.float64) for m in mains_fit], basis_fit, _block(v_fit, basis_fit)])
+        design_fit = stack_columns([np.ones(y_fit.size), *[np.asarray(m, dtype=np.float64) for m in mains_fit], basis_fit, _block(v_fit, basis_fit)])
         # Intentional float64: regression sums of squares and p-values of the interaction credit test
-        design_test = np.column_stack([np.ones(y_test.size), *[np.asarray(m, dtype=np.float64) for m in mains_test], basis_test, _block(v_test, basis_test)])
+        design_test = stack_columns([np.ones(y_test.size), *[np.asarray(m, dtype=np.float64) for m in mains_test], basis_test, _block(v_test, basis_test)])
         coef = np.linalg.lstsq(design_fit, y_fit, rcond=None)[0]
         return float(np.abs(y_test - design_test @ coef).mean())
 
@@ -303,27 +305,27 @@ def select_products(
         n = MAX_ROWS
     if n < 400 or not pairs or not np.isfinite(y).all() or float(y.std()) <= 0.0:
         return []
-    z = np.column_stack([X[:, k] if f is None else apply_form(f, X[:, k]) for k in range(m) for f in [forms[k]]])
+    z = stack_columns([X[:, k] if f is None else apply_form(f, X[:, k]) for k in range(m) for f in [forms[k]]])
     disc, held = _split(n, rng)
     level = alpha / len(pairs)
     accepted: "list[tuple[int, int]]" = []
     remaining = list(pairs)
     while remaining:
-        design_disc = np.column_stack([z[disc]] + [z[disc, i] * z[disc, j] for i, j in accepted]) if accepted else z[disc]
+        design_disc = stack_columns([z[disc]] + [z[disc, i] * z[disc, j] for i, j in accepted]) if accepted else z[disc]
         stats = [_product_stat(z[disc, i] * z[disc, j], y[disc], design_disc, rng, None)[0] for i, j in remaining]
         i, j = remaining[int(np.argmax(stats))]
         share, p = _product_stat(z[disc, i] * z[disc, j], y[disc], design_disc, rng, level)
         if p > level or share <= 0.0:
             break
-        design_held = np.column_stack([z[held]] + [z[held, a] * z[held, b] for a, b in accepted]) if accepted else z[held]
+        design_held = stack_columns([z[held]] + [z[held, a] * z[held, b] for a, b in accepted]) if accepted else z[held]
         share_h, p_h = _product_stat(z[held, i] * z[held, j], y[held], design_held, rng, alpha)
-        base = np.column_stack([np.ones(disc.size), design_disc])
-        extended = np.column_stack([base, z[disc, i] * z[disc, j]])
+        base = stack_columns([np.ones(disc.size), design_disc])
+        extended = stack_columns([base, z[disc, i] * z[disc, j]])
         coef0 = np.linalg.lstsq(base, y[disc], rcond=None)[0]
         coef1 = np.linalg.lstsq(extended, y[disc], rcond=None)[0]
-        base_h = np.column_stack([np.ones(held.size), design_held])
+        base_h = stack_columns([np.ones(held.size), design_held])
         mae0 = float(np.abs(y[held] - base_h @ coef0).mean())
-        mae1 = float(np.abs(y[held] - np.column_stack([base_h, z[held, i] * z[held, j]]) @ coef1).mean())
+        mae1 = float(np.abs(y[held] - stack_columns([base_h, z[held, i] * z[held, j]]) @ coef1).mean())
         if not (p_h <= alpha and share_h > 0.0 and mae1 < mae0):
             break
         accepted.append((i, j))

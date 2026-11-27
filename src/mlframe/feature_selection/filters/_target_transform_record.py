@@ -11,6 +11,8 @@ on ``g(y)`` needs (``sin(x1)``, ``log(x2)``), not the approximations a multiplic
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Any, Optional
 
@@ -73,7 +75,7 @@ def find_target_transform(estimator: Any, X: Any, y: Any, names: "list[str]") ->
         n = len(y_arr)
         idx = np.random.default_rng(seed).choice(n, size=_MAX_ROWS, replace=False) if n > _MAX_ROWS else np.arange(n)
         # Intentional float64: held-out error statistics of the link verdict
-        mat = np.column_stack([np.asarray(X[c], dtype=np.float64)[idx] for c in cols])
+        mat = stack_columns([np.asarray(X[c], dtype=np.float64)[idx] for c in cols])
         from ._target_transform_ll import recommend_target_transform
 
         choice = recommend_target_transform(mat, y_arr[idx], seed=seed, max_rows=_MAX_ROWS, head="spline")
@@ -161,7 +163,7 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
     cols.extend(values for values in replayed if values is not None)
     if not cols:
         return float("inf")
-    D = np.column_stack(cols)
+    D = stack_columns(cols)
     D = (D - D.mean(0)) / np.where(D.std(0) > 0, D.std(0), 1.0)
     # Intentional float64: held-out error statistics of the link verdict
     z, y0 = np.asarray(y_fit, dtype=np.float64)[idx], np.asarray(y_original, dtype=np.float64)[idx]
@@ -170,9 +172,9 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
     fallback = float(np.median(y0))
     for k in range(5):
         tr, te = fold != k, fold == k
-        A = np.column_stack([np.ones(int(tr.sum())), D[tr]])
+        A = stack_columns([np.ones(int(tr.sum())), D[tr]])
         coef = np.linalg.solve(A.T @ A + 1e-3 * np.eye(A.shape[1]), A.T @ z[tr])
-        pred = np.column_stack([np.ones(int(te.sum())), D[te]]) @ coef
+        pred = stack_columns([np.ones(int(te.sum())), D[te]]) @ coef
         pred = inverse(pred) if inverse is not None else pred
         err += float(np.abs(y0[te] - np.where(np.isfinite(pred), pred, fallback)).sum())
     return err / len(idx)

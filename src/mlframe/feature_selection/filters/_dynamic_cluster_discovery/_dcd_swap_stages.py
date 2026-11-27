@@ -5,6 +5,8 @@ returns one). The helpers that tests call or patch (``_select_swap_method_auto``
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -114,7 +116,7 @@ def stage_relevance(st: Any, state: Any, anchor: int, selected_vars: list, targe
     # Build a candidate matrix with rep appended.
     assert state.factors_data is not None, "DCD swap candidate scoring requires a populated DCDState.factors_data"
     st.new_col_idx = int(state.factors_data.shape[1])
-    st.data_with_rep = np.column_stack([state.factors_data, st.rep_binned])
+    st.data_with_rep = stack_columns([state.factors_data, st.rep_binned])
     st.nbins_with_rep = np.concatenate([
         np.asarray(state.factors_nbins, dtype=np.int64),
         [int(st.rep_binned.max()) + 1 if st.rep_binned.size else int(state.quantization_nbins)],

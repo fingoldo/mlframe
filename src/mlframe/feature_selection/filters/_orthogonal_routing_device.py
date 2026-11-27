@@ -8,8 +8,11 @@ engineered values and the recipes are the host ones.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
-from typing import Any, Sequence, cast
+from typing import Any, cast
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -105,7 +108,7 @@ def routing_scores_on_device(
                     entries.append((col, pt, xt))
             if not entries:
                 continue
-            M = cp.asarray(np.column_stack([e[2] for e in entries]), dtype=crit_float_dtype())  # the values keep the criterion dtype (float32 by default), as the resident univariate path
+            M = cp.asarray(stack_columns([e[2] for e in entries]), dtype=crit_float_dtype())  # the values keep the criterion dtype (float32 by default), as the resident univariate path
             heavy = cp.asnumpy(_gpu_detect_heavy_tail_batched(cp, M)) if robust else np.zeros(M.shape[1], dtype=bool)
             for bi, basis in enumerate(candidate_bases):
                 cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * M.shape[1], list(degrees), robust_axis=robust, heavy_host=heavy)

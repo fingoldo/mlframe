@@ -13,6 +13,8 @@ Lazy by design: kernels are imported only when ``prewarm_fs_numba_cache()`` is c
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import warnings
 from typing import Any
 
@@ -147,7 +149,7 @@ def _prewarm_fs_numba_cache_impl(verbose: bool = False) -> None:
         pass
 
     # Marginal + pair-search MI kernels (entry points for cat-FE search).
-    factors_data = np.column_stack([classes_x1, classes_x2]).astype(dtype)
+    factors_data = stack_columns([classes_x1, classes_x2]).astype(dtype)
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     marginal_mi = np.zeros(2, dtype=np.float64)
     candidate_idxs = np.arange(factors_data.shape[1], dtype=np.int64)
@@ -203,7 +205,7 @@ def _prewarm_info_theory_primitives(
     # ``conditional_mi`` so they must compile too.
     try:
         # Realistic factors_data: 4 ordinal columns x n rows, dtype int32 to match the screening path's dtype.
-        _factors = np.column_stack([
+        _factors = stack_columns([
             classes_x1, classes_x2, classes_x1, classes_x2,
         ]).astype(np.int32)
         _nbins_4 = np.array([K_x, K_x, K_x, K_x], dtype=np.int64)

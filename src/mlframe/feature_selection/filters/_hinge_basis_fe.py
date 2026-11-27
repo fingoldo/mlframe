@@ -52,9 +52,12 @@ returns ``EngineeredRecipe`` objects for leak-safe transform-time replay.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import os
-from typing import TYPE_CHECKING, Optional, Sequence
+from typing import TYPE_CHECKING, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -138,7 +141,7 @@ def _linear_qr_fit(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray
     fixed design block (``extra_legs`` empty on round 0 -> ``B=[1,x]`` there is IDENTICAL to this one), so a
     caller needing both the precheck's SSE and round-0's projection basis can share ONE factorization instead
     of computing it twice via two different numerical paths (this used to be lstsq here vs QR there)."""
-    B = np.column_stack([np.ones_like(x), x])
+    B = stack_columns([np.ones_like(x), x])
     Q, _ = np.linalg.qr(B)
     r_y = y - Q @ (Q.T @ y)
     return Q, r_y, float(r_y @ r_y)
@@ -225,7 +228,7 @@ def _segmented_sse(x: np.ndarray, y: np.ndarray, tau: float) -> float:
     the knot). Returns ``inf`` on a degenerate design (so the caller's argmin
     skips it)."""
     relu = np.maximum(x - tau, 0.0)
-    A = np.column_stack([np.ones_like(x), x, relu])
+    A = stack_columns([np.ones_like(x), x, relu])
     try:
         coef, *_ = np.linalg.lstsq(A, y, rcond=None)
     except Exception as e:
@@ -276,8 +279,8 @@ def _heldout_hinge_r2_uplift(
         sse = float(np.sum((y_va - pred) ** 2))
         return 1.0 - sse / yv_ss
 
-    r2_lin = _val_r2(lambda xx: np.column_stack([np.ones_like(xx), xx]))
-    r2_hinge = _val_r2(lambda xx: np.column_stack([np.ones_like(xx), xx, np.maximum(xx - tau, 0.0)]))
+    r2_lin = _val_r2(lambda xx: stack_columns([np.ones_like(xx), xx]))
+    r2_hinge = _val_r2(lambda xx: stack_columns([np.ones_like(xx), xx, np.maximum(xx - tau, 0.0)]))
     if not (np.isfinite(r2_lin) and np.isfinite(r2_hinge)):
         return 0.0
     return float(r2_hinge - r2_lin)
@@ -479,7 +482,7 @@ def _detect_hinge_breakpoints(
             r_y = _qr0["r_y"]
             sse_B = _qr0["sse_B"]
         else:
-            B = np.column_stack([ones, x_s, *extra_legs])
+            B = stack_columns([ones, x_s, *extra_legs])
             Q, _ = np.linalg.qr(B)
             r_y = y_s - Q @ (Q.T @ y_s)
             sse_B = float(r_y @ r_y)
@@ -815,8 +818,8 @@ def _heldout_incremental_r2_prep(x: np.ndarray, y: np.ndarray) -> Optional[dict]
 
     def _val_r2(cols_tr, cols_va) -> float:
         """Fit an OLS model on ``cols_tr`` (already-assembled design columns) and return its held-out R^2 on ``cols_va``; ``-inf`` if lstsq fails."""
-        A_tr = np.column_stack(cols_tr)
-        A_va = np.column_stack(cols_va)
+        A_tr = stack_columns(cols_tr)
+        A_va = stack_columns(cols_va)
         try:
             coef = _ols_coef(A_tr, y[tr])
         except Exception as e:

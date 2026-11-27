@@ -67,11 +67,13 @@ Backends and memory (2026-11-16): the device twin is ``_orthogonal_routing_devic
 columns, so its working set grows with the number of cells. ``audits/2026-10-22/profiles/_orthogonal_routing_fe.md`` has the measured figures."""
 from __future__ import annotations
 
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS
 
 import logging
 import os
-from typing import Any, Optional, Sequence
+from typing import Any, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -437,7 +439,7 @@ def _enumerate_routing_blocks(
 
 
 def _stack_candidates(cand_values: "list[np.ndarray]") -> np.ndarray:
-    """The ``(n, k)`` candidate matrix at the criterion dtype, as ``np.column_stack(values).astype(dtype)`` builds it, but collected as contiguous rows and turned by tiles (the stack stores with a stride of ``k`` items)."""
+    """The ``(n, k)`` candidate matrix at the criterion dtype, as ``stack_columns(values).astype(dtype)`` builds it, but collected as contiguous rows and turned by tiles (the stack stores with a stride of ``k`` items)."""
     from ._numba_utils import rows_to_columns
 
     rows = np.empty((len(cand_values), len(cand_values[0])), dtype=_crit_np_dtype())

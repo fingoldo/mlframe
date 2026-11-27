@@ -10,6 +10,8 @@ the exact path would not.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import Any, Callable
 
 import numpy as np
@@ -44,7 +46,7 @@ def cv_candidates_binary_host(pv: Callable[[int], np.ndarray], selected: "list[i
     ``pv(i)`` returns the values of pool column ``i``; ``folds`` holds the fold id of every row; ``y_enc`` the 0/1 labels. Raises ``HostBatchedFallbackError`` when a fit is singular or does not converge."""
     cols = [*selected, *cand_idx]
     # Intentional float64: the exact path fits in double and the Newton stop (1e-9 on the weights) needs it
-    V = np.column_stack([np.asarray(pv(i), dtype=np.float64) for i in cols])
+    V = stack_columns([np.asarray(pv(i), dtype=np.float64) for i in cols])
     if not np.isfinite(V).all():
         raise HostBatchedFallbackError("a candidate column holds a non-finite value: the exact per-candidate refit decides")
     sel_local = list(range(len(selected)))

@@ -1,6 +1,8 @@
 """Helpers carved out of ``_orth_extra_basis_fe`` to keep that module under its size budget."""
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import os
 import threading
@@ -316,7 +318,7 @@ def _deflate_sincos(z: np.ndarray, y: np.ndarray, freq: float) -> np.ndarray:
     ``[1, sin(2*pi*freq*z), cos(2*pi*freq*z)]``. Removes the contribution of
     one detected frequency so the next peak-pick sees the remaining tones."""
     ang = 2.0 * np.pi * float(freq) * z
-    A = np.column_stack([np.ones_like(z), np.sin(ang), np.cos(ang)])
+    A = stack_columns([np.ones_like(z), np.sin(ang), np.cos(ang)])
     try:
         # Normal-equations solve on the well-conditioned 3-column [1, sin, cos] design (faster than the SVD
         # lstsq); fall back to SVD lstsq if A^T A is singular (a degenerate freq collapsing the sin column ->

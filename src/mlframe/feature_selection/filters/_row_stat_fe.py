@@ -13,8 +13,11 @@ Replay (kind ``row_stat``) stores the source columns, the frozen standardisation
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import itertools
-from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -72,7 +75,7 @@ def apply_row_stat_recipe(recipe: EngineeredRecipe, X: pd.DataFrame | pl.DataFra
     key = (tuple(recipe.src_names), ex["mu"].tobytes(), ex["sd"].tobytes())
     Zt = _block_cache.get(key) if _block_cache is not None else None
     if Zt is None:
-        A = np.column_stack([np.asarray(extract_column(X, c), dtype=_crit_np_dtype()) for c in recipe.src_names])
+        A = stack_columns([np.asarray(extract_column(X, c), dtype=_crit_np_dtype()) for c in recipe.src_names])
         Zt = _standardised_block(A, ex["mu"], ex["sd"])
         if _block_cache is not None:
             _block_cache[key] = Zt
@@ -175,7 +178,7 @@ def row_stat_candidates(X: "pd.DataFrame", y: np.ndarray, cols: Sequence[str], *
     pool = _pool_columns(X, cols, rows, codes, ky)
     if len(pool) < 2:
         return []
-    A = np.column_stack([np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype())[rows] for c in pool])  # the scan rows only: the full columns are touched for the accepted statistics alone
+    A = stack_columns([np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype())[rows] for c in pool])  # the scan rows only: the full columns are touched for the accepted statistics alone
     # the frozen mean and sd come from the finite values only: one +inf would otherwise make the mean infinite and the sd NaN, and the column would drop out of the search
     A_fin = np.where(np.isfinite(A), A, np.nan)
     mu = np.nanmean(A_fin, axis=0)

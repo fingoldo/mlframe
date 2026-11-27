@@ -3,6 +3,7 @@
 import torch
 import yaml
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from model.decoder import Decoder
 from model.encoder import Encoder
 from model.infonet import infonet
@@ -104,7 +105,7 @@ def compute_smi_mean(
             y_proj = np.dot(sample_y, phi)
             x_proj = rankdata(x_proj) / seq_len
             y_proj = rankdata(y_proj) / seq_len
-            xy = np.column_stack((x_proj, y_proj))
+            xy = stack_columns((x_proj, y_proj))
             batch[j, :, :] = xy
         infer1 = infer(model, batch)
         mean_infer1 = np.mean(infer1)

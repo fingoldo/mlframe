@@ -28,6 +28,8 @@ the frame. The relevance gate has its device form in ``_fe_pure_form_retention_g
 (``_usability_greedy_gpu_resident``); STRICT-GPU and the AUTO fit-size gate route to them. ``audits/2026-10-22/profiles/_fe_pure_form_retention.md`` has the measured figures."""
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import re
 from typing import Any
@@ -623,7 +625,7 @@ def _retain_usable_pure_f_step4_bench_benchmarks_fs(min_resid_frac, min_resid_co
                 _pair_key = frozenset((nm_a, nm_b))
                 basis = _basis_cache.get(_pair_key)
                 if basis is None:
-                    Xr = np.column_stack(_single_operand_basis(xa) + _single_operand_basis(xb))
+                    Xr = stack_columns(_single_operand_basis(xa) + _single_operand_basis(xb))
                     from ._linear_probes import standardised
 
                     basis = _ols_projector_basis(standardised(Xr))

@@ -7,8 +7,11 @@ device. Only the per-cell MI returns; the one winning degree per source is rebui
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
-from typing import Any, Sequence, cast
+from typing import Any, cast
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -97,7 +100,7 @@ def adaptive_degree_cells_on_device(
 
         def block_cells(lo: int, hi: int) -> "list | None":
             """``(column, degree, basis, MI)`` of the usable cells of the columns ``lo:hi`` (columns numbered as in ``cols``), or ``None`` when a routing is degenerate."""
-            M = cp.asarray(np.column_stack(columns[lo:hi]), dtype=dt)
+            M = cp.asarray(stack_columns(columns[lo:hi]), dtype=dt)
             if basis == "auto":
                 chosen = _gpu_route_bases_batched(cp, M, y_route, list(evaluable_bases()), tuple(degree_range), robust_axis=robust)
                 if any(c is None for c in chosen):

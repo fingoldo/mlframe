@@ -67,8 +67,11 @@ aggregator so the test-time orientation matches fit time exactly.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
-from typing import Callable, Literal, Optional, Sequence, overload
+from typing import Callable, Literal, Optional, overload
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -309,7 +312,7 @@ def compute_cluster_aggregate(
             a = np.asarray(X[m].to_numpy(), dtype=np.float64)
             fill = float(member_mean[i]) if i < member_mean.size else 0.0
             cols.append(np.where(np.isfinite(a), a, fill))
-        M = np.column_stack(cols)
+        M = stack_columns(cols)
         std_safe = np.where(member_std > 0.0, member_std, 1.0)
         Z = ((M - member_mean) / std_safe) * signs
         w = stats.get("weights")
@@ -335,7 +338,7 @@ def compute_cluster_aggregate(
             fill = float(np.nanmean(a[finite])) if finite.any() else 0.0
             a = np.where(finite, a, fill)
         cols.append(a)
-    M = np.column_stack(cols)
+    M = stack_columns(cols)
     Z, mean, std, signs = _sa(M, 0)  # ref = first member
     weights = _dw(Z, method)
     # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
@@ -621,7 +624,7 @@ def generate_cluster_basis_features(
 
     # ---- Step 3: ONE batch MI call across every candidate.
     # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
-    cand_mat = np.column_stack(cand_values).astype(np.float64, copy=False)
+    cand_mat = stack_columns(cand_values).astype(np.float64, copy=False)
     eng_mi = _mi_classif_batch(cand_mat, y_arr, nbins=nbins)
 
     survivors = _cluster_survivors(cand_cols, cand_meta, eng_mi, raw_mi_map, min_abs_mi_frac, min_uplift, reject_sink)

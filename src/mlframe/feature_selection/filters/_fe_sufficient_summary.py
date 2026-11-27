@@ -77,10 +77,13 @@ linear fit so collinear / redundant selected columns do not blow up the normal e
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import zlib
 from dataclasses import dataclass, field
-from typing import Any, Optional, Sequence, cast
+from typing import Any, Optional, cast
+from collections.abc import Sequence
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -231,7 +234,7 @@ def _validated_target(v: Any, data: np.ndarray, nbins: np.ndarray, y_continuous:
 
 def _ridge_residual(v: Any, design_cols: list, y: np.ndarray, n: int, ridge_alpha: float) -> Optional[np.ndarray]:
     """Residual ``y - E_hat[y | selected]`` of the cheap standardised ridge fit; ``None`` (with ``v.reason`` set) when the fit is unusable."""
-    Z = np.column_stack(design_cols)  # (n, k)
+    Z = stack_columns(design_cols)  # (n, k)
     # Standardise columns (zero mean / unit std) so the single ridge_alpha is scale-free
     # and collinear columns are handled by the L2 term rather than by an ill-conditioned
     # normal matrix (adversarial case (e): redundant / collinear selected features).

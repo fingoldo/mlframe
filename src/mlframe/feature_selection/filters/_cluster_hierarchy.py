@@ -32,6 +32,8 @@ Pickleable: only stdlib + numpy types in the returned dict.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Any, Optional
 
@@ -233,7 +235,7 @@ def _quantize_for_su(X) -> tuple:
             try:
                 import cupy as cp
 
-                codes_dev, nb_dev = _su_codes_device(cp.asarray(np.column_stack(cols_block)), n_bins)
+                codes_dev, nb_dev = _su_codes_device(cp.asarray(stack_columns(cols_block)), n_bins)
                 factors_data[:, j0 : j0 + len(cols_block)] = cp.asnumpy(codes_dev.astype(cp.int8)).astype(factors_data.dtype, copy=False)  # narrow on the device: an eighth of the copy back
                 nbins[j0 : j0 + len(cols_block)] = cp.asnumpy(nb_dev).astype(np.int64)
                 continue

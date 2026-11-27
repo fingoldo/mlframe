@@ -16,6 +16,8 @@ existing extra-basis families are evaluated).
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -46,19 +48,19 @@ def bernstein_design(x: np.ndarray, degree: int) -> np.ndarray:
     """(n, degree+1) Bernstein basis on x mapped to [0, 1]."""
     t = _to_unit(x)
     cols = [comb(degree, k) * t**k * (1.0 - t) ** (degree - k) for k in range(degree + 1)]
-    return np.column_stack(cols)
+    return stack_columns(cols)
 
 
 def jacobi_design(x: np.ndarray, degree: int, alpha: float, beta: float) -> np.ndarray:
     """(n, degree+1) Jacobi basis P_n^{(alpha,beta)} on x mapped to [-1, 1]."""
     z = _to_pm1(x)
-    return np.column_stack([eval_jacobi(n, alpha, beta, z) for n in range(degree + 1)])
+    return stack_columns([eval_jacobi(n, alpha, beta, z) for n in range(degree + 1)])
 
 
 def gegenbauer_design(x: np.ndarray, degree: int, lam: float) -> np.ndarray:
     """(n, degree+1) Gegenbauer (ultraspherical) basis C_n^{(lam)} on x mapped to [-1, 1]."""
     z = _to_pm1(x)
-    return np.column_stack([gegenbauer(n, lam)(z) for n in range(degree + 1)])
+    return stack_columns([gegenbauer(n, lam)(z) for n in range(degree + 1)])
 
 
 def fit_basis_mi(design: np.ndarray, y: np.ndarray, nbins: int = 12) -> float:

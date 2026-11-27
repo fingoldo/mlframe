@@ -17,7 +17,10 @@ point can have a perfectly ordinary global Mahalanobis distance).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Optional, Sequence
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
+from typing import TYPE_CHECKING, Callable, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from numba import njit, prange
@@ -273,9 +276,9 @@ def _apply_lof_recipe(recipe, X) -> np.ndarray:
             if isinstance(X, _pl.DataFrame):
                 X_cols = X.select(cols).to_numpy().astype(_crit_np_dtype())
             else:
-                X_cols = np.column_stack([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
+                X_cols = stack_columns([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
         except ImportError:
-            X_cols = np.column_stack([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
+            X_cols = stack_columns([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
     return _lof_transform(X_cols, recipe.extra["X_ref"], recipe.extra["lrd_ref"], recipe.extra["k_distance_ref"], recipe.extra["k_eff"])
 
 

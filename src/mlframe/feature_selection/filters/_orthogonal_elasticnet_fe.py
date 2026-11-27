@@ -46,10 +46,13 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -181,7 +184,7 @@ def score_features_by_elasticnet_coef(
     # comparable across raw and engineered columns (mirrors Layer 81's
     # rationale: two separate fits would double-count shared signal).
     # f64 kept: covariance/coordinate-descent stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
-    stack_arr = np.column_stack([
+    stack_arr = stack_columns([
         raw_X.to_numpy(dtype=np.float64),  # Intentional float64: elastic-net score statistic and batch input, kept at double like the lasso path
         engineered_X.to_numpy(dtype=np.float64),
     ])

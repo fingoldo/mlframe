@@ -61,7 +61,8 @@ import logging
 import os
 from dataclasses import dataclass
 from itertools import combinations
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 import numpy as np
 from mlframe.utils.array_shape import size_of
@@ -255,7 +256,7 @@ def best_existing_op_mi(arrs: dict, names: Sequence[str], yi: np.ndarray, nbins:
     cands.append(stk.min(axis=1))
     if len(cols_arr) >= 3:
         cands.append(stk.sum(axis=1))  # full additive sum a+b+c - the multi-driver additive signal the gate must not reconstruct
-    mat = np.column_stack(cands).astype(_crit_np_dtype(), copy=False)
+    mat = stack_columns(cands).astype(_crit_np_dtype(), copy=False)
     mis = _mi_classif_batch(np.ascontiguousarray(mat), yi.astype(np.int64), nbins=nbins, rank_binning=_gate_rank)
     if raw_mi_memo is not None:
         for slot, i in enumerate(fresh_raw):

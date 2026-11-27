@@ -10,6 +10,8 @@ by more than the greedy's relative margin (1%).
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Any, Optional
 
@@ -63,7 +65,7 @@ class LinearValueCheck:
         arrays = [c for c in cols if c is not None]
         if not arrays or len(arrays) != len(cols):
             return None
-        return np.column_stack(arrays)
+        return stack_columns(arrays)
 
     def _loss(self, names: "list[str]") -> float:
         """Held-out CV loss of the design of ``names`` (``nan`` when it cannot be built, ``inf`` when it cannot be fit)."""

@@ -10,6 +10,8 @@ both passes ask the same held-out question every sibling protection in this pack
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import Any, cast
 import logging
 
@@ -72,7 +74,7 @@ def _readd_adaptive_fourier_legs(self, *, X, cols, data, selected_vars, _eng_con
                 _incr_af = float("inf")
             else:
                 _incr_af = _af_probe(
-                    np.column_stack(cast(list[np.ndarray], _leg_vals_af)),  # every entry checked non-None above
+                    stack_columns(cast(list[np.ndarray], _leg_vals_af)),  # every entry checked non-None above
                     candidate_values(_src_name_af, X=X, eng_continuous_snapshot=_eng_continuous_snapshot, y_ref=_y_gate_af),
                 )
             if _incr_af < _ADAPTIVE_FOURIER_PROTECT_MIN_INCR_R2:

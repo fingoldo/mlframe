@@ -8,6 +8,8 @@ minimiser of the same multinomial objective for more. The objectives are convex,
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import Any, Callable, Optional
 
 import numpy as np
@@ -185,7 +187,7 @@ class ScaledLogistic:
         z = self.decision_function(X)
         if z.ndim == 1:
             p1 = 1.0 / (1.0 + np.exp(-z))
-            return np.column_stack([1.0 - p1, p1])
+            return stack_columns([1.0 - p1, p1])
         z = z - z.max(axis=1, keepdims=True)
         e = np.exp(z)
         return np.asarray(e / e.sum(axis=1, keepdims=True))

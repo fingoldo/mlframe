@@ -16,6 +16,8 @@ this module carves out, not by inspection alone.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from functools import partial
 from typing import Any
 
@@ -196,7 +198,7 @@ def _assign_support_tai_drop_exact_linear_dependence(self, X, cols, selected_var
         blocks.append(arr)
     if len(blocks) < 2:
         return False, selected_vars
-    keep = exact_dependence_keep_mask(np.column_stack(blocks))
+    keep = exact_dependence_keep_mask(stack_columns(blocks))
     dropped = {v for v, k in zip(numeric_order, keep) if not k}
     if not dropped:
         return False, selected_vars
@@ -654,7 +656,7 @@ def _assign_support_tai_g_step1_try(self, _retention_added_eng_names, selected_v
 def _codes_with_extra_columns(data: np.ndarray, extra_cols: "list[np.ndarray]") -> np.ndarray:
     """``data`` with the 1-D code vectors of ``extra_cols`` appended on the right, kept in the dtype of ``data``.
 
-    ``np.column_stack([data, *extras])`` promotes the result to the widest dtype among its parts: the extras are int64 code vectors, so an int8 code matrix of 500000 x 1700 (850 MB) came out as an
+    ``stack_columns([data, *extras])`` promotes the result to the widest dtype among its parts: the extras are int64 code vectors, so an int8 code matrix of 500000 x 1700 (850 MB) came out as an
     int64 matrix of 6.8 GB, the peak of the whole fit. The extras hold the few-bin codes of the engineered survivors (at most ``nbins`` of the binning call), which any integer dtype of ``data`` holds; a
     value that does not fit, or a float ``data``, takes the promoted result as before."""
     n, width = data.shape

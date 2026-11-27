@@ -45,6 +45,8 @@ rest. They never reference y at transform time (they run only at fit).
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric, fe_column_values
 from typing import cast
 import logging
@@ -304,7 +306,7 @@ def raw_mi_noise_floor(
                 _blocked_hit = _RAW_MI_FLOOR_MEMO.get(_blocked_key)
                 if _blocked_hit is not None:
                     return _blocked_hit
-            blocked_mi = np.concatenate([_mi_classif_batch(np.column_stack([_column_values(raw_X, c, _crit_np_dtype()) for c in block]), y_bin, nbins=nbins) for block in blocks])
+            blocked_mi = np.concatenate([_mi_classif_batch(stack_columns([_column_values(raw_X, c, _crit_np_dtype()) for c in block]), y_bin, nbins=nbins) for block in blocks])
             _blocked_floor = _floor_from_raw_mi(blocked_mi, len(raw_X), nbins, y_bin, mad_mult)
             if _blocked_key is not None:
                 if len(_RAW_MI_FLOOR_MEMO) > 8:

@@ -8,10 +8,13 @@ reference. The main module re-exports every name defined here, so external
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import cast
 import logging
 import os
-from typing import Any, Optional, Sequence
+from typing import Any, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from mlframe.utils.log_throttle import log_throttle
@@ -319,7 +322,7 @@ def _residualize(target: np.ndarray, design: np.ndarray) -> Optional[np.ndarray]
     residual), or ``None`` on a degenerate / non-finite fit."""
     try:
         n = target.shape[0]
-        X = np.column_stack([np.ones(n, dtype=_crit_np_dtype()), design]) if design.size else np.ones((n, 1))
+        X = stack_columns([np.ones(n, dtype=_crit_np_dtype()), design]) if design.size else np.ones((n, 1))
         coef, *_ = np.linalg.lstsq(X, target, rcond=None)
         resid = target - X @ coef
         if not np.all(np.isfinite(resid)):
@@ -371,7 +374,7 @@ def raw_retains_linear_signal_given_children(
     # linear one while a non-monotone subsumed operand stays uncorrelated.
     rv = _rank_transform(rv)
     yv = _rank_transform(yv)
-    design = np.column_stack([_rank_transform(np.nan_to_num(c, nan=0.0, posinf=0.0, neginf=0.0)) for c in _cv])
+    design = stack_columns([_rank_transform(np.nan_to_num(c, nan=0.0, posinf=0.0, neginf=0.0)) for c in _cv])
     ry = _residualize(yv, design)
     rx = _residualize(rv, design)
     if ry is None or rx is None:

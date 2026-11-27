@@ -22,9 +22,12 @@ Design notes:
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import cast
 import logging
-from typing import Any, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 import numpy as np
 from mlframe.feature_selection.filters.discretization.shared import append_code_columns
@@ -308,7 +311,7 @@ def _continuous_cols(X, names: Sequence[str]) -> np.ndarray:
 
     # Intentional float64: fit-side and replay-side cluster columns must agree to 1e-12, so the cast stays at full precision
     cols = [np.nan_to_num(np.asarray(_extract_column(X, n), dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0) for n in names]
-    return np.column_stack(cols)
+    return stack_columns(cols)
 
 
 def uf_find(x: int, parent: list) -> int:
@@ -482,7 +485,7 @@ def compact_stack_mi(target_block: np.ndarray, binned: np.ndarray, n_t: int, com
 
     At module scope so the identity test can call the scoring it pins instead of re-typing it.
     """
-    compact = np.column_stack([target_block, binned])
+    compact = stack_columns([target_block, binned])
     return float(mi(compact, np.array([n_t], dtype=np.int64), np.arange(n_t, dtype=np.int64), compact_nbins, dtype=dtype))
 
 
@@ -693,5 +696,5 @@ def run_cluster_aggregate_step(
             logger.info("cluster_aggregate: accepted %s (MI %.5f vs best member %.5f, k=%d, method=%s)", recipe.name, agg_mi, best_member_mi, len(members), method)
 
     if new_data_cols:
-        data = append_code_columns(data, np.column_stack(new_data_cols))
+        data = append_code_columns(data, stack_columns(new_data_cols))
     return data, cols, nbins, X, n_added, removed_member_names, added_indices, summary

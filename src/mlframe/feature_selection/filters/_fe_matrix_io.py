@@ -34,6 +34,8 @@ branch), ``prewarp`` / ``gate_med`` (fit-time coefficients), ``grad1`` / ``grad2
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import os
 from dataclasses import dataclass, field
@@ -295,7 +297,7 @@ def from_feature_matrix(fm: FeatureMatrix) -> np.ndarray | pl.DataFrame | pd.Dat
         # numpy input is all-numeric; round-trip through the SAME null/float64-restored columns the
         # pandas/polars branches use so missingness is restored identically, then honor the intended
         # float32 P0 footprint. The old ``fm.numeric.copy()`` skipped the null-mask restore - an asymmetry.
-        return np.column_stack([data[name] for name in fm.columns]).astype(fm.dtype, copy=False)
+        return stack_columns([data[name] for name in fm.columns]).astype(fm.dtype, copy=False)
 
     if fm.framework == "polars":
         import polars as pl

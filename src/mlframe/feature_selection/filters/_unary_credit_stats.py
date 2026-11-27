@@ -15,6 +15,8 @@ Validated by the reference implementation of research B4 (0 to 2 percent family-
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -143,7 +145,7 @@ def curvature_basis(x: np.ndarray, q: np.ndarray) -> np.ndarray:
 
     The scale is the median and the interquartile range (clipped at 5), so a heavy tail does not own the basis."""
     u = robust_scaled(x)
-    basis = np.column_stack([u**2, u**3])
+    basis = stack_columns([u**2, u**3])
     basis = basis - q @ (q.T @ basis)
     qb, rr = np.linalg.qr(basis)
     return qb[:, np.abs(np.diag(rr)) > 1e-9]
@@ -244,7 +246,7 @@ def apply_form(form: UnaryForm, x: np.ndarray) -> np.ndarray:
 def _orthonormal_design(columns: "list[np.ndarray]", n: int) -> np.ndarray:
     """Orthonormal basis (n, k) of the intercept and the given columns (rank-revealing QR drops a collinear one)."""
     # Intentional float64: regression sums of squares and p-values of the credit test
-    design = np.column_stack([np.ones(n)] + [np.asarray(c, dtype=np.float64) for c in columns])
+    design = stack_columns([np.ones(n)] + [np.asarray(c, dtype=np.float64) for c in columns])
     q, r = np.linalg.qr(design)
     keep = np.abs(np.diag(r)) > 1e-9 * max(1.0, float(np.abs(r).max()))
     return q[:, keep]
@@ -274,7 +276,7 @@ def gate_mask(forms: "list[UnaryForm]") -> np.ndarray:
 def _partialled(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(candidates, norms, ok)``: the identity and the forms of ``x``, centred and partialled on the design ``q``; their squared norms and whether each one kept a non-negligible part."""
     # Intentional float64: regression sums of squares and p-values of the credit test
-    cand = np.column_stack([np.asarray(x, dtype=np.float64)] + [apply_form(f, x) for f in forms])
+    cand = stack_columns([np.asarray(x, dtype=np.float64)] + [apply_form(f, x) for f in forms])
     cand = cand - cand.mean(axis=0)
     raw_norms = np.einsum("ij,ij->j", cand, cand)
     cand = cand - q @ (q.T @ cand)
@@ -333,7 +335,7 @@ def _test_column(
     if not np.isfinite(masked).any() or float(masked.max()) <= 0.0:
         return int(np.argmax(gains)), float(gains.max()), 1.0, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
     # the form that PREDICTS best out of fold (squared error, as a replacement) is the reference; every form the paired test of the pointwise errors cannot tell from it is tied with it and the simplest closed form wins
-    errors = np.column_stack([oof_squared_errors(yc, others, x, f) if usable[i] else np.full(yc.size, np.inf) for i, f in enumerate(forms)])
+    errors = stack_columns([oof_squared_errors(yc, others, x, f) if usable[i] else np.full(yc.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     best = simplest_tied(np.where(indistinguishable(errors, top, usable), gains, -np.inf), [f.name for f in forms], float(gains.max()))
     share = float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
@@ -354,9 +356,9 @@ def heldout_mae_gain(
     def mae(v_fit: np.ndarray, v_test: np.ndarray) -> float:
         """MAE of the model with the column ``v`` on the test rows."""
         # Intentional float64: regression sums of squares and p-values of the credit test
-        design_fit = np.column_stack([np.ones(y_fit.size)] + [np.asarray(o, dtype=np.float64) for o in others_fit] + [v_fit])
+        design_fit = stack_columns([np.ones(y_fit.size)] + [np.asarray(o, dtype=np.float64) for o in others_fit] + [v_fit])
         # Intentional float64: regression sums of squares and p-values of the credit test
-        design_test = np.column_stack([np.ones(y_test.size)] + [np.asarray(o, dtype=np.float64) for o in others_test] + [v_test])
+        design_test = stack_columns([np.ones(y_test.size)] + [np.asarray(o, dtype=np.float64) for o in others_test] + [v_test])
         coef = np.linalg.lstsq(design_fit, y_fit, rcond=None)[0]
         return float(np.abs(y_test - design_test @ coef).mean())
 
@@ -385,10 +387,10 @@ def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, for
     # Intentional float64: regression sums of squares and p-values of the credit test
     y = np.asarray(y, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
-    base = np.column_stack([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others]])
+    base = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others]])
     # Intentional float64: regression sums of squares and p-values of the credit test
-    mae_id = fold_mae(y, np.column_stack([base, np.asarray(x, dtype=np.float64)]), folds)
-    return np.asarray((mae_id - fold_mae(y, np.column_stack([base, apply_form(form, x)]), folds)) / np.maximum(mae_id, 1e-300))
+    mae_id = fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds)
+    return np.asarray((mae_id - fold_mae(y, stack_columns([base, apply_form(form, x)]), folds)) / np.maximum(mae_id, 1e-300))
 
 
 def oof_replacement_gain(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> float:
@@ -401,7 +403,7 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     # Intentional float64: regression sums of squares and p-values of the credit test
     y = np.asarray(y, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
-    design = np.column_stack([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
+    design = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
     fold = np.arange(y.size) % folds
     err = np.empty(y.size)
     for k in range(folds):
@@ -416,7 +418,7 @@ def tied_form_names(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, fo
     usable = np.array([oof_replacement_gain(y, others, x, f) > 0.0 for f in forms])
     if not usable.any():
         return ()
-    errors = np.column_stack([oof_squared_errors(y, others, x, f) if usable[i] else np.full(np.size(y), np.inf) for i, f in enumerate(forms)])
+    errors = stack_columns([oof_squared_errors(y, others, x, f) if usable[i] else np.full(np.size(y), np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     mask = indistinguishable(errors, top, usable)
     return tuple(sorted({forms[i].name for i in np.flatnonzero(mask)} - {forms[chosen].name}))

@@ -1,6 +1,7 @@
 """Helpers carved out of ``_mi_greedy_cmi_fe`` to keep that module under its size budget."""
 from __future__ import annotations
 
+
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_values
 import functools
 import logging
@@ -760,7 +761,7 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
                     _Xs_dev = _cp.stack([cand_bins_dev[_nm] for _nm in sample_names], axis=1)
                     _mi_dev = batched_cmi_gpu(_Xs_dev, y_shuf, _zc, return_device=True)
                     return float(device_percentile(_mi_dev, 95.0).item())
-                # bench-attempt-rejected (2026-07): np.column_stack([cand_bins[nm] ...]).astype(int64) vs this per-column loop was noise
+                # bench-attempt-rejected (2026-07): stack_columns([cand_bins[nm] ...]).astype(int64) vs this per-column loop was noise
                 # across n{50k,200k,1M} x k{24,100} x dtype{i32,i64}: -9.8%..+8.8%, no consistent >=5% win (memory-bandwidth-bound copy either way).
                 _Xs = np.empty((int(y_shuf.shape[0]), len(sample_names)), dtype=np.int64)
                 for _j, _nm in enumerate(sample_names):
@@ -849,7 +850,7 @@ def _batched_cmi_argmax(st, _scan, _have_z, y_bin, z_joint_dev, z_joint, _host_b
                     # RESIDENT: the candidate codes are already device-resident (binned once up front via ``_quantile_bin_gpu_resident``) - stack them directly.
                     _Xc = _cp.stack([cand_bins_dev[_nm] for _nm in names], axis=1)
                 else:
-                    # bench-attempt-rejected (2026-07): np.column_stack(...).astype(int64) vs this per-column loop was noise (-9.8%..+8.8%, no consistent >=5%).
+                    # bench-attempt-rejected (2026-07): stack_columns(...).astype(int64) vs this per-column loop was noise (-9.8%..+8.8%, no consistent >=5%).
                     _Xc = np.empty((_n_rows, len(names)), dtype=np.int64)
                     for _j, _nm in enumerate(names):
                         _Xc[:, _j] = _host_bins(_nm)

@@ -12,7 +12,10 @@ own view of the selected set.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional, Sequence
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
+from typing import Any, Callable, Optional
+from collections.abc import Sequence
 import logging
 
 import numpy as np
@@ -118,9 +121,9 @@ def build_heldout_incr_probe(
                 if not any(np.array_equal(sv, col) for col in sel_value_cols):
                     smooth.append(sv)
                 smooth.append(sv * sv)
-        base_extra = np.column_stack(smooth) if smooth else None
+        base_extra = stack_columns(smooth) if smooth else None
         r2_base = scorer(base_extra)
-        r2_full = scorer(np.column_stack([*smooth, cand]) if smooth else cand)
+        r2_full = scorer(stack_columns([*smooth, cand]) if smooth else cand)
         if not (np.isfinite(r2_base) and np.isfinite(r2_full)):
             # The solve failed, so the uplift is unmeasured, not zero. -inf keeps the reject verdict at every ``< floor`` call site
             # (a NaN would compare False there and admit the candidate) while no longer reading as a measured 0.0.

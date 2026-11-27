@@ -7,6 +7,8 @@ Both utilities sit on top of ``optimise_hermite_pair``:
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 
 import numpy as np
@@ -176,13 +178,13 @@ def compose_pair_fe(
             if verbose:
                 logger.debug("[compose] round %d added no features; stopping", r + 1)
             break
-        cur_X = np.column_stack([cur_X, *new_cols])
+        cur_X = stack_columns([cur_X, *new_cols])
         cur_names = cur_names + new_names
         if verbose:
             logger.debug("[compose] round %d added %d features: %s", r + 1, len(new_cols), new_names)
 
     return {
-        "X_aug": np.column_stack([X_in, cur_X[:, p_orig:]]) if cur_X.shape[1] > p_orig else X_in, "names": cur_names,
+        "X_aug": stack_columns([X_in, cur_X[:, p_orig:]]) if cur_X.shape[1] > p_orig else X_in, "names": cur_names,
         "rounds": rounds_log,
     }
 

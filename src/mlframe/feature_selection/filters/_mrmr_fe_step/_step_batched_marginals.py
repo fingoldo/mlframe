@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Optional
 
@@ -48,7 +50,7 @@ def batched_device_marginals(cols: list, y_codes: np.ndarray, nbins: int) -> Opt
             if on_device:
                 block = cp.stack([c.dev.astype(crit_float_dtype(), copy=False) for c in chunk], axis=1)
             else:
-                block = np.column_stack([np.asarray(c, dtype=_crit_np_dtype()) for c in chunk])
+                block = stack_columns([np.asarray(c, dtype=_crit_np_dtype()) for c in chunk])
             codes = batched_quantile_bin_gpu(
                 block, int(nbins), byte_codes=True
             )  # the codes go straight into batched_cmi_gpu, which reads a byte matrix with an eighth of the traffic

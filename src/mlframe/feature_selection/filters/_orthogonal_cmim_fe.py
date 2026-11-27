@@ -102,10 +102,13 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 import numpy as np
 from mlframe.utils.array_shape import size_of
@@ -184,7 +187,7 @@ def _factorize_pack(*cols: np.ndarray) -> tuple[np.ndarray, int]:
 def _renumber_joint_safe(*cols: np.ndarray) -> tuple[np.ndarray, int]:
     """Overflow-proof joint renumber: stack columns and factorize the rows
     directly (no Horner radix product), so cardinality cannot overflow int64."""
-    stacked = np.column_stack([np.asarray(c, dtype=np.int64) for c in cols])
+    stacked = stack_columns([np.asarray(c, dtype=np.int64) for c in cols])
     _, inv = np.unique(stacked, axis=0, return_inverse=True)
     inv = inv.astype(np.int64, copy=False).ravel()
     k = int(inv.max()) + 1 if inv.size else 1

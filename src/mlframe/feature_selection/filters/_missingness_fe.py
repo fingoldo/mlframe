@@ -43,8 +43,11 @@ extra layout:
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -366,7 +369,7 @@ def apply_missingness_pattern(
             blocks.append(X_test[c].isna().to_numpy().astype(np.uint8))
         else:
             blocks.append(np.zeros(n, dtype=np.uint8))
-    isna_block = np.column_stack(blocks)
+    isna_block = stack_columns(blocks)
     sigs = _row_pattern_signature(isna_block)
     labels = np.full(n, other_label, dtype=np.int32)
     # pattern_to_label keys may have been coerced to str during pickle

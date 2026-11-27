@@ -12,10 +12,13 @@ stays in the source framework (polars ``hstack`` / pandas ``concat``), so a 100+
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import threading
 import weakref
-from typing import Any, Iterable, Iterator
+from typing import Any
+from collections.abc import Iterable, Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -365,6 +368,6 @@ def fe_append_columns(X: Any, cols: dict[str, np.ndarray]) -> Any:
     if is_polars(X):
         return X.with_columns([pl.Series(name, np.asarray(vals)) for name, vals in cols.items()])
     if isinstance(X, np.ndarray):
-        extra = np.column_stack([np.asarray(v) for v in cols.values()])
+        extra = stack_columns([np.asarray(v) for v in cols.values()])
         return np.hstack([X, extra])
     raise TypeError(f"fe_append_columns: unsupported frame type {type(X)!r}")

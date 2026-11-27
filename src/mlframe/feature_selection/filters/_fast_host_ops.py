@@ -109,9 +109,10 @@ class ContentMemo:
 def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
     """``np.ascontiguousarray(np.column_stack(columns))`` for equal-length 1-D columns, made 8 columns at a time through a transposed block: the write of ``column_stack`` strides by the row width
     (2.5 to 3 times slower: 0.10 s against 0.035 s for 100 columns of 100000 float32 rows). Same values, dtype ``result_type`` of the columns."""
+    columns = list(columns)
     k = len(columns)
     if k == 0:
-        return np.empty((0, 0))
+        return np.column_stack(columns)  # numpy's own error for an empty list
     first = np.asarray(columns[0])
     if first.ndim != 1 or any(np.ndim(c) != 1 for c in columns):
         return np.ascontiguousarray(np.column_stack(columns))

@@ -7,6 +7,8 @@ resolves transparently.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from mlframe.system import host_memory
 import logging
 import math
@@ -693,7 +695,7 @@ def _run_cat_interactio_each_pair_recipe_additionally(cfg, selected_idx, pairs_a
                 )
             )
         if te_cols_list:
-            te_block = np.column_stack([v.astype(_crit_np_dtype(), copy=False) for v in te_cols_list])
+            te_block = stack_columns([v.astype(_crit_np_dtype(), copy=False) for v in te_cols_list])
             # Target-encoded cols are FLOAT, not ordinal. Add as a separate block; downstream screening will discretize them again per quantization_method. nbins[te_col]
             # is unknown until then; leave a sentinel that categorize_dataset will overwrite. We store these in state.diagnostics but NOT in the main data block
             # (the cat-FE pipeline assumes ordinal-encoded data; TE cols would need a quantization round-trip).

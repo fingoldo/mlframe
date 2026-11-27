@@ -7,6 +7,8 @@ first representative of every such block and drops the rest.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import numpy as np
 
 __all__ = ["exact_dependence_keep_mask"]
@@ -36,5 +38,5 @@ def exact_dependence_keep_mask(X_num: np.ndarray, rel_tol: float = 1e-9) -> np.n
         if norm_r <= rel_tol * norm_v:
             keep[j] = False
             continue
-        basis = np.column_stack([basis, residual / norm_r])
+        basis = stack_columns([basis, residual / norm_r])
     return keep

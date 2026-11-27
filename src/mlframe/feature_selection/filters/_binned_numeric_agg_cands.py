@@ -9,10 +9,13 @@ gate uses), bins them there and hands resident codes to the CMI scorers; the hos
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 
 from mlframe.utils.log_throttle import log_throttle
-from typing import Any, Optional, Sequence
+from typing import Any, Optional
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -59,7 +62,7 @@ class HostCandidates:
 
         i = self.names.index(name)
         names = self.names[i : i + self._BATCH_COLUMNS]
-        block = np.column_stack([col] + [self._df[nm].to_numpy(dtype=_crit_np_dtype()) for nm in names[1:]])
+        block = stack_columns([col] + [self._df[nm].to_numpy(dtype=_crit_np_dtype()) for nm in names[1:]])
         self._chunk = {(nm, nbins): c for nm, c in zip(names, quantile_bin_columns(block, nbins, dtype=np.int64))}
         return self._chunk[(name, nbins)]
 

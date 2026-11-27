@@ -20,7 +20,10 @@ numba loop below is made per host by the kernel-tuning entry of ``_residual_resc
 
 from __future__ import annotations
 
-from typing import Mapping, Optional
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
+from typing import Optional
+from collections.abc import Mapping
 
 import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
@@ -183,7 +186,7 @@ def _without_linear_part(lin_cols: "list[np.ndarray]", yr: np.ndarray, even: np.
     """``yr`` minus its least-squares fit (even rows) on the standardised design columns and an intercept. The free-form effects below are binned, so a smooth trend inside a bin is left in their
     residual and a column that shares the trend (a raw operand beside an engineered column built from it) scores a spurious gain; fitting the linear part first removes that artefact.
     """
-    L = np.column_stack([*lin_cols, np.ones(len(yr))]) if lin_cols else np.ones((len(yr), 1))
+    L = stack_columns([*lin_cols, np.ones(len(yr))]) if lin_cols else np.ones((len(yr), 1))
     beta = _ols_solve(L[even], yr[even])
     return np.asarray(yr - L @ beta)
 
@@ -241,10 +244,10 @@ def linear_oos_gain(
     # and the odd-row residual of either model is read from the odd rows only (the previous form built both full designs and multiplied all n rows to keep half: 1.4 times slower at
     # n = 50000, p = 10 to 80, the same residuals to 3e-15).
     odd = ~even
-    base = np.column_stack([*cols, np.ones(n)])
+    base = stack_columns([*cols, np.ones(n)])
     a_even, a_odd = base[even], base[odd]
     e0 = yr[odd] - a_odd @ _ols_solve(a_even, yr[even])
-    beta1 = _ols_solve(np.column_stack([a_even, x[even]]), yr[even])
+    beta1 = _ols_solve(stack_columns([a_even, x[even]]), yr[even])
     # Intentional float64: the standardised column is in the criterion dtype, and a float32 product here would carry its rounding into the paired difference of the two residuals
     e1 = yr[odd] - (a_odd @ beta1[:-1] + x[odd].astype(np.float64) * beta1[-1])
     d = e0**2 - e1**2
@@ -358,7 +361,7 @@ def residual_rescue(
             t[idx], gain[idx] = score_columns_dispatch(_score_columns, np.ascontiguousarray(Qp[idx]), resid, even, n_main, SHRINK)  # host loop or device kernel, by the tuned crossover
         if linear_channel:
             lin_idx = np.flatnonzero(alive)
-            L = np.column_stack([*lin_cols, np.ones(len(rows))])
+            L = stack_columns([*lin_cols, np.ones(len(rows))])
             t_lin, g_lin = _linear_scores(Zp[lin_idx], L, _without_linear_part(lin_cols, yr, even), even)
             better = t_lin > t[lin_idx]
             t[lin_idx] = np.where(better, t_lin, t[lin_idx])

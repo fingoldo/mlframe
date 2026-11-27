@@ -18,7 +18,10 @@ ONE other (binned) column; this is the p-way generalization using the FULL covar
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Optional, Sequence
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
+from typing import TYPE_CHECKING, Callable, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
@@ -166,9 +169,9 @@ def _apply_mahalanobis_density_recipe(recipe, X) -> np.ndarray:
             if isinstance(X, _pl.DataFrame):
                 X_cols = X.select(cols).to_numpy().astype(_crit_np_dtype())
             else:
-                X_cols = np.column_stack([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
+                X_cols = stack_columns([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
         except ImportError:
-            X_cols = np.column_stack([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
+            X_cols = stack_columns([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
     return _score_from_frozen(X_cols, recipe.extra["mu"], recipe.extra["Sigma_inv"])
 
 

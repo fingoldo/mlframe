@@ -56,12 +56,15 @@ replay path.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import cast
 from ._orthogonal_shared import fit_axis_column as _fit_axis_column, parse_code_deg_with_basis
 
 import logging
 from itertools import combinations
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -174,7 +177,7 @@ def _best_cell_per_tuple(eval_results: dict, X: pd.DataFrame, y_arr: np.ndarray,
         # cupy failure / unsupported basis. Selection-equivalent (device Clenshaw vs host forward ~1e-12).
         mi_block = _adaptive_arity_mi_resident_block(X, y_arr, eval_results[k], basis=basis, nbins=nbins)
         if mi_block is None:
-            cols_block = np.column_stack([r[3] for r in eval_results[k]]).astype(_crit_np_dtype(), copy=False)
+            cols_block = stack_columns([r[3] for r in eval_results[k]]).astype(_crit_np_dtype(), copy=False)
             mi_block = _mi_classif_batch(cols_block, y_arr, nbins=nbins)
         for (tup, degs, name, prod), mi_val in zip(eval_results[k], mi_block.tolist()):
             key = frozenset(tup)

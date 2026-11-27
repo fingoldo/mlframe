@@ -20,9 +20,12 @@ declared bin counts. The host sums the entropies in numpy order and the kernel i
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import itertools
 import logging
-from typing import Any, Optional, Sequence
+from typing import Any, Optional
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -337,7 +340,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     n = int(dims["n_samples"])
     cols = [rng.integers(0, _SWEEP_NBINS, n) for _ in range(_SWEEP_COLS)]
     y = (cols[0] + cols[1] + rng.integers(0, 2, n)) % 3
-    data = np.column_stack([*cols, y]).astype(np.int8)
+    data = stack_columns([*cols, y]).astype(np.int8)
     nbins = np.asarray([_SWEEP_NBINS] * _SWEEP_COLS + [3], dtype=np.int64)
     return (data, nbins, list(range(_SWEEP_SELECTED, _SWEEP_SELECTED + _SWEEP_WINDOW)), _SWEEP_COLS, list(range(_SWEEP_SELECTED)))
 

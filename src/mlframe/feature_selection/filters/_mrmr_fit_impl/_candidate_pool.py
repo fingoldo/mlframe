@@ -12,7 +12,10 @@ partner or a group key does not, and those families keep all columns. ``MRMR(fe_
 
 from __future__ import annotations
 
-from typing import Any, Optional, Sequence
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
+from typing import Any, Optional
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -59,7 +62,7 @@ def raw_column_pool(
     idx = np.arange(len(y)) if subsample_idx is None else np.asarray(subsample_idx)
     if len(names) == 0 or idx.size < 200:
         return names
-    block = np.ascontiguousarray(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float32)[idx] for c in names]).T)
+    block = np.ascontiguousarray(stack_columns([np.asarray(X[c].to_numpy(), dtype=np.float32)[idx] for c in names]).T)
     finite = np.isfinite(block).all(axis=1)
     ys = y[idx]
     keep = np.flatnonzero(finite)

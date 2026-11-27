@@ -17,6 +17,8 @@ hurt. Rollback of the pass: ``MLFRAME_FE_UNARY_CREDIT=0``."""
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Any
 
@@ -79,7 +81,7 @@ def credit_unary_forms(
     single_verdicts: "dict[str, Any]" = {}
     if names:
         # Intentional float64: target and column statistics of the credit pass
-        block = np.column_stack([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in names])
+        block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in names])
         if binary:
             # Intentional float64: target and column statistics of the credit pass
             verdicts = credit_columns_binary(block, (y == levels[1]).astype(np.float64), seed=seed)
@@ -161,7 +163,7 @@ def _credit_products(
         return {}, []
     columns = (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4]
     # Intentional float64: target and column statistics of the credit pass
-    block = np.column_stack([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
+    block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
     skip = tuple(i for i, nm in enumerate(columns) if nm not in candidates)
     verdicts, _partner_of = credit_interactions(block, y, start=[single_form.get(nm) for nm in columns], skip=skip, seed=seed)
     found_verdicts = {nm: v for nm, v in zip(columns, verdicts) if v.form is not None}
@@ -169,7 +171,7 @@ def _credit_products(
     form_of = {nm: found.get(nm, single_form.get(nm)) for nm in candidates}
     pairs = [(i, j) for i in range(len(candidates)) for j in range(i + 1, len(candidates)) if form_of[candidates[i]] is not None or form_of[candidates[j]] is not None]
     # Intentional float64: target and column statistics of the credit pass
-    block_c = np.column_stack([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in candidates])
+    block_c = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in candidates])
     accepted = select_products(block_c, y, [form_of[nm] for nm in candidates], pairs, seed=seed)
     out = []
     for i, j in accepted:

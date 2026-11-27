@@ -29,6 +29,8 @@ opt-in via the future ``mi_estimator='mixed_ksg'`` knob on ``MRMR.__init__``.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import math
 
@@ -248,7 +250,7 @@ def mixed_ksg_mi(x: np.ndarray, y: np.ndarray, k: int = 5, use_gpu: bool = False
     if np.unique(y).size < n:
         y = _jitter_ties(y, intens, rng)
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
-    xy = np.column_stack([x, y]).astype(np.float64)
+    xy = stack_columns([x, y]).astype(np.float64)
     eps = _query_knn_chebyshev(xy, k=k)
     eps = np.maximum(eps, 1e-12)
     n_x = _count_within_eps(x, eps)
@@ -462,7 +464,7 @@ def ksg_lnc_mi(
     x = (x - float(np.mean(x))) + intens * rng.standard_normal(n)
     y = (y - float(np.mean(y))) + intens * rng.standard_normal(n)
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
-    xy = np.column_stack([x, y]).astype(np.float64)
+    xy = stack_columns([x, y]).astype(np.float64)
     _d_k, idx_k = knn_chebyshev_2d(xy, k)
     # Per-axis marginal distances d_x, d_y to k-th nearest neighbour in joint
     # (NOT the joint L-inf radius). Reference lines 128-131.
@@ -546,7 +548,7 @@ def mixed_ksg_mi_gpu(x: np.ndarray, y: np.ndarray, k: int = 5, intens: float = 1
     if np.unique(y_np).size < n:
         y_np = _jitter_ties(y_np, intens, rng)
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
-    xy = np.column_stack([x_np, y_np]).astype(np.float64)
+    xy = stack_columns([x_np, y_np]).astype(np.float64)
     d, _ = knn_chebyshev_2d(xy, k)
     eps_cpu = np.maximum(d[:, k], 1e-12)
     x_gpu = cp.asarray(x_np)

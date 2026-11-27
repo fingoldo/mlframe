@@ -12,6 +12,8 @@ The ensemble-of-scorers rank-fusion path lives in the parent module
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import functools
@@ -326,7 +328,7 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
     def _one_resample_body(b: int) -> None:
         """The scorers of resample ``b`` (see ``one_resample``)."""
         idx = boot_idx[b]
-        block = np.column_stack([np.asarray(c[idx], dtype=dt) for c in columns])
+        block = stack_columns([np.asarray(c[idx], dtype=dt) for c in columns])
         yb = y_arr[idx]
         seed = int(random_state) + b
         dev = _device_block(block)

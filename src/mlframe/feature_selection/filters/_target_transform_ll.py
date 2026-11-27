@@ -27,10 +27,13 @@ Not covered: classification, non-monotone transforms, targets with fewer than ``
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import dataclasses
 import math
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -427,8 +430,8 @@ def _valid_names(y: np.ndarray, wanted: Sequence[str]) -> Tuple[List[str], List[
 
 def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str, Tuple[np.ndarray, np.ndarray]]]:
     """Forward values and log-Jacobians of the fixed candidates, and the lambda grids of the parametric ones."""
-    Zf = np.column_stack([_fixed_forward(n, y, spec.scale) for n in spec.fixed])
-    Jf = np.column_stack([_fixed_logjac(n, y, spec.scale) for n in spec.fixed])
+    Zf = stack_columns([_fixed_forward(n, y, spec.scale) for n in spec.fixed])
+    Jf = stack_columns([_fixed_logjac(n, y, spec.scale) for n in spec.fixed])
     grids = {n: (_param_forward(n, y, _GRID[n], spec.scale), _param_logjac(n, y, _GRID[n], spec.scale)) for n in spec.param}
     return Zf, Jf, grids
 

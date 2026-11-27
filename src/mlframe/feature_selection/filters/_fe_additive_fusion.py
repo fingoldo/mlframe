@@ -35,6 +35,8 @@ on every target that does not exhibit the unfused-additive-halves pattern.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from mlframe.utils.log_throttle import log_throttle
 
 import logging
@@ -79,7 +81,7 @@ def multiple_r_from_gram(g: np.ndarray) -> tuple:
 
 def _pair_multiple_r(a: np.ndarray, b: np.ndarray, fused: np.ndarray, y: np.ndarray) -> tuple:
     """Host form of the four separability fits at once (``multiple_r_from_gram`` of one centred Gram matrix); non-finite values are zeroed as in ``_multiple_r``."""
-    m = np.column_stack([np.ravel(a), np.ravel(b), np.ravel(fused), np.ravel(y)]).astype(_crit_np_dtype(), copy=False)
+    m = stack_columns([np.ravel(a), np.ravel(b), np.ravel(fused), np.ravel(y)]).astype(_crit_np_dtype(), copy=False)
     m = np.nan_to_num(m, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
     if m.shape[0] < 3:
         return 0.0, 0.0, 0.0, 0.0

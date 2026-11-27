@@ -15,6 +15,8 @@ Use as the FE baseline instead of (or in addition to) the ``MI(x_a, x_b)`` joint
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
 
@@ -117,7 +119,7 @@ def score_trivial_baselines(
             plugin_mi_regression_batch_njit as _plugin_mi_regression_batch_njit,
         )
         X_batch = np.ascontiguousarray(
-            np.column_stack(valid_cols), dtype=_crit_np_dtype(),
+            stack_columns(valid_cols), dtype=_crit_np_dtype(),
         )
         if discrete_target:
             y_njit = np.asarray(y, dtype=np.int64)
@@ -255,7 +257,7 @@ def best_trivial_pair(
             plugin_mi_regression_batch_njit as _plugin_mi_regression_batch_njit,
         )
         X_batch = np.ascontiguousarray(
-            np.column_stack(valid_cols), dtype=_crit_np_dtype(),
+            stack_columns(valid_cols), dtype=_crit_np_dtype(),
         )
         if discrete_target:
             y_njit = np.asarray(y, dtype=np.int64)

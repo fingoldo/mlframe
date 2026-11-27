@@ -44,10 +44,13 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -429,7 +432,7 @@ def generate_diff_basis_features(
         return pd.DataFrame(index=X.index), {}
 
     # ---- Step 4: ONE batch MI call across every candidate.
-    cand_mat = np.column_stack(cand_values).astype(_crit_np_dtype(), copy=False)
+    cand_mat = stack_columns(cand_values).astype(_crit_np_dtype(), copy=False)
     eng_mi = _mi_classif_batch(cand_mat, y_arr, nbins=nbins)
 
     survivors = _diff_survivors(cand_cols, cand_meta, eng_mi, raw_mi_map, pair_corr_map, basis, min_abs_mi_frac, min_uplift)

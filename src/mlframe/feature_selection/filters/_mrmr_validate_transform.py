@@ -12,9 +12,12 @@ referenced here is already on the parent at the time this sibling loads.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 
-from typing import TYPE_CHECKING, Any, Optional, Sequence, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -667,7 +670,7 @@ def _assemble_engineered_output(base_out: Any, engineered_cols: list, recipes: l
     # preserve per-column dtype. fit_transform(ndarray) thus diverged
     # from fit(pd.DataFrame).transform(ndarray), violating sklearn
     # contract.
-    engineered_arr = np.column_stack(engineered_cols) if engineered_cols else np.empty((base_out.shape[0], 0))
+    engineered_arr = stack_columns(engineered_cols) if engineered_cols else np.empty((base_out.shape[0], 0))
     common_dtype = np.result_type(base_out.dtype, engineered_arr.dtype)
     if base_out.size == 0:
         return engineered_arr.astype(common_dtype, copy=False)

@@ -5,6 +5,8 @@ Carved out of ``_usability_aware_selection``, which re-exports every name so the
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import math
 from typing import Any
@@ -159,7 +161,7 @@ def _usability_greedy_step2_def_cv_fold(classification, n_folds, folds, y_enc, n
                     errs.append(_logloss(y_enc[vam], proba))
                 # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
                 return np.asarray(errs, dtype=np.float64)
-            Xs = np.column_stack([_pv(i) for i in sel_idx])
+            Xs = stack_columns([_pv(i) for i in sel_idx])
             errs = []
             for fo in range(n_folds):
                 trm, vam = folds != fo, folds == fo
@@ -173,7 +175,7 @@ def _usability_greedy_step2_def_cv_fold(classification, n_folds, folds, y_enc, n
             return np.asarray(errs, dtype=np.float64)
         if not sel_idx:
             return np.array([float(np.mean(np.abs(y_cont[folds == fo] - float(np.mean(y_cont[folds != fo]))))) for fo in range(n_folds)])
-        Xs = np.column_stack([_pv(i) for i in sel_idx])
+        Xs = stack_columns([_pv(i) for i in sel_idx])
         errs = []
         for fo in range(n_folds):
             trm, vam = folds != fo, folds == fo
@@ -211,7 +213,7 @@ def _usability_greedy_step3_cheap_residual_aware(classification, n_classes, y_en
                 _maj = int(np.argmax(np.bincount(y_enc, minlength=n_classes)))
                 pos = (y_enc == _maj).astype(_crit_np_dtype())
             if sel_idx:
-                Xs = np.column_stack([_pv(i) for i in sel_idx])
+                Xs = stack_columns([_pv(i) for i in sel_idx])
                 ho = folds == 0
                 tr = ~ho
                 if np.unique(y_enc[tr]).size >= 2:
@@ -229,7 +231,7 @@ def _usability_greedy_step3_cheap_residual_aware(classification, n_classes, y_en
                 resid = pos - float(np.mean(pos))
                 rows = slice(None)
         elif sel_idx:
-            Xs = np.column_stack([_pv(i) for i in sel_idx])
+            Xs = stack_columns([_pv(i) for i in sel_idx])
             ho = folds == 0
             tr = ~ho
             m = _mk().fit(Xs[tr], y_cont[tr])
@@ -248,7 +250,7 @@ def _usability_greedy_step3_cheap_residual_aware(classification, n_classes, y_en
         if _GPU_USABILITY() and cand_ids:
             try:
                 from mlframe.feature_selection.filters._usability_gpu import gpu_abscorr_batch
-                cols = np.column_stack([_pv(i)[rows] for i in cand_ids])
+                cols = stack_columns([_pv(i)[rows] for i in cand_ids])
                 uses = gpu_abscorr_batch(cols, _f64(np.asarray(resid)))
             except Exception as e:  # best-effort: the exact per-candidate CPU |corr| loop below reproduces the same shortlist order
                 log_throttle(logger, "usability_greedy_steps.abscorr_batch_gpu_failed", logging.WARNING, "gpu_abscorr_batch failed, falling back to the exact CPU path: %s", e)

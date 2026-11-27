@@ -16,6 +16,8 @@ the families approximated), and only for a regression target; with no credit the
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 from typing import Any
 
@@ -54,7 +56,7 @@ def _standardise(matrix: np.ndarray) -> np.ndarray:
 def oof_squared_error(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
     """Per-row out-of-fold squared error of a ridge fit of ``y`` on the intercept and the (standardised) ``design`` columns."""
     n, k = design.shape
-    full = np.column_stack([np.ones(n), design])
+    full = stack_columns([np.ones(n), design])
     gram = full.T @ full
     moment = full.T @ y
     penalty = RIDGE * n * np.eye(k + 1)
@@ -162,7 +164,7 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         # Intentional float64: held-out error statistics of the parsimony pass
         target = y_cont[rows].astype(np.float64)
         logger.debug("credit parsimony design: %s; removable: %s", [lab[1] for lab in labels], [labels[j][1] for j in removable])
-        dropped = eliminate(np.column_stack([c[rows] for c in columns]), target, removable, seed=int(getattr(self, "random_seed", 0) or 0))
+        dropped = eliminate(stack_columns([c[rows] for c in columns]), target, removable, seed=int(getattr(self, "random_seed", 0) or 0))
     except Exception as exc:  # never let the optional pass break a fit
         log_throttle(logger, "credit_parsimony.failed", logging.WARNING, "credit parsimony skipped (%s: %s)", type(exc).__name__, exc)
         return False, selected_vars

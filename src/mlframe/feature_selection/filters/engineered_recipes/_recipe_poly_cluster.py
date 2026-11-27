@@ -8,6 +8,8 @@ bodies to avoid an import cycle with those heavier siblings.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -209,7 +211,7 @@ def _apply_cluster_aggregate(recipe: EngineeredRecipe, X: Any, col_cache: "dict[
         )
         for n in recipe.src_names
     ]
-    M = np.column_stack(cols)  # (n, k)
+    M = stack_columns(cols)  # (n, k)
     std = np.where(member_std > 0.0, member_std, 1.0)
     Z = ((M - member_mean) / std) * signs  # standardize with TRAIN stats + sign-align
 

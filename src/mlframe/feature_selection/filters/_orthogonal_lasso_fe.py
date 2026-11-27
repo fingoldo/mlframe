@@ -75,10 +75,13 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -258,7 +261,7 @@ def score_features_by_lasso_coef(
     # across raw and engineered columns. (Two separate Lasso fits would
     # double-count the shared linear signal and bias the uplift ratio.)
     # f64 kept: covariance/coordinate-descent stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
-    stack_arr = np.column_stack([
+    stack_arr = stack_columns([
         # Intentional float64: the sklearn Lasso solver runs in float64; the design is cast there either way
         raw_X.to_numpy(dtype=np.float64),
         # Intentional float64: the sklearn Lasso solver runs in float64; the design is cast there either way

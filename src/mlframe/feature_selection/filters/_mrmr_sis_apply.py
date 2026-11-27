@@ -9,6 +9,8 @@ selection path is byte-for-byte identical - this is pure I/O + column subsetting
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 
 import numpy as np
@@ -42,7 +44,7 @@ def _apply_sis_screen(self, X, y):
                 cols_out.append(np.asarray(s.to_numpy(), dtype=_crit_np_dtype()))
             else:
                 cols_out.append(pd.factorize(s, sort=False)[0].astype(_crit_np_dtype()))
-        return np.column_stack(cols_out) if cols_out else np.empty((len(df), 0))
+        return stack_columns(cols_out) if cols_out else np.empty((len(df), 0))
 
     if isinstance(X, pd.DataFrame):
         Xmat = X.to_numpy()

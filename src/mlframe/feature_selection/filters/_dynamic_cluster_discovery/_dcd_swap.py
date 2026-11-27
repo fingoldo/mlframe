@@ -9,6 +9,8 @@ the parent inside ``evaluate_swap_candidate`` to avoid an import cycle.
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import zlib
 from typing import TYPE_CHECKING, Any, Optional
@@ -158,7 +160,7 @@ def _select_swap_method_auto(
                 # MI(rep_binned; y_test). Use the mlframe info_theory.mi with
                 # a 2-col data block (rep_binned, y_test).
                 from ..info_theory import mi as _mi_func
-                _data = np.column_stack([
+                _data = stack_columns([
                     rep_binned.astype(np.int64), y_test.astype(np.int64),
                 ])
                 _nb_rep = int(rep_binned.max()) + 1 if rep_binned.size else int(state.quantization_nbins)
@@ -612,7 +614,7 @@ def commit_swap(
     # 1. Extend matrix.
     assert state.factors_data is not None, "DCD swap application requires a populated DCDState.factors_data"
     assert decision.binned_rep is not None, "aggregate branch requires the accepted decision to carry its binned representative"
-    new_data = np.column_stack([state.factors_data, decision.binned_rep])
+    new_data = stack_columns([state.factors_data, decision.binned_rep])
     assert state.cols is not None, "DCD swap application requires a populated DCDState.cols"
     new_cols = [*list(state.cols), str(decision.aggregate_name)]
     new_nbins = np.concatenate([

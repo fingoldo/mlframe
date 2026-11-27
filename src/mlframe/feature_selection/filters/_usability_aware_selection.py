@@ -22,11 +22,14 @@ models.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import itertools
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any, Optional, Sequence, cast
+from typing import Any, Optional, cast
+from collections.abc import Sequence
 
 import numpy as np
 from types import SimpleNamespace as _SimpleNamespace
@@ -643,7 +646,7 @@ def _cv_candidates_incremental(sel_idx, cand_list, n_folds: int, _fold_tr: list,
     """Return {cand_i: per-fold MAE array} for the regression path via the bordered normal equations.
     Falls back to a per-candidate ``_cv_per_fold`` for any fold where the centered border is singular."""
     # Precompute, ONCE per step per fold: centered selected design (train+val), ybar, Gs, bs.
-    Xsel = np.column_stack([_pv(j) for j in sel_idx]) if sel_idx else None
+    Xsel = stack_columns([_pv(j) for j in sel_idx]) if sel_idx else None
     per_fold = []
     for fo in range(n_folds):
         tr, va = _fold_tr[fo], _fold_va[fo]

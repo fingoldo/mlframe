@@ -79,10 +79,13 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
@@ -159,7 +162,7 @@ def _factorize_pack(*cols: np.ndarray) -> np.ndarray:
         # wrapping the key and corrupting the joint count multiset. Detect and
         # fall back to a sort-based row renumber that cannot overflow.
         if radix > _INT64_MAX // max(cmax, 1):
-            stacked = np.column_stack([np.asarray(cc, dtype=np.int64) for cc in cols])
+            stacked = stack_columns([np.asarray(cc, dtype=np.int64) for cc in cols])
             _, inv = np.unique(stacked, axis=0, return_inverse=True)
             return inv.astype(np.int64, copy=False).ravel()
         radix *= cmax

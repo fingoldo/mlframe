@@ -18,6 +18,8 @@ correlation when the operator does not know the structure upfront.
 """
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 from typing import cast
 import logging
 
@@ -113,7 +115,7 @@ def _numeric_codes_frame(X: "pd.DataFrame") -> "pd.DataFrame":
                 # column-count/order invariant this function promises callers.
                 codes = np.zeros(len(s), dtype=np.intp)
             series_list.append(np.asarray(codes))
-    out = pd.DataFrame(np.column_stack(series_list) if series_list else np.empty((len(X), 0)), index=X.index, copy=False)
+    out = pd.DataFrame(stack_columns(series_list) if series_list else np.empty((len(X), 0)), index=X.index, copy=False)
     out.columns = list(X.columns)
     return out
 
@@ -372,7 +374,7 @@ class CorrelatedFeaturesSelector(TransformerMixin, BaseEstimator):
             cand = block[:, j]
             if not nz[j]:
                 continue  # constant column carries no signal; drop from a multicollinearity prune.
-            trial = cand[:, None] if kept_mat is None else np.column_stack([kept_mat, cand])
+            trial = cand[:, None] if kept_mat is None else stack_columns([kept_mat, cand])
             if np.linalg.matrix_rank(trial, tol=tol) > len(kept_cols):
                 kept_cols.append(j)
                 kept_mat = trial

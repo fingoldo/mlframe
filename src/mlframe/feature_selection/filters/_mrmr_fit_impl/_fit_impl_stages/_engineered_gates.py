@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 # --- imports (managed) ---
 import numpy as np
 import pandas as pd
@@ -248,7 +250,7 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
         if float(np.mean(~np.isfinite(_src_arr))) > 0.02:
             return str(_gc)
         _base_sibs = surviving_by_src.get(_src, [])
-        _base_mat = np.column_stack([_src_arr] + [_gate_col_arr(X, _b) for _b in _base_sibs])
+        _base_mat = stack_columns([_src_arr] + [_gate_col_arr(X, _b) for _b in _base_sibs])
         _eng_arr = _gate_col_arr(X, _gc)
         _n = _base_mat.shape[0]
         if _n > 5000:

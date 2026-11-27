@@ -12,6 +12,8 @@ The null is a parametric bootstrap: classes are redrawn from the identity logit 
 
 from __future__ import annotations
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+
 import logging
 import os
 from typing import Any, Optional
@@ -55,9 +57,9 @@ def _fit_offset_logit(columns: "list[np.ndarray]", y: np.ndarray) -> np.ndarray:
     n = y.shape[0]
     if columns:
         # Intentional float64: log-likelihood and Newton statistics of the logit credit
-        z = np.column_stack(columns).astype(np.float64)
+        z = stack_columns(columns).astype(np.float64)
         z = (z - z.mean(axis=0)) / np.where(z.std(axis=0) > 0, z.std(axis=0), 1.0)
-        design = np.column_stack([np.ones(n), z])
+        design = stack_columns([np.ones(n), z])
     else:
         design = np.ones((n, 1))
     beta = np.zeros(design.shape[1])
@@ -130,7 +132,7 @@ def _test_column(
     n = x.shape[0]
     offset = _fit_offset_logit(others, y)
     # Intentional float64: log-likelihood and Newton statistics of the logit credit
-    z = _standardise(np.column_stack([np.asarray(x, dtype=np.float64)] + [apply_form(f, x) for f in forms]))
+    z = _standardise(stack_columns([np.asarray(x, dtype=np.float64)] + [apply_form(f, x) for f in forms]))
     zero_row = np.zeros((1, n))
     # the observed log-likelihoods: every candidate row of z and, as the last row, the offset-plus-intercept model (a row of zeros), all fitted by the njit twin of the device kernel
     ll_obs = loglik_host(offset, np.vstack([z.T, zero_row]), y[None, :], NEWTON_STEPS)[:, 0]
