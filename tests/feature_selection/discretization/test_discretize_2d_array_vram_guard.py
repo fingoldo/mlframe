@@ -23,6 +23,12 @@ import pytest
 import mlframe.feature_selection.filters.discretization as disc_mod
 
 
+@pytest.fixture(autouse=True)
+def _radix_twin_declines(monkeypatch):
+    """The exact column-block radix twin is tried before the whole-frame VRAM cushion check; these tests exercise the paths behind it, so it declines here."""
+    monkeypatch.setattr("mlframe.feature_selection.filters.discretization._discretize_radix_gpu.discretize_quantile_radix_device", lambda *a, **k: None)
+
+
 def _big_enough_array():
     """Shape large enough that ``_DISCRETIZE_SPEC.choose`` would naturally pick "cuda" for real, so the
     test exercises the actual dispatch condition rather than a mocked bypass."""

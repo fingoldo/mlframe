@@ -23,6 +23,12 @@ import pytest
 import mlframe.feature_selection.filters.discretization as disc_mod
 import mlframe.feature_selection.filters.discretization._discretization_cuda as disc_cuda_mod
 
+
+@pytest.fixture(autouse=True)
+def _radix_twin_declines(monkeypatch):
+    """The exact column-block radix twin is tried before the whole-frame VRAM cushion check; these tests exercise the paths behind it, so it declines here."""
+    monkeypatch.setattr("mlframe.feature_selection.filters.discretization._discretize_radix_gpu.discretize_quantile_radix_device", lambda *a, **k: None)
+
 pytestmark = pytest.mark.skipif(
     not (getattr(disc_mod, "_DISCRETIZE_SPEC", None) is not None),
     reason="discretization module unavailable",
@@ -70,6 +76,8 @@ def test_dispatch_tries_row_chunked_before_cpu_when_vram_insufficient(monkeypatc
     monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
     monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: False)
+    # the exact column-block radix twin is tried before the whole-frame cushion check; here it declines, so the chain below it is what is exercised
+    monkeypatch.setattr("mlframe.feature_selection.filters.discretization._discretize_radix_gpu.discretize_quantile_radix_device", lambda *a, **k: None)
 
     def _boom_full(*a, **kw):
         """Boom full."""
@@ -191,3 +199,22 @@ class TestRealHardware:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short", "-x", "--no-cov"])
+
+
+def test_dispatch_takes_the_radix_twin_before_the_cushion_check(monkeypatch):
+    """A float32 quantile frame the whole-frame VRAM cushion would refuse is answered by the column-block radix twin (exact codes), not by the approximate row-chunked path."""
+    arr = np.random.default_rng(1).standard_normal(size=(2000, 300)).astype(np.float32)
+    monkeypatch.setattr(disc_mod._DISCRETIZE_SPEC, "choose", lambda **kw: "cuda")
+    monkeypatch.setattr("pyutilz.core.pythonlib.is_cuda_available", lambda: True)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed: False)
+    seen = {"radix": 0}
+
+    def _radix(a, n_bins, dtype):
+        """Count the call and answer."""
+        seen["radix"] += 1
+        return np.zeros(a.shape, dtype=dtype)
+
+    monkeypatch.setattr("mlframe.feature_selection.filters.discretization._discretize_radix_gpu.discretize_quantile_radix_device", _radix)
+    monkeypatch.setattr(disc_mod, "discretize_2d_array_cuda_row_chunked", lambda *a, **k: (_ for _ in ()).throw(AssertionError("row-chunked path must not run")))
+    out = disc_mod.discretize_2d_array(arr, n_bins=10, method="quantile", dtype=np.int8)
+    assert seen["radix"] == 1 and out.shape == arr.shape

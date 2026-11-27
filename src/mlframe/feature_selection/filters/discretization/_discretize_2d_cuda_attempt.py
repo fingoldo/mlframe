@@ -21,6 +21,19 @@ def try_discretize_2d_cuda(
 ) -> Optional[np.ndarray]:
     """Run the CUDA discretisation (full upload, or row-chunked when the VRAM cushion is missing); None when CUDA is unavailable or every GPU attempt failed (caller runs CPU prange)."""
     # The kernels index the array as row-major. A Fortran-ordered input (common from a pandas to_numpy) would be read from the wrong cells.
+    if method == "quantile" and arr.dtype == np.float32 and arr.ndim == 2:
+        # finite float32 frames: the radix column-block discretiser takes the frame in column blocks, so the whole-frame VRAM cushion below does not apply to it and its codes are the host kernel's at any size
+        # (the cushion test sent a 500000 x 1000 frame to the APPROXIMATE row-chunked path or to the host); a refusal (NaN, no device) falls through to the paths below
+        from ._discretize_radix_gpu import discretize_quantile_radix_device
+
+        try:
+            from .._gpu_policy import cuda_available_for_run
+
+            _radix = discretize_quantile_radix_device(arr, int(n_bins), np.dtype(dtype)) if cuda_available_for_run() else None
+        except ImportError:
+            _radix = None
+        if _radix is not None:
+            return _radix
     arr = np.ascontiguousarray(arr)
     try:
         from .._gpu_policy import cuda_available_for_run

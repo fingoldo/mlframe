@@ -54,10 +54,15 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
         out = np.empty((n, k), dtype=dtype)
         # the frame goes up once when it fits the block share (a contiguous copy, 60 ms for 240 MB) and each block is cut and transposed on the device; else a block is uploaded as its own row-major slice.
         # (The host-side transpose of every block was the largest cost of the first version: 0.9 s of 1.6 s at 200000 x 300.)
-        whole = cp.asarray(np.ascontiguousarray(arr)) if arr.nbytes <= _BLOCK_SHARE * free else None
+        # a column-major input (``arr.T`` C-contiguous: a frame's columns stacked as rows) is read as rows: no transpose anywhere
+        rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
+        whole = cp.asarray(np.ascontiguousarray(arr)) if (rows_in is None and arr.nbytes <= _BLOCK_SHARE * free) else None
         for j0 in range(0, k, width):
             j1 = min(k, j0 + width)
-            xd = cp.ascontiguousarray((whole[:, j0:j1] if whole is not None else cp.asarray(np.ascontiguousarray(arr[:, j0:j1]))).T)  # (b, n) float32, one column per row
+            if rows_in is not None:
+                xd = cp.asarray(rows_in[j0:j1])  # (b, n) float32, one contiguous row per column
+            else:
+                xd = cp.ascontiguousarray((whole[:, j0:j1] if whole is not None else cp.asarray(np.ascontiguousarray(arr[:, j0:j1]))).T)  # (b, n) float32, one column per row
             if not bool(cp.isfinite(xd).all()):
                 return None
             b = j1 - j0

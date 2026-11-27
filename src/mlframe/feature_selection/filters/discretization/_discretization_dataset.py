@@ -168,13 +168,22 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
 
     if uncached_cols:
         # Compute the uncached columns OUTSIDE the lock (the whole point of the threading backend).
-        sub = np.ascontiguousarray(arr[:, uncached_cols])
+        sub = arr if len(uncached_cols) == n_cols else arrT[uncached_cols].T if arr.flags.f_contiguous and not arr.flags.c_contiguous else np.ascontiguousarray(arr[:, uncached_cols])  # the whole frame, or its columns as rows, is not copied again
         sub_codes = discretize_2d_array(arr=sub, n_bins=n_bins, method=method, min_ncats=min_ncats, min_values=None, max_values=None, dtype=dtype)
         _per_col_bytes = n_rows * np.dtype(dtype).itemsize
+        # the codes' columns become contiguous rows by ONE tiled transpose (a strided gather per column cost a cache line per element: 0.75 s of 2.6 s at 200000 x 300), and a frame with no cached column
+        # IS the codes matrix (no second (n, k) buffer and fill)
+        from .._fast_host_ops import _tiled_transpose_njit
+
+        subT = np.empty((len(uncached_cols), n_rows), dtype=sub_codes.dtype)
+        _tiled_transpose_njit(np.ascontiguousarray(sub_codes), np.arange(len(uncached_cols), dtype=np.int64), subT)
+        if len(uncached_cols) == n_cols:
+            out = sub_codes
         with _NUMERIC_CODE_CACHE_LOCK:
             for _i, j in enumerate(uncached_cols):
-                col_codes = np.ascontiguousarray(sub_codes[:, _i])
-                out[:, j] = col_codes
+                col_codes = subT[_i].copy()
+                if out is not sub_codes:
+                    out[:, j] = col_codes
                 # ``keys[j] not in cache`` guards the byte counter against a concurrent thread that
                 # recomputed the SAME column meanwhile (the stored array is bit-identical either way, but
                 # double-adding its bytes would drift the accounting and over-evict).
@@ -614,7 +623,12 @@ def categorize_dataset(
             else:
                 arr = np.empty((df.height, 0), dtype=_dt)
         else:
-            arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
+            if len(cols) > 8:
+                # the columns are stacked as the rows of a (k, n) array and handed on as its transpose (column-major, every column contiguous): ``DataFrame.to_numpy`` interleaved them one strided column at a
+                # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
+                arr = np.stack([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
+            else:
+                arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
 
         # Snapshot the NaN positions BEFORE _handle_missing rewrites them: the
         # "separate_bin" strategy fills NaN with the column median so np.percentile
