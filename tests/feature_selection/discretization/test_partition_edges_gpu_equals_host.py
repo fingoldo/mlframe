@@ -77,3 +77,20 @@ def test_device_codes_equal_host_kernel(monkeypatch):
     bad = arr.copy()
     bad[7, 2] = np.inf
     assert C.partition_codes_device(bad, edges, np.int8) is None
+
+
+def test_twins_leave_no_cached_blocks_in_the_pool(monkeypatch):
+    """After a call the pool holds no sizeable cached free blocks: on Windows every cached device block is host commit, and a 500000-row fit was killed for it."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters.discretization import _partition_codes_gpu as C
+
+    monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
+    monkeypatch.setenv("MLFRAME_PARTITION_CODES_DEVICE", "1")
+    arr = np.random.default_rng(3).standard_normal((60000, 200)).astype(np.float32)
+    kw = {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10}
+    edges = M.partition_edges_device(arr, kw)
+    assert edges is not None
+    assert cp.get_default_memory_pool().free_bytes() < (64 << 20)
+    assert C.partition_codes_device(arr, edges, np.int8) is not None
+    assert cp.get_default_memory_pool().free_bytes() < (64 << 20)

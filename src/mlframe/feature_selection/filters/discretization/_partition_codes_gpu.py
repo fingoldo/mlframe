@@ -13,13 +13,15 @@ from typing import Any, Optional
 
 import numpy as np
 
+from .._device_sort_safe import releases_cached_blocks
+
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["partition_codes_device", "partition_codes_device_chosen"]
 
-_BLOCK_SHARE = 0.4
+_BLOCK_SHARE = 0.3
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
 _SWEEP_ROWS = [200_000, 1_000_000, 4_000_000, 16_000_000, 64_000_000]
@@ -55,6 +57,7 @@ def _codes_kernel(cp: Any, itemsize: int) -> Any:
     return _CODE_MODULES[itemsize].get_function("edge_codes")
 
 
+@releases_cached_blocks
 def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any) -> "Optional[np.ndarray]":
     """The ``(n, k)`` codes of the finite float32 matrix ``arr`` against the inner edges of each column (``searchsorted(edges, x, side="right")``: the number of edges not above the value), as the host
     kernel ``_searchsorted_2d_right_njit_parallel`` gives them, computed per column block on the device; ``None`` when the device cannot take it (not float32, no device, no room)."""
@@ -72,7 +75,9 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
         for j, e in enumerate(edges_per_col):
             if np.size(e):
                 padded[j, : np.size(e)] = e
-        free, _total = cp.cuda.runtime.memGetInfo()
+        from .._device_sort_safe import device_room
+
+        free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
         width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * (4 + 2 * dt.itemsize)))))
         kernel = _codes_kernel(cp, dt.itemsize)
         threads = 256

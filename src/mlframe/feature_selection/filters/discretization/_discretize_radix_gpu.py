@@ -15,14 +15,16 @@ from typing import Optional
 
 import numpy as np
 
+from .._device_sort_safe import releases_cached_blocks
+
 logger = logging.getLogger(__name__)
 
 __all__ = ["discretize_quantile_radix_device"]
 
 #: device bytes per row and column of a block: the float32 values, the 64-bit keys and their sorted copy, the gathered values, the codes and a comparison temporary.
-_BYTES_PER_CELL = 40
+_BYTES_PER_CELL = 64
 #: share of the free device memory one block may take.
-_BLOCK_SHARE = 0.4
+_BLOCK_SHARE = 0.3
 
 
 def _percentile_ranks(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
@@ -37,6 +39,7 @@ def _percentile_ranks(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.
     return lo, hi, m
 
 
+@releases_cached_blocks
 def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) -> Optional[np.ndarray]:
     """The ``(n, k)`` codes of the finite float32 matrix ``arr`` binned per column into ``n_bins`` quantile bins, as the host kernel gives them, or ``None`` when the device cannot take it."""
     try:
@@ -46,7 +49,9 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
             return None
         n, k = int(arr.shape[0]), int(arr.shape[1])
         row_bits = max(1, (n - 1).bit_length())
-        free, _total = cp.cuda.runtime.memGetInfo()
+        from .._device_sort_safe import device_room, device_sort
+
+        free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
         width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
         if 32 + row_bits + max(1, (width - 1).bit_length()) > 64:
             width = max(1, 1 << (64 - 32 - row_bits))
@@ -70,7 +75,7 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
             flip = cp.where((bits >> 31) != 0, cp.uint32(0xFFFFFFFF), cp.uint32(0x80000000))
             key = (bits ^ flip).astype(cp.uint64)
             cols = (cp.arange(b, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
-            packed = cp.sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
+            packed = device_sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
             del key, cols
             rows_lo = (packed[:, cp.asarray(lo)] & cp.uint64((1 << row_bits) - 1)).astype(cp.int64)
             rows_hi = (packed[:, cp.asarray(hi)] & cp.uint64((1 << row_bits) - 1)).astype(cp.int64)

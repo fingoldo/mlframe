@@ -61,6 +61,35 @@ def _room(cp: Any, pool: Any) -> int:
     return room
 
 
+def release_cached_blocks(cp: Any, min_bytes: int = 64 << 20) -> None:
+    """Return the calling thread's pool's cached FREE blocks to the driver when they total at least ``min_bytes`` (blocks in use are untouched). On Windows (WDDM) every cached device block is also host
+    commit: a column-block twin that left 1.4 GB in the pool after a call took the host's commit headroom (a 500000-row fit was killed for free commit under 1 GB) and the next stage's allocations
+    paged; releasing at the end of the call gives the commit back at the price of one cudaMalloc per block on the next call."""
+    pool = _current_pool(cp)
+    if pool is not None and int(pool.free_bytes()) >= int(min_bytes):
+        pool.free_all_blocks()
+
+
+def releases_cached_blocks(fn: Any) -> Any:
+    """Decorator: ``release_cached_blocks`` after every call of ``fn`` (whether it returned, declined or raised), for the column-block device twins whose blocks are large and short-lived."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        """Call ``fn``, then return the pool's cached free blocks to the driver."""
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            try:
+                import cupy as cp
+
+                release_cached_blocks(cp)
+            except Exception as exc:  # no device: nothing was cached
+                logger.debug("releases_cached_blocks: nothing released (%s)", exc)
+
+    return wrapper
+
+
 def device_room(cp: Any) -> int:
     """Bytes the calling thread's allocations can still get: the room under the limit of the pool behind its allocator (a stage slot's pool or the default one) and the device's free memory plus
     that pool's cached free blocks. Block sizes for streamed device work should be taken from this, not from the device-wide free memory: a concurrent stage runs under a fraction of the card."""
@@ -258,7 +287,7 @@ device_median = _guarded("median")
 device_percentile = _guarded("percentile")
 device_quantile = _guarded("quantile")
 
-__all__ = ["device_argsort", "device_median", "device_percentile", "device_quantile", "device_sort", "device_unique", "ensure_sort_headroom", "sort_room"]
+__all__ = ["release_cached_blocks", "releases_cached_blocks", "device_argsort", "device_median", "device_percentile", "device_quantile", "device_sort", "device_unique", "ensure_sort_headroom", "sort_room"]
 
 
 def packed_f32_argsort(cp: Any, xd: Any) -> Any:

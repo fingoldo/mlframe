@@ -15,6 +15,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from .._device_sort_safe import releases_cached_blocks
+
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -22,8 +24,8 @@ logger = logging.getLogger(__name__)
 __all__ = ["partition_edges_device", "partition_edges_device_chosen", "quantile_order_stats_device"]
 
 #: device bytes per cell of a block: float32 values, 64-bit keys and their sorted copy, the gathered order statistics.
-_BYTES_PER_CELL = 28
-_BLOCK_SHARE = 0.4
+_BYTES_PER_CELL = 64
+_BLOCK_SHARE = 0.3
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
 _SWEEP_ROWS = [200_000, 1_000_000, 4_000_000, 16_000_000, 64_000_000]
@@ -37,6 +39,7 @@ def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarr
     return np.where(t >= 0.5, upper - diff * (1.0 - t), lower + diff * t)
 
 
+@releases_cached_blocks
 def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """``(full edges (k, n_bins + 1), distinct finite value counts (k,))`` of every column of the finite float32 matrix ``arr`` (``n_bins + 1`` linear quantiles at ``linspace(0, 100, n_bins + 1)``, as
     numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room)."""
@@ -47,7 +50,9 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple
             return None
         n, k = int(arr.shape[0]), int(arr.shape[1])
         row_bits = max(1, (n - 1).bit_length())
-        free, _total = cp.cuda.runtime.memGetInfo()
+        from .._device_sort_safe import device_room, device_sort
+
+        free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
         width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
         if 32 + row_bits + max(1, (width - 1).bit_length()) > 64:
             width = max(1, 1 << (64 - 32 - row_bits))
@@ -72,7 +77,7 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple
             flip = cp.where((bits >> 31) != 0, cp.uint32(0xFFFFFFFF), cp.uint32(0x80000000))
             key = (bits ^ flip).astype(cp.uint64)
             cols = (cp.arange(b, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
-            packed = cp.sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
+            packed = device_sort((cols | (key << cp.uint64(row_bits)) | cp.arange(n, dtype=cp.uint64)[None, :]).ravel()).reshape(b, n)
             del key, cols
             ordered = packed >> cp.uint64(row_bits)  # column | value bits: equal values share it
             distinct[j0:j1] = cp.asnumpy((ordered[:, 1:] != ordered[:, :-1]).sum(axis=1)) + 1

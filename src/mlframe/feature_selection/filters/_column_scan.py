@@ -15,6 +15,8 @@ from collections.abc import Sequence
 
 import numba
 import numpy as np
+
+from ._device_sort_safe import releases_cached_blocks
 from numba import prange
 
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
@@ -165,6 +167,7 @@ def _kernel(cp, dtype):
     return _KERNELS[key]
 
 
+@releases_cached_blocks
 def scan_matrix_device(md):
     """``(all finite, min, max)`` per column of the device matrix ``md`` ``(n, b)`` (float32 or float64, C order): ONE pass over the matrix, a thread per column and row chunk (the reads of a warp are
     consecutive columns of one row, coalesced), partial results per chunk reduced on the device; the three results come back to the host."""
@@ -256,6 +259,7 @@ extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long 
 _VAR_KERNELS: dict = {}
 
 
+@releases_cached_blocks
 def variance_matrix_device(md):
     """Population variance per column of the device matrix ``md`` ``(n, b)`` (float32 / float64) from shifted double sums, one pass, partials per row chunk reduced on the device (NaN where a value is
     not finite); returned on the host."""
