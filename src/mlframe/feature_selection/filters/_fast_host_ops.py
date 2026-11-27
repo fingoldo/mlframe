@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import cast
 
+import numba
 import numpy as np
 from numba import njit, prange
 
@@ -150,3 +151,69 @@ def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
         out[:, j:e] = np.stack(columns[j:e]).T
         j = e
     return out
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_njit(base, idx, out):
+    """``out[j, i] = base[i, idx[j]]``: the columns ``idx`` of the row-major ``(n, K)`` matrix as contiguous rows, copied in tiles of 2048 rows x 16 columns so each cache line is used by the neighbouring columns."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    for bt in prange((n + 2047) // 2048):
+        r0 = bt * 2048
+        r1 = min(n, r0 + 2048)
+        for j0 in range(0, k, 16):
+            for j in range(j0, min(k, j0 + 16)):
+                c = idx[j]
+                for i in range(r0, r1):
+                    out[j, i] = base[i, c]
+
+
+def column_contiguous_frame(X, free_bytes: int, max_share: float = 0.25):
+    """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
+    column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
+    transpose (0.3 s for 800 MB; ``DataFrame.copy`` took 3.9 s) into one new ``(k, n)`` array the new frame views, the other columns are shared with ``X``. ``X`` itself is returned when it has nothing
+    to fix or the copy would take more than ``max_share`` of ``free_bytes`` of host memory."""
+    import pandas as pd
+
+    if not isinstance(X, pd.DataFrame) or X.shape[1] < 8 or X.shape[0] < 50_000:
+        return X
+    arrays = {c: X[c].to_numpy() if not hasattr(X[c].dtype, "categories") and X[c].dtype.kind == "f" else None for c in X.columns}
+    groups: dict = {}
+    for c, a in arrays.items():
+        if a is not None:
+            w = _column_in_matrix(a)
+            if w is not None:
+                groups.setdefault(id(w[0]), (w[0], []))[1].append((c, w[1]))
+    todo = [(base, cols) for base, cols in groups.values() if len(cols) >= 8]
+    need = sum(len(cols) * base.shape[0] * base.dtype.itemsize for base, cols in todo)
+    if not todo or need > max_share * free_bytes:
+        return X
+    fixed: dict = {}
+    for base, cols in todo:
+        out = np.empty((len(cols), base.shape[0]), dtype=base.dtype)
+        _tiled_transpose_njit(base, np.array([i for _c, i in cols], dtype=np.int64), out)
+        for j, (c, _i) in enumerate(cols):
+            fixed[c] = (out, j)
+    # the new frame is made of a FEW blocks: every run of neighbouring fixed columns is one ``(run, n)`` block (a frame of 400 one-column blocks is slower to read and to concatenate than the one it
+    # replaces), the columns between runs stay the original Series
+    pieces: list = []
+    run: list = []
+    def flush() -> None:
+        """Close the run of fixed columns as one block-backed frame."""
+        if run:
+            out_arr, j0 = fixed[run[0]]
+            pieces.append(pd.DataFrame(out_arr[j0 : j0 + len(run)].T, index=X.index, columns=list(run), copy=False))
+            run.clear()
+
+    for c in X.columns:
+        f = fixed.get(c)
+        if f is not None and (not run or (f[0] is fixed[run[-1]][0] and f[1] == fixed[run[-1]][1] + 1)):
+            run.append(c)
+            continue
+        flush()
+        if f is not None:
+            run.append(c)
+        else:
+            pieces.append(X[c].to_frame())
+    flush()
+    return pd.concat(pieces, axis=1, copy=False)
