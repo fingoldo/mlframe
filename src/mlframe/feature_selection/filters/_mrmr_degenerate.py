@@ -273,7 +273,8 @@ _UNIT_CACHE_BYTES = 256 * 1024 * 1024
 
 def _unit_column(X: Any, name: Any) -> "np.ndarray | None":
     """The column as a zero-mean unit-norm vector at the crit dtype (non-finite values replaced by the column mean, as the Gram path does), or ``None`` for a zero-variance column."""
-    v = np.asarray(_column_values(X, name), dtype=_crit_np_dtype())
+    # one contiguous copy first: every pass below over a strided column of a frame matrix costs a cache line an element (17.8 ms for 500000 rows against 2.3 ms on a contiguous one, 9 ms with the copy)
+    v = np.ascontiguousarray(np.asarray(_column_values(X, name), dtype=_crit_np_dtype()))
     fin = np.isfinite(v)
     if not fin.all():
         v = np.where(fin, v, float(v[fin].mean()) if fin.any() else 0.0)
@@ -336,9 +337,12 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
     step = max(1, min(64, _UNIT_PROJECTION_BLOCK_BYTES // max(1, n_rows * np.dtype(dtype).itemsize)))
     for j0 in range(0, len(live), step):
         names = live[j0 : j0 + step]
-        block = np.empty((len(names), n_rows), dtype=dtype)  # filled column by column: no list of converted columns beside the block
-        for i, name in enumerate(names):
-            block[i] = _column_values(X, name)
+        # the block's rows are the columns: a strided column of a frame matrix is copied by the tiled transpose (``rows_of_columns``), not gathered one at a time (10 s of 13 at 500000 x 1000)
+        from ._fast_host_ops import rows_of_columns
+
+        block = rows_of_columns([np.asarray(_column_values(X, name)) for name in names])
+        if block.dtype != dtype:
+            block = block.astype(dtype)
         g = np.zeros(len(names), dtype=bool)
         pr = np.zeros((len(names), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
         with parallel_kernel_entry():
@@ -346,6 +350,96 @@ def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarra
         good[j0 : j0 + len(names)] = g
         proj[j0 : j0 + len(names)] = pr
     return good, proj
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _candidate_corrs_njit(base, cols, pa, pb, out):
+    """``out[p]`` = the Pearson correlation of the columns ``cols[pa[p]]`` and ``cols[pb[p]]`` of the row-major matrix ``base``, every needed column read once per row block.
+
+    The unit column is :func:`_unit_column`'s: non-finite values count as the mean of the finite ones (zero after centring), the sums are accumulated in double, the mean comes from a first pass and the
+    centred sums from a second, so the value is the two-pass dot product of two unit vectors. The rows are cut in blocks over the threads; a block keeps its partial sums, added in a fixed order."""
+    n = base.shape[0]
+    m = cols.shape[0]
+    npair = pa.shape[0]
+    nb = (n + 2047) // 2048
+    tot = np.zeros((nb, m))
+    cnt = np.zeros((nb, m))
+    for b in prange(nb):
+        for i in range(b * 2048, min(n, b * 2048 + 2048)):
+            for c in range(m):
+                x = float(base[i, cols[c]])
+                if np.isfinite(x):
+                    tot[b, c] += x
+                    cnt[b, c] += 1.0
+    mean = np.zeros(m)
+    for c in range(m):
+        t = 0.0
+        k = 0.0
+        for b in range(nb):
+            t += tot[b, c]
+            k += cnt[b, c]
+        mean[c] = t / k if k > 0.0 else 0.0
+    ssb = np.zeros((nb, m))
+    dotb = np.zeros((nb, npair))
+    for b in prange(nb):
+        d = np.zeros(m)
+        for i in range(b * 2048, min(n, b * 2048 + 2048)):
+            for c in range(m):
+                x = float(base[i, cols[c]])
+                if np.isfinite(x):
+                    d[c] = x - mean[c]
+                else:
+                    d[c] = 0.0
+                ssb[b, c] += d[c] * d[c]
+            for p in range(npair):
+                dotb[b, p] += d[pa[p]] * d[pb[p]]
+    for p in range(npair):
+        ssa = 0.0
+        ssc = 0.0
+        dot = 0.0
+        for b in range(nb):
+            ssa += ssb[b, pa[p]]
+            ssc += ssb[b, pb[p]]
+            dot += dotb[b, p]
+        den = np.sqrt(ssa) * np.sqrt(ssc)
+        out[p] = dot / den if den > 0.0 else 0.0
+
+
+def _candidate_corrs_batch(X: Any, live: list, candidates: "list[tuple[int, int]]") -> "np.ndarray | None":
+    """The correlation of every candidate pair (indices into ``live``) whose two columns are views of ONE row-major float matrix (a frame built from a 2-D array), from one row-blocked pass over that
+    matrix; ``nan`` for a pair with another kind of column, and ``None`` when no pair can be done this way (the caller confirms those one by one). A unit column per candidate rebuilt from a strided
+    frame column cost 11 ms each (1612 of them, 18 s of the audit at 500000 x 1000)."""
+    from ._fast_host_ops import _column_in_matrix
+
+    if not candidates or not hasattr(X, "columns"):
+        return None
+    where: dict = {}
+    base = None
+    for k in sorted({k for pair in candidates for k in pair}):
+        try:
+            w = _column_in_matrix(np.asarray(_column_values(X, live[k])))
+        except Exception:  # a column that cannot be read as an array: one by one
+            continue
+        if w is None or w[0].dtype.kind != "f" or (base is not None and w[0] is not base):
+            continue
+        base = w[0]
+        where[k] = w[1]
+    ok = [p for p, (a, b) in enumerate(candidates) if a in where and b in where]
+    if not ok:
+        return None
+    need = sorted(where)
+    pos = {k: c for c, k in enumerate(need)}
+    cols = np.asarray([where[k] for k in need], dtype=np.int64)
+    pa = np.asarray([pos[candidates[p][0]] for p in ok], dtype=np.int64)
+    pb = np.asarray([pos[candidates[p][1]] for p in ok], dtype=np.int64)
+    got = np.empty(len(ok), dtype=np.float64)  # Intentional float64: the correlations are summed and kept in double
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+    with parallel_kernel_entry():
+        _candidate_corrs_njit(base, cols, pa, pb, got)
+    out = np.full(len(candidates), np.nan)  # Intentional float64: the correlations are kept in double
+    out[np.asarray(ok, dtype=np.int64)] = got
+    return out
 
 
 def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COLLINEAR_TOL) -> "tuple[np.ndarray, dict]":
@@ -395,8 +489,13 @@ def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COL
         return unit
 
     hits: dict = {}
-    for i, j in sorted(candidates, key=lambda ij: (ij[1], ij[0])):
-        if abs(abs(float(unit_of(i) @ unit_of(j))) - 1.0) <= tol:
+    ordered = sorted(candidates, key=lambda ij: (ij[1], ij[0]))
+    corrs = _candidate_corrs_batch(X, live, ordered)  # one pass over the matrix for every candidate; None: confirm them one by one below
+    done = corrs.tolist() if corrs is not None else [float("nan")] * len(ordered)
+    for (i, j), c in zip(ordered, done):
+        if c != c:  # a pair with a column outside the frame matrix: the exact dot product of the two unit columns
+            c = float(unit_of(i) @ unit_of(j))
+        if abs(abs(c) - 1.0) <= tol:
             hits.setdefault(j, []).append(i)
     return good, hits
 
@@ -418,6 +517,24 @@ def _scan_one_column(item: tuple) -> tuple:
 _SCAN_CHUNK_COLUMNS = 64
 
 
+def _contiguous_chunk(chunk: list) -> list:
+    """The ``(name, values)`` items of a chunk with each column of one float dtype and length as a row of ONE contiguous block (the tiled transpose of ``rows_of_columns`` for columns that are views of a frame
+    matrix): the scan makes several passes over every column and each pass over a strided column costs a cache line an element (7 ms for 500000 rows; 17 s of the audit's 50 at 500000 x 1000 on 8 threads
+    that share one memory system). The block is the chunk's own, so nothing outlives it but the shape the caller keeps."""
+    if len(chunk) < 16:
+        return chunk
+    arrays = [v for _name, v in chunk]
+    first = arrays[0]
+    if not all(isinstance(a, np.ndarray) and a.ndim == 1 and a.dtype == first.dtype and a.shape == first.shape and a.dtype.kind == "f" for a in arrays):
+        return chunk
+    if all(a.flags.c_contiguous for a in arrays):
+        return chunk
+    from ._fast_host_ops import rows_of_columns
+
+    block = rows_of_columns(arrays)
+    return [(name, block[i]) for i, (name, _v) in enumerate(chunk)]
+
+
 def _scan_columns(columns: Any) -> "Iterator[tuple]":
     """:func:`_scan_one_column` of every column, in column order; the columns are independent reductions that release the GIL, so each chunk of ``_SCAN_CHUNK_COLUMNS`` columns is scanned on the edge-jobs pool
     (the serial scan was 12 s of a 100000 x 1000 fit's start). Chunks keep the memory of a column-at-a-time source (polars copies each column on extraction) bounded."""
@@ -430,7 +547,7 @@ def _scan_columns(columns: Any) -> "Iterator[tuple]":
         chunk = list(islice(it, _SCAN_CHUNK_COLUMNS))
         if not chunk:
             return
-        yield from map_on_edge_pool(_scan_one_column, chunk, min_items=16)
+        yield from map_on_edge_pool(_scan_one_column, _contiguous_chunk(chunk), min_items=16)
 
 
 def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> dict:
