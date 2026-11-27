@@ -74,6 +74,9 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
 
         from .._device_sort_safe import device_room, device_sort, release_cached_blocks
 
+        from .._column_gather import gather_columns_cm
+
+        data = np.asarray(factors_data)
         cand = np.asarray(cand_indices, dtype=np.int64)
         n = int(factors_data.shape[0])
         p = int(cand.shape[0])
@@ -81,8 +84,9 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
             return np.zeros(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
         try:
             nb = np.asarray(factors_nbins, dtype=np.int64)
-            z_d = cp.asarray(np.ascontiguousarray(factors_data[:, np.asarray(z, dtype=np.int64)].T))
-            y_d = cp.asarray(np.ascontiguousarray(factors_data[:, np.asarray(target, dtype=np.int64)].T))
+            # the columns are gathered by the tiled parallel gather: ``factors_data[:, cols].T`` reads each column of a wide row-major code matrix through a cache line an element (0.35 s for 35 columns of 500000 rows)
+            z_d = cp.asarray(gather_columns_cm(data, np.asarray(z, dtype=np.int64), dtype=data.dtype))
+            y_d = cp.asarray(gather_columns_cm(data, np.asarray(target, dtype=np.int64), dtype=data.dtype))
             z_code, kz = _melt(cp, z_d)
             yz_code, _kyz = _melt(cp, cp.concatenate([y_d, z_d], axis=0))
             del z_d, y_d
@@ -95,7 +99,7 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
             for c0 in range(0, p, width):
                 block = cand[c0 : c0 + width]
                 b = int(block.shape[0])
-                x = cp.asarray(np.ascontiguousarray(factors_data[:, block].T)).astype(cp.int64)  # (b, n)
+                x = cp.asarray(gather_columns_cm(data, block, dtype=data.dtype)).astype(cp.int64)  # (b, n)
                 nbx = cp.asarray(nb[block])[:, None]
                 col = (cp.arange(b, dtype=cp.int64) << _COL_SHIFT)[:, None]
                 s_xz = _xlogx_sum(cp, device_sort((col + z_code[None, :] * nbx + x).ravel()))
