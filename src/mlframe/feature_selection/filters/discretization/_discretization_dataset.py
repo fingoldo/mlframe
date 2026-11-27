@@ -73,7 +73,7 @@ def _discretize_input_dtype():
 # depend on y -> a feature's codes differ per target and sharing would be WRONG. Disable via env if needed.
 from collections import OrderedDict as _OrderedDict
 from mlframe._array_buffer import array_buffer
-from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
 
 _NUMERIC_CODE_CACHE: "_OrderedDict[bytes, np.ndarray]" = _OrderedDict()
 # Total bytes of cached column-code arrays to retain (column codes are n_rows*dtype; gate so a 100GB-frame
@@ -357,11 +357,13 @@ def _discretize_with_binning(
         # the quantile partition with a count rule of the row count alone: one device sort per column block gives every column's order statistics (host builder for the columns the plain recipe does not cover)
         from ._partition_edges_gpu import partition_edges_device
 
-        edges_per_col = partition_edges_device(arr, _strategy_kwargs)
+        with fe_family_timer("stage:categorize_edges_device"):
+            edges_per_col = partition_edges_device(arr, _strategy_kwargs)
     if edges_per_col is None:
-        edges_per_col = per_feature_edges(
-            arr, y=_y_arr, method=binning.edge_method, cache_dir=cache_dir, **_strategy_kwargs,
-        )
+        with fe_family_timer("stage:categorize_edges_host"):
+            edges_per_col = per_feature_edges(
+                arr, y=_y_arr, method=binning.edge_method, cache_dir=cache_dir, **_strategy_kwargs,
+            )
     # Dispatcher-level silent-degenerate-fallback guardrail: ``per_feature_edges`` already
     # logs a per-column WARNING when a strategy returns empty edges for a column with real variance (see
     # its own guardrail), but ``categorize_dataset`` is the actual top-level entry MRMR.fit calls and it
@@ -430,7 +432,8 @@ def _discretize_with_binning(
     from ._partition_codes_gpu import partition_codes_device, partition_codes_device_chosen
 
     if arr.dtype == np.float32 and n_edges_max and partition_codes_device_chosen(n_rows * n_cols):
-        _dev_codes = partition_codes_device(arr, edges_per_col, data.dtype)  # the same codes from the device (None: it declined, the host kernel runs)
+        with fe_family_timer("stage:categorize_codes_device"):
+            _dev_codes = partition_codes_device(arr, edges_per_col, data.dtype)  # the same codes from the device (None: it declined, the host kernel runs)
         if _dev_codes is not None:
             return _dev_codes, per_col_bins
     with parallel_kernel_entry():
@@ -641,7 +644,8 @@ def categorize_dataset(
                 # time (0.27 GB/s) and the per-column cache then transposed the result back (the same again)
                 from .._fast_host_ops import rows_of_columns
 
-                arr = rows_of_columns([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
+                with fe_family_timer("stage:categorize_stack_columns"):
+                    arr = rows_of_columns([df[c].to_numpy(dtype=_dt, na_value=np.nan) for c in cols]).T
             else:
                 arr = df[cols].to_numpy(dtype=_dt, na_value=np.nan)
 
@@ -656,7 +660,8 @@ def categorize_dataset(
         # np.searchsorted(NaN -> ej.size).
         # A frame without a NaN needs neither the mask (500 MB of booleans at 500000 x 1000, alive for the whole categorisation) nor the fill: ``_handle_missing`` returns ``arr`` untouched then, whatever the
         # strategy. The check runs in row tiles, so no full-size temporary is made to answer it.
-        _any_nan = _array_has_nan(arr)
+        with fe_family_timer("stage:categorize_nan_scan"):
+            _any_nan = _array_has_nan(arr)
         _nan_mask = np.isnan(arr) if (_any_nan and missing_strategy in ("separate_bin", "propagate") and arr.size > 0) else None
 
         # Unified NaN handling for both pandas and polars. Pass the already-computed ``_nan_mask`` (when
@@ -679,7 +684,8 @@ def categorize_dataset(
         # lever (column-parallelising per_feature_edges) is a candidate if MDLP discretization becomes the wall.
         per_column_edges = binning is not None and not binning.is_fixed
         if per_column_edges and binning is not None:
-            data, per_col_bins = _discretize_with_binning(arr, cols, binning, binning_kwargs, y_for_strategy, cache_dir, dtype)
+            with fe_family_timer("stage:categorize_with_binning"):
+                data, per_col_bins = _discretize_with_binning(arr, cols, binning, binning_kwargs, y_for_strategy, cache_dir, dtype)
         else:
             # Unsupervised numeric path: each column binned independently of others AND of the target, so per-column
             # codes are cached cross-instance (huge win across a suite's many targets on one feature frame). Bit-identical.
@@ -703,7 +709,8 @@ def categorize_dataset(
         numerical_cols = all_numerical_cols
 
     categorical_cols, new_vals = _factorize_categorical_columns(_is_polars, categorical_cols_detected, df, pl, max_categorical_cardinality, categorical_fold_min_support, categorical_fold_target)
-    data, dtype = _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtype, data)
+    with fe_family_timer("stage:categorize_encode_categorical"):
+        data, dtype = _encode_categorical_block(categorical_cols, new_vals, missing_strategy, dtype, data)
 
     # ``data.max(axis=0)`` raises on an empty reduction axis (0 columns OR 0 rows): return a typed empty result so callers
     # get a consistent ``(data, cols, nbins)`` triple instead of an opaque reduction ValueError.
@@ -714,7 +721,8 @@ def categorize_dataset(
         _log_numeric_code_cache_occupancy()
         return empty, numerical_cols + categorical_cols, np.zeros(n_cols, dtype=np.int64)
 
-    nbins = data.max(axis=0).astype(np.int64) + 1
+    with fe_family_timer("stage:categorize_nbins_max"):
+        nbins = data.max(axis=0).astype(np.int64) + 1
 
     _log_numeric_code_cache_occupancy()
     return data, numerical_cols + categorical_cols, nbins
