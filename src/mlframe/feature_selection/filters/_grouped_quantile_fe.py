@@ -988,3 +988,11 @@ def hybrid_grouped_quantile_fe(
         else:
             recipes.append(build_grouped_quantile_recipe(name=name, **payload))
     return X_aug, winners, recipes, scores
+
+
+from pyutilz.performance.kernel_tuning.registry import kernel_tuner as _kernel_tuner
+
+from ._scorer_device_dispatch import remember_scorer_spec as _remember_scorer_spec
+from ._scorer_device_dispatch import scorer_spec_kwargs as _scorer_spec_kwargs
+
+_remember_scorer_spec("grouped_quantile", _kernel_tuner(**_scorer_spec_kwargs("grouped_quantile", _sweep_grouped_quantile)))

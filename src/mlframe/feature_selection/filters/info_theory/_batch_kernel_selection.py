@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 import numpy as np
 
@@ -51,21 +51,7 @@ def select_batch_mi_kernel(n_rows: int, n_cols: int) -> Callable:
         return cast(Callable, batch_mi_with_noise_gate_v3)
     choice = "v3"
     try:
-        from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
-
-        res = KernelTuningCache.load_or_create().get_or_tune(
-            "batch_mi_fe_kernel",
-            dims={"n_rows": int(n_rows), "n_cols": int(n_cols)},
-            tuner=_run_batch_mi_kernel_sweep,
-            axes=["n_rows", "n_cols"],
-            fallback={"kernel_choice": _batch_mi_kernel_fallback_choice(int(n_rows), int(n_cols))},
-            code_version=_BATCH_MI_KERNEL_CODE_VERSION,
-            async_sweep=True,
-        )
-        if isinstance(res, str):
-            choice = res
-        elif res:
-            choice = str(res.get("kernel_choice", "v3"))
+        choice = str(_BATCH_MI_SPEC.choose(n_rows=int(n_rows), n_cols=int(n_cols))) if _BATCH_MI_SPEC is not None else "v3"
     except Exception as exc:
         # a genuine kernel-selection bug silently degrades
         # every fit to the hardcoded v2 default with no diagnostic trail.
@@ -139,6 +125,30 @@ def _run_batch_mi_kernel_sweep():
             repeats=3,
             equiv_rtol=1e-12,
             equiv_atol=1e-15,
-            decision_key="kernel_choice",
+            decision_key="backend_choice",
         ),
     )
+
+
+def _batch_mi_spec_fallback(n_rows: int, n_cols: int) -> str:
+    """Pre-sweep choice of the registered entry (callable over the axes): the column-major v3."""
+    return _batch_mi_kernel_fallback_choice(int(n_rows), int(n_cols))
+
+
+try:
+    from pyutilz.performance.kernel_tuning.registry import kernel_tuner
+
+    # the entry used to be asked for by name through ``get_or_tune`` with no spec, so ``ensure`` / ``refresh-all`` never swept it and the coded fallback always decided
+    _BATCH_MI_SPEC: Any = kernel_tuner(
+        kernel_name="batch_mi_fe_kernel",
+        variant_fns=(batch_mi_with_noise_gate, batch_mi_with_noise_gate_v2, batch_mi_with_noise_gate_v3),
+        tuner=_run_batch_mi_kernel_sweep,
+        axes={"n_rows": [30_000, 100_000], "n_cols": [600, 3888]},
+        fallback=_batch_mi_spec_fallback,
+        gpu_capable=True,
+        salt=1,
+        cli_label="batch_mi_fe_kernel",
+    )
+except Exception as _exc:  # best-effort: without a spec the coded v3 decides
+    logger.warning("kernel_tuner spec build for batch_mi_fe_kernel failed: %s", _exc)
+    _BATCH_MI_SPEC = None

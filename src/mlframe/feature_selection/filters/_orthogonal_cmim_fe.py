@@ -762,3 +762,11 @@ def hybrid_orth_mi_cmim_fe_with_recipes(
             preprocess_params=_pp,
         ))
     return X_aug, scores, recipes
+
+
+from pyutilz.performance.kernel_tuning.registry import kernel_tuner as _kernel_tuner
+
+from ._scorer_device_dispatch import remember_scorer_spec as _remember_scorer_spec
+from ._scorer_device_dispatch import scorer_spec_kwargs as _scorer_spec_kwargs
+
+_remember_scorer_spec("cmim", _kernel_tuner(**_scorer_spec_kwargs("cmim", _sweep_cmim)))

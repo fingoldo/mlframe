@@ -57,14 +57,18 @@ def test_negative_target_code_is_rejected(kernel):
 
 def test_failed_kernel_selection_is_logged_and_defaults_to_v3(monkeypatch, caplog):
     """A kernel-tuning failure logs a warning and still returns the default kernel."""
-    import pyutilz.performance.kernel_tuning.cache as ktc
+    from mlframe.feature_selection.filters.info_theory import _batch_kernel_selection as bk
 
-    def _boom(*a, **k):
-        """Stand-in for a broken tuning cache."""
-        raise RuntimeError("tuning cache unavailable")
+    class _BrokenSpec:
+        """Stand-in for a registered entry whose choice raises."""
+
+        @staticmethod
+        def choose(**_dims):
+            """The failure."""
+            raise RuntimeError("tuning cache unavailable")
 
     monkeypatch.delenv("MLFRAME_BATCH_MI_KERNEL", raising=False)
-    monkeypatch.setattr(ktc.KernelTuningCache, "load_or_create", staticmethod(_boom))
+    monkeypatch.setattr(bk, "_BATCH_MI_SPEC", _BrokenSpec())
     reset_throttle_counts()
     with caplog.at_level(logging.WARNING):
         got = select_batch_mi_kernel(1000, 10)

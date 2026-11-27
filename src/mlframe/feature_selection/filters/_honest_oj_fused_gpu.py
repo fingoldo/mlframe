@@ -519,3 +519,11 @@ def device_pool(dev: Optional[DeviceWinners], pool_dep: np.ndarray, pool_rc: np.
     except Exception as exc:
         log_throttle(logger, "_honest_oj_fused_gpu.except_507", logging.WARNING, "honest optimal_joint device pool unavailable (%s: %s); CPU", type(exc).__name__, exc)
         return None
+
+
+from pyutilz.performance.kernel_tuning.registry import kernel_tuner as _kernel_tuner
+
+from ._scorer_device_dispatch import remember_scorer_spec as _remember_scorer_spec
+from ._scorer_device_dispatch import scorer_spec_kwargs as _scorer_spec_kwargs
+
+_remember_scorer_spec("honest_oj_winners", _kernel_tuner(**_scorer_spec_kwargs("honest_oj_winners", _sweep_winners)))

@@ -271,7 +271,7 @@ def test_select_batch_mi_kernel_env_override(monkeypatch):
     assert callable(select_batch_mi_kernel(30_000, 600))
 
 
-def test_sweep_uses_kernel_choice_as_the_decision_key(monkeypatch):
+def test_sweep_uses_the_registered_spec_decision_key(monkeypatch):
     """Regression (2026-07-16): _run_batch_mi_kernel_sweep called sweep_backend_grid(result_key=...), a
     kwarg pyutilz's sweep_backend_grid has never accepted (the real parameter is decision_key) -- every
     call raised TypeError, silently caught by a fallback re-call that OMITTED the key entirely, so every
@@ -282,7 +282,8 @@ def test_sweep_uses_kernel_choice_as_the_decision_key(monkeypatch):
 
     Spies on the real sweep_backend_grid call to verify the decision_key it's invoked with, so this
     fails pre-fix (result_key was passed, decision_key wasn't -- or the call needed 2 tries) and passes
-    post-fix (decision_key="kernel_choice" passed directly, first try)."""
+    post-fix. Since 2026-11-27 the entry is a registered ``kernel_tuner`` spec (``ensure`` sweeps it), whose
+    ``choose`` reads the ``backend_choice`` key: the sweep stores the winner there (``decision_key="backend_choice"``)."""
     from mlframe.feature_selection.filters.info_theory import _batch_kernel_selection as bk
     import pyutilz.dev.benchmarking as _bench
 
@@ -293,7 +294,7 @@ def test_sweep_uses_kernel_choice_as_the_decision_key(monkeypatch):
         """Record the kwargs sweep_backend_grid was called with, then short-circuit with a canned result."""
         calls.append(kw)
         # Short-circuit the real (slow) sweep -- we only need to observe the call signature.
-        return [{"n_rows_max": None, "kernel_choice": "v1"}]
+        return [{"n_rows_max": None, "backend_choice": "v1"}]
 
     monkeypatch.setattr(_bench, "sweep_backend_grid", _spy)
     try:
@@ -302,9 +303,8 @@ def test_sweep_uses_kernel_choice_as_the_decision_key(monkeypatch):
         monkeypatch.setattr(_bench, "sweep_backend_grid", orig)
 
     assert len(calls) == 1, f"sweep_backend_grid should be called exactly once (no TypeError-retry dead path); got {len(calls)} calls"
-    assert calls[0].get("decision_key") == "kernel_choice", (
-        f"sweep_backend_grid must be called with decision_key='kernel_choice' (pyutilz's real parameter "
-        f"name) so select_batch_mi_kernel's res.get('kernel_choice', ...) actually finds the tuned "
-        f"winner instead of silently defaulting to v2; got kwargs={calls[0]!r}"
+    assert calls[0].get("decision_key") == "backend_choice", (
+        f"sweep_backend_grid must be called with decision_key='backend_choice' (the key the registered spec's "
+        f"choose() reads) so the tuned winner is found instead of silently defaulting to v3; got kwargs={calls[0]!r}"
     )
     assert "result_key" not in calls[0], "result_key is not a real sweep_backend_grid parameter -- it always raised TypeError"

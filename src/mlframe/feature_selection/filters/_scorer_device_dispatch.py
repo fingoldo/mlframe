@@ -35,6 +35,38 @@ def forced_backend(choice: str) -> Iterator[None]:
         _FORCED.reset(token)
 
 
+_SPECS: dict = {}
+_SPEC_ROWS = [10_000, 30_000, 100_000]
+_SPEC_COLS = [20, 100, 300]
+
+
+def _spec_fallback(n_rows: int, n_cols: int) -> str:
+    """The work-size choice before a sweep has run: the device from ``_DEVICE_MIN_WORK`` cells."""
+    return "device" if int(n_rows) * int(n_cols) >= _DEVICE_MIN_WORK else "host"
+
+
+def scorer_spec_kwargs(name: str, sweep: "Callable[[], list]") -> dict:
+    """The ``kernel_tuner`` keywords of the entry ``fe_scorer_device_<name>`` of a scorer. The scorer module passes them to ``kernel_tuner`` itself (tuner discovery reads the source of a module for a call
+    to ``kernel_tuner`` and imports only those) and hands the spec to :func:`remember_scorer_spec`. The entry used to be asked for by name through ``get_or_tune`` with no spec, so ``ensure`` /
+    ``refresh-all`` never swept it and the coded fallback always decided."""
+    return {
+        "kernel_name": f"fe_scorer_device_{name}",
+        "variant_fns": (),  # the two backends are timed by the sweep callable (the scorer with the backend forced)
+        "tuner": sweep,
+        "axes": {"n_rows": list(_SPEC_ROWS), "n_cols": list(_SPEC_COLS)},
+        "fallback": _spec_fallback,
+        "gpu_capable": True,
+        "salt": 1,
+        "cli_label": f"fe_scorer_device_{name}",
+    }
+
+
+def remember_scorer_spec(name: str, spec: Any) -> Any:
+    """Keep the registered spec of scorer ``name`` for :func:`scorer_device_choice`."""
+    _SPECS[name] = spec
+    return spec
+
+
 def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[], list] | None" = None) -> bool:
     """True when scorer ``name`` should run on the device for this size: the forced backend, else no usable GPU -> host, else the scorer's own
     kernel-tuning entry over (n_rows, n_cols) (async sweep ``sweep``), else the work fallback."""
@@ -50,6 +82,13 @@ def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[
         log_throttle(logger, "_scorer_device_dispatch.except_48", logging.WARNING, "scorer %s: GPU availability check failed (%r); host", name, exc)
         return False
     fallback = "device" if int(n_rows) * int(n_cols) >= _DEVICE_MIN_WORK else "host"
+    spec = _SPECS.get(name)
+    if spec is not None:
+        try:
+            return bool(str(spec.choose(n_rows=int(n_rows), n_cols=int(n_cols))) == "device")
+        except Exception as exc:
+            log_throttle(logger, "_scorer_device_dispatch.spec_choose_failed", logging.WARNING, "scorer %s: tuning-entry choice failed (%r); work-size fallback %s", name, exc, fallback)
+            return fallback == "device"
     if sweep is None:
         return fallback == "device"
     try:
@@ -104,7 +143,7 @@ def sweep_scorer(run: Callable[[Any], Any], make_inputs: Callable[[dict], Any]) 
             repeats=2,
             equiv_rtol=1e-9,
             equiv_atol=1e-12,
-            decision_key="kernel_choice",
+            decision_key="backend_choice",
         )
         or []
     )
