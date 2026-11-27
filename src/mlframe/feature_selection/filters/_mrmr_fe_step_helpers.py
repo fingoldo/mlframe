@@ -17,6 +17,8 @@ import logging
 from typing import Any, Sequence
 
 import numpy as np
+
+from ._fe_family_timing import fe_family_timer
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
@@ -493,14 +495,16 @@ def compute_pair_maxt_floor(
             _k_vars = np.fromiter(numeric_vars_to_consider, dtype=np.int64, count=len(numeric_vars_to_consider))
             from ._pair_operand_arrays import fill_pair_bias, pair_operand_arrays
 
-            _maxt_pa, _maxt_pb = pair_operand_arrays(_k_vars)
+            with fe_family_timer("stage:maxt_pair_arrays"):
+                _maxt_pa, _maxt_pb = pair_operand_arrays(_k_vars)
             # Per-pair MM joint-MI bias (permutation-invariant) is needed BOTH at the gate (mapped into
             # _pair_mm_bias below) AND, when mm-debias, by the floor itself; compute it once up front so the
             # resident-GPU floor can subtract the IDENTICAL per-pair term the CPU floor does (consistent debias).
             _bias_vec = None
             if _mm_debias:
                 _k_y = int(shape_of(freqs_y)[0])
-                _bias_vec = pairwise_mm_joint_bias(data, _maxt_pa, _maxt_pb, nbins, _k_y)
+                with fe_family_timer("stage:maxt_mm_bias"):
+                    _bias_vec = pairwise_mm_joint_bias(data, _maxt_pa, _maxt_pb, nbins, _k_y)
             # Resident-GPU branch (selection-equivalent device twin: same pooled-MAX construction, device-born
             # shuffles, host-owned quantile). DEFAULT ON under the resident FE path / opt-out
             # MLFRAME_FE_PAIR_MAXT_PERM_NULL_GPU=0; returns None on any cupy fault -> exact CPU njit floor below.
@@ -510,20 +514,21 @@ def compute_pair_maxt_floor(
             try:
                 from ._pair_mi_perm_cuda import DeviceKernelDeclinedError
 
-                _pair_maxt_floor = pooled_pair_permutation_null_joint_mi_floor(
-                    factors_data=data,
-                    nbins=nbins,
-                    pair_a=_maxt_pa,
-                    pair_b=_maxt_pb,
-                    classes_y=classes_y,
-                    freqs_y=freqs_y,
-                    n_permutations=_pair_maxt_perms,
-                    quantile=float(getattr(self, "fe_pair_maxt_null_quantile", 0.95)),
-                    random_seed=getattr(self, "random_seed", None),
-                    mm_debias=_mm_debias,
-                    device_only=True,
-                    mm_bias=_bias_vec,
-                )
+                with fe_family_timer("stage:maxt_device_floor"):
+                    _pair_maxt_floor = pooled_pair_permutation_null_joint_mi_floor(
+                        factors_data=data,
+                        nbins=nbins,
+                        pair_a=_maxt_pa,
+                        pair_b=_maxt_pb,
+                        classes_y=classes_y,
+                        freqs_y=freqs_y,
+                        n_permutations=_pair_maxt_perms,
+                        quantile=float(getattr(self, "fe_pair_maxt_null_quantile", 0.95)),
+                        random_seed=getattr(self, "random_seed", None),
+                        mm_debias=_mm_debias,
+                        device_only=True,
+                        mm_bias=_bias_vec,
+                    )
             except DeviceKernelDeclinedError:
                 _pair_maxt_floor = None
             _pair_maxt_floor = _pair_maxt_floor_cupy_twin(self, _pair_maxt_floor, data, nbins, classes_y, freqs_y, _maxt_pa, _maxt_pb, _pair_maxt_perms, _mm_debias, _bias_vec)
@@ -542,7 +547,8 @@ def compute_pair_maxt_floor(
                     mm_bias=_bias_vec,
                 )
             if _mm_debias and _bias_vec is not None:
-                fill_pair_bias(_pair_mm_bias, _maxt_pa, _maxt_pb, np.asarray(_bias_vec))
+                with fe_family_timer("stage:maxt_fill_bias"):
+                    fill_pair_bias(_pair_mm_bias, _maxt_pa, _maxt_pb, np.asarray(_bias_vec))
             if _pair_maxt_floor != 0.0 and verbose >= 1:
                 logger.info(
                     "MRMR FE: order-2 maxT permutation-null joint-MI floor=%.5f over %d candidate "

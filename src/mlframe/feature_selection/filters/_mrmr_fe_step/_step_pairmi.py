@@ -598,6 +598,7 @@ def _compute_pair_mis_and_floor_part1(
         )
 
 
+@fe_timed("stage:pair_prevalence_debias")
 def _debias_pair_mis_by_prevalence(self, _prevalence_debias_auto, _pair_mm_bias, freqs_y, data, numeric_vars_to_consider, nbins):
     """Apply the automatic prevalence debias to the pair MIs."""
     from mlframe.feature_selection.filters.mrmr.shared import (
