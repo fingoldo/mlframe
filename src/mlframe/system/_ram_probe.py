@@ -56,7 +56,10 @@ def _status_type() -> Any:
 
 
 def _windows_memory() -> "tuple[int, int] | None":
-    """``(available, total)`` physical bytes from ``GlobalMemoryStatusEx``, or ``None`` off Windows or when the call fails."""
+    """``(available, total)`` bytes from ``GlobalMemoryStatusEx``, or ``None`` off Windows or when the call fails.
+
+    ``available`` is the smaller of the free physical memory and the free commit (the commit limit, RAM plus page file, less what is committed): Windows refuses an allocation that does not fit the commit
+    whatever RAM is free, and a process sized by the physical figure alone ran a 500000 x 1000 fit into allocation failures on a host whose page file had shrunk."""
     if sys.platform != "win32":
         return None
     status_type, size, byref, probe = _status_type()
@@ -64,7 +67,7 @@ def _windows_memory() -> "tuple[int, int] | None":
     status.dwLength = size
     if not probe(byref(status)):
         return None
-    return int(status.ullAvailPhys), int(status.ullTotalPhys)
+    return min(int(status.ullAvailPhys), int(status.ullAvailPageFile)), int(status.ullTotalPhys)
 
 
 def host_memory() -> "tuple[int, int]":
