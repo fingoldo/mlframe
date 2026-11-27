@@ -47,3 +47,17 @@ def test_finite_non_constant_mask():
     """The constant, NaN, inf and all-NaN columns drop; the others stay."""
     mask = scan.finite_non_constant(_columns("views"))
     assert [j for j, ok in enumerate(mask.tolist()) if not ok] == [2, 4, 6, 8]
+
+
+@pytest.mark.parametrize("kind", ["views", "separate"])
+@pytest.mark.parametrize("device", [False, True])
+def test_variances_equal_numpy_float64(kind, device):
+    """Shifted one-pass sums give ``np.var`` of the float64 values to rounding; a column with a non-finite value is NaN."""
+    if device:
+        pytest.importorskip("cupy")
+    cols = _columns(kind)
+    got = scan.column_variances(cols, device=device)
+    want = np.array([np.var(c.astype(np.float64)) for c in cols])
+    ok = np.isfinite(want)
+    assert np.allclose(got[ok], want[ok], rtol=1e-9)
+    assert np.isnan(got[~ok]).all()

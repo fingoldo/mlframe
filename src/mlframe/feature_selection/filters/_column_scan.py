@@ -212,6 +212,100 @@ def _scan_device(columns):
     return finite, lo, hi
 
 
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _variance_matrix_njit(m, shift, var_out):
+    """Population variance of every column of the ``(n, k)`` matrix ``m`` from shifted sums (``shift`` = one value of the column, so the sums stay small): one row-major pass over row blocks in parallel;
+    a column with a non-finite value gets NaN."""
+    n, k = m.shape
+    nb = (n + _ROW_BLOCK - 1) // _ROW_BLOCK
+    s1 = np.zeros((nb, k))
+    s2 = np.zeros((nb, k))
+    for b in prange(nb):
+        for i in range(b * _ROW_BLOCK, min(n, b * _ROW_BLOCK + _ROW_BLOCK)):
+            for j in range(k):
+                d = np.float64(m[i, j]) - shift[j]
+                s1[b, j] += d
+                s2[b, j] += d * d
+    for j in range(k):
+        a = 0.0
+        c = 0.0
+        for b in range(nb):
+            a += s1[b, j]
+            c += s2[b, j]
+        v = (c - a * a / n) / n
+        var_out[j] = v if np.isfinite(v) else np.nan
+
+
+_VAR_KERNEL_SRC = r"""
+extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, const double* __restrict__ shift, double* __restrict__ p1,
+                                          double* __restrict__ p2) {
+    const int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j >= b) return;
+    const long long r0 = (long long)blockIdx.y * rows_per_chunk;
+    const long long r1 = min(n, r0 + rows_per_chunk);
+    const double c = shift[j];
+    double s1 = 0.0, s2 = 0.0;
+    for (long long i = r0; i < r1; ++i) {
+        const double d = (double)m[i * b + j] - c;
+        s1 += d; s2 += d * d;
+    }
+    const long long o = (long long)blockIdx.y * b + j;
+    p1[o] = s1; p2[o] = s2;
+}
+"""
+_VAR_KERNELS: dict = {}
+
+
+def variance_matrix_device(md):
+    """Population variance per column of the device matrix ``md`` ``(n, b)`` (float32 / float64) from shifted double sums, one pass, partials per row chunk reduced on the device (NaN where a value is
+    not finite); returned on the host."""
+    import cupy as cp
+
+    n, b = int(md.shape[0]), int(md.shape[1])
+    key = np.dtype(md.dtype).str
+    if key not in _VAR_KERNELS:
+        _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(md.dtype) == np.float32 else "double")).get_function("column_moments")
+    chunks = -(-n // _ROWS_PER_CHUNK)
+    shift = md[0].astype(cp.float64)
+    p1 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
+    p2 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
+    _VAR_KERNELS[key](((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), shift, p1, p2))  # launch-ok: 128 threads a column tile, a chunk of rows a block row
+    a, c = p1.sum(axis=0), p2.sum(axis=0)
+    v = (c - a * a / n) / n
+    return cp.asnumpy(cp.where(cp.isfinite(v), v, cp.nan))
+
+
+def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None) -> np.ndarray:
+    """Population variance of each 1-D column (NaN for a column with a non-finite value): shifted double-precision sums in one pass (the host kernel reads the base matrix of a frame row-major, the device
+    kernel a block uploaded as ``(n, b)``). Values agree with ``np.var`` to double rounding of the sums (the columns' own float32 ``np.var`` is the less accurate of the two)."""
+    k = len(columns)
+    out = np.empty(k, dtype=np.float64)  # Intentional float64: variances
+    if k == 0:
+        return out
+    use_device = column_scan_device_chosen(int(columns[0].shape[0]), k) if device is None else device
+    groups, other = _partition(columns)
+    parts = [(positions, m, idx) for m, positions, idx in groups] + [(other, None, None)]
+    for positions, m, idx in parts:
+        if not len(positions):
+            continue
+        if m is not None:
+            if use_device:
+                import cupy as cp
+
+                dev = cp.asarray(np.ascontiguousarray(m[:, idx] if not (idx.size and int(idx[-1]) - int(idx[0]) + 1 == idx.size) else m[:, int(idx[0]) : int(idx[-1]) + 1]))
+                out[positions] = variance_matrix_device(dev)
+            else:
+                v = np.empty(m.shape[1], dtype=np.float64)  # Intentional float64: variances
+                _variance_matrix_njit(m, m[0].astype(np.float64), v)
+                out[positions] = v[idx]
+        else:
+            mat = np.stack([np.ascontiguousarray(columns[p]) for p in positions], axis=1)
+            v = np.empty(mat.shape[1], dtype=np.float64)  # Intentional float64: variances
+            _variance_matrix_njit(mat, mat[0].astype(np.float64), v)
+            out[positions] = v
+    return out
+
+
 def _sweep_inputs(dims: dict) -> tuple:
     """40 float32 columns of ``dims["n_samples"] / 40`` rows, a few with a NaN or a constant."""
     n = max(1000, int(dims["n_samples"]) // _SWEEP_COLS)
