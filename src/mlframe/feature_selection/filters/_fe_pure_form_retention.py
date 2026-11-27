@@ -102,6 +102,30 @@ def _finite_std_numpy(values: np.ndarray) -> float:
     return float(v.std()) if v.size else 0.0
 
 
+def _column_stds(X, names) -> dict:
+    """``{name: standard deviation over the finite entries}`` of the columns ``names`` of ``X``. The columns of a frame built from a 2-D array are strided views of one matrix and a column-at-a-time pass
+    over them costs a cache line an element (10.6 s for 1000 columns of 500000 rows on the serial tail): their variances come from one row-major pass over the matrix (``column_variances``), and a column
+    with a non-finite value, or any column that pass cannot take, keeps the per-column :func:`_finite_std`."""
+    names = list(names)
+    arrays = [X[nm].to_numpy() for nm in names]
+    out: dict = {}
+    try:
+        from ._column_scan import column_variances
+
+        floats = [i for i, a in enumerate(arrays) if a.ndim == 1 and a.dtype.kind == "f" and a.shape[0] > 0]
+        var = column_variances([arrays[i] for i in floats]) if len(floats) >= 16 else None
+        if var is not None:
+            for i, v in zip(floats, var.tolist()):
+                if v == v and v >= 0.0:
+                    out[names[i]] = float(np.sqrt(v))
+    except Exception as exc:  # the per-column pass below answers for every column left
+        logger.debug("_column_stds: matrix pass unavailable (%s: %s)", type(exc).__name__, exc)
+    for nm, a in zip(names, arrays):
+        if nm not in out:
+            out[nm] = _finite_std(a)
+    return out
+
+
 def _base_trim_select(mrmr, X, base_names, k):
     """Pick ``k`` base features: half by marginal MI with the target, the rest by standard deviation.
 
@@ -116,7 +140,7 @@ def _base_trim_select(mrmr, X, base_names, k):
     cached = getattr(mrmr, "cached_MIs", None)
     names_in = list(getattr(mrmr, "feature_names_in_", []))
     pos = {nm: i for i, nm in enumerate(names_in)}
-    stds = {nm: _finite_std(X[nm].to_numpy()) for nm in base_names}
+    stds = _column_stds(X, base_names)
     by_std = sorted(base_names, key=lambda nm: (-stds[nm], str(nm)))
     if not (isinstance(cached, dict) and all(nm in pos for nm in base_names)):
         return by_std[:k]
