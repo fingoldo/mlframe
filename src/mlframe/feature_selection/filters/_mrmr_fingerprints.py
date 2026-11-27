@@ -659,18 +659,29 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
     hit = None if fresh else _x_hash_memo_hit(X, id_shape)
     if hit is not None:
         return hit
-    buffers = []
+    views = []
     for name in columns:
         vals = _column_values(X, name)
         if vals.dtype == object:
             return ""
-        buffers.append((name, np.ascontiguousarray(vals), _column_categories(X, name)))
+        views.append((name, vals, _column_categories(X, name)))
     h = new_content_hasher()
-    for name, vals, categories in buffers:
-        h.update(vals.data)
-        h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
-        if categories is not None:
-            h.update(repr(categories).encode("utf-8"))
+    # the columns are hashed in the frame's order, a chunk at a time: a run of float columns of one dtype and length is copied by the tiled transpose into a block (a strided column of a frame matrix
+    # costs a cache line an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB); the bytes hashed are the same
+    from ._fast_host_ops import rows_of_columns
+
+    step = 64
+    for c0 in range(0, len(views), step):
+        part = views[c0 : c0 + step]
+        first = part[0][1]
+        same = len(part) >= 16 and all(isinstance(v, np.ndarray) and v.ndim == 1 and v.dtype == first.dtype and v.shape == first.shape and v.dtype.kind == "f" for _n, v, _c in part)
+        block = rows_of_columns([v for _n, v, _c in part]) if same and not all(v.flags.c_contiguous for _n, v, _c in part) else None
+        for i, (name, vals, categories) in enumerate(part):
+            vals = block[i] if block is not None else np.ascontiguousarray(vals)
+            h.update(vals.data)
+            h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
+            if categories is not None:
+                h.update(repr(categories).encode("utf-8"))
     h.update(str(tuple(str(d) for d in X.dtypes)).encode())
     h.update(",".join(str(c) for c in columns).encode())
     result = str(h.hexdigest())
