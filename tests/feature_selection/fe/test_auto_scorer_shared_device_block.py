@@ -23,7 +23,7 @@ def _block(n: int, k: int, seed: int):
 
 def test_device_block_is_the_transposed_block(monkeypatch):
     """The block uploaded as it is and transposed on the device equals the host transpose, element for element."""
-    monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows: True)
+    monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows, **_: True)
     block, _ = _block(20000, 6, seed=1)
     dev = auto._device_block(block)
     assert dev is not None
@@ -35,10 +35,10 @@ def test_tail_dependence_from_a_device_block_equals_the_host_value(monkeypatch):
     """Reading the shared device block in place, and fetching it back when the device path is not taken, both give the host kernel's value."""
     block, y = _block(20000, 6, seed=2)
     rows = np.ascontiguousarray(block.T)
-    monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows: False)
+    monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows, **_: False)
     want = tail_dependence_columns(rows, y)
     assert (want > 0).any() and (want == 0).any(), "the data must exercise a positive and a zero value"
     dev = cp.asarray(rows)
     np.testing.assert_array_equal(tail_dependence_columns(None, y, device_block=dev), want)  # host kernel on a block fetched from the device
-    monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows: True)
+    monkeypatch.setattr(tail_gpu, "use_device", lambda n_rows, **_: True)
     np.testing.assert_array_equal(tail_dependence_columns(None, y, device_block=dev), want)  # device kernel reading the block in place

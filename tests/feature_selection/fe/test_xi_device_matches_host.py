@@ -58,9 +58,9 @@ def test_public_batch_routes_through_the_device_when_chosen(monkeypatch):
     X = r.standard_normal((n, 8)).astype(np.float32)
     X[:, 0] += y
     X[:, 1] = np.round(X[:, 1])
-    monkeypatch.setattr(gpu, "use_device", lambda n_rows: False)
+    monkeypatch.setattr(gpu, "use_device", lambda n_rows, **_: False)
     want = host.xi_correlation_batch(X, y, random_state=5)
-    monkeypatch.setattr(gpu, "use_device", lambda n_rows: True)
+    monkeypatch.setattr(gpu, "use_device", lambda n_rows, **_: True)
     got = host.xi_correlation_batch(X, y, random_state=5)
     np.testing.assert_array_equal(got, want)
 
@@ -72,9 +72,9 @@ def test_resident_block_is_used_by_the_batch_when_the_device_is_chosen(monkeypat
     y = r.integers(0, 2, n)
     X = r.standard_normal((n, 6)).astype(np.float32)
     X[:, 2] = np.round(X[:, 2])
-    monkeypatch.setattr(gpu, "use_device", lambda n_rows: False)
+    monkeypatch.setattr(gpu, "use_device", lambda n_rows, **_: False)
     want = host.xi_correlation_batch(X, y, random_state=9)
-    monkeypatch.setattr(gpu, "use_device", lambda n_rows: True)
+    monkeypatch.setattr(gpu, "use_device", lambda n_rows, **_: True)
     got = host.xi_correlation_batch(X, y, random_state=9, device_block=cp.asarray(np.ascontiguousarray(X.T)))
     np.testing.assert_array_equal(got, want)
 

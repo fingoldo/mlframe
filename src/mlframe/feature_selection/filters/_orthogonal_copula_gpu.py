@@ -20,7 +20,7 @@ import numpy as np
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
-from ._device_sort_safe import device_argsort, device_room, device_exclusive
+from ._device_sort_safe import device_argsort, device_room, device_exclusive, packed_f32_argsort
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
@@ -145,7 +145,9 @@ def copula_columns_device(cols_rows: np.ndarray, vi: np.ndarray, nb: int) -> Opt
         for c0 in range(0, kk, block):
             w = min(block, kk - c0)
             xd = cols_rows[c0 : c0 + w] if resident else cp.asarray(np.ascontiguousarray(cols_rows[c0 : c0 + w]))
-            order = device_argsort(xd, axis=1)
+            order = packed_f32_argsort(cp, xd) if xd.dtype == cp.float32 and bool(cp.isfinite(xd).all()) else None
+            if order is None:
+                order = device_argsort(xd, axis=1)
             xs = cp.take_along_axis(xd, order, axis=1)
             if not resident:
                 del xd
