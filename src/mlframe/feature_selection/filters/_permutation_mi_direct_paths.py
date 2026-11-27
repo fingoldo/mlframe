@@ -78,6 +78,14 @@ def _mi_direct_analytic_null(
             _ix = int(x[0])
             _nb_x = int(factors_nbins[_ix])
             _ax_mi, _ax_bx = _relevance_mi_1var_fused(factors_data, _ix, _nb_x, classes_y, freqs_y)
+            if _ax_bx < 0:
+                # a code beyond the declared bin count (or a class label beyond the target's): the MI does not depend on the declared count, so the histogram is widened to the column's own range
+                _col_lo, _col_hi = int(factors_data[:, _ix].min()), int(factors_data[:, _ix].max())
+                _y_lo, _y_hi = int(np.min(classes_y)), int(np.max(classes_y))
+                if _col_lo < 0 or _y_lo < 0 or _y_hi >= int(freqs_y.shape[0]):
+                    raise ValueError(f"mi_direct: codes of column {_ix} span [{_col_lo}, {_col_hi}] (declared bins {_nb_x}), target classes [{_y_lo}, {_y_hi}] for {int(freqs_y.shape[0])} frequencies")
+                log_throttle(logger, "mi_direct.code_beyond_bins", logging.WARNING, "mi_direct: column %d holds codes up to %d but declares %d bins; the histogram is widened", _ix, _col_hi, _nb_x)
+                _ax_mi, _ax_bx = _relevance_mi_1var_fused(factors_data, _ix, _col_hi + 1, classes_y, freqs_y)
             if analytic_null_applicable(_n_rows, _ax_bx, _by):
                 _ax_nm, _ax_p = analytic_mi_null(_ax_mi, _n_rows, _ax_bx, _by)
                 if return_null_mean:
