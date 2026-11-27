@@ -371,26 +371,31 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
                 # rep column is passed directly into the kernel.
                 # the draws are Fisher-Yates shuffles on every core from per-draw seeds taken from ``rng`` (as the member null's: 199 sequential host shuffles of 500000 rows were 2.2 s, and the int64 matrix of
                 # them 800 MB), as int64 rows; a shuffle is a uniform permutation whichever generator draws it, so the p-value is the same valid permutation null
-                from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _parallel_shuffles
+                from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _parallel_shuffles, shuffle_seed_chunks
 
                 nb_x = int(nbins_with_rep[new_col_idx])
                 # int64: the dense-histogram kernel below is the one specialised and fast on int64 rows (narrow int8 rows made the DCD stage 17.6 -> 34 s in a 500000 x 1000 fit)
-                shuffles = _parallel_shuffles(np.asarray(rep_binned, dtype=np.int64), rng.integers(0, 2**31 - 1, size=B, dtype=np.int64))
-                if S_minus_anchor:
-                    # Statically guaranteed non-None here: the ``if S_minus_anchor:`` hoist branch above
-                    # (mirroring this same condition) always populates these before this point is reached.
-                    assert _z_classes_a is not None and _z_nclasses_a is not None
-                    assert _yz_classes_a is not None and _yz_nclasses_a is not None
-                    n_exceed = int(_member_null_cmi_prange(
-                        shuffles, nb_x, _z_classes_a.astype(np.int64), int(_z_nclasses_a),
-                        _yz_classes_a.astype(np.int64), int(_yz_nclasses_a), _h_z_a, _h_yz_a, float(rep_relevance),
-                    ))
-                else:
-                    assert _y_classes_a is not None and _y_nclasses_a is not None
-                    n_exceed = int(_member_null_mi_prange(
-                        shuffles, nb_x, _y_classes_a.astype(np.int64), int(_y_nclasses_a),
-                        _h_x_a, _h_y_a, float(rep_relevance),
-                    ))
+                rep64 = np.asarray(rep_binned, dtype=np.int64)
+                seeds = rng.integers(0, 2**31 - 1, size=B, dtype=np.int64)
+                n_exceed = 0
+                # blocks of seeds (each row has its own seed: the same counts as one matrix of all B, without its 800 MB of commit)
+                for chunk in shuffle_seed_chunks(seeds, int(rep64.shape[0]), 8):
+                    shuffles = _parallel_shuffles(rep64, chunk)
+                    if S_minus_anchor:
+                        # Statically guaranteed non-None here: the ``if S_minus_anchor:`` hoist branch above
+                        # (mirroring this same condition) always populates these before this point is reached.
+                        assert _z_classes_a is not None and _z_nclasses_a is not None
+                        assert _yz_classes_a is not None and _yz_nclasses_a is not None
+                        n_exceed += int(_member_null_cmi_prange(
+                            shuffles, nb_x, _z_classes_a.astype(np.int64), int(_z_nclasses_a),
+                            _yz_classes_a.astype(np.int64), int(_yz_nclasses_a), _h_z_a, _h_yz_a, float(rep_relevance),
+                        ))
+                    else:
+                        assert _y_classes_a is not None and _y_nclasses_a is not None
+                        n_exceed += int(_member_null_mi_prange(
+                            shuffles, nb_x, _y_classes_a.astype(np.int64), int(_y_nclasses_a),
+                            _h_x_a, _h_y_a, float(rep_relevance),
+                        ))
             else:
                 data_with_rep_perm = data_with_rep.copy()
                 for _ in range(B):

@@ -210,6 +210,17 @@ def _narrowest_code_dtype(nb_x: int) -> type:
     return np.int64
 
 
+#: bytes of one block of shuffled copies handed to a null kernel.
+_SHUFFLE_BLOCK_BYTES = 128 * 1024 * 1024
+
+
+def shuffle_seed_chunks(seeds, n_rows: int, itemsize: int):
+    """Blocks of ``seeds`` such that ``len(block) x n_rows`` shuffled values stay within ``_SHUFFLE_BLOCK_BYTES`` (at least 8 rows, so the parallel kernels keep their lanes busy)."""
+    per = max(8, _SHUFFLE_BLOCK_BYTES // max(1, int(n_rows) * int(itemsize)))
+    for i in range(0, int(seeds.shape[0]), per):
+        yield seeds[i : i + per]
+
+
 @njit(cache=True, nogil=True, parallel=True)
 def _parallel_shuffles(base_col, seeds):
     """``(len(seeds), n)`` matrix whose row ``b`` is a Fisher-Yates shuffle of ``base_col`` drawn from the generator seeded with ``seeds[b]`` (rows in parallel, each seeded in its own thread)."""
@@ -348,19 +359,20 @@ def run_member_null(
         base_col: np.ndarray = member_col_orig.astype(_narrowest_code_dtype(nb_x) if grouped else np.int64)
         # the draws are Fisher-Yates shuffles of the member column on every core, each from its own seed taken from ``rng_m`` (the 199 sequential host shuffles of 500000 rows were 2.2 s); a shuffle is a uniform
         # permutation whichever generator draws it, so the p-value is the same valid permutation null (the draws differ from the serial path's, which stays for B below the parallel threshold)
-        shuffles = _parallel_shuffles(base_col, rng_m.integers(0, 2**31 - 1, size=B_, dtype=np.int64))
-        if grouped:
-            n_exceed = _grouped_exceed_count(shuffles, nb_x, z_classes, yz_classes, z_nclasses, yz_nclasses, entropy_z, entropy_yz, float(member_rel))
-        elif has_z:
-            n_exceed = _member_null_cmi_prange(
-                shuffles, nb_x, z_classes.astype(np.int64), int(z_nclasses),
-                yz_classes.astype(np.int64), int(yz_nclasses), entropy_z, entropy_yz, float(member_rel),
-            )
-        else:
-            n_exceed = _member_null_mi_prange(
-                shuffles, nb_x, y_classes.astype(np.int64), int(y_nclasses),
-                entropy_x, entropy_y, float(member_rel),
-            )
+        seeds = rng_m.integers(0, 2**31 - 1, size=B_, dtype=np.int64)
+        z64 = z_classes.astype(np.int64) if has_z else None
+        yz64 = yz_classes.astype(np.int64) if has_z else None
+        y64 = None if has_z else y_classes.astype(np.int64)
+        n_exceed = 0
+        # the shuffles go through the kernels in blocks of seeds (each row has its own seed, so the counts are those of one matrix of all B): a 199 x 500000 int64 matrix is 800 MB of commit at the peak of the fit
+        for chunk in shuffle_seed_chunks(seeds, int(base_col.shape[0]), int(base_col.dtype.itemsize)):
+            shuffles = _parallel_shuffles(base_col, chunk)
+            if grouped:
+                n_exceed += int(_grouped_exceed_count(shuffles, nb_x, z_classes, yz_classes, z_nclasses, yz_nclasses, entropy_z, entropy_yz, float(member_rel)))
+            elif has_z:
+                n_exceed += int(_member_null_cmi_prange(shuffles, nb_x, z64, int(z_nclasses), yz64, int(yz_nclasses), entropy_z, entropy_yz, float(member_rel)))
+            else:
+                n_exceed += int(_member_null_mi_prange(shuffles, nb_x, y64, int(y_nclasses), entropy_x, entropy_y, float(member_rel)))
         return float((n_exceed + 1) / (B_ + 1))
     except Exception as exc:
         logger.warning("DCD swap: member permutation null (parallel) failed (B=%s): %r", B_, exc)
