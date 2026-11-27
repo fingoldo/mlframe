@@ -13,6 +13,10 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from types import MappingProxyType
 
+import threading
+import weakref
+from collections import OrderedDict
+
 import numpy as np
 from numba import njit, prange
 from mlframe.utils.numeric_floors import SD_FLOOR
@@ -97,6 +101,43 @@ def _apply_orth_pre_transform(x: np.ndarray, pre_transform: str, sd: Optional[fl
     return x
 
 
+_F64_MEMO: "OrderedDict[tuple, tuple]" = OrderedDict()  # (id of the frame matrix, address, shape, strides, dtype) -> (weak reference to that matrix, the column widened to float64, read-only)
+_F64_MEMO_LOCK = threading.Lock()
+_F64_MEMO_MAX_BYTES = 96 << 20
+_F64_MEMO_MIN_ROWS = 100_000
+
+
+def _as_float64(x: np.ndarray) -> np.ndarray:
+    """``np.asarray(x, dtype=np.float64)``, with the widened copy of a long column that is a VIEW of a frame matrix kept for the next recipe replayed on it.
+
+    The lazy engineered columns of one source (its ``He2``, ``He3`` and Fourier columns are replayed one after the other) each widened the same strided float32 column to a contiguous double one: a cache
+    line an element, 8 ms of the 24 ms a replay at 500000 rows. The entry is keyed by the matrix the view lives in (a weak reference guards a recycled id: the entry is used only while that very matrix
+    is alive), the view's address, shape and strides, and is read-only, so a caller that wrote into it would fail instead of corrupting the next replay. A column that is not a view, or already a
+    contiguous double one, is converted exactly as before."""
+    base = x.base
+    if base is None or x.shape[0] < _F64_MEMO_MIN_ROWS or x.ndim != 1 or (x.dtype == np.float64 and x.flags.c_contiguous):  # Intentional float64: nothing to widen
+        return np.asarray(x, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
+    key = (id(base), x.__array_interface__["data"][0], x.shape, x.strides, x.dtype.str)
+    with _F64_MEMO_LOCK:
+        entry = _F64_MEMO.get(key)
+        if entry is not None and entry[0]() is base:
+            _F64_MEMO.move_to_end(key)
+            return entry[1]
+    out = np.ascontiguousarray(x, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
+    try:
+        ref = weakref.ref(base)
+    except TypeError:  # a base that cannot be weakly referenced: no memo
+        return out
+    out.flags.writeable = False
+    with _F64_MEMO_LOCK:
+        _F64_MEMO[key] = (ref, out)
+        held = sum(int(v[1].nbytes) for v in _F64_MEMO.values())
+        while len(_F64_MEMO) > 1 and held > _F64_MEMO_MAX_BYTES:
+            _k, old = _F64_MEMO.popitem(last=False)  # evict-ok: a miss widens the column again
+            held -= int(old[1].nbytes)
+    return out
+
+
 def _eval_orth_basis_column(
     x: np.ndarray,
     basis: str,
@@ -141,7 +182,7 @@ def _eval_orth_basis_column(
     # train and test frames disagree on which rows are NaN. The hybrid FE
     # path uses ``np.nanmean`` on the column at fit time; we replicate.
     # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
-    x = np.asarray(x, dtype=np.float64)
+    x = _as_float64(x)
     finite_mask = np.isfinite(x)
     if not finite_mask.all():
         fill = nan_fill if nan_fill is not None else (float(np.nanmean(x[finite_mask])) if finite_mask.any() else 0.0)
