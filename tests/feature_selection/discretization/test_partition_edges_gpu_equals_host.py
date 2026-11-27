@@ -21,10 +21,10 @@ def _frame(n=20000, seed=5):
 
 @pytest.mark.parametrize("rule", ["rice_capped", "sturges"])
 def test_edges_equal_host_per_column(rule, monkeypatch):
-    """Every column's edge vector equals the host builder's, bit for bit."""
+    """Every column's edge vector equals the host builder's, bit for bit (with the ``max_adaptive_nbins`` keyword the fit adds)."""
     monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
     arr = _frame()
-    kw = {"partition": "quantile", "count_rule": rule, "nbins_cap": 48, "fixed_nbins": 10}
+    kw = {"partition": "quantile", "count_rule": rule, "nbins_cap": 48, "fixed_nbins": 10, "max_adaptive_nbins": 256}
     got = M.partition_edges_device(arr, kw)
     ref = per_feature_edges(arr, y=None, method="partition", **kw)
     assert got is not None and len(got) == len(ref)

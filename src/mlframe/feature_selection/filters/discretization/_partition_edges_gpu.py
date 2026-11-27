@@ -108,7 +108,7 @@ def partition_edges_device(arr: np.ndarray, kwargs: dict) -> "Optional[list]":
     host builder for the other columns; ``None`` when the call is not of this kind (another scheme or rule, other keyword arguments, not float32) or the device declines."""
     if kwargs.get("partition") != "quantile" or arr.dtype != np.float32 or arr.ndim != 2:
         return None
-    known = {"partition", "count_rule", "nbins_cap", "fixed_nbins", "low_card_cap", "qs_alpha"}
+    known = {"partition", "count_rule", "nbins_cap", "fixed_nbins", "low_card_cap", "qs_alpha", "max_adaptive_nbins"}  # max_adaptive_nbins bounds the schemes that pick their own count; the partition builder never reads it
     if any(key not in known for key in kwargs):
         return None
     n = int(arr.shape[0])
@@ -142,7 +142,9 @@ def _sweep_inputs(dims: dict) -> tuple:
 def _sweep_host(arr: np.ndarray, kwargs: dict) -> np.ndarray:
     """The host builder's edges of every column as a (columns, edges) matrix."""
     from .._adaptive_nbins import per_feature_edges
+    from .._adaptive_nbins_columns import clear_edge_memo
 
+    clear_edge_memo()  # the host builder memoises each column's edges by content: a repeat of the same sweep input would time the memo (0.4 s) instead of the first edge search a fit pays (1.4 s for the same cells)
     return np.asarray(per_feature_edges(arr, y=None, method="partition", **kwargs), dtype=np.float64)  # Intentional float64: comparison matrix
 
 
