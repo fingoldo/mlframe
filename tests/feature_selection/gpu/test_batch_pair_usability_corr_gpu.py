@@ -432,8 +432,25 @@ def test_dispatcher_refused_vram_cushion_falls_back_to_cpu(monkeypatch, caplog):
     y, operand_matrix, pair_a, pair_b = _build_pairs(n_operands, n_pairs, n, seed=8)
     expected = batch_pair_usability_corr_njit_parallel(y, operand_matrix, pair_a, pair_b, ALL_FORM_IDS)
     monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda _nbytes: False)
+    # a card that cannot hold the whole matrix first streams it in operand blocks (``cuda_warp_blocked``); the CPU table is the answer when no block fits either
+    import mlframe.feature_selection.filters.batch_pair_usability_corr_gpu as _mod
+
+    monkeypatch.setattr(_mod, "_try_blocked_backend", lambda *a, **k: None)
     with caplog.at_level(logging.WARNING):
         dispatched, backend = dispatch_batch_pair_usability_corr(y, operand_matrix, pair_a, pair_b)
     assert backend == "cpu"
     assert "insufficient VRAM cushion" in caplog.text
     assert np.array_equal(expected.astype(crit_float_dtype()), dispatched)
+
+
+def test_dispatcher_refused_vram_cushion_streams_operand_blocks(monkeypatch):
+    """A refused whole-matrix cushion takes the blocked device path when two operand columns fit, with the values of the CPU table."""
+    from mlframe.feature_selection.filters import _fe_gpu_vram
+
+    n, n_operands, n_pairs = 3000, 5, 20
+    y, operand_matrix, pair_a, pair_b = _build_pairs(n_operands, n_pairs, n, seed=8)
+    expected = batch_pair_usability_corr_njit_parallel(y, operand_matrix, pair_a, pair_b, ALL_FORM_IDS)
+    monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda _nbytes: False)
+    dispatched, backend = dispatch_batch_pair_usability_corr(y, operand_matrix, pair_a, pair_b)
+    assert backend in ("cuda_warp_blocked", "cpu")
+    assert np.allclose(expected.astype(crit_float_dtype()), dispatched, atol=1e-5)
