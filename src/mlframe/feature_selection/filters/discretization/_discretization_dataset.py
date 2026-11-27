@@ -543,15 +543,20 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
     out_dtype: np.dtype = np.dtype(_narrow_code_dtype(dtype, pooled_max))
     if data is not None:
         out_dtype = np.result_type(out_dtype, data.dtype)
-    out = np.empty((n_rows, len(all_cols)), dtype=out_dtype)
+    # the columns are put together as the ROWS of a (k, n) matrix (every copy contiguous; the data block's columns by the tiled transpose) and the result is made by one tiled transpose: a strided
+    # write or read per column cost a cache line an element, 15 s at 500000 rows x 3000 columns
+    from .._fast_host_ops import _scatter_columns_to_rows_njit, rows_to_row_major
+
     at = {c: j for j, c in enumerate(rest_cols)}
+    rows = np.empty((len(all_cols), n_rows), dtype=out_dtype)
+    from_data = [(j, at[c]) for j, c in enumerate(all_cols) if c not in pooled]
     for j, c in enumerate(all_cols):
         if c in pooled:
-            out[:, j] = pooled[c][1]
-        else:
-            assert data is not None
-            out[:, j] = data[:, at[c]]
-    return out
+            rows[j] = pooled[c][1]
+    if from_data:
+        assert data is not None
+        _scatter_columns_to_rows_njit(np.ascontiguousarray(data), np.asarray([src for _dst, src in from_data], dtype=np.int64), np.asarray([dst for dst, _src in from_data], dtype=np.int64), rows)
+    return rows_to_row_major(rows)
 
 
 def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int) -> np.ndarray:

@@ -198,6 +198,47 @@ def _tiled_transpose_njit(base, idx, out):
                     out[j, i] = base[i, c]
 
 
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _rows_to_row_major_njit(rows, out):
+    """``out[i, j] = rows[j, i]``: the ``(k, n)`` matrix whose rows are columns written as the row-major ``(n, k)`` matrix, in tiles of 2048 rows x 16 columns so each cache line of ``out`` is filled by one thread."""
+    k = rows.shape[0]
+    n = rows.shape[1]
+    for bt in prange((n + 2047) // 2048):
+        r0 = bt * 2048
+        r1 = min(n, r0 + 2048)
+        for j0 in range(0, k, 16):
+            j1 = min(k, j0 + 16)
+            for i in range(r0, r1):
+                for j in range(j0, j1):
+                    out[i, j] = rows[j, i]
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _scatter_columns_to_rows_njit(base, src, dst, out):
+    """``out[dst[j], i] = base[i, src[j]]``: the columns ``src`` of the row-major ``(n, K)`` matrix written as the rows ``dst`` of ``out``, in tiles of 2048 rows x 16 columns (one cache line of ``base`` per
+    16 neighbouring columns)."""
+    n = base.shape[0]
+    k = src.shape[0]
+    for bt in prange((n + 2047) // 2048):
+        r0 = bt * 2048
+        r1 = min(n, r0 + 2048)
+        for j0 in range(0, k, 16):
+            for j in range(j0, min(k, j0 + 16)):
+                c = src[j]
+                d = dst[j]
+                for i in range(r0, r1):
+                    out[d, i] = base[i, c]
+
+
+def rows_to_row_major(rows: np.ndarray) -> np.ndarray:
+    """The C-contiguous ``(n, k)`` matrix of the ``(k, n)`` matrix ``rows`` (one column per row), by the tiled parallel transpose (a strided write per column cost a cache line per element: 15 s of the
+    categorisation of 500000 x 3000 codes)."""
+    rows = np.ascontiguousarray(rows)
+    out = np.empty((rows.shape[1], rows.shape[0]), dtype=rows.dtype)
+    _rows_to_row_major_njit(rows, out)
+    return out
+
+
 def column_contiguous_frame(X, free_bytes: int, max_share: float = 0.25):
     """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
     column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
