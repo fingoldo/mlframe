@@ -100,6 +100,14 @@ def discretize_2d_array_cuda(
     if n_rows == 0 or n_cols == 0:
         return np.empty(arr.shape, dtype=dtype)
 
+    if method == "quantile" and arr.dtype == np.float32:
+        # finite float32 frames: column blocks and one radix sort per block (codes equal the host kernel's; no 8x-the-frame scratch of ``cp.percentile``); anything else, or a refusal, takes the path below
+        from ._discretize_radix_gpu import discretize_quantile_radix_device
+
+        _radix = discretize_quantile_radix_device(arr, int(n_bins), _safe_code_dtype(n_bins, dtype, reserve_nan_slot=False))
+        if _radix is not None:
+            return _radix
+
     # Widen the code dtype to hold ordinal codes 0..n_bins-1 BEFORE allocating the device output - mirrors
     # the CPU discretize_2d_array (_safe_code_dtype). Without this an int8 request at n_bins>128 wrapped the
     # top bins negative on the GPU (codes 128..n_bins-1 -> negative) while the CPU path widened to int16,

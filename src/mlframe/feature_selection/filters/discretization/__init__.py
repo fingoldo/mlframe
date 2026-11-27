@@ -720,17 +720,18 @@ def _discretize_2d_array_njit(
 _DISCRETIZE_2D_CUDA_MIN_CELLS = 500_000
 # Spans the ~500k crossover; capped at 2M (the catch-all extrapolates beyond) to
 # keep the one-time cold-start sweep cheap - discretize is a hot dispatch.
-_DISCRETIZE_SWEEP_CELLS = [50_000, 200_000, 500_000, 2_000_000]
-_DISCRETIZE_SALT = 1
+_DISCRETIZE_SWEEP_CELLS = [50_000, 200_000, 500_000, 2_000_000, 8_000_000, 32_000_000]
+_DISCRETIZE_SALT = 2  # 2: the device backend is the radix column-block discretiser for float32 frames, swept up to 32 million cells of a wide float32 frame
 
 
 def _make_discretize_inputs(dims: dict):
     """A 2-D double frame of ~``n_cells`` cells (fixed 8 columns) - the operand
     discretize_2d_array bins per column."""
     rng = np.random.default_rng(0)
-    cols = 8
-    rows = max(1, int(dims["n_cells"]) // cols)
-    return (rng.standard_normal((rows, cols)).astype(np.float64),)  # Intentional float64: percentile bin edges compared against the native-dtype column at full precision
+    cells = int(dims["n_cells"])
+    cols = 8 if cells <= 2_000_000 else 300  # the fit's frames are wide float32 ones: the large cells are such a frame
+    rows = max(1, cells // cols)
+    return (rng.standard_normal((rows, cols)).astype(np.float32),)  # Intentional float64: percentile bin edges compared against the native-dtype column at full precision
 
 
 def _run_discretize_sweep() -> list:
