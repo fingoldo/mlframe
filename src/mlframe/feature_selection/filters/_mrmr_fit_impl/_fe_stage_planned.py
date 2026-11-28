@@ -1,10 +1,10 @@
 """The FE cascades and the hybrid variant lanes run on the plan of ``filters/_fe_plan`` (section 2a, item 3 of the speed plan): the machine's cards and host are modes, the stages' memory, cores and
 interpreter-lock shares are cumulative resources, the durations come from the stage duration store.
 
-The plan's placements become waves: the stages planned to start together run side by side on the existing executor (``run_stages_concurrently``, each on the card the plan chose, a host stage without a
-device slot), the waves one after the other. Every stage runs on a private copy of the estimator and the copies are folded in the fixed stage order after the last wave, as in the all-together path,
-so the plan changes when and where a stage runs, never what the fit selects. After every wave the realized walls are folded into the store; when one deviates from its planned duration by more than
-the tolerance (``MLFRAME_FE_PLAN_REPLAN_TOL``, default 0.5 = 50 percent) the remaining stages are planned again with their durations corrected by the median deviation (a rolling horizon).
+The plan's placements give every stage its machine and its place in the order of planned starts. The stages run on the existing executor (``run_stages_concurrently``, each on the card the plan chose, a host
+stage without a device slot) behind a dispatcher (``_fe_stage_dispatch``): a stage starts as soon as the resources its mode holds fit next to the running stages, in the order of the plan's starts, with no
+barrier between the plan's waves (a stage planned for the second wave no longer waits for the slowest of the first). Every stage runs on a private copy of the estimator and the copies are folded in the fixed
+stage order after the last stage, as in the all-together path, so the plan changes when and where a stage runs, never what the fit selects. The realized walls are folded into the store.
 
 Any failure to build or solve the plan returns ``None`` before a stage has run, and the caller keeps its own path; ``MLFRAME_FE_PLANNER=0`` turns the planner off. The plan, its lower bound and gap,
 and every stage's planned and realized times go to the estimator's ``fe_plan_report_`` and, when the ledger is on, to the stage ledger (events ``fe_plan:<group>:<stage>``).
@@ -15,7 +15,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
-import statistics
 import time
 from typing import Any, Callable, Optional, Sequence
 
@@ -23,29 +22,19 @@ from .. import _stage_ledger as stage_ledger
 from .._fe_plan import plan
 from .._fe_plan._durations import StageDurationStore, get_store, stage_seconds
 from .._fe_plan._machines import MachineFacts, StageSpec, build_stage_model, decision_rows, device_of, plan_waves, probe_machine
+from ._fe_stage_dispatch import StageDispatcher
 from ._fe_stage_concurrency import STAGE_VRAM_WEIGHTS, STAGE_WEIGHTS, merge_stage_state, private_copy, run_stages_concurrently, snapshot
 
 logger = logging.getLogger(__name__)
 
 #: The planner's time limit at fit time (the instances have three stages; the list schedule is usually optimal already).
 PLAN_TIME_LIMIT_S = 0.2
-#: Relative deviation of a realized wall from its planned duration that triggers a re-plan of the remaining stages.
-DEFAULT_REPLAN_TOLERANCE = 0.5
 CASCADE_NAMES = ("early_b", "mid_a", "mid_b")
 
 
 def planner_enabled() -> bool:
     """Whether the planner places the stages (default on; ``MLFRAME_FE_PLANNER=0`` keeps the earlier scheduler)."""
     return os.environ.get("MLFRAME_FE_PLANNER", "1").strip() != "0"
-
-
-def replan_tolerance() -> float:
-    """The relative deviation that triggers a re-plan (``MLFRAME_FE_PLAN_REPLAN_TOL``)."""
-    raw = os.environ.get("MLFRAME_FE_PLAN_REPLAN_TOL", "").strip()
-    try:
-        return max(0.0, float(raw)) if raw else DEFAULT_REPLAN_TOLERANCE
-    except ValueError:
-        return DEFAULT_REPLAN_TOLERANCE
 
 
 class _Holder:
@@ -65,28 +54,6 @@ def _on_device(device: Optional[int]) -> Any:
         return
     with cp.cuda.Device(int(device)):
         yield
-
-
-def _needs_replan(ratios: Sequence[float], tolerance: float) -> bool:
-    """Whether a realized-to-planned ratio of the wave lies outside ``1 +- tolerance``."""
-    return any(abs(r - 1.0) > tolerance for r in ratios)
-
-
-def _replan(group: str, specs: Sequence[StageSpec], remaining: "list[int]", scale: "list[float]", ratios: Sequence[float], tol: float, facts: Optional[MachineFacts], rows: int, cols: int, vram_rows: int, seconds: Any) -> Any:
-    """The plan of the stages ``remaining`` after a wave whose walls deviated: their durations corrected by the median realized-to-planned ratio (``scale`` is updated), the machine probed again
-    unless ``facts`` are given; ``None`` when it fails (the plan in force stays valid, its remaining placements are still feasible)."""
-    correction = float(statistics.median(ratios))
-    for i in remaining:
-        scale[i] *= correction
-    try:
-        fx2 = facts if facts is not None else probe_machine()
-        sub = build_stage_model([specs[i] for i in remaining], fx2, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds, scale=[scale[i] for i in remaining])
-        renewed = plan(sub.instance, time_limit_s=PLAN_TIME_LIMIT_S)
-    except Exception as exc:
-        logger.warning("FE planner (%s): re-plan failed (%r); the first plan continues", group, exc)
-        return None
-    logger.info("FE planner (%s): realized/planned walls %s beyond +-%.0f%%; the remaining %d stages re-planned", group, [round(r, 2) for r in ratios], 100 * tol, len(remaining))
-    return renewed
 
 
 def _plan_report(group: str, first: Any, replans: int, stages: "dict[str, dict[str, Any]]", order: Sequence[str], waves_run: "list[list[str]]", fx: MachineFacts, rows: int, cols: int, vram_rows: int) -> dict:
@@ -119,7 +86,6 @@ def run_planned_lanes(
     vram_rows: int,
     facts: Optional[MachineFacts] = None,
     store: Optional[StageDurationStore] = None,
-    tolerance: Optional[float] = None,
     report: Optional[dict] = None,
     runner: Callable[..., Any] = run_stages_concurrently,
 ) -> "list[Any] | None":
@@ -129,8 +95,6 @@ def run_planned_lanes(
     names = [s.name for s in specs]
     if len(lanes) != len(specs) or len(set(names)) != len(names):
         raise ValueError("one spec with a distinct name per lane")
-    probe = facts is None
-    tol = replan_tolerance() if tolerance is None else float(tolerance)
     try:
         st = store if store is not None else get_store()
         fx = probe_machine() if facts is None else facts
@@ -146,82 +110,72 @@ def run_planned_lanes(
         return None
     first = current
     sources = dict(model.sources)
-    outs: "list[Any]" = [None] * len(lanes)
-    stages: "dict[str, dict[str, Any]]" = {}
-    waves_run: "list[list[str]]" = []
-    replans = 0
-    remaining = list(range(len(lanes)))
-    scale = [1.0] * len(lanes)
     epoch0 = time.time()
-    offset = 0.0  # the plan in force started this many seconds after epoch0
     walls: "dict[int, tuple[float, float]]" = {}
+    index = {n: i for i, n in enumerate(names)}
+    by_task = model.instance.by_name()
+    placements = [current.placements[n] for n in names]
+    machines = [pl.machine for pl in placements]
+    planned = [max(pl.end - pl.start, 1e-3) for pl in placements]
+    order = [index[p.task] for p in sorted(current.placements.values(), key=lambda p: (p.start, index[p.task]))]
+    planned_waves = [[names[i] for i in w] for w in plan_waves(list(current.placements.values()), names)]
+    demands = [next((dict(m.demand) for m in by_task[n].modes if m.machine == machines[i]), {}) for i, n in enumerate(names)]
+    dispatcher = StageDispatcher(order, demands, model.instance.capacity)
 
-    def timed(i: int) -> Callable[[Any], Any]:
-        """Lane ``i`` with its epoch start and end recorded."""
+    def timed(i: int, gate: bool) -> Callable[[Any], Any]:
+        """Lane ``i`` with its epoch start and end recorded; ``gate`` makes it wait for its turn in the dispatcher first (the start is taken after the wait: the wall is the stage's work)."""
 
         def run(holder: Any) -> Any:
-            """Run the lane and time it."""
+            """Wait for the turn, run the lane and time it."""
+            if gate:
+                dispatcher.enter(i)
             t0 = time.time()
             try:
                 return lanes[i](holder)
             finally:
                 walls[i] = (t0, time.time())
+                if gate:
+                    dispatcher.leave(i)
 
         return run
 
-    while remaining:
-        # a plan kept after a wave (no re-plan) still holds the stages that ran: the next wave is read off the placements of the remaining ones
-        left = {names[i] for i in remaining}
-        wave_local = plan_waves([p for p in current.placements.values() if p.task in left], [names[i] for i in remaining])[0]
-        wave = [remaining[j] for j in wave_local]
-        machines = [current.placements[names[i]].machine for i in wave]
-        planned = [current.placements[names[i]].end - current.placements[names[i]].start for i in wave]
-        together = None
-        if len(wave) > 1:
-            together = runner(
-                _Holder(),
-                [timed(i) for i in wave],
-                [max(p, 1e-3) for p in planned],
-                vram_weights=[float(specs[i].vram_mb) for i in wave],
-                n_rows=int(rows),
-                devices=[device_of(m) for m in machines],
-            )
-        if together is None:
-            together = []
-            for i, m in zip(wave, machines):
-                with _on_device(device_of(m)):
-                    together.append(timed(i)(_Holder()))
-        waves_run.append([names[i] for i in wave])
-        ratios = []
-        for i, m, out, p_dur in zip(wave, machines, together, planned):
-            outs[i] = out
-            t0, t1 = walls[i]
-            pl = current.placements[names[i]]
-            kind = "cpu" if device_of(m) is None else "gpu"
-            st.record(f"{group}:{names[i]}", kind, t1 - t0, rows, cols)
-            ratios.append((t1 - t0) / p_dur if p_dur > 0 else 1.0)
-            stages[names[i]] = {
-                "stage": names[i],
-                "machine": m,
-                "planned_start": offset + pl.start,
-                "planned_end": offset + pl.end,
-                "realized_start": t0 - epoch0,
-                "realized_end": t1 - epoch0,
-                "source": sources.get(names[i], ""),
-            }
-            stage_ledger.record(
-                f"fe_plan:{group}:{names[i]}", t0, t1, device=m, plan_machine=m, planned_start=epoch0 + offset + pl.start, planned_end=epoch0 + offset + pl.end, wave=len(waves_run) - 1
-            )
-        remaining = [i for i in remaining if i not in wave]
-        if not remaining:
-            break
-        if _needs_replan(ratios, tol):
-            renewed = _replan(group, specs, remaining, scale, ratios, tol, fx if not probe else None, rows, cols, vram_rows, seconds)
-            if renewed is not None:
-                current, offset, replans = renewed, time.time() - epoch0, replans + 1
+    outs: "list[Any] | None" = None
+    if len(lanes) > 1:
+        outs = runner(
+            _Holder(),
+            [timed(i, True) for i in range(len(lanes))],
+            planned,
+            vram_weights=[float(specs[i].vram_mb) for i in range(len(lanes))],
+            n_rows=int(rows),
+            devices=[device_of(m) for m in machines],
+        )
+    if outs is None:
+        outs = []
+        for i in order:  # no concurrent executor (or one stage): one after the other in the planned order on this thread
+            with _on_device(device_of(machines[i])):
+                outs.append((i, timed(i, False)(_Holder())))
+        outs = [o for _, o in sorted(outs, key=lambda t: t[0])]
+    stages: "dict[str, dict[str, Any]]" = {}
+    wave_of = {n: w for w, wave in enumerate(planned_waves) for n in wave}
+    for i, n in enumerate(names):
+        t0, t1 = walls[i]
+        pl = placements[i]
+        kind = "cpu" if device_of(machines[i]) is None else "gpu"
+        st.record(f"{group}:{n}", kind, t1 - t0, rows, cols)
+        stages[n] = {
+            "stage": n,
+            "machine": machines[i],
+            "planned_start": pl.start,
+            "planned_end": pl.end,
+            "realized_start": t0 - epoch0,
+            "realized_end": t1 - epoch0,
+            "source": sources.get(n, ""),
+        }
+        stage_ledger.record(f"fe_plan:{group}:{n}", t0, t1, device=machines[i], plan_machine=machines[i], planned_start=epoch0 + pl.start, planned_end=epoch0 + pl.end, wave=wave_of.get(n, 0))
     if report is not None:
-        report.update(_plan_report(group, first, replans, stages, names, waves_run, fx, rows, cols, vram_rows))
-    logger.info("FE planner (%s): waves %s, planned makespan %.1f s (lower bound %.1f s, %s)", group, waves_run, first.makespan, first.lower_bound, first.status)
+        report.update(_plan_report(group, first, 0, stages, names, planned_waves, fx, rows, cols, vram_rows))
+        report["admitted"] = [names[i] for i in dispatcher.admitted]
+    logger.info("FE planner (%s): planned waves %s run without a barrier, planned makespan %.1f s (lower bound %.1f s, %s)", group, planned_waves, first.makespan, first.lower_bound, first.status)
     return outs
 
 
@@ -282,4 +236,4 @@ def run_planned_cascades(estimator: Any, stages: Sequence[Callable[[Any], Any]],
     return outs
 
 
-__all__ = ["cascade_specs", "planner_enabled", "replan_tolerance", "run_planned_cascades", "run_planned_lanes"]
+__all__ = ["cascade_specs", "planner_enabled", "run_planned_cascades", "run_planned_lanes"]

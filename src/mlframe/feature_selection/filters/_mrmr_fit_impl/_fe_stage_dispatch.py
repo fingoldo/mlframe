@@ -1,0 +1,60 @@
+"""The dispatcher that replaces the wave barrier of the planned FE stages.
+
+The plan (``filters/_fe_plan``) places every stage on a machine at a start time with the cumulative resources (cores, interpreter lock, host memory, the memory of a card) its mode holds. The earlier runtime cut the
+placements into waves of equal start and ran the waves one after the other, so a stage planned for the second wave waited for the slowest stage of the first even when the resources it needs were free long before.
+Here every stage is a worker that asks the dispatcher to enter: stages enter in the order of their planned starts, each as soon as its demand fits next to the stages that run, whatever wave the plan put it in. The
+machine of a stage is the plan's; only the moment of the start follows the realized walls, so the plan's resource limits hold at every instant.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping, Sequence
+
+#: Capacities are compared to this tolerance, as the plan's own validity check does.
+_EPS = 1e-6
+
+
+class StageDispatcher:
+    """Admits the stages ``0 .. n-1`` in the order ``order``, each when its ``demand`` (resource -> amount) fits the ``capacity`` left by the stages that were admitted and have not left.
+
+    A stage that does not fit even alone is admitted as soon as nothing runs (no deadlock: the plan checked every mode against the capacities)."""
+
+    def __init__(self, order: Sequence[int], demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float]) -> None:
+        self._order = list(order)
+        self._demands = [dict(d) for d in demands]
+        self._capacity = {k: float(v) for k, v in capacity.items()}
+        self._used: "dict[str, float]" = {}
+        self._next = 0
+        self._running = 0
+        self._cond = threading.Condition()
+        self.admitted: "list[int]" = []
+
+    def _fits(self, i: int) -> bool:
+        """Whether stage ``i`` fits next to the running stages."""
+        if self._running == 0:
+            return True
+        return all(self._used.get(r, 0.0) + float(a) <= self._capacity.get(r, 0.0) + _EPS for r, a in self._demands[i].items())
+
+    def enter(self, i: int) -> None:
+        """Block until stage ``i`` is next in the order and fits, then take its demand."""
+        with self._cond:
+            while not (self._order[self._next] == i and self._fits(i)):
+                self._cond.wait(timeout=1.0)
+            for r, a in self._demands[i].items():
+                self._used[r] = self._used.get(r, 0.0) + float(a)
+            self._running += 1
+            self._next += 1
+            self.admitted.append(i)
+            self._cond.notify_all()
+
+    def leave(self, i: int) -> None:
+        """Release the demand of stage ``i`` (also after a failure) and wake the waiting stages."""
+        with self._cond:
+            for r, a in self._demands[i].items():
+                self._used[r] = self._used.get(r, 0.0) - float(a)
+            self._running -= 1
+            self._cond.notify_all()
+
+
+__all__ = ["StageDispatcher"]

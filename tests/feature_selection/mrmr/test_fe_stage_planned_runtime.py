@@ -1,4 +1,4 @@
-"""The planner's runtime (``_fe_stage_planned``): lanes run in the planned waves, realized walls are recorded and compared with the plan, a deviating wave re-plans the rest,
+"""The planner's runtime (``_fe_stage_planned``): lanes run through the dispatcher in the planned order without a barrier between the plan's waves, realized walls are recorded and compared with the plan,
 a refused or failed plan falls back, and the cascades' state folds into the estimator in stage order. Fake stages, no device, no fit."""
 
 import threading
@@ -28,7 +28,7 @@ def _run(lanes, specs, facts=BIG_HOST, **kw):
     return outs, report, store
 
 
-def test_three_stages_on_a_big_host_run_in_one_wave_and_return_in_lane_order():
+def test_three_stages_on_a_big_host_run_together_and_return_in_lane_order():
     """Results are in lane order whatever the finishing order; one wave; the report carries plan, bound and realized times."""
     order = []
 
@@ -45,38 +45,82 @@ def test_three_stages_on_a_big_host_run_in_one_wave_and_return_in_lane_order():
 
     outs, report, store = _run([lane(0, 0.12), lane(1, 0.01), lane(2, 0.06)], _specs(3))
     assert outs == ["out0", "out1", "out2"] and order == [1, 2, 0]
-    assert report["waves"] == [["s0", "s1", "s2"]] and report["replans"] == 0
+    assert report["waves"] == [["s0", "s1", "s2"]] and report["replans"] == 0 and report["admitted"] == ["s0", "s1", "s2"]
     assert report["lower_bound"] <= report["makespan"] and report["gap"] >= 0.0
     assert [s["stage"] for s in report["stages"]] == ["s0", "s1", "s2"]
     assert all(s["realized_end"] >= s["realized_start"] for s in report["stages"])
     assert store.estimate("t:s0", "cpu", 100_000, 100) is not None  # the realized walls feed the store
 
 
-def test_a_fourth_stage_waits_for_a_wave_and_a_deviating_wave_replans_it():
-    """Four stages: three run together, the fourth in a second wave; the first wave ends far from its planned 10 s, so the rest is re-planned once."""
-    seen = []
+def test_a_fourth_stage_starts_when_a_stage_of_the_first_wave_ends_not_when_the_wave_ends():
+    """Four stages on a host with cores for three: s3 is planned for the second wave. It is admitted as soon as ONE of the first three has left (the short one), while the slow ones still run: no barrier."""
+    events = []
+    gate = threading.Event()
 
-    def lane(i):
-        """A lane that records the thread it ran on."""
+    def lane(i, delay):
+        """A lane that records its start and end."""
 
         def run(_holder):
-            """Answer at once."""
-            seen.append((i, threading.get_ident()))
+            """Sleep ``delay`` (s0 waits on the gate), record, answer."""
+            events.append(("start", i))
+            if i == 0:
+                gate.wait(5.0)
+            else:
+                time.sleep(delay)
+            events.append(("end", i))
             return i
 
         return run
 
-    outs, report, _ = _run([lane(i) for i in range(4)], _specs(4), tolerance=0.5)
+    def lane3(_holder):
+        """The fourth stage: opens the gate of the slow stage once it has started."""
+        events.append(("start", 3))
+        gate.set()
+        events.append(("end", 3))
+        return 3
+
+    outs, report, _ = _run([lane(0, 0.0), lane(1, 0.05), lane(2, 0.05), lane3], _specs(4), facts=ONE_CORE_SHARE)
     assert outs == [0, 1, 2, 3]
-    assert len(report["waves"]) == 2 and sorted(name for wave in report["waves"] for name in wave) == ["s0", "s1", "s2", "s3"]
-    assert report["replans"] == 1
-    assert len({t for _, t in seen[:3]}) >= 1
+    assert len(report["waves"]) == 2 and sorted(n for w in report["waves"] for n in w) == ["s0", "s1", "s2", "s3"]
+    assert events.index(("start", 3)) < events.index(("end", 0)), events  # s3 started while s0 (the slow stage of the first wave) still ran
 
 
-def test_no_replan_when_the_walls_match_or_the_tolerance_is_wide():
-    """A huge tolerance keeps the first plan for every wave."""
-    _, report, _ = _run([lambda h: 1] * 4, _specs(4), tolerance=1e9)
-    assert report["replans"] == 0 and len(report["waves"]) == 2
+def test_the_dispatcher_admits_in_the_planned_order_within_the_capacity():
+    """``StageDispatcher``: the stages enter in the order given, a stage that does not fit waits until the running ones leave, an oversize stage enters when nothing runs."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
+
+    d = StageDispatcher([1, 0, 2], [{"r": 2.0}, {"r": 1.0}, {"r": 5.0}], {"r": 2.0})
+    entered = []
+
+    def worker(i):
+        """Enter, record, hold a moment, leave."""
+        d.enter(i)
+        entered.append(i)
+        time.sleep(0.05)
+        d.leave(i)
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in (0, 1, 2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10.0)
+    assert d.admitted == [1, 0, 2] and sorted(entered) == [0, 1, 2]
+    assert not any(t.is_alive() for t in threads)
+
+
+def test_a_stage_that_leaves_with_an_error_releases_its_demand():
+    """The dispatcher must not keep the demand of a stage that failed: the next stage still enters."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
+
+    d = StageDispatcher([0, 1], [{"r": 2.0}, {"r": 2.0}], {"r": 2.0})
+    d.enter(0)
+    t = threading.Thread(target=lambda: (d.enter(1), d.leave(1)))
+    t.start()
+    time.sleep(0.1)
+    assert t.is_alive()  # s1 waits for s0
+    d.leave(0)
+    t.join(5.0)
+    assert not t.is_alive() and d.admitted == [0, 1]
 
 
 def test_a_refused_runner_runs_the_wave_one_stage_after_another_in_order():
@@ -102,7 +146,7 @@ def test_lanes_and_specs_must_match_and_names_be_distinct():
 
 
 def test_a_failing_lane_raises_after_the_wave_ended():
-    """An exception in a lane surfaces to the caller (the executor's contract); the other lanes of the wave had finished."""
+    """An exception in a lane surfaces to the caller (the executor's contract); the other lanes had finished."""
     done = []
 
     def bad(_h):
@@ -113,13 +157,8 @@ def test_a_failing_lane_raises_after_the_wave_ended():
         _run([lambda h: done.append(0), bad, lambda h: done.append(2)], _specs(3))
 
 
-def test_the_replan_tolerance_reads_the_environment(monkeypatch):
-    """``MLFRAME_FE_PLAN_REPLAN_TOL`` sets it, bad values keep the default; ``MLFRAME_FE_PLANNER=0`` disables the planner."""
-    monkeypatch.setenv("MLFRAME_FE_PLAN_REPLAN_TOL", "0.25")
-    assert P.replan_tolerance() == 0.25
-    monkeypatch.setenv("MLFRAME_FE_PLAN_REPLAN_TOL", "x")
-    assert P.replan_tolerance() == P.DEFAULT_REPLAN_TOLERANCE
-    assert P._needs_replan([1.0, 1.6], 0.5) and not P._needs_replan([0.9, 1.2], 0.5)
+def test_the_planner_switch_reads_the_environment(monkeypatch):
+    """``MLFRAME_FE_PLANNER=0`` disables the planner."""
     monkeypatch.setenv("MLFRAME_FE_PLANNER", "0")
     assert not P.planner_enabled()
     monkeypatch.delenv("MLFRAME_FE_PLANNER")
