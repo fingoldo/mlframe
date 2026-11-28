@@ -63,6 +63,7 @@ def _hybrid_orth_family_variants_group4(
             _cmim_min_uplift = 0.95
             _cmim_min_abs_mi_frac = 0.05
             _X_before_cmim_cols = list(X.columns)
+            X_before_cmim = X  # the frame the scorer's columns are judged on: the meta scorer compares its own numeric column list with this record
             X_cmim, _cmim_scores, _cmim_recipes = fe_decide_on_subsample(
                 hybrid_orth_mi_cmim_fe_with_recipes,
                 X,
@@ -79,7 +80,7 @@ def _hybrid_orth_family_variants_group4(
                 n_bins=_cmim_n_bins,
             )
             _cmim_appended = [c for c in X_cmim.columns if c not in _X_before_cmim_cols]
-            self._fe_scorer_gate_runs["cmim"] = (sorted(_cmim_cols), _cmim_degrees, _cmim_basis, _cmim_top_k, _cmim_n_bins, _cmim_min_uplift, _cmim_min_abs_mi_frac)
+            self._fe_scorer_gate_runs["cmim"] = (sorted(_orth_fe_numeric_cols(X_before_cmim, _cmim_cols)), _cmim_degrees, _cmim_basis, _cmim_top_k, _cmim_n_bins, _cmim_min_uplift, _cmim_min_abs_mi_frac)
             if _cmim_appended:
                 X = fe_append_columns(X, fe_extract_columns(X_cmim, _cmim_appended))
                 self.hybrid_orth_features_ = list(self.hybrid_orth_features_ or []) + list(_cmim_appended)
