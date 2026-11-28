@@ -712,14 +712,14 @@ def _pgn_raw_budget(ceiling: int, n_engineered: int) -> int:
 
 
 def collect_garbage_if_frame_is_large(X: Any) -> bool:
-    """Run ``gc.collect`` before discretisation only when the frame is a visible share of the free RAM (the pass bounds the peak RSS and costs ~0.16 s of a small fit).
+    """Run ``gc.collect`` before discretisation only when the frame is at least 1/64 of the free RAM (the pass bounds the peak RSS and costs ~0.17 s of a 100000 x 100 fit, whose 80 MB frame stays below that on a 16 GB host).
 
     Returns whether the collection ran."""
     import gc
 
     try:
         frame_bytes = int(X.memory_usage(index=False, deep=False).sum()) if hasattr(X, "memory_usage") else int(getattr(X, "estimated_size", lambda: 0)())
-        collect = frame_bytes * 8 >= host_memory()[0] // 64
+        collect = frame_bytes * 8 >= host_memory()[0] // 8
     except Exception as _exc:
         logger.warning("frame-size probe failed, collecting garbage unconditionally: %s", _exc)
         collect = True
