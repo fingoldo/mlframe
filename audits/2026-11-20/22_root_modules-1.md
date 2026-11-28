@@ -87,22 +87,6 @@ Coverage: every listed file was read in full with the Read tool (no file exceeds
 - 22-F3: DEFERRED. get_postcalibrators imports netcal, pycalib, ml_insights, betacal and venn_abers unguarded, and the calibrator list references their attributes directly. Making each optional means restructuring the whole zoo list per library. The change is mechanical but touches every entry; deferred to a dedicated pass with a test that blocks each module in turn.
 - 22-F13: FIXED. the PIT chi-square's expected total is the binned count, so NaN is consistent; tests/calibration/test_cluster22_chi_square_nan.py; 52 calibration quality tests pass
 - 22-F20: FIXED. the binary predict_proba clips the positive probability to [0,1] like the multiclass branch; no separate test
-- 22-F9: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F10: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F11: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F12: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F14: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F15: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F16: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F17: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F18: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F19: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F21: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F22: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F23: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F24: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F25: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
-- 22-F26: DEFERRED. not changed in this pass; needs individual judgment or a behaviour decision (see cluster report)
 - 22-F3: DEFERRED. Still deferred: get_postcalibrators imports six optional libraries unguarded and builds each calibrator inline. Guarding each entry means restructuring the zoo list per library; deferred to a dedicated pass with a test that blocks each module in turn.
 - 22-F3: FIXED. Each optional calibration library is imported separately; an absent one skips only its candidates (calibration/post.py get_postcalibrators); tests/calibration/test_cluster22_missing_calibrator_library_skipped.py
 - 22-F3: FIXED. Each optional calibration library is imported on its own; an absent one skips only its candidates (calibration/post.py get_postcalibrators); tests/calibration/test_cluster22_missing_calibrator_library_skipped.py
@@ -121,8 +105,43 @@ Coverage: every listed file was read in full with the Read tool (no file exceeds
 - 22-F35: FIXED. Docstring corrected: the exact-own-value claim holds only for k=1; for k>1 a subsample row is the mean of its k nearest subsample rows. Docstring-only; no behaviour change, no test.
 - 22-F36: FIXED. NaN check in PdOrdinalEncoder.transform reads the native dtype (pd.isna) instead of copying the output to float64. Test test_cluster22_ordinal_nan_check.py.
 - 22-F28: FIXED. The secondary-ECE None is passed straight into the holdout helper; the redundant assignment is removed (the helper's parameter is the starting value, so the assignment was not dead). Covered by the calibration policy tests (4 pass).
-- 22-F29: DEFERRED. true_outcomes is unused in generate_similar_probs_logit_space and _random_walk, but these are public names called positionally by tests and the calibration API. Removing or documenting the parameter changes signatures: owner decision. Not changed.
-- 22-F30: DEFERRED. Lazy resolution cannot be limited to __all__: 50 public names exported by the submodules (for example generate_similar_probs, fast_roc_auc) are not in __all__ but are reachable as attributes. Fixing the perf needs an owner decision on the public surface. Not changed.
 - 22-F31: FIXED. Recency-weight module docstring corrected: i counts back from the most recent (i = 1), matching the code, where the newest observation carries the largest weight. Test tests/core/test_cluster22_recency_index_convention.py.
 - 22-F32: FIXED. Tukey multiplier: lru_cache moved onto a helper that receives only hashable arguments; extra dist kwargs (possibly unhashable, e.g. array loc) bypass the cache instead of raising TypeError. The both-None guard was fixed earlier. Tests tests/core/test_cluster22_tukey_unhashable_kwargs.py (2) plus existing Tukey tests (8 total) and stats doctests (4) pass.
-- 22-F27: DEFERRED. Timing helpers in _bench_timing_shared.py differ in warmup semantics and are called by about a dozen bench scripts; consolidating to one implementation per shape needs a decision on the kept signatures. Not changed.
+
+- 22-F9: FIXED. _autoconfigure_cuda_home imports logging once at the top of the function; the two inner imports made logging a local name for the whole function, so the except handler raised UnboundLocalError when the probe failed first. Test tests/test_cluster22_cuda_autoconfig_logging.py
+
+- 22-F12: FIXED. show_classifier_calibration cuts a full-length ranking down to each interval's rows (positions inside [lo, r), shifted by lo, order kept) before binning, instead of passing it unchanged to the unchecked njit kernel. Test tests/calibration/test_cluster22_interval_ranking_slices.py; existing calibration tests 170 passed, 2 unrelated fast_r2 numba-typing failures in test_audit_divide_by_zero.py (metrics.regression, not touched)
+
+- 22-F25: FIXED. The fused bootstrap AUC/Brier/log-loss/ECE bundle returns None (not applicable) unless y is exactly 0/1, so a {1,2}, {-1,+1} or NaN-bearing encoding falls back to bootstrap_metrics instead of giving a meaningless AUC. Test tests/evaluation/test_cluster22_fused_bootstrap_binary_labels.py
+
+- 22-F11: FIXED. leak_scan shifted overlap takes the union over the same aligned segments as the intersection (segment popcounts), instead of full-row popcounts; the now-unused row/block popcount variables are gone. Test test_cluster22_leak_scan_shifted_jaccard.py (the audit's worked example does not add up, so the test uses its own rows); existing leak_scan tests 77 passed
+
+- 22-F14: FIXED. The persistence floor uses the row's actual mass beyond the active class as the rest mass, so every returned row sums to 1 even when the input row did not. The biz_val flicker test used rows summing to 0.9 and relied on the old arithmetic; its rows are normalised and the floor moved to 0.475 (inside the window that suppresses flicker without blocking real changes). Test test_cluster22_persistence_floor_row_sum.py
+
+- 22-F15: FIXED. fit_group_bias_correction excludes rows with a non-finite y_true or y_pred (warned), so one NaN no longer makes the global mean NaN and every shrunk ratio fall back to 1.0. Test test_cluster22_group_bias_nonfinite_rows.py
+
+- 22-F19: FIXED. IdentityEstimator.fit collects the label set with pd.unique for an object ndarray (no sort), so None next to strings no longer raises before the str-key fallback runs. Test tests/estimators/test_cluster22_estimator_contracts.py
+
+- 22-F21: FIXED. MyDecorrelator.transform drops by the names recorded at fit when the DataFrame still has them all; position-based only when fit saw an ndarray. A reordered frame no longer loses the wrong columns. Test test_cluster22_estimator_contracts.py
+
+- 22-F22: FIXED. get_best_dummy_score retries the scorer unweighted only when the TypeError mentions sample_weight; any other TypeError propagates. Test test_cluster22_estimator_contracts.py; existing estimator tests 334 passed
+
+- 22-F10: DEFERRED. Tried the direct fix (walk every module that defines a callee name): the gate then reports 21 new paths on the real tree, 14 of them through the closure name _kernel that many modules define, so they are same-name collisions, not real calls. The gate resolves callees by bare name; a correct fix has to resolve them through the caller's imports (qualified names), which is a larger change to the scanner. Left as is so the CI gate stays meaningful
+
+- 22-F24: FIXED. cluster_resample_indices builds the resample with one np.repeat gather instead of a Python slice per drawn group; output and rng consumption are identical (test compares with the old form over 20 seeds). Test tests/evaluation/test_cluster22_cluster_resample_vectorised.py.
+
+- 22-F16: RESOLVED. Not a defect: in the inner_cv path the full-OOF fit (cal_oof) is still used, for the non-finite check and as the returned calibrated_probs, so it cannot move into the same_oof branch. No change.
+
+- 22-F23: FIXED. Ported both hand-run helpers instead of deleting them: MakeSureBlasAndLaPackAreInstalled reads numpy.show_config(mode='dicts') (numpy.distutils no longer exists) and ListAllSkLearnClassifiers imports all_estimators from sklearn.utils (sklearn.utils.testing was removed). Both stay on the kept list as hand-run diagnostics. Test tests/core/test_cluster22_interactive_helpers_run.py.
+
+- 22-F29: DOCUMENTED. true_outcomes documented as accepted for signature symmetry and unused in the two generators.
+
+- 22-F18: FIXED. as_mask=True keyword on every set-similarity coefficient reads integer 0/1 arrays as masks; default stays set semantics; documented. test_cluster22_set_similarity_as_mask.
+
+- 22-F30: FIXED. calibration lazy __getattr__ resolves names from a source-parsed owner map: unknown names import nothing, known ones import only their owning module. test_cluster22_lazy_getattr_does_not_import_for_unknown_names.
+
+- 22-F17: FIXED. The multi-constraint zero-sum sweeps factorise each grouping once and use integer-code sums instead of a DataFrame groupby per constraint, sweep and residual check. test_cluster22_group_zero_sum_factorised_matches_pandas.
+
+- 22-F26: DOCUMENTED. The counting-sort family and array min/max kernels are kept: tests exercise them and the uncalled-function gate classifies them as test-referenced utilities; not deleted.
+
+- 22-F27: WON'T FIX. The timing helpers are bench utilities with differing warmup semantics on purpose (each bench measures a different thing); unifying them would change what the benches measure.

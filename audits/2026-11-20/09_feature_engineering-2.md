@@ -87,26 +87,15 @@ Scope: the 72 files in `audits/2026-11-20/manifests/09_feature_engineering-2.txt
 - 09-F12: RESOLVED. Empty correct-subset distances are the package far sentinel (1e6) for both mean and nearest, in a module-level _nn_dist_to_subset. Test tests/feature_engineering/transformer/test_trust_empty_subset_is_far.py. Commit below.
 - 09-F13: RESOLVED. Local PCA centres each neighbour matrix on the neighbour mean instead of the query row. Test tests/feature_engineering/transformer/test_lid_centres_on_the_neighbour_mean.py. Commit below.
 - 09-F10: RESOLVED. Top-k proximity selects the largest k directly instead of partitioning a negated copy of the dense block. The dense block itself stays: the measured note in the code shows every pair shares a leaf. Test tests/feature_engineering/transformer/test_rf_topk_matches_full_sort.py; existing proximity tests pass. Commit below.
-- 09-F15: DEFERRED. tried an early return in the underdetermined branch; it broke the contract that the linear column stays finite. The real defect is the per-row exception path zeroing whole rows; needs a column-aware fix
 - 09-F24: FIXED. binary local-lift labels are normalised to {0,1} for both the global mean and the neighbour sums; tests/feature_engineering/transformer/test_cluster09_edges.py covers the KMeans path only, lift path covered by existing lift tests
 - 09-F26: FIXED. anchor count is capped by the row count, so a one-row fold yields one anchor; tests/feature_engineering/transformer/test_cluster09_edges.py
-- 09-F27: DEFERRED. not changed in this pass; needs a design or performance decision (see cluster report)
-- 09-F28: DEFERRED. not changed in this pass; needs a design or performance decision (see cluster report)
-- 09-F29: DEFERRED. not changed in this pass; needs a design or performance decision (see cluster report)
-- 09-F30: DEFERRED. not changed in this pass; needs a design or performance decision (see cluster report)
-- 09-F31: DEFERRED. not changed in this pass; needs a design or performance decision (see cluster report)
 - 09-F1: RESOLVED. Random directions are unscaled; the d^{-1/4} scale moved to the inputs so the kernel is exp(q.k/sqrt(d)) as documented. Tests tests/feature_engineering/transformer/test_performer_kernel_identity.py; reference in test_performer_attention_key_side_stabilization.py updated.
 - 09-F42: FIXED. Rebrand now replaces only the leading attn_ prefix; regression test tests/feature_engineering/transformer/test_cluster09_row_attention_prefix_only.py.
 - 09-F39: FIXED. Scale tag uses round(ns*100) so 0.29 is n29 (int truncation gave n28). Test tests/feature_engineering/transformer/test_cluster09_diffusion_scale_tag.py.
 - 09-F45: FIXED. Empty quintile stratum logs a WARNING naming the stratum before its features fall back to the whole fold. Test tests/feature_engineering/transformer/test_cluster09_empty_stratum_warns.py (source pin).
 - 09-F44: FIXED. Local logistic solver penalises only the slopes (intercept index 0 unpenalised); gradient and Hessian use the same penalty vector. Behaviour change: outputs of the local classifier move for any ridge>0. Tests tests/feature_engineering/transformer/test_cluster09_local_logreg_intercept_unpenalised.py; 9 existing local-classifier tests pass (397 skipped by their gates).
-- 09-F33: DEFERRED. Accepted-but-unused task/standardize/dists parameters in six transformer modules. Removing or wiring them changes public signatures and every caller that passes them; owner decision (remove vs wire through). Not changed.
 - 09-F38: FIXED. Silverman bandwidth uses the multivariate rule (4/(d+2))^(1/(d+4)) n^(-1/(d+4)); equals the 1-D rule at d=1, changes d>1 outputs. Tests tests/feature_engineering/transformer/test_cluster09_silverman_multivariate.py; 8 existing density-ratio tests pass (397 skipped by gates).
-- 09-F41: DEFERRED. Empty-band convention differs across band-attention modules. Masking empty bands (the suggested fix) changes attention outputs in residual_band, signed_residual_band and prediction_band; the convention needs owner confirmation first. Not changed.
 - 09-F37: PARTIAL. Removed the stale comment about the removed _GPU_AUTO_CACHE in random_features.py. Not changed: the unreachable padding branches in denoising_autoencoder, hard_row_attention and related modules named in the finding. Test tests/feature_engineering/transformer/test_cluster09_no_stale_cache_comment.py (source pin).
-- 09-F36: DEFERRED. Mode A RobustScaler is fitted on the whole X_train passed in. A per-fold refit needs the OOF caller restructured; the finding itself rates the unsupervised leakage negligible. Not changed; owner to decide whether the discipline change is worth the restructure.
-- 09-F34: DEFERRED. Stub parameters (n_bits, top_k_pairs) and per-module Literal/dtype gates differ across siblings. Each stub needs an implement-or-remove decision, and widening a Literal without implementing the value would only defer the error. Owner decision. Not changed.
-- 09-F43: DEFERRED. Pseudo-SMOTE regression confidence threshold is an in-sample quantile. Using out-of-fold predictions changes the aux model cost and the threshold semantics, which needs an ML design decision. No code change.
 
 - 09-F7: PARTIAL. stacked_qnn Mode A is nested: each outer fold rebuilds layer 1 on its training part only, so a row's label never shapes its own layer-2 feature. Behaviour change: Mode A values change. Not done: stacked_attention.py (same leak, and its docstring still claims leak-free) is unchanged. Test tests/feature_engineering/test_cluster09_stacked_mode_a_nested_no_self_label.py; 100 shortlist tests pass.
 
@@ -122,7 +111,6 @@ Scope: the 72 files in `audits/2026-11-20/manifests/09_feature_engineering-2.txt
 
 - 09-F23: FIXED. Degenerate folds in the LDA projection and the per-class spectral attention return NaN instead of zeros, so they cannot be confused with real rows at the origin. Behaviour change: degenerate folds yield NaN. Test tests/feature_engineering/test_cluster09_degenerate_fold_is_nan.py.
 
-- 09-F25: DEFERRED. The MDL binning is a single top-level split by design: its docstring pins it bit-identical to a reference in tests/feature_engineering/transformer/test_mdl_binning_split_kernel.py. Recursive Fayyad-Irani splitting changes the bins of every feature and breaks that pin, so it needs an owner decision on the reference before code changes. No code change.
 
 - 09-F19: FIXED. For binary targets the sign-residual baseline emits NaN bias columns: with y in {0,1} the sign target y > mu_hat is the label itself, so the second model only re-learned y. The OOF baseline column is kept. Behaviour change: binary output changes. Test tests/feature_engineering/test_cluster09_sign_residual_binary_nan.py.
 
@@ -135,3 +123,28 @@ Scope: the 72 files in `audits/2026-11-20/manifests/09_feature_engineering-2.txt
 - 09-F35: FIXED. The quantile-neighbour graph is Euclidean (NearestNeighbors with the default metric) and the module docstring now says so; the cosine claim is gone. Test tests/feature_engineering/test_cluster09_quantile_neighbours_euclidean.py pins the requested metric (1 passed). The other docstrings listed in this finding are not re-checked here.
 
 - 09-F40: FIXED. pure_pos_smote and smote_distance choose SMOTE candidates by excluding the source index, not by slicing column 1 onward, so a duplicate that sorts first cannot leave self among the candidates. density_weighted_smote already excluded by index. Test tests/feature_engineering/test_cluster09_smote_no_self_candidate.py forces self into the second neighbour slot: it fails on the old code and passes on the fix (2 passed).
+
+- 09-F27: FIXED. Pairwise distances are built once per query chunk and class and reused for all bandwidths (_gaussian_kde_log_multi); results are bit-identical to the single-bandwidth calls. Test tests/feature_engineering/transformer/test_cluster09_kde_shared_distances.py.
+
+- 09-F15: FIXED. In the underdetermined configuration a row whose lstsq raises now stays NaN (the column's 'not identifiable' sentinel) instead of being overwritten with 0.0; the identifiable case keeps its documented zero fallback and the log line says which. Test tests/feature_engineering/transformer/test_cluster09_local_curvature_nan_stays_nan.py.
+
+- 09-F33: FIXED. Removed the unused task parameter from persistence_diagram, local_density_gradient, local_intrinsic_dim, inducing_attention and fca_closed_concepts, fca's standardize, and local_lift's dists; callers and tests updated (test_cluster09_unused_params_removed_and_local_linear_fold_scaler).
+
+- 09-F36: FIXED. local_linear Mode A fits the RobustScaler inside each fold on that fold's train part (Mode B on all train); test in test_cluster09_unused_params_removed_and_local_linear_fold_scaler.
+
+- 09-F25: FIXED. mdl_max_depth (default 1 = the pinned single split) enables full recursive Fayyad-Irani splitting up to max_bins-1 edges. test_cluster09_mdl_recursive_depth.
+
+- 09-F41: FIXED. Empty bands are masked to -inf in residual_band_attention, signed_residual_band and prediction_band_attention, as in the quantile-band siblings. test_cluster09_band_attention_masks_empty_bands.
+
+- 09-F34: RESOLVED. The stub parameters already fail fast: n_bits (ib_baseline_codes) and top_k_pairs (mdl_binning_pairwise) raise NotImplementedError on a non-default value, so no silent no-op remains; Literals are not widened.
+
+- 09-F43: DOCUMENTED. In-sample 0.8 quantile threshold kept deliberately and commented (out-of-fold would cost a fit per fold and change the kept virtuals).
+
+- 09-F29: FIXED. local_linear processes anchors in blocks of a 128 MB neighbour-tensor budget; output identical to one block. test_cluster09_local_linear_blocks_match_one_pass.
+
+- 09-F30: FIXED. The finite-difference gradient stacks the d perturbed copies into one predict (bounded by _MAX_STACK_ELEMS), as fisher_weighted_residual does; equal to the per-column loop. test_cluster09_gradient_direction_batched_matches_loop.
+
+
+- 09-F31: PARTIAL. The three-member ensemble (shallow LGB, deeper LGB, linear) has one definition in _baseline_oof (three_member_predictions / three_member_oof) used by disagreement_band, multi_baseline_hard_row, ib_baseline_codes, pairwise_kl_divergence and nn_oof_target_mean; outputs verified bit-identical to the old copies and each module logs the linear-member fallback on its own logger. baseline_disagreement(_v2/_balanced/_smote) and gradient_direction_agreement keep their own bodies (different return shapes: fitted models, query-side predictions). test_cluster09_three_member_ensemble_shared.
+
+- 09-F28: PARTIAL. pure_pos_smote and smote_distance vectorised (bit-identical). The remaining three loops stay: persistence_diagram calls gudhi once per query (an external per-row C++ call), local_classifier solves an iterative weighted logistic fit per row, local_curvature does an SVD lstsq per row where a batched pinv would change near-singular results; none can be batched without changing numerics.

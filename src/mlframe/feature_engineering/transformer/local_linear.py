@@ -30,6 +30,80 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 
+_LOCAL_RIDGE_BLOCK_BYTES = 128 * 1024 * 1024  # budget for one block's (rows, k, d) float64 neighbour tensor
+
+
+def _local_ridge_block(Xpool: np.ndarray, ypool: np.ndarray, topk_ids: np.ndarray, d: int, ridge_alpha: float, return_r2: bool, dtype: Any, n_out_cols: int, row_offset: int) -> np.ndarray:
+    """Batched centred ridge fit for one block of anchors: ``[intercept, slopes, r2?]`` per anchor row (``row_offset`` only labels log lines).
+
+    One ``np.linalg.solve`` batch over the block's ``(rows, k, d)`` neighbour tensors; a singular neighbourhood falls back to a per-row ``sklearn.Ridge`` fit.
+    """
+    from sklearn.linear_model import Ridge
+
+    n_block = topk_ids.shape[0]
+    out = np.zeros((n_block, n_out_cols), dtype=dtype)
+    Xn_all = Xpool[topk_ids].astype(np.float64, copy=False)  # (N, k, d)
+    yn_all = ypool[topk_ids].astype(np.float64, copy=False)  # (N, k)
+    Xm = Xn_all.mean(axis=1)  # (N, d)
+    ym = yn_all.mean(axis=1)  # (N,)
+    Xc = Xn_all - Xm[:, None, :]
+    yc = yn_all - ym[:, None]
+    A = np.einsum("nki,nkj->nij", Xc, Xc)  # (N, d, d)
+    A[:, np.arange(d), np.arange(d)] += ridge_alpha
+    b = np.einsum("nki,nk->ni", Xc, yc)  # (N, d)
+    try:
+        beta = np.linalg.solve(A, b[:, :, None])[:, :, 0]  # (N, d)
+        singular = ~np.all(np.isfinite(beta), axis=1)
+    except np.linalg.LinAlgError:
+        # At least one matrix is exactly singular: solve per-row, flag the failures for fallback.
+        beta = np.zeros((n_block, d), dtype=np.float64)
+        singular = np.zeros(n_block, dtype=bool)
+        for q in range(n_block):
+            try:
+                beta[q] = np.linalg.solve(A[q], b[q])
+            except np.linalg.LinAlgError as _sing_exc:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
+                log_throttle(logger, "local_linear.solve_row", logging.WARNING, "local_linear: singular local system at anchor %d (%s); using the fallback", row_offset + q, _sing_exc)
+                singular[q] = True
+    intercept = ym - np.einsum("ni,ni->n", Xm, beta)
+    out[:, 0] = intercept.astype(dtype, copy=False)
+    out[:, 1 : 1 + d] = beta.astype(dtype, copy=False)
+    if return_r2:
+        pred = np.einsum("nki,ni->nk", Xn_all, beta) + intercept[:, None]
+        ss_res = np.sum((yn_all - pred) ** 2, axis=1)
+        ss_tot = np.sum((yn_all - ym[:, None]) ** 2, axis=1)
+        out[:, 1 + d] = (1.0 - ss_res / np.maximum(ss_tot, 1e-12)).astype(dtype, copy=False)
+    # Exact per-row fallback for any singular neighbourhood (matches the original behaviour).
+    # ``qi`` (not ``q``): a plain-int ``q`` is already bound by the ``range(n_block)`` loop above,
+    # and np.nonzero(...)[0] iterates np.intp -- reusing ``q`` here would clash the inferred type.
+    for qi in np.nonzero(singular)[0]:
+        out[qi, :] = 0.0
+        Xn = Xpool[topk_ids[qi]]
+        yn = ypool[topk_ids[qi]]
+        model = Ridge(alpha=ridge_alpha, fit_intercept=True)
+        try:
+            model.fit(Xn, yn)
+            out[qi, 0] = model.intercept_
+            out[qi, 1 : 1 + d] = model.coef_
+            if return_r2:
+                pred_q = model.predict(Xn)
+                ss_res_q = float(np.sum((yn - pred_q) ** 2))
+                ss_tot_q = float(np.sum((yn - yn.mean()) ** 2))
+                out[qi, 1 + d] = 1.0 - ss_res_q / max(ss_tot_q, 1e-12)
+        except Exception as exc:  # pragma: no cover - degenerate fits
+            logger.info("local_linear: fit failed on row %d (%s); leaving zeros", row_offset + int(qi), exc)
+    return out
+
+
+def _scaled_copies(standardize: bool, dtype: Any, fit_rows: np.ndarray, *apply_to: np.ndarray) -> list:
+    """Copies of ``apply_to`` cast to ``dtype`` and scaled by a RobustScaler fit on ``fit_rows``; plain casts when ``standardize`` is off."""
+    if not standardize:
+        return [a.astype(dtype, copy=False) for a in apply_to]
+    from sklearn.preprocessing import RobustScaler
+
+    scaler = RobustScaler().fit(fit_rows)
+    return [scaler.transform(a).astype(dtype, copy=False) for a in apply_to]
+
+
 def compute_local_linear_attention(
     X_train: np.ndarray,
     y_train: np.ndarray,
@@ -69,8 +143,6 @@ def compute_local_linear_attention(
     Returns:
         Polars DataFrame with the local-fit features for each row.
     """
-    from sklearn.linear_model import Ridge
-    from sklearn.preprocessing import RobustScaler
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=True)
     if X_query is not None:
@@ -79,14 +151,11 @@ def compute_local_linear_attention(
     if k < d + 2:
         raise ValueError(f"k={k} must be at least d+2={d+2} for a non-degenerate local fit.")
 
-    # Standardise train; the standardiser is fit on train and applied to query — standard ML hygiene.
-    if standardize:
-        scaler = RobustScaler().fit(X_train)
-        X_train_s = scaler.transform(X_train).astype(dtype, copy=False)
-        X_query_s = scaler.transform(X_query).astype(dtype, copy=False) if X_query is not None else None
-    else:
-        X_train_s = X_train.astype(dtype, copy=False)
-        X_query_s = X_query.astype(dtype, copy=False) if X_query is not None else None
+    # Standardise with a scaler fit on the rows that serve as the neighbour pool, never on the rows being encoded:
+    # Mode B fits it on all of train and applies it to the query; Mode A refits it inside each fold on that fold's train part.
+    X_query_s = None
+    if X_query is not None:
+        X_train_s, X_query_s = _scaled_copies(standardize, dtype, X_train, X_train, X_query)
 
     n_out_cols = d + 1 + (1 if return_r2 else 0)
     out_for_query = X_query is not None
@@ -106,64 +175,20 @@ def compute_local_linear_attention(
         # Build ANN index over the neighbour pool.
         index = build_hnsw_index(X_neighbour_pool, space="l2", M=16, ef_construction=100, num_threads=None, random_state=seed)
         topk_ids, _ = query_topk(index, X_anchor, k=k)
-        Xn_all = X_neighbour_pool[topk_ids].astype(np.float64, copy=False)  # (N, k, d)
-        yn_all = y_neighbour_pool[topk_ids].astype(np.float64, copy=False)  # (N, k)
-        Xm = Xn_all.mean(axis=1)  # (N, d)
-        ym = yn_all.mean(axis=1)  # (N,)
-        Xc = Xn_all - Xm[:, None, :]
-        yc = yn_all - ym[:, None]
-        A = np.einsum("nki,nkj->nij", Xc, Xc)  # (N, d, d)
-        A[:, np.arange(d), np.arange(d)] += ridge_alpha
-        b = np.einsum("nki,nk->ni", Xc, yc)  # (N, d)
-        try:
-            beta = np.linalg.solve(A, b[:, :, None])[:, :, 0]  # (N, d)
-            singular = ~np.all(np.isfinite(beta), axis=1)
-        except np.linalg.LinAlgError:
-            # At least one matrix is exactly singular: solve per-row, flag the failures for fallback.
-            beta = np.zeros((n_anchor, d), dtype=np.float64)
-            singular = np.zeros(n_anchor, dtype=bool)
-            for q in range(n_anchor):
-                try:
-                    beta[q] = np.linalg.solve(A[q], b[q])
-                except np.linalg.LinAlgError as _sing_exc:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
-                    log_throttle(logger, "local_linear.solve_row", logging.WARNING, "local_linear: singular local system at anchor %d (%s); using the fallback", q, _sing_exc)
-                    singular[q] = True
-        intercept = ym - np.einsum("ni,ni->n", Xm, beta)
-        out[:, 0] = intercept.astype(dtype, copy=False)
-        out[:, 1 : 1 + d] = beta.astype(dtype, copy=False)
-        if return_r2:
-            pred = np.einsum("nki,ni->nk", Xn_all, beta) + intercept[:, None]
-            ss_res = np.sum((yn_all - pred) ** 2, axis=1)
-            ss_tot = np.sum((yn_all - ym[:, None]) ** 2, axis=1)
-            out[:, 1 + d] = (1.0 - ss_res / np.maximum(ss_tot, 1e-12)).astype(dtype, copy=False)
-        # Exact per-row fallback for any singular neighbourhood (matches the original behaviour).
-        # ``qi`` (not ``q``): a plain-int ``q`` is already bound by the ``range(n_anchor)`` loop above,
-        # and np.nonzero(...)[0] iterates np.intp -- reusing ``q`` here would clash the inferred type.
-        for qi in np.nonzero(singular)[0]:
-            out[qi, :] = 0.0
-            Xn = X_neighbour_pool[topk_ids[qi]]
-            yn = y_neighbour_pool[topk_ids[qi]]
-            model = Ridge(alpha=ridge_alpha, fit_intercept=True)
-            try:
-                model.fit(Xn, yn)
-                out[qi, 0] = model.intercept_
-                out[qi, 1 : 1 + d] = model.coef_
-                if return_r2:
-                    pred_q = model.predict(Xn)
-                    ss_res_q = float(np.sum((yn - pred_q) ** 2))
-                    ss_tot_q = float(np.sum((yn - yn.mean()) ** 2))
-                    out[qi, 1 + d] = 1.0 - ss_res_q / max(ss_tot_q, 1e-12)
-            except Exception as exc:  # pragma: no cover - degenerate fits
-                logger.info("local_linear: fit failed on row %d (%s); leaving zeros", int(qi), exc)
+        # Process the anchors in blocks: the (N, k, d) float64 neighbour tensor and its centred copy are several times larger than the data
+        # (N=50k, k=32, d=50 is ~640 MB per copy), so a block bounds the live memory without changing any result (09-F29).
+        block = max(1, int(_LOCAL_RIDGE_BLOCK_BYTES // max(1, k * d * 8)))
+        for start in range(0, n_anchor, block):
+            stop = min(start + block, n_anchor)
+            out[start:stop] = _local_ridge_block(X_neighbour_pool, y_neighbour_pool, topk_ids[start:stop], d, ridge_alpha, return_r2, dtype, n_out_cols, start)
         return out
 
     if not out_for_query:
         # Mode A: OOF for X_train.
         out: np.ndarray = np.zeros((n_train, n_out_cols), dtype=dtype)
-        for fold_idx, (tr_idx, va_idx) in enumerate(splitter.split(X_train_s)):
-            X_pool = X_train_s[tr_idx]
+        for fold_idx, (tr_idx, va_idx) in enumerate(splitter.split(X_train)):
+            X_pool, X_anchor = _scaled_copies(standardize, dtype, X_train[tr_idx], X_train[tr_idx], X_train[va_idx])
             y_pool = y_train[tr_idx].astype(np.float32, copy=False)
-            X_anchor = X_train_s[va_idx]
             out[va_idx] = _fit_and_extract(X_anchor, X_pool, y_pool)
             logger.info("local_linear fold %d done (%d val rows)", fold_idx + 1, len(va_idx))
     else:

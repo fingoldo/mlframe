@@ -74,6 +74,9 @@ def _member_fingerprint(p) -> tuple:
     stale gate decision for content that has changed -- silently, which is the exact failure the freeze existed
     to prevent, reintroduced in a form no exception can catch. The full hash is O(n), the same order as the
     gate computation it guards, and reads the existing buffer without copying it when the array is contiguous.
+
+    Measured (18-F12, 5 members x 3M float32 rows = 60 MB, one machine): the fingerprint costs 0.15 s against 0.67 s for a cold gate computation that
+    includes it, so a cache hit saves about 78 percent of the work and a miss pays about 22 percent more; the full hash stays.
     """
     if not isinstance(p, np.ndarray):
         return ("obj", id(p))
@@ -578,7 +581,10 @@ def ensemble_probabilistic_predictions_streaming(
     # Transform-per-model, feed Welford. Separate instances for each
     # moment we need (mean + the method-specific transform).
     first = np.asarray(preds_list[0])
-    shape = first.shape if first.ndim == 2 else (first.shape[0], 1)
+    if first.ndim == 0:
+        raise ValueError("streaming ensemble members must be at least 1-D arrays")
+    # (N,) members become (N, 1); (N, K) and higher-rank members such as (N, K, C) keep their own shape (18-F11).
+    shape = first.shape if first.ndim >= 2 else (first.shape[0], 1)
 
     # Primary aggregator -- the ensemble method's target statistic
     primary_acc = _WelfordAccumulator(shape=shape)
@@ -610,7 +616,7 @@ def ensemble_probabilistic_predictions_streaming(
     # Uncertainty from Welford std (raw preds, not transformed).
     raw_result = raw_acc.result()
     std_preds = raw_result["std"]
-    uncertainty = std_preds.mean(axis=1) if std_preds is not None else None
+    uncertainty = std_preds.reshape(std_preds.shape[0], -1).mean(axis=1) if std_preds is not None else None
 
     # Restore (N,) shape if original was 1-D. Only the predictions need it: `uncertainty` is the
     # axis=1 mean of the (N, K) Welford std, so it is already (N,) on every path.

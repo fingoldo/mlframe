@@ -98,7 +98,7 @@ def _su_codes_of_finite_columns(columns: list, n_bins: int) -> list:
     """``(int32 codes, bin count)`` for every all-finite column of ``columns`` (``None`` for the others), binned together in parallel blocks.
 
     The rule is the quantiser's own: ``np.unique`` of the ``n_bins + 1`` quantile edges, fewer than three distinct edges -> one class, else ``searchsorted(edges[1:-1], x, "right")``."""
-    from .discretization._quantile_radix import quantile_bin_block_fast as quantile_bin_block
+    from .discretization import quantile_bin_block_fast as quantile_bin_block
 
     out: list = [None] * len(columns)
     if not columns:
@@ -128,7 +128,7 @@ def _su_codes_into(columns: list, n_bins: int, factors_data: np.ndarray, nbins: 
     The same codes as :func:`_su_codes_of_finite_columns` (the quantiser's own rule), written as one tiled block instead of a column at a time: a column assignment into a row-major byte matrix is
     one write every ``p`` bytes (7.7 s of the 500000 x 1800 quantisation), and the per-column ``astype`` and ``max`` were two more passes."""
     from ._column_gather import scatter_columns_rm
-    from .discretization._quantile_radix import quantile_bin_block_fast as quantile_bin_block
+    from .discretization import quantile_bin_block_fast as quantile_bin_block
 
     n = int(columns[0].shape[0])
     v = rows_of_columns([np.asarray(c, dtype=_crit_np_dtype()) for c in columns])  # strided frame columns by the tiled transpose (10.6 s of np.stack at 500000 x 1000)

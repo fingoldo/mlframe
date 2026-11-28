@@ -53,10 +53,22 @@ def _is_parallel_kernel(node: ast.AST) -> bool:
     )
 
 
-def _guarded_call_nodes(node: ast.AST) -> Set[int]:
-    """``id()`` of every Call lexically inside a ``with parallel_kernel_entry():`` block."""
+#: Calls that fan out through joblib. ``parallel_run`` is a thin shim over ``Parallel``, so it is one too.
+_FAN_OUT_CALLS = frozenset({"Parallel", "parallel_run"})
+
+
+def _function_facts(node: ast.AST, tables: Dict[str, Set[str]]) -> Tuple[Set[str], bool]:
+    """``(edges, starts_pool)`` of one function from a single walk of its subtree.
+
+    Gives exactly what the per-call name collection (plus the dispatch-table edges) gave together with the thread-pool check, which walked the
+    subtree about ten times; the rules are the same ones, applied to one list of nodes. The pool check is True for a ``ThreadPoolExecutor`` or any joblib
+    ``Parallel`` / ``parallel_run`` call, whatever its backend: the backend is often a runtime value, and a fallback from the process backend to threads
+    (loky refusing to nest inside a worker thread) is how the X6 crash reached numba.
+    """
+    nodes = list(ast.walk(node))
+    calls = [n for n in nodes if isinstance(n, ast.Call)]
     guarded: Set[int] = set()
-    for with_node in ast.walk(node):
+    for with_node in nodes:
         if not isinstance(with_node, (ast.With, ast.AsyncWith)):
             continue
         holds = any(
@@ -66,38 +78,20 @@ def _guarded_call_nodes(node: ast.AST) -> Set[int]:
         )
         if holds:
             guarded.update(id(c) for c in ast.walk(with_node) if isinstance(c, ast.Call))
-    return guarded
-
-
-#: Calls that fan out through joblib. ``parallel_run`` is a thin shim over ``Parallel``, so it is one too.
-_FAN_OUT_CALLS = frozenset({"Parallel", "parallel_run"})
-
-
-def _starts_thread_pool(node: ast.AST) -> bool:
-    """True when a function starts a thread fan-out: a ``ThreadPoolExecutor``, or any joblib ``Parallel`` / ``parallel_run`` call.
-
-    Every joblib call counts, whatever its backend. The backend is often a runtime value, and a fallback from the process
-    backend to threads (loky refusing to nest inside a worker thread) is exactly how the X6 crash reached numba.
-    """
-    if "ThreadPoolExecutor" in _called_names(node):
-        return True
-    return any(isinstance(call, ast.Call) and (getattr(call.func, "id", None) or getattr(call.func, "attr", None)) in _FAN_OUT_CALLS for call in ast.walk(node))
-
-
-def _called_names(node: ast.AST) -> Set[str]:
-    """Every name called inside a function body that is NOT already under the guard.
-
-    Per CALL, not per module. Marking a whole module safe because one of its functions takes the guard is
-    what let a real crash through: ``_hermite_prewarp`` guards its fourier replay, and the walk then
-    treated ``fit_pair_prewarp_als`` in the same file as covered when it was not.
-    """
-    guarded = _guarded_call_nodes(node)
-    out = {getattr(c.func, "id", None) or getattr(c.func, "attr", None) for c in ast.walk(node) if isinstance(c, ast.Call) and id(c) not in guarded}
-    # ``joblib.delayed(fn)`` hands fn to the pool worker, so a bare function name passed there is a callee even though it is not called here.
-    for c in ast.walk(node):
-        if isinstance(c, ast.Call) and (getattr(c.func, "id", None) or getattr(c.func, "attr", None)) == "delayed":
-            out |= {a.id for a in c.args if isinstance(a, ast.Name)}
-    return {n for n in out if n}
+    names = [getattr(c.func, "id", None) or getattr(c.func, "attr", None) for c in calls]
+    out = {name for call, name in zip(calls, names) if id(call) not in guarded}
+    for call, name in zip(calls, names):
+        if name == "delayed":
+            out |= {a.id for a in call.args if isinstance(a, ast.Name)}
+    called = {n for n in out if n}
+    starts_pool = "ThreadPoolExecutor" in called or any(name in _FAN_OUT_CALLS for name in names)
+    edges = set(called)
+    if tables and not guarded:
+        referenced = {n.id for n in nodes if isinstance(n, ast.Name)}
+        for table, members in tables.items():
+            if table in referenced:
+                edges |= members
+    return edges, starts_pool
 
 
 def _dispatch_tables(tree: ast.AST) -> Dict[str, Set[str]]:
@@ -149,25 +143,14 @@ class Package:
                 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
                 self.where.setdefault(node.name, []).append(path)
-                edges = _called_names(node)
-                # A function that touches a dispatch table can call anything in it, so treat every entry
-                # as an edge. Referencing the table is enough -- the lookup and the call are usually two
-                # statements apart, and tracking the variable between them buys nothing here.
-                # A dispatch-table edge is added from a bare REFERENCE to the table, because the lookup
-                # and the call are usually separate statements. That bypasses the per-call guard check,
-                # so a function that guards its dispatched call (``with ...: builder(x)``) would still be
-                # reported for every member. If the function guards anything at all, take that as guarding
-                # the dispatch too -- an over-approximation, but the alternative reports four false paths
-                # for every guarded table.
-                if not _guarded_call_nodes(node):
-                    referenced = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
-                    for table, members in tables.items():
-                        if table in referenced:
-                            edges |= members
+                # A function that touches a dispatch table can call anything in it, so every entry is an edge (see ``_function_facts``).
+                # A reference to the table is enough, because the lookup and the call are usually separate statements; a function that
+                # guards anything at all is taken to guard the dispatch too, an over-approximation that avoids four false paths per table.
+                edges, starts_pool = _function_facts(node, tables)
                 self.calls[(path, node.name)] = edges
                 if _is_parallel_kernel(node):
                     self.kernels.add(node.name)
-                if _starts_thread_pool(node):
+                if starts_pool:
                     self.pools.append((path, node.name))
 
     def reachable_kernels(self, path: Path, fname: str) -> Dict[str, str]:

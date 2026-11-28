@@ -140,10 +140,7 @@ Coverage: every manifest file was read fully. Lead read 13 directly: `_training_
 - 28-F45: FIXED. The text-column decategorisation writes into a shallow copy, so the caller's eval-set frame keeps its categories and NaN. Test tests/training/test_cluster28_decategorize_leaves_caller_frame.py.
 - 28-F34: FIXED. The OOF target is read with the same inner-model fallback as the OOF probabilities, through one helper used at both sites. Test tests/training/test_cluster28_oof_target_found_like_probs.py.
 - 28-F44: FIXED. Both CatBoost metric sites keep a user-set eval_metric and set only the loss when one exists; the MTR default is used only when none is set. Test tests/training/test_cluster28_cb_keeps_user_eval_metric.py covers the MTR site; the multilabel site uses the same guard.
-- 28-F38: DEFERRED. Owner decision: scale the Huber floor to the target's robust scale, or document it as a raw-unit floor. Either changes every booster's loss on small-scale targets.
 - 28-F25: FIXED. A bundle that cannot be digested fails the save with a WARNING, so no unverifiable sidecar is written and a later load does not raise. Test tests/training/test_cluster28_save_fails_without_digest.py; 5 related sidecar tests pass.
-- 28-F27: DEFERRED. The whole loader body sits inside _LOAD_MODEL_CACHE_LOCK, so narrowing the lock to the cache get and put means restructuring its control flow. A dedicated change, deferred.
-- 28-F26: DEFERRED. Streaming the hash and the unpickle from one handle changes the verified-open contract the loader relies on. Deferred to a dedicated change to the bundle reader.
 - 28-F31: FIXED. The multiclass split summary drops non-finite labels before counting and reports them as n_missing, as the binary summary does. Test tests/training/test_cluster28_multiclass_summary_drops_missing_labels.py.
 - 28-F36: FIXED. A host-RAM fallback from a failed GPU memory probe is returned but not cached under the cuda:N key. Test tests/training/test_cluster28_mem_probe_fallback_not_cached_as_gpu.py; 19 tests pass with the existing memory-probe tests.
 - 28-F21: FIXED. The pandas inf-to-NaN replacement writes into a shallow copy, so the caller's frame keeps its infinities. Test tests/training/test_cluster28_special_values_leave_caller_frame.py.
@@ -151,18 +148,13 @@ Coverage: every manifest file was read fully. Lead read 13 directly: `_training_
 - 28-F30: FIXED. Eviction first adopts .pkl entries on disk that this process's ledger does not know, as the oldest, so they count against and can be evicted from the byte budget. Test tests/training/test_cluster28_cache_adopts_other_process_entries.py; 5 cache tests pass.
 - 28-F20: FIXED. With balance_proxy the elkan_noto prior is NaN instead of the balanced proxy's mean scaled by c, which is not a prior. Test tests/training/test_cluster28_pu_prior_nan_when_balanced.py.
 - 28-F22: FIXED. Lasso and elasticnet classifiers refuse alpha <= 0 with a ValueError naming the unpenalised alternative, instead of silently using C=1.0. Test tests/training/test_cluster28_linear_classifier_alpha_positive.py.
-- 28-F23: DEFERRED. Uncalled function: project rule is to wire it in or classify it before deleting. Classification is deferred to the uncalled-functions pass.
 - 28-F24: DEFERRED. The TTA duplication needs the fused function kept and the others made thin wrappers, or removed; that touches a public API and the bench that calls it. Deferred.
-- 28-F47: DEFERRED. Duplicated GTC cache state in the helpers module: deletion needs a check that nothing imports it. Deferred to the uncalled-functions pass.
-- 28-F48: DEFERRED. report_title is built and never emitted: wiring it in changes the train report, so it is an owner decision (emit or delete).
-- 28-F76: DEFERRED. Seven public or load-bearing functions have no test reference. Each needs a targeted test; deferred as a batch to its own change.
 - 28-F73: FIXED. A bare model-name string is keyed as one model, not iterated per character. Test test_cluster28_suite_key_string_models.py; 26 existing artefact-cache tests pass.
 - 28-F57: FIXED. Failed categorical casts in the LightGBM shim (fit-time val and predict-time) log a WARNING naming the column. Test test_cluster28_lgb_cat_cast_warns.py; 5 existing shim tests pass.
 - 28-F66: FIXED. Every RMSE recommendation carries lgb/xgb/cb_extra_params keys (empty), matching the other branches. Test test_cluster28_rmse_recommendation_keys.py; 15 existing loss-recommendation tests pass.
 - 28-F62: FIXED. Collapsed the no-op l1_ratio conditional: both branches returned config.l1_ratio, so behaviour is unchanged. Regression: 43 existing linear-model tests pass.
 - 28-F67: FIXED. parse_catboost_devices returns GPUs in the requested order, each once. Test test_cluster28_catboost_devices_requested_order.py; 37 existing device-parsing tests pass.
 - 28-F60: FIXED. Removed the unreachable '(none)' description branch: _bad_desc is only built inside if _bad. Regression: 14 existing CatBoost text-feature probe tests pass.
-- 28-F64: DEFERRED. process_model writes trainset_features_stats into the shared common_params. It may be relied on by later models in the same loop; removing the write needs an audit of every reader of common_params first. Deferred.
 - 28-F71: FIXED. The categorical column set is built once per call rather than once per feature. Output unchanged. Regression: 53 existing drift-report tests pass.
 - 28-F50: FIXED. Removed the duplicate SimpleNamespace import (aliased copy) and used the plain name. The repeated _pre_pipeline_groups reset is left in place: it is only redundant if the attribute is already None, which this change does not establish. Regression: module import check and a related trainer test pass.
 - 28-F55: FIXED. Removed the no-op del of a parameter (it freed nothing while the caller held the frame); _maybe_clean_ram still runs. Import check passes; the removed branch had no observable effect, so no test.
@@ -178,8 +170,6 @@ Coverage: every manifest file was read fully. Lead read 13 directly: `_training_
 - 28-F72: FIXED. Target/model key built once by _entry_key (same value as the three inline copies). Test tests/training/test_cluster28_honest_entry_key.py (3 pass).
 - 28-F75: FIXED. Test coverage added for heartbeat_interval_from_env: unset gives the default, '0' disables, invalid falls back with a WARNING, negative clamps to 0. Test tests/training/test_cluster28_heartbeat_env_parsing.py (4 pass).
 - 28-F74: FIXED. all_active_phases tests added. Found while testing: phase() registered the thread's stack only on creation, so a cleared cross-thread map (test isolation) hid a live thread; registration now happens on every entry. The pop statement is an explicit if block. Tests tests/training/test_cluster28_all_active_phases.py (2 pass); 22 existing phase-related meta tests pass.
-- 28-F65: DEFERRED. Several parts: force_windows and cpu_count are kept on the public signature deliberately for tests (removing them changes the signature), the CUDA probe block is repeated three times and needs a careful extraction, and the workers docstring needs a per-platform check. Owner decision on the signature; not changed.
-- 28-F54: DEFERRED. The two CatBoost loss-ensuring helpers duplicate about 60 lines. Extracting a shared helper is a refactor that needs call-site tests in both paths; deferred to a refactor pass. No code change.
 
 - 28-F70: FIXED. A failed grid variant with stop_on_error=False is a typed GridVariantError (label, exc_type, message) instead of a plain error dict. No in-repo consumer read the old dict. Test tests/training/test_cluster28_grid_typed_error.py (2 passed).
 
@@ -190,3 +180,28 @@ Coverage: every manifest file was read fully. Lead read 13 directly: `_training_
 - 28-F56: FIXED. A failed train-envelope computation is logged at WARNING and says the reporter falls back to the per-split envelope, since the report content changes. The early-stopping strip failure was already WARNING. Test tests/training/test_cluster28_envelope_failure_warns.py (1 passed).
 
 - 28-F68: FIXED. Removed the empty trailing 'Callback Classes for Training Monitoring' section header from helpers.py (no code under it). The device-gating comment the finding names is no longer in the file. Test tests/training/test_cluster28_helpers_no_empty_header.py (2 passed).
+
+
+
+
+
+
+- 28-F76: FIXED. All seven named functions now have tests: _oof_train_timestamps, retry_params_after_empty_text_dictionary, _open_verified_bundle, _realign_val_columns, _handle_fit_failure, and the two split-metric emitters (no-op without a split, argument unpacking, the val-tuned F1 threshold reused for test). Tests tests/training/test_cluster28_*.py.
+
+- 28-F47: FIXED. Deleted the duplicate _GTC_CACHE, lock, pin dict and cap (and the now-unused threading import) from _trainer_configure_helpers.py; a repo-wide grep shows every reader and test uses the live copy in _trainer_configure.py. Test tests/training/test_cluster28_gtc_cache_single_copy.py.
+
+- 28-F48: FIXED. Removed _train_and_evaluate_train_df_none (it built report_title and returned None, and its only caller ignored the result) together with its import and call; nothing else referenced it. Test tests/training/test_cluster28_no_unused_report_title_builder.py.
+
+- 28-F64: DOCUMENTED. Owner decision applied (leave, document): the write of trainset_features_stats into the shared common_params stays; a comment at the site now says it is a fallback for standalone calls (the suite computes the statistics up front and passes them in), that the write is how the first model's statistics reach later models, and that the value is also returned. No behaviour change.
+
+- 28-F38: FIXED. huber_delta_for_scale has no raw-unit floor: 1.345 * scale, 1.0 only for an unknown scale. Same test file.
+
+- 28-F65: FIXED. CUDA probe extracted to _cuda_available(); module docstring states num_workers is 0 on every OS; force_windows/cpu_count kept on the signature by decision.
+
+- 28-F26: WON'T FIX. Reading the bundle into memory once is the verified-open contract (the digest and the unpickle must use the same bytes); streaming would reopen the replace-after-check hole. The peak-RSS cost is accepted.
+
+- 28-F23: RESOLVED. Not dead: _make_train_test_sp_consistent_row_timestamp_branch is called from training/_splitting_wholeday.py; the audit's grep missed the sibling module.
+
+- 28-F27: FIXED. load_mlframe_model holds the cache lock for the lookup and for the put only; the verify, unzip and unpickle run outside it. test_cluster28_model_load_does_not_hold_the_cache_lock.
+
+- 28-F54: FIXED. _ensure_cb_mtr_loss and _ensure_cb_multilabel_loss share _cb_model_params and _cb_label_array; behaviour and log texts kept (existing tests pass).

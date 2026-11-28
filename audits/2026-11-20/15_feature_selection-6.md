@@ -52,9 +52,6 @@ So the audit is incomplete. Roughly 60% of the manifest lines were not read, so 
 - 15-F2: RESOLVED. The dispatcher completes ragged per-run tables with fi_missing_policy before the tree and linear aggregators run, as the legacy path does. Test tests/feature_selection/test_dispatched_agg_imputes_ragged_runs.py; 3 existing importance-agg tests pass. Commit below.
 - 15-F8: FIXED. a callable prescreen's result is filtered to the candidate names the search offered; no direct test (the prescreen path needs a full RFECV fixture)
 - 15-F9: FIXED. the importance callable is called with target only when its signature accepts it, so a TypeError inside it runs once; tests/feature_selection/test_cluster15_importance_getter_and_prescreen.py
-- 15-F6: DEFERRED. not changed in this pass; checkpoint-state or performance refactor needing a design decision (see cluster report)
-- 15-F10: DEFERRED. not changed in this pass; checkpoint-state or performance refactor needing a design decision (see cluster report)
-- 15-F11: DEFERRED. not changed in this pass; checkpoint-state or performance refactor needing a design decision (see cluster report)
 - 15-F17: FIXED. All-NaN column gets mean 0 and std 1 in the knockoff standardisation, so its knockoff is finite. Test test_cluster15_knockoff_all_nan_column.py.
 - 15-F12: FIXED. Deleted the unused nested _is_discrete (superseded by _is_discrete_v2, which is kept and used). Tests tests/feature_selection/test_cluster15_unused_is_discrete_removed.py plus tests/feature_selection/contracts/test_importance.py.
 - 15-F14: FIXED. _scaled_coef logs a throttled WARNING when std scaling is skipped for non-numeric data (was a silent pass); coefficients stay unscaled. Test tests/feature_selection/test_cluster15_scaled_coef_warns.py.
@@ -62,7 +59,6 @@ So the audit is incomplete. Roughly 60% of the manifest lines were not read, so 
 - 15-F19: FIXED. Knockoff helper docstring corrected: knockoffs come from the raw values and only the real slot is mean-imputed afterwards. Tests tests/feature_selection/test_cluster15_knockoff_doc_matches_code.py plus the existing all-NaN knockoff test.
 - 15-F15: FIXED. get_signed_linear_coef takes an optional trailing data argument used as the scaling fallback when train_data is None, matching the legacy path; train_data still wins. Tests tests/feature_selection/test_cluster15_signed_coef_scaling_fallback.py.
 - 15-F16: FIXED. Swap pass snapshots selected_features_per_nfeatures, evaluated_scores_mean and evaluated_scores_std before running and restores them in place on failure, so the argmax never reads a half-updated state. Tests tests/feature_selection/test_cluster15_swap_rollback.py; existing swap_top_k test files also pass.
-- 15-F13: DEFERRED. Three near-identical unwrap-to-inner-estimator loops with different attribute sets across the wrappers files. Consolidating them needs one attribute-set contract across the three call sites, deferred to a refactor pass. No code change.
 
 - 15-F3: FIXED. The RFECV checkpoint now saves and restores nofeatures_score, so a resumed run keeps its no-features baseline instead of NaN. Test tests/feature_selection/test_cluster15_checkpoint_round_trip.py (3 passed).
 
@@ -71,3 +67,11 @@ So the audit is incomplete. Roughly 60% of the manifest lines were not read, so 
 - 15-F5: FIXED. The RFECV checkpoint now saves and restores the signed importances onto the estimator, so dispatched linear aggregation sees the same scale after a resume. Test tests/feature_selection/test_cluster15_checkpoint_round_trip.py. The heavy test_biz_val_wrappers_rfecv.py file was not confirmed in this pass.
 
 - 15-F7: FIXED. Stability selection passes the bootstrap's fitted rows as train_data, so the coefficient scale comes from the rows the model was fit on rather than its out-of-bag rows. Test tests/feature_selection/test_cluster15_coef_scale_uses_fit_rows.py (2 passed).
+
+- 15-F6: FIXED. Stability selection counts failed estimator fits and importance computations and logs one WARNING when at least half failed (with an explicit note when none succeeded), regardless of verbose. Test tests/feature_selection/test_cluster15_stability_failed_fits_warn.py.
+
+- 15-F10: FIXED. The conditional-permutation leaf groups are built once per feature by one stable argsort, not by np.where per leaf per repeat; same rng draws, identical result. test_cluster15_leaf_permutation_groups_once.
+
+- 15-F11: WON'T FIX. Not a defect on the pinned pandas: pd.DataFrame(ndarray) shares memory (measured 0.5 ms for 50000 x 300 on pandas 2.3.3, shares_memory True), so no per-repeat matrix copy happens.
+
+- 15-F13: FIXED. One unwrap_estimator helper (attrs _final_estimator, regressor_, best_estimator_; family detection adds base_estimator) serves family detection, signed-coef extraction and the 'auto' getter; a fitted GridSearchCV was previously left opaque to get_signed_linear_coef. test_cluster15_one_unwrap_for_all_three_users.

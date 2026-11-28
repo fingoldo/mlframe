@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 __all__ = ["optimal_ordinal_cutpoints", "apply_cutpoints", "CUTPOINT_METRICS"]
 
 CUTPOINT_METRICS = ("qwk", "accuracy")
+_MAX_SCAN_CANDIDATES = 512  # candidate thresholds per cutpoint in the SciPy-free coordinate scan
 
 
 def apply_cutpoints(y_pred: np.ndarray, thresholds: np.ndarray, n_classes: int) -> np.ndarray:
@@ -49,6 +50,10 @@ def _coordinate_scan(y_true, y_pred, thr, n_classes, metric):
     """SciPy-free fallback: sweep each threshold over prediction midpoints, keep improvements, a few passes."""
     cand = np.unique(y_pred)
     mids = (cand[:-1] + cand[1:]) / 2.0 if cand.shape[0] > 1 else cand
+    if mids.shape[0] > _MAX_SCAN_CANDIDATES:
+        # Every candidate costs a full digitize + QWK, times thresholds times passes, so U unique predictions made this O(U * K * 4 * n). An evenly
+        # spaced subset of the sorted midpoints (quantile positions) bounds it; with at most ``_MAX_SCAN_CANDIDATES`` midpoints nothing changes (17-F17).
+        mids = mids[np.linspace(0, mids.shape[0] - 1, _MAX_SCAN_CANDIDATES).round().astype(np.int64)]
     best = _score(y_true, apply_cutpoints(y_pred, thr, n_classes), n_classes, metric)
     for _ in range(4):
         improved = False
@@ -136,8 +141,12 @@ def optimal_ordinal_cutpoints(
         if cand_score >= base_score:
             return cand_thr, cand_score
         return thr, base_score
-    except Exception:
-        # scipy.optimize failed -> fall back to the coordinate scan. Log at DEBUG so a genuine bug (vs a
-        # legitimately hard objective) is diagnosable rather than a silent optimizer swap.
-        logger.debug("ordinal cutpoints: scipy optimize failed; falling back to coordinate scan", exc_info=True)
+    except Exception as exc:
+        # scipy missing -> an expected, quiet fallback to the coordinate scan. Any other failure of the optimiser (or of the objective it calls) is not
+        # expected: it is logged at WARNING with its type, not hidden at DEBUG, then the scan runs. If the objective itself is broken the scan hits the same
+        # error and it propagates (audit 17-F14).
+        if isinstance(exc, ImportError):
+            logger.info("ordinal cutpoints: scipy.optimize unavailable; using the coordinate scan")
+        else:
+            logger.warning("ordinal cutpoints: scipy optimize failed (%s: %s); falling back to the coordinate scan", type(exc).__name__, exc, exc_info=True)
         return cast(tuple[np.ndarray, float], _coordinate_scan(yt, yp, thr, n_classes, metric))

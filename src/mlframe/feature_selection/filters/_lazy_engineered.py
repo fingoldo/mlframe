@@ -14,7 +14,6 @@ Used only for pandas frames of at least ``MLFRAME_FE_LAZY_REPLAY_MIN_ROWS`` rows
 
 from __future__ import annotations
 
-import builtins
 import functools
 import itertools
 import logging
@@ -23,7 +22,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Iterable
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Type
 
 import numpy as np
 import pandas as pd
@@ -150,8 +149,12 @@ def _prefetch_workers() -> int:
         import psutil
 
         count = psutil.cpu_count(logical=False) or 2
-    except Exception:  # psutil missing: the logical count
+    except Exception as exc:  # psutil missing: the logical count
+        from mlframe.utils.log_throttle import log_throttle
+
         count = os.cpu_count() or 2
+        log_throttle(logging.getLogger(__name__), "lazy_engineered.prefetch_workers_psutil", logging.WARNING,
+                     "prefetch pool size: the physical core count is unavailable (%s: %s); sizing it from the logical count of %d", type(exc).__name__, exc, count)
     return max(1, min(8, int(count)))
 
 
@@ -251,7 +254,7 @@ class LazyEngineeredDtype(ExtensionDtype):
     na_value = np.nan
 
     @classmethod
-    def construct_array_type(cls) -> "builtins.type[LazyEngineeredColumn]":
+    def construct_array_type(cls) -> "Type[LazyEngineeredColumn]":
         """The array class of this dtype."""
         return LazyEngineeredColumn
 

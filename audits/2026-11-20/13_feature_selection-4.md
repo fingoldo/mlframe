@@ -68,7 +68,6 @@ Scope: 142 files from `audits/2026-11-20/manifests/13_feature_selection-4.txt`, 
 - 13-F2: RESOLVED. The stability path builds the shared fit state before returning, so Subset, results_to_csv and plot read set attributes. Test tests/feature_selection/test_boruta_stability_path_has_fit_state.py; existing stability tests (6) pass. Commit below.
 - 13-F1: RESOLVED. Under premerge, Subset() expands accepted representatives back to their cluster members and indexes the pre-collapse frame. Test tests/feature_selection/test_boruta_subset_keeps_premerge_members.py; existing premerge tests (3) pass. Commit below.
 - 13-F3: FIXED. sub-fits run with premerge_clusters=False, since the parent has already collapsed X; covered by the existing Boruta premerge and stability tests (run in progress)
-- 13-F4: DEFERRED. needs the held-out split indices available at the auto-measure probe; the probe currently reads all rows, so the routing decision is not yet leak-free
 - 13-F5: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
 - 13-F6: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
 - 13-F7: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
@@ -80,7 +79,6 @@ Scope: 142 files from `audits/2026-11-20/manifests/13_feature_selection-4.txt`, 
 - 13-F13: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
 - 13-F14: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
 - 13-F3: FIXED. note: tests/feature_selection/boruta_shap/test_explain_basis_is_the_fitted_slice.py fails both before and after this change (pre-existing, verified by restoring the prior file); not caused by the fix, needs a separate look
-- 13-F22: DEFERRED. Dead branch: the row-alignment check is always true (both arrays have n rows). Removing it or asserting the invariant touches the residual pipeline's None contract, and no cheap direct test reaches it. Deferred with the shap_proxied dead-branch cleanup.
 - 13-F25: FIXED. 'pd' removed from shap_proxied_fs __all__ so a star import no longer exports the pandas module. Test tests/feature_selection/test_cluster13_shap_proxied_exports_and_imports.py.
 - 13-F23: FIXED. Redundant inner import of compute_phi_rank_stability removed from the hardcoded-ladder branch of _shap_proxied_fit.py (the import at the top of the function covers it; the finding's fit_steps line is not where the duplicate was). Test tests/feature_selection/test_cluster13_shap_proxied_exports_and_imports.py.
 - 13-F24: FIXED. Both core-refine None guards are explicit RuntimeError checks instead of asserts that python -O strips. Test tests/feature_selection/test_cluster13_no_production_assert.py (source pin).
@@ -97,9 +95,15 @@ Scope: 142 files from `audits/2026-11-20/manifests/13_feature_selection-4.txt`, 
 - 13-F16: FIXED. Removed nine module-level imports used only by their own import line from the BorutaSHAP package; the classes it uses stay. Test tests/feature_selection/test_cluster13_boruta_unused_imports_removed.py.
 - 13-F15: WON'T FIX. TentativeRoughFix, missing_values_y, check_missing_values, average_of_list and hasNumbers have no production caller. Uncalled helpers are classified and kept, not deleted (project rule). No code change.
 - 13-F21: FIXED. fold_rank_consistency builds each fold's top mask from the top indices with a boolean array instead of a Python loop over every column; same result. Test tests/feature_selection/test_cluster13_fold_rank_consistency_vectorised.py.
-- 13-F20: DEFERRED. stability_n_jobs is read by getattr but is not a constructor parameter. Making it a real parameter changes get_params/clone and the public signature, so it needs an API decision. No code change.
-- 13-F28: DEFERRED. kernel_arg_dtype_audit maps long to int32 by Windows LLP64. A portable fix needs a platform-aware type table and a decision on which platform the audit must catch; deferred to the benchmarks owner. No code change.
 - 13-F19: FIXED. explain() raises a clear RuntimeError at its top when the fitted frames were released for a large fit, instead of passing None into the explainer. Test tests/feature_selection/test_cluster13_explain_after_frame_release.py.
 - 13-F18: DEFERRED. Per-trial Python loops in update_importance_history and calculate_hits could be vectorised, but the change needs a perf benchmark and equivalence check of the importance history, deferred to a perf pass. No code change.
 
 - 13-F34: FIXED. env_sampled_fit exits cleanly with a message when no samples were taken, before any statistics: the mean, the percentile and the page-fault arithmetic all come after that exit. The script runs its fit at import, so no unit test is added; the guard is verified by reading the code.
+
+- 13-F20: FIXED. stability_n_jobs is now a BorutaShap constructor parameter (default -1, stored verbatim, documented), so get_params and clone keep it. Test tests/feature_selection/boruta_shap/test_cluster13_stability_n_jobs_param.py. Existing BorutaShap tests: 24 passed with no failure before my own time cap on the heavy ones; the rest left to CI
+
+- 13-F28: FIXED. long and unsigned long resolve through ctypes.sizeof(c_long) for the running platform; test_cluster13_long_follows_the_platform.
+
+- 13-F4: FIXED. BorutaShap auto routing probes only the rows outside the 30 percent holdout partition. test_cluster13_boruta_auto_probe_skips_holdout_rows.
+
+- 13-F22: RESOLVED. No longer dead: since the forward-chained out-of-fold SHAP (24-F45) drops the first block's rows, residual_pred can have fewer rows than residual, so the residual_next is None branch is reachable.

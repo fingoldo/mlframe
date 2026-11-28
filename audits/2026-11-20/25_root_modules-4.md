@@ -144,7 +144,6 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F38: FIXED. compute_fairness_metrics returns an empty DataFrame with the documented index when no subgroup produced a row. Test tests/metrics/test_cluster25_contract_fixes.py.
 - 25-F45: FIXED. fast_log_loss_binary converts its inputs with np.asarray before reading attributes, so lists work. Test tests/metrics/test_cluster25_contract_fixes.py.
 - 25-F54: FIXED. The return annotation of prepare_trials_dataset is the tuple it returns. Test tests/metrics/test_cluster25_contract_fixes.py.
-- 25-F25: DEFERRED. Needs an owner decision on the run lifecycle: _start_run_with_retries ends the run before returning it, so the caller's handle is already closed. Removing end_run changes when runs close for every caller.
 - 25-F49: FIXED. compute_all_metrics returns {} for learning_to_rank rather than regression metrics under ranking keys. Test tests/metrics/test_cluster25_ranking_round_has_no_regression_block.py.
 - 25-F40: FIXED. Prewarm imports shap without replacing is_transformers_lm on the shared module; the SHAP use site keeps its own scoped patch. No unit test: the cold shap import is too slow for the unit suite.
 - 25-F47: FIXED. The precision method reports 1 - precision, an error like the other methods, so the aggregate moves the right way. Test tests/metrics/test_cluster25_ice_precision_is_an_error.py.
@@ -156,10 +155,7 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F22: FIXED. Both the live modular report and the recipe report use one op-to-symbol helper, so diff reads as a minus. Test tests/feature_selection/test_cluster25_structure_op_symbols.py.
 - 25-F39: FIXED. numba_warmup guards each kernel separately, so one signature mismatch no longer skips the other compiles. The function is public and stays. Test tests/metrics/test_cluster25_numba_warmup_per_kernel.py.
 - 25-F36: FIXED. The kernel tuning cache is loaded once per process; a failed load is retried, as before. Test tests/metrics/test_cluster25_kernel_tuning_cache_loaded_once.py.
-- 25-F50: DEFERRED. Duplicated bodies in _ice_metric.py: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass.
 - 25-F51: DEFERRED. Duplicated bodies in ranking.py: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass.
-- 25-F52: DEFERRED. Duplicated bodies in _multilabel_extras.py: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass.
-- 25-F53: DEFERRED. Duplicated logical-constraint loops: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass.
 - 25-F35: DEFERRED. Keeping labels on the device changes cupy semantics for every caller and needs a GPU benchmark on real hardware before it can be called safe.
 - 25-F57: FIXED. Prefilter scans candidate sizes ascending so the smallest qualifying size wins for unsorted input. Test test_cluster25_prefilter_unsorted_sizes.py.
 - 25-F56: FIXED. Dead marginals array removed from the MI kernel; output unchanged. Regression: existing MI parity and range tests (test_mi_cross_parity.py, test_mi_kernels_reject_out_of_range_codes.py), 28 passing.
@@ -184,3 +180,11 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F61: DOCUMENTED. The CatBoost depth space is randint(1, 17), so depth 16 is reachable (scipy randint excludes the high bound; the comment at tuning_catboost.py:55 says so). The loss_function list at :257 is a deliberate exclusion that applies only when leaf_estimation_method is Newton, and it is commented there. No behaviour change beyond the depth fix already in place.
 
 - 25-F68: FIXED. metrics.__all__ no longer exports internals (logger, logging, np, numba, annotations, core, Callable); every listed name resolves. Test tests/metrics/test_cluster25_metrics_all_no_internals.py (2 passed).
+
+- 25-F25: FIXED. A newly created run is returned live (end_run removed from the success path); docstring says the caller ends it. test_new_run_is_returned_live_not_ended; stale test_get_or_create_mlflow_run_gives_up_after_5_failures updated to the RuntimeError contract of 25-F26.
+
+- 25-F50: FIXED. The class indicator of the ICE metric is built in one helper (_class_indicator_raw) for the three call sites. test_cluster25_class_indicator_single_helper.
+
+- 25-F52: PARTIAL. The standalone multilabel F1 functions and the fused block are pinned to each other by a parity test (including a zero-support label) instead of being merged. test_cluster25_multilabel_f1_helper_agrees_with_the_block.
+
+- 25-F53: FIXED. apply_logical_constraints chooses the hard-pass backend (and its tuned-cache lookup) once per call; a cupy failure downgrades for the remaining passes. test_cluster25_logical_constraints_backend_chosen_once.

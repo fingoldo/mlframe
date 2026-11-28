@@ -92,25 +92,12 @@ Counts below are the number of files under `tests/` whose text names the functio
 - 20-F5: RESOLVED. Target drift verdict does not run the binary class-1 proportion test for multiclass targets; it reports the mean shift and states that no drift flag applies. Test tests/reporting/test_target_drift_multiclass_no_false_flag.py; 217 existing drift/error-analysis tests pass. Commit below.
 - 20-F9: FIXED. the DeLong warning now says labels outside {0, 1} are excluded from both classes, matching the code; no separate test
 - 20-F17: FIXED. the per-alpha pinball panel drops non-finite rows first, as its sibling panels do; tests/reporting/test_cluster20_pinball_panel_nan.py
-- 20-F7: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F8: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F10: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F11: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F12: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F13: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F14: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F15: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F16: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F18: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F19: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F20: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F21: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F22: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F23: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F24: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F25: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F26: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F27: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F1: WON'T FIX. Not reproduced: the label swap was tried and reverted. The WORM verdict already labels a long positive-tail residual RIGHT-SKEW (tests/reporting/test_worm_plot_verdict_is_operative.py pins it, 13 pass on HEAD), so the finding's premise fails
 - 20-F30: WON'T FIX. _per_query_groups has no production caller, but it is the parity reference for the live group slices: two tests import it, and the shared uncalled-functions allowlist classifies it as a deliberately kept reference. Not deleted.
 - 20-F29: FIXED. Confusion-matrix hidden-values note is joined to the title only when a title is set, so a missing title no longer becomes the literal 'None'. Test tests/reporting/test_cluster20_confusion_title_none.py (source pin); existing confusion-matrix tests pass.
@@ -128,5 +115,34 @@ Counts below are the number of files under `tests/` whose text names the functio
 - 20-F41: FIXED. Grouping helper logs a WARNING with the count of rows that have a missing label and so belong to no group; fully labelled input is silent. Test tests/reporting/test_cluster20_grouping_missing_logged.py; 9 existing grouping tests pass.
 - 20-F45: FIXED. Calibration chart subsample indexes s and t directly with the drawn indices instead of a one-off lambda; same values. Test tests/training/test_cluster20_calibration_subsample_direct_index.py.
 - 20-F43: FIXED. Fuzzy-membership docstring and comment now state the fit draw is bounded and with replacement, matching rng.integers. Test tests/training/test_cluster20_fuzzy_subsample_wording.py.
-- 20-F42: DEFERRED. The panel's CI base rate uses the full y while the table's point estimate uses its own subsample base (row_idx). Aligning them needs category_discriminability_table to return the base it used, which changes its return shape. Deferred to a pass that changes that API. No code change.
 - 20-F44: FIXED. __all__ moved to the end of _error_analysis_shared; blank-line gap added before _frame_rows in _drift_shared. Test tests/training/test_cluster20_shared_module_layout.py.
+
+- 20-F10: FIXED. Heterogeneity noise floor uses the prevalence of the finite labels, so one NaN label no longer makes it NaN. Test test_cluster20_nan_prevalence_bench_and_pdp_warn.py
+
+- 20-F16: FIXED. The ndarray path of _resolve_feature_matrix refuses feature_names whose length differs from the column count, as the DataFrame path does. Test test_cluster20_axis_contracts_and_probes.py
+
+- 20-F19: FIXED. Relevance-grade count uses the value range (a span of at most 12 grades needs no scan), else a full unique, instead of probing only the first 50k rows. Test test_cluster20_axis_contracts_and_probes.py
+
+- 20-F23: FIXED. category_discriminability_table checks X against y length before sampling, so a longer X is refused. Test test_cluster20_axis_contracts_and_probes.py
+
+- 20-F25: FIXED. The Spearman bench sets _rank_stats.SPEARMAN_NJIT_MIN_N (where spearman reads it) instead of the removed prediction_stability attribute. Test test_cluster20_nan_prevalence_bench_and_pdp_warn.py
+
+- 20-F26: FIXED. metric_over_time marks the axis as time only for a datetime index; otherwise x_is_time is False and the label is bucket. Test test_cluster20_axis_contracts_and_probes.py
+
+- 20-F27: FIXED. A failed SHAP pair choice in the 2-D PDP is logged at WARNING (was DEBUG), naming the exception. Test test_cluster20_nan_prevalence_bench_and_pdp_warn.py. tests/reporting/test_cluster20_nan_prevalence_bench_and_pdp_warn.py, tests/reporting/test_cluster20_axis_contracts_and_probes.py; existing chart tests 992 passed, one unrelated xgb dmatrix shim failure not checked on HEAD
+
+- 20-F11: FIXED. calibration_drift base rate is the mean of the finite labels, and the usable-window note counts windows with a finite ECE. Test tests/reporting/test_cluster20_drift_nan_label_base_rate.py
+
+- 20-F13: FIXED. Model-card heteroscedasticity Spearman uses the shared average-rank implementation, so tied predictions no longer make it depend on row order; local rank helper import removed. Test tests/reporting/test_cluster20_model_card_spearman_ties.py.
+
+- 20-F7: FIXED. Non-finite values get a split-gain bin code of their own above every finite bin, so missing rows no longer dilute the top finite bin and a missingness-driven column is ranked. Test tests/reporting/test_cluster20_split_gain_missing_bin.py.
+
+
+- 20-F12: FIXED. bootstrap_ap_ci returns the distinct-threshold AP (sklearn definition, same as the PR panel) and shifts the interval by the gap to the per-row step sum, so the interval is centred on the AP the title shows under tied scores. Test tests/reporting/test_cluster20_ap_ci_matches_displayed_ap.py.
+
+
+- 20-F15: FIXED. Owner decision applied (option A): the module-level matrix cache keyed on id(X) is gone (with clear_feature_matrix_cache and its lock). _resolve_feature_matrix is a plain resolver; the shared dispatcher prep now carries a DenseFeatureMatrix holder over the sub-frame and hands it to weak_segment_heatmap and find_weak_slices through a new feature_matrix= argument, so the second builder reuses the first densify without a hidden global, an in-place edit is seen by the next resolve, and the dense copy lives only as long as the prep entry. Callers that pass nothing densify as before. Test tests/reporting/test_shared_error_prep.py (rewritten around the holder). One unrelated failure in tests/test_meta/test_shared_uncalled_functions.py comes from _nested_parallel_scan._starts_thread_pool, added by another commit (85f4aa9cf).
+
+- 20-F8: FIXED. Owner decision applied (option B): the multilabel and multiclass reliability panels pass LinePanelSpec.x as a tuple of per-series x arrays (the spec already supported it), each curve at its per-bin MEAN prediction (NaN where the bin is empty, matching the NaN observed rate), the pooled series at the pooled mean prediction, and the diagonal on the uniform grid; the x labels say 'Mean predicted P(...)' again because they are now true. The legend ECE already used the mean prediction. Tests tests/reporting/test_cluster20_reliability_curves_at_mean_prediction.py (including a render on both backends) and the earlier multilabel ECE test updated.
+
+- 20-F42: FIXED. The panel's interval base rate is computed over the same row subsample as the table (count_subsample_rows / count_base_rate shared) without changing the table's return shape. test_cluster20_panel_ci_base_matches_the_table_subsample.
