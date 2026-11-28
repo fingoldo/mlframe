@@ -232,11 +232,13 @@ def test_unset_env_keeps_the_serial_loop_on_a_large_frame(monkeypatch):
     assert not called
 
 
-def test_unset_env_uses_the_auto_workers_on_a_small_frame(monkeypatch):
-    """Default (no env) on a small frame of a host with enough cores: the auto worker count; an explicit value wins."""
+def test_auto_worker_rule_on_a_small_frame(monkeypatch):
+    """The auto rule (when a default is configured): the auto count on a small frame of a host with enough cores, one otherwise; an explicit value wins. The shipped default is one worker."""
+    assert _pairs_concurrent._AUTO_WORKERS == 1
     monkeypatch.delenv(_pairs_concurrent.PAIR_WORKERS_ENV, raising=False)
+    monkeypatch.setattr(_pairs_concurrent, "_AUTO_WORKERS", 3)  # the shipped default is 1 (see the constant's note); the rule itself is pinned here
     monkeypatch.setattr(_pairs_concurrent.os, "cpu_count", lambda: 8)
-    assert _pairs_concurrent.requested_pair_workers(100_000, 100) == _pairs_concurrent._AUTO_WORKERS
+    assert _pairs_concurrent.requested_pair_workers(100_000, 100) == 3
     assert _pairs_concurrent.requested_pair_workers(500_000, 1000) == 1
     monkeypatch.setattr(_pairs_concurrent.os, "cpu_count", lambda: 4)
     assert _pairs_concurrent.requested_pair_workers(100_000, 100) == 1

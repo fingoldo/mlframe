@@ -439,11 +439,15 @@ def credit_columns(
     alpha: float = ALPHA,
     seed: int = 0,
     passes: int = 2,
+    controls: "np.ndarray | None" = None,
 ) -> "list[ColumnVerdict]":
     """One verdict per column of ``X`` (the columns already selected, in the order of their rank): which unary form, if any, a linear model should use instead of the identity.
 
     Columns are tested one at a time against the others, which enter the design in their current form (a column credited in the first pass enters the second pass transformed, so a transform that explains
     what a partner also explains is not credited twice). ``passes`` is the number of such sweeps; the decision of the last one stands. ``y`` is a continuous target (a binary class code works).
+
+    ``controls`` (rows x k, optional): columns the output already holds (the engineered survivors of the fit). They enter the design of every test as fixed partners, so a form is credited only for what the
+    output does not carry yet: a raw column the fused compound subsumes earns no form (it used to, and the credited forms then stood beside the compound as fragments).
     """
     # Intentional float64: regression sums of squares and p-values of the credit test
     X = np.asarray(X, dtype=np.float64)
@@ -455,6 +459,8 @@ def credit_columns(
         keep = np.sort(rng.choice(n, MAX_ROWS, replace=False))
         X, y = X[keep], y[keep]
         n = MAX_ROWS
+        if controls is not None:
+            controls = controls[keep]
     none = ColumnVerdict(None, 0.0, 1.0, False, 0.0, 0.0, 0.0)
     if n < 400 or m == 0 or not np.isfinite(y).all() or float(y.std()) <= 0.0:
         return [none] * m
@@ -462,6 +468,7 @@ def credit_columns(
     verdicts = [none] * m
     current = [X[:, j].copy() for j in range(m)]
     finite = [bool(np.isfinite(X[:, j]).all()) for j in range(m)]
+    fixed = [] if controls is None else [controls[:, k] for k in range(controls.shape[1]) if np.isfinite(controls[:, k]).all() and float(controls[:, k].std()) > 0.0]
     for _ in range(max(1, passes)):
         for j in range(m):
             raw = X[:, j]
@@ -471,14 +478,14 @@ def credit_columns(
             if not forms:
                 continue
             # a column with a non-finite value takes no part in the design of the others either
-            others_disc = [current[k][disc] for k in range(m) if k != j and finite[k]]
+            others_disc = [current[k][disc] for k in range(m) if k != j and finite[k]] + [c[disc] for c in fixed]
             best, gain, p_raw, s_id, s_best, _ = _test_column(raw[disc], y[disc], others_disc, forms, alpha / m, rng)
             p_family = min(1.0, p_raw * m)
             if p_family > alpha or gain <= 0.0:
                 current[j], verdicts[j] = raw.copy(), none
                 continue
             best_form = forms[best]
-            others_held = [current[k][held] for k in range(m) if k != j and finite[k]]
+            others_held = [current[k][held] for k in range(m) if k != j and finite[k]] + [c[held] for c in fixed]
             _, gain_h, p_h, _, _, _ = _test_column(raw[held], y[held], others_held, [best_form], alpha, rng)
             effect = heldout_mae_gain(y[disc], others_disc, raw[disc], y[held], others_held, raw[held], best_form)
             replicated = p_h <= alpha and gain_h > 0.0 and effect > 0.0

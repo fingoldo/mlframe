@@ -379,8 +379,8 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         categorical_fold_strategy: str = "frequency",
         categorical_fold_min_support: int = 5,
         # How a numeric column is binned: the PARTITION (``binning_scheme``), the COUNT RULE (``nbins_rule``) and a cap on the count (``nbins_cap``); see ``_binning_spec`` for every value.
-        # Default: equal-frequency bins (``quantile``) with the ``rice_capped`` count, ``min(round(0.3 n), round(2 n^(1/3)), nbins_cap)`` (20 at 1000 rows, 36 at 6000, 48 from about 13800). A target-independent
-        # scheme bins each column once per frame, so a suite of targets re-uses the codes. ``nbins_rule=None`` takes the scheme's own rule (``rice_capped`` for ``quantile``, ``freedman_diaconis`` for ``uniform``);
+        # Default: equal-frequency bins (``quantile``) with the ``sturges`` count, ``ceil(1 + log2 n)`` at most ``nbins_cap`` (11 at 1000 rows, 14 at 10000, 18 at 100000). A target-independent
+        # scheme bins each column once per frame, so a suite of targets re-uses the codes. ``nbins_rule=None`` takes the scheme's own rule (``sturges`` for ``quantile``, ``freedman_diaconis`` for ``uniform``);
         # the supervised schemes (``mdlp``, ``mdlp_validated``, ``optimal_joint``, ``mah``) and ``bayesian_blocks`` pick their own count and reject a rule. ``nbins_rule='fixed'`` bins every column into exactly
         # ``quantization_nbins`` bins (the discretiser of the FE operands). Measured on the default rule: 100000 x 100 with every family, wall 50.3 s at ``nbins_cap=64`` against 37.1 s at 48; out-of-fold
         # 80000 x 50 binary AUC 0.9491 at 64, 0.9507 at 48, 0.9305 at 32 (one fold failed); ``mdlp`` has the best ground-truth F1 (0.73) at about twice the wall. The MRMR hot path stays exclusively on the plug-in

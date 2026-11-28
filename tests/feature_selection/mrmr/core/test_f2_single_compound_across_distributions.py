@@ -229,31 +229,45 @@ def _heldout_ridge_r2(M, y):
     return float(cross_val_score(Ridge(alpha=1e-6), np.asarray(M, dtype=float), y, cv=3, scoring="r2").mean())
 
 
-@pytest.mark.parametrize("profile", _PROFILES)
-def test_f2_one_compound_under_distribution(profile):
-    """F2 one compound under distribution."""
+#: The binning choices the goal must hold under: the engineered column of a pair and the raw pair are compared at one resolution whatever the partition and the count rule (the default ``quantile`` with
+#: ``rice_capped`` bins the operands at 43 bins at 10000 rows, which broke every profile once the engineered column stayed at the nominal 10).
+_BINNINGS = {
+    "default": {},
+    "quantile_fixed10": dict(binning_scheme="quantile", nbins_rule="fixed", quantization_nbins=10),
+    "quantile_fixed20": dict(binning_scheme="quantile", nbins_rule="fixed", quantization_nbins=20),
+    "quantile_sturges": dict(binning_scheme="quantile", nbins_rule="sturges"),
+    "quantile_freedman_diaconis": dict(binning_scheme="quantile", nbins_rule="freedman_diaconis"),
+    "uniform": dict(binning_scheme="uniform"),
+    "mdlp": dict(binning_scheme="mdlp"),
+}
+_GRID = [pytest.param(profile, name, id=f"{profile}-{name}", marks=[] if name == "default" else [pytest.mark.slow]) for name in _BINNINGS for profile in _PROFILES]
+
+
+@pytest.mark.parametrize(("profile", "binning"), _GRID)
+def test_f2_one_compound_under_distribution(profile, binning):
+    """F2 one compound under distribution, under every binning scheme and count rule."""
     df, y = _make(profile, n=10_000, seed=42)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=2, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1).fit(df, y)
+        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=2, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1, **_BINNINGS[binning]).fit(df, y)
     names = [str(s) for s in fs.get_feature_names_out()]
     full, frag_ab, frag_cd = _classify(names)
-    assert all("e" not in _cols(nm) for nm in names), f"[{profile}] noise 'e' referenced: {names}"
+    assert all("e" not in _cols(nm) for nm in names), f"[{profile}/{binning}] noise 'e' referenced: {names}"
     if profile in _TWO_COLUMN_RECOVERY_PROFILES and not (len(full) == 1 and not frag_ab and not frag_cd):
         # accepted alternative: both halves present (a/b side and c/d side) and nothing lost for a linear consumer
         cols = set().union(*(_cols(nm) for nm in names))
-        assert {"a", "b"} & cols and {"c", "d"} & cols and "c" in cols, f"[{profile}] a half of the signal is missing: {names}"
+        assert {"a", "b"} & cols and {"c", "d"} & cols and "c" in cols, f"[{profile}/{binning}] a half of the signal is missing: {names}"
         ideal = np.column_stack([df["a"] ** 2 / df["b"], np.log(df["c"]) * np.sin(df["d"])])
         r2_selected = _heldout_ridge_r2(fs.transform(df), y)
         r2_ideal = _heldout_ridge_r2(ideal, y)
-        assert r2_selected >= r2_ideal - _TWO_COLUMN_R2_SLACK, f"[{profile}] the selection loses signal: ridge R^2 {r2_selected:.4f} against {r2_ideal:.4f} for the two ideal halves: {names}"
+        assert r2_selected >= r2_ideal - _TWO_COLUMN_R2_SLACK, f"[{profile}/{binning}] the selection loses signal: ridge R^2 {r2_selected:.4f} against {r2_ideal:.4f} for the two ideal halves: {names}"
         return
-    assert len(full) >= 1, f"[{profile}] no feature fuses both a/b and c/d halves: {names}"
-    assert not frag_cd, f"[{profile}] redundant c/d-only fragment(s) alongside the compound: {frag_cd} :: {names}"
-    assert not frag_ab, f"[{profile}] redundant a/b-only fragment(s) alongside the compound: {frag_ab} :: {names}"
-    assert len(full) == 1, f"[{profile}] expected exactly ONE fused compound, got {len(full)}: {full}"
+    assert len(full) >= 1, f"[{profile}/{binning}] no feature fuses both a/b and c/d halves: {names}"
+    assert not frag_cd, f"[{profile}/{binning}] redundant c/d-only fragment(s) alongside the compound: {frag_cd} :: {names}"
+    assert not frag_ab, f"[{profile}/{binning}] redundant a/b-only fragment(s) alongside the compound: {frag_ab} :: {names}"
+    assert len(full) == 1, f"[{profile}/{binning}] expected exactly ONE fused compound, got {len(full)}: {full}"
     # the c/d half must keep the log(c) factor (not degrade to bare sin(d))
-    assert "c" in _cols(full[0]), f"[{profile}] compound dropped the log(c) factor: {full[0]}"
+    assert "c" in _cols(full[0]), f"[{profile}/{binning}] compound dropped the log(c) factor: {full[0]}"
 
 
 # Production-scale grid for the SCALE GUARD below. 1M is the real deployment size; 100k is a mid scale.

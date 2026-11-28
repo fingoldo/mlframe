@@ -219,7 +219,7 @@ def _run_fe_step_impl_part5(
             fe_good_to_best_feature_mi_threshold,
             fe_max_external_validation_factors,
             st.numeric_vars_to_consider,
-            self.quantization_nbins,
+            st.pair_nbins,
             self.quantization_method,
             self.quantization_dtype,
             times_spent,
@@ -349,7 +349,7 @@ def _run_fe_step_impl_part4(
                 fe_good_to_best_feature_mi_threshold,
                 fe_max_external_validation_factors,
                 st.numeric_vars_to_consider,
-                self.quantization_nbins,
+                st.pair_nbins,
                 self.quantization_method,
                 self.quantization_dtype,
                 times_spent,
@@ -719,6 +719,9 @@ def _run_fe_step_impl_part1(self: Any, st: Any, cols: Any, verbose: Any, classes
     # ``fe_unary_preset='medium'`` regardless of whether Hermite ran.
     # feature_names_in_ is an ndarray (sklearn convention) - list() once so .index() works (ndarray has none)
     # and the comprehension below doesn't rebuild it per element.
+    from .._binning_spec import pair_stage_nbins
+
+    st.pair_nbins = pair_stage_nbins(self, len(X), getattr(st, "operand_nbins", None))  # the resolution of the raw operands the pair prescreen codes, so the engineered column and the operand quantities are compared at one scale
     st._fni_list = list(self.feature_names_in_)
     # name -> index map built once (O(F)) instead of an ``in`` test + ``.index()`` rescan of
     # ``_fni_list`` per ``col`` (O(F) each) - turns the O(K*F) lookup below into O(K+F).

@@ -61,8 +61,8 @@ def test_a_rule_given_to_a_scheme_that_picks_its_own_count_is_an_error(scheme):
 
 
 def test_the_scheme_without_a_rule_takes_its_own_default():
-    """``None`` resolves to ``rice_capped`` for ``quantile`` and ``freedman_diaconis`` for ``uniform``."""
-    assert make_binning_spec("quantile").rule == "rice_capped"
+    """``None`` resolves to ``sturges`` for ``quantile`` and ``freedman_diaconis`` for ``uniform``."""
+    assert make_binning_spec("quantile").rule == "sturges"
     assert make_binning_spec("uniform").rule == "freedman_diaconis"
     assert make_binning_spec("mdlp").rule is None
 

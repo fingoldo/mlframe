@@ -31,9 +31,11 @@ PAIR_WORKERS_ENV = "MLFRAME_FE_PAIR_WORKERS"
 _MAX_PAIR_WORKERS = 8
 
 
-#: Pair-scoring threads used without ``MLFRAME_FE_PAIR_WORKERS`` on a frame of at most ``_AUTO_MAX_CELLS`` cells (rows x columns), when the host has ``_AUTO_MIN_CORES`` cores. At 100000 x 100 three workers took the
-#: wall from 43.2 s (mean of five runs) to 39.7 s and the pair stage from 7.3-12.1 s to 6.4-7.1 s; at 500000 x 1000 they shared the 4 GB card, hit its pool limit (out-of-memory fallbacks) and the stage went from 87 to 103 s.
-_AUTO_WORKERS = 3
+#: Pair-scoring threads used without ``MLFRAME_FE_PAIR_WORKERS`` on a frame of at most ``_AUTO_MAX_CELLS`` cells (rows x columns), when the host has ``_AUTO_MIN_CORES`` cores. OFF by default (1): three workers took
+#: 100000 x 100 from 43.2 s to 39.7 s (mean of five runs each), but on a 112000-row frame in the unary-credit tests the three workers stopped in ``cp.asnumpy`` of the family gate for ten minutes (a hang on the
+#: shared card), and at 500000 x 1000 they exhausted the pool limit and slowed the stage 87 -> 103 s. The setting stays available through the environment variable; a default needs the GPU copies of the
+#: workers serialised first.
+_AUTO_WORKERS = 1
 _AUTO_MAX_CELLS = 30_000_000
 _AUTO_MIN_CORES = 6
 

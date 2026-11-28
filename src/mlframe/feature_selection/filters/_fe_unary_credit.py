@@ -87,7 +87,7 @@ def credit_unary_forms(
             verdicts = credit_columns_binary(block, (y == levels[1]).astype(np.float64), seed=seed)
         else:
             # Intentional float64: target and column statistics of the credit pass
-            verdicts = credit_columns(block, np.asarray(y, dtype=np.float64), seed=seed)
+            verdicts = credit_columns(block, np.asarray(y, dtype=np.float64), seed=seed, controls=_engineered_controls(mrmr, X))
         single_verdicts = {nm: v for nm, v in zip(names, verdicts) if v.form is not None}
     single_form = {nm: v.form for nm, v in single_verdicts.items()}
     # the interaction credit judges the sources of the pair columns, selected or not, with the main effect inside its block: where it credits a form it replaces the single-column form of the same column
@@ -99,6 +99,10 @@ def credit_unary_forms(
         interaction_verdicts, products = _credit_products(mrmr, X, np.asarray(y, dtype=np.float64), names, single_form, taken, seed=seed, verbose=verbose)
         interaction = {nm: v.form for nm, v in interaction_verdicts.items()}
     final = {**single_form, **{nm: f for nm, f in interaction.items() if f is not None}}
+    # a column credited ONLY through a product (no single-column credit) is worth a column of its own only when that product was accepted: the pair engine's compound often carries the product already, the
+    # product is then declined, and the lone form (``sq0(a)``, ``log(b)``, ``log(c)`` beside the fused ``a**2/b + log(c)*sin(d)``) is a fragment
+    in_products = {str(src) for recipe, _name in products for src in (getattr(recipe, "src_names", ()) or ())}
+    final = {nm: f for nm, f in final.items() if nm in single_form or nm in in_products}
     engineered = {str(n) for n in (getattr(mrmr, "_engineered_features_", None) or [])}
     forms_seen.update({nm: f.name for nm, f in final.items() if nm not in engineered})
     tied_seen = getattr(mrmr, "unary_forms_tied_", None)
@@ -123,6 +127,34 @@ def credit_unary_forms(
     mrmr.unary_forms_tied_ = tied_seen
     mrmr._unary_credit_soft_ = soft
     return out
+
+
+#: The credit conditions on at most this many engineered survivors (their continuous values, replayed from the recipes).
+MAX_CONTROLS = 12
+
+
+def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
+    """The continuous values of the engineered columns the fit holds (every recipe except a credited form), as a ``(rows, k)`` matrix, or ``None`` when there are none or none replays.
+
+    The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it."""
+    from ._fe_retention_subsumption import replay_candidate_continuous
+    from .engineered_recipes.shared import apply_recipe
+
+    columns: "list[np.ndarray]" = []
+    for recipe in (getattr(mrmr, "_engineered_recipes_", None) or [])[: 4 * MAX_CONTROLS]:
+        if str(getattr(recipe, "kind", "")).startswith("unary_credit"):
+            continue
+        try:
+            # Intentional float64: regression design of the credit test
+            values = np.asarray(replay_candidate_continuous(recipe, X, apply_recipe), dtype=np.float64).ravel()
+        except Exception as exc:  # an unreplayable column cannot condition the test
+            logger.debug("unary credit: control %r not replayed (%s)", getattr(recipe, "name", "?"), exc)
+            continue
+        if values.shape[0] == len(X) and np.isfinite(values).all() and float(values.std()) > 0.0:
+            columns.append(values)
+        if len(columns) >= MAX_CONTROLS:
+            break
+    return stack_columns(columns) if columns else None
 
 
 def _raw_ancestors(source: str, raw: "list[str]") -> "list[str]":

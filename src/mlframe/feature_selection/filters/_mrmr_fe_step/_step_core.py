@@ -196,6 +196,7 @@ def _run_fe_step_impl(
     # processes). Idempotent + best-effort (no-op without cupy); on exhaustion cupy raises OutOfMemoryError which
     # the GPU-FE try/excepts catch -> graceful CPU. Cheap: the once-flag short-circuits every call after the first.
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
+    st.operand_nbins = nbins  # the bin counts of the columns of ``data``: the pair stage scores its engineered columns at the resolution the raw operands carry
     try:
         from .._fe_gpu_vram import ensure_fe_gpu_pool_limit as _ensure_fe_gpu_pool_limit
         _ensure_fe_gpu_pool_limit()
