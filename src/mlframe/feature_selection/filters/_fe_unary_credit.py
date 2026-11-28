@@ -99,10 +99,6 @@ def credit_unary_forms(
         interaction_verdicts, products = _credit_products(mrmr, X, np.asarray(y, dtype=np.float64), names, single_form, taken, seed=seed, verbose=verbose)
         interaction = {nm: v.form for nm, v in interaction_verdicts.items()}
     final = {**single_form, **{nm: f for nm, f in interaction.items() if f is not None}}
-    # a column credited ONLY through a product (no single-column credit) is worth a column of its own only when that product was accepted: the pair engine's compound often carries the product already, the
-    # product is then declined, and the lone form (``sq0(a)``, ``log(b)``, ``log(c)`` beside the fused ``a**2/b + log(c)*sin(d)``) is a fragment
-    in_products = {str(src) for recipe, _name in products for src in (getattr(recipe, "src_names", ()) or ())}
-    final = {nm: f for nm, f in final.items() if nm in single_form or nm in in_products}
     engineered = {str(n) for n in (getattr(mrmr, "_engineered_features_", None) or [])}
     forms_seen.update({nm: f.name for nm, f in final.items() if nm not in engineered})
     tied_seen = getattr(mrmr, "unary_forms_tied_", None)

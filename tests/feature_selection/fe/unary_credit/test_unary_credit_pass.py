@@ -169,7 +169,7 @@ def test_several_signal_features_and_correlated_copies(with_copies):
     names = list(m.get_feature_names_out())
     assert any("sin(x1)" in n for n in names), names
     assert any("log(x2)" in n for n in names), names
-    assert "sq0(x3)" in names, names
+    assert any("sq0(x3)" in n or "sqr(x3)" in n for n in names), names  # the square of x3 stands alone or inside a fused compound (``add(log(x2),sqr(x3))``)
     assert not [n for n in names if "c1" in n or "c2" in n or "c3" in n or "c4" in n], f"a correlated copy reached the output: {names}"
     assert len(names) <= 6, names
     train = pd.DataFrame(m.transform(Xtr)).reset_index(drop=True).fillna(0)
