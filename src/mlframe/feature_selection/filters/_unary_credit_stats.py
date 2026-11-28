@@ -368,13 +368,51 @@ def heldout_mae_gain(
     return (mae_id - mae_form) / max(mae_id, 1e-300)
 
 
+#: Ridge added to the column-scaled Gram matrix of a training fold (unit diagonal): exactly collinear columns, which the products of a column with its partner's basis often are, get the same predictions as the minimum-norm solution, and the
+#: relative error of the fitted values stays near 1e-7.
+_GRAM_RIDGE = 1e-9
+
+
+def fold_coefficients(design: np.ndarray, y: np.ndarray, folds: int = OOF_FOLDS) -> "list[np.ndarray]":
+    """Least-squares coefficients of ``y`` on ``design`` fitted without the rows ``i`` with ``i % folds == k``, one vector per fold ``k``.
+
+    The Gram matrix and the right-hand side are accumulated once per fold and the training ones are the totals minus the fold's own, so the cost is two passes over the design instead of ``folds`` SVD decompositions of
+    most of it (the unary-credit pass fits ~26000 of them at 10000 x 5). The column-scaled Gram matrix carries a small ridge (``_GRAM_RIDGE``); a fold whose solution is not finite is solved by the SVD ``lstsq`` of the training rows."""
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    design = np.asarray(design, dtype=np.float64)
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    y = np.asarray(y, dtype=np.float64)
+    fold = np.arange(y.size) % folds
+    k = design.shape[1]
+    grams = np.empty((folds, k, k))
+    rhs = np.empty((folds, k))
+    for f in range(folds):
+        part = design[fold == f]
+        grams[f] = part.T @ part
+        rhs[f] = part.T @ y[fold == f]
+    total_gram, total_rhs = grams.sum(axis=0), rhs.sum(axis=0)
+    ridge = _GRAM_RIDGE * np.eye(k)
+    out = []
+    for f in range(folds):
+        gram, b = total_gram - grams[f], total_rhs - rhs[f]
+        scale = np.sqrt(np.maximum(np.diag(gram), 1e-300))
+        try:
+            coef = np.linalg.solve(gram / np.outer(scale, scale) + ridge, b / scale) / scale
+        except np.linalg.LinAlgError:
+            coef = None
+        if coef is None or not np.isfinite(coef).all():
+            test = fold == f
+            coef = np.linalg.lstsq(design[~test], y[~test], rcond=None)[0]
+        out.append(coef)
+    return out
+
+
 def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.ndarray:
     """Out-of-fold MAE of a least-squares fit on ``design``, one value per fold (the rows ``i`` with ``i % folds == k`` are the test fold ``k``)."""
     fold = np.arange(y.size) % folds
     out = np.empty(folds)
-    for k in range(folds):
+    for k, coef in enumerate(fold_coefficients(design, y, folds)):
         test = fold == k
-        coef = np.linalg.lstsq(design[~test], y[~test], rcond=None)[0]
         out[k] = float(np.abs(y[test] - design[test] @ coef).mean())
     return out
 
@@ -406,9 +444,8 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     design = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
     fold = np.arange(y.size) % folds
     err = np.empty(y.size)
-    for k in range(folds):
+    for k, coef in enumerate(fold_coefficients(design, y, folds)):
         test = fold == k
-        coef = np.linalg.lstsq(design[~test], y[~test], rcond=None)[0]
         err[test] = (y[test] - design[test] @ coef) ** 2
     return err
 

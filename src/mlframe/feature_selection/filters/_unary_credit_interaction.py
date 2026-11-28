@@ -30,6 +30,7 @@ from ._unary_credit_stats import (
     candidate_forms,
     gate_mask,
     robust_scaled,
+    fold_coefficients,
     fold_mae,
     indistinguishable,
     simplest_tied,
@@ -107,9 +108,8 @@ def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: 
     design = stack_columns([np.ones(y.size), *[np.asarray(m, dtype=np.float64) for m in mains], basis, _block(apply_form(form, x), basis)])
     fold = np.arange(y.size) % folds
     err = np.empty(y.size)
-    for k in range(folds):
+    for k, coef in enumerate(fold_coefficients(design, y, folds)):
         test = fold == k
-        coef = np.linalg.lstsq(design[~test], y[~test], rcond=None)[0]
         err[test] = (y[test] - design[test] @ coef) ** 2
     return err
 
