@@ -9,7 +9,7 @@ kernel-tuning entry ``partition_codes_backend`` (work = rows x columns).
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import numpy as np
 
@@ -30,7 +30,7 @@ _SALT = 1
 
 
 _CODES_SRC = r"""
-extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {
+extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {  // dtype-ok: the edges are float64 (padded by the caller), compared in double as the host kernel does
     extern __shared__ double edge_s[];
     const long long col = blockIdx.y;
     for (int e = threadIdx.x; e < n_edges; e += blockDim.x) edge_s[e] = edges[col * n_edges + e];
@@ -92,7 +92,7 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
                 return None  # the host kernel walks a NaN past every edge; this one has no such contract
             ed = cp.asarray(np.ascontiguousarray(padded[j0:j1]))
             codes = cp.empty((b, n), dtype=dt)
-            kernel((grid_x, b), (threads,), (xd, ed, np.int32(padded.shape[1]), np.int64(n), codes), shared_mem=8 * padded.shape[1])
+            kernel((grid_x, b), (threads,), (xd, ed, np.int32(padded.shape[1]), np.int64(n), codes), shared_mem=8 * padded.shape[1])  # launch-ok: a grid-stride loop over the rows with no per-block layout; any multiple of the warp size works
             out[:, j0:j1] = cp.ascontiguousarray(codes.T).get()
         return out
     except Exception as exc:  # no device / out of memory: the host kernel answers
@@ -124,7 +124,7 @@ def _sweep_device(arr: np.ndarray, edges: np.ndarray) -> np.ndarray:
     got = partition_codes_device(arr, list(edges), np.int8)
     if got is None:
         raise RuntimeError("partition_codes_backend: the device path declined the sweep input")
-    return got
+    return cast(np.ndarray, got)
 
 
 try:

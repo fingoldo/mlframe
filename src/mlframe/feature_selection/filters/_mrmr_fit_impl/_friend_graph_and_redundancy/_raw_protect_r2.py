@@ -140,7 +140,7 @@ def heldout_r2_scorer(base_mat: np.ndarray | Sequence[np.ndarray], y: np.ndarray
             except Exception as e:
                 logger.debug("QR-update regression probe failed (%s: %s); scoring this candidate with lstsq", type(e).__name__, e)
         # A candidate collinear with the base (or a rank-deficient base) lands here.
-        return _lstsq_pred(stack_columns((train_again.get(), extra_tr)), stack_columns((base_va, extra_va)))
+        return _lstsq_pred(stack_columns([train_again.get(), extra_tr]), stack_columns([base_va, extra_va]))
 
     def r2(extra=None):
         """Held-out R^2 of ``[base | extra]``, where ``extra`` is one column or an ``(n, m)`` block of columns added together."""

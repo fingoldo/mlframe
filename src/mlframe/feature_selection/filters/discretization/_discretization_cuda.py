@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import numpy as np
 
@@ -106,7 +106,7 @@ def discretize_2d_array_cuda(
 
         _radix = discretize_quantile_radix_device(arr, int(n_bins), _safe_code_dtype(n_bins, dtype, reserve_nan_slot=False))
         if _radix is not None:
-            return _radix
+            return cast(np.ndarray, _radix)
 
     # Widen the code dtype to hold ordinal codes 0..n_bins-1 BEFORE allocating the device output - mirrors
     # the CPU discretize_2d_array (_safe_code_dtype). Without this an int8 request at n_bins>128 wrapped the

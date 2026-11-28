@@ -91,7 +91,7 @@ def _where() -> str:
     Read from the frame objects: ``traceback.extract_stack`` calls ``linecache.checkcache`` for every frame (a file ``stat`` each), which made this 1.6 to 2.7 s of
     the main thread of a 300000 x 300 fit; the string is the same."""
     out: "list[str]" = []
-    f: "Optional[FrameType]" = sys._getframe(1)
+    f: Optional[FrameType] = sys._getframe(1)
     depth = 0
     while f is not None and depth < 18 and len(out) < 4:
         name = f.f_code.co_filename

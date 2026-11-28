@@ -105,7 +105,7 @@ def compute_smi_mean(
             y_proj = np.dot(sample_y, phi)
             x_proj = rankdata(x_proj) / seq_len
             y_proj = rankdata(y_proj) / seq_len
-            xy = stack_columns((x_proj, y_proj))
+            xy = stack_columns([x_proj, y_proj])
             batch[j, :, :] = xy
         infer1 = infer(model, batch)
         mean_infer1 = np.mean(infer1)

@@ -139,6 +139,19 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
 
 
 @fe_timed("stage:pair_scan_best_corrs")
+def _pair_groups_by_chunk(scan_pks, chunk: int) -> dict:
+    """The positions of ``scan_pks`` grouped by the pair of operand chunks they touch: operands are numbered in order of first appearance and ``chunk`` consecutive numbers make one chunk, so a group's operands fit one upload."""
+    order: dict = {}
+    for pk in scan_pks:
+        for idx in pk:
+            order.setdefault(idx, len(order))
+    groups: dict = {}
+    for pos, pk in enumerate(scan_pks):
+        ca, cb = order[pk[0]] // chunk, order[pk[1]] // chunk
+        groups.setdefault((min(ca, cb), max(ca, cb)), []).append(pos)
+    return groups
+
+
 def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     """The best-form linear |corr| against the continuous target of every pair of ``scan_pks`` (in scan order), scored in memory-sized blocks; with ``extra_stride > 1`` on every ``extra_stride``-th row of the
     scan's own subsample (a coarse estimate)."""
@@ -185,14 +198,7 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
         # the device share is nearly used up: group by the host share and let the dispatcher admit or decline the device for each group
         _rows_per_block = max(_rows_per_block, int(_PRESCAN_FREE_FRACTION * _host_free_bytes() // max(1, _row_pre)))
     _chunk = max(1, min(_n_scan_operands, _rows_per_block // 2))
-    _order: dict = {}
-    for _pk in scan_pks:
-        for _idx in _pk:
-            _order.setdefault(_idx, len(_order))
-    _groups: dict = {}
-    for _pos, _pk in enumerate(scan_pks):
-        _ca, _cb = _order[_pk[0]] // _chunk, _order[_pk[1]] // _chunk
-        _groups.setdefault((min(_ca, _cb), max(_ca, _cb)), []).append(_pos)
+    _groups = _pair_groups_by_chunk(scan_pks, _chunk)
     _row_cache: dict = {}
     _cache_rows = _n_scan_operands * _row_pre <= max(_budget_pre, 0) or _n_scan_operands * _row_pre <= _PRESCAN_FREE_FRACTION * _host_free_bytes_safe()
 

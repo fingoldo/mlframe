@@ -84,7 +84,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional
+from typing import Optional, cast
 from collections.abc import Sequence
 
 import numpy as np
@@ -164,7 +164,7 @@ def _factorize_pack(*cols: np.ndarray) -> np.ndarray:
         if radix > _INT64_MAX // max(cmax, 1):
             stacked = stack_columns([np.asarray(cc, dtype=np.int64) for cc in cols])
             _, inv = np.unique(stacked, axis=0, return_inverse=True)
-            return inv.astype(np.int64, copy=False).ravel()
+            return cast(np.ndarray, inv.astype(np.int64, copy=False).ravel())
         radix *= cmax
         key = key * cmax + c64
     codes, _ = pd.factorize(key, sort=False)

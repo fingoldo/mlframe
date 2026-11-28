@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import numba
 import numpy as np
@@ -622,7 +622,7 @@ def _pairwise_occupied_joint_k(factors_data: np.ndarray, pair_a: np.ndarray, pai
         if int(np.shape(pair_a)[0]) and int(factors_data.shape[0]) <= 200_000 and occupied_joint_k_device_chosen(int(factors_data.shape[0]) * int(np.shape(pair_a)[0])):
             got = occupied_joint_k_device(factors_data, pair_a, pair_b, nbins)
             if got is not None:
-                return got
+                return cast(np.ndarray, got)
     except ImportError:  # no device module: the host count
         pass
     return _pairwise_occupied_joint_k_host(factors_data, pair_a, pair_b, nbins)

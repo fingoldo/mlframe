@@ -35,7 +35,7 @@ def _rebind_swapped_refs(ctx: "ScreenContext", data_ref: dict, factors_data: np.
         # the swap works on the DCD state's matrix, which holds every row, while the screen runs on its subsample (its target codes have the subsample's length): the columns the swap appended are cut to
         # the screen's rows, or the later confirmations would pair full-row data with the subsample's target (the fused relevance kernel then read the target past its end)
         rows = ctx.honest_eval_rows
-        if rows is None or int(np.shape(rows)[0]) != int(factors_data.shape[0]):
+        if rows is None or int(np.asarray(rows).shape[0]) != int(factors_data.shape[0]):
             raise RuntimeError(f"DCD swap: the swapped matrix has {int(swapped.shape[0])} rows, the screen {int(factors_data.shape[0])}, and no subsample index maps one onto the other")
         extra = swapped[:, int(factors_data.shape[1]) :]
         swapped = np.ascontiguousarray(np.column_stack([factors_data, extra[np.asarray(rows, dtype=np.int64)]])) if extra.shape[1] else factors_data

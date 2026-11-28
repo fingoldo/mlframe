@@ -384,14 +384,14 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
                 # a near-distinct conditioning set makes the dense histograms (classes x bins, 190 MB each, two per draw per thread) the memory peak of the fit and the null slow: the grouped count
                 # (rows sorted by conditioning class once) is the member null's answer to the same shape, and its draws and partitions are the dense kernel's
                 grouped = bool(S_minus_anchor) and _z_nclasses_a is not None and int(_z_nclasses_a) * nb_x >= GROUPED_MIN_CELLS
-                rep64 = np.asarray(rep_binned, dtype=_narrowest_code_dtype(nb_x) if grouped else np.int64)
+                rep64: np.ndarray = np.asarray(rep_binned, dtype=_narrowest_code_dtype(nb_x) if grouped else np.int64)
                 seeds = rng.integers(0, 2**31 - 1, size=B, dtype=np.int64)
                 n_exceed = 0
                 # blocks of seeds (each row has its own seed: the same counts as one matrix of all B, without its 800 MB of commit)
                 for chunk in shuffle_seed_chunks(seeds, int(rep64.shape[0]), 8):
                     shuffles = _parallel_shuffles(rep64, chunk)
                     if grouped:
-                        assert _z_classes_a is not None and _yz_classes_a is not None and _yz_nclasses_a is not None
+                        assert _z_classes_a is not None and _yz_classes_a is not None and _yz_nclasses_a is not None and _z_nclasses_a is not None
                         n_exceed += int(_grouped_exceed_count(shuffles, nb_x, _z_classes_a, _yz_classes_a, int(_z_nclasses_a), int(_yz_nclasses_a), _h_z_a, _h_yz_a, float(rep_relevance)))
                     elif S_minus_anchor:
                         # Statically guaranteed non-None here: the ``if S_minus_anchor:`` hoist branch above

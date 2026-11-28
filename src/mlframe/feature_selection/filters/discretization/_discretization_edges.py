@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Optional
+from typing import Optional, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -144,7 +144,7 @@ def _knuth_bin_edges(a: np.ndarray, edge_type: str = "quantile", m_max_cap: int 
         # bench gap to FD on skewed / heavy-tailed distributions.
         quantiles = np.linspace(0.0, 100.0, best_M + 1)
         # equal-mass percentiles repeat on a column dominated by one value; repeated edges are phantom bins and, with ``searchsorted(side='right')``, collapse the column into one occupied bin (AUD23-12)
-        return np.unique(np.asarray(np.nanpercentile(a, quantiles)))
+        return cast(np.ndarray, np.unique(np.asarray(np.nanpercentile(a, quantiles))))
     return np.linspace(a_min, a_max, best_M + 1)
 
 @njit(nogil=True, cache=True)

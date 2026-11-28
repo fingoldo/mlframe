@@ -39,7 +39,7 @@ class HostCandidates:
         self._qbin = quantile_bin
         self._codes = candidate_codes
         self.names = list(feat_df.columns)
-        self._chunk: "dict[str, Any]" = {}
+        self._chunk: "dict[tuple[str, int], Any]" = {}
 
     #: Candidate columns binned together by the host block binner (one radix-sort block instead of a quantile + searchsorted per column: 6 ms a 100000-row column).
     _BATCH_COLUMNS = 32

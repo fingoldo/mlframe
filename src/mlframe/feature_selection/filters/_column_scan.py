@@ -10,7 +10,7 @@ else from the ``DEVICE_FALLBACK_ROWS`` floor.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 from collections.abc import Sequence
 
 import numba
@@ -137,7 +137,7 @@ def _scan_host(columns):
 
 
 _KERNEL_SRC = r"""
-extern "C" __global__ void column_scan(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, double* __restrict__ part_lo, double* __restrict__ part_hi,
+extern "C" __global__ void column_scan(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, double* __restrict__ part_lo, double* __restrict__ part_hi,  // dtype-ok: the partial minima / maxima buffers are allocated float64 by the caller so float32 and float64 columns compare exactly
                                        unsigned char* __restrict__ part_bad) {
     const int j = blockIdx.x * blockDim.x + threadIdx.x;
     if (j >= b) return;
@@ -240,7 +240,7 @@ def _variance_matrix_njit(m, shift, var_out):
 
 
 _VAR_KERNEL_SRC = r"""
-extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, const double* __restrict__ shift, double* __restrict__ p1,
+extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, const double* __restrict__ shift, double* __restrict__ p1,  // dtype-ok: shift and the partial sums are allocated float64 by the caller (shifted double sums)
                                           double* __restrict__ p2) {
     const int j = blockIdx.x * blockDim.x + threadIdx.x;
     if (j >= b) return;
@@ -384,15 +384,15 @@ def scan_columns(columns: Sequence[np.ndarray]) -> "tuple[np.ndarray, np.ndarray
         return np.empty(0, dtype=bool), z, z
     if column_scan_device_chosen(int(columns[0].shape[0]), len(columns)):
         try:
-            return _scan_device(columns)
+            return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_device(columns))
         except Exception as exc:  # no device / out of memory: the host scan answers
             from mlframe.utils.log_throttle import log_throttle
 
             log_throttle(logger, "column_scan_device_failed", logging.WARNING, "device column scan failed (%s: %s); the host scan runs", type(exc).__name__, exc)
-    return _scan_host(columns)
+    return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_host(columns))
 
 
 def finite_non_constant(columns: Sequence[np.ndarray]) -> np.ndarray:
     """Boolean mask of the columns that are all finite and not constant (``min != max``)."""
     f, lo, hi = scan_columns(columns)
-    return f & (lo != hi)
+    return cast(np.ndarray, f & (lo != hi))

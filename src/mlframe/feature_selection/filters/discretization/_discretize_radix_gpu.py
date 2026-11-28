@@ -56,7 +56,7 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
         if 32 + row_bits + max(1, (width - 1).bit_length()) > 64:
             width = max(1, 1 << (64 - 32 - row_bits))
         lo, hi, m = _percentile_ranks(n, int(n_bins))
-        out = np.empty((n, k), dtype=dtype)
+        out: np.ndarray = np.empty((n, k), dtype=dtype)
         # the frame goes up once when it fits the block share (a contiguous copy, 60 ms for 240 MB) and each block is cut and transposed on the device; else a block is uploaded as its own row-major slice.
         # (The host-side transpose of every block was the largest cost of the first version: 0.9 s of 1.6 s at 200000 x 300.)
         # a column-major input (``arr.T`` C-contiguous: a frame's columns stacked as rows) is read as rows: no transpose anywhere

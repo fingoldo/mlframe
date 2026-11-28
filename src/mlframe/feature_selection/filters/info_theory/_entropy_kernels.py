@@ -641,6 +641,24 @@ def _cmi_entropy_xz(factors_data, x, z, factors_nbins, dtype, entropy_cache, can
 
 
 @njit(cache=True, nogil=True)
+def _entropy_of_x_over_classes(factors_data, x, classes, current_nclasses, factors_nbins, dtype, copy_classes: bool) -> float:
+    """Entropy of the joint of ``x`` melted onto the already merged ``classes``: one fused pass for a single variable, else ``merge_vars`` (on a copy of ``classes`` when the caller reuses them)."""
+    if len(x) == 1:
+        # Fused single-candidate melt onto the precomputed classes: histogram + entropy in one pass, no final_classes mutation/remap (all discarded by this path). Bit-identical, ~2.5-4.5x.
+        return float(_entropy_x_onto_classes(factors_data, x[0], classes, current_nclasses, factors_nbins[x[0]]))
+    _, freqs, _ = merge_vars(
+        factors_data=factors_data,
+        vars_indices=x,
+        var_is_nominal=None,
+        factors_nbins=factors_nbins,
+        current_nclasses=current_nclasses,
+        final_classes=classes.copy() if copy_classes else classes,
+        dtype=dtype,
+    )
+    return float(entropy(freqs=freqs))
+
+
+@njit(cache=True, nogil=True)
 def _cmi_finalise(res: float, use_mm: bool, factors_data, x, y, z, factors_nbins, dtype) -> float:
     """Floor the CMI at zero and, when ``use_mm``, subtract the Miller-Madow bias before flooring again."""
     if res < 0.0:
@@ -688,13 +706,7 @@ def _conditional_mi_shared_z(factors_data, x, y, z, factors_nbins, entropy_cache
         if entropy_cache is not None:
             entropy_cache[key_z] = entropy_z
     if entropy_xz < 0:
-        if len(x) == 1:
-            entropy_xz = _entropy_x_onto_classes(factors_data, x[0], classes_z, k_z, factors_nbins[x[0]])
-        else:
-            _, freqs_xz, _ = merge_vars(
-                factors_data=factors_data, vars_indices=x, var_is_nominal=None, factors_nbins=factors_nbins, current_nclasses=k_z, final_classes=classes_z.copy(), dtype=dtype
-            )
-            entropy_xz = entropy(freqs=freqs_xz)
+        entropy_xz = _entropy_of_x_over_classes(factors_data, x, classes_z, k_z, factors_nbins, dtype, True)
         if can_use_x_cache and entropy_cache is not None:
             entropy_cache[key_xz] = entropy_xz
     if entropy_yz < 0 or entropy_xyz < 0:
@@ -706,13 +718,7 @@ def _conditional_mi_shared_z(factors_data, x, y, z, factors_nbins, entropy_cache
             if can_use_y_cache and entropy_cache is not None:
                 entropy_cache[key_yz] = entropy_yz
         if entropy_xyz < 0:
-            if len(x) == 1:
-                entropy_xyz = _entropy_x_onto_classes(factors_data, x[0], classes_yz, k_yz, factors_nbins[x[0]])
-            else:
-                _, freqs_xyz, _ = merge_vars(
-                    factors_data=factors_data, vars_indices=x, var_is_nominal=None, factors_nbins=factors_nbins, current_nclasses=k_yz, final_classes=classes_yz, dtype=dtype
-                )
-                entropy_xyz = entropy(freqs=freqs_xyz)
+            entropy_xyz = _entropy_of_x_over_classes(factors_data, x, classes_yz, k_yz, factors_nbins, dtype, False)
             if can_use_x_cache and can_use_y_cache and entropy_cache is not None:
                 entropy_cache[key_xyz] = entropy_xyz
     res: float = _cmi_finalise(entropy_xz + entropy_yz - entropy_z - entropy_xyz, use_mm, factors_data, x, y, z, factors_nbins, dtype)
@@ -746,7 +752,7 @@ def conditional_mi(
     Each cache branch owns its own key local (``key_z`` / ``key_xz`` / ``key_yz`` / ``key_xyz``) to avoid cross-branch aliasing.
     """
     if len(z) >= SHARED_Z_MIN_VARS and entropy_z < 0 and entropy_xz < 0 and entropy_yz < 0 and entropy_xyz < 0:
-        return _conditional_mi_shared_z(factors_data, x, y, z, factors_nbins, entropy_cache, can_use_x_cache, can_use_y_cache, dtype, use_mm)
+        return float(_conditional_mi_shared_z(factors_data, x, y, z, factors_nbins, entropy_cache, can_use_x_cache, can_use_y_cache, dtype, use_mm))
 
     key_yz = ""
     key_xyz = ""
@@ -802,21 +808,7 @@ def conditional_mi(
                     dtype=dtype,
                 )
 
-            if len(x) == 1:
-                # Fused single-candidate melt onto the precomputed (Y,Z) classes: histogram + entropy in one
-                # pass, no final_classes mutation/remap (all discarded by this path). Bit-identical, ~2.5-4.5x.
-                entropy_xyz = _entropy_x_onto_classes(factors_data, x[0], classes_yz, current_nclasses_yz, factors_nbins[x[0]])
-            else:
-                _, freqs_xyz, _ = merge_vars(
-                    factors_data=factors_data,
-                    vars_indices=x,
-                    var_is_nominal=None,
-                    factors_nbins=factors_nbins,
-                    current_nclasses=current_nclasses_yz,
-                    final_classes=classes_yz,
-                    dtype=dtype,
-                )
-                entropy_xyz = entropy(freqs=freqs_xyz)
+            entropy_xyz = _entropy_of_x_over_classes(factors_data, x, classes_yz, current_nclasses_yz, factors_nbins, dtype, False)
             if entropy_cache is not None and can_use_y_cache and can_use_x_cache:
                 entropy_cache[key_xyz] = entropy_xyz
 

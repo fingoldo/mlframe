@@ -9,7 +9,7 @@ has the host's integer count. Host or device is chosen by the kernel-tuning entr
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import numpy as np
 
@@ -94,7 +94,7 @@ def occupied_joint_k_device(factors_data: np.ndarray, pair_a: np.ndarray, pair_b
             for p0 in range(0, idx.size, 1 << 20):
                 sel = idx[p0 : p0 + (1 << 20)]
                 res = cp.empty(sel.shape[0], dtype=cp.int64)
-                _kernel(cp)((int(sel.shape[0]),), (256,), (cols_d, np.int64(n), cp.asarray(slot_a[sel]), cp.asarray(slot_b[sel]), cp.asarray(nb[pb][sel].astype(np.int32)), cp.asarray(cells[sel].astype(np.int32)), res, np.int32(sel.shape[0])))
+                _kernel(cp)((int(sel.shape[0]),), (256,), (cols_d, np.int64(n), cp.asarray(slot_a[sel]), cp.asarray(slot_b[sel]), cp.asarray(nb[pb][sel].astype(np.int32)), cp.asarray(cells[sel].astype(np.int32)), res, np.int32(sel.shape[0])))  # launch-ok: the kernel's shared partial[256] and its tree reduction are written for exactly 256 threads a block
                 out[sel] = cp.asnumpy(res)
         rest = np.flatnonzero(~fits)
         if rest.size:
@@ -128,7 +128,7 @@ def _sweep_device(data: np.ndarray, pa: np.ndarray, pb: np.ndarray, nb: np.ndarr
     got = occupied_joint_k_device(data, pa, pb, nb)
     if got is None:
         raise RuntimeError("occupied_joint_k_backend: the device path declined the sweep input")
-    return got
+    return cast(np.ndarray, got)
 
 
 try:

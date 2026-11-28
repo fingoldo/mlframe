@@ -98,8 +98,11 @@ def MakeSureBlasAndLaPackAreInstalled() -> None:
     """
     import numpy as np
 
-    config = np.show_config(mode="dicts")
-    deps = config.get("Build Dependencies", {}) if isinstance(config, dict) else {}
+    from typing import Any
+
+    show_config: Any = np.show_config  # the numpy stubs predate the ``mode`` keyword
+    config = show_config(mode="dicts")
+    deps: dict = config.get("Build Dependencies", {}) if isinstance(config, dict) else {}
     for name in ("blas", "lapack"):
         print(name, deps.get(name, "not reported"))  # noqa: T201 -- interactive diagnostic utility, this IS the function's job
 

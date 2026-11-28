@@ -33,6 +33,8 @@ _ID = re.compile(r"[a-zA-Z_]\w*")
 def _load_tests_module(rel: str, name: str):
     """A module of the repository's test tree loaded by path (the benchmark reuses the F2 data generator and the families pinned off by the tests)."""
     spec = importlib.util.spec_from_file_location(name, _ROOT / rel)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {rel}")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)

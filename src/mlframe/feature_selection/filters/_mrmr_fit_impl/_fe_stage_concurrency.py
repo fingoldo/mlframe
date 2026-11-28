@@ -150,34 +150,36 @@ def _appended_since(held: Any, before: list, rebuilt: list) -> list:
     return [item for item in held[len(before) :] if not any(_same(item, other) for other in rebuilt)]
 
 
-def merge_stage_state(target: Any, base: "dict[str, Any]", stage_copies: Sequence[Any]) -> None:
-    """Fold the changes of ``stage_copies`` (in stage order) relative to ``base`` into ``target``."""
-    created: "dict[str, Any]" = {}
-    for stage in stage_copies:
-        for name, value in vars(stage).items():
-            if name not in base:
-                if isinstance(value, list):
-                    created.setdefault(name, []).extend(value)
-                elif isinstance(value, dict):
-                    created.setdefault(name, {}).update(value)
-                elif isinstance(value, set):
-                    created.setdefault(name, set()).update(value)
-                else:
-                    created[name] = value
-                continue
-            before = base[name]
-            if isinstance(value, list) and isinstance(before, list):
-                if _same(value[: len(before)], before):
-                    getattr(target, name).extend(value[len(before) :])  # appended: only the new items
-                elif not _same(value, before):
-                    setattr(target, name, list(value) + _appended_since(getattr(target, name), before, value))  # rebuilt: this stage's list, plus what an earlier stage appended
-            elif isinstance(value, dict) and isinstance(before, dict):
-                changed = {k: v for k, v in value.items() if k not in before or not _same(before[k], v)}
-                getattr(target, name).update(changed)
-            elif isinstance(value, set) and isinstance(before, set):
-                getattr(target, name).update(value - before)
-            elif not _same(value, before):
-                setattr(target, name, value)
+def _collect_created(created: "dict[str, Any]", name: str, value: Any) -> None:
+    """Fold an attribute a stage created (``base`` lacks it) into ``created``: collections accumulate over the stages in order, anything else keeps the last stage's value."""
+    if isinstance(value, list):
+        created.setdefault(name, []).extend(value)
+    elif isinstance(value, dict):
+        created.setdefault(name, {}).update(value)
+    elif isinstance(value, set):
+        created.setdefault(name, set()).update(value)
+    else:
+        created[name] = value
+
+
+def _fold_changed(target: Any, name: str, value: Any, before: Any) -> None:
+    """Fold one attribute a stage changed relative to ``before`` into ``target``."""
+    if isinstance(value, list) and isinstance(before, list):
+        if _same(value[: len(before)], before):
+            getattr(target, name).extend(value[len(before) :])  # appended: only the new items
+        elif not _same(value, before):
+            setattr(target, name, list(value) + _appended_since(getattr(target, name), before, value))  # rebuilt: this stage's list, plus what an earlier stage appended
+    elif isinstance(value, dict) and isinstance(before, dict):
+        changed = {k: v for k, v in value.items() if k not in before or not _same(before[k], v)}
+        getattr(target, name).update(changed)
+    elif isinstance(value, set) and isinstance(before, set):
+        getattr(target, name).update(value - before)
+    elif not _same(value, before):
+        setattr(target, name, value)
+
+
+def _fold_created(target: Any, created: "dict[str, Any]") -> None:
+    """Put the attributes the stages created on ``target``, folding into a value an earlier merge call of the same wave already put there."""
     for name, value in created.items():
         held = getattr(target, name, None) if hasattr(target, name) else None
         # ``base`` lacks the name, so a value already on the target was put there by an earlier merge call of the same wave (one call per group): fold into it instead of replacing it
@@ -189,6 +191,18 @@ def merge_stage_state(target: Any, base: "dict[str, Any]", stage_copies: Sequenc
             held.update(value)
         else:
             setattr(target, name, value)
+
+
+def merge_stage_state(target: Any, base: "dict[str, Any]", stage_copies: Sequence[Any]) -> None:
+    """Fold the changes of ``stage_copies`` (in stage order) relative to ``base`` into ``target``."""
+    created: "dict[str, Any]" = {}
+    for stage in stage_copies:
+        for name, value in vars(stage).items():
+            if name not in base:
+                _collect_created(created, name, value)
+            else:
+                _fold_changed(target, name, value, base[name])
+    _fold_created(target, created)
 
 
 #: Rows of the fit the stage peaks above were measured at; the peaks grow about linearly with the rows.

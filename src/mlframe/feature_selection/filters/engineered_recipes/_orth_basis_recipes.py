@@ -122,7 +122,7 @@ def _as_float64(x: np.ndarray) -> np.ndarray:
         entry = _F64_MEMO.get(key)
         if entry is not None and entry[0]() is base:
             _F64_MEMO.move_to_end(key)
-            return entry[1]
+            return cast(np.ndarray, entry[1])
     out = np.ascontiguousarray(x, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
     try:
         ref = weakref.ref(base)

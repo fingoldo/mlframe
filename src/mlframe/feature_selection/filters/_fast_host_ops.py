@@ -139,7 +139,10 @@ def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
         w = where[j]
         if w is not None:
             e = j + 1
-            while e < k and where[e] is not None and where[e][0] is w[0] and where[e][1] == where[e - 1][1] + 1:
+            while e < k:
+                nxt, prev = where[e], where[e - 1]
+                if nxt is None or prev is None or nxt[0] is not w[0] or nxt[1] != prev[1] + 1:
+                    break
                 e += 1
             if e - j >= 2:
                 out[:, j:e] = w[0][:, w[1] : w[1] + (e - j)]

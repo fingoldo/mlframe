@@ -7,7 +7,7 @@ The CUDA entry points are passed in by the facade (not imported here) so tests t
 from __future__ import annotations
 
 import logging
-from typing import Callable, Optional
+from typing import Callable, Optional, cast
 
 import numpy as np
 
@@ -33,7 +33,7 @@ def try_discretize_2d_cuda(
         except ImportError:
             _radix = None
         if _radix is not None:
-            return _radix
+            return cast(np.ndarray, _radix)
     arr = np.ascontiguousarray(arr)
     try:
         from .._gpu_policy import cuda_available_for_run
