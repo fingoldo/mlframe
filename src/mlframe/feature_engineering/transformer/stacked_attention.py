@@ -12,8 +12,9 @@ Why this might work for boostings: a single row-attention adds local-mean-y feat
 Stacking adds *second-order* information: clusters of rows that share similar neighbourhood patterns. Boostings can then split on "is this row in a high-mean-y
 neighbourhood whose neighbours also tend to have high-mean-y" — a structural feature single-layer attention doesn't provide.
 
-OOF discipline preserved: each layer's compute_row_attention call uses its own splitter; layer 2 is fed layer 1's OOF outputs (leak-free per the row-attention
-discipline) and produces fresh OOF outputs for layer 3 onwards.
+OOF discipline: with ``n_layers >= 2`` Mode A is NESTED (09-F7). Each outer fold ``(tr, va)`` runs the whole stack on ``X[tr]`` only (layer-1 OOF features for ``tr``
+come from an inner split of ``tr``) and queries ``va`` against it, so a held-out row's layer-2 bank never contains layer-1 features that its own label helped shape.
+A single layer is plain OOF and needs no nesting. Cost: about ``n_folds`` times the single-pass Mode A.
 
 Reference: stacked transformer encoders (Vaswani et al. 2017); label propagation (Zhu & Ghahramani 2002).
 """
@@ -29,6 +30,29 @@ from ._utils import require_seed, validate_numeric_input
 from .row_attention import compute_row_attention
 
 logger = logging.getLogger(__name__)
+
+
+def _mode_a_nested(X_train: np.ndarray, y_train: np.ndarray, splitter: Any, **kw: Any) -> pl.DataFrame:
+    """Out-of-fold stacked features for a multi-layer stack, built per outer fold on that fold's training rows only (09-F7).
+
+    For each outer ``(tr, va)``: the stack is fitted on ``X[tr]`` (its layer-1 OOF features come from an inner split of ``tr``) and the ``va`` rows are queried
+    against it in Mode B. Rows no outer fold validates (the first block of a TimeSeriesSplit) stay NaN, as in plain OOF.
+    """
+    X = np.asarray(X_train)
+    y = np.asarray(y_train)
+    out: Optional[np.ndarray] = None
+    names: list[str] = []
+    for tr, va in splitter.split(X):
+        tr = np.asarray(tr)
+        va = np.asarray(va)
+        block = compute_stacked_row_attention(X[tr], y[tr], X[va], splitter, **kw)
+        if out is None:
+            names = list(block.columns)
+            out = np.full((X.shape[0], len(names)), np.nan, dtype=np.dtype(kw["dtype"]))
+        out[va] = block.to_numpy()
+    if out is None:
+        raise ValueError("stacked_attention: the splitter produced no folds.")
+    return pl.DataFrame({name: out[:, j] for j, name in enumerate(names)})
 
 
 def compute_stacked_row_attention(
@@ -77,6 +101,13 @@ def compute_stacked_row_attention(
         validate_numeric_input(X_query, name="X_query", allow_fp16=True)
     if n_layers < 1:
         raise ValueError(f"n_layers must be >= 1; got {n_layers}.")
+
+    if X_query is None and n_layers >= 2:
+        return _mode_a_nested(
+            X_train, y_train, splitter, seed=seed, n_layers=n_layers, n_heads=n_heads, head_dim=head_dim, k=k, softmax_temp=softmax_temp,
+            standardize=standardize, projection=projection, gpu_stage4=gpu_stage4, return_all_layers=return_all_layers,
+            column_prefix=column_prefix, dtype=dtype,
+        )
 
     current_X_train = X_train
     current_X_query = X_query
