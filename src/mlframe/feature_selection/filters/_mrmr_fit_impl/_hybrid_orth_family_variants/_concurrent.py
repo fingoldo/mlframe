@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Walls of the lanes in a warm 100k x 100 fit (ledger led100k_auto_1, 2026-11-28: 6.3, 3.8, 1.96, 7.3, 1.44 s; the earlier values 8.2, 1.2, 0.9, 5.1, 1.1 had group 3 and group 4 far off) (group 1's head with the bootstrap and KSG stages of group 2, group 3, the tail of group 1, group 4, the routing stage): they place the lanes on the device
+#: Walls of the lanes in a warm 100k x 100 fit (ledger led100k_auto_1: 6.3, 3.8, 1.96, 7.3, 1.44 s; the earlier values 8.2, 1.2, 0.9, 5.1, 1.1 had group 3 and group 4 far off) (group 1's head with the bootstrap and KSG stages of group 2, group 3, the tail of group 1, group 4, the routing stage): they place the lanes on the device
 #: slots. Group 3 with the tail was one lane of 2.1 s and group 4 with the routing stage one of 6.2 s; at 500000 x 1000 those two lanes ran 95 and 97 s one family after another while 3 of 8 cores
 #: worked, and the shares below are the split the family walls of that fit gave (55 / 40 and 80 / 17 s).
 _GROUP_WEIGHTS = (6.3, 3.8, 2.0, 7.3, 1.4)

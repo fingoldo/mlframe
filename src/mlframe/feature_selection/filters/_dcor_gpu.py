@@ -91,13 +91,13 @@ def dcor_columns_gpu(xs: np.ndarray, b: np.ndarray) -> "Optional[tuple[np.ndarra
         kern = _dcor_kernel()
         b_d = _f64_on_device(cp, b)
         free = int(cp.cuda.Device().mem_info[0])
-        width = max(1, min(k, (free // 4) // max(1, m * 8)))
+        col_block = max(1, min(k, (free // 4) // max(1, m * 8)))
         # the reduction halves blockDim.x over 4 dynamic partials per thread: a power of two; 256 keeps m doubles + the partials within the 48 KB block limit at m = 4096
         threads = block_size_for(kern, dyn_smem=(m + 4 * _MAX_BLOCK) * 8, work_items=m, pow2=True, max_width=_MAX_BLOCK)
         shared = (m + 4 * threads) * 8
         mm = float(m) * float(m)
-        for start in range(0, k, width):
-            stop = min(k, start + width)
+        for start in range(0, k, col_block):
+            stop = min(k, start + col_block)
             xs_d = _f64_on_device(cp, xs[start:stop])
             sums = cp.empty((stop - start) * 4, dtype=cp.float64)  # Intentional float64: dCor moments in double
             kern((stop - start,), (threads,), (xs_d, b_d, np.int32(m), np.int32(stop - start), sums), shared_mem=shared)

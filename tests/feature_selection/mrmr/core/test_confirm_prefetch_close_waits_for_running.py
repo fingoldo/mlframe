@@ -49,4 +49,8 @@ def test_close_drops_the_error_of_an_abandoned_confirmation():
         raise RuntimeError("abandoned")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        _prefetch_with({0: pool.submit(boom)}).close()
+        failing = pool.submit(boom)
+        p = _prefetch_with({0: failing})
+        p.close()
+    assert p.futures == {}
+    assert failing.done() and isinstance(failing.exception(), RuntimeError)

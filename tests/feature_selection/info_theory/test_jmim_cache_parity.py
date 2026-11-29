@@ -52,7 +52,7 @@ def _fit_jmim_order2():
         verbose=0,
         random_seed=42,
         n_workers=1,
-        max_runtime_mins=2,
+        max_runtime_mins=60,  # the fit must end by itself: a wall cap that fires under load stops the cached and the forced-miss fit at different rounds
         quantization_nbins=5,
         redundancy_aggregator="jmim",
         use_simple_mode=False,
@@ -67,7 +67,7 @@ def test_jmim_cache_parity_and_hits():
     """Cache ON vs a forced-MISS kill path -> identical selection; cache must HIT.
 
     Skipped under NUMBA_DISABLE_JIT=1: proving cache engagement here requires enough order-2
-    greedy rounds to actually recur within ``max_runtime_mins=2`` -- under interpreted execution
+    greedy rounds to actually recur within the fit's runtime cap -- under interpreted execution
     (10-1000x slower per the workflow's own documented slowdown) the fit doesn't get far enough
     within that budget to generate any hits, an interpreted-speed artifact unrelated to whether
     the cache mechanism itself is correct (confirmed live via numba-coverage-nightly: cache

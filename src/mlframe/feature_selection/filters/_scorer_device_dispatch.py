@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import logging
+import threading
 from typing import Any, Callable, Iterator, Optional
 
 import numpy as np
@@ -36,6 +37,7 @@ def forced_backend(choice: str) -> Iterator[None]:
 
 
 _SPECS: dict = {}
+_SPECS_LOCK = threading.Lock()
 _SPEC_ROWS = [10_000, 30_000, 100_000]
 _SPEC_COLS = [20, 100, 300]
 
@@ -63,7 +65,8 @@ def scorer_spec_kwargs(name: str, sweep: "Callable[[], list]") -> dict:
 
 def remember_scorer_spec(name: str, spec: Any) -> Any:
     """Keep the registered spec of scorer ``name`` for :func:`scorer_device_choice`."""
-    _SPECS[name] = spec
+    with _SPECS_LOCK:
+        _SPECS[name] = spec
     return spec
 
 
@@ -82,7 +85,8 @@ def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[
         log_throttle(logger, "_scorer_device_dispatch.except_48", logging.WARNING, "scorer %s: GPU availability check failed (%r); host", name, exc)
         return False
     fallback = "device" if int(n_rows) * int(n_cols) >= _DEVICE_MIN_WORK else "host"
-    spec = _SPECS.get(name)
+    with _SPECS_LOCK:
+        spec = _SPECS.get(name)
     if spec is not None:
         try:
             return bool(str(spec.choose(n_rows=int(n_rows), n_cols=int(n_cols))) == "device")

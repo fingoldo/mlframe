@@ -19,7 +19,7 @@ def entropy(freqs: np.ndarray, min_occupancy: float = 0) -> float:
         freqs = freqs[freqs >= min_occupancy]
         mass = freqs.sum()
         if mass > 0:
-            freqs = freqs / mass  # the bins that stay are the distribution; without the rescale the result is the entropy of no distribution (AUD23-25)
+            freqs = freqs / mass  # the bins that stay are the distribution; without the rescale the result is the entropy of no distribution
     else:
         freqs = freqs[freqs > 0]
     return float(-(np.log(freqs) * freqs).sum())
@@ -144,7 +144,7 @@ def entropy_miller_madow(freqs: np.ndarray, n_samples: int, min_occupancy: float
         freqs = freqs[freqs >= min_occupancy]
         mass = freqs.sum()
         if mass > 0:
-            freqs = freqs / mass  # as in ``entropy``: the kept bins are renormalised (AUD23-25)
+            freqs = freqs / mass  # as in ``entropy``: the kept bins are renormalised
     else:
         freqs = freqs[freqs > 0]
     h_plugin = -(np.log(freqs) * freqs).sum()
@@ -394,7 +394,7 @@ def mi_chao_shen(
         dtype=dtype,
     )
     n_samples = factors_data.shape[0] if factors_data.ndim > 1 else len(factors_data)
-    # One Good-Turing coverage from the joint counts for all three terms, as ``_chao_shen._joint_chao_shen_mi_njit`` does (a coverage per term inflated the MI of sparse joints, AUD23-22).
+    # One Good-Turing coverage from the joint counts for all three terms, as ``_chao_shen._joint_chao_shen_mi_njit`` does (a coverage per term inflated the MI of sparse joints).
     counts_x = np.rint(freqs_x[freqs_x > 0] * n_samples).astype(np.int64)
     counts_y = np.rint(freqs_y[freqs_y > 0] * n_samples).astype(np.int64)
     counts_xy = np.rint(freqs_xy[freqs_xy > 0] * n_samples).astype(np.int64)

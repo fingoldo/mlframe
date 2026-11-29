@@ -10,6 +10,7 @@ else from the ``DEVICE_FALLBACK_ROWS`` floor.
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any, cast
 from collections.abc import Sequence
 
@@ -154,6 +155,7 @@ extern "C" __global__ void column_scan(const {T}* __restrict__ m, const long lon
 }
 """
 _KERNELS: dict = {}
+_KERNEL_LOCK = threading.Lock()
 _ROWS_PER_CHUNK = 256
 _THREADS = 128
 
@@ -161,10 +163,11 @@ _THREADS = 128
 def _kernel(cp, dtype):
     """The compiled one-pass scan kernel for ``dtype`` (float32 or float64)."""
     key = np.dtype(dtype).str
-    if key not in _KERNELS:
-        ctype = "float" if np.dtype(dtype) == np.float32 else "double"
-        _KERNELS[key] = cp.RawModule(code=_KERNEL_SRC.replace("{T}", ctype)).get_function("column_scan")
-    return _KERNELS[key]
+    with _KERNEL_LOCK:
+        if key not in _KERNELS:
+            ctype = "float" if np.dtype(dtype) == np.float32 else "double"
+            _KERNELS[key] = cp.RawModule(code=_KERNEL_SRC.replace("{T}", ctype)).get_function("column_scan")
+        return _KERNELS[key]
 
 
 @releases_cached_blocks
@@ -192,7 +195,7 @@ def _scan_device(columns):
     dt = np.result_type(*[c.dtype for c in columns])
     if dt not in (np.float32, np.float64):
         raise TypeError(f"device column scan takes float32 / float64 columns, got {dt}")
-    width = max(1, _BLOCK_BYTES // max(1, n * int(np.dtype(dt).itemsize)))
+    col_block = max(1, _BLOCK_BYTES // max(1, n * int(np.dtype(dt).itemsize)))
     finite = np.empty(k, dtype=bool)
     lo = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
     hi = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
@@ -204,13 +207,13 @@ def _scan_device(columns):
 
     groups, other = _partition(columns)
     for m, positions, idx in groups:
-        for j0 in range(0, len(positions), width):
-            sel = idx[j0 : j0 + width]
+        for j0 in range(0, len(positions), col_block):
+            sel = idx[j0 : j0 + col_block]
             # a run of neighbouring columns is a plain slice (the advanced index of a (500000, 400) matrix took 4 s)
             part = m[:, int(sel[0]) : int(sel[-1]) + 1] if sel.size and int(sel[-1]) - int(sel[0]) + 1 == sel.size and bool((np.diff(sel) == 1).all()) else m[:, sel]
-            run(part, positions[j0 : j0 + width])
-    for j0 in range(0, len(other), width):
-        pos = other[j0 : j0 + width]
+            run(part, positions[j0 : j0 + col_block])
+    for j0 in range(0, len(other), col_block):
+        pos = other[j0 : j0 + col_block]
         run(np.stack([np.asarray(columns[p]) for p in pos], axis=1), pos)
     return finite, lo, hi
 
@@ -267,13 +270,15 @@ def variance_matrix_device(md):
 
     n, b = int(md.shape[0]), int(md.shape[1])
     key = np.dtype(md.dtype).str
-    if key not in _VAR_KERNELS:
-        _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(md.dtype) == np.float32 else "double")).get_function("column_moments")
+    with _KERNEL_LOCK:
+        if key not in _VAR_KERNELS:
+            _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(md.dtype) == np.float32 else "double")).get_function("column_moments")
+        var_kernel = _VAR_KERNELS[key]
     chunks = -(-n // _ROWS_PER_CHUNK)
     shift = md[0].astype(cp.float64)
     p1 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
     p2 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
-    _VAR_KERNELS[key](((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), shift, p1, p2))  # launch-ok: 128 threads a column tile, a chunk of rows a block row
+    var_kernel(((b + _THREADS - 1) // _THREADS, chunks), (_THREADS,), (md, np.int64(n), np.int32(b), np.int32(_ROWS_PER_CHUNK), shift, p1, p2))  # launch-ok: 128 threads a column tile, a chunk of rows a block row
     a, c = p1.sum(axis=0), p2.sum(axis=0)
     v = (c - a * a / n) / n
     return cp.asnumpy(cp.where(cp.isfinite(v), v, cp.nan))

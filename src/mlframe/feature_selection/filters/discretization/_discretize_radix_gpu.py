@@ -52,9 +52,9 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
         from .._device_sort_safe import device_room, device_sort
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
-        if 32 + row_bits + max(1, (width - 1).bit_length()) > 64:
-            width = max(1, 1 << (64 - 32 - row_bits))
+        col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
+        if 32 + row_bits + max(1, (col_block - 1).bit_length()) > 64:
+            col_block = max(1, 1 << (64 - 32 - row_bits))
         lo, hi, m = _percentile_ranks(n, int(n_bins))
         out: np.ndarray = np.empty((n, k), dtype=dtype)
         # the frame goes up once when it fits the block share (a contiguous copy, 60 ms for 240 MB) and each block is cut and transposed on the device; else a block is uploaded as its own row-major slice.
@@ -62,8 +62,8 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
         # a column-major input (``arr.T`` C-contiguous: a frame's columns stacked as rows) is read as rows: no transpose anywhere
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
         whole = cp.asarray(np.ascontiguousarray(arr)) if (rows_in is None and arr.nbytes <= _BLOCK_SHARE * free) else None
-        for j0 in range(0, k, width):
-            j1 = min(k, j0 + width)
+        for j0 in range(0, k, col_block):
+            j1 = min(k, j0 + col_block)
             if rows_in is not None:
                 xd = cp.asarray(rows_in[j0:j1])  # (b, n) float32, one contiguous row per column
             else:

@@ -9,6 +9,7 @@ has the host's integer count. Host or device is chosen by the kernel-tuning entr
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any, Optional, cast
 
 import numpy as np
@@ -54,13 +55,15 @@ extern "C" __global__ void occupied_joint_k(const unsigned char* __restrict__ co
 }
 """
 _MODULE: dict = {}
+_MODULE_LOCK = threading.Lock()
 
 
 def _kernel(cp: Any) -> Any:
     """The compiled kernel (once)."""
-    if "k" not in _MODULE:
-        _MODULE["k"] = cp.RawModule(code=_SRC.replace("MAXC", str(_MAX_CELLS))).get_function("occupied_joint_k")
-    return _MODULE["k"]
+    with _MODULE_LOCK:
+        if "k" not in _MODULE:
+            _MODULE["k"] = cp.RawModule(code=_SRC.replace("MAXC", str(_MAX_CELLS))).get_function("occupied_joint_k")
+        return _MODULE["k"]
 
 
 @releases_cached_blocks

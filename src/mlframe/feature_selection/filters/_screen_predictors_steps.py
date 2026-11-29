@@ -107,7 +107,7 @@ def _screen_predictors_step2_interactions_order_subsets(
         added_candidates: set = set()
         failed_candidates: set = set()
         nconsec_unconfirmed = 0
-        patience_triggered = False  # per order, like the counter above: the reported termination reason is the one of the order that ended last, not a trip of an earlier order (AUD23-52)
+        patience_triggered = False  # per order, like the counter above: the reported termination reason is the one of the order that ended last, not a trip of an earlier order
 
         # Refresh the confirmation context for this interactions order.
         ctx.candidates = candidates

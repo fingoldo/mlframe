@@ -73,7 +73,7 @@ def _target_dependent_columns(x, cols, *, include_categorical: bool = False) -> 
     if not include_categorical:
         return numeric
     # the target-aware categorical fold maps levels from the target, so those columns' codes change under a permuted target as well
-    # a bool column counts as categorical here: pandas calls it numeric, but its two levels are folded by the target like any other level set (AUD23-44)
+    # a bool column counts as categorical here: pandas calls it numeric, but its two levels are folded by the target like any other level set
     return numeric | {str(c) for c in cols if c in x.columns and (pd.api.types.is_bool_dtype(x[c]) or not pd.api.types.is_numeric_dtype(x[c]))}
 
 

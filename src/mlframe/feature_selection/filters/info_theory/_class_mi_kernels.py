@@ -97,7 +97,7 @@ def compute_mi_cs_from_classes(
     joint_counts = np.zeros((K_x, K_y), dtype=np.int64)
     for k in range(n):
         joint_counts[classes_x[k], classes_y[k]] += 1
-    # ONE Good-Turing coverage from the joint table for all three terms (see ``_joint_chao_shen_mi_njit``): a coverage per term made H_x + H_y - H_xy incommensurable and inflated the MI of sparse joints (AUD23-22).
+    # ONE Good-Turing coverage from the joint table for all three terms (see ``_joint_chao_shen_mi_njit``): a coverage per term made H_x + H_y - H_xy incommensurable and inflated the MI of sparse joints.
     return float(_joint_chao_shen_mi_njit(joint_counts))
 
 @njit(nogil=True, cache=True)

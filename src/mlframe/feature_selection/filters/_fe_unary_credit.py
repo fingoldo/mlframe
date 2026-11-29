@@ -45,7 +45,7 @@ def unary_credit_enabled() -> bool:
 
 
 #: Rows the credit tests run on at most: 0 (the default) is all rows; ``MLFRAME_FE_CREDIT_MAX_ROWS`` sets a cap. With a cap the tests run on the shared FE subsample of the fit when it exists (frames above 30000 rows and
-#: within the cap), else on a deterministic draw of that many rows. OFF by default, measured 2026-11-29: a cap of 5000 rows takes the 10000 x 5 fit (fe_max_steps=2) from 84-94 s to 57-66 s and 3000 to 47-58 s with the same
+#: within the cap), else on a deterministic draw of that many rows. OFF by default, measured: a cap of 5000 rows takes the 10000 x 5 fit (fe_max_steps=2) from 84-94 s to 57-66 s and 3000 to 47-58 s with the same
 #: selection, and 100000 x 100 (all families) with the 30000-row shared subsample is 39.7 / 43.1 s against 43.4 / 42.2 s without it (inside the host noise); single-column forms keep their power at 3000 rows (16 of 16 faint
 #: forms) and the false-credit rate stays 0, but a product of two columns loses it: effect 0.30 is found 16 / 14 / 4 / 1 times of 16 at 20000 / 10000 / 5000 / 3000 rows, effect 0.45 16 / 16 / 16 / 8.
 CREDIT_MAX_ROWS = 0

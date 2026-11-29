@@ -37,9 +37,12 @@ def _compiled_signature_count(fn) -> int:
 @pytest.fixture(scope="module")
 def warmed():
     """Run prewarm_fs_numba_cache once for the module and return True."""
-    from mlframe.feature_selection.filters._prewarm import prewarm_fs_numba_cache
+    from mlframe.feature_selection.filters import _prewarm as pw
 
-    prewarm_fs_numba_cache(verbose=False)
+    # An earlier test of the module may have run the sweep already: its dispatchers were dropped when the per-test state restore put ``_NJIT_DISPATCHER_CACHE`` back,
+    # but the guard flag stays set, so the sweep must be forced to run here, before the first test that reads the compiled signatures takes its snapshot.
+    pw._fs_numba_prewarmed = False
+    pw.prewarm_fs_numba_cache(verbose=False)
     return True
 
 

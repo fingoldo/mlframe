@@ -422,7 +422,7 @@ def _fold_layout(n: int, n_folds: int, seed: int) -> tuple:
     with _MEMO_LOCK:
         _FOLD_LAYOUT_MEMO[key] = value
         while len(_FOLD_LAYOUT_MEMO) > _MEMO_ENTRIES:
-            _FOLD_LAYOUT_MEMO.popitem(last=False)
+            _FOLD_LAYOUT_MEMO.popitem(last=False)  # evict-ok: a miss recomputes the layout from the seed
     return value
 
 
@@ -640,7 +640,7 @@ def _group_selection_y_codes(y: Any) -> np.ndarray:
     with _MEMO_LOCK:
         _Y_CODES_MEMO[key] = codes
         while len(_Y_CODES_MEMO) > _MEMO_ENTRIES:
-            _Y_CODES_MEMO.popitem(last=False)
+            _Y_CODES_MEMO.popitem(last=False)  # evict-ok: a miss recomputes the codes from y
     return codes
 
 

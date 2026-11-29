@@ -146,6 +146,15 @@ def test_external_validation_draws_happen_in_pair_order(monkeypatch):
     _assert_same(serial, res)
 
 
+def _differs(a, b) -> bool:
+    """True when ``_assert_same`` finds the two results different."""
+    try:
+        _assert_same(a, b)
+    except AssertionError:
+        return True
+    return False
+
+
 def test_the_rng_draw_decides_the_tie_break(monkeypatch):
     """Guard on the fixture: a different external-validation stream changes some result, so an unordered draw would be caught by the tests above."""
     monkeypatch.setenv(_pairs_concurrent.PAIR_WORKERS_ENV, "1")
@@ -153,10 +162,7 @@ def test_the_rng_draw_decides_the_tie_break(monkeypatch):
     changed = 0
     for extval_seed in (11, 12345, 99):
         other = _pairs_core.check_prospective_fe_pairs(**_inputs(3, extval_seed=extval_seed))
-        try:
-            _assert_same(base, other)
-        except AssertionError:
-            changed += 1
+        changed += _differs(base, other)
     assert changed, "no external-validation seed changed the result; the fixture does not exercise the tie-break"
 
 

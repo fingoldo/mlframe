@@ -53,9 +53,9 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple
         from .._device_sort_safe import device_room, device_sort
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
-        if 32 + row_bits + max(1, (width - 1).bit_length()) > 64:
-            width = max(1, 1 << (64 - 32 - row_bits))
+        col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
+        if 32 + row_bits + max(1, (col_block - 1).bit_length()) > 64:
+            col_block = max(1, 1 << (64 - 32 - row_bits))
         q = np.linspace(0.0, 100.0, n_bins + 1) / 100.0
         v = q * (n - 1)
         lo = np.floor(v).astype(np.int64)
@@ -67,8 +67,8 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple
         distinct = np.empty(k, dtype=np.int64)
         lo_d, hi_d = cp.asarray(lo), cp.asarray(hi)
         mask_low = cp.uint64((1 << row_bits) - 1)
-        for j0 in range(0, k, width):
-            j1 = min(k, j0 + width)
+        for j0 in range(0, k, col_block):
+            j1 = min(k, j0 + col_block)
             b = j1 - j0
             xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)  # (b, n), one contiguous row per column
             if not bool(cp.isfinite(xd).all()):

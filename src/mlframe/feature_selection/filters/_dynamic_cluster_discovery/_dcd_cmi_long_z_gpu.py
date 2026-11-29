@@ -95,9 +95,9 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
             s_z = float(_xlogx_sum(cp, device_sort(z_code.astype(cp.int64)))[0]) if kz else 0.0
             s_yz = float(_xlogx_sum(cp, device_sort(yz_code.astype(cp.int64)))[0])
             out = np.empty(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
-            width = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
-            for c0 in range(0, p, width):
-                block = cand[c0 : c0 + width]
+            col_block = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
+            for c0 in range(0, p, col_block):
+                block = cand[c0 : c0 + col_block]
                 b = int(block.shape[0])
                 x = cp.asarray(gather_columns_cm(data, block, dtype=data.dtype)).astype(cp.int64)  # (b, n)
                 nbx = cp.asarray(nb[block])[:, None]
@@ -138,9 +138,9 @@ def cmi_from_class_codes_device(cand_rows: np.ndarray, z_code: np.ndarray, yz_co
             s_z = float(_xlogx_sum(cp, device_sort(z_d))[0])
             s_yz = float(_xlogx_sum(cp, device_sort(yz_d))[0])
             out = np.empty(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
-            width = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
-            for c0 in range(0, p, width):
-                x = cp.asarray(np.ascontiguousarray(cand_rows[c0 : c0 + width])).astype(cp.int64)
+            col_block = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
+            for c0 in range(0, p, col_block):
+                x = cp.asarray(np.ascontiguousarray(cand_rows[c0 : c0 + col_block])).astype(cp.int64)
                 b = int(x.shape[0])
                 nb = cp.asarray(nbx[c0 : c0 + b])[:, None]
                 col = (cp.arange(b, dtype=cp.int64) << _COL_SHIFT)[:, None]
