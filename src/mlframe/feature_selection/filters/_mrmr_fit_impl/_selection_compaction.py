@@ -377,7 +377,9 @@ def run_selection_compaction(
         sources = {nm: _recipe_sources(nm, all_recipes, raw_set) for nm in wanted}
         engineered_recipes = dict(engineered_recipes)
         _add_synthesized_candidates(self, X, classes_y, cols, sel_eng, by_recipe, all_recipes, raw_set, pool, columns, sources, engineered_recipes)
-        consumers = _recipe_consumers(list(recipes) + [engineered_recipes[nm] for nm in pool])
+        # only a SELECTED recipe survives the compaction: an unselected candidate of the pool that reads a replaced feature (another fusion of the same halves) cannot keep it alive, and the chosen candidate itself is
+        # exempt in ``choose_compaction``
+        consumers = _recipe_consumers(list(recipes))
         y_codes = np.asarray(classes_y).ravel()
         changed = False
         # Features that add nothing to the rest go first: a proxy fragment would otherwise keep the replacement candidate from matching the set it replaces.

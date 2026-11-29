@@ -249,7 +249,7 @@ def test_f2_one_compound_under_distribution(profile, binning):
     df, y = _make(profile, n=10_000, seed=42)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=2, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1, **_BINNINGS[binning]).fit(df, y)
+        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=2, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1, random_seed=0, **_BINNINGS[binning]).fit(df, y)
     names = [str(s) for s in fs.get_feature_names_out()]
     full, frag_ab, frag_cd = _classify(names)
     assert all("e" not in _cols(nm) for nm in names), f"[{profile}/{binning}] noise 'e' referenced: {names}"
@@ -300,7 +300,7 @@ def test_f2_exactly_one_compound_at_scale(n):
     df, y = _make("uniform", n=n, seed=42)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=2, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1).fit(df, y)
+        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=2, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1, random_seed=0).fit(df, y)
     names = [str(s) for s in fs.get_feature_names_out()]
     full, frag_ab, frag_cd = _classify(names)
     assert all("e" not in _cols(nm) for nm in names), f"[n={n}] noise 'e' referenced: {names}"
@@ -335,7 +335,7 @@ def test_f2_single_step_one_compound(n, seed):
     df, y = _make("uniform", n=n, seed=seed)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=1, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1).fit(df, y)
+        fs = legacy_mrmr(**_OLD_SET, full_npermutations=10, baseline_npermutations=20, fe_max_steps=1, fe_min_pair_mi_prevalence=1.05, verbose=0, n_jobs=1, random_seed=0).fit(df, y)
     names = [str(s) for s in fs.get_feature_names_out()]
     full, frag_ab, frag_cd = _classify(names)
     assert len(full) == 1, f"[n={n},seed={seed}] expected exactly ONE fused compound, got {len(full)}: {full} :: {names}"

@@ -232,6 +232,27 @@ def _half_scale(half: dict) -> float:
     return sd if np.isfinite(sd) and sd > 0.0 else 1.0
 
 
+def least_squares_half_weights(va: np.ndarray, vb: np.ndarray, y: np.ndarray) -> "tuple[float, float] | None":
+    """Divisors ``(1 / |w_a|, 1 / |w_b|)`` that put two halves on the scale of their least-squares fit to the continuous target ``y`` (``y ~ w_a * a + w_b * b + c``), so the weighted sum of the halves is the linear prediction of ``y``
+    up to its sign alignment; ``None`` when the target is not usable or a weight is zero or not finite.
+
+    The halves of a compound sit on very different scales when one has heavy tails (``a**2 / b`` against ``log(c) * sin(d)``); a sum in units of each half's standard deviation then gives the heavy half a tiny
+    share and the compound is a poor linear predictor of ``y`` (correlation 0.72 against 0.99993 for the true sum on the heavy-tailed F2 profile)."""
+    n = int(va.shape[0])
+    y = np.asarray(y).ravel()
+    if y.shape[0] != n or n < 8:
+        return None
+    # Intentional float64: a two-column least-squares fit read once per pair
+    design = np.column_stack([np.asarray(va, dtype=np.float64), np.asarray(vb, dtype=np.float64), np.ones(n)])
+    target = np.asarray(y, dtype=np.float64)  # Intentional float64: the least-squares target
+    if not (np.isfinite(design).all() and np.isfinite(target).all()):
+        return None
+    w = np.linalg.lstsq(design, target, rcond=None)[0][:2]
+    if not np.isfinite(w).all() or np.any(np.abs(w) < 1e-12):
+        return None
+    return float(1.0 / abs(w[0])), float(1.0 / abs(w[1]))
+
+
 def _evaluate_fusion_pair(self: Any, ha: dict, hb: dict, y_dense: np.ndarray, nbins: int, n_rows: int, _floor_margin: float) -> Optional[tuple]:
     """``(binary, values, binned, mi, weights)`` of an admitted pair, or ``None``.
 
@@ -241,7 +262,8 @@ def _evaluate_fusion_pair(self: Any, ha: dict, hb: dict, y_dense: np.ndarray, nb
     plain = _evaluate_fusion_pair_weighted(self, ha, hb, y_dense, nbins, n_rows, _floor_margin, (1.0, 1.0))
     if plain is not None:
         return (*plain, (1.0, 1.0))
-    weights = (_half_scale(ha), _half_scale(hb))
+    fitted = least_squares_half_weights(ha["vals"], hb["vals"], getattr(self, "_fe_prewarp_y_continuous_", None)) if getattr(self, "_fe_prewarp_y_continuous_", None) is not None else None
+    weights = fitted if fitted is not None else (_half_scale(ha), _half_scale(hb))
     if weights == (1.0, 1.0):
         return None
     scaled = _evaluate_fusion_pair_weighted(self, ha, hb, y_dense, nbins, n_rows, _floor_margin, weights)
@@ -300,7 +322,10 @@ def _evaluate_fusion_pair_weighted(self: Any, ha: dict, hb: dict, y_dense: np.nd
     # so two unrelated halves whose join adds no linear usability are NOT fused. OLS is
     # scale/sign-invariant, so it is robust to the operand-distribution imbalance the
     # binned-MI path is not.
-    _yc = y_dense.astype(_crit_np_dtype())
+    # The separability R is the linear usability of the compound, so it is read against the CONTINUOUS target when the fit has one (the class codes are ranks: the Pearson correlation of a heavy-tailed value with a
+    # rank code says little about what a linear head gets from it, and the exact sum of the halves of ``a**2/b + log(c)*sin(d)`` was refused as "losing a half's signal" on the heavy-tailed F2 profile).
+    _y_linear = getattr(self, "_fe_prewarp_y_continuous_", None)
+    _yc = np.asarray(_y_linear).ravel().astype(_crit_np_dtype()) if _y_linear is not None and np.asarray(_y_linear).size == y_dense.size else y_dense.astype(_crit_np_dtype())
     _r_a, _r_b, _r_fused, _r_fused_single = _pair_multiple_r(ha["vals"], hb["vals"], fused_vals, _yc)
     _r_best_single = max(_r_a, _r_b)
     # The 2-half fit must beat the best single half by more than a chance-fluctuation
