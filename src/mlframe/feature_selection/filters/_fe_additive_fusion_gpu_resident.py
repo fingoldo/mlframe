@@ -129,8 +129,11 @@ def _collect_gpu_candidate_halves(newly_engineered_names: list, engineered_recip
     return _names, _recs, _toks, _vals_cols
 
 
-def _upload_and_subsample(cp: Any, _vals_cols: list, n_rows: int, y_dense: np.ndarray, H: int) -> tuple:
-    """Bulk H2D of the (n, H) half-values matrix and y codes plus the strided scoring subsample; returns ``(vals_dev, y_dev, vals_sc, y_dense_sc, y_dev_sc, stride)``."""
+def _upload_and_subsample(cp: Any, _vals_cols: list, n_rows: int, y_dense: np.ndarray, H: int, y_linear: "np.ndarray | None" = None) -> tuple:
+    """Bulk H2D of the (n, H) half-values matrix and y codes plus the strided scoring subsample; returns ``(vals_dev, y_dev, vals_sc, y_dense_sc, y_dev_sc, stride)``.
+
+    ``y_linear`` (the continuous target, when the fit has one) replaces the class codes in the two device targets the linear-usability tests read (``y_dev``, ``y_dev_sc``): the host path reads its separability R against the
+    continuous target (the Pearson correlation with a rank code says little about a heavy-tailed value's linear usability); the MI primitives keep the host codes ``y_dense_sc``."""
     # Admission before the full (n, H) values and the (n,) target cross to the card: a refusal raises the device out-of-memory error the
     # caller's handler already treats as a device fault, so the CPU fusion runs.
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
@@ -150,7 +153,7 @@ def _upload_and_subsample(cp: Any, _vals_cols: list, n_rows: int, y_dense: np.nd
             vals_host[:, j] = _vals_cols[j] if not hasattr(_vals_cols[j], "dev") else np.asarray(_vals_cols[j]).ravel()
         vals_host = np.nan_to_num(vals_host, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
         vals_dev = cp.asarray(vals_host)  # (n, H) resident - FULL n (output values)
-    y_dev = cp.asarray(y_dense)  # (n,) resident
+    y_dev = cp.asarray(y_linear if y_linear is not None else y_dense)  # (n,) resident: the continuous target for the linear tests when the fit has one, else the class codes
 
     # SCORING SUBSAMPLE. The fusion stage only DECIDES which disjoint half-pairs to fuse (per-half
     # relevance MI + floor, then the O(H^2) per-pair add/sub MI + OLS-R separability razor). Every such decision
@@ -214,15 +217,33 @@ def _gpu_relevant_halves(cp: Any, vals_sc: Any, nbins: int, y_dense_sc: np.ndarr
     return halves, qs
 
 
+def _gpu_least_squares_weights(cp: Any, vals_dev: Any, ha: dict, hb: dict, y_lin_dev: Any) -> "tuple[float, float] | None":
+    """The device twin of :func:`_fe_additive_fusion.least_squares_half_weights`: the 3 x 3 normal equations of ``y ~ w_a * a + w_b * b + c`` over the full-n halves, solved on the host; ``None`` for an unusable target or a zero weight."""
+    # Intentional float64: a two-column least-squares fit read once per pair
+    a = vals_dev[:, ha["col"]].astype(cp.float64, copy=False)
+    b = vals_dev[:, hb["col"]].astype(cp.float64, copy=False)
+    y = y_lin_dev.astype(cp.float64, copy=False)
+    design = cp.stack([a, b, cp.ones_like(a)], axis=1)
+    gram, rhs = cp.asnumpy(design.T @ design), cp.asnumpy(design.T @ y)
+    if not (np.isfinite(gram).all() and np.isfinite(rhs).all()):
+        return None
+    w = np.linalg.lstsq(gram, rhs, rcond=None)[0][:2]
+    if not np.isfinite(w).all() or np.any(np.abs(w) < 1e-12):
+        return None
+    return float(1.0 / abs(w[0])), float(1.0 / abs(w[1]))
+
+
 def _gpu_evaluate_pair(
-    self: Any, cp: Any, ha: dict, hb: dict, vals_sc: Any, y_dense_sc: np.ndarray, qs: Any, yc_dev: Any, y_std: float, n_rows: int, _floor_margin: float
+    self: Any, cp: Any, ha: dict, hb: dict, vals_sc: Any, y_dense_sc: np.ndarray, qs: Any, yc_dev: Any, y_std: float, n_rows: int, _floor_margin: float,
+    vals_dev: Any = None, y_lin_dev: Any = None,
 ) -> Optional[tuple]:
     """``(binary, binned_codes, mi, weights)`` of an admitted pair, or ``None``: the plain sum first, the scale-normalised sum only when
     the plain sum is refused and the halves sit on different scales (the CPU path's :func:`_evaluate_fusion_pair`)."""
     plain = _gpu_evaluate_pair_weighted(self, cp, ha, hb, vals_sc, y_dense_sc, qs, yc_dev, y_std, n_rows, _floor_margin, (1.0, 1.0))
     if plain is not None:
         return (*plain, (1.0, 1.0))
-    weights = (ha["scale"], hb["scale"])
+    fitted = _gpu_least_squares_weights(cp, vals_dev, ha, hb, y_lin_dev) if vals_dev is not None and y_lin_dev is not None else None
+    weights = fitted if fitted is not None else (ha["scale"], hb["scale"])
     if weights == (1.0, 1.0):
         return None
     scaled = _gpu_evaluate_pair_weighted(self, cp, ha, hb, vals_sc, y_dense_sc, qs, yc_dev, y_std, n_rows, _floor_margin, weights)
@@ -387,7 +408,9 @@ def propose_additive_fusions_gpu(
         return [], set(), set()
 
     H = len(_names)
-    vals_dev, _y_dev, vals_sc, y_dense_sc, y_dev_sc, _stride = _upload_and_subsample(cp, _vals_cols, n_rows, y_dense, H)
+    _y_linear = getattr(self, "_fe_prewarp_y_continuous_", None)
+    _y_linear = np.asarray(_y_linear, dtype=np.float64).ravel() if _y_linear is not None and np.asarray(_y_linear).size == n_rows else None  # Intentional float64: the continuous target of the linear tests
+    vals_dev, _y_dev, vals_sc, y_dense_sc, y_dev_sc, _stride = _upload_and_subsample(cp, _vals_cols, n_rows, y_dense, H, _y_linear)
 
     halves, qs = _gpu_relevant_halves(cp, vals_sc, nbins, y_dense_sc, _names, _recs, _toks, seed)
 
@@ -426,7 +449,7 @@ def propose_additive_fusions_gpu(
                 continue
             if ha["tokens"] & hb["tokens"]:
                 continue
-            _fusion = _gpu_evaluate_pair(self, cp, ha, hb, vals_sc, y_dense_sc, qs, yc_dev, y_std, n_rows, _floor_margin)
+            _fusion = _gpu_evaluate_pair(self, cp, ha, hb, vals_sc, y_dense_sc, qs, yc_dev, y_std, n_rows, _floor_margin, vals_dev, _y_dev if _y_linear is not None else None)
             if _fusion is None:
                 continue
             _binary, fvb_dev, fused_mi, _weights = _fusion

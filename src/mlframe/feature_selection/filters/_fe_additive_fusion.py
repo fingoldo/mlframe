@@ -232,13 +232,15 @@ def _half_scale(half: dict) -> float:
     return sd if np.isfinite(sd) and sd > 0.0 else 1.0
 
 
-def least_squares_half_weights(va: np.ndarray, vb: np.ndarray, y: np.ndarray) -> "tuple[float, float] | None":
+def least_squares_half_weights(va: np.ndarray, vb: np.ndarray, y: "np.ndarray | None") -> "tuple[float, float] | None":
     """Divisors ``(1 / |w_a|, 1 / |w_b|)`` that put two halves on the scale of their least-squares fit to the continuous target ``y`` (``y ~ w_a * a + w_b * b + c``), so the weighted sum of the halves is the linear prediction of ``y``
     up to its sign alignment; ``None`` when the target is not usable or a weight is zero or not finite.
 
     The halves of a compound sit on very different scales when one has heavy tails (``a**2 / b`` against ``log(c) * sin(d)``); a sum in units of each half's standard deviation then gives the heavy half a tiny
     share and the compound is a poor linear predictor of ``y`` (correlation 0.72 against 0.99993 for the true sum on the heavy-tailed F2 profile)."""
     n = int(va.shape[0])
+    if y is None:
+        return None
     y = np.asarray(y).ravel()
     if y.shape[0] != n or n < 8:
         return None
@@ -262,7 +264,7 @@ def _evaluate_fusion_pair(self: Any, ha: dict, hb: dict, y_dense: np.ndarray, nb
     plain = _evaluate_fusion_pair_weighted(self, ha, hb, y_dense, nbins, n_rows, _floor_margin, (1.0, 1.0))
     if plain is not None:
         return (*plain, (1.0, 1.0))
-    fitted = least_squares_half_weights(ha["vals"], hb["vals"], getattr(self, "_fe_prewarp_y_continuous_", None)) if getattr(self, "_fe_prewarp_y_continuous_", None) is not None else None
+    fitted = least_squares_half_weights(ha["vals"], hb["vals"], getattr(self, "_fe_prewarp_y_continuous_", None))
     weights = fitted if fitted is not None else (_half_scale(ha), _half_scale(hb))
     if weights == (1.0, 1.0):
         return None
