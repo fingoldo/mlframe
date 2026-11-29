@@ -9,6 +9,7 @@ and are re-exported from the package ``__init__``.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any, cast
 
 
@@ -440,11 +441,10 @@ def check_prospective_fe_pairs(
             _pair_workers, _pair_buffers = plan_worker_buffers(_asked_workers, st.final_transformed_vals_shared, st._n_workers, _can_hoist_shared_buffer)
         if _pair_workers > 1:
 
-            def _consume(raw_vars_pair, pair_mi, _pair_res_entry, best_config, best_mi):
-                """Fold one scored pair into the result, in pair order, as the serial loop does."""
-                _check_prospective_fe_pairs_part9(
-                    _pair_res_entry, st, raw_vars_pair, best_config, cols, pair_mi, rejection_ledger_out, verbose, best_mi, _sweep_best_mi, pair_pbar,
-                )
+            # folds one scored pair into the result, in pair order, as the serial loop does
+            _consume = partial(
+                _check_prospective_fe_pairs_part9, st=st, cols=cols, rejection_ledger_out=rejection_ledger_out, verbose=verbose, _sweep_best_mi=_sweep_best_mi, pair_pbar=pair_pbar
+            )
 
             score_pairs_concurrently(
                 workers=_pair_workers, buffers=cast(list, _pair_buffers), items=pair_pbar, common=_common, score_one_pair=_score_one_pair, consume=_consume, st=st,
@@ -458,7 +458,7 @@ def check_prospective_fe_pairs(
                     serial_main_thread=serial_main_thread, **_common,
                 )
                 _check_prospective_fe_pairs_part9(
-                    _pair_res_entry, st, raw_vars_pair, best_config, cols, pair_mi, rejection_ledger_out, verbose, best_mi, _sweep_best_mi, pair_pbar,
+                    raw_vars_pair, pair_mi, _pair_res_entry, best_config, best_mi, st, cols, rejection_ledger_out, verbose, _sweep_best_mi, pair_pbar,
                 )
 
         _check_prospective_fe_pairs_part6(st, prospective_pairs, prewarp_specs_out, gate_med_specs_out)

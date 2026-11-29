@@ -49,5 +49,5 @@ def paired_cmi_difference_se(data_with_rep: np.ndarray, nbins_with_rep: np.ndarr
         se_sub = float(np.sqrt((_FOLDS - 1) / _FOLDS * np.sum((diffs - diffs.mean()) ** 2)))
         return se_sub * float(np.sqrt(m / n)) if np.isfinite(se_sub) else None
     except Exception as exc:  # the strict gate stands
-        logger.debug("DCD paired gate: standard error unavailable (%s: %s)", type(exc).__name__, exc)
+        logger.warning("DCD paired gate: standard error unavailable (%s: %s); the strict gate stands for this swap", type(exc).__name__, exc)
         return None

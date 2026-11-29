@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 #: Capacities are compared to this tolerance, as the plan's own validity check does.
 _EPS = 1e-6
@@ -29,6 +30,15 @@ class StageDispatcher:
         self._running = 0
         self._cond = threading.Condition()
         self.admitted: "list[int]" = []
+
+    def __getstate__(self) -> "dict[str, Any]":
+        """Everything but the condition (a live resource that cannot be pickled)."""
+        return {k: v for k, v in self.__dict__.items() if k != "_cond"}
+
+    def __setstate__(self, state: "dict[str, Any]") -> None:
+        """Restore the saved fields with a fresh condition."""
+        self.__dict__.update(state)
+        self._cond = threading.Condition()
 
     def _fits(self, i: int) -> bool:
         """Whether stage ``i`` fits next to the running stages."""

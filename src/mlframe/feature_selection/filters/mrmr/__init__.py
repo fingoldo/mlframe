@@ -70,7 +70,6 @@ from scipy.stats import mode
 
 from pyutilz.numbalib import (
     generate_combinations_recursive_njit,  # public facade re-export (F401 already blanket-ignored for __init__.py)
-    python_dict_2_numba_dict,
     set_numba_random_seed,
 )
 from pyutilz.parallel import mem_map_array, parallel_run  # public facade re-export (F401 already blanket-ignored for __init__.py) (mem_map_array)

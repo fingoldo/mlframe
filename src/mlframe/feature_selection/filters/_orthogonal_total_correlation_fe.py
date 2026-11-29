@@ -350,7 +350,7 @@ def _tc_new_info_device(eng_bins: list, y_bin: np.ndarray, joint_s_invariant: Op
         yz = np.asarray(y_bin, dtype=np.int64) if joint_sy_invariant is None else np.asarray(joint_sy_invariant, dtype=np.int64)
         return cmi_from_class_codes_device(rows_of_columns([np.asarray(b) for b in eng_bins]), z, yz)
     except Exception as exc:  # the host loop answers
-        logger.debug("total-correlation device scoring unavailable (%s: %s)", type(exc).__name__, exc)
+        logger.warning("total-correlation device scoring unavailable (%s: %s); the host loop answers", type(exc).__name__, exc)
         return None
 
 

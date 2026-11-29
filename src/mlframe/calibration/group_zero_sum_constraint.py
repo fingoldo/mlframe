@@ -15,6 +15,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from mlframe.utils.log_throttle import log_throttle
+
 logger = logging.getLogger(__name__)
 
 
@@ -139,7 +141,7 @@ def apply_group_zero_sum_constraint_multi(
     for codes, _n in factorised:
         n_nan = int((codes < 0).sum())
         if n_nan:
-            logger.warning("apply_group_zero_sum_constraint_multi: %d row(s) have a NaN group label; they receive offset=0.0 (no correction).", n_nan)
+            log_throttle(logger, "group_zero_sum_nan_label", logging.WARNING, "apply_group_zero_sum_constraint_multi: %d row(s) have a NaN group label; they receive offset=0.0 (no correction).", n_nan)
 
     for _ in range(max_iterations):
         for (codes, n_groups), target_sum in zip(factorised, targets):

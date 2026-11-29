@@ -47,8 +47,8 @@ def _check_prospective_fe_pairs_part10(
 
 
 def _check_prospective_fe_pairs_part9(
-    _pair_res_entry: Any, st: Any, raw_vars_pair: Any, best_config: Any, cols: list[str], pair_mi: Any, rejection_ledger_out: list | None, verbose: int,
-    best_mi: Any, _sweep_best_mi: Any, pair_pbar: Any,
+    raw_vars_pair: Any, pair_mi: Any, _pair_res_entry: Any, best_config: Any, best_mi: Any,
+    st: Any, cols: list[str], rejection_ledger_out: list | None, verbose: int, _sweep_best_mi: Any, pair_pbar: Any,
 ) -> None:
     """Extracted block of ``check_prospective_fe_pairs`` (part 9); returns the names the caller still uses."""
     _check_prospective__pair_res_entry_none(_pair_res_entry, st.res, raw_vars_pair, best_config, cols, pair_mi, st._rejection_records, rejection_ledger_out, best_mi)

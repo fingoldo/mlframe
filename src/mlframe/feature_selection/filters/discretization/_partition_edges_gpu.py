@@ -156,7 +156,7 @@ def _sweep_host(arr: np.ndarray, kwargs: dict) -> np.ndarray:
 def _sweep_device(arr: np.ndarray, kwargs: dict) -> np.ndarray:
     """The device edges of the same frame; a failure raises, so it is never recorded as a host time."""
     n_bins = _count_of(str(kwargs["count_rule"]), int(arr.shape[0]), int(kwargs["nbins_cap"]), 0.30)
-    got = quantile_order_stats_device(arr, int(n_bins or 2))
+    got = quantile_order_stats_device(arr, 2 if n_bins is None else int(n_bins))
     if got is None:
         raise RuntimeError("partition_edges_backend: the device path declined the sweep input")
     return np.asarray(got[0][:, 1:-1], dtype=np.float64)  # Intentional float64: comparison matrix
