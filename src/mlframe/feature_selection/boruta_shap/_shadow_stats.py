@@ -34,7 +34,7 @@ def column_positions(self) -> np.ndarray:
     if (slots < 0).any():
         missing = [c for c, k in zip(self.columns_, slots) if k < 0]
         raise KeyError(missing[0])
-    return values[slots]
+    return np.asarray(values[slots], dtype=np.int64)
 
 
 def calculate_hits(self) -> np.ndarray:

@@ -149,7 +149,10 @@ def main():
     print(f"have_lgbm={_HAVE_LGBM}")
     beds = (("gated_med  y=(a>med_a)*b", bed_gated_med), ("thr_and_med y=(a>med_a)&(b>med_b)", bed_thr_and_med), ("proximity  y=-|a-b|", bed_proximity))
     for name, make in beds:
-        per_seed = [run(name, *make(seed=11 + sd), split_seed=sd) for sd in SEEDS]
+        per_seed = []
+        for sd in SEEDS:
+            X, y = make(seed=11 + sd)
+            per_seed.append(run(name, X, y, split_seed=sd))
         print(f"\n== {name}: mean d_mean +/- SD over {len(SEEDS)} seeds ==")
         for k, (m, sd) in summarize(per_seed).items():
             print(f"  +{k:<13} {m:+.4f} +/- {sd:.4f}")

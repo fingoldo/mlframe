@@ -37,9 +37,10 @@ def _run_cutoff(n_models: int = 20, n_rows: int = 1000, n_calls: int = 5, cost_s
     X = np.zeros((n_rows, 10))
     for _ in range(n_calls):
         ensemble.predict(X)
-        if not ensemble.last_n_models_used_ < n_models:
-            raise RuntimeError(f"time budget {budget_s}s did not cut the {n_models}-model ensemble (used {ensemble.last_n_models_used_}): the cutoff branch was not exercised")
-    return int(ensemble.last_n_models_used_)
+        used = ensemble.last_n_models_used_ or 0
+        if not used < n_models:
+            raise RuntimeError(f"time budget {budget_s}s did not cut the {n_models}-model ensemble (used {used}): the cutoff branch was not exercised")
+    return int(ensemble.last_n_models_used_ or 0)
 
 
 def _run(n_models: int, n_rows: int, n_calls: int) -> None:

@@ -318,15 +318,6 @@
 | 17-F16 | FIXED | single-class perfect agreement gives kappa 1, as sklearn; tests/metrics/test_cluster17_kappa_and_label_guard.py |
 | 17-F15 | FIXED | a failed title-token metric is logged at WARNING, not DEBUG; no separate test |
 | 18-F9 | FIXED | gate weighted means return NaN when every weight is zero instead of raising; tests/models/test_cluster18_zero_weight_gate.py; existing quality-gate and ensembling tests: 231 passed |
-| 19-F1 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F2 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F3 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F4 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F5 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F6 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F7 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F8 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F9 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
 | 20-F9 | FIXED | the DeLong warning now says labels outside {0, 1} are excluded from both classes, matching the code; no separate test |
 | 20-F17 | FIXED | the per-alpha pinball panel drops non-finite rows first, as its sibling panels do; tests/reporting/test_cluster20_pinball_panel_nan.py |
 | 20-F14 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
@@ -1825,3 +1816,21 @@
 | 16-F11 | FIXED | New inference/_benchmarks/_profiling.py (profile_block, format_stats); the five benches use it instead of five copies of the cProfile block. Test: test_profile_block_prints_the_header_and_the_table. |
 
 | 13-F10 | FIXED | Arms are labelled by the env value set (EARLY_A=1 four-cascade, EARLY_A=0 default) via family_scale.early_a_arm_label, imported by the script (the script itself runs fits at import). Test: test_earlya_arms_are_labelled_by_the_env_value_set. |
+
+| 19-F1 | FIXED | The test frame now draws from extra categories the train frame never saw (train draws only cat_i), and fallback_rate() is checked above zero before timing, so the fallback branch is in the timings. Test: test_unseen_imputer_bench_hits_the_fallback_branch. |
+
+| 19-F2 | DOCUMENTED | The 13.5x claim is now labelled as a recorded result NOT reproducible from this file (no OLD side); the script times only the current code. Test: test_shared_column_generator_replaces_the_copies. |
+
+| 19-F3 | FIXED | bench_nunique74 calls the shipped cleaning._get_nunique; the private njit copy with the IndexError / silent truncation divergences is deleted. Test: test_nunique_bench_measures_the_shipped_function. |
+
+| 19-F4 | FIXED | check74 imports get_nunique_old from the shared module instead of re-implementing it. |
+
+| 19-F5 | FIXED | order_vals is np.tile(arange(rows_per_group), n_groups), independent of the group id. Test: test_sibling_order_is_independent_of_the_group_id. |
+
+| 19-F6 | FIXED | bench_nanminmax_serial_gate draws from default_rng(0). Test: test_nanminmax_bench_is_seeded. |
+
+| 19-F7 | FIXED | bench_e2e74 docstring now says the script takes no argument and an OLD/NEW comparison needs a manual git checkout. |
+
+| 19-F8 | FIXED | make_nunique_columns in _nunique_bench_shared is the one generator used by bench_e2e74, bench_paired74 and prof74. Test: test_shared_column_generator_replaces_the_copies. |
+
+| 19-F9 | FIXED | verbose=False instead of cast(Any, 0). |
