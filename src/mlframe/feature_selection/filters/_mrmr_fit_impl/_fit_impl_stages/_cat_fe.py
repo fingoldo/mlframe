@@ -10,9 +10,12 @@ from mlframe.utils.log_throttle import log_throttle
 # --- end imports ---
 
 
-def _stamp_cat_code_maps(cat_fe_state, _x_for_cat) -> None:
+def _stamp_cat_code_maps(cat_fe_state, _x_for_cat, data=None, cols=None) -> None:
     """Attach the fit-time categorical-to-code maps to every cat-FE recipe whose source columns are categorical or string, in place."""
     from mlframe.feature_selection.filters.engineered_recipes.shared import build_category_code_map as _build_cat_code_map
+    from mlframe.feature_selection.filters.engineered_recipes.shared import fold_adjusted_code_map as _fold_adjusted_map
+
+    _col_index = {str(c): i for i, c in enumerate(cols)} if cols is not None else {}
 
     # ``categorize_dataset`` factorises ALL categorical columns as ONE block and applies the NaN +1
     # shift to the WHOLE block when ANY column in it has a NaN. So even a NaN-FREE categorical source
@@ -36,6 +39,9 @@ def _stamp_cat_code_maps(cat_fe_state, _x_for_cat) -> None:
                 if _src in _x_for_cat.columns:
                     try:
                         _src_map_cache[_src] = _build_cat_code_map(_x_for_cat[_src], block_has_nan=_block_has_nan)
+                        if data is not None and _src_map_cache[_src] and str(_src) in _col_index:
+                            # the fit folded the thin / excess levels of the column after the factorisation: the map takes the codes the fit really used
+                            _src_map_cache[_src] = _fold_adjusted_map(_src_map_cache[_src], _x_for_cat[_src], data[:, _col_index[str(_src)]])
                     except Exception as exc:
                         # Not cached: a transient failure must not pin this source as mapless for every later recipe.
                         log_throttle(logger, "mrmr_cat_fe_source_map_build_failed", logging.WARNING, "mrmr: source-map build failed for recipe source %r; this recipe replays without it: %r", _src, exc, exc_info=True)
@@ -130,7 +136,7 @@ def _run_categorical_fe(
         # dependent); only a stored map can reproduce those codes at transform. The map is built ONCE per distinct source
         # column from the raw ``_x_for_cat`` frame and shared across recipes referencing that column.
         if cat_fe_state.recipes and not _is_polars_input and hasattr(_x_for_cat, "columns"):
-            _stamp_cat_code_maps(cat_fe_state, _x_for_cat)
+            _stamp_cat_code_maps(cat_fe_state, _x_for_cat, data, cols)
         # Cat-FE recipes feed the same engineered_recipes dict numeric FE uses; the fit-end splitter copies
         # any recipe whose engineered name appears in selected_vars_names into ``self._engineered_recipes_``.
         for r in cat_fe_state.recipes:

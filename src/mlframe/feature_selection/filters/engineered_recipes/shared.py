@@ -17,6 +17,7 @@ from ._recipe_dispatch import (
 from ._recipe_extract import (
     _extract_column as extract_column,
     build_category_code_map,
+    fold_adjusted_code_map,
 )
 from ._recipe_name_simplify import (
     simplified_recipe_names,
@@ -32,6 +33,7 @@ __all__ = [
     "apply_unary_side",
     "bspline_basis_values",
     "build_category_code_map",
+    "fold_adjusted_code_map",
     "cached_unary_transformations",
     "eval_orth_basis_column",
     "extract_column",

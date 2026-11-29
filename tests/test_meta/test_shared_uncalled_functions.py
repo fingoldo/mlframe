@@ -33,6 +33,7 @@ _KEPT_KERNEL_VERSIONS = {"_pair_mi_best_per_first", "_pair_mi_best_per_first_v1"
 #: Documented public API: users call these, nothing inside the package has to. Each is exported (``__all__`` or a package
 #: re-export) and covered by tests of its own.
 _PUBLIC_API = {
+    "apply_group_zero_sum_constraint",  # public prediction post-processing (calibration and inference twins); a caller applies it to its own predictions
     "edges_uniform",  # fixed-nbins uniform-width edges: the single-rule entry of the adaptive-nbins module next to edges_quantile (module __all__; test_discretization_coverage)
     "soft_winsorize",  # public estimators.custom utility (documented example); clip_to_quantiles uses its per-side helpers directly
     "ewma",
@@ -702,6 +703,8 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "_chao_shen_entropy_from_counts",  # the Chao-Shen entropy of a count vector, the reference of the production coverage kernels (AUD23-22 compares values on one table)
+    "entropy_chao_shen",  # the exported Chao-Shen entropy (info_theory __all__), the oracle of the coverage-corrected MI tests; production calls the fused kernels
     "_occupied_joint_k_cm_njit",  # the single-phase column-major distinct-code count, the reference of the two-phase kernel the host and device paths call (test_occupied_joint_k_twophase compares them)
     "_gaussian_kde_log",  # the single-bandwidth form of the log-KDE; the density-ratio features call the multi-bandwidth twin, and test_density_ratio_kde_gemm_identity and test_cluster09_kde_shared_distances check the twin against this form value for value
     "_su_codes_of_finite_columns",  # the per-column host form of the SU quantiser (int32 codes and a bin count each), the oracle the device twin and the tiled block writer are checked against (test_su_quantiser_device_twin)

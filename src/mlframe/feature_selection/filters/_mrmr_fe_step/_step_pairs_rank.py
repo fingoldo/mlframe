@@ -666,7 +666,8 @@ def _score_prospective_pairs_part1(
         else:
             # prevalence passed but the MM-debiased joint MI missed the max-T floor.
             if not _ledger_saturated(self):  # a full ledger drops the record: skip building its strings
-                _record_pair_rejection(self, raw_vars_pair, "order2_maxt_floor", _pair_mi_floor_cmp, _pair_maxt_floor, "below_maxt_floor", int(num_fs_steps), cols)
+                _cleared_floor = bool(_pair_mi_floor_cmp >= _pair_maxt_floor)  # the joint MI cleared the floor: the partner test dropped the pair, and the ledger names that gate
+                _record_pair_rejection(self, raw_vars_pair, "pair_partner_test" if _cleared_floor else "order2_maxt_floor", _pair_mi_floor_cmp, _pair_maxt_floor, "weaker_operand_not_standing_out" if _cleared_floor else "below_maxt_floor", int(num_fs_steps), cols)
     return _pair_mi_floor_cmp, var
 
 

@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from ._fe_credit_parsimony import rank_hats
@@ -32,6 +35,7 @@ from ._unary_credit_stats import (
     robust_scaled,
     fold_coefficients,
     fold_mae,
+    orthonormal_block,
     indistinguishable,
     simplest_tied,
 )
@@ -54,6 +58,45 @@ def partner_basis(raw: np.ndarray, current: np.ndarray, credited: bool = False) 
     return z[:, None] if credited else stack_columns([z, rank_hats(np.asarray(raw, dtype=np.float64), HATS)])
 
 
+def design_threads(items: int) -> int:
+    """Threads for the independent per-partner designs: ``MLFRAME_CREDIT_THREADS`` (0 or 1 = serial) when set, else half the cores, never more than ``items``."""
+    raw = os.environ.get("MLFRAME_CREDIT_THREADS", "").strip()
+    want = int(raw) if raw.isdigit() else max(1, (os.cpu_count() or 1) // 2)
+    return max(1, min(want, int(items)))
+
+
+def _build_designs(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]") -> "list[_PartnerDesign]":
+    """The null designs of every partner, built on threads when there are several (they share no state, the work is BLAS and eigen decompositions that release the interpreter lock)."""
+    workers = design_threads(len(bases))
+    if workers <= 1 or len(bases) < 3:
+        return [_PartnerDesign(x, y, mains, basis, forms) for basis in bases]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(lambda basis: _PartnerDesign(x, y, mains, basis, forms), bases))
+
+
+#: Forms kept per column by the cheap screen below (0 or less keeps every form), and the rows the screen reads.
+SHORTLIST_FORMS = 6
+SCREEN_ROWS = 2_000
+
+
+def shortlist_forms(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]") -> "list[UnaryForm]":
+    """The ``SHORTLIST_FORMS`` forms whose blocks explain most of the leftover of ``y`` on a strided subsample of ``SCREEN_ROWS`` rows (best over the partners), in the order of ``forms``.
+
+    The discovery test builds one orthonormal block per form and partner on every row; this reads about a fifth of the rows for all of them and the full test then runs on the few that lead. The screen only narrows the
+    candidates of the discovery half: the form that comes out is still tested on the held-out half alone, so a form lost here costs power and never validity. ``MLFRAME_CREDIT_SHORTLIST`` sets the count (0 = off)."""
+    raw = os.environ.get("MLFRAME_CREDIT_SHORTLIST", "").strip()
+    keep_n = int(raw) if raw.isdigit() else SHORTLIST_FORMS
+    n = x.shape[0]
+    if keep_n <= 0 or len(forms) <= keep_n or n < 2 * SCREEN_ROWS or not bases:
+        return forms
+    step = n // SCREEN_ROWS
+    sub = slice(None, None, step)
+    designs = _build_designs(x[sub], y[sub], [m[sub] for m in mains], [b[sub] for b in bases], forms)
+    score = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs]).max(axis=0)
+    lead = set(int(i) for i in np.argsort(-score, kind="stable")[:keep_n])
+    return [f for i, f in enumerate(forms) if i in lead]
+
+
 def _block(values: np.ndarray, basis: np.ndarray) -> np.ndarray:
     """``[v, v * b_1, ..., v * b_K]``: the column and its product with every function of the partner."""
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
@@ -68,13 +111,11 @@ class _PartnerDesign:
         n = x.shape[0]
         self.q0 = _orthonormal_design([*mains, *basis.T, *_block(x, basis).T], n)
         self.residual = y - self.q0 @ (self.q0.T @ y)
-        self.blocks = []
-        for form in forms:
-            block = _block(apply_form(form, x), basis)
-            block = block - block.mean(axis=0)
-            block = block - self.q0 @ (self.q0.T @ block)
-            q, r = np.linalg.qr(block)
-            self.blocks.append(q[:, np.abs(np.diag(r)) > 1e-7 * max(1.0, float(np.abs(r).max()))])
+        width = 1 + basis.shape[1]
+        stacked = np.concatenate([_block(apply_form(form, x), basis) for form in forms], axis=1)  # every form's block side by side: one projection off q0 for all of them
+        stacked = stacked - stacked.mean(axis=0)
+        stacked = stacked - self.q0 @ (self.q0.T @ stacked)
+        self.blocks = [orthonormal_block(stacked[:, i * width : (i + 1) * width]) for i in range(len(forms))]
 
     def scores(self, residuals: np.ndarray) -> np.ndarray:
         """Share of every residual vector (columns) that each form's block explains: (forms, vectors)."""
@@ -83,9 +124,9 @@ class _PartnerDesign:
 
     def null_scores(self, signs: np.ndarray) -> np.ndarray:
         """Scores of the residual under the random sign vectors in the columns of ``signs`` (every residual keeps its magnitude: the null variance is the heteroscedastic one), re-projected on the complement of the design."""
-        draws = self.residual[:, None] * signs
-        draws = draws - self.q0 @ (self.q0.T @ draws)
-        return self.scores(draws)
+        from ._unary_credit_null_gpu import null_scores_dispatch
+
+        return null_scores_dispatch(self, signs)
 
 
 def _interaction_base(y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray) -> np.ndarray:
@@ -119,11 +160,9 @@ def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: 
     """Pointwise out-of-fold squared errors of ``[1, mains, basis, f(x) block]``."""
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     design = stack_columns([np.ones(y.size), *[np.asarray(m, dtype=np.float64) for m in mains], basis, _block(apply_form(form, x), basis)])
-    fold = np.arange(y.size) % folds
     err = np.empty(y.size)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
-        test = fold == k
-        err[test] = (y[test] - design[test] @ coef) ** 2
+        err[k::folds] = (y[k::folds] - design[k::folds] @ coef) ** 2
     return err
 
 
@@ -134,7 +173,7 @@ def _test_column(
     n = x.shape[0]
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     x = np.asarray(x, dtype=np.float64)
-    designs = [_PartnerDesign(x, y, mains, basis, forms) for basis in bases]
+    designs = _build_designs(x, y, mains, bases, forms)
     observed = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])  # (partners, forms)
     per_form = observed.max(axis=0)
     gate = gate_mask(forms)
@@ -254,6 +293,7 @@ def credit_interactions(
             nuisance = [current[i] * current[k] for i, k in enumerate(partner_of) if k is not None and i != j and k != j]
             mains_disc = [current[k][disc] for k in range(m) if k != j] + [c[disc] for c in nuisance]
             bases_disc = [partner_basis(X[disc, k], current[k][disc]) for k in partners]
+            forms = shortlist_forms(raw[disc], y[disc], mains_disc, bases_disc, forms)
             best, share, p_raw, which = _test_column(raw[disc], y[disc], mains_disc, bases_disc, forms, level, rng)
             p_family = min(1.0, p_raw * len(tested))
             if p_family > LEVEL_SHARE * alpha or share <= 0.0:

@@ -170,6 +170,15 @@ def _assign_support_tail(
     with fe_family_timer("stage:credit_parsimony"):
         _credit_changed, selected_vars = run_credit_parsimony(self, X, selected_vars, cols, classes_y, y, verbose)
 
+    if getattr(self, "_unary_credit_fired_", False):
+        # The compaction above ran before the credit: the exact forms the credit adds (``mul(sq0(a),recip(b))``) were never offered to the additive fusion, so the two halves of ``a**2/b + log(c)*sin(d)`` stayed two
+        # columns where a fusion of the exact halves is one. The parsimony just removed the fragments the credited forms make redundant (the joint table of the whole credited set is too large for the compaction to
+        # judge a replacement); the compaction runs again on what is left.
+        with fe_family_timer("stage:selection_compaction_credited"):
+            _compact_credited, selected_vars = run_selection_compaction(self, X, selected_vars, cols, data, classes_y, engineered_recipes or {}, verbose)
+        if _compact_credited:
+            self.n_features_ = len(selected_vars) + len(self._engineered_recipes_)
+
     # LINEAR-DEPENDENCE GUARD runs last: the passes above can re-attach raw columns that complete an exact linear combination of the kept raws.
     with fe_family_timer("stage:exact_linear_dependence"):
         _ld_changed, selected_vars = _assign_support_tai_drop_exact_linear_dependence(self, X, cols, selected_vars, verbose)

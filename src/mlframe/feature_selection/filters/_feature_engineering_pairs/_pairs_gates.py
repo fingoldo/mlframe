@@ -126,6 +126,36 @@ def _occupied_k(codes: np.ndarray) -> int:
     return int(np.unique(arr).size)
 
 
+#: Rows above which the permutation estimate of the joint's bias is not taken (the Miller-Madow term is accurate there: many observations per cell) and the shuffles are not worth their cost.
+PERMUTATION_BIAS_MAX_ROWS = 60_000
+#: Shuffles of the target behind the permutation estimate of the joint's plug-in bias.
+PERMUTATION_BIAS_REPS = 8
+
+
+def permutation_mi_bias(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = PERMUTATION_BIAS_REPS, seed: int = 12345) -> float:
+    """Mean plug-in mutual information (nats) of ``codes`` with ``reps`` shuffles of ``y_codes``: the bias a table of these codes carries against a target it does not depend on.
+
+    The Miller-Madow term ``(K - 1)(k_y - 1) / 2n`` is the large-count limit of that bias; on a sparse table (about two observations per cell: a 22 x 22 joint of two operands at 10000 rows with a ten-class target) the
+    real bias is larger (0.249 against 0.217 nats measured on the F2 scaled profile), so the joint's debiased information stays inflated and the engineered column that carries all of it reads as 83 percent of it."""
+    codes = np.asarray(codes, dtype=np.int64).ravel()
+    y = np.asarray(y_codes, dtype=np.int64).ravel()
+    n = int(codes.shape[0])
+    if n == 0 or y.shape[0] != n:
+        return 0.0
+    _, codes = np.unique(codes, return_inverse=True)
+    _, y = np.unique(y, return_inverse=True)
+    kx, ky = int(codes.max()) + 1, int(y.max()) + 1
+    outer = np.outer(np.bincount(codes, minlength=kx) / n, np.bincount(y, minlength=ky) / n)
+    base = codes.astype(np.int64) * ky
+    rng = np.random.default_rng(seed)
+    total = 0.0
+    for _ in range(int(reps)):
+        h = np.bincount(base + rng.permutation(y), minlength=kx * ky).reshape(kx, ky) / n
+        nz = h > 0
+        total += float((h[nz] * np.log(h[nz] / outer[nz])).sum())
+    return total / max(int(reps), 1)
+
+
 def mm_debiased_prevalence_ratio(
     best_mi: float,
     pair_mi: float,
@@ -134,6 +164,8 @@ def mm_debiased_prevalence_ratio(
     k_joint: int,
     k_y: int,
     n: int,
+    joint_codes: "np.ndarray | None" = None,
+    y_codes: "np.ndarray | None" = None,
 ) -> float:
     """Miller-Madow-debiased ``best_mi / pair_mi`` for the FE joint-prevalence gate.
 
@@ -162,6 +194,9 @@ def mm_debiased_prevalence_ratio(
         return raw_ratio
     num_mm = mi_miller_madow_correct(best_mi, k_eng, k_y, n)
     den_mm = mi_miller_madow_correct(pair_mi, k_joint, k_y, n)
+    if joint_codes is not None and y_codes is not None and n <= PERMUTATION_BIAS_MAX_ROWS:
+        # the joint is the sparse table: where the shuffles measure a larger bias than the Miller-Madow term the joint's information is that much smaller (never larger than the Miller-Madow reading)
+        den_mm = min(den_mm, pair_mi - permutation_mi_bias(joint_codes, y_codes))
     # Guard: a non-positive (or vanishing) corrected denominator means the joint
     # bias term swamped the finite-sample joint MI - the correction is unreliable
     # here, so defer to the raw plug-in ratio (the existing gate behaviour).
