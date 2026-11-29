@@ -10,7 +10,7 @@ import numpy as np
 from numba import types
 from numba.typed import Dict, List
 
-from mlframe.feature_selection.filters import _typed_containers as tc
+from mlframe.feature_selection.filters import _numba_utils_typed_containers as tc
 
 _FILTERS = Path(tc.__file__).parent
 
@@ -53,9 +53,9 @@ _PYTHON_SIDE_CREATION = re.compile(r"Dict\.empty\(\s*key_type\s*=\s*types\.unico
 
 def test_no_python_side_unicode_dict_creation_in_the_fit_path():
     """A ``Dict.empty`` called from Python compiles numba's dict methods in every process (about 5 s); only code already inside a kernel may call it."""
-    allowed = {"_typed_containers.py", "_fleuret_confidence_prange.py"}  # both build inside an @njit body
+    allowed = {"_numba_utils_typed_containers.py", "_fleuret_confidence_prange.py"}  # both build inside an @njit body
     offenders = [p.name for p in _FILTERS.rglob("*.py") if p.name not in allowed and "_benchmarks" not in p.parts and _PYTHON_SIDE_CREATION.search(p.read_text(encoding="utf-8"))]
-    assert not offenders, f"build the unicode->float64 memo dict with _typed_containers.new_unicode_f64_dict(): {offenders}"
+    assert not offenders, f"build the unicode->float64 memo dict with _numba_utils_typed_containers.new_unicode_f64_dict(): {offenders}"
 
 
 _MEMO = {"0": 0.25, "1,2": -1.5, "3|4,5": 1e-300, "": 7.0, "ünï": 2.0**60, "9": float("inf")}

@@ -7,7 +7,7 @@ finite edges it is exactly ``np.searchsorted(edges, x, side="right")``, with num
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 import numba
 import numpy as np
@@ -242,7 +242,7 @@ def rows_to_row_major(rows: np.ndarray) -> np.ndarray:
     return out
 
 
-def column_contiguous_frame(X, free_bytes: int, max_share: float = 0.25):
+def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) -> Any:
     """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
     column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
     transpose (0.3 s for 800 MB; ``DataFrame.copy`` took 3.9 s) into one new ``(k, n)`` array the new frame views, the other columns are shared with ``X``. ``X`` itself is returned when it has nothing

@@ -135,7 +135,7 @@ def _precompute_full_ranks(X: pd.DataFrame, scan_order: list, fourier_keep: set)
             break
     if len(names) < 2:
         return {}
-    from .._typed_containers import append_array, new_f32_c_list, new_f64_c_list
+    from .._numba_utils_typed_containers import append_array, new_f32_c_list, new_f64_c_list
     from ._eng_dedup_batch_corr import average_ranks_many
 
     cols = new_f32_c_list() if arrays[0].dtype == np.float32 else new_f64_c_list()

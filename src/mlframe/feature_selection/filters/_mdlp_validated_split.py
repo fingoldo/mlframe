@@ -102,7 +102,7 @@ from ._numba_utils import _entropy_from_counts_njit
 # The best-split search of every significance-validated path (the observed split and each of the permutation draws) is the incremental kernel: O(1) per candidate instead of O(K_y), 6.5x faster at
 # n = 10 000, K_y = 16 with the same candidates and tie rule (gains agree to 1e-13; the best index differs only where two candidates tie exactly). The old kernel stays in supervised_binning.
 from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
-from .supervised_binning import _edge_between
+from ._numba_utils_split_edge import _edge_between
 from .supervised_binning import integer_class_codes as _integer_class_codes
 
 

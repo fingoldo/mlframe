@@ -42,7 +42,7 @@ from .evaluation import (
     should_skip_candidate,
     _prefill_cond_MIs_gpu,
 )
-from ._typed_containers import new_unicode_f64_dict, typed_len
+from ._numba_utils_typed_containers import new_unicode_f64_dict, typed_len
 from .gpu import mi_direct_gpu
 from .permutation import _perm_pvalue, mi_direct
 from ._honest_mdlp_null import honest_candidate_nfailed

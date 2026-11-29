@@ -48,7 +48,7 @@ def _compile_typed_dict_suite() -> None:
     """Load every kernel the ``screen_predictors`` caches use, on a throw-away dict: creation, insert, lookup, membership, length, bulk read and bulk fill all run inside disk-cached
     kernels, so a later process loads them from the cache instead of compiling numba's own dict methods."""
     try:
-        from ._typed_containers import (
+        from ._numba_utils_typed_containers import (
             new_unicode_f64_dict,
             set_unicode_f64,
             typed_contains,

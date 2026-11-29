@@ -8,7 +8,7 @@ from typing import Any, Callable
 import numpy as np
 
 from ._confirm_predictor_engineered import _conditioning_rows_per_cell
-from ._typed_containers import new_unicode_f64_dict, set_unicode_f64, typed_get
+from ._numba_utils_typed_containers import new_unicode_f64_dict, set_unicode_f64, typed_get
 from ._internals import MAX_ITERATIONS_TO_TRACK
 from ._numba_utils import count_cand_nbins, get_fleuret_criteria_confidence
 from ._fleuret_confirm_gpu import device_recheck, fleuret_base_seed, fleuret_toggles, precompute_window, take_precomputed_recheck, uses_worker_segments

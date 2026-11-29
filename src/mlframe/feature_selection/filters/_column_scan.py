@@ -171,7 +171,7 @@ def _kernel(cp, dtype):
 
 
 @releases_cached_blocks
-def scan_matrix_device(md):
+def scan_matrix_device(md: Any) -> Any:
     """``(all finite, min, max)`` per column of the device matrix ``md`` ``(n, b)`` (float32 or float64, C order): ONE pass over the matrix, a thread per column and row chunk (the reads of a warp are
     consecutive columns of one row, coalesced), partial results per chunk reduced on the device; the three results come back to the host."""
     import cupy as cp
@@ -263,7 +263,7 @@ _VAR_KERNELS: dict = {}
 
 
 @releases_cached_blocks
-def variance_matrix_device(md):
+def variance_matrix_device(md: Any) -> Any:
     """Population variance per column of the device matrix ``md`` ``(n, b)`` (float32 / float64) from shifted double sums, one pass, partials per row chunk reduced on the device (NaN where a value is
     not finite); returned on the host."""
     import cupy as cp

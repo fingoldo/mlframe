@@ -23,7 +23,7 @@ from ._confirm_predictor import ScreenContext
 from ._screen_predictors_gate import build_dcd_state
 from ._screen_predictors_prescreen import cardinality_prescreen, compute_fdr_gain_floor
 from .info_theory import merge_vars
-from ._typed_containers import new_unicode_f64_dict
+from ._numba_utils_typed_containers import new_unicode_f64_dict
 from ._numba_warmup import warmup_typed_dict
 from ._doc_attach import set_doc
 from ._screen_predictors_doc import SCREEN_PREDICTORS_DOC

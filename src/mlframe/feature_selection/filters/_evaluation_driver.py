@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 # Module-level import so cloudpickle can resolve tqdmu when the function ships to a joblib worker.
 from pyutilz.system import tqdmu
 
-from ._typed_containers import typed_dict_from, typed_keys, typed_set, typed_to_dict
+from ._numba_utils_typed_containers import typed_dict_from, typed_keys, typed_set, typed_to_dict
 from ._internals import LARGE_CONST
 from ._numba_utils import arr2str
 from .info_theory import (

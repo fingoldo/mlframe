@@ -30,6 +30,7 @@ import numpy as np
 from numba import njit
 
 from ._internals import _entropy_from_counts_njit
+from ._numba_utils_split_edge import _edge_between
 from mlframe.feature_selection.filters._lazy_host_codes import size_of
 from mlframe.feature_selection.filters.discretization.shared import sort_xy
 
@@ -543,14 +544,6 @@ def _mdlp_best_split_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, n_classes:
             best_nl = n_l
             best_nr = n_r
     return best_idx, best_gain, h_full, best_nl, best_nr
-
-
-@njit(nogil=True, cache=True)
-def _edge_between(lo, hi):
-    """The split value between two adjacent distinct sorted values, ``lo < hi``: their midpoint, or ``lo`` when the midpoint rounds up to ``hi`` (adjacent floats). The rows are cut by ``x <= edge``, so an edge
-    equal to ``hi`` would put the rows at ``hi`` on the left and could empty a side (AUD23-61)."""
-    mid = 0.5 * (lo + hi)
-    return lo if mid >= hi else mid
 
 
 @njit(nogil=True, cache=True)

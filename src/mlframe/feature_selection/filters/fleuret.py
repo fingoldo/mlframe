@@ -34,7 +34,7 @@ import numpy as np
 
 
 from ._numba_utils import _fleuret_shuffle_col_lcg, distribute_permutations, evaluate_gain, get_fleuret_criteria_confidence  # noqa: F401 -- re-exported; get_fleuret_criteria_confidence is used below
-from ._typed_containers import typed_dict_from, typed_items, typed_set, typed_to_dict
+from ._numba_utils_typed_containers import typed_dict_from, typed_items, typed_set, typed_to_dict
 from .permutation import _perm_pvalue
 from .evaluation import jmim_exponent_discount_only
 from .info_theory import use_su_normalization, use_mi_miller_madow, use_jmim_aggregator

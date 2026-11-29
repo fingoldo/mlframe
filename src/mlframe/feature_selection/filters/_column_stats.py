@@ -34,7 +34,7 @@ import pandas as pd
 
 from mlframe.utils.log_throttle import log_throttle
 
-from ._typed_containers import typed_get, typed_len
+from ._numba_utils_typed_containers import typed_get, typed_len
 
 logger = logging.getLogger(__name__)
 

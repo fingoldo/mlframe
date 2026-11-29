@@ -135,7 +135,7 @@ def _su_normalize_relevance(direct_gain: float, X, y, factors_data, factors_nbin
 # ``from .evaluation import ...`` call site is unchanged.
 from ._evaluation_candidate import get_candidate_name, handle_best_candidate, should_skip_candidate  # noqa: F401  (re-export for external callers)
 
-from ._typed_containers import new_unicode_f64_dict
+from ._numba_utils_typed_containers import new_unicode_f64_dict
 from ._evaluation_knob_columns import _materialise_knob_columns  # carved to keep this file under 1000 lines; re-exported
 
 _GATE_FAILED_MSG = (
