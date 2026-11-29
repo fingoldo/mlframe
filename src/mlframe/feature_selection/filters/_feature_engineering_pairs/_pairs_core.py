@@ -137,7 +137,7 @@ from ._pairs_gpu_gates import (  # noqa: F401  -- carved helpers
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 
-def _score_pairs(
+def _score_fe_pair_batch(
     st: Any, prospective_pairs: dict, X: Any, numeric_vars_to_consider: list, cols: list[str], common: dict, verbose: int, rejection_ledger_out: list | None,
     serial_main_thread: bool, _sweep_best_mi: Any, _operand_marginal_mi: Any, _can_hoist_shared_buffer: Any,
 ) -> None:
@@ -467,7 +467,7 @@ def check_prospective_fe_pairs(
                 mi_direct=mi_direct, get_new_feature_name=get_new_feature_name, _rebuild_full_survivor_col=_rebuild_full_survivor_col,
                 _can_hoist_shared_buffer=_can_hoist_shared_buffer, _fe_gpu_discretize_enabled=_fe_gpu_discretize_enabled,
         )
-        _score_pairs(
+        _score_fe_pair_batch(
             st, prospective_pairs, X, numeric_vars_to_consider, cols, _common, verbose, rejection_ledger_out, serial_main_thread, _sweep_best_mi, _operand_marginal_mi,
             _can_hoist_shared_buffer,
         )

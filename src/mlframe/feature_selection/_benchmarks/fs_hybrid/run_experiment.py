@@ -368,6 +368,52 @@ def _log_status_summary(status_counts: "Counter[str]") -> Optional[str]:
     return message
 
 
+def _record_failed_bed(
+    store: JsonlCellStore,
+    done: set,
+    scenario_name: str,
+    dataset_seed: int,
+    cv_seeds: Sequence[int],
+    exc: BaseException,
+) -> List[str]:
+    """Record a bed that could not be generated or split as one failed null-arm cell per cv seed; returns the status of each record written."""
+    statuses: List[str] = []
+    for cv_seed in cv_seeds:
+        spec = CellSpec(
+            scenario=scenario_name,
+            arm=NULL_ARM,
+            dataset_seed=dataset_seed,
+            cv_seed=int(cv_seed),
+            protocol_version=PROTOCOL_VERSION,
+            config={"holdout_fraction": HOLDOUT_FRACTION, "panel": list(PANEL_MEMBERS)},
+        )
+        if spec.key() in done:
+            continue
+        record = dict(spec.as_dict())
+        record["cell_key"] = spec.key()
+        record["status"] = classify_exception(exc)
+        record["error"] = f"bed setup failed: {type(exc).__name__}: {exc}"
+        record["traceback"] = traceback.format_exc()[-2000:]
+        store.append(record)
+        statuses.append(str(record["status"]))
+    return statuses
+
+
+def _narrow_roster_to_arms(cell_roster: Dict[str, Callable[[], Any]], arms: Sequence[str], scenario_name: str, n_columns: int) -> Dict[str, Callable[[], Any]]:
+    """Keep the requested arms plus the null hypothesis; a name no roster builds at any width is a typo and raises."""
+    wanted = set(arms) | {NULL_ARM}
+    missing = wanted - set(cell_roster)
+    # Two different absences. A name no roster builds at ANY width is a typo and must stop the run. A
+    # quadratic wrapper is simply not built past its width cap, and skipping it on this bed is the tier
+    # doing what it declared -- raising would make every wide bed unrunnable for any grid naming one.
+    unknown = missing - set(build_arm_roster(1, relevant=["_"]))
+    if unknown:
+        raise ValueError(f"these arms were requested but the roster has no such name: {sorted(unknown)}")
+    if missing:
+        logger.info("bed %s (%d columns): width-gated arms not built here: %s", scenario_name, n_columns, sorted(missing))
+    return {name: factory for name, factory in cell_roster.items() if name in wanted}
+
+
 def run_grid(
     scenarios: Optional[Sequence[Tuple[str, ScenarioGen]]] = None,
     roster: Optional[Dict[str, Callable[[], Any]]] = None,
@@ -413,39 +459,13 @@ def run_grid(
             except _recordable_cell_errors() as exc:
                 # A bed that cannot be generated or split (a single-class draw, a failing generator) is recorded as a failed
                 # cell of the null arm and the grid carries on, instead of aborting every later bed (12-F73).
-                for cv_seed in cv_seeds:
-                    spec = CellSpec(
-                        scenario=scenario_name,
-                        arm=NULL_ARM,
-                        dataset_seed=int(dataset_seed),
-                        cv_seed=int(cv_seed),
-                        protocol_version=PROTOCOL_VERSION,
-                        config={"holdout_fraction": HOLDOUT_FRACTION, "panel": list(PANEL_MEMBERS)},
-                    )
-                    if spec.key() in done:
-                        continue
-                    record = dict(spec.as_dict())
-                    record["cell_key"] = spec.key()
-                    record["status"] = classify_exception(exc)
-                    record["error"] = f"bed setup failed: {type(exc).__name__}: {exc}"
-                    record["traceback"] = traceback.format_exc()[-2000:]
-                    store.append(record)
+                for status in _record_failed_bed(store, done, scenario_name, int(dataset_seed), cv_seeds, exc):
                     executed += 1
-                    status_counts[str(record["status"])] += 1
+                    status_counts[status] += 1
                 logger.warning("bed %s seed=%s could not be set up (%s: %s); recorded as a failed null-arm cell", scenario_name, dataset_seed, type(exc).__name__, exc)
                 continue
             if arms is not None:
-                wanted = set(arms) | {NULL_ARM}
-                missing = wanted - set(cell_roster)
-                # Two different absences. A name no roster builds at ANY width is a typo and must stop the run. A
-                # quadratic wrapper is simply not built past its width cap, and skipping it on this bed is the tier
-                # doing what it declared -- raising would make every wide bed unrunnable for any grid naming one.
-                unknown = missing - set(build_arm_roster(1, relevant=["_"]))
-                if unknown:
-                    raise ValueError(f"these arms were requested but the roster has no such name: {sorted(unknown)}")
-                if missing:
-                    logger.info("bed %s (%d columns): width-gated arms not built here: %s", scenario_name, int(x_all.shape[1]), sorted(missing))
-                cell_roster = {name: factory for name, factory in cell_roster.items() if name in wanted}
+                cell_roster = _narrow_roster_to_arms(cell_roster, arms, scenario_name, int(x_all.shape[1]))
             if NULL_ARM not in cell_roster:
                 raise ValueError(f"the roster must contain the null hypothesis {NULL_ARM!r} on every cell")
             if not manifest_written:
