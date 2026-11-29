@@ -320,6 +320,7 @@ class TestCardinalityControl:
             y,
             cat_cols=["cat_a", "cat_b"],
             min_interaction_info=-1.0,
+            null_floor_mult=0.0,  # the routing is under test, not the detection: a cross of ~1.5 rows per cell is below its Miller-Madow null floor by construction
             top_k=5,
             random_state=7,
         )
@@ -507,6 +508,7 @@ class TestPickleClone:
                 y,
                 cat_cols=cols,
                 min_interaction_info=thr,
+                null_floor_mult=0.0 if thr < 0 else 2.5,  # the high-card case tests the payload round trip, not the detection
                 top_k=5,
                 random_state=1,
             )
