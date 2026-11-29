@@ -14,16 +14,13 @@ Two things measured here:
 
 2. TIMING - OLD (explain full X per fold) vs NEW (explain only X_test per fold) wall time, best-of-N, warmed.
 
-Run: CUDA_VISIBLE_DEVICES="" python src/mlframe/inference/_benchmarks/bench_shap_oof_per_fold.py
-catboost+shap importorskip: falls back to a sklearn GradientBoosting tree model that shap's TreeExplainer supports.
+Run: python src/mlframe/inference/_benchmarks/bench_shap_oof_per_fold.py
+Needs ``shap`` (exits with status 2 when it is missing, so a missing dependency is never reported as a pass). The model is catboost when it is
+installed, otherwise a sklearn GradientBoosting tree model that shap's TreeExplainer supports. Exits with status 1 when the identity probe is not bit-identical.
 """
 
 from __future__ import annotations
 from typing import Any, cast
-
-import logging
-
-logger = logging.getLogger(__name__)
 
 import time
 import numpy as np
@@ -105,13 +102,14 @@ def timing(n_folds: int = 5, repeats: int = 3):
         return out
 
     def new_path():
-        rows = [None] * len(X)
+        out = None
         for m, te in fold_models:
             ex = shap.Explainer(m)
             v = np.asarray(ex(X[te]).values)  # only X_test
-            for j, ridx in enumerate(te):
-                rows[ridx] = v[j]
-        return np.stack(cast(Any, rows))
+            if out is None:
+                out = np.empty((len(X), *v.shape[1:]), dtype=v.dtype)
+            out[te] = v  # one fancy-index write per fold instead of a Python loop inside the timed region (16-F4)
+        return cast(Any, out)
 
     # warm
     old_path(); new_path()
@@ -134,8 +132,12 @@ if __name__ == "__main__":
     try:
         import shap  # noqa: F401
     except Exception as e:
-        print("shap unavailable -> bench is a no-op:", e)
-        raise SystemExit(0)
+        print("shap unavailable -> nothing was measured:", e)
+        raise SystemExit(2)
     print("=== CPX14 SHAP OOF per-fold bench ===")
-    identity_probe()
+    bit_identical, _ = identity_probe()
     timing()
+    if not bit_identical:
+        print("VERDICT: NOT bit-identical -> restricting the explain to X_test changes per-row values; do not take the speedup")
+        raise SystemExit(1)
+    print("VERDICT: bit-identical -> the X_test-only compute is a clean win for the compute")

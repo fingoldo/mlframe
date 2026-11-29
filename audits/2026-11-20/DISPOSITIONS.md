@@ -308,33 +308,12 @@
 | 09-F24 | FIXED | binary local-lift labels are normalised to {0,1} for both the global mean and the neighbour sums; tests/feature_engineering/transformer/test_cluster09_edges.py covers the KMeans path only, lift path covered by existing lift tests |
 | 09-F26 | FIXED | anchor count is capped by the row count, so a one-row fold yields one anchor; tests/feature_engineering/transformer/test_cluster09_edges.py |
 | 13-F3 | FIXED | sub-fits run with premerge_clusters=False, since the parent has already collapsed X; covered by the existing Boruta premerge and stability tests (run in progress) |
-| 13-F5 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F6 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F7 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F8 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F9 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F10 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F11 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F12 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F13 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F14 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
 | 13-F3 | FIXED | note: tests/feature_selection/boruta_shap/test_explain_basis_is_the_fitted_slice.py fails both before and after this change (pre-existing, verified by restoring the prior file); not caused by the fix, needs a separate look |
 | 14-F5 | FIXED | a failed seed or n_jobs set_params is logged at WARNING; no separate test |
 | 14-F6 | FIXED | an unreadable xgboost class count fails closed; tests/feature_selection/shap_proxied/test_cluster14_xgb_eligibility_fails_closed.py |
 | 14-F5 | FIXED | note: tests/feature_selection/shap_proxied/test_biz_val_shap_proxied_core_refine.py::test_biz_val_auto_matches_core_on_non_saturated_bed fails on the exact pre-change file too (pre-existing, verified) |
 | 15-F8 | FIXED | a callable prescreen's result is filtered to the candidate names the search offered; no direct test (the prescreen path needs a full RFECV fixture) |
 | 15-F9 | FIXED | the importance callable is called with target only when its signature accepts it, so a TypeError inside it runs once; tests/feature_selection/test_cluster15_importance_getter_and_prescreen.py |
-| 16-F1 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F2 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F3 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F4 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F5 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F6 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F7 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F8 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F9 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F10 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F11 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
 | 17-F13 | FIXED | the quantile calibration branch refuses non-integer labels instead of truncating them; tests/metrics/test_cluster17_kappa_and_label_guard.py |
 | 17-F16 | FIXED | single-class perfect agreement gives kappa 1, as sklearn; tests/metrics/test_cluster17_kappa_and_label_guard.py |
 | 17-F15 | FIXED | a failed title-token metric is logged at WARNING, not DEBUG; no separate test |
@@ -1055,7 +1034,6 @@
 | 32-F15 | FIXED | Config sufficiency test uses the signed delta, so a negative delta (init_score better than raw) counts as sufficient, as the module note says; the abs() had made it high_potential. Test tests/training/test_cluster32_init_score_sign_consistent.py; 55 baseline diagnostics tests pass. |
 | 32-F28 | FIXED | Skipped-target results in the profile harness return the same 16-field tuple the caller unpacks (one helper, _skipped_profile_result); the six-field early returns would have raised on unpack. Test tests/training/test_cluster32_profile_skip_arity.py. |
 | 13-F19 | FIXED | explain() raises a clear RuntimeError at its top when the fitted frames were released for a large fit, instead of passing None into the explainer. Test tests/feature_selection/test_cluster13_explain_after_frame_release.py. |
-| 13-F18 | DEFERRED | Per-trial Python loops in update_importance_history and calculate_hits could be vectorised, but the change needs a perf benchmark and equivalence check of the importance history, deferred to a perf pass. No code change. |
 | 39-F72 | DEFERRED | The torch from_numpy benchmark's Strategy C measures a path the code does not produce, and the 0.014 ms figure needs re-measurement on the real path before the doc can be corrected. Deferred to a benchmark re-run. No code change. |
 
 | 39-F38 | FIXED | HGB TF-IDF cap is now applied on the feature-handling path: TF-IDF max_features is capped for hgb via _tfidf_params_for_model (was exported but never called). Test tests/training/test_cluster39_hgb_tfidf_cap_wired.py; 38 feature-handling tests pass. |
@@ -1802,3 +1780,48 @@
 | 12-F81 | DOCUMENTED | The docstring now states what the code does: the gate is applied per pair by the parent tree member and the rich operators of a surviving pair are appended without their own FI test, so richtree measures a larger pair-gated set. |
 
 | 12-F84 | FIXED | noise_floor_plateau now compares the real max-over-j gain with the pct-th percentile of each permutation's own max over j (family-wise null); effective_alpha(n_perm) reports the level the permutation count can actually resolve (n_perm=3 -> 0.25). Test: test_noise_floor_plateau_compares_max_against_a_max_null. |
+
+| 13-F5 | FIXED | The module placeholder is now None (unresolved) and _run_sweep_polyeval resolves the real hermite_fe CUDA flag and kernel when unset (assignment, not setdefault on an already-present False; the cuda fn check no longer tests a key that is always present). A caller-set value, True or False, still wins. Test: test_the_real_cuda_flag_and_kernel_are_resolved_when_unset. |
+
+| 13-F6 | FIXED | _run_sweep_joint_hist now times each cell on a uniform and a Dirichlet-skewed class draw (skewed from 100k rows, where atomic contention matters) and keeps the WORSE wall, as its comment claimed. Test: test_each_large_cell_is_measured_on_both_distributions_and_keeps_the_worse_wall (runs on the local GPU). |
+
+| 13-F7 | FIXED | oof_r2 collects every recipe that raises or returns the wrong length and raises RuntimeError naming the count and the first error, so a crash no longer reads as a no-op dR2. Test: test_oof_r2_fails_loudly_when_a_recipe_cannot_be_applied. |
+
+| 13-F8 | FIXED | family_scale records family_walls from the fitted model's fe_family_wall_ (family_walls_of) instead of the global ledger that the fit's own summary has already cleared. Test: test_family_walls_are_read_from_the_fitted_model. |
+
+| 13-F9 | FIXED | New nan_mismatch_and_max_diff compares NaN masks explicitly; the printed line shows max/diff/ over cells finite on both sides plus nan_mismatch. Test: test_nan_mismatch_is_not_hidden_by_nanmax. |
+
+
+| 13-F11 | FIXED | Beds return the redundant set; count_selected_roles separates noise from correctly selected redundant copies and the rows/summary gain a redundant_selected column. Test: test_redundant_picks_are_not_counted_as_noise. |
+
+| 13-F12 | FIXED | The legacy gate is timed with reps=2 like the new path. Pinned by test_timing_arms_use_the_same_repeat_count (a source assertion: the script needs the full legacy module and 555k-row inputs to run). |
+
+| 13-F13 | FIXED | numba (and shap) are timed with args.repeats like the GPU arm. Same source-level pin as 13-F12. |
+
+| 13-F14 | FIXED | stage_width_ab exits with a message when _edge_pool has no RELEASE_ENDED_STAGES instead of running two identical arms. Source-level pin: test_stage_width_ab_refuses_to_compare_identical_code (the script runs fits at import). |
+
+| 13-F18 | FIXED | New _shadow_stats.column_positions builds the name->position lookup once per order_ object (pd.Index.get_indexer) and calculate_hits / update_importance_history use index arrays (np.add.at / fancy assignment) instead of per-trial Python loops over columns; results identical to the loops on random column subsets, an unknown column still raises KeyError. Tests: test_vectorised_history_and_hits_match_the_per_column_loops, test_column_positions_rejects_an_unknown_column. |
+
+| 16-F1 | FIXED | New _run_cutoff uses a sleep-cost model against a tight budget and raises unless last_n_models_used_ < n_models; the main block times it. Test: test_the_cutoff_benchmark_really_takes_the_early_stop_branch. |
+
+| 16-F2 | FIXED | The forecast benches use _write_prediction_into_lag (f.assign(lag_1=prediction)) as the per-step update, so the feature rebuild is timed. Test: test_the_recursive_forecast_bench_uses_a_real_feature_update. |
+
+| 16-F3 | FIXED | A missing shap now exits with status 2 and a message instead of status 0. Test: test_a_missing_shap_is_not_reported_as_success. |
+
+| 16-F4 | FIXED | new_path writes each fold with out[te] = v (one allocation, shape taken from the first fold) instead of the Python row loop inside the timed region. |
+
+| 16-F5 | FIXED | Docstring now matches the code: no CUDA_VISIBLE_DEVICES in the run line, no importorskip claim; states the catboost-or-sklearn fallback and the exit codes. |
+
+| 16-F6 | FIXED | Unused logging import and logger removed. |
+
+| 16-F7 | FIXED | main unpacks identity_probe(), prints a VERDICT line and exits 1 when the probe is not bit-identical. Source-level pin in test_shap_oof_bench_source_matches_its_documentation (the run needs shap and a fitted model). |
+
+| 16-F8 | FIXED | require_cuda_and_native_path raises when native_xgboost_gpu_shap_contribs returns None, and doubles as the warm-up call in sweep() and profile(). Test: test_native_gpu_shap_profile_refuses_a_no_op. |
+
+| 16-F9 | FIXED | cuda_available() probes a one-tree GPU fit and the script exits with status 2 and a message on a CPU-only host. Covered with 16-F8. |
+
+| 16-F10 | FIXED | hard_backend(n, n_labels, n_rules) reports the backend the hard-swap pass dispatches to (env override, tuned region or size fallback) and each hard-pass timing line prints it. Test: test_logical_constraints_bench_reports_the_backend. |
+
+| 16-F11 | FIXED | New inference/_benchmarks/_profiling.py (profile_block, format_stats); the five benches use it instead of five copies of the cProfile block. Test: test_profile_block_prints_the_header_and_the_table. |
+
+| 13-F10 | FIXED | Arms are labelled by the env value set (EARLY_A=1 four-cascade, EARLY_A=0 default) via family_scale.early_a_arm_label, imported by the script (the script itself runs fits at import). Test: test_earlya_arms_are_labelled_by_the_env_value_set. |

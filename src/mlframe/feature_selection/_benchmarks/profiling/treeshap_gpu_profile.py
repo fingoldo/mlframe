@@ -63,7 +63,7 @@ def main(argv: "list[str] | None" = None) -> int:
     ens, X, model = build_ensemble(args.n, args.f, args.trees, args.depth, with_model=True)
     print("hardware before:", line(snapshot()))
     phi_n, _ = treeshap_phi_base_numba(ens, X)
-    t_numba = best_of(lambda: treeshap_phi_base_numba(ens, X), 2)
+    t_numba = best_of(lambda: treeshap_phi_base_numba(ens, X), args.repeats)  # same sample count as the GPU arm, so t_numba / t_gpu is not biased (13-F13)
 
     def gpu():
         """One synchronised GPU call, uploads and download included."""
@@ -78,7 +78,7 @@ def main(argv: "list[str] | None" = None) -> int:
 
         explainer = shap.TreeExplainer(model, feature_perturbation="tree_path_dependent")
         phi_s = np.asarray(explainer.shap_values(X, check_additivity=False))
-        t_shap = best_of(lambda: explainer.shap_values(X, check_additivity=False), 2)
+        t_shap = best_of(lambda: explainer.shap_values(X, check_additivity=False), args.repeats)
         print(f"shap library {t_shap * 1e3:9.1f} ms | numba {t_numba * 1e3:9.1f} ms | numba vs shap {t_shap / t_numba:5.2f}x | max|d(numba,shap)| {float(np.max(np.abs(phi_n - phi_s))):.3e}")
     if args.cprofile:
         import cProfile

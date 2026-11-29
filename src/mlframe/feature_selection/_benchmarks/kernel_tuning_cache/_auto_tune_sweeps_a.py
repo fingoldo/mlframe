@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 # mypy resolves the names -- the deferred-import/monkeypatch behavior itself is unchanged).
 _NJIT_FUNCS: "dict[str, Callable]" = {}
 _NJIT_PAR_FUNCS: "dict[str, Callable]" = {}
-_CUDA_AVAILABLE: bool = False
+_CUDA_AVAILABLE: "bool | None" = None  # None = not resolved yet; a False default made the real flag never load (13-F5)
 _polyeval_cuda: "Callable | None" = None
 
 
@@ -105,28 +105,34 @@ def _run_sweep_joint_hist(n_iters: int = 5) -> list[dict]:
     # Skipped on small frames (n < 100k) where the sweep cost would double
     # for negligible gain.
     _DISTRIBUTIONS = ("uniform", "skewed")
+    _SKEW_MIN_N = 100_000
 
     for n_samples, (nbx, nby) in itertools.product(_N_SAMPLES_AXIS, _NBINS_AXIS):
         joint = nbx * nby
-        # Use uniform sampling for the host->device buffers (the kernel
-        # iterates over n_samples regardless of distribution; we vary the
-        # values themselves below via _make_samples per variant attempt).
-        classes_x = _make_samples(rng, nbx, n_samples, "uniform")
-        classes_y = _make_samples(rng, nby, n_samples, "uniform")
-        d_x = cp.asarray(classes_x)
-        d_y_perms = cp.asarray(classes_y.reshape(1, -1).copy())
-        d_out = cp.zeros((1, joint), dtype=cp.int32)
-        args = (d_x, d_y_perms, d_out, np.int32(n_samples), np.int32(nbx), np.int32(nby))
+        # Both a uniform and a Dirichlet-skewed class draw are timed (skewed only from _SKEW_MIN_N rows, where the atomic
+        # contention it causes matters and the doubled sweep cost is negligible); the WORSE wall per cell is kept, so the
+        # cached kernel is robust on production cat-FE data and not only on uniform data (13-F6).
+        args_by_dist = []
+        for distribution in _DISTRIBUTIONS if n_samples >= _SKEW_MIN_N else ("uniform",):
+            classes_x = _make_samples(rng, nbx, n_samples, distribution)
+            classes_y = _make_samples(rng, nby, n_samples, distribution)
+            d_x = cp.asarray(classes_x)
+            d_y_perms = cp.asarray(classes_y.reshape(1, -1).copy())
+            d_out = cp.zeros((1, joint), dtype=cp.int32)
+            args_by_dist.append((d_x, d_y_perms, d_out, np.int32(n_samples), np.int32(nbx), np.int32(nby)))
 
         best_wall = float("inf")
         best_choice = None
         for variant, bs in itertools.product(("shared", "global"), _BLOCK_SIZE_AXIS):
-            d_out[:] = 0
             grid_x = (n_samples + bs - 1) // bs
             kernel = compute_joint_hist_batched_shared_cuda if variant == "shared" else compute_joint_hist_batched_cuda
             smem = joint * 4 if variant == "shared" else 0
             try:
-                wall = _measure_one(kernel, grid_x, bs, args, n_iters=n_iters, shared_mem_bytes=smem)
+                walls = []
+                for args in args_by_dist:
+                    args[2][:] = 0
+                    walls.append(_measure_one(kernel, grid_x, bs, args, n_iters=n_iters, shared_mem_bytes=smem))
+                wall = max(walls)
             except Exception as e:
                 logger.debug("auto_tune skipped (variant=%s bs=%d): %s", variant, bs, e)
                 continue
@@ -410,7 +416,7 @@ def _run_sweep_polyeval(n_iters: int = 5) -> list[dict]:
     g = globals()
     # The module-level tables are EMPTY placeholders (they only carry the type annotation), so "present" means non-empty: a plain setdefault left the empty dicts in place and
     # every basis warmup raised KeyError, which persisted zero regions.
-    if not (g.get("_NJIT_FUNCS") and g.get("_NJIT_PAR_FUNCS") and "_CUDA_AVAILABLE" in g):
+    if not (g.get("_NJIT_FUNCS") and g.get("_NJIT_PAR_FUNCS") and g.get("_CUDA_AVAILABLE") is not None):
         from mlframe.feature_selection.filters.hermite_fe import (
             _NJIT_FUNCS as _nf, _NJIT_PAR_FUNCS as _npf, _CUDA_AVAILABLE as _ca,
         )
@@ -418,12 +424,13 @@ def _run_sweep_polyeval(n_iters: int = 5) -> list[dict]:
             g["_NJIT_FUNCS"] = _nf
         if not g.get("_NJIT_PAR_FUNCS"):
             g["_NJIT_PAR_FUNCS"] = _npf
-        g.setdefault("_CUDA_AVAILABLE", _ca)
-    if g["_CUDA_AVAILABLE"] and "_polyeval_cuda" not in g:
+        if g.get("_CUDA_AVAILABLE") is None:  # the module placeholder is None, so ``setdefault`` never replaced it with the real flag (13-F5)
+            g["_CUDA_AVAILABLE"] = _ca
+    if g["_CUDA_AVAILABLE"] and g.get("_polyeval_cuda") is None:
         from mlframe.feature_selection.filters.hermite_fe import (
             _polyeval_cuda as _pc, _ensure_cuda_kernels,
         )
-        g.setdefault("_polyeval_cuda", _pc)
+        g["_polyeval_cuda"] = _pc
         _ensure_cuda_kernels()
     # Local alias so mypy can flow-narrow the None-check below (the bare module-level name stays
     # annotated Optional for callers importing it directly; this function's own two call sites use

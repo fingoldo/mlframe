@@ -4,13 +4,11 @@ Run: ``python -m mlframe.inference._benchmarks.bench_group_zero_sum_constraint``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
+from mlframe.inference._benchmarks._profiling import profile_block
 from mlframe.inference.group_zero_sum_constraint import apply_group_zero_sum_constraint
 
 
@@ -60,32 +58,11 @@ if __name__ == "__main__":
             f"n_calls={n_calls:>3} -> {wall * 1000:9.2f} ms total, {wall / n_calls * 1000:9.3f} ms/call"
         )
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(2_000, 20, 50)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("--- single-constraint path ---")
-    print(buf.getvalue())
+    with profile_block(15, header="--- single-constraint path ---"):
+        _run(2_000, 20, 50)
 
-    profiler_multi = cProfile.Profile()
-    profiler_multi.enable()
-    _run_multi(2_000, 20, 50, preserve_rank_order=False)
-    profiler_multi.disable()
-    buf_multi = StringIO()
-    stats_multi = pstats.Stats(profiler_multi, stream=buf_multi).sort_stats("cumulative")
-    stats_multi.print_stats(15)
-    print("--- multi-constraint path (no rank preservation) ---")
-    print(buf_multi.getvalue())
+    with profile_block(15, header="--- multi-constraint path (no rank preservation) ---"):
+        _run_multi(2_000, 20, 50, preserve_rank_order=False)
 
-    profiler_pres = cProfile.Profile()
-    profiler_pres.enable()
-    _run_multi(2_000, 20, 50, preserve_rank_order=True)
-    profiler_pres.disable()
-    buf_pres = StringIO()
-    stats_pres = pstats.Stats(profiler_pres, stream=buf_pres).sort_stats("cumulative")
-    stats_pres.print_stats(15)
-    print("--- multi-constraint path (preserve_rank_order=True) ---")
-    print(buf_pres.getvalue())
+    with profile_block(15, header="--- multi-constraint path (preserve_rank_order=True) ---"):
+        _run_multi(2_000, 20, 50, preserve_rank_order=True)

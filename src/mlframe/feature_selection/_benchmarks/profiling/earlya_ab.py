@@ -16,9 +16,10 @@ class H(logging.Handler):
 h=H(); lg=logging.getLogger("mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_concurrency"); lg.setLevel(logging.DEBUG); lg.addHandler(h)
 data = F._make(int(sys.argv[1]), int(sys.argv[2]), 0)
 order = [True, False, True, False, True, False]
+
 for flag in order:
     os.environ["MLFRAME_FE_STAGE_CONCURRENCY_EARLY_A"] = "1" if flag else "0"
     MRMR._FIT_CACHE.clear()
     h.lines.clear()
     t = time.perf_counter(); m = MRMR(verbose=0, random_seed=0, n_jobs=1, **kw).fit(*data); w = time.perf_counter() - t
-    print("FOUR" if flag else "EARLY_A_FIRST", round(w, 1), "sel", len(m.get_feature_names_out()), h.lines, flush=True)
+    print(F.early_a_arm_label(flag), round(w, 1), "sel", len(m.get_feature_names_out()), h.lines, flush=True)
