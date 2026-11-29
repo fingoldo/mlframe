@@ -222,7 +222,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_STAGE_CONCURRENCY` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L53) |
 | `MLFRAME_FE_STAGE_CONCURRENCY_EARLY_A` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py#L170) |
 | `MLFRAME_FE_STAGE_CONCURRENCY_MEM_FACTOR` | `''` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L66) |
-| `MLFRAME_FE_STAGE_RAM_FRAMES` | `''` | [src/mlframe/feature_selection/filters/_fe_plan/_machines.py](../src/mlframe/feature_selection/filters/_fe_plan/_machines.py#L62) |
+| `MLFRAME_FE_STAGE_RAM_FRAMES` | `''` | [src/mlframe/feature_selection/filters/_fe_plan/_machines.py](../src/mlframe/feature_selection/filters/_fe_plan/_machines.py#L64) |
 | `MLFRAME_FE_STAGE_VRAM_MAX_ROWS` | `''` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L218) |
 | `MLFRAME_FE_VOTE_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_fe_stability_vote.py](../src/mlframe/feature_selection/filters/_fe_stability_vote.py#L76) |
 | `MLFRAME_FE_VRAM_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_fe_batch_dispatch.py](../src/mlframe/feature_selection/filters/_fe_batch_dispatch.py#L55) |
@@ -238,7 +238,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FLEURET_PRANGE` | `'1'` | [src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py](../src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py#L188) |
 | `MLFRAME_FORCED_GC_MIN_DF_MB` | `256.0` | [src/mlframe/training/core/_phase_helpers.py](../src/mlframe/training/core/_phase_helpers.py#L52) |
 | `MLFRAME_FORCE_HELPER_PD_VIEW` | — | [src/mlframe/training/utils.py](../src/mlframe/training/utils.py#L286) |
-| `MLFRAME_FORCE_REPROBE` | — | [src/mlframe/training/mlp_runtime_defaults.py](../src/mlframe/training/mlp_runtime_defaults.py#L369) |
+| `MLFRAME_FORCE_REPROBE` | — | [src/mlframe/training/mlp_runtime_defaults.py](../src/mlframe/training/mlp_runtime_defaults.py#L371) |
 | `MLFRAME_FOURIER_BLOCK_COLS` | `0` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_fourier_batch_gpu.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_fourier_batch_gpu.py#L42) |
 | `MLFRAME_FOURIER_COARSE_BASIS_EXACT` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe.py#L354) |
 | `MLFRAME_FOURIER_COARSE_GEMV` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py#L411) |
@@ -327,7 +327,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_MODULAR_GATE_FIRST` | `'1'` | [src/mlframe/feature_selection/filters/_periodic_fe.py](../src/mlframe/feature_selection/filters/_periodic_fe.py#L475) |
 | `MLFRAME_MODULAR_RANK_KERNEL` | `8` | [src/mlframe/feature_selection/filters/_pairwise_modular_rank_gpu.py](../src/mlframe/feature_selection/filters/_pairwise_modular_rank_gpu.py#L281) |
 | `MLFRAME_MRMR_ADDONE_PVALUE` | `'1'` | [src/mlframe/feature_selection/filters/permutation.py](../src/mlframe/feature_selection/filters/permutation.py#L96) |
-| `MLFRAME_MRMR_BATCH_PAIR_MI` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py#L293) |
+| `MLFRAME_MRMR_BATCH_PAIR_MI` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py#L294) |
 | `MLFRAME_MRMR_COMPACT_CODES` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py#L93) |
 | `MLFRAME_MRMR_FALLBACK_REDUNDANCY_FRAC` | `0.5` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py#L159) |
 | `MLFRAME_MRMR_FIT_CACHE_MAX_MB` | `'1024'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py#L720) |
@@ -350,7 +350,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_OJ_PLAN_CACHE` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py#L238) |
 | `MLFRAME_OOF_BATCH_BINNING_MAX_TRAIN_ROWS` | `16000` | [src/mlframe/feature_selection/filters/_orthogonal_three_gate_mi_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_three_gate_mi_fe.py#L254) |
 | `MLFRAME_ORTH_SHARED_MEMO` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_scoring_memo.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_scoring_memo.py#L164) |
-| `MLFRAME_ORTH_UNIVARIATE_OUT_F64` | `'0'` | [src/mlframe/feature_selection/filters/engineered_recipes/_orth_basis_recipes.py](../src/mlframe/feature_selection/filters/engineered_recipes/_orth_basis_recipes.py#L284) |
+| `MLFRAME_ORTH_UNIVARIATE_OUT_F64` | `'0'` | [src/mlframe/feature_selection/filters/engineered_recipes/_orth_basis_recipes.py](../src/mlframe/feature_selection/filters/engineered_recipes/_orth_basis_recipes.py#L285) |
 | `MLFRAME_PAIR_FAMILY_EXACT_MAX_MCELLS` | `400` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_emit_extval.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_emit_extval.py#L29) |
 | `MLFRAME_PAIR_LAZY_CODES` | `'1'` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_chunk_codes.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_chunk_codes.py#L36) |
 | `MLFRAME_PAIR_NULL_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_pair_admission_batch.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_pair_admission_batch.py#L97) |
