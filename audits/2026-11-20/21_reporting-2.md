@@ -76,7 +76,6 @@ Name-reference counts are a grep of `tests/` for each public or load-bearing nam
 - 21-F25: PARTIAL. Confusion-margins heatmap truncates its tick labels as _heatmap does. Not changed: the duplicated cell-text loop (the two copies differ in pinned colour bounds, so a shared helper needs that parameter). Test tests/reporting/test_cluster21_confusion_labels_truncated.py; 23 existing heatmap tests pass.
 - 21-F22: FIXED. Unknown-colormap warning throttled per name with max_count=1 (was unthrottled, per trace). Test tests/reporting/test_cluster21_unknown_colormap_once.py.
 - 21-F21: FIXED. Timing chart-type grouper strips a hex disambiguator only when the token contains a digit (lookahead), so decade/accede/facade keep their names. Test tests/reporting/test_cluster21_timings_hex_suffix.py (6 pass).
-- 21-F26: PARTIAL. SHAP per-instance result docstring now says the figure is closed on return (the finally closes it) and that n_background counts explained rows. Not changed: the same closed-figure pattern in shap_panels.py:811-812 named in the finding, and the field itself is not renamed (API). Test tests/reporting/test_cluster21_shap_result_docs.py (docstring pins).
 
 - 21-F6: FIXED. Multiclass SHAP interactions rank each pair by the class it moves most (largest mean /interaction/), as the main-effects panel does; binary keeps the positive-class convention. Tests tests/reporting/test_cluster21_multiclass_interaction_best_class.py (2 passed).
 
@@ -97,3 +96,5 @@ Name-reference counts are a grep of `tests/` for each public or load-bearing nam
 - 21-F8: FIXED. step_fill now steps the fill in plotly: the fill moves to an invisible hv-shaped trace laid down before the straight series line (tozeroy, or tonexty against the constant baseline trace for a non-zero baseline), matching matplotlib's step='post' fill with a straight line. Before, line_shape='linear' was the default and the fill stayed a polyline. Test tests/reporting/test_cluster21_plotly_step_fill.py.
 
 - 21-F14: FIXED. The SHAP carrier probes only the first 1000 non-null values of each object column (a later non-scalar value ends in a TypeError guard, column stays object) and shap_panels no longer converts the whole frame to a float matrix (want_values=False; only the sampled rows are converted). test_cluster21_shap_carrier_probes_a_prefix.
+
+- 21-F26: FIXED. The shap_per_instance docstring (earlier) and now _render_shap_figures in shap_panels say the returned figures are closed; the n_background field keeps its name (public API) and is documented as the explained-row count. Test tests/reporting/test_cluster21_shap_panels_closed_figures_doc.py.

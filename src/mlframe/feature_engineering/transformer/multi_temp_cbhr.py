@@ -38,8 +38,6 @@ _DEFAULT_TEMPS: tuple[float, ...] = (0.3, 1.0, 3.0)
 # implementation on both task branches before being replaced by this import.
 from ._baseline_oof import fit_baseline_predict_oof as _fit_baseline_predict, fold_train_groups
 
-_topk_within_subset = topk_within_subset
-
 
 def _make_cbhr_columns(
     feats: np.ndarray,
@@ -80,8 +78,8 @@ def _select_hard_anchors(abs_residuals: np.ndarray, y_t: np.ndarray, task: str, 
         pos_mask_idx = np.where(pos_mask)[0]
         neg_mask_idx = np.where(neg_mask)[0]
 
-    pos_top = _topk_within_subset(abs_residuals, pos_mask_idx, n_hard_per_side)
-    neg_top = _topk_within_subset(abs_residuals, neg_mask_idx, n_hard_per_side)
+    pos_top = topk_within_subset(abs_residuals, pos_mask_idx, n_hard_per_side)
+    neg_top = topk_within_subset(abs_residuals, neg_mask_idx, n_hard_per_side)
     pos_side_empty = pos_top.size == 0
     neg_side_empty = neg_top.size == 0
     if pos_top.size < n_hard_per_side:

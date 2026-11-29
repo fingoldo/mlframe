@@ -66,11 +66,8 @@ def _extract_bottleneck(dae: Any, scaler: Any, X: np.ndarray, bottleneck_dim: in
     X_s = scaler.transform(X)
     h1 = np.tanh(X_s @ dae.coefs_[0] + dae.intercepts_[0])
     bottleneck = np.tanh(h1 @ dae.coefs_[1] + dae.intercepts_[1])
-    if bottleneck.shape[1] != bottleneck_dim:
-        pad = np.zeros((bottleneck.shape[0], bottleneck_dim), dtype=np.float32)
-        cols = min(bottleneck.shape[1], bottleneck_dim)
-        pad[:, :cols] = bottleneck[:, :cols]
-        bottleneck = pad
+    if bottleneck.shape[1] != bottleneck_dim:  # the MLP is built with hidden_layer_sizes=(hidden, bottleneck_dim, hidden): a mismatch is a bug, not input to pad (09-F37)
+        raise ValueError(f"denoising_autoencoder: bottleneck width {bottleneck.shape[1]} != bottleneck_dim {bottleneck_dim}.")
     return np.asarray(bottleneck.astype(np.float32))
 
 
@@ -88,11 +85,8 @@ def _extract_multilayer(dae: Any, scaler: Any, X: np.ndarray, bottleneck_dim: in
     X_s = scaler.transform(X)
     h1 = np.tanh(X_s @ dae.coefs_[0] + dae.intercepts_[0])
     bottleneck = np.tanh(h1 @ dae.coefs_[1] + dae.intercepts_[1])
-    if bottleneck.shape[1] != bottleneck_dim:
-        pad = np.zeros((bottleneck.shape[0], bottleneck_dim), dtype=np.float32)
-        cols = min(bottleneck.shape[1], bottleneck_dim)
-        pad[:, :cols] = bottleneck[:, :cols]
-        bottleneck = pad
+    if bottleneck.shape[1] != bottleneck_dim:  # the MLP is built with hidden_layer_sizes=(hidden, bottleneck_dim, hidden): a mismatch is a bug, not input to pad (09-F37)
+        raise ValueError(f"denoising_autoencoder: bottleneck width {bottleneck.shape[1]} != bottleneck_dim {bottleneck_dim}.")
     h2 = np.tanh(bottleneck @ dae.coefs_[2] + dae.intercepts_[2])
 
     feats = np.concatenate([h1, bottleneck, h2], axis=1).astype(np.float32)
@@ -160,6 +154,8 @@ def compute_denoising_autoencoder_features(
     out: np.ndarray = np.zeros((n_train, n_out_cols), dtype=dtype)
     out_suffixes: list[str] = []
     splits = list(splitter.split(X_train_f))
+    if not splits:
+        raise ValueError("denoising_autoencoder: the splitter produced no folds, so there are no output column names.")
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats, out_suffixes = _process(X_train_f[train_idx], X_train_f[val_idx], int(seed) + fold_idx * 23)
         out[val_idx] = feats.astype(dtype, copy=False)

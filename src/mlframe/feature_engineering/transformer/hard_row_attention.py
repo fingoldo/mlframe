@@ -33,6 +33,7 @@ from typing import Any, Literal, Optional
 
 import numpy as np
 import polars as pl
+from sklearn.preprocessing import RobustScaler
 
 from ._squared_dists_shared import squared_dists as _squared_dists
 from ._utils import require_seed, validate_numeric_input, softmax
@@ -77,7 +78,6 @@ def compute_hard_row_attention_features(
     def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int, groups_t=None) -> np.ndarray:
         """Fit the baseline, pick the top-``n_hard`` hardest (largest |residual|) train rows as anchors (lexsort-tiebroken by row index for determinism, padded with the last anchor if the fold has fewer rows than ``n_hard``), then attend each query row over the anchors to produce per-anchor weights, entropy, weighted y/residual aggregates, argmax anchor, and nearest-anchor distance."""
         if standardize:
-            from sklearn.preprocessing import RobustScaler
             scaler = RobustScaler().fit(Xt)
             Xt_s = scaler.transform(Xt).astype(np.float32)
             Xq_s = scaler.transform(Xq).astype(np.float32)

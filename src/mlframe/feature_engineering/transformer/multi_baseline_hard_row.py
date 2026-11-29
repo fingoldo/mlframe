@@ -52,9 +52,6 @@ def _fit_3baselines_predict(Xt: np.ndarray, y_t: np.ndarray, task: str, seed: in
     return [np.ascontiguousarray(oof[:, b]) for b in range(3)]
 
 
-_topk_within_subset = topk_within_subset
-
-
 def _make_hard_row_columns(feats: np.ndarray, n_hard_per_side: int, n_total_anchors: int, task: str, column_prefix: str, dtype: type) -> dict[str, np.ndarray]:
     """Split the flat ``_process`` output (per-anchor weights + aggregate stats) into named columns."""
     cols: dict[str, np.ndarray] = {}
@@ -134,8 +131,8 @@ def compute_multi_baseline_hard_row_features(
             pos_mask_idx = np.where(pos_mask)[0]
             neg_mask_idx = np.where(neg_mask)[0]
 
-        pos_top = _topk_within_subset(combined, pos_mask_idx, n_hard_per_side)
-        neg_top = _topk_within_subset(combined, neg_mask_idx, n_hard_per_side)
+        pos_top = topk_within_subset(combined, pos_mask_idx, n_hard_per_side)
+        neg_top = topk_within_subset(combined, neg_mask_idx, n_hard_per_side)
         # Empty-side sentinel anchors: previously np.zeros(...) fell back to REPEATING training row
         # index 0, n_hard_per_side times, as that side's "hardest anchors" -- an arbitrary row that
         # could belong to the opposite class, contaminating every val row's attention weights against

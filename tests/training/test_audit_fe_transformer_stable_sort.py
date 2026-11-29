@@ -196,27 +196,27 @@ def test_multi_baseline_hard_row_uses_lexsort() -> None:
     """multi_baseline_hard_row's top-K-within-subset picker breaks value ties deterministically by
     ascending original index (the property the retired getsource/lexsort-string check was a proxy
     for)."""
-    from mlframe.feature_engineering.transformer.multi_baseline_hard_row import _topk_within_subset
+    from mlframe.feature_engineering.transformer.multi_baseline_hard_row import topk_within_subset
 
-    _assert_topk_within_subset_breaks_ties_by_index(_topk_within_subset)
+    _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset)
 
 
 def test_class_balanced_hard_row_uses_lexsort() -> None:
     """class_balanced_hard_row's top-K-within-subset picker breaks value ties deterministically by
     ascending original index (the property the retired getsource/lexsort-string check was a proxy
     for)."""
-    from mlframe.feature_engineering.transformer.class_balanced_hard_row import _topk_within_subset
+    from mlframe.feature_engineering.transformer.class_balanced_hard_row import topk_within_subset
 
-    _assert_topk_within_subset_breaks_ties_by_index(_topk_within_subset)
+    _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset)
 
 
 def test_multi_temp_cbhr_uses_lexsort() -> None:
     """multi_temp_cbhr's top-K-within-subset picker breaks value ties deterministically by
     ascending original index (the property the retired getsource/lexsort-string check was a proxy
     for)."""
-    from mlframe.feature_engineering.transformer.multi_temp_cbhr import _topk_within_subset
+    from mlframe.feature_engineering.transformer.multi_temp_cbhr import topk_within_subset
 
-    _assert_topk_within_subset_breaks_ties_by_index(_topk_within_subset)
+    _assert_topk_within_subset_breaks_ties_by_index(topk_within_subset)
 
 
 def test_hard_row_attention_uses_lexsort_replaces_argpartition(monkeypatch) -> None:

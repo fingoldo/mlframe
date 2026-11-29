@@ -802,7 +802,10 @@ def _render_shap_figures(
     plot_outputs: Optional[str],
     plot_dpi: Optional[int],
 ) -> Tuple[List[Any], List[str]]:
-    """Render the beeswarm and the dependence grids (saving them when ``plot_file`` is set); returns (figures, saved paths)."""
+    """Render the beeswarm and the dependence grids (saving them when ``plot_file`` is set); returns (figures, saved paths).
+
+    The returned figures are already CLOSED (the ``finally`` closes every figure shap opened), so they can be inspected but not re-added to a report; save through ``plot_file`` (21-F26).
+    """
     figures: List[Any] = []
     paths: List[str] = []
 
