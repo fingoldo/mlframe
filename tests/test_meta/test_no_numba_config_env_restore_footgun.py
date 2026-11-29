@@ -38,7 +38,7 @@ from pathlib import Path
 import orjson
 import pytest
 
-from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
+from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_cached
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_numba_config_env_mutation_baseline.json"
@@ -115,7 +115,12 @@ def _build_offending_set() -> set[str]:
         if "__pycache__" in py.parts:
             continue
         try:
-            tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))  # the process-wide parse cache first
+            text = source_text(py)
+            if text is None:
+                text = py.read_text(encoding="utf-8", errors="replace")
+            if "NUMBA" not in text:  # a flagged variable name is a string constant of the module: a text without the word has none
+                continue
+            tree = parsed_ast(py) or ast.parse(text)  # the process-wide parse cache first
         except (SyntaxError, OSError):
             continue
         rel = py.relative_to(_TESTS_DIR).as_posix()
@@ -180,3 +185,14 @@ def test_detector_flags_all_real_mutation_shapes_and_ignores_subprocess_dict():
     """The scan flags all five real os.environ/monkeypatch mutation shapes and ignores the local-dict write."""
     found = _numba_config_env_mutations(ast.parse(_DETECTOR_SAMPLE))
     assert sorted(ln for ln, _ in found) == [4, 5, 6, 7, 10], found
+
+
+def test_the_text_prefilter_keeps_a_file_that_mutates_a_flagged_variable_and_skips_one_that_does_not(tmp_path, monkeypatch):
+    """A file naming ``NUMBA_DISABLE_CUDA`` in an environ write is reported; a file without the word is not parsed at all."""
+    flagged = tmp_path / "test_flagged.py"
+    flagged.write_text("import os\n\ndef test_x():\n    os.environ['NUMBA_DISABLE_CUDA'] = '1'\n", encoding="utf-8")
+    other = tmp_path / "test_other.py"
+    other.write_text("import os\n\ndef test_y():\n    os.environ['SOME_OTHER'] = '1'\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "_TESTS_DIR", tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "_candidate_files", lambda: [flagged, other])
+    assert _build_offending_set() == {"test_flagged.py:4:os.environ['NUMBA_DISABLE_CUDA'] = ..."}
