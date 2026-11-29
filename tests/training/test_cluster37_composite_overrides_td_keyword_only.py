@@ -17,5 +17,7 @@ def test_caller_passes_every_parameter_by_its_own_name():
     src = inspect.getsource(m.run_composite_target_discovery)
     call = src[src.index("_run_composite_targ_split_cfg_overrides_td(") :]
     call = call[: call.index("\n    )")]
-    for name in inspect.signature(m._run_composite_targ_split_cfg_overrides_td).parameters:
+    names = list(inspect.signature(m._run_composite_targ_split_cfg_overrides_td).parameters)
+    assert len(names) == 30
+    for name in names:
         assert f"{name}={name}" in call or f"{name}=" in call

@@ -126,7 +126,7 @@ def _as_float64(x: np.ndarray) -> np.ndarray:
     out = np.ascontiguousarray(x, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
     try:
         ref = weakref.ref(base)
-    except TypeError:  # a base that cannot be weakly referenced: no memo
+    except TypeError:  # best-effort: a base that cannot be weakly referenced gets the converted array without a memo entry
         return out
     out.flags.writeable = False
     with _F64_MEMO_LOCK:

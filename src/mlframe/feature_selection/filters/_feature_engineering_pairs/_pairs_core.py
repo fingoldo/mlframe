@@ -137,6 +137,39 @@ from ._pairs_gpu_gates import (  # noqa: F401  -- carved helpers
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 
+def _score_pairs(
+    st: Any, prospective_pairs: dict, X: Any, numeric_vars_to_consider: list, cols: list[str], common: dict, verbose: int, rejection_ledger_out: list | None,
+    serial_main_thread: bool, _sweep_best_mi: Any, _operand_marginal_mi: Any, _can_hoist_shared_buffer: Any,
+) -> None:
+    """Score every prospective pair, on worker threads when the budget allows (results folded in pair order) and in a plain loop otherwise."""
+    pair_pbar = tqdmu(prospective_pairs.items(), desc="pair", leave=False, disable=not verbose)
+    _pair_workers, _pair_buffers = 1, None
+    _asked_workers = requested_pair_workers(len(X), len(numeric_vars_to_consider))
+    if _asked_workers > 1 and len(prospective_pairs) > 1:
+        _pair_workers, _pair_buffers = plan_worker_buffers(_asked_workers, st.final_transformed_vals_shared, st._n_workers, _can_hoist_shared_buffer)
+    if _pair_workers > 1:
+
+        # folds one scored pair into the result, in pair order, as the serial loop does
+        _consume = partial(
+            _check_prospective_fe_pairs_part9, st=st, cols=cols, rejection_ledger_out=rejection_ledger_out, verbose=verbose, _sweep_best_mi=_sweep_best_mi, pair_pbar=pair_pbar
+        )
+
+        score_pairs_concurrently(
+            workers=_pair_workers, buffers=cast(list, _pair_buffers), items=pair_pbar, common=common, score_one_pair=_score_one_pair, consume=_consume, st=st,
+            rejection_ledger_out=rejection_ledger_out, serial_main_thread=serial_main_thread, operand_marginal_mi=_operand_marginal_mi,
+        )
+    else:
+        for (raw_vars_pair, pair_mi), _uplift in pair_pbar:  # better to start considering form the most prospective pairs with highest mis ratio!
+            _pair_res_entry, best_config, best_mi = _score_one_pair(
+                raw_vars_pair=raw_vars_pair, pair_mi=pair_mi, rejection_records=st._rejection_records, rejection_ledger_out=rejection_ledger_out,
+                final_transformed_vals_shared=st.final_transformed_vals_shared, _rng_extval=st._rng_extval, _n_workers=st._n_workers,
+                serial_main_thread=serial_main_thread, **common,
+            )
+            _check_prospective_fe_pairs_part9(
+                raw_vars_pair, pair_mi, _pair_res_entry, best_config, best_mi, st, cols, rejection_ledger_out, verbose, _sweep_best_mi, pair_pbar,
+            )
+
+
 # Notes on the parameters of check_prospective_fe_pairs (kept verbatim from the signature; [name] marks the parameter each block belongs to):
 # [subsample_n]
 # CRITICAL #2 follow-up: subsample rows for the MI sweep so the
@@ -375,7 +408,7 @@ def check_prospective_fe_pairs(
     into higher-order composites. Returns the accepted engineered features plus their recipes for later
     leak-safe replay; declined pairs are recorded to ``rejection_ledger_out`` when provided.
     """
-    st, pair_pbar, pair_mi, _can_hoist_shared_buffer, _rebuild_full_survivor_col, discretize_array, discretize_2d_quantile_batch, get_new_feature_name, gpu_compatible_unary_names, logger, mi_direct, batch_mi_with_noise_gate, use_su_normalization, X, _full_n_rows, _use_subsample, _sample_idx, classes_y, classes_y_safe, freqs_y, _extval_raw_col_cache = _check_prospective_fe_pairs_part3(
+    st, _pair_pbar, _pair_mi, _can_hoist_shared_buffer, _rebuild_full_survivor_col, discretize_array, discretize_2d_quantile_batch, get_new_feature_name, gpu_compatible_unary_names, logger, mi_direct, batch_mi_with_noise_gate, use_su_normalization, X, _full_n_rows, _use_subsample, _sample_idx, classes_y, classes_y_safe, freqs_y, _extval_raw_col_cache = _check_prospective_fe_pairs_part3(
         X, subsample_seed, shared_subsample_idx, subsample_n, fe_subsample_stratify, classes_y, classes_y_safe, freqs_y, verbose,
     )
 
@@ -434,32 +467,10 @@ def check_prospective_fe_pairs(
                 mi_direct=mi_direct, get_new_feature_name=get_new_feature_name, _rebuild_full_survivor_col=_rebuild_full_survivor_col,
                 _can_hoist_shared_buffer=_can_hoist_shared_buffer, _fe_gpu_discretize_enabled=_fe_gpu_discretize_enabled,
         )
-        pair_pbar = tqdmu(prospective_pairs.items(), desc="pair", leave=False, disable=not verbose)
-        _pair_workers, _pair_buffers = 1, None
-        _asked_workers = requested_pair_workers(len(X), len(numeric_vars_to_consider))
-        if _asked_workers > 1 and len(prospective_pairs) > 1:
-            _pair_workers, _pair_buffers = plan_worker_buffers(_asked_workers, st.final_transformed_vals_shared, st._n_workers, _can_hoist_shared_buffer)
-        if _pair_workers > 1:
-
-            # folds one scored pair into the result, in pair order, as the serial loop does
-            _consume = partial(
-                _check_prospective_fe_pairs_part9, st=st, cols=cols, rejection_ledger_out=rejection_ledger_out, verbose=verbose, _sweep_best_mi=_sweep_best_mi, pair_pbar=pair_pbar
-            )
-
-            score_pairs_concurrently(
-                workers=_pair_workers, buffers=cast(list, _pair_buffers), items=pair_pbar, common=_common, score_one_pair=_score_one_pair, consume=_consume, st=st,
-                rejection_ledger_out=rejection_ledger_out, serial_main_thread=serial_main_thread, operand_marginal_mi=_operand_marginal_mi,
-            )
-        else:
-            for (raw_vars_pair, pair_mi), _uplift in pair_pbar:  # better to start considering form the most prospective pairs with highest mis ratio!
-                _pair_res_entry, best_config, best_mi = _score_one_pair(
-                    raw_vars_pair=raw_vars_pair, pair_mi=pair_mi, rejection_records=st._rejection_records, rejection_ledger_out=rejection_ledger_out,
-                    final_transformed_vals_shared=st.final_transformed_vals_shared, _rng_extval=st._rng_extval, _n_workers=st._n_workers,
-                    serial_main_thread=serial_main_thread, **_common,
-                )
-                _check_prospective_fe_pairs_part9(
-                    raw_vars_pair, pair_mi, _pair_res_entry, best_config, best_mi, st, cols, rejection_ledger_out, verbose, _sweep_best_mi, pair_pbar,
-                )
+        _score_pairs(
+            st, prospective_pairs, X, numeric_vars_to_consider, cols, _common, verbose, rejection_ledger_out, serial_main_thread, _sweep_best_mi, _operand_marginal_mi,
+            _can_hoist_shared_buffer,
+        )
 
         _check_prospective_fe_pairs_part6(st, prospective_pairs, prewarp_specs_out, gate_med_specs_out)
 

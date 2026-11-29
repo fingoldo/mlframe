@@ -585,6 +585,14 @@ def _row_count(df: Any) -> int:
 
 
 @fe_timed("stage:categorize_dataset")
+def _split_column_kinds(df: Any, is_polars: bool) -> "tuple[list, Optional[list]]":
+    """The numeric column names of ``df`` and, for a polars frame, the categorical ones (``None`` for pandas, whose categoricals are found by the factoriser)."""
+    if is_polars:
+        return [name for name, dt in df.schema.items() if not _is_polars_categorical_dtype(dt)], [name for name, dt in df.schema.items() if _is_polars_categorical_dtype(dt)]
+    with fe_family_timer("stage:categorize_detect_dtypes"):
+        return df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist(), None
+
+
 def categorize_dataset(
     df: pd.DataFrame | pl.DataFrame | pl.LazyFrame,
     method: str = "quantile",
@@ -614,7 +622,6 @@ def categorize_dataset(
         method, n_bins = binning.scheme, binning.fixed_nbins  # ``nbins_rule='fixed'``: the fixed-count discretiser with the scheme as its partition
 
     data: np.ndarray | None = None
-    numerical_cols = []
 
     try:
         import polars as pl
@@ -622,15 +629,7 @@ def categorize_dataset(
     except ImportError:
         _is_polars = False
 
-    if _is_polars:
-        _is_pl_cat = _is_polars_categorical_dtype
-
-        numerical_cols = [name for name, dt in df.schema.items() if not _is_pl_cat(dt)]
-        categorical_cols_detected = [name for name, dt in df.schema.items() if _is_pl_cat(dt)]
-    else:
-        with fe_family_timer("stage:categorize_detect_dtypes"):
-            numerical_cols = df.head(5).select_dtypes(exclude=("category", "object", "string", "bool")).columns.values.tolist()
-        categorical_cols_detected = None
+    numerical_cols, categorical_cols_detected = _split_column_kinds(df, _is_polars)
 
     _dt = _discretize_input_dtype()
     with fe_family_timer("stage:categorize_exact_integer_scan"):
