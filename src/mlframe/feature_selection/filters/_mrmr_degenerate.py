@@ -583,7 +583,10 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
     numeric_cols: list = []  # names of numeric candidates for the collinearity pass; values are re-read from X when the matrix is filled
     n_rows = 0
 
-    for name, values, verdict, key, n_finite in _scan_columns(_column_arrays(X)):
+    for item in _scan_columns(_column_arrays(X)):
+        # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
+        name, verdict, key, n_finite, length = item[0], item[2], item[3], item[4], int(item[1].shape[0])
+        del item
         if verdict is not None:
             degenerate[name] = verdict
             continue
@@ -595,7 +598,7 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         # collect for the collinearity pass (numeric, non-degenerate only)
         if n_finite >= 2:
             numeric_cols.append(name)
-            n_rows = int(values.shape[0])
+            n_rows = length
 
     # Perfect-collinearity pass - VECTORISED so the whole correlation matrix is one
     # BLAS GEMM (O(n*p^2) in optimised C) instead of a Python O(p^2) loop of np.corrcoef

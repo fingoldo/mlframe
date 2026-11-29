@@ -180,10 +180,24 @@ def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
             for j, i in zip(rows, idx):
                 out[j] = base[:, i]
             continue
-        sub = np.empty((len(rows), n), dtype=dt)
-        _tiled_transpose_njit(base, np.asarray(idx, dtype=np.int64), sub)
-        out[rows] = sub
+        _tiled_transpose_rows_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
     return out
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_rows_njit(base, idx, dest, out):
+    """``out[dest[j], i] = base[i, idx[j]]``: :func:`_tiled_transpose_njit` writing each column to the row ``dest[j]`` of a larger ``out``."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    for bt in prange((n + 2047) // 2048):
+        r0 = bt * 2048
+        r1 = min(n, r0 + 2048)
+        for j0 in range(0, k, 16):
+            for j in range(j0, min(k, j0 + 16)):
+                c = idx[j]
+                d = dest[j]
+                for i in range(r0, r1):
+                    out[d, i] = base[i, c]
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)

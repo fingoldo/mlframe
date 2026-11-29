@@ -54,7 +54,8 @@ def test_streaming_holds_only_a_few_vectors():
     import tracemalloc
 
     rng = np.random.default_rng(5)
-    n, p = 20_000, 200
+    # wide enough that the scan's contiguous block (one chunk of columns, a constant of the scan) is a small share of the frame
+    n, p = 5_000, 800
     X = pd.DataFrame(rng.standard_normal((n, p)), columns=[f"c{j}" for j in range(p)])
     X["copy"] = 2.0 * X["c7"] - 1.0
     dg.audit_degenerate_columns(X.iloc[:300], max_collinearity_cols=3)  # warm
