@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 
 from mlframe.feature_selection.filters._confirm_predictor_helpers import _ConfirmPrefetch
@@ -36,9 +35,8 @@ def test_close_waits_for_a_running_confirmation_and_cancels_queued_ones():
         p = _prefetch_with({0: pool.submit(slow), 1: pool.submit(queued)})
         assert started.wait(5)
         threading.Timer(0.2, release.set).start()
-        t0 = time.perf_counter()
         p.close()
-        assert time.perf_counter() - t0 >= 0.15, "close returned before the running confirmation ended"
+        assert ran == ["slow"], "close returned before the running confirmation ended"  # the running one is finished when close returns, the queued one never ran
     assert ran == ["slow"] and p.futures == {}
 
 

@@ -20,7 +20,7 @@ def test_names_use_original_positions_and_skip_unpredictable_entries():
     out = shims_for_entries(entries, "raw")
     # entry 1 has no predict (a SimpleNamespace without model falls back to the namespace itself): skipped, position kept
     assert [n for n, _ in out] == ["raw#0", "raw#2"]
-    assert all(isinstance(s, PrePipelinePredictShim) for _, s in out)
+    assert out and all(isinstance(s, PrePipelinePredictShim) for _, s in out)
     assert out[0][1].pre_pipeline is pp
     assert out[1][1].pre_pipeline is None
 

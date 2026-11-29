@@ -26,4 +26,4 @@ def test_each_large_cell_is_measured_on_both_distributions_and_keeps_the_worse_w
     # shared + global variants, two distributions each
     assert len(seen) == 4
     assert not np.array_equal(seen[0], seen[1])  # a uniform and a skewed draw, not the same data twice
-    assert all(r["wall_ms"] == 5.0 for r in regions if r["wall_ms"] is not None)
+    assert regions and all(r["wall_ms"] == 5.0 for r in regions if r["wall_ms"] is not None)

@@ -126,7 +126,7 @@ def test_a_failing_bed_is_recorded_and_does_not_abort_the_grid(tmp_path):
     assert executed == 2 and seen == [0, 0]
     records = mod.JsonlCellStore(path).load()
     assert {r["scenario"] for r in records} == {"bad1", "bad2"}
-    assert all(r["status"] == "error" and "bed setup failed" in r["error"] for r in records)
+    assert records and all(r["status"] == "error" and "bed setup failed" in r["error"] for r in records)
 
 
 def test_null_arm_panel_is_fitted_once_per_distinct_column_list(monkeypatch):
