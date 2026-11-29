@@ -74,6 +74,29 @@ def _build_designs(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", base
         return list(pool.map(lambda basis: _PartnerDesign(x, y, mains, basis, forms), bases))
 
 
+#: Forms kept per column by the cheap screen below (0 or less keeps every form), and the rows the screen reads.
+SHORTLIST_FORMS = 6
+SCREEN_ROWS = 2_000
+
+
+def shortlist_forms(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]") -> "list[UnaryForm]":
+    """The ``SHORTLIST_FORMS`` forms whose blocks explain most of the leftover of ``y`` on a strided subsample of ``SCREEN_ROWS`` rows (best over the partners), in the order of ``forms``.
+
+    The discovery test builds one orthonormal block per form and partner on every row; this reads about a fifth of the rows for all of them and the full test then runs on the few that lead. The screen only narrows the
+    candidates of the discovery half: the form that comes out is still tested on the held-out half alone, so a form lost here costs power and never validity. ``MLFRAME_CREDIT_SHORTLIST`` sets the count (0 = off)."""
+    raw = os.environ.get("MLFRAME_CREDIT_SHORTLIST", "").strip()
+    keep_n = int(raw) if raw.isdigit() else SHORTLIST_FORMS
+    n = x.shape[0]
+    if keep_n <= 0 or len(forms) <= keep_n or n < 2 * SCREEN_ROWS or not bases:
+        return forms
+    step = n // SCREEN_ROWS
+    sub = slice(None, None, step)
+    designs = _build_designs(x[sub], y[sub], [m[sub] for m in mains], [b[sub] for b in bases], forms)
+    score = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs]).max(axis=0)
+    lead = set(int(i) for i in np.argsort(-score, kind="stable")[:keep_n])
+    return [f for i, f in enumerate(forms) if i in lead]
+
+
 def _block(values: np.ndarray, basis: np.ndarray) -> np.ndarray:
     """``[v, v * b_1, ..., v * b_K]``: the column and its product with every function of the partner."""
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
@@ -270,6 +293,7 @@ def credit_interactions(
             nuisance = [current[i] * current[k] for i, k in enumerate(partner_of) if k is not None and i != j and k != j]
             mains_disc = [current[k][disc] for k in range(m) if k != j] + [c[disc] for c in nuisance]
             bases_disc = [partner_basis(X[disc, k], current[k][disc]) for k in partners]
+            forms = shortlist_forms(raw[disc], y[disc], mains_disc, bases_disc, forms)
             best, share, p_raw, which = _test_column(raw[disc], y[disc], mains_disc, bases_disc, forms, level, rng)
             p_family = min(1.0, p_raw * len(tested))
             if p_family > LEVEL_SHARE * alpha or share <= 0.0:

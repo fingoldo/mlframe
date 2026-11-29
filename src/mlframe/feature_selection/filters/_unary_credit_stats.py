@@ -261,7 +261,7 @@ def orthonormal_block(block: np.ndarray) -> np.ndarray:
         w, v = np.linalg.eigh(q.T @ q)
         keep = w > (tol * tol) * float(w[-1])
         q = q @ (v[:, keep] / np.sqrt(w[keep]))
-    return q
+    return np.asarray(q)
 
 
 def _orthonormal_design(columns: "list[np.ndarray]", n: int) -> np.ndarray:
