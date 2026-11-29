@@ -4,12 +4,9 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_hill_climb``
 """
 from __future__ import annotations
 
-from mlframe.votenrank._benchmarks._bench_shared import rmse
+from mlframe.votenrank._benchmarks._bench_shared import rmse, profile_block
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
@@ -61,24 +58,11 @@ if __name__ == "__main__":
             f"-> {wall * 1000:9.2f} ms total, {wall / n_calls * 1000:9.3f} ms/call"
         )
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(100_000, 50, 60, 5)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15):
+        _run(100_000, 50, 60, 5)
 
-    profiler_bagged = cProfile.Profile()
-    profiler_bagged.enable()
-    _run_bagged(100_000, 50, 60, 1, n_bags=10)
-    profiler_bagged.disable()
-    buf_bagged = StringIO()
-    stats_bagged = pstats.Stats(profiler_bagged, stream=buf_bagged).sort_stats("cumulative")
-    stats_bagged.print_stats(15)
-    print("[bagged path]")
-    print(buf_bagged.getvalue())
+    with profile_block(15, header="[bagged path]"):
+        _run_bagged(100_000, 50, 60, 1, n_bags=10)
 
     # Rejected optimization attempt: batching `trial_sum = running_sum + preds[j]` across all candidates into
     # one `(n_models, n_samples)` vectorized numpy op (instead of n_models separate per-candidate array adds)

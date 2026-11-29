@@ -18,7 +18,6 @@ Run: ``python -m mlframe.models.ensembling._benchmarks.bench_caruana_vs_nnls``
 """
 
 from __future__ import annotations
-from typing import Any
 
 import numpy as np
 from sklearn.metrics import log_loss, roc_auc_score
@@ -46,7 +45,7 @@ SCENARIOS = {
 }
 
 
-def _fit_apply(stacked_oof, y_oof, stacked_test):
+def _fit_apply(stacked_oof, y_oof, stacked_test, y_test):
     """Return (auc_by_method, logloss_by_method) blending TEST preds with weights fit on OOF."""
     m = stacked_oof.shape[0]
     tags = [f"m{i}" for i in range(m)]
@@ -65,12 +64,9 @@ def _fit_apply(stacked_oof, y_oof, stacked_test):
     for name, w in (("caruana", w_car), ("nnls", w_nnls), ("equal", w_eq)):
         ws = w / w.sum() if w.sum() > 0 else np.ones(m) / m
         blend = np.clip(ws @ stacked_test, 1e-6, 1 - 1e-6)
-        aucs[name] = roc_auc_score(y_test_cache[0], blend)
-        lls[name] = log_loss(y_test_cache[0], blend)
+        aucs[name] = roc_auc_score(y_test, blend)
+        lls[name] = log_loss(y_test, blend)
     return aucs, lls
-
-
-y_test_cache: list[Any] = [None]  # filled per iteration (keeps _fit_apply signature small)
 
 
 def main(n: int = 4000, seeds: int = 25) -> None:
@@ -86,8 +82,7 @@ def main(n: int = 4000, seeds: int = 25) -> None:
             half = n // 2
             oof, test = slice(0, half), slice(half, n)
             memb = _members(z, alphas, noises, rng)
-            y_test_cache[0] = y[test]
-            aucs, lls = _fit_apply(memb[:, oof], y[oof], memb[:, test])
+            aucs, lls = _fit_apply(memb[:, oof], y[oof], memb[:, test], y[test])
             d_auc.append(aucs["caruana"] - aucs["nnls"])
             d_ll.append(lls["caruana"] - lls["nnls"])
             wins += int(aucs["caruana"] >= aucs["nnls"] - 1e-12)

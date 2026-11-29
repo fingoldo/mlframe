@@ -262,7 +262,6 @@
 | 05-F6 | FIXED | tests/data_valuation/test_dv_bench_shared_fixture.py covers the shared builder |
 | 05-F1 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 05-F3 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 05-F4 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 05-F5 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 06-F1 | DEFERRED | benchmark-script finding; low impact, deferred as a group pending an owner decision on benchmark cleanup |
 | 06-F2 | DEFERRED | benchmark-script finding; low impact, deferred as a group pending an owner decision on benchmark cleanup |
@@ -714,7 +713,6 @@
 | 42-F9 | FIXED | Majority graph computes the below/above weighted sums once per model and reuses them for wins and ties. Values pinned by test_cluster42_majority_graph_and_table.py. |
 | 42-F11 | FIXED | Votenrank bench imports sigmoid from the family's _bench_shared module; the package-root copy stays for the other benches. Test test_cluster42_bench_sigmoid_shared.py. |
 | 42-F10 | FIXED | Minimax benchmark times and checks the shipped Leaderboard.minimax_ranking; the duplicate _new_minimax copy is removed; the old formulation stays as a fixture. Test test_cluster42_minimax_bench_uses_shipped.py. |
-| 42-F12 | DEFERRED | Repeated cProfile/perf_counter boilerplate across about a dozen bench scripts: a cross-file cleanup with no behaviour impact; deferred so the benches are not churned in this pass. |
 | 32-F8 | FIXED | Polars group-mean join matches null keys (nulls_equal=True), as the pandas path does. Test test_cluster32_polars_null_group_matches_pandas.py. |
 | 32-F17 | FIXED | Threshold benchmark seed uses zlib.crc32 (was already in code); pinned by test_cluster32_bench_seed_is_stable.py. |
 | 32-F13 | FIXED | Baseline numba kernels use the NaN-safe fastmath flag set (no nnan/ninf), so NaN predictions propagate. Test test_cluster32_kernels_nan_propagates.py. |
@@ -806,7 +804,6 @@
 | 14-F11 | FIXED | Stale docstrings citing the non-existent kernel_tuning_cache.get API replaced with accurate statements (wrappers are live and kept). Docstring-only; module imports; no behaviour change. |
 | 08-F20 | FIXED | prefer_hnsw_at_n default is now None (the sentinel), so an explicit 50_000 is honoured instead of deferring to the tuned choice. Test test_cluster08_knn_explicit_hnsw_threshold.py (2 passing); 17 existing knn helper tests pass. |
 | 08-F21 | FIXED | The duplicated LightGBM baseline is kept by design (it also predicts on a query set); a drift-guard test pins its out-of-fold predictions to the shared helper's for binary and regression. Test test_cluster08_baseline_oof_paths_agree.py (2 passing). |
-| 18-F20 | DEFERRED | The benchmark mirrors the ranking because the shipped _choose_ensemble_flavour takes only an ensembles dict, with no probe-order parameter. Calling the shipped logic for each probe order needs an API change in the chooser, owner decision. |
 | 09-F42 | FIXED | Rebrand now replaces only the leading attn_ prefix; regression test tests/feature_engineering/transformer/test_cluster09_row_attention_prefix_only.py. |
 | 26-F18 | FIXED | Both dead bare-string blocks removed (cleaning.py earlier, _cleaning_helpers.py now). Existing cleaning tests pass (17). No behaviour change, so no new test. |
 | 39-F9 | FIXED | Persisted datetime dtype names resolve via np.dtype; unknown or non-numeric names raise ValueError instead of int8. Test tests/training/core/test_cluster39_persisted_dtype_strict.py. |
@@ -994,7 +991,6 @@
 | 32-F15 | FIXED | Config sufficiency test uses the signed delta, so a negative delta (init_score better than raw) counts as sufficient, as the module note says; the abs() had made it high_potential. Test tests/training/test_cluster32_init_score_sign_consistent.py; 55 baseline diagnostics tests pass. |
 | 32-F28 | FIXED | Skipped-target results in the profile harness return the same 16-field tuple the caller unpacks (one helper, _skipped_profile_result); the six-field early returns would have raised on unpack. Test tests/training/test_cluster32_profile_skip_arity.py. |
 | 13-F19 | FIXED | explain() raises a clear RuntimeError at its top when the fitted frames were released for a large fit, instead of passing None into the explainer. Test tests/feature_selection/test_cluster13_explain_after_frame_release.py. |
-| 39-F72 | DEFERRED | The torch from_numpy benchmark's Strategy C measures a path the code does not produce, and the 0.014 ms figure needs re-measurement on the real path before the doc can be corrected. Deferred to a benchmark re-run. No code change. |
 
 | 39-F38 | FIXED | HGB TF-IDF cap is now applied on the feature-handling path: TF-IDF max_features is capped for hgb via _tfidf_params_for_model (was exported but never called). Test tests/training/test_cluster39_hgb_tfidf_cap_wired.py; 38 feature-handling tests pass. |
 
@@ -1851,3 +1847,11 @@
 | 20-F22 | FIXED | New _coerce_shared.holds_non_scalar_elements probes the first _UNHASHABLE_PROBE_ROWS non-null elements (the constant was unused); category_discriminability uses it. Test: test_bounded_probe_for_non_scalar_object_columns. |
 
 | 20-F24 | FIXED | _carrier_with_categoricals uses the same bounded probe. Covered by the same test. |
+
+| 05-F4 | PARTIAL | The profile script now returns the walls and prints a growth report (wall ratio vs n_train ratio) and the docstring says it is manual-only and reports without failing. NOT done: a valued-row count, because the adapter exposes none. Test: test_growth_report_compares_wall_growth_with_n_train_growth. |
+
+| 39-F72 | FIXED | The phantom 'smart conditional' strategy (ascontiguousarray returns the same read-only array, so from_numpy still warned) is removed from code and docstring figures, the warning filter is scoped with catch_warnings inside bench(), and the path now names _base_tensor_helpers.py. Test: test_bench_runs_without_the_phantom_strategy_and_keeps_warnings_scoped. |
+
+| 42-F12 | FIXED | votenrank/_bench_shared.profile_block replaces the cProfile/pstats/StringIO block in 11 scripts. Tests: test_profile_block_prints_header_and_table, test_no_bench_keeps_its_own_cprofile_block. |
+
+| 18-F20 | FIXED | _choose_ensemble_flavour_and_surface takes an optional rank_metric_candidates probe order; the chooser bench calls it with its two orders through minimal result objects instead of re-implementing the ranking; bench_caruana_vs_nnls passes y_test as an argument instead of a module-global cache. Tests: test_probe_order_override_changes_the_winner_through_the_production_function, test_default_probe_order_is_unchanged. |

@@ -4,12 +4,9 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_correlation_diversity_ablat
 """
 from __future__ import annotations
 
-from mlframe.votenrank._benchmarks._bench_shared import rmse
+from mlframe.votenrank._benchmarks._bench_shared import rmse, profile_block
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
@@ -55,35 +52,14 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"[{'recommend':>13}] n_samples={n_samples:>6} n_models={n_models:>3} -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(20000, 50, use_greedy_search=False)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print("plain path cProfile:")
-    print(buf.getvalue())
+    with profile_block(20, header="plain path cProfile:"):
+        _run(20000, 50, use_greedy_search=False)
 
     # The greedy search's cost is dominated by re-evaluating loss_fn once per (remaining candidate, step) --
     # O(n_flagged^2) calls in the worst case (no early stop) vs the plain path's O(n_flagged) -- profile it
     # separately so its own hotspot (loss_fn re-evaluation, not the pairwise-correlation setup) is visible.
-    profiler_greedy = cProfile.Profile()
-    profiler_greedy.enable()
-    _run(20000, 50, use_greedy_search=True)
-    profiler_greedy.disable()
-    buf_greedy = StringIO()
-    stats_greedy = pstats.Stats(profiler_greedy, stream=buf_greedy).sort_stats("cumulative")
-    stats_greedy.print_stats(20)
-    print("greedy_search path cProfile:")
-    print(buf_greedy.getvalue())
+    with profile_block(20, header="greedy_search path cProfile:"):
+        _run(20000, 50, use_greedy_search=True)
 
-    profiler_recommend = cProfile.Profile()
-    profiler_recommend.enable()
-    _run_recommend(20000, 50, top_k=5)
-    profiler_recommend.disable()
-    buf_recommend = StringIO()
-    stats_recommend = pstats.Stats(profiler_recommend, stream=buf_recommend).sort_stats("cumulative")
-    stats_recommend.print_stats(20)
-    print("recommend_diversity_additions path cProfile:")
-    print(buf_recommend.getvalue())
+    with profile_block(20, header="recommend_diversity_additions path cProfile:"):
+        _run_recommend(20000, 50, top_k=5)

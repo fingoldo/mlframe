@@ -65,7 +65,6 @@ No P0 found on the default path. Findings below were verified by reading the cit
 - 18-F17: FIXED. Removed the unreachable except NameError around the gate-stats lookup: _gate_stats is a parameter, always bound. Behaviour unchanged; 71 existing ensembling tests pass.
 - 18-F18: FIXED. Docstring corrected: probabilistic outputs are averaged across per-class correlations, not collapsed to the last column. Docstring-only; no behaviour change, no test.
 - 18-F16: FIXED. Removed the never-read ENSEMBLE_STREAMING_THRESHOLD_BYTES constant; the streaming choice is driven by EnsemblingConfig.quantile_budget_bytes. Regression: 7 existing ensembling tests pass.
-- 18-F20: DEFERRED. The benchmark mirrors the ranking because the shipped _choose_ensemble_flavour takes only an ensembles dict, with no probe-order parameter. Calling the shipped logic for each probe order needs an API change in the chooser, owner decision.
 
 - 18-F15: FIXED. The streaming harm tracks a zero member per cell and returns exactly 0 there, matching the materialised zero rule, instead of about 3e-150 from the 1e150 surrogate. Other cells keep the plain harmonic mean. Observation outside this finding: on non-zero cells the materialised path with default parameters gave different values for this input, not checked here. Tests tests/models/ensembling/test_cluster18_streaming_harm_zero.py (2 passed); existing streaming tests 31 passed.
 
@@ -88,3 +87,5 @@ No P0 found on the default path. Findings below were verified by reading the cit
 - 18-F14: FIXED. K>2 now short-circuits like K=2: catastrophic_drop_kn records the kept and dropped member tags in the _all_members_catastrophic sentinel and kn_all_catastrophic_early_return stamps _reason='kn_catastrophic_dropout', _n_members, _dropped_member and _kept_member, so score_ensemble returns the sentinel-only result and no one-member 'ensemble' is built; the surviving model stays in the per-family list. Owner decision applied: option A. Test tests/models/test_cluster18_kn_all_catastrophic_early_return.py.
 
 - 18-F12: DOCUMENTED. Measured: the full-buffer fingerprint costs 0.15 s against 0.67 s for a cold gate computation (5 x 3M float32), so a hit saves about 78 percent and a miss pays about 22 percent; the deliberate full hash stays, with the numbers in its docstring.
+
+- 18-F20: FIXED. _choose_ensemble_flavour_and_surface takes an optional rank_metric_candidates probe order; the chooser bench calls it with its two orders through minimal result objects instead of re-implementing the ranking; bench_caruana_vs_nnls passes y_test as an argument instead of a module-global cache. Tests: test_probe_order_override_changes_the_winner_through_the_production_function, test_default_probe_order_is_unchanged.

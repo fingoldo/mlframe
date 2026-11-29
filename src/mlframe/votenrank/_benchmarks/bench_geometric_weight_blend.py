@@ -4,16 +4,13 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_geometric_weight_blend``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 from sklearn.metrics import log_loss
 
 from mlframe.votenrank.geometric_weight_blend import geometric_weight_blend
-from mlframe.votenrank._benchmarks._bench_shared import sigmoid as _sigmoid  # shared helper module for this family (42-F11)
+from mlframe.votenrank._benchmarks._bench_shared import sigmoid as _sigmoid, profile_block  # shared helper module for this family (42-F11)
 
 
 def _log_loss(y_true, y_pred):
@@ -62,22 +59,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n_samples={n_samples:>6} n_models={n_models:>3} -> {wall * 1000:9.2f} ms  [hybrid fit_alpha]")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(20000, 20)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print("--- pure geometric ---")
-    print(buf.getvalue())
+    with profile_block(20, header="--- pure geometric ---"):
+        _run(20000, 20)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run_hybrid_fit_alpha(20000, 20)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print("--- hybrid fit_alpha ---")
-    print(buf.getvalue())
+    with profile_block(20, header="--- hybrid fit_alpha ---"):
+        _run_hybrid_fit_alpha(20000, 20)
