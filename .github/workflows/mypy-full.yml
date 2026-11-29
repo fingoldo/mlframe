@@ -40,7 +40,7 @@ jobs:
   mypy-full:
     permissions:
       contents: read
-    uses: fingoldo/py-ci-shared/.github/workflows/mypy-full.yml@60e21d8ccd902f9f10ed92320ee3c873ce03201c  # v1.23.17  # pragma: allowlist secret
+    uses: fingoldo/py-ci-shared/.github/workflows/mypy-full.yml@c70ccb186f9e89f71034a2141f9a50e6171cc351  # v1.23.17  # pragma: allowlist secret
     with:
       package-name: mlframe
       mypy-version: "2.1.0"
