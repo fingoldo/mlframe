@@ -28,7 +28,8 @@ def abs_column_corr(Xd: np.ndarray, resid: np.ndarray) -> np.ndarray:
     Xc = Xd - Xd.mean(axis=0)
     rc = resid - resid.mean()
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.abs(np.nan_to_num((Xc * rc[:, None]).sum(axis=0) / np.sqrt((Xc**2).sum(axis=0) * (rc**2).sum())))
+        r: np.ndarray = np.abs(np.nan_to_num((Xc * rc[:, None]).sum(axis=0) / np.sqrt((Xc**2).sum(axis=0) * (rc**2).sum())))
+    return r
 
 
 def run_bed(name, X, y, seed=0):
