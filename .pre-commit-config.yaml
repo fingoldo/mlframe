@@ -313,7 +313,7 @@ repos:
         # memory note for the prior (now superseded) rationale for sharing.
         # mypy_gate requires mypy's own completion line and a file floor: --min-files 1850 against the ~2000 source files mypy checks
         # (about 90%), held there by tests/test_meta/test_mypy_gate_floor.py.
-        entry: python -m py_ci_shared.mypy_gate --min-files 2100 src/mlframe --cache-dir=.mypy_cache_precommit_full
+        entry: python -m py_ci_shared.host_gate_lock --label mypy-full --min-headroom-gib 30 -- python -m py_ci_shared.mypy_gate --min-files 2100 src/mlframe --cache-dir=.mypy_cache_precommit_full
         language: system
         types: [python]
         pass_filenames: false
@@ -587,7 +587,9 @@ repos:
       # loaded box): every blocking mypy hook is unique, the hook set covers CI's scope, and the baseline files agree with their registry.
       - id: mlframe-hook-config-parity-on-push
         name: "meta-tests: hook config vs CI parity (push only; the other tests/test_meta checks are left to CI)"
-        entry: python -m pytest tests/test_meta/test_precommit_no_duplicate_blocking_mypy.py tests/test_meta/test_precommit_ci_scope_parity.py tests/test_meta/test_baseline_registry_consistency.py --no-cov -p no:randomly -q
+        entry: >-
+          python -m py_ci_shared.host_gate_lock --label hook-parity --min-headroom-gib 30 --
+          python -m pytest tests/test_meta/test_precommit_no_duplicate_blocking_mypy.py tests/test_meta/test_precommit_ci_scope_parity.py tests/test_meta/test_baseline_registry_consistency.py --no-cov -p no:randomly -q
         language: system
         types: [python]
         pass_filenames: false
@@ -597,7 +599,9 @@ repos:
       # untemplated double*/float* kernel params and un-reasoned literal block sizes only get caught by billing-limited CI.
       - id: mlframe-cuda-gates-on-push
         name: "CUDA kernel quality gates: pointer types + launch geometry (push only)"
-        entry: python -m pytest tests/test_meta/test_cuda_kernel_pointer_types_gate.py tests/test_meta/test_cuda_launch_geometry_gate.py --no-cov -p no:randomly -q
+        entry: >-
+          python -m py_ci_shared.host_gate_lock --label cuda-gates --min-headroom-gib 30 --
+          python -m pytest tests/test_meta/test_cuda_kernel_pointer_types_gate.py tests/test_meta/test_cuda_launch_geometry_gate.py --no-cov -p no:randomly -q
         language: system
         types: [python]
         pass_filenames: false
@@ -607,7 +611,7 @@ repos:
       # billing-limited and does not gate the push, so a function over 15 reached master unchecked.
       - id: mlframe-function-complexity-on-push
         name: "function complexity ratchet (push only)"
-        entry: python -m pytest tests/test_meta/test_function_complexity.py --no-cov -p no:randomly -q
+        entry: python -m py_ci_shared.host_gate_lock --label complexity --min-headroom-gib 30 -- python -m pytest tests/test_meta/test_function_complexity.py --no-cov -p no:randomly -q
         language: system
         types: [python]
         pass_filenames: false
@@ -648,7 +652,7 @@ repos:
       # removed before (minutes per commit, instances piling up); push-only + stale-only + lock + time limit answers each of those.
       - id: kernel-tuning-ensure
         name: "kernel tuning cache current on this machine (tunes what is stale; MLFRAME_PREPUSH_TUNE=0 to only report)"
-        entry: python scripts/prepush_kernel_tuning.py
+        entry: python -m py_ci_shared.host_gate_lock --label kernel-tuning --min-headroom-gib 30 -- python scripts/prepush_kernel_tuning.py
         language: system
         files: '^src/mlframe/.*\.py$'
         pass_filenames: false
@@ -678,7 +682,7 @@ repos:
   # runnable via `pre-commit run mypy-full-manual --hook-stage manual` for a quick changed-files-
   # only check without paying the whole-project scan) rather than deleting the hook entirely.
   - repo: https://github.com/fingoldo/py-ci-shared
-    rev: c977afa74edaafa4463f321deaf7f0b85e7772ad  # v1.23.17  # pragma: allowlist secret
+    rev: 60e21d8ccd902f9f10ed92320ee3c873ce03201c  # v1.23.17  # pragma: allowlist secret
     hooks:
       - id: mypy-full-manual
         pass_filenames: true

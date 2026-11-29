@@ -238,7 +238,7 @@ jobs:
           coverage report --ignore-errors
 
       - name: Upload combined coverage to Codecov
-        uses: fingoldo/py-ci-shared/.github/actions/upload-codecov@c977afa74edaafa4463f321deaf7f0b85e7772ad  # v1.23.17  # pragma: allowlist secret
+        uses: fingoldo/py-ci-shared/.github/actions/upload-codecov@60e21d8ccd902f9f10ed92320ee3c873ce03201c  # v1.23.17  # pragma: allowlist secret
         with:
           files: ./coverage-full.xml
           flags: combined
