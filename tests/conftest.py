@@ -512,16 +512,17 @@ def pytest_sessionfinish(session, exitstatus):
     torch's and numba.cuda's own CUDA teardown -- has heap-corrupted the worker (0xc0000374) on this
     multi-CUDA-library host (cupy-cu12 + numba-cuda-12.9 + torch-cu128). Best-effort; never raises."""
     try:
-        from mlframe.feature_selection.filters import gpu as _gpu
-
-        _gpu._GPU_POOL.free()
+        # A module nobody imported holds no buffers; importing it here at the end of every session (and in every xdist worker) loaded the whole filters stack.
+        _gpu = sys.modules.get("mlframe.feature_selection.filters.gpu")
+        if _gpu is not None:
+            _gpu._GPU_POOL.free()
     except Exception:  # nosec B110 -- best-effort cleanup/optional step; failure here never masks this test's own assertions
         pass
     try:
-        import cupy as _cp
-
-        _cp.get_default_memory_pool().free_all_blocks()
-        _cp.get_default_pinned_memory_pool().free_all_blocks()
+        _cp = sys.modules.get("cupy")  # without cupy in sys.modules no pool exists
+        if _cp is not None:
+            _cp.get_default_memory_pool().free_all_blocks()
+            _cp.get_default_pinned_memory_pool().free_all_blocks()
     except Exception:  # nosec B110 -- best-effort cleanup/optional step; failure here never masks this test's own assertions
         pass
 
@@ -903,14 +904,11 @@ try:
             "mlframe.feature_selection.filters.screen",
             "mlframe.training.core._phase_train_one_target",
         ):
-            try:
-                import importlib
-
-                _mod = importlib.import_module(_mod_path)
-                if hasattr(_mod, "tqdmu"):
-                    _mod.tqdmu = _quiet_tqdmu
-            except Exception:  # nosec B110 -- best-effort cleanup/optional step; failure here never masks this test's own assertions
-                pass
+            # Only a module that is already imported can hold the old binding: one imported later reads the patched ``pyutilz.system.tqdmu``. Importing them here pulled
+            # the whole feature-selection and training stack into every pytest process at conftest load.
+            _mod = sys.modules.get(_mod_path)
+            if _mod is not None and hasattr(_mod, "tqdmu"):
+                _mod.tqdmu = _quiet_tqdmu
 except (ImportError, OSError, RuntimeError):  # pragma: no cover
     pass
 
