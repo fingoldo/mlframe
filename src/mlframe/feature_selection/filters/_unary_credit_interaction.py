@@ -88,18 +88,31 @@ class _PartnerDesign:
         return self.scores(draws)
 
 
-def oof_fold_gains_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm) -> np.ndarray:
-    """Out-of-fold relative MAE reduction per fold of ``[1, mains, basis, f(x) block]`` against ``[1, mains, basis, x block]``: a form that only explains part of the leftover and throws the identity's effect away is no candidate."""
-    n = y.size
+def _interaction_base(y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray) -> np.ndarray:
+    """The design ``[1, mains, basis]`` shared by the identity block and every form's block."""
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
-    base = stack_columns([np.ones(n), *[np.asarray(m, dtype=np.float64) for m in mains], basis])
-    mae_id = fold_mae(y, stack_columns([base, _block(x, basis)]))
-    return np.asarray((mae_id - fold_mae(y, stack_columns([base, _block(apply_form(form, x), basis)]))) / np.maximum(mae_id, 1e-300))
+    return stack_columns([np.ones(y.size), *[np.asarray(m, dtype=np.float64) for m in mains], basis])
 
 
-def oof_replacement_gain_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm) -> float:
+def identity_fold_mae(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray) -> np.ndarray:
+    """Out-of-fold MAE per fold of ``[1, mains, basis, x block]``: the reference every form's gain is measured against, the same for all forms of one column and partner."""
+    return fold_mae(y, stack_columns([_interaction_base(y, mains, basis), _block(x, basis)]))
+
+
+def oof_fold_gains_interaction(
+    y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, mae_id: "np.ndarray | None" = None
+) -> np.ndarray:
+    """Out-of-fold relative MAE reduction per fold of ``[1, mains, basis, f(x) block]`` against ``[1, mains, basis, x block]``: a form that only explains part of the leftover and throws the identity's effect away is no candidate.
+
+    ``mae_id`` is the identity block's :func:`identity_fold_mae` when the caller has it (it is the same for every form of the column and the partner), else it is computed here."""
+    if mae_id is None:
+        mae_id = identity_fold_mae(y, mains, x, basis)
+    return np.asarray((mae_id - fold_mae(y, stack_columns([_interaction_base(y, mains, basis), _block(apply_form(form, x), basis)]))) / np.maximum(mae_id, 1e-300))
+
+
+def oof_replacement_gain_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, mae_id: "np.ndarray | None" = None) -> float:
     """Mean over the folds of :func:`oof_fold_gains_interaction`."""
-    return float(oof_fold_gains_interaction(y, mains, x, basis, form).mean())
+    return float(oof_fold_gains_interaction(y, mains, x, basis, form, mae_id).mean())
 
 
 def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
@@ -136,7 +149,9 @@ def _test_column(
     if p > level:
         best = int(np.argmax(per_form))
         return best, float(per_form[best]), p, int(np.argmax(observed[:, best]))
-    fold_gains = np.array([oof_fold_gains_interaction(y, mains, x, bases[int(np.argmax(observed[:, f]))], forms[f]) for f in range(len(forms))])
+    partner_of = [int(np.argmax(observed[:, f])) for f in range(len(forms))]
+    reference = {j: identity_fold_mae(y, mains, x, bases[j]) for j in dict.fromkeys(partner_of)}  # the identity block's errors, once per partner
+    fold_gains = np.array([oof_fold_gains_interaction(y, mains, x, bases[partner_of[f]], forms[f], reference[partner_of[f]]) for f in range(len(forms))])
     usable = fold_gains.mean(axis=1) > 0.0
     if not usable.any():
         best = int(np.argmax(per_form))
@@ -153,7 +168,8 @@ def tied_form_names_interaction(
     y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", chosen: int
 ) -> "tuple[str, ...]":
     """Names of the forms (other than the chosen one's) the out-of-fold errors of the block models cannot tell from the best predicting form."""
-    usable = np.array([oof_replacement_gain_interaction(y, mains, x, basis, f) > 0.0 for f in forms])
+    mae_id = identity_fold_mae(y, mains, x, basis)
+    usable = np.array([oof_replacement_gain_interaction(y, mains, x, basis, f, mae_id) > 0.0 for f in forms])
     if not usable.any():
         return ()
     errors = stack_columns([oof_squared_errors_interaction(y, mains, x, basis, f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
