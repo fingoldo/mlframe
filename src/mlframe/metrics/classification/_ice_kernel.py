@@ -14,6 +14,7 @@ from typing import cast
 import numpy as np
 import numba
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
+from mlframe.metrics.calibration.shared import calibration_metrics_from_freqs
 
 logger = logging.getLogger(__name__)
 
@@ -104,40 +105,9 @@ def _class_calibration_bins(y_t: np.ndarray, y_p: np.ndarray, nbins: int):
 
 @numba.njit(fastmath=False, cache=True, nogil=True)
 def _calibration_mae_std(freqs_pred: np.ndarray, freqs_true: np.ndarray, hits: np.ndarray, n_nonempty: int, use_weights: bool):
-    """Calibration MAE / std over the non-empty bins (calibration_metrics_from_freqs inlined with power-weighting on); ``(1.0, 1.0)`` when none."""
-    if n_nonempty <= 0:
-        return 1.0, 1.0
-    # Compute weights (power_weighting alpha=0.8 default of use_weights)
-    if use_weights:
-        weights = np.empty(n_nonempty, dtype=np.float64)
-        for b in range(n_nonempty):
-            weights[b] = hits[b] ** 0.8
-        w_sum = 0.0
-        for b in range(n_nonempty):
-            w_sum += weights[b]
-        if w_sum > 0:
-            for b in range(n_nonempty):
-                weights[b] /= w_sum
-        # Weighted MAE
-        cal_mae = 0.0
-        for b in range(n_nonempty):
-            cal_mae += abs(freqs_pred[b] - freqs_true[b]) * weights[b]
-        # Weighted std around weighted-mean MAE
-        cal_var = 0.0
-        for b in range(n_nonempty):
-            d = abs(freqs_pred[b] - freqs_true[b]) - cal_mae
-            cal_var += d * d * weights[b]
-        return cal_mae, np.sqrt(cal_var)
-    # Unweighted
-    cal_mae = 0.0
-    for b in range(n_nonempty):
-        cal_mae += abs(freqs_pred[b] - freqs_true[b])
-    cal_mae /= n_nonempty
-    cal_var = 0.0
-    for b in range(n_nonempty):
-        d = abs(freqs_pred[b] - freqs_true[b]) - cal_mae
-        cal_var += d * d
-    return cal_mae, np.sqrt(cal_var / n_nonempty)
+    """Calibration MAE / std over the already-collapsed non-empty bins: ``calibration_metrics_from_freqs`` (the one implementation, power weighting); ``(1.0, 1.0)`` when none."""
+    mae, std, _coverage = calibration_metrics_from_freqs(freqs_pred, freqs_true, hits, n_nonempty, use_weights)
+    return mae, std
 
 
 @numba.njit(fastmath=False, cache=True, nogil=True)

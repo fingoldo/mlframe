@@ -15,17 +15,28 @@ import pandas as pd
 from mlframe.preprocessing.unseen_category_imputer import UnseenCategoryImputer
 
 
-def _make_frame(n: int, n_categories: int, seed: int = 0) -> pd.DataFrame:
+def _make_frame(n: int, n_categories: int, seed: int = 0, n_unseen: int = 0) -> pd.DataFrame:
+    """Frame of five categorical columns; ``n_unseen`` extra categories (``new_i``) exist only when asked, so a TEST frame can hold categories the TRAIN frame never saw (19-F1)."""
     rng = np.random.default_rng(seed)
-    cats = [f"cat_{i}" for i in range(n_categories)]
-    df = pd.DataFrame({f"col_{c}": rng.choice([*cats, "__unseen__"], n) for c in range(5)})
+    cats = [f"cat_{i}" for i in range(n_categories)] + [f"new_{i}" for i in range(n_unseen)]
+    df = pd.DataFrame({f"col_{c}": rng.choice(cats, n) for c in range(5)})
     df["val"] = rng.normal(size=n)
     return df
 
 
+def fallback_rate(n: int = 5000, n_categories: int = 50) -> float:
+    """Mean per-column fallback rate on the bench's own train/test frames; the timings only mean something when it is above zero."""
+    train_df = _make_frame(n, n_categories, seed=0)
+    test_df = _make_frame(n, n_categories, seed=1, n_unseen=max(5, n_categories // 10))
+    columns = [c for c in train_df.columns if c != "val"]
+    imputer = UnseenCategoryImputer(columns=columns, track_fallback_stats=True).fit(train_df)
+    imputer.transform(test_df)
+    return float(np.mean([s["fallback_rate"] for s in imputer.fallback_stats_.values()]))
+
+
 def _run(n: int, n_categories: int, n_calls: int, similarity_mode: str = "mode", track_fallback_stats: bool = False) -> None:
     train_df = _make_frame(n, n_categories, seed=0)
-    test_df = _make_frame(n, n_categories, seed=1)
+    test_df = _make_frame(n, n_categories, seed=1, n_unseen=max(5, n_categories // 10))
     columns = [c for c in train_df.columns if c != "val"]
     for _ in range(n_calls):
         if similarity_mode == "nearest":
@@ -37,6 +48,10 @@ def _run(n: int, n_categories: int, n_calls: int, similarity_mode: str = "mode",
 
 
 if __name__ == "__main__":
+    rate = fallback_rate()
+    if not rate > 0.0:
+        raise SystemExit("the test frame has no unseen category: the fallback branch is never exercised, so the timings below would not include it")
+    print(f"fallback rate on the bench frames: {rate:.3f}")
     for similarity_mode in ("mode", "nearest"):
         for n, n_categories, n_calls in [(2000, 50, 20), (200000, 50, 20), (200000, 500, 20)]:
             t0 = time.perf_counter()

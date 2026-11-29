@@ -102,4 +102,4 @@ def test_core_only_install_can_import_the_public_subpackages():
         "mlframe.votenrank",
         "mlframe.metrics",
     ]
-    assert_entry_imports_without_extras(_REPO, modules, blocked_extras=extras, name_map=_NAME_MAP)
+    assert_entry_imports_without_extras(_REPO, modules, blocked_extras=extras, name_map=_NAME_MAP, single_process=True)

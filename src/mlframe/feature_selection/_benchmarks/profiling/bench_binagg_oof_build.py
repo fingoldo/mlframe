@@ -42,6 +42,24 @@ def _median_ms(cp, mod, X, specs, folds) -> "tuple[float, np.ndarray]":
     return float(np.median(ts)) * 1e3, cp.asnumpy(out)
 
 
+def nan_mismatch_and_max_diff(a, b) -> tuple:
+    """Return ``(n_nan_mismatch, max |a-b| over cells finite on both sides)``.
+
+    ``np.nanmax(np.abs(a - b))`` ignores a cell that is NaN on only one side, so a rewrite that returns NaN where the reference is finite
+    printed ``max|diff| 0`` (13-F9). The NaN masks are compared explicitly.
+    """
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    mismatch = int(np.count_nonzero(np.isnan(a) != np.isnan(b)))
+    both = ~(np.isnan(a) | np.isnan(b))
+    return mismatch, (float(np.max(np.abs(a[both] - b[both]))) if both.any() else 0.0)
+
+
+def _diff_summary(a, b) -> str:
+    """Format :func:`nan_mismatch_and_max_diff` for the printed line."""
+    mismatch, diff = nan_mismatch_and_max_diff(a, b)
+    return f"{diff:.2e} nan_mismatch={mismatch}"
+
+
 def main() -> None:
     """Print the timings per size."""
     import cupy as cp
@@ -63,7 +81,7 @@ def main() -> None:
         line = f"n={n} columns={len(specs)} current {new_ms:.1f} ms"
         if reference is not None:
             old_ms, old_out = _median_ms(cp, reference, X, specs, folds)
-            line += f"  reference {old_ms:.1f} ms ({old_ms / new_ms:.2f}x)  max|diff| {np.nanmax(np.abs(old_out - new_out)):.2e}"
+            line += f"  reference {old_ms:.1f} ms ({old_ms / new_ms:.2f}x)  max|diff| {_diff_summary(old_out, new_out)}"
         print(line, flush=True)
 
 

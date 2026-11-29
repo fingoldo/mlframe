@@ -6,11 +6,12 @@ Run directly: `python bench_known_label_override.py`.
 
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.known_label_override import known_label_override, monotonic_entity_override
 
@@ -30,32 +31,24 @@ def _make_known_label_map(n: int, n_known: int, seed: int) -> dict:
     return dict(zip(idxs.tolist(), labels.tolist()))
 
 
-def run_monotonic_once(n: int) -> None:
-    preds, entity_ids, known_positive = _make_entity_data(n=n, n_entities=max(10, n // 20), seed=0)
-    monotonic_entity_override(preds, entity_ids, known_positive)
+def _setup():
+    """Inputs built once, outside the profiled window."""
+    monotonic = [_make_entity_data(n=n, n_entities=max(10, n // 20), seed=0) for n in (1_000, 10_000, 100_000)]
+    known = [(np.random.default_rng(1).beta(a=0.5, b=8.0, size=n), _make_known_label_map(n=n, n_known=max(1, n // 50), seed=1)) for n in (1_000, 10_000, 100_000)]
+    return monotonic, known
 
 
-def run_known_label_once(n: int) -> None:
-    preds = np.random.default_rng(1).beta(a=0.5, b=8.0, size=n)
-    known_map = _make_known_label_map(n=n, n_known=max(1, n // 50), seed=1)
-    known_label_override(preds, known_map, asymmetric_safe_direction="positive")
-
-
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n in (1_000, 10_000, 100_000):
+def _run_once(inputs) -> None:
+    monotonic, known = inputs
+    for preds, entity_ids, known_positive in monotonic:
         for _ in range(3):
-            run_monotonic_once(n)
-    for n in (1_000, 10_000, 100_000):
+            monotonic_entity_override(preds, entity_ids, known_positive)
+    for preds, known_map in known:
         for _ in range(3):
-            run_known_label_once(n)
-    profiler.disable()
+            known_label_override(preds, known_map, asymmetric_safe_direction="positive")
 
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumtime")
-    stats.print_stats(30)
-    print(stream.getvalue())
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

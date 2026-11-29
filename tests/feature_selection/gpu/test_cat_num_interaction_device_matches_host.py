@@ -39,7 +39,7 @@ def test_device_block_equals_host_per_pair(monkeypatch):
     for rh, rd in zip(host[2], dev[2]):
         lh, ld = rh.extra["lookup"], rd.extra["lookup"]
         assert lh.keys() == ld.keys()
-        assert all(abs(lh[k] - ld[k]) < 1e-6 for k in lh)
+        assert lh and all(abs(lh[k] - ld[k]) < 1e-6 for k in lh)
         assert abs(rh.extra["global_mean"] - rd.extra["global_mean"]) < 1e-9
 
 

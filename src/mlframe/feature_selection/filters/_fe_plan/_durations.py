@@ -36,7 +36,7 @@ def _default_path() -> Optional[str]:
 
         return os.path.join(host_cache_dir(), FILE_NAME)
     except Exception as exc:  # no pyutilz or an unreadable fingerprint: the durations still work in-process
-        logger.debug("stage durations: no KTC host directory (%r); the store is not persisted", exc)
+        logger.warning("stage durations: no KTC host directory (%r); the store is not persisted", exc)
         return None
 
 
@@ -51,6 +51,15 @@ class StageDurationStore:
         self._entries: "dict[str, dict[str, float]]" = {}
         if self.persist:
             self._load()
+
+    def __getstate__(self) -> "dict[str, Any]":
+        """Everything but the lock (a live resource that cannot be pickled)."""
+        return {k: v for k, v in self.__dict__.items() if k != "_lock"}
+
+    def __setstate__(self, state: "dict[str, Any]") -> None:
+        """Restore the saved fields with a fresh lock."""
+        self.__dict__.update(state)
+        self._lock = threading.Lock()
 
     @staticmethod
     def key(stage: str, kind: str) -> str:
@@ -148,7 +157,7 @@ def ktc_prior(stage: str, kind: str, rows: int, cols: int, cache_getter: "Option
             return None
         region = cache.lookup(KTC_KERNEL, stage=stage, kind=kind)
     except Exception as exc:  # a KTC without the entry or unreadable: no prior
-        logger.debug("stage durations: no KTC prior for %s (%r)", stage, exc)
+        logger.warning("stage durations: the KTC lookup for %s failed (%r); the stage has no prior", stage, exc)
         return None
     if not isinstance(region, dict):
         return None

@@ -15,7 +15,7 @@ import ast
 import orjson
 from pathlib import Path
 
-from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._shared_ast_cache import parsed_ast, source_text
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 _BASELINE = Path(__file__).resolve().parent / "_heavy_training_baseline.json"
@@ -57,6 +57,10 @@ def _scan() -> dict[str, int]:
     assert_scanned_enough(len(_files), str(_TESTS_DIR), minimum=20)
     for path in _files:
         if "__pycache__" in path.parts:
+            continue
+        # A call to the trainer needs its name in the file's text: most test files never mention it, and are not parsed or walked.
+        text = source_text(path)
+        if text is None or not any(name in text for name in _SUITE_CALLS):
             continue
         tree = parsed_ast(path)
         if tree is None:

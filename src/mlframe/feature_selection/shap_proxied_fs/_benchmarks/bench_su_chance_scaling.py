@@ -85,7 +85,7 @@ def main(quick=False):
                 ei, ej = ii.astype(np.int64), jj.astype(np.int64)
                 new_mod.veto_chance_edges(cols[:2] + cols[:0], ei[:1], ej[:1], 0.5)  # warm
                 legacy.veto_chance_edges(cols[:2], ei[:1], ej[:1], 0.5)
-                ro, wo, co = timed(legacy.veto_chance_edges, cols, ei, ej, 0.5)
+                ro, wo, co = timed(legacy.veto_chance_edges, cols, ei, ej, 0.5, reps=2)  # same best-of-2 as the new path (13-F12)
                 rn, wn, cn = timed(new_mod.veto_chance_edges, cols, ei, ej, 0.5, reps=2)
                 same = np.array_equal(ro[0], rn[0]) and np.array_equal(ro[1], rn[1])
                 print(f"{n:>8} {f_hc:>5} {K:>7} {ei.size:>6} | {wo:>9.2f} {co:>9.2f} | {wn:>9.2f} {cn:>9.2f} | {wo / wn:>6.2f}x {same}", flush=True)

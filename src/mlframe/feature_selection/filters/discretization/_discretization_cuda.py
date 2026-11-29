@@ -42,6 +42,50 @@ def _redo_flushed_columns(arr: np.ndarray, out: np.ndarray, flat_cols: Any, n_bi
     return out
 
 
+def _uniform_codes_device(cp: Any, d_arr: Any, n_bins: int, out_cp_dtype: Any, float32_input: bool) -> "tuple[Any, Any]":
+    """Equal-width codes of every column of the device matrix ``d_arr`` and the host mask of the constant columns (``None`` unless the input is float32)."""
+    # method == 'uniform': vectorised arithmetic, no percentile sort,
+    # no per-column dispatch. Single GPU pass. Mirrors discretize_uniform
+    # njit kernel on CPU. Fastest path for Gaussian-ish data where the
+    # accuracy hit vs quantile is small (bench at info_theory module
+    # docstring quotes H(X)/log(nbins) >= 0.82 for Gaussian).
+    # plain cp.min/cp.max propagate NaN (a single NaN anywhere in a column
+    # poisons that column's min/max to NaN), unlike the CPU discretize_uniform path's NaN-aware range.
+    # cp.nanmin/cp.nanmax exist (unlike cp.nanpercentile above) so this branch stays fully on-device.
+    # The range and the affine map run in float64: a float32 column spanning more than float32's maximum has an infinite float32 range, and a subnormal one a
+    # reciprocal that overflows, both of which collapsed every row to bin 0 while the CPU kernel binned them correctly.
+    col_min = cp.nanmin(d_arr, axis=0, keepdims=True).astype(cp.float64)  # Intentional float64: the cuts and the scaling are double so the codes equal the host binner's
+    col_max = cp.nanmax(d_arr, axis=0, keepdims=True).astype(cp.float64)
+    # Mirrors the CPU
+    # ``discretize_uniform`` fix - canonical formula
+    # ``rev_bin_width = n_bins / (max - min)`` with constant-column
+    # zero fallback. The pre-fix formula
+    # ``n_bins / (max - min + min/2)`` silently mis-binned positive-
+    # shifted columns (e.g. linspace(1000, 1100) collapsed to 2 bins
+    # instead of 10) AND broke on negative ranges via div-by-zero
+    # / sign flip. Cross-backend bit-comparability still holds
+    # because both backends now use the same canonical formula.
+    _rng = col_max - col_min
+    # Where range is zero (constant column), substitute 1 to avoid
+    # div-by-zero; the resulting code is clamped to 0 below so the
+    # column emits a single bin honestly.
+    _rng_safe = cp.where(_rng > 0, _rng, 1.0)
+    rev = n_bins / _rng_safe
+    flat_cols = cp.asnumpy(_rng.ravel() <= 0) if float32_input else None
+    out_f = (d_arr.astype(cp.float64, copy=False) - col_min) * rev  # Intentional float64: the cuts and the scaling are double so the codes equal the host binner's
+    out_f = cp.where(_rng > 0, out_f, 0.0)
+    out_f = cp.nan_to_num(out_f, nan=0.0, posinf=n_bins - 1, neginf=0.0)
+    out_f = cp.clip(out_f, 0, n_bins - 1)
+    # an individual NaN VALUE (not just a NaN-poisoned column min/max,
+    # already fixed above) still produces NaN through the affine map; cp.clip is a no-op on NaN (like
+    # numpy), so without this it would cast to an undefined/garbage int code. The CPU discretize_uniform
+    # kernel routes NaN rows to a dedicated code one past the real range (``nan_code = n_bins``) instead
+    # of colliding with a real bin - mirror that here so NaN rows carry the same, correct, honest code
+    # on both backends rather than a silent garbage cast.
+    out_f = cp.where(cp.isnan(d_arr), float(n_bins), out_f)
+    return out_f.astype(out_cp_dtype), flat_cols
+
+
 def discretize_2d_array_cuda(
     arr: np.ndarray,
     n_bins: int = 10,
@@ -156,46 +200,7 @@ def discretize_2d_array_cuda(
         if bool(_all_nan_cols.any()):
             out[:, _all_nan_cols] = 0
     else:
-        # method == 'uniform': vectorised arithmetic, no percentile sort,
-        # no per-column dispatch. Single GPU pass. Mirrors discretize_uniform
-        # njit kernel on CPU. Fastest path for Gaussian-ish data where the
-        # accuracy hit vs quantile is small (bench at info_theory module
-        # docstring quotes H(X)/log(nbins) >= 0.82 for Gaussian).
-        # plain cp.min/cp.max propagate NaN (a single NaN anywhere in a column
-        # poisons that column's min/max to NaN), unlike the CPU discretize_uniform path's NaN-aware range.
-        # cp.nanmin/cp.nanmax exist (unlike cp.nanpercentile above) so this branch stays fully on-device.
-        # The range and the affine map run in float64: a float32 column spanning more than float32's maximum has an infinite float32 range, and a subnormal one a
-        # reciprocal that overflows, both of which collapsed every row to bin 0 while the CPU kernel binned them correctly.
-        col_min = cp.nanmin(d_arr, axis=0, keepdims=True).astype(cp.float64)  # Intentional float64: the cuts and the scaling are double so the codes equal the host binner's
-        col_max = cp.nanmax(d_arr, axis=0, keepdims=True).astype(cp.float64)
-        # Mirrors the CPU
-        # ``discretize_uniform`` fix - canonical formula
-        # ``rev_bin_width = n_bins / (max - min)`` with constant-column
-        # zero fallback. The pre-fix formula
-        # ``n_bins / (max - min + min/2)`` silently mis-binned positive-
-        # shifted columns (e.g. linspace(1000, 1100) collapsed to 2 bins
-        # instead of 10) AND broke on negative ranges via div-by-zero
-        # / sign flip. Cross-backend bit-comparability still holds
-        # because both backends now use the same canonical formula.
-        _rng = col_max - col_min
-        # Where range is zero (constant column), substitute 1 to avoid
-        # div-by-zero; the resulting code is clamped to 0 below so the
-        # column emits a single bin honestly.
-        _rng_safe = cp.where(_rng > 0, _rng, 1.0)
-        rev = n_bins / _rng_safe
-        flat_cols = cp.asnumpy(_rng.ravel() <= 0) if arr.dtype == np.float32 else None
-        out_f = (d_arr.astype(cp.float64, copy=False) - col_min) * rev  # Intentional float64: the cuts and the scaling are double so the codes equal the host binner's
-        out_f = cp.where(_rng > 0, out_f, 0.0)
-        out_f = cp.nan_to_num(out_f, nan=0.0, posinf=n_bins - 1, neginf=0.0)
-        out_f = cp.clip(out_f, 0, n_bins - 1)
-        # an individual NaN VALUE (not just a NaN-poisoned column min/max,
-        # already fixed above) still produces NaN through the affine map; cp.clip is a no-op on NaN (like
-        # numpy), so without this it would cast to an undefined/garbage int code. The CPU discretize_uniform
-        # kernel routes NaN rows to a dedicated code one past the real range (``nan_code = n_bins``) instead
-        # of colliding with a real bin - mirror that here so NaN rows carry the same, correct, honest code
-        # on both backends rather than a silent garbage cast.
-        out_f = cp.where(cp.isnan(d_arr), float(n_bins), out_f)
-        out = out_f.astype(_out_cp_dtype)
+        out, flat_cols = _uniform_codes_device(cp, d_arr, n_bins, _out_cp_dtype, arr.dtype == np.float32)
 
     # D2H the final tensor (single transfer, n_rows * n_cols bytes for int8).
     return _redo_flushed_columns(arr, np.asarray(cp.asnumpy(out).astype(dtype, copy=False)), flat_cols, n_bins, dtype)

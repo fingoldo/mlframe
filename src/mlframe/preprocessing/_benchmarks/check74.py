@@ -1,20 +1,8 @@
 import scipy.stats, numba, numpy as np, pandas as pd  # noqa: F401
 import mlframe.preprocessing.cleaning as C
+from mlframe.preprocessing._benchmarks._nunique_bench_shared import get_nunique_old as OLD  # one shared reference, no private copy (19-F4)
 
 NEW = C._get_nunique
-
-
-def OLD(vals, skip_nan=True, skip_vals=None):
-    u = np.unique(vals)
-    if skip_nan:
-        if u.dtype.kind in ("f", "c"):
-            u = u[~np.isnan(u)]
-        else:
-            u = u[~pd.isna(u)]
-    if skip_vals:
-        for v in skip_vals:
-            u = u[u != v]
-    return len(u)
 
 
 if __name__ == "__main__":

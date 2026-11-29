@@ -13,11 +13,12 @@ from mlframe.preprocessing.outliers import _nanminmax_cols, _nanminmax_cols_seri
 
 
 def main():
-    X = np.random.rand(1000, 8)
+    rng = np.random.default_rng(0)  # seeded, so crossover measurements are comparable between runs (19-F6)
+    X = rng.random((1000, 8))
     _nanminmax_cols(X)
     _nanminmax_cols_serial(X)
     for n, d in [(500, 4), (5000, 8), (200000, 30)]:
-        Xt = np.random.rand(n, d)
+        Xt = rng.random((n, d))
         Xt[Xt < 0.01] = np.nan
         a = _nanminmax_cols(Xt)
         b = _nanminmax_cols_serial(Xt)
@@ -34,7 +35,7 @@ def main():
         return best * 1e6
 
     for n, d in [(200, 4), (500, 4), (1000, 8), (2000, 8), (5000, 8), (10000, 4), (500, 30), (5000, 30)]:
-        X = np.random.rand(n, d)
+        X = rng.random((n, d))
         p = bench(_nanminmax_cols, X)
         s = bench(_nanminmax_cols_serial, X)
         print(f"n={n} d={d} nd={n*d}: par {p:.1f}us ser {s:.1f}us  ser_faster={100*(1-s/p):.0f}%")

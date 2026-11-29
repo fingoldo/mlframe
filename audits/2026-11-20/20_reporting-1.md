@@ -92,12 +92,6 @@ Counts below are the number of files under `tests/` whose text names the functio
 - 20-F5: RESOLVED. Target drift verdict does not run the binary class-1 proportion test for multiclass targets; it reports the mean shift and states that no drift flag applies. Test tests/reporting/test_target_drift_multiclass_no_false_flag.py; 217 existing drift/error-analysis tests pass. Commit below.
 - 20-F9: FIXED. the DeLong warning now says labels outside {0, 1} are excluded from both classes, matching the code; no separate test
 - 20-F17: FIXED. the per-alpha pinball panel drops non-finite rows first, as its sibling panels do; tests/reporting/test_cluster20_pinball_panel_nan.py
-- 20-F14: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F18: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F20: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F21: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F22: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
-- 20-F24: DEFERRED. not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report)
 - 20-F1: WON'T FIX. Not reproduced: the label swap was tried and reverted. The WORM verdict already labels a long positive-tail residual RIGHT-SKEW (tests/reporting/test_worm_plot_verdict_is_operative.py pins it, 13 pass on HEAD), so the finding's premise fails
 - 20-F30: WON'T FIX. _per_query_groups has no production caller, but it is the parity reference for the live group slices: two tests import it, and the shared uncalled-functions allowlist classifies it as a deliberately kept reference. Not deleted.
 - 20-F29: FIXED. Confusion-matrix hidden-values note is joined to the title only when a title is set, so a missing title no longer becomes the literal 'None'. Test tests/reporting/test_cluster20_confusion_title_none.py (source pin); existing confusion-matrix tests pass.
@@ -146,3 +140,15 @@ Counts below are the number of files under `tests/` whose text names the functio
 - 20-F8: FIXED. Owner decision applied (option B): the multilabel and multiclass reliability panels pass LinePanelSpec.x as a tuple of per-series x arrays (the spec already supported it), each curve at its per-bin MEAN prediction (NaN where the bin is empty, matching the NaN observed rate), the pooled series at the pooled mean prediction, and the diagonal on the uniform grid; the x labels say 'Mean predicted P(...)' again because they are now true. The legend ECE already used the mean prediction. Tests tests/reporting/test_cluster20_reliability_curves_at_mean_prediction.py (including a render on both backends) and the earlier multilabel ECE test updated.
 
 - 20-F42: FIXED. The panel's interval base rate is computed over the same row subsample as the table (count_subsample_rows / count_base_rate shared) without changing the table's return shape. test_cluster20_panel_ci_base_matches_the_table_subsample.
+
+- 20-F14: FIXED. _classification_metrics adds ECE_debiased (compute_ece_debiased) and the traffic-light verdict and its reason use it when present; the plug-in ECE stays as the displayed headline. Test: test_model_card_verdict_uses_the_debiased_ece_when_present.
+
+- 20-F18: FIXED. pdp_panel densifies the frame once (_as_2d) and passes the view to compute_pdp (new view= argument) and the support note: three whole-frame densify passes per panel become one. Densifying only the sampled rows was not done (the grid and the support note need the full feature column). Test: test_pdp_panel_densifies_the_frame_once.
+
+- 20-F20: FIXED. _top1_correct_by_bucket computes the per-query max relevance, the first non-NaN argmax and the bucket counts with reduceat over the group-sorted layout; identical counts to the old Python loop on random queries with NaN, +-inf, ties, size-1 and no-relevant groups. Test: test_vectorised_top1_by_query_size_matches_the_loop.
+
+- 20-F21: FIXED. RESID_VS_PRED takes every bin's rows from one stable argsort of the int16 bin codes plus searchsorted bounds instead of n_bins full-length masks (2.1x faster at 2M rows x 20 bins, identical rows). Test: test_residual_bins_use_one_sort_and_keep_the_same_rows.
+
+- 20-F22: FIXED. New _coerce_shared.holds_non_scalar_elements probes the first _UNHASHABLE_PROBE_ROWS non-null elements (the constant was unused); category_discriminability uses it. Test: test_bounded_probe_for_non_scalar_object_columns.
+
+- 20-F24: FIXED. _carrier_with_categoricals uses the same bounded probe. Covered by the same test.

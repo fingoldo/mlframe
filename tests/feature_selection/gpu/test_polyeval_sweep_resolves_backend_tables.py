@@ -30,3 +30,25 @@ def test_a_monkeypatched_table_still_wins(monkeypatch):
     monkeypatch.setattr(sweeps, "_CUDA_AVAILABLE", False, raising=False)
     sweeps._run_sweep_polyeval(n_iters=1)
     assert sweeps._NJIT_FUNCS is marker
+
+
+def test_the_real_cuda_flag_and_kernel_are_resolved_when_unset(monkeypatch):
+    """13-F5: with the placeholders unset, the host's CUDA flag and kernel reach the sweep, so polyeval CUDA is actually measured."""
+    from mlframe.feature_selection.filters import hermite_fe
+
+    calls = []
+
+    def fake_cuda(basis, x, coef):
+        """Record the call and return a zero array."""
+        calls.append(basis)
+        return np.zeros_like(x)
+
+    monkeypatch.setattr(hermite_fe, "_CUDA_AVAILABLE", True)
+    monkeypatch.setattr(hermite_fe, "_polyeval_cuda", fake_cuda)
+    monkeypatch.setattr(hermite_fe, "_ensure_cuda_kernels", lambda: None)
+    monkeypatch.setattr(sweeps, "_NJIT_FUNCS", {})
+    monkeypatch.setattr(sweeps, "_NJIT_PAR_FUNCS", {})
+    monkeypatch.setattr(sweeps, "_CUDA_AVAILABLE", None)
+    monkeypatch.delitem(vars(sweeps), "_polyeval_cuda", raising=False)
+    sweeps._run_sweep_polyeval(n_iters=1)
+    assert calls, "the CUDA backend was never timed"

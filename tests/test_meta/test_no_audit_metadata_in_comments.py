@@ -48,6 +48,9 @@ _BANNED = {
     "date-stamp": re.compile(r"\b20\d\d-\d\d-\d\d\b"),
 }
 
+# A comment is a substring of its module's text, so a module whose text matches none of the banned patterns has no banned comment and is not tokenized.
+_ANY_BANNED = re.compile("|".join(pat.pattern for pat in _BANNED.values()))
+
 # ``Layer NN`` is the FE stack's own architecture vocabulary, not an audit marker -- deliberately NOT banned.
 
 
@@ -113,6 +116,8 @@ def _build_offending_set() -> set[str]:
 def _offending_in_text(text: str, rel: str) -> set[str]:
     """``{"rel::fingerprint:kind"}`` for every banned marker in the comments of one source text."""
     out: set[str] = set()
+    if not _ANY_BANNED.search(text):
+        return out
     for _lineno, comment in _comment_lines(text):
         if _SANCTIONED.search(comment):
             continue

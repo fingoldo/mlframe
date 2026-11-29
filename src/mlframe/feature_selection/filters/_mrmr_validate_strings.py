@@ -130,7 +130,7 @@ def _validate_categorical_fold(self):
 
 def _validate_string_params(self):
     """Raise ValueError on bad constructor strings. Each branch lists the accepted values verbatim so the error message is actionable."""
-    from .mrmr._mrmr_param_constants import _VALID_FE_ACCEPTANCES, _VALID_FE_MI_ESTIMATORS
+    from .mrmr.shared import VALID_FE_ACCEPTANCES as _VALID_FE_ACCEPTANCES, VALID_FE_MI_ESTIMATORS as _VALID_FE_MI_ESTIMATORS
 
     _checks = (
         ("quantization_method", self._VALID_QUANTIZATION_METHODS),

@@ -558,7 +558,7 @@ def _psi_cache_key(test_frame: Any, timestamps: Any, names: Any) -> Optional[tup
     """
     try:
         from mlframe.training import compute_signature
-        from mlframe.training._dataset_cache_fingerprint import CONTENT_KEY_LEN
+        from mlframe.training.shared import CONTENT_KEY_LEN
 
         ts = np.asarray(timestamps)
         ts_key = (int(ts.size), str(ts[0]), str(ts[-1])) if ts.size else (0,)

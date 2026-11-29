@@ -36,17 +36,22 @@ Scope: the 25 `.py` files plus `__init__.py` in `src/mlframe/calibration/_benchm
 - 01-F2: FIXED. bench seeds use zlib.crc32 instead of salted hash(); benchmark-only, no test
 - 01-F9: FIXED. sort timer excludes RNG generation; benchmark-only, no test
 - 01-F12: FIXED. module docstrings moved above the imports; benchmark-only
-- 01-F4: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F5: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F6: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F7: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F8: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F10: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F11: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
-- 01-F13: DEFERRED. not changed in the P2/P3 pass yet; benchmark-only, low impact
 - 01-F3: WON'T FIX. Production keeps the np.unique + per-bin scan. probabilities.py:292-298 records a bench of this exact argsort/contiguous variant: bit-identical but 0.43x (n=1e6, n_bins=10: 96ms old vs 220-223ms). Porting it would slow the default path.
 - 01-F1: FIXED. Bench groups are derived from the same codes that index the bias multiplier (bench_group_bias_correction). Bench-only; verified by reading, no test.
 - 01-F2: FIXED. Bench seeds use zlib.crc32 instead of salted hash() (bench_ece_nbins). Bench-only; verified by reading, no test.
-- 01-F4: DEFERRED. Bench re-implements the ECI histogram and entropy instead of calling the shipped function. Bench-only rewrite; deferred.
-- 01-F6: DEFERRED. Bench draws labels with a per-row Python loop (performance only). Bench-only; deferred.
-- 01-F8: DEFERRED. Bench verdict rests on a parallel-vs-serial comparison that needs re-measuring. Bench-only; deferred.
+
+- 01-F4: FIXED. bench_eci_miller_madow now calls entropy_calibration_index(miller_madow=False/True) instead of its own histogram and entropy copies; measured through the shipped function (clamp included) MM wins 14/14 cells, mean /ECI/ 0.0132 -> 0.0015, and the quality.py docstring figures are updated. Test: test_eci_bench_calls_the_shipped_function.
+
+- 01-F5: FIXED. Docstring states that the shipped default is method=sigmoid, chosen from this bench, and that the file is a re-runnable check. Test: test_docs_state_the_real_models.
+
+- 01-F6: FIXED. Labels are drawn by inverse-CDF in one pass (the random stream differs from the per-row rng.choice, so absolute numbers shift slightly versus earlier recorded runs). Test: test_per_class_bench_samples_in_one_pass_and_writes_nothing_by_default.
+
+- 01-F7: FIXED. main(out_path): the JSON is printed unless --out PATH is given; nothing is written into the package tree. Same test.
+
+- 01-F8: DOCUMENTED. The docstring now says the script times only the serial call, that the quoted timings were recorded by hand, and that the parallel-vs-serial verdict is an argument, not a measurement; no parallel variant was added.
+
+- 01-F10: FIXED. Bench models int32 (4 bytes) like production, docstring arithmetic corrected (0.8 GB @200k, 2 GB @500k; int64 would be 1.6/4 GB), the verdict text and policy.py's docstring figures corrected. Test: test_docs_state_the_real_models.
+
+- 01-F11: FIXED. The unbacked claim that both estimators must stay above ~0.03 is reworded to say the values are printed for inspection and not gated.
+
+- 01-F13: FIXED. The identity check also compares the normalised label arrays (np.array_equal of legacy vs shipped). Test: test_normalize_bench_compares_the_label_arrays.

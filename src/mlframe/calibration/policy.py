@@ -420,7 +420,7 @@ def _build_resample_indices(
     seed; only y_pred differs).
 
     RAM ceiling: the matrix is ``n_bootstrap x resample_len`` **int32** ->
-    ``4 * n_bootstrap * n`` bytes (~0.4 GB at n=200k, ~1 GB at n=500k for the
+    ``4 * n_bootstrap * n`` bytes (~0.8 GB at n=200k, ~2 GB at n=500k for the
     1000-resample default). Resample indices live in ``[0, n)`` with n far below
     2**31, so int32 stores them exactly. Crucially, ``np.random.Generator.integers``
     consumes entropy based on the *range* [0, n), not the requested output dtype,

@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from round3_realdata_bench import load_real, downstream
 from round4_jmim_bench import mrmr_fe
 from round4_tree_seed_bench import shallow_tree_signals, engineer_products
+from _downstream_shared import products_added
 from hybrid_selector import HybridSelector
 
 
@@ -41,7 +42,10 @@ def main():
         t0 = time.time(); ranked, pairs = shallow_tree_signals(Xtr, ytr)
         sel = ranked[:20]; emit("tree_top20", Xtr[sel], Xte[sel], t0)
         t0 = time.time(); Ztr = engineer_products(Xtr[sel], pairs); Zte = engineer_products(Xte[sel], pairs)
-        emit("tree_top20+cooccur_fe", Ztr, Zte, t0)
+        if products_added(Xtr[sel], Ztr):
+            emit("tree_top20+cooccur_fe", Ztr, Zte, t0)
+        else:
+            print(f"  sd{sd} tree_top20+cooccur_fe SKIPPED: no product added (identical to tree_top20)", flush=True)
 
     df = pd.DataFrame(rows)
     print("\n=== mean +/- std over seeds ===")
@@ -49,9 +53,9 @@ def main():
     agg = agg.sort_values("auc_mean", ascending=False)
     print(agg.to_string())
     mr = float(agg.loc["mrmr_fe", "auc_mean"]); hy = float(agg.loc["hybrid", "auc_mean"])
-    tr = float(agg.loc["tree_top20+cooccur_fe", "auc_mean"])
+    tr = float(agg.loc["tree_top20+cooccur_fe", "auc_mean"]) if "tree_top20+cooccur_fe" in agg.index else float("nan")
     print(f"\nmadelon recovery: tree_top20+cooccur_fe {tr} vs mrmr_fe {mr} (d={round(tr-mr,4):+}) vs hybrid {hy} (d={round(tr-hy,4):+})")
-    print("VERDICT:", "tree-recovery ROBUST (beats mrmr_fe, competitive w/ hybrid)" if tr > mr + 0.02 else "weak / KILL")
+    print("VERDICT:", "tree-recovery ROBUST (beats mrmr_fe, competitive w/ hybrid)" if tr > mr + 0.02 else "weak / KILL (or no products added)")
 
 
 if __name__ == "__main__":

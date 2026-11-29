@@ -509,6 +509,22 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
     ("_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py", "cached_stable_argsort"): (
         "order memo keyed by the content hash of the 1-D array; a concurrent miss sorts the same content to the same order."
     ),
+    ("filters/_binned_numeric_agg_fe.py", "_fold_layout"): (
+        "fold-layout memo keyed by (rows, folds, seed): a pure function of the key, so two threads that both miss build the same read-only layout and the last write "
+        "stores an identical value; the lock covers each lookup and the evict-then-insert and is not held across the permutation of up to 500000 rows."
+    ),
+    ("filters/_binned_numeric_agg_fe.py", "_group_selection_y_codes"): (
+        "target-codes memo keyed by the content hash of the target: a pure function of the key, so a concurrent miss computes the same read-only codes; the lock is "
+        "taken for each lookup and store, not across the 86 ms quantile pass."
+    ),
+    ("engineered_recipes/_orth_basis_recipes.py", "_as_float64"): (
+        "widened-column memo keyed by the source buffer identity, layout and dtype and validated against the live base on every hit: a concurrent miss widens the same "
+        "bytes and the last write stores an identical read-only array; the lock covers each lookup and the evict-then-insert."
+    ),
+    ("training/io.py", "load_mlframe_model"): (
+        "loaded-model memo keyed by path, mtime and the load flags: the verify, unzip and unpickle of a model take seconds and must not run under the lock (every other "
+        "load and cache hit would queue behind one); two threads that load the same file both load it and the second put overwrites with an equivalent object."
+    ),
     ("filters/supervised_binning.py", "_encode_mdlp_target"): (
         "target-encoding memo keyed by the target's content hash and the encoding settings; a concurrent miss encodes the same labels."
     ),

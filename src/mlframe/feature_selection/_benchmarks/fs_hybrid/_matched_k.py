@@ -163,13 +163,17 @@ ABSOLUTE_K_GRID = (5, 10, 20, 50, 100, 200)
 
 
 def matched_k_grid(target_size: int, n_features: int) -> Dict[str, int]:
-    """Return `{label: K}` for the pre-registered `1x/2x/5x` grid, capped at `n_features`."""
+    """Return `{label: K}` for the pre-registered `1x/2x/5x` grid, dropping entries at or above `n_features`.
+
+    Dropped rather than capped, as in `absolute_k_grid`: two labels capped onto K = n_features would be scored as two selections although that K is the null (12-F9).
+    """
     if target_size <= 0:
         return {}
     grid: Dict[str, int] = {}
     for mult in K_MULTIPLIERS:
-        k = min(int(target_size) * mult, int(n_features))
-        grid[f"{mult}k"] = k
+        k = int(target_size) * mult
+        if k < int(n_features):
+            grid[f"{mult}k"] = k
     return grid
 
 

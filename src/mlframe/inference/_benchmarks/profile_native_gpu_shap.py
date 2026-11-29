@@ -13,13 +13,32 @@ Two parts:
 """
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import logging
 import time
 
 import numpy as np
+from mlframe.inference._benchmarks._profiling import profile_block
 from mlframe.utils.gpu_sync import synchronize_gpu_if_available
+
+
+def require_cuda_and_native_path(model, X) -> None:
+    """Fail clearly instead of timing a no-op: CUDA must be present and the native path must return a result for ``model`` (16-F8, 16-F9)."""
+    from mlframe.inference.native_gpu_shap import native_xgboost_gpu_shap_contribs
+
+    if native_xgboost_gpu_shap_contribs(model, X) is None:
+        raise RuntimeError("native_xgboost_gpu_shap_contribs returned None for this model: the timing would measure a no-op")
+
+
+def cuda_available() -> bool:
+    """True when xgboost can see a CUDA device (a tiny GPU fit succeeds)."""
+    try:
+        import xgboost as xgb
+
+        xgb.XGBClassifier(n_estimators=1, device="cuda", tree_method="hist").fit(np.zeros((8, 2), dtype=np.float32), np.array([0, 1] * 4))
+        return True
+    except Exception as exc:
+        logging.getLogger(__name__).warning("no usable CUDA device for xgboost (%s: %s)", type(exc).__name__, exc)
+        return False
 
 
 def make_data(n: int, f: int, seed: int = 0):
@@ -51,7 +70,7 @@ def sweep():
         X, y = make_data(n_rows, n_cols)
         model = xgb.XGBClassifier(n_estimators=150, max_depth=5, device="cuda", tree_method="hist")
         model.fit(X, y)
-        native_xgboost_gpu_shap_contribs(model, X)  # warm
+        require_cuda_and_native_path(model, X)  # also the warm-up call
         explainer = shap.Explainer(model)
         explainer(X)  # warm
 
@@ -77,20 +96,16 @@ def profile():
     X, y = make_data(200_000, 100)
     model = xgb.XGBClassifier(n_estimators=150, max_depth=5, device="cuda", tree_method="hist")
     model.fit(X, y)
-    native_xgboost_gpu_shap_contribs(model, X)  # warm
+    require_cuda_and_native_path(model, X)  # also the warm-up call
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for _ in range(5):
-        native_xgboost_gpu_shap_contribs(model, X)
-    profiler.disable()
-
-    buf = io.StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(30)
-    print(buf.getvalue())
+    with profile_block(30):
+        for _ in range(5):
+            native_xgboost_gpu_shap_contribs(model, X)
 
 
 if __name__ == "__main__":
+    if not cuda_available():
+        print("no CUDA device visible to xgboost -> nothing was measured")
+        raise SystemExit(2)
     sweep()
     profile()

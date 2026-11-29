@@ -485,7 +485,7 @@ class LazyEngineeredColumn(ExtensionArray):
             codes = sum(int(v[1].nbytes) for v in self._codes.values() if v is not None)
             if codes:
                 _count("pool_code_bytes", -codes)
-        except Exception:
+        except AttributeError:  # collected before __init__ finished: nothing was counted
             pass
 
     def take(self, indices: Any, *, allow_fill: bool = False, fill_value: Any = None) -> "LazyEngineeredColumn":
@@ -548,9 +548,14 @@ class LazyEngineeredColumn(ExtensionArray):
         del boxed
         return lambda x: f"{x:.6g}"
 
-    def __reduce__(self) -> "tuple[Any, ...]":
-        """Pickle the values (the closure of a lazy column holds the frame it is replayed on)."""
-        return (LazyEngineeredColumn.from_values, (self.materialize(),))
+    def __getstate__(self) -> "dict[str, Any]":
+        """The values only (the closure of a lazy column holds the frame it is replayed on, and its lock is not picklable)."""
+        return {"values": self.materialize()}
+
+    def __setstate__(self, state: "dict[str, Any]") -> None:
+        """Restore a held column of the saved values."""
+        arr = np.ascontiguousarray(state["values"], dtype=np.float32)
+        self.__init__(None, int(arr.shape[0]), arr)  # type: ignore[misc]
 
     def __repr__(self) -> str:
         """A short description that does not compute the values."""

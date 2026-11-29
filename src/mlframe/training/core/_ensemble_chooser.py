@@ -131,11 +131,14 @@ def _choose_ensemble_flavour(ensembles_dict: dict) -> str | None:
     return _choose_ensemble_flavour_and_surface(ensembles_dict)[0]
 
 
-def _choose_ensemble_flavour_and_surface(ensembles_dict: dict) -> tuple[str | None, str | None]:
+def _choose_ensemble_flavour_and_surface(ensembles_dict: dict, rank_metric_candidates: tuple | None = None) -> tuple[str | None, str | None]:
     """Pick the winning ensemble flavour key and report the split it was chosen on (``oof`` / ``val`` / ``test``, ``None`` for the no-metric fallback).
 
     The selection surface is what makes the pick honest or optimistic: ``oof`` is held out, ``val`` is the early-stopping surface of every
     member, ``test`` is the holdout itself.
+
+    ``rank_metric_candidates`` overrides the probe order (a tuple of ``(split, metric, direction)``) so a benchmark can compare probe policies through THIS function
+    instead of a re-implementation of it (18-F20); ``None`` keeps ``_ENSEMBLE_RANK_METRIC_CANDIDATES``.
 
     Pick the winning ensemble flavour key from ``score_ensemble``'s return dict.
 
@@ -162,7 +165,8 @@ def _choose_ensemble_flavour_and_surface(ensembles_dict: dict) -> tuple[str | No
     _candidates = {k: v for k, v in ensembles_dict.items() if isinstance(k, str) and not k.endswith(" conf") and not k.startswith("_")}
     if not _candidates:
         return None, None
-    for _split, _metric, _direction in _ENSEMBLE_RANK_METRIC_CANDIDATES:
+    _probe_order = _ENSEMBLE_RANK_METRIC_CANDIDATES if rank_metric_candidates is None else rank_metric_candidates
+    for _split, _metric, _direction in _probe_order:
         _scored = [(k, _read_ensemble_metric(v, _split, _metric)) for k, v in _candidates.items()]
         _scored = [(k, s) for k, s in _scored if s is not None]
         if not _scored:
@@ -198,7 +202,7 @@ def _choose_ensemble_flavour_and_surface(ensembles_dict: dict) -> tuple[str | No
             )
         return _scored[0][0], _split
     _fallback = next(iter(_candidates.keys()))
-    _probed_metrics = sorted({m for _, m, _ in _ENSEMBLE_RANK_METRIC_CANDIDATES})
+    _probed_metrics = sorted({m for _, m, _ in _probe_order})
     logger.warning(
         "[_choose_ensemble_flavour] no candidate exposed any canonical ranking metric (probed %s across "
         "oof/val/test); falling back to first-emitted flavour %r (deterministic via dict-insertion / "

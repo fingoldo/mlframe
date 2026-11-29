@@ -320,7 +320,7 @@ def _shared_abs_corr(X_num: pd.DataFrame) -> Optional[np.ndarray]:
     try:
         if not np.isfinite(X_num.to_numpy(dtype=_crit_np_dtype())).all():
             return None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # best-effort: a frame that is not numeric has no shared matrix and the caller computes the pairwise form itself
         return None
     _names, corr = cached_dense_finite_corr_matrix(X_num, list(X_num.columns), dtype=_crit_np_dtype())
     return corr

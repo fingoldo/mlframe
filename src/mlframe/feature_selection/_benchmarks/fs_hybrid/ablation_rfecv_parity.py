@@ -96,7 +96,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     rows: List[Dict[str, Any]] = []
     for kind in ("lightgbm", "logistic"):
         for seed in range(int(args.seeds)):
-            record = _run_one(kind, seed, args.bed, int(args.rows))
+            try:
+                record = _run_one(kind, seed, args.bed, int(args.rows))
+            except Exception as exc:  # one failing fit is recorded, not allowed to lose every other row (12-F41)
+                logger.warning("estimator=%s seed=%s failed: %s: %s", kind, seed, type(exc).__name__, exc)
+                rows.append({"estimator": kind, "seed": seed, "error": f"{type(exc).__name__}: {exc}", "recall": float("nan"), "precision": float("nan"), "n_selected": 0, "selected": [], "answer": []})
+                print(f"{kind:<10} seed={seed:<3} FAILED {type(exc).__name__}: {exc}")
+                continue
             rows.append(record)
             print(f"{kind:<10} seed={seed:<3} |S|={record['n_selected']:<3} recall={record['recall']:.3f} precision={record['precision']:.3f}")
 
@@ -108,6 +114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print()
     for kind in ("lightgbm", "logistic"):
         subset = [row for row in rows if row["estimator"] == kind]
+        subset = [row for row in subset if "error" not in row]  # failed runs have no recall to average
         recalls = np.asarray([row["recall"] for row in subset], dtype=np.float64)
         sizes = np.asarray([row["n_selected"] for row in subset], dtype=np.float64)
         if subset:

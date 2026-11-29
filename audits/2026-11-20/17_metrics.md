@@ -70,7 +70,6 @@ Reading coverage: every manifest file was read in full (all of `calibration/`, `
 - 17-F29: FIXED. CRPS bench verifies the shipped function with one computation and one comparison. Test tests/metrics/test_cluster17_crps_bench_single_check.py (source pin).
 - 17-F28: FIXED. Adjusted-R2 bench helpers delegate to fast_r2_score and fast_adjusted_r2_score; they agree on a sample. Test tests/metrics/test_cluster17_adjr2_bench_uses_shipped.py.
 - 17-F26: WON'T FIX. Welford kernels are exercised by tests/metrics/regression/test_fused_regression_metrics_block.py and classified as deliberate alternatives in the shared uncalled-functions allowlist (tests/test_meta/test_shared_uncalled_functions.py). The classification the finding asks for already exists. Not changed.
-- 17-F25: DEFERRED. Per-class ICE path repeats binning and calibration MAE/STD across three modules. A dedup refactor across the calibration and report modules; not started in this pass. Not changed.
 
 - 17-F9: FIXED. Degenerate calibration report and fast_ice_only on empty input use ICE_UNCOMPUTABLE (1e6, finite) instead of 1.0, so a real model with ICE above 1.0 can no longer tie it. Behaviour change: degenerate ICE value changes. Test tests/metrics/test_cluster17_degenerate_ice_sentinel.py; existing degenerate-report test updated to the sentinel.
 
@@ -96,3 +95,5 @@ Reading coverage: every manifest file was read in full (all of `calibration/`, `
 - 17-F27: PARTIAL. Production fast_r2_score verified against sklearn for a constant y_true (0.0 imperfect, 1.0 perfect): the -inf is only in the bench copy fused_regression_metrics. The bench copies with fastmath=True stay as the A/B arms under test.
 
 - 17-F20: FIXED. Tests for matthews_corrcoef_multiclass, brier_skill_score_from_brier, fast_logcosh_loss and, new, the weighted ICE bin_index (quantile weight-mass bins, uniform, single-edge fallback); unit-weight parity of the weighted kernel was already covered by test_ice_weighted_kernel. test_cluster17_ice_weighted_bin_index.
+
+- 17-F25: FIXED. ICE kernel _calibration_mae_std now calls calibration_metrics_from_freqs, the single implementation. Binning copy stays inline by design (single-entry njit kernels); parity tests pass.

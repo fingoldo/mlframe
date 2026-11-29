@@ -365,7 +365,7 @@ def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.Data
         else:
             for c in columns:
                 out[c].append(r.get(c))
-    return pd.DataFrame(out, columns=columns)
+    return pd.DataFrame(out, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
 
 
 def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:

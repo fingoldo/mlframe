@@ -422,7 +422,7 @@ def _fold_layout(n: int, n_folds: int, seed: int) -> tuple:
     with _MEMO_LOCK:
         _FOLD_LAYOUT_MEMO[key] = value
         while len(_FOLD_LAYOUT_MEMO) > _MEMO_ENTRIES:
-            _FOLD_LAYOUT_MEMO.popitem(last=False)
+            _FOLD_LAYOUT_MEMO.popitem(last=False)  # evict-ok: a miss recomputes the layout from the seed
     return value
 
 
@@ -629,7 +629,7 @@ def _top_agg_by_variance(X, acands, max_agg_cols):
 def _group_selection_y_codes(y: Any) -> np.ndarray:
     """``_group_selection_y_codes_uncached`` memoised by the content of ``y``: the refit of the winners asks for the same target once per (group, aggregate) pair (86 ms each at 500000 rows)."""
     y_arr = np.ascontiguousarray(np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64).ravel())  # Intentional float64: the codes are made from the double values
-    key = (y_arr.shape[0], hashlib.blake2b(y_arr.tobytes(), digest_size=16).digest())
+    key = (y_arr.shape[0], hashlib.blake2b(y_arr.view(np.uint8).data, digest_size=16).digest())
     with _MEMO_LOCK:
         hit = _Y_CODES_MEMO.get(key)
         if hit is not None:
@@ -640,7 +640,7 @@ def _group_selection_y_codes(y: Any) -> np.ndarray:
     with _MEMO_LOCK:
         _Y_CODES_MEMO[key] = codes
         while len(_Y_CODES_MEMO) > _MEMO_ENTRIES:
-            _Y_CODES_MEMO.popitem(last=False)
+            _Y_CODES_MEMO.popitem(last=False)  # evict-ok: a miss recomputes the codes from y
     return codes
 
 

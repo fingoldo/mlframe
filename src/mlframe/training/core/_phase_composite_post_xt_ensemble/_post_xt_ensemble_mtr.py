@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from ...composite.post_shim import PrePipelinePredictShim
+from ...composite.post_shim import shims_for_entries
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.training.core._phase_composite_post")
@@ -227,13 +227,8 @@ def _build_mtr_per_column_ensemble(
     _orig_entries = (models or {}).get(_tt_e, {}).get(_orig_tname, []) or []
     _components: list[Any] = []
     _component_names: list[str] = []
-    for _i, _entry in enumerate(_orig_entries):
-        _inner = getattr(_entry, "model", None) or _entry
-        if not hasattr(_inner, "predict"):
-            continue
-        _pp = getattr(_entry, "pre_pipeline", None)
-        _name = f"raw#{_i}"
-        _components.append(PrePipelinePredictShim(_inner, _pp, _name))
+    for _name, _shim in shims_for_entries(_orig_entries, "raw"):
+        _components.append(_shim)
         _component_names.append(_name)
 
     if len(_components) < 2:

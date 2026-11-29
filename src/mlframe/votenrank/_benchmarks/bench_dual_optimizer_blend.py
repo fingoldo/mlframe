@@ -4,12 +4,9 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_dual_optimizer_blend``
 """
 from __future__ import annotations
 
-from mlframe.votenrank._benchmarks._bench_shared import rmse
+from mlframe.votenrank._benchmarks._bench_shared import rmse, profile_block
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
@@ -51,22 +48,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"[+coord_descent] n_samples={n_samples:>6} n_models={n_models:>3} n_trials={n_trials:>4} n_coord_iters={n_coord_iters:>4} -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(20000, 10, 100)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print("2-optimizer profile:")
-    print(buf.getvalue())
+    with profile_block(20, header="2-optimizer profile:"):
+        _run(20000, 10, 100)
 
-    profiler3 = cProfile.Profile()
-    profiler3.enable()
-    _run(20000, 10, 100, include_coord_descent=True, n_coord_descent_iters=300)
-    profiler3.disable()
-    buf3 = StringIO()
-    stats3 = pstats.Stats(profiler3, stream=buf3).sort_stats("cumulative")
-    stats3.print_stats(20)
-    print("3-optimizer profile (with coordinate descent):")
-    print(buf3.getvalue())
+    with profile_block(20, header="3-optimizer profile (with coordinate descent):"):
+        _run(20000, 10, 100, include_coord_descent=True, n_coord_descent_iters=300)

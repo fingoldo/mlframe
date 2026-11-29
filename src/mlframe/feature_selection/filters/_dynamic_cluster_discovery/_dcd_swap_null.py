@@ -30,7 +30,7 @@ same rng, the p-value is bit-identical in practice, exceeding the (looser) selec
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Iterator, Optional, Sequence
 
 import numpy as np
 from numba import njit, prange
@@ -214,7 +214,7 @@ def _narrowest_code_dtype(nb_x: int) -> type:
 _SHUFFLE_BLOCK_BYTES = 128 * 1024 * 1024
 
 
-def shuffle_seed_chunks(seeds, n_rows: int, itemsize: int):
+def shuffle_seed_chunks(seeds: Any, n_rows: int, itemsize: int) -> Iterator[Any]:
     """Blocks of ``seeds`` such that ``len(block) x n_rows`` shuffled values stay within ``_SHUFFLE_BLOCK_BYTES`` (at least 8 rows, so the parallel kernels keep their lanes busy)."""
     per = max(8, _SHUFFLE_BLOCK_BYTES // max(1, int(n_rows) * int(itemsize)))
     for i in range(0, int(seeds.shape[0]), per):

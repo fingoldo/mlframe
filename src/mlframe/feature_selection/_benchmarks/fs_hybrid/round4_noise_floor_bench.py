@@ -26,7 +26,7 @@ MEASURED VERDICT (2026-06-04) -> SHIP (as a post-hoc CV-curve cut). Full numbers
     permuted CV curves on a LGBM-gain ranking; NO 220s RFECV refit needed (the cut runs on top-N-by-FI).
   - NOTE: the current RFECVSel('lgbm_perm') config (SearchConfig max_runtime_mins=3) TIMES OUT on madelon (2600x500
     with permutation FI) and returns all-500 with a 2-point cv_results_ curve -- so this bench uses the cached 251
-    support (<bench out>/rfecv_madelon_support.pkl) as the over-selection baseline and a clean LGBM-gain ranking for the
+    support (<bench out>/rfecv_support_<fingerprint>.pkl, written by round4_knockoff_fdr_bench) as the over-selection baseline and a clean LGBM-gain ranking for the
     per-N cut ordering. fit_rfecv_full/global_ranking below are retained but unused (the degenerate RFECV path).
 """
 from __future__ import annotations
@@ -174,6 +174,15 @@ def noise_floor_first(n_grid, real_curve, perm_curves, pct=95.0):
     return n_grid[star_idx], star_idx, real_gain, envelope
 
 
+def effective_alpha(n_perm: int, pct: float = 95.0) -> float:
+    """Smallest false-positive level the permutation null can actually deliver: ``max(1 - pct/100, 1/(n_perm + 1))``.
+
+    With ``n_perm`` permutations the exceedance probability cannot be resolved below ``1/(n_perm+1)``, so ``n_perm=3``
+    at a nominal 95% really tests at about 0.25 (12-F84).
+    """
+    return max(1.0 - pct / 100.0, 1.0 / (n_perm + 1))
+
+
 def noise_floor_plateau(n_grid, real_curve, perm_curves, pct=95.0):
     """STOP rule: smallest N past which the real curve's REMAINING climb is within the shuffled-y noise envelope.
 
@@ -195,14 +204,15 @@ def noise_floor_plateau(n_grid, real_curve, perm_curves, pct=95.0):
         best_excess = -np.inf
         best_rg = -np.inf
         best_env = 0.0
-        for j in range(i + 1, G):
-            rg = real_curve[j] - real_curve[i]
-            inc = perm_curves[:, j] - perm_curves[:, i]
-            env = float(np.percentile(inc, pct))
-            if (rg - env) > best_excess:
-                best_excess = rg - env
-                best_rg = rg
-                best_env = env
+        if i < G - 1:
+            # The real side takes the MAX over j, so the null must too: the pct-th percentile, over permutations, of each
+            # permutation's own max over j. A per-j envelope compared against the real max stops later than the nominal level
+            # (and with a handful of permutations its percentile is already near the max of them, 12-F84).
+            rg_all = real_curve[i + 1 :] - real_curve[i]
+            null_max = (perm_curves[:, i + 1 :] - perm_curves[:, [i]]).max(axis=1)
+            best_rg = float(rg_all.max())
+            best_env = float(np.percentile(null_max, pct))
+            best_excess = best_rg - best_env
         remaining_gain[i] = best_rg if i < G - 1 else 0.0
         remaining_env[i] = best_env
         # no future N adds signal beyond noise -> plateau reached at this i
@@ -258,7 +268,12 @@ def run_madelon(n_perm=3):
     # RFECV baseline = the documented over-selection (251). The pre-existing cache from the knockoff bench holds it;
     # the CURRENT RFECVSel config (max_runtime_mins=3) times out on madelon and returns all-500, so we DON'T use that
     # degenerate curve. We use a clean LGBM-gain ranking for the per-N cut ordering.
-    with open(bench_out("rfecv_madelon_support.pkl"), "rb") as _f:
+    from round4_knockoff_fdr_bench import support_cache_path  # same fingerprint-keyed cache the knockoff bench writes (12-F57)
+
+    support_path = support_cache_path(Xtr, ytr)
+    if not os.path.exists(support_path):
+        raise FileNotFoundError(f"{support_path} is missing: run round4_knockoff_fdr_bench.py first to build the RFECV support it caches")
+    with open(support_path, "rb") as _f:
         rfecv_support = pickle.load(_f)  # nosec B301  # deserialize-ok: dev-only benchmark cache; local file this script itself wrote
     rfecv_support = [c for c in rfecv_support if c in Xtr.columns]
     checkpoint(f"loaded RFECV 251-support cache: |support|={len(rfecv_support)}")

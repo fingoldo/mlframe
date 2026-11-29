@@ -172,8 +172,32 @@ def _class_is_dumped(cls: type[BaseModel], corpus: str) -> bool:
     return any(f"{c}.model_dump(" in corpus for c in candidates)
 
 
+_NEEDLE_RUN = re.compile(r"[\w.\"'\[\]=]+")
+_NL = chr(10)
+_REDUCED: dict[int, tuple[str, str]] = {}
+
+
+def _needle_text(corpus: str) -> str:
+    """A text of the distinct runs of ``corpus`` made only of the characters a reference needle can contain, one per line.
+
+    Every needle of :func:`_is_referenced` is built from word characters, ``.``, quotes, brackets and ``=`` alone, so an occurrence lies inside one such run;
+    searching the distinct runs finds exactly the occurrences the whole text has, over a text about a tenth of the size (the corpus repeats the same identifiers
+    and call shapes thousands of times). Computed once per corpus object.
+    """
+    hit = _REDUCED.get(id(corpus))
+    if hit is not None and hit[0] is corpus:
+        return hit[1]
+    distinct_words = set(corpus.split())  # a needle holds no whitespace: first the distinct whitespace-separated words, then their needle-character runs
+    runs = set(_NEEDLE_RUN.findall(_NL.join(distinct_words)))
+    reduced = _NL.join(runs)
+    _REDUCED[id(corpus)] = (corpus, reduced)
+    return reduced
+
+
 def _is_referenced(field_name: str, corpus: str) -> bool:
     """Heuristic: any of these patterns counts as a consumer reference."""
+    if field_name.isidentifier() and len(corpus) > 1_000_000:
+        corpus = _needle_text(corpus)  # the needles below contain only identifier characters, ``.``, quotes, brackets and ``=``
     needles = (
         f".{field_name}",  # attribute access: cfg.foo
         f'"{field_name}"',  # dict-style: d["foo"]
@@ -342,3 +366,21 @@ def test_a_deferred_dead_field_does_not_advertise_how_to_enable_it(qualified: st
     description = str(field.description or "")
     advertising = re.search(r"enable by|set (it )?to .{0,20}to enable|turn (it )?on by", description, re.I)
     assert not advertising, f"{qualified}'s description tells the user how to enable a field nothing reads: {description!r}"
+
+
+def test_reduced_needle_text_answers_like_the_full_corpus():
+    """Searching the distinct needle-character runs finds every reference the whole text has, and none it lacks."""
+    corpus = "\n".join(
+        [
+            "cfg.alpha_beta = 1",
+            "d['gamma'] = f(delta=2)",
+            'x["epsilon"]  y = zeta .eta',
+            "my_theta=3; kappa_ = 4",
+            "plain lambda_value and mu",
+            "é.nu_é [ 'xi' ]",
+        ]
+    )
+    reduced = _needle_text(corpus)
+    for field in ("alpha", "alpha_beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "kappa", "lambda_value", "mu", "nu_é", "xi", "absent"):
+        needles = (f".{field}", f'"{field}"', f"'{field}'", f"[{field!r}]", f"{field}=")
+        assert any(n in reduced for n in needles) == any(n in corpus for n in needles), field

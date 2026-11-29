@@ -57,13 +57,19 @@ def _joint(*arrs):
         _, out = np.unique(out, return_inverse=True)
     return out.astype(np.int64)
 
-def cmi(xb, yb, zb):
-    """I(X;Y|Z) = H(X,Z)+H(Y,Z)-H(Z)-H(X,Y,Z) on discrete bins."""
+def cmi(xb, yb, zb, hyz=None, hz=None):
+    """I(X;Y|Z) = H(X,Z)+H(Y,Z)-H(Z)-H(X,Y,Z) on discrete bins.
+
+    ``hyz`` / ``hz`` are H(Y,Z) / H(Z); they do not depend on X, so a caller permuting X passes them in once instead of
+    recomputing two joint entropies per permutation (12-F70).
+    """
     if zb is None or (hasattr(zb, "size") and zb.size == 0):
         # unconditional MI
         return _entropy(xb) + _entropy(yb) - _entropy(_joint(xb, yb))
-    Hxz = _entropy(_joint(xb, zb)); Hyz = _entropy(_joint(yb, zb))
-    Hz = _entropy(zb); Hxyz = _entropy(_joint(xb, yb, zb))
+    Hxz = _entropy(_joint(xb, zb))
+    Hyz = _entropy(_joint(yb, zb)) if hyz is None else hyz
+    Hz = _entropy(zb) if hz is None else hz
+    Hxyz = _entropy(_joint(xb, yb, zb))
     return Hxz + Hyz - Hz - Hxyz
 
 
@@ -79,12 +85,14 @@ def cmi_gate(X, y, accepted, tentative, nbins=8, n_perm=40, alpha=0.1, seed=0):
     zb = _joint(*[bins[c] for c in core]) if core else None
     admitted = []
     diag = []
+    # X is the only thing permuted below, so H(Y,Z) and H(Z) are the same for every feature and permutation.
+    hyz, hz = (_entropy(_joint(yb, zb)), _entropy(zb)) if zb is not None else (None, None)
     for f in tentative:
         if f not in bins:
             continue
         xb = bins[f]
-        obs = cmi(xb, yb, zb)
-        null = np.array([cmi(xb[rng.permutation(len(xb))], yb, zb) for _ in range(n_perm)])
+        obs = cmi(xb, yb, zb, hyz, hz)
+        null = np.array([cmi(xb[rng.permutation(len(xb))], yb, zb, hyz, hz) for _ in range(n_perm)])
         thr = float(np.quantile(null, 1 - alpha))
         if obs > thr:
             admitted.append(f)
@@ -95,7 +103,7 @@ def cmi_gate(X, y, accepted, tentative, nbins=8, n_perm=40, alpha=0.1, seed=0):
 def downstream(Xtr, Xte, ytr, yte):
     keep = [c for c in Xtr.columns if c in Xte.columns]
     if not keep:
-        keep = list(Xtr.columns[:1])
+        return float("nan")  # an empty selection has no AUC (12-F66)
     m = lgb.LGBMClassifier(n_estimators=300, verbose=-1, n_jobs=4).fit(Xtr[keep], ytr)
     return round(float(roc_auc_score(yte, np.asarray(m.predict_proba(Xte[keep]))[:, 1])), 4)
 
@@ -136,9 +144,7 @@ def run_bed(name, X, y, truth, weak_key, seed=0):
     rows = []
     for tag, sel in variants.items():
         sel = [c for c in dict.fromkeys(sel) if c in Xtr.columns]
-        if not sel:
-            sel = list(Xtr.columns[:1])
-        auc = downstream(Xtr[sel], Xte[sel], ytr, yte)
+        auc = downstream(Xtr[sel], Xte[sel], ytr, yte)  # NaN for an empty selection (12-F66)
         rec_rel = sum(1 for c in sel if c in relevant)
         rec_weak = block_recall(sel, weak)
         n_noise = sum(1 for c in sel if c in noise)

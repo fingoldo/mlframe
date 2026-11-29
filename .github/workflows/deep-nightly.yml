@@ -87,7 +87,7 @@ jobs:
         id: pyutilz-pin
         run: echo "sha=$(python3 scripts/read_pyutilz_pin.py uv.lock)" >> "$GITHUB_OUTPUT"
 
-      - uses: fingoldo/py-ci-shared/.github/actions/install-pyutilz@c977afa74edaafa4463f321deaf7f0b85e7772ad  # v1.23.17  # pragma: allowlist secret
+      - uses: fingoldo/py-ci-shared/.github/actions/install-pyutilz@74a89df331e3c8b5efba17dd2e31ca78dc855e2d  # v1.23.19  # pragma: allowlist secret
         with:
           pyutilz-extras: "system,pandas,polars,database"
           project-extras: ".[all,dev,mlflow]"
@@ -186,7 +186,7 @@ jobs:
         id: pyutilz-pin
         run: echo "sha=$(python3 scripts/read_pyutilz_pin.py uv.lock)" >> "$GITHUB_OUTPUT"
 
-      - uses: fingoldo/py-ci-shared/.github/actions/install-pyutilz@c977afa74edaafa4463f321deaf7f0b85e7772ad  # v1.23.17  # pragma: allowlist secret
+      - uses: fingoldo/py-ci-shared/.github/actions/install-pyutilz@74a89df331e3c8b5efba17dd2e31ca78dc855e2d  # v1.23.19  # pragma: allowlist secret
         with:
           pyutilz-extras: "system,pandas,polars,database"
           project-extras: ".[all,dev,mlflow]"
@@ -217,7 +217,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: fingoldo/py-ci-shared
-          ref: c977afa74edaafa4463f321deaf7f0b85e7772ad  # v1.23.17  # pragma: allowlist secret
+          ref: 74a89df331e3c8b5efba17dd2e31ca78dc855e2d  # v1.23.19  # pragma: allowlist secret
           path: py-ci-shared
           persist-credentials: false
 
@@ -261,7 +261,7 @@ jobs:
       #                       it, and adding two flags' percentages double-counts instead of unioning.
       - name: Upload coverage to Codecov (deep flag)
         if: success() || failure()
-        uses: fingoldo/py-ci-shared/.github/actions/upload-codecov@c977afa74edaafa4463f321deaf7f0b85e7772ad  # v1.23.17  # pragma: allowlist secret
+        uses: fingoldo/py-ci-shared/.github/actions/upload-codecov@74a89df331e3c8b5efba17dd2e31ca78dc855e2d  # v1.23.19  # pragma: allowlist secret
         with:
           files: ./coverage.xml
           flags: deep

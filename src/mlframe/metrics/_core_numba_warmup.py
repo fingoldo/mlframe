@@ -214,7 +214,6 @@ def _prewarm_numba_cache_body(include_feature_selection: bool = True, include_he
 
     _prewarm_stage_cb_logits_par(_skip_par_prewarm)
 
-    _log_mape_warmup_diag(_skip_par_prewarm)
     _prewarm_numba_cach_try(_skip_par_prewarm, _yt_f64, _yp_f64)
 
     _prewarm_numba_cach_exception_one_must_repeat(_skip_par_prewarm)
@@ -380,31 +379,6 @@ def _prewarm_stage_cb_logits_par(_skip_par_prewarm: bool) -> None:
             _ = _cb_logits_to_probs_multiclass_par(_logits_mc)
     except Exception as e:  # nosec B110 - non-trivial body
         logger.warning("cb_logits_to_probs _par kernels warmup failed, skipping: %s", e, exc_info=True)
-
-
-def _log_mape_warmup_diag(_skip_par_prewarm: bool) -> None:
-    """Log the MAPE-kernel identity diagnostic when ``MLFRAME_WARMUP_MAPE_DIAG=1``."""
-    from .core import _max_abs_pct_error_kernel_par
-
-    # Diagnostic (MLFRAME_WARMUP_MAPE_DIAG): CI (both ci.yml and numba-coverage-nightly,
-    # every shard so far) shows the 3 dedicated tests for this block failing with the _par kernel
-    # simply never called -- yet no exception has ever been logged here (nor in any sibling group),
-    # ruling out the except below actually firing, and MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL has no
-    # write site anywhere in src/ or tests/ (grepped), ruling out an env leak. Not reproducible
-    # locally in isolation (passes) or combined with the sibling warmup/skip-gate test files under
-    # -n 4 (still passes) -- needs a wider CI-scale interaction to trigger. Unconditional (not
-    # log_throttle'd, not inside the except) so the next real CI occurrence pins which branch is
-    # actually taken instead of extending the blind-guess list further.
-    if _os.environ.get("MLFRAME_WARMUP_MAPE_DIAG") == "1":
-        _core_mod = __import__("mlframe.metrics.core", fromlist=["_max_abs_pct_error_kernel_par"])
-        _core_attr = getattr(_core_mod, "_max_abs_pct_error_kernel_par", None)
-        logger.warning(
-            "mape warmup diag: skip_par_prewarm=%r kernel_is_core_attr=%r local_type=%s core_attr_type=%s",
-            _skip_par_prewarm,
-            _max_abs_pct_error_kernel_par is _core_attr,
-            type(_max_abs_pct_error_kernel_par).__name__,
-            type(_core_attr).__name__,
-        )
 
 
 def _prewarm_stage_ice_kernels() -> None:

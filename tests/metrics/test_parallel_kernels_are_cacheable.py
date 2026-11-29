@@ -2,8 +2,8 @@
 
 A production run spent 58 s of every start compiling ``metric_kernels``; most of it was one parallel calibration
 kernel that numba refused to cache because it called ``numba.get_num_threads()`` inside ("uses dynamic globals"),
-11-12 s per signature. The mutual-information kernels were marked ``cache=False`` for no reason and cost 14.5 s per
-process where the cache loads them in 0.7 s.
+11-12 s per signature. The mutual-information kernels are the exception: they are deliberately ``cache=False``
+(a restored cache of another source state once served them stale), which costs about 14.5 s per process.
 """
 
 from __future__ import annotations
@@ -51,10 +51,10 @@ def test_the_wrapper_matches_the_serial_kernel():
 
 @skip_under_numba_disabled_jit
 @pytest.mark.parametrize("name", ["_grok_compute_mutual_information_kernel", "_chatgpt_mi_one_target", "_deepseek_compute_mutual_information_kernel"])
-def test_the_mutual_information_kernels_are_cacheable(name):
-    """They were marked cache=False although nothing in them prevents caching."""
+def test_the_mutual_information_kernels_stay_parallel_and_are_deliberately_not_disk_cached(name):
+    """They run in parallel and carry no on-disk cache: a cache restored from a different source state served stale machine code to these live backends (see the note in ``mi.py``)."""
     from mlframe.feature_selection import mi
 
     kernel = getattr(mi, name)
     assert kernel.targetoptions.get("parallel"), "the point is the parallel kernels"
-    assert type(kernel._cache).__name__ == "FunctionCache"
+    assert type(kernel._cache).__name__ == "NullCache"

@@ -85,6 +85,37 @@ def composite_t_full(transform: Any, spec: Any, y_arr: np.ndarray, base_full: np
     return t_full, t_raw
 
 
+def _surface_composite_feature_stacking(composite_target_discovery_config: Any, metadata: dict, n_specs_total: int) -> None:
+    """When the config enables composite feature stacking and specs were discovered, publish them under ``metadata["composite_feature_stacking"]`` and warn."""
+    # Composite-feature-stacking stub: surface the discovered specs so the
+    # downstream FE pipeline (caller-specific) can opt in via
+    # ``composite_oof_predictions`` / ``composite_predictions_as_feature``.
+    # Wiring the columns into a generic FE pipeline is non-trivial because
+    # the consumer is project-specific, so we ship a metadata marker + warn.
+    if getattr(
+        composite_target_discovery_config,
+        "composite_feature_stacking_enabled", False,
+    ) and n_specs_total > 0:
+        metadata.setdefault("composite_feature_stacking", {})["enabled"] = True
+        metadata["composite_feature_stacking"]["available_specs"] = [
+            {"target_type": _tt_str, "target_name": _tname,
+             "spec_name": _spec.get("name") if isinstance(_spec, dict) else getattr(_spec, "name", "?"),
+             "base_column": _spec.get("base_column") if isinstance(_spec, dict) else getattr(_spec, "base_column", "?"),
+             "transform_name": _spec.get("transform_name") if isinstance(_spec, dict) else getattr(_spec, "transform_name", "?")}
+            for _tt_str, _by_t in metadata["composite_target_specs"].items()
+            for _tname, _spec_list in _by_t.items()
+            for _spec in (_spec_list or [])
+        ]
+        logger.warning(
+            "[CompositeFeatureStacking] enabled by config; %d composite "
+            "spec(s) surfaced under metadata['composite_feature_stacking']. "
+            "Caller must wire ``composite_oof_predictions`` / "
+            "``composite_predictions_as_feature`` into the downstream FE "
+            "pipeline -- the generic suite does not auto-attach.",
+            len(metadata["composite_feature_stacking"]["available_specs"]),
+        )
+
+
 def run_composite_target_discovery(
     *,
     composite_target_discovery_config: Any,
@@ -187,7 +218,38 @@ def run_composite_target_discovery(
     _td_diag = _td_report.get("diagnostics", {}) or {}
     _td_knobs = _td_report.get("knob_overrides", {}) or {}
     _lag1_ar = _td_diag.get("lag1_autocorr_per_group")
-    _pending_composite = _run_composite_targ_split_cfg_overrides_td(_td_knobs, split_config, group_ids, mlframe_models, composite_target_discovery_config, filtered_train_idx, target_by_type, metadata, _lag1_ar, _td_report, _extreme_ar_skip, _extreme_ar_threshold, _td_diag, _auto_skip, _existing_diags, baseline_diagnostics_config, filtered_train_df, cat_features, _disc_feature_cols, precomputed_specs, discovery_cache_dir, val_df_pd, val_idx, _disc_train_idx, train_df_pd, test_df_pd, train_idx, test_idx, save_charts, data_dir)
+    _pending_composite = _run_composite_targ_split_cfg_overrides_td(
+        _td_knobs=_td_knobs,
+        split_config=split_config,
+        group_ids=group_ids,
+        mlframe_models=mlframe_models,
+        composite_target_discovery_config=composite_target_discovery_config,
+        filtered_train_idx=filtered_train_idx,
+        target_by_type=target_by_type,
+        metadata=metadata,
+        _lag1_ar=_lag1_ar,
+        _td_report=_td_report,
+        _extreme_ar_skip=_extreme_ar_skip,
+        _extreme_ar_threshold=_extreme_ar_threshold,
+        _td_diag=_td_diag,
+        _auto_skip=_auto_skip,
+        _existing_diags=_existing_diags,
+        baseline_diagnostics_config=baseline_diagnostics_config,
+        filtered_train_df=filtered_train_df,
+        cat_features=cat_features,
+        _disc_feature_cols=_disc_feature_cols,
+        precomputed_specs=precomputed_specs,
+        discovery_cache_dir=discovery_cache_dir,
+        val_df_pd=val_df_pd,
+        val_idx=val_idx,
+        _disc_train_idx=_disc_train_idx,
+        train_df_pd=train_df_pd,
+        test_df_pd=test_df_pd,
+        train_idx=train_idx,
+        test_idx=test_idx,
+        save_charts=save_charts,
+        data_dir=data_dir,
+    )
 
     # Global selection: every base target's discovery has now run, so every candidate's honest-holdout
     # quality score is comparable at once. Keep the best-scoring specs across the WHOLE run (not an equal
@@ -196,40 +258,14 @@ def run_composite_target_discovery(
     _kept_composite = insert_composite_targets(target_by_type, _kept_composite, metadata)
 
     n_specs_total = sum(len(v) for tt_specs in metadata["composite_target_specs"].values() for v in tt_specs.values())
-    # Composite-feature-stacking stub: surface the discovered specs so the
-    # downstream FE pipeline (caller-specific) can opt in via
-    # ``composite_oof_predictions`` / ``composite_predictions_as_feature``.
-    # Wiring the columns into a generic FE pipeline is non-trivial because
-    # the consumer is project-specific, so we ship a metadata marker + warn.
-    if getattr(
-        composite_target_discovery_config,
-        "composite_feature_stacking_enabled", False,
-    ) and n_specs_total > 0:
-        metadata.setdefault("composite_feature_stacking", {})["enabled"] = True
-        metadata["composite_feature_stacking"]["available_specs"] = [
-            {"target_type": _tt_str, "target_name": _tname,
-             "spec_name": _spec.get("name") if isinstance(_spec, dict) else getattr(_spec, "name", "?"),
-             "base_column": _spec.get("base_column") if isinstance(_spec, dict) else getattr(_spec, "base_column", "?"),
-             "transform_name": _spec.get("transform_name") if isinstance(_spec, dict) else getattr(_spec, "transform_name", "?")}
-            for _tt_str, _by_t in metadata["composite_target_specs"].items()
-            for _tname, _spec_list in _by_t.items()
-            for _spec in (_spec_list or [])
-        ]
-        logger.warning(
-            "[CompositeFeatureStacking] enabled by config; %d composite "
-            "spec(s) surfaced under metadata['composite_feature_stacking']. "
-            "Caller must wire ``composite_oof_predictions`` / "
-            "``composite_predictions_as_feature`` into the downstream FE "
-            "pipeline -- the generic suite does not auto-attach.",
-            len(metadata["composite_feature_stacking"]["available_specs"]),
-        )
+    _surface_composite_feature_stacking(composite_target_discovery_config, metadata, n_specs_total)
     n_specs_trained = len(_kept_composite)
     _run_composite_targ_specs_trained(n_specs_trained, _gpu_families)
 
     return target_by_type, metadata
 
 
-def _run_composite_targ_split_cfg_overrides_td(_td_knobs, split_config, group_ids, mlframe_models, composite_target_discovery_config, filtered_train_idx, target_by_type, metadata, _lag1_ar, _td_report, _extreme_ar_skip, _extreme_ar_threshold, _td_diag, _auto_skip, _existing_diags, baseline_diagnostics_config, filtered_train_df, cat_features, _disc_feature_cols, precomputed_specs, discovery_cache_dir, val_df_pd, val_idx, _disc_train_idx, train_df_pd, test_df_pd, train_idx, test_idx, save_charts, data_dir):
+def _run_composite_targ_split_cfg_overrides_td(*, _td_knobs, split_config, group_ids, mlframe_models, composite_target_discovery_config, filtered_train_idx, target_by_type, metadata, _lag1_ar, _td_report, _extreme_ar_skip, _extreme_ar_threshold, _td_diag, _auto_skip, _existing_diags, baseline_diagnostics_config, filtered_train_df, cat_features, _disc_feature_cols, precomputed_specs, discovery_cache_dir, val_df_pd, val_idx, _disc_train_idx, train_df_pd, test_df_pd, train_idx, test_idx, save_charts, data_dir):
     """Build the per-target discovery context and run discovery for every regression target; returns the buffered pending composites."""
     _split_cfg_overrides = _td_knobs.get("split_config", {}) or {}
     _group_aware_recommended = bool(_split_cfg_overrides.get("prefer_group_aware", False))

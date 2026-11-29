@@ -8,7 +8,7 @@ import numpy as np
 
 from ...composite import CompositeCrossTargetEnsemble as _CrossEns
 from ...composite.estimator import CompositeTargetEstimator
-from ...composite.post_shim import PrePipelinePredictShim
+from ...composite.post_shim import shims_for_entries
 from ..utils import _build_full_column_from_splits
 from ._prescreen import (
     PRESCREEN_SAFETY, dummy_floor_from_metadata, leaky_rmse_keep_mask,
@@ -42,13 +42,8 @@ def note_stack_without_oof(metadata: Any, target_type: Any, target_name: Any, st
 
 def _build_cross_target_entry_enumerate_orig_entries(_orig_entries, _components, _component_names):
     """Block of _build_cross_target_ensemble_for_target starting at ``for _i, _entry in enumerate(_orig_entries):``."""
-    for _i, _entry in enumerate(_orig_entries):
-        _inner = getattr(_entry, "model", None) or _entry
-        if not hasattr(_inner, "predict"):
-            continue
-        _pp = getattr(_entry, "pre_pipeline", None)
-        _name = f"raw#{_i}"
-        _components.append(PrePipelinePredictShim(_inner, _pp, _name))
+    for _name, _shim in shims_for_entries(_orig_entries, "raw"):
+        _components.append(_shim)
         _component_names.append(_name)
 
 
@@ -84,13 +79,7 @@ def _build_cross_target_train_fold_oof_stack(filtered_train_df, _fit_y_full, fil
             _y_arr_mtr = np.asarray(_fit_y_full)[filtered_train_idx]
             # Build the same component shims the equal-mean path uses, then OOF-fit NNLS over them.
             _mtr_entries = (models or {}).get(_tt_e, {}).get(_orig_tname, []) or []
-            _mtr_components: list[Any] = []
-            for _mi, _mentry in enumerate(_mtr_entries):
-                _minner = getattr(_mentry, "model", None) or _mentry
-                if not hasattr(_minner, "predict"):
-                    continue
-                _mpp = getattr(_mentry, "pre_pipeline", None)
-                _mtr_components.append(PrePipelinePredictShim(_minner, _mpp, f"raw#{_mi}"))
+            _mtr_components: list[Any] = [_shim for _, _shim in shims_for_entries(_mtr_entries, "raw")]
             if len(_mtr_components) >= 2:
                 from mlframe.training.core._phase_composite_post_xt_ensemble._phase_composite_post_xt_mtr_oof import compute_mtr_oof_nnls_weights
                 _oof_random_state = int(getattr(
@@ -132,14 +121,9 @@ def _build_cross_target_inject_lag_predict_dummy(_spec_list, models, _tt_e, _com
     """Block of _build_cross_target_ensemble_for_target starting at ``for _spec in _spec_list:``."""
     for _spec in _spec_list:
         _composite_entries = (models or {}).get(_tt_e, {}).get(_spec["name"], []) or []
-        for _i, _entry in enumerate(_composite_entries):
-            _inner = getattr(_entry, "model", None) or _entry
-            if not hasattr(_inner, "predict"):
-                continue
-            # CTE wrappers handle the transform; pre_pipeline (if any) is outer frame-prep applied via the same shim.
-            _pp = getattr(_entry, "pre_pipeline", None)
-            _name = f"{_spec['name']}#{_i}"
-            _components.append(PrePipelinePredictShim(_inner, _pp, _name))
+        # CTE wrappers handle the transform; pre_pipeline (if any) is outer frame-prep applied via the same shim.
+        for _name, _shim in shims_for_entries(_composite_entries, _spec["name"]):
+            _components.append(_shim)
             _component_names.append(_name)
 
 

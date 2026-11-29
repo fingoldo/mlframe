@@ -148,7 +148,6 @@ Coverage: every manifest file was read fully. Lead read 13 directly: `_training_
 - 28-F30: FIXED. Eviction first adopts .pkl entries on disk that this process's ledger does not know, as the oldest, so they count against and can be evicted from the byte budget. Test tests/training/test_cluster28_cache_adopts_other_process_entries.py; 5 cache tests pass.
 - 28-F20: FIXED. With balance_proxy the elkan_noto prior is NaN instead of the balanced proxy's mean scaled by c, which is not a prior. Test tests/training/test_cluster28_pu_prior_nan_when_balanced.py.
 - 28-F22: FIXED. Lasso and elasticnet classifiers refuse alpha <= 0 with a ValueError naming the unpenalised alternative, instead of silently using C=1.0. Test tests/training/test_cluster28_linear_classifier_alpha_positive.py.
-- 28-F24: DEFERRED. The TTA duplication needs the fused function kept and the others made thin wrappers, or removed; that touches a public API and the bench that calls it. Deferred.
 - 28-F73: FIXED. A bare model-name string is keyed as one model, not iterated per character. Test test_cluster28_suite_key_string_models.py; 26 existing artefact-cache tests pass.
 - 28-F57: FIXED. Failed categorical casts in the LightGBM shim (fit-time val and predict-time) log a WARNING naming the column. Test test_cluster28_lgb_cat_cast_warns.py; 5 existing shim tests pass.
 - 28-F66: FIXED. Every RMSE recommendation carries lgb/xgb/cb_extra_params keys (empty), matching the other branches. Test test_cluster28_rmse_recommendation_keys.py; 15 existing loss-recommendation tests pass.
@@ -205,3 +204,5 @@ Coverage: every manifest file was read fully. Lead read 13 directly: `_training_
 - 28-F27: FIXED. load_mlframe_model holds the cache lock for the lookup and for the put only; the verify, unzip and unpickle run outside it. test_cluster28_model_load_does_not_hold_the_cache_lock.
 
 - 28-F54: FIXED. _ensure_cb_mtr_loss and _ensure_cb_multilabel_loss share _cb_model_params and _cb_label_array; behaviour and log texts kept (existing tests pass).
+
+- 28-F24: FIXED. _jittered_inputs is the single noise source for tta_predict, tta_predict_spread and tta_point_mean_spread; outputs bit-identical to the old code for n 0/1/2/5/16, sigma 0/0.05, NaN column, 1-D and 2-D predictions (checked against the old module from git). Public functions kept.

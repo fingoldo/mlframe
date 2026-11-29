@@ -18,7 +18,7 @@ def test_step_fill_adds_a_stepped_fill_trace_and_keeps_the_line_straight():
     stepped = [t for t in fig.data if t.line.shape == "hv"]
     assert len(stepped) == 1 and stepped[0].fill in ("tozeroy", "tonexty")
     lines = [t for t in fig.data if t.showlegend is not False or t.line.width != 0]
-    assert all(t.line.shape != "hv" for t in lines) and all(t.fill is None for t in lines if t.line.width != 0)
+    assert lines and all(t.line.shape != "hv" for t in lines) and all(t.fill is None for t in lines if t.line.width != 0)
 
 
 def test_without_step_fill_the_fill_stays_on_the_series_trace():

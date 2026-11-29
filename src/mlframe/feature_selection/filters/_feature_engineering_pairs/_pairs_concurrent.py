@@ -67,6 +67,15 @@ class PairDrawTicket:
         self._resolved: set[int] = set()
         self._aborted = False
 
+    def __getstate__(self) -> "dict[str, Any]":
+        """Everything but the condition (a live resource that cannot be pickled)."""
+        return {k: v for k, v in self.__dict__.items() if k != "_cond"}
+
+    def __setstate__(self, state: "dict[str, Any]") -> None:
+        """Restore the saved fields with a fresh condition."""
+        self.__dict__.update(state)
+        self._cond = threading.Condition()
+
     def wait_turn(self, k: int) -> None:
         """Block until pair ``k`` is the smallest unresolved pair (or the ticket was aborted)."""
         with self._cond:

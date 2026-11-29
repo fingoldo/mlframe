@@ -127,8 +127,7 @@ def _probe_gpu_metrics_available() -> bool:
     probe runs on a daemon thread with a bounded join so a driver hang costs
     at most ``_GPU_PROBE_TIMEOUT_S`` once, never the whole session.
 
-    Result is cached after the first call. ``except BaseException`` covers
-    RecursionError too.
+    A definite answer is cached after the first call; a transient probe failure (``except Exception``) is not cached and the next call probes again.
     """
     global _GPU_AVAILABLE
     if _GPU_AVAILABLE is not None:
@@ -361,12 +360,19 @@ def gpu_multiple_rmse_scores(actual: Any, predicted: Any) -> Any:
     return cp.sqrt(sse / N)
 
 
-def _gpu_binary_labels(actual: Any) -> np.ndarray:
-    """The labels as {0, 1} on the host, the same mapping the CPU AUC path applies: {-1, 1} or {1, 2} labels otherwise count as NaN here."""
+def _gpu_binary_labels(actual: Any) -> Any:
+    """The labels as {0, 1}, the same mapping the CPU AUC path applies: {-1, 1} or {1, 2} labels otherwise count as NaN here.
+
+    A cupy array whose values already lie in [0, 1] (the overwhelmingly common case) is returned AS IS: only its min and max are read back, so the labels no longer take a
+    device -> host -> device round trip on every call (25-F35). Any other cupy label set is mapped on the host, as before, and a host array stays on the host.
+    """
     from ._auc_labels import _binary_labels_01
 
-    host = actual.get() if hasattr(actual, "get") else np.asarray(actual)
-    return np.asarray(_binary_labels_01(host))
+    if hasattr(actual, "get"):
+        if actual.dtype.kind == "b" or actual.size == 0 or (float(actual.min()) >= 0 and float(actual.max()) <= 1):
+            return actual
+        return np.asarray(_binary_labels_01(actual.get()))
+    return np.asarray(_binary_labels_01(np.asarray(actual)))
 
 
 _ROC_BLOCK_ELEMENTS = 1 << 24  # elements (rows x columns) ranked per block: bounds the float64 temporaries of the rank computation

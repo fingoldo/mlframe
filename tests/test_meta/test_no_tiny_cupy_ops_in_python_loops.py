@@ -42,6 +42,9 @@ from pathlib import Path
 import pytest
 
 from tests.test_meta._scan_guard import assert_scanned_enough
+from collections.abc import Callable
+
+from tests.test_meta._shared_ast_cache import parsed_ast, walk_statements
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "mlframe"
 BASELINE = Path(__file__).with_name("_tiny_cupy_loops_baseline.json")
@@ -112,7 +115,7 @@ def _cupy_names(tree: ast.AST) -> "tuple[set[str], set[str]]":
     """``(attribute roots, bare names)``: aliases bound to the cupy module, and names imported from it."""
     roots = set(_CUPY_ROOTS)
     bare: set[str] = set()
-    for node in ast.walk(tree):
+    for node in walk_statements(tree):  # imports are statements
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name == "cupy" or alias.name.startswith("cupy."):
@@ -165,18 +168,43 @@ def _call_refs(stmts: list) -> "list[tuple]":
     return refs
 
 
+class _PerFunction:
+    """``{function name: fact}`` over the unique function names of a module, each fact computed on first use (most callees of a module are never followed)."""
+
+    def __init__(self, nodes: dict, compute: Callable[[list], list]) -> None:
+        """Remember the functions that appear once and how to derive their fact."""
+        self._defs = {name: defs[0] for name, defs in nodes.items() if len(defs) == 1}
+        self._compute = compute
+        self._done: dict[str, list] = {}
+
+    def __contains__(self, name: object) -> bool:
+        """True when ``name`` is a function defined exactly once in the module."""
+        return name in self._defs
+
+    def __getitem__(self, name: str) -> list:
+        """The fact of ``name`` (computed once); ``KeyError`` for a name that is not a unique function."""
+        if name not in self._done:
+            self._done[name] = self._compute(self._defs[name].body)
+        return self._done[name]
+
+    def get(self, name: str, default: "list | None" = None) -> "list | None":
+        """``self[name]`` or ``default`` for a name that is not a unique function."""
+        return self[name] if name in self._defs else default
+
+
 def _summarise(tree: ast.AST, pkg: "tuple[str, ...] | None") -> dict:
     """Per-module facts used for call-following: each unique function's cupy calls and outgoing call references, its import table, and module aliases into mlframe."""
     roots, bare = _cupy_names(tree)
     nodes: dict[str, list] = {}
-    for node in ast.walk(tree):
+    statements = walk_statements(tree)  # functions and imports are statements: the expression trees are not entered
+    for node in statements:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             nodes.setdefault(node.name, []).append(node)
-    funcs = {name: _cupy_calls(defs[0].body, roots, bare) for name, defs in nodes.items() if len(defs) == 1}
-    refs = {name: _call_refs(defs[0].body) for name, defs in nodes.items() if len(defs) == 1}
+    funcs = _PerFunction(nodes, lambda body: _cupy_calls(body, roots, bare))
+    refs = _PerFunction(nodes, _call_refs)
     imports: dict[str, tuple] = {}
     modalias: dict[str, tuple] = {}
-    for node in ast.walk(tree):
+    for node in statements:
         if isinstance(node, ast.ImportFrom):
             target = _import_target(node, pkg)
             if target is not None:
@@ -206,9 +234,8 @@ def _file_summary(root: str, parts: tuple) -> "dict | None":
     path = _module_file(Path(root), parts)
     if path is None:
         return None
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-    except SyntaxError:
+    tree = parsed_ast(path)  # the process-wide parse cache: the other meta-scans of the package parsed this module already
+    if tree is None:
         return None
     return _summarise(tree, parts if path.name == "__init__.py" else parts[:-1])
 
@@ -264,14 +291,15 @@ def _callee_calls(stmts: list, summ: dict, root: str, depth: int = _CALL_DEPTH) 
     return _follow(_call_refs(stmts), summ, root, depth)
 
 
-def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Path = SRC_ROOT) -> "list[tuple[str, int, str]]":
+def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Path = SRC_ROOT, tree: "ast.Module | None" = None) -> "list[tuple[str, int, str]]":
     """``[(function name, line, severity)]`` of launch-bound cupy loops in ``source``.
 
-    ``rel`` is the module's path parts relative to ``root`` (needed to resolve relative imports); ``root`` is the mlframe package directory used for absolute imports.
+    ``rel`` is the module's path parts relative to ``root`` (needed to resolve relative imports); ``root`` is the mlframe package directory used for absolute imports;
+    ``tree`` is the already parsed ``source`` when the caller has one.
     """
     if not any(tok in source for tok in ("cupy", "cp.", "xp.")):
         return []
-    tree = ast.parse(source)
+    tree = tree if tree is not None else ast.parse(source)
     roots, bare = _cupy_names(tree)
     summ = _summarise(tree, tuple(rel[:-1]) if rel else None)
     root_str = str(root)
@@ -308,7 +336,14 @@ def tiny_cupy_loops(source: str, rel: "tuple[str, ...] | None" = None, root: Pat
 
 
 def _scan_hits():
-    """Yield ``(<module path>::<function>, severity, line)`` for every flagged loop over the package source."""
+    """Yield ``(<module path>::<function>, severity, line)`` for every flagged loop over the package source (scanned once per process)."""
+    yield from _all_hits()
+
+
+@functools.cache
+def _all_hits() -> "tuple[tuple[str, str, int], ...]":
+    """The hits of one scan of the package source; the tests below each read them, so the scan runs once."""
+    found: list[tuple[str, str, int]] = []
     files = sorted(SRC_ROOT.rglob("*.py"))
     assert_scanned_enough(len(files), str(SRC_ROOT))
     for path in files:
@@ -316,13 +351,16 @@ def _scan_hits():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         rel_parts = path.relative_to(SRC_ROOT).parts
-        try:
-            hits = tiny_cupy_loops(text, rel=rel_parts)
-        except SyntaxError:
+        if not any(tok in text for tok in ("cupy", "cp.", "xp.")):
+            continue  # the checker returns nothing for such a module; skip the parse
+        tree = parsed_ast(path)
+        if tree is None:
             continue
+        hits = tiny_cupy_loops(text, rel=rel_parts, tree=tree)
         rel = str(path.relative_to(SRC_ROOT.parent.parent)).replace("\\", "/")
         for func, line, severity in hits:
-            yield f"{rel}::{func}", severity, line
+            found.append((f"{rel}::{func}", severity, line))
+    return tuple(found)
 
 
 def _current_hits() -> "dict[str, str]":
@@ -566,3 +604,20 @@ def test_module_alias_and_bare_cupy_import_are_counted():
         "        cupy_mod.log(s)\n"
     )
     assert tiny_cupy_loops(aliased) == [("f", 4, "high")]
+
+
+def test_module_summary_lists_only_functions_defined_once_and_computes_their_facts_on_demand():
+    """A name defined twice is not a followable callee; a unique one answers with its own cupy calls and outgoing calls, nested defs and imports included."""
+    tree = ast.parse(
+        "import cupy as cp\n"
+        "from mlframe.fs import helper\n"
+        "def twice(x):\n    return cp.sort(x)\n"
+        "def twice(x):\n    return cp.sum(x)\n"
+        "def once(x):\n    helper(x)\n    return cp.unique(x)\n"
+        "class K:\n    def method(self, x):\n        return cp.cumsum(x)\n"
+    )
+    summ = _summarise(tree, ("pkg",))
+    assert "twice" not in summ["funcs"] and "twice" not in summ["refs"]
+    assert summ["funcs"]["once"] == ["unique"] and summ["funcs"]["method"] == ["cumsum"]
+    assert summ["refs"]["once"] == [("name", "helper"), ("attr", "cp", "unique")] and summ["refs"].get("absent", []) == []
+    assert summ["imports"] == {"helper": (("fs",), "helper")}

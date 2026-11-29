@@ -23,7 +23,7 @@ reruns skip the expensive (esp. madelon ~50-90s) fits.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
-import os, sys, time, pickle, hashlib  # nosec B403 - pickle used only for trusted same-process/dev-local round-trips, see call sites in this file
+import os, sys, time, pickle  # nosec B403 - pickle used only for trusted same-process/dev-local round-trips, see call sites in this file
 os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings; warnings.filterwarnings("ignore", category=FutureWarning); warnings.filterwarnings("ignore", category=DeprecationWarning)
 import numpy as np, pandas as pd
@@ -40,11 +40,12 @@ from round3_realdata_bench import load_real
 from hard_synth import make_hard_dataset
 from synth import make_dataset
 from hybrid_selector import HybridSelector
+from mlframe.feature_selection._benchmarks.fs_hybrid._cache_fingerprint import cache_fingerprint
 
 NJOBS = 4  # cap for everything THIS bench controls (concurrent-load friendly)
 CACHE_DIR = bench_out("gated_recall_cache")
 PROGRESS = bench_out("gated_recall_progress.txt")
-K_PERM = 20  # permutation-null shuffles
+K_PERM = 200  # permutation-null shuffles; the 95th percentile of 20 draws is effectively their maximum (12-F57)
 NULL_PCTILE = 95  # admit a dropped feature iff real residual-MI > this pct of the null-max distribution
 SEEDS = (0, 1, 2)
 
@@ -63,9 +64,10 @@ def downstream(Xtr, Xte, ytr, yte):
     return {k: round(float(v), 4) for k, v in o.items()}
 
 
-def _cache_key(bed, seed, shape):
-    h = hashlib.md5(f"{bed}|{seed}|{shape}".encode(), usedforsecurity=False).hexdigest()[:10]
-    return os.path.join(CACHE_DIR, f"hybrid_{bed}_s{seed}_{h}.pkl")
+def _cache_key(bed, seed, X, y):
+    """Cache path keyed on the data VALUES and the selector source, so a changed generator or code never reuses a stale fit."""
+    fp = cache_fingerprint((bed, seed, X, y), code=(HybridSelector,))
+    return os.path.join(CACHE_DIR, f"hybrid_{bed}_s{seed}_{fp}.pkl")
 
 
 def fit_hybrid_cached(bed, X, y, seed):
@@ -73,7 +75,7 @@ def fit_hybrid_cached(bed, X, y, seed):
     the train/test split indices, the selected set S, and the augmented train/test frames. The hybrid fit (n_jobs=-1
     internally) is the only expensive step; caching makes multi-seed reruns cheap (madelon ~50-90s -> instant)."""
     os.makedirs(CACHE_DIR, exist_ok=True)
-    key = _cache_key(bed, seed, X.shape)
+    key = _cache_key(bed, seed, X, y)
     if os.path.exists(key):
         with open(key, "rb") as f:
             return pickle.load(f)  # nosec B301  # deserialize-ok: dev-only benchmark cache; local file this script itself wrote

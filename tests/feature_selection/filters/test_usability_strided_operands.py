@@ -18,6 +18,7 @@ def test_single_operand_corr_equal_for_strided_and_contiguous():
     """``_single_operand_usability_corr`` of a strided column equals that of its contiguous copy."""
     y, strided, flat = _columns()
     assert not strided[0].flags.c_contiguous
+    assert len(strided) == len(flat) == 3
     for s, f in zip(strided, flat):
         assert U._single_operand_usability_corr(y, s) == U._single_operand_usability_corr(y, f)
 

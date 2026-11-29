@@ -195,6 +195,27 @@ _XGB_DMATRIX_CACHE: "_OrderedDict[tuple, Any]" = _OrderedDict()
 _XGB_DMATRIX_CACHE_CAP: int = 8
 _XGB_DMATRIX_CACHE_LOCK = _threading.Lock()
 
+# ``set_label`` / ``set_weight`` mutate a cached DMatrix in place and ``xgb.train`` then reads it, so two concurrent fits (threading backend) that hit the same
+# cached matrix would train on each other's labels (audit 29-F25). A fit therefore claims a matrix for its whole duration; a fit that finds it claimed builds a
+# private matrix instead of waiting, so same-X fits still run in parallel.
+_XGB_DMATRIX_BUSY: "set[int]" = set()
+_XGB_DMATRIX_BUSY_LOCK = _threading.Lock()
+
+
+def _xgb_claim_dmatrix(dm: Any) -> bool:
+    """Mark ``dm`` as in use by a running fit; False when another fit already holds it."""
+    with _XGB_DMATRIX_BUSY_LOCK:
+        if id(dm) in _XGB_DMATRIX_BUSY:
+            return False
+        _XGB_DMATRIX_BUSY.add(id(dm))
+        return True
+
+
+def _xgb_release_dmatrix(dm: Any) -> None:
+    """Free a matrix claimed by ``_xgb_claim_dmatrix``."""
+    with _XGB_DMATRIX_BUSY_LOCK:
+        _XGB_DMATRIX_BUSY.discard(id(dm))
+
 
 def _xgb_cache_disabled() -> bool:
     """True when the ``MLFRAME_XGB_CACHE_DISABLE`` env var is set, forcing every DMatrix cache lookup/store to be a no-op (diagnostics / A-B testing escape hatch)."""
@@ -359,6 +380,22 @@ class _DMatrixReuseMixin:
         """Reset all cached-DMatrix pointer and signature-key attributes to None; called on construction and after a pickle round-trip strips the (unpicklable) cached DMatrix pointers."""
         for _attr in self._CACHE_POINTER_ATTRS + self._CACHE_KEY_ATTRS:
             setattr(self, _attr, None)
+        self._claimed_dmatrices: list = []
+
+    def _claim_shared(self, dm: Any) -> bool:
+        """Claim a cached ``dm`` for this fit (released by ``fit``'s ``finally``); False when a concurrent fit holds it."""
+        if not _xgb_claim_dmatrix(dm):
+            return False
+        if not hasattr(self, "_claimed_dmatrices"):
+            self._claimed_dmatrices = []
+        self._claimed_dmatrices.append(dm)
+        return True
+
+    def _release_claims(self) -> None:
+        """Release every matrix this fit claimed."""
+        for dm in getattr(self, "_claimed_dmatrices", []):
+            _xgb_release_dmatrix(dm)
+        self._claimed_dmatrices = []
 
     # ------------------------------------------------------------------
     # Pickle / joblib round-trip — strip cached DMatrix on save
@@ -479,6 +516,10 @@ class _DMatrixReuseMixin:
             if _global_hit is not None:
                 dtrain = _global_hit
                 _cache_source = "module"
+        private = False
+        if dtrain is not None and not self._claim_shared(dtrain):
+            # A concurrent fit is training on this matrix: build a private one rather than overwrite its labels (29-F25).
+            dtrain, _cache_source, private = None, "busy", True
         if dtrain is not None:
             dtrain.set_label(np.asarray(y))
             if sample_weight is not None:
@@ -504,7 +545,9 @@ class _DMatrixReuseMixin:
             )
             self._cached_train_dmatrix = dtrain
             self._cached_train_key = train_key
-            _xgb_cache_put(train_key, dtrain)
+            if not private:
+                self._claim_shared(dtrain)  # claimed before it becomes visible to other fits
+                _xgb_cache_put(train_key, dtrain)
             logger.debug(
                 "[xgb-shim] built fresh train DMatrix (id=%d, shape=%dx%d); "
                 "stored in module cache for cross-clone reuse",
@@ -548,6 +591,9 @@ class _DMatrixReuseMixin:
                     if _global_val_hit is not None:
                         dval = _global_val_hit
                         _val_source = "module"
+                _val_private = False
+                if dval is not None and not self._claim_shared(dval):
+                    dval, _val_source, _val_private = None, "busy", True
                 if dval is not None:
                     dval.set_label(np.asarray(y_val))
                     if w_val is not None:
@@ -569,7 +615,9 @@ class _DMatrixReuseMixin:
                     )
                     self._cached_val_dmatrix = dval
                     self._cached_val_key = val_key
-                    _xgb_cache_put(val_key, dval)
+                    if not _val_private:
+                        self._claim_shared(dval)
+                        _xgb_cache_put(val_key, dval)
                     logger.debug(
                         "[xgb-shim] built fresh val DMatrix (id=%d, shape=%dx%d); "
                         "stored in module cache for cross-clone reuse",
@@ -581,7 +629,16 @@ class _DMatrixReuseMixin:
                     _iter_metrics_yval = np.asarray(y_val)
         return evals, _iter_metrics_dval, _iter_metrics_yval
 
-    def fit(
+    def fit(self, X, y, sample_weight=None, eval_set=None, sample_weight_eval_set=None, verbose=False, monotonic_decline_patience=20, capture_iteration_metrics=False, iteration_metrics_stride=1, **fit_kwargs):
+        """Cached-DMatrix fit; the cached matrices it claims are released when it returns or raises (see ``_fit_cached``)."""
+        try:
+            return self._fit_cached(
+                X, y, sample_weight, eval_set, sample_weight_eval_set, verbose, monotonic_decline_patience, capture_iteration_metrics, iteration_metrics_stride, **fit_kwargs
+            )
+        finally:
+            self._release_claims()
+
+    def _fit_cached(
         self,
         X,
         y,

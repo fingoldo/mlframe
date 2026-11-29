@@ -13,13 +13,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from round3_realdata_bench import load_real, downstream
 from round4_tree_seed_bench import shallow_tree_signals
 from round4_mrmr_tree_rescue_bench import mrmr_raw_selected
+from synth import make_dataset
+from hard_synth import make_hard_dataset
+
+PASS_MIN_GAIN = 0.05  # the design's threshold (round4_mrmr_tree_rescue_bench docstring): madelon gain >= +0.05 (12-F59)
+GUARD_TOL = 0.005  # synth / hard_synth must stay within +/- this: the gate must not fire or hurt where MRMR is fine
 
 
-def main():
-    X, y, name = load_real()
-    print(f"REAL: {name} {X.shape}", flush=True)
+def run_bed(X, y, name, seeds=(0, 1, 2)):
+    """Score mrmr_fe with and without the tree rescue on one bed over several split seeds; return a per-seed frame."""
+    print(f"BED: {name} {X.shape}", flush=True)
     rows = []
-    for sd in (0, 1, 2):
+    for sd in seeds:
         Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=sd, stratify=y)
         p = Xtr.shape[1]
         T, raw, _ = mrmr_raw_selected(Xtr, ytr)
@@ -39,11 +44,27 @@ def main():
         resc, nr = score([c for c in ranked[:20] if c in Xtr.columns] if under else None)
         rows.append(dict(seed=sd, raw=len(raw), under=under, mrmr_fe=base, n_base=nb, rescue=resc, n_resc=nr, d=round(resc - base, 4)))
         print(f"  sd{sd} raw={len(raw)} under={under} mrmr_fe={base}(n{nb}) +rescue20={resc}(n{nr}) d={resc-base:+.4f}", flush=True)
+    return pd.DataFrame(rows)
 
-    df = pd.DataFrame(rows)
+
+def verdict(target_gain: float, guard_gains: dict) -> str:
+    """Apply the stated PASS rule: target gain >= PASS_MIN_GAIN and every guard bed's mean gain within +/- GUARD_TOL."""
+    if not target_gain >= PASS_MIN_GAIN:
+        return "weak / KILL"
+    broken = [n for n, g in guard_gains.items() if not abs(g) <= GUARD_TOL]
+    return "ROBUST rescue win" if not broken else f"KILL: guard bed(s) moved beyond +/-{GUARD_TOL}: {broken}"
+
+
+def main():
+    X, y, name = load_real()
+    df = run_bed(X, y, name)
     print("\n=== mean over seeds ===")
     print(f"  mrmr_fe={df.mrmr_fe.mean():.4f}  +rescue20={df.rescue.mean():.4f}  d={df.d.mean():+.4f} (std {df.d.std():.4f})")
-    print("VERDICT:", "ROBUST rescue win" if df.d.mean() > 0.04 else "weak / KILL")
+    guards = {}
+    for gname, (Xg, yg, _) in (("synth", make_dataset(n_samples=5000, seed=0)), ("hard_synth", make_hard_dataset(n_samples=5000, seed=0))):
+        guards[gname] = float(run_bed(Xg, yg, gname).d.mean())
+    print("guard mean gains:", guards)
+    print("VERDICT:", verdict(float(df.d.mean()), guards))
 
 
 if __name__ == "__main__":

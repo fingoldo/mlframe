@@ -26,7 +26,6 @@ import os, sys, time
 os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings; warnings.filterwarnings("ignore", category=FutureWarning); warnings.filterwarnings("ignore", category=DeprecationWarning)
 import numpy as np, pandas as pd
-from collections import defaultdict
 from sklearn.model_selection import train_test_split
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from round3_realdata_bench import downstream
@@ -43,18 +42,8 @@ class ConfRepHybrid(HybridSelector):
     """Re-emit kept clusters with FI-argmax rep (prod) vs cross-member confidence rank-agg rep (A5-5)."""
 
     def _kept_clusters(self, member_sel, cols):
-        """Reproduce prod's vote decision -> list of kept cluster reps (the cluster KEYS), unchanged by A5-5."""
-        cluster_votes = defaultdict(set)
-        for m, sel in member_sel.items():
-            for f in sel:
-                r = self.cluster_of_.get(f)
-                if r is not None:
-                    cluster_votes[r].add(m)
-        support = {r: len(v) for r, v in cluster_votes.items()}
-        chosen = [r for r, s in support.items() if s >= max(self.vote, 2) or s >= self.vote]
-        if not chosen:
-            chosen = list(cluster_votes.keys())
-        return chosen, cluster_votes
+        """Prod's vote decision -> ``(kept cluster reps, votes)``, taken from prod's own ``_chosen_clusters`` so ``fi_guard`` and the best-supported fallback are honoured (12-F55)."""
+        return self._chosen_clusters(member_sel, cols)
 
     def emit_fi(self, member_sel, cols):
         chosen, _ = self._kept_clusters(member_sel, cols)

@@ -45,26 +45,29 @@ def warmup_typed_dict() -> None:
 
 
 def _compile_typed_dict_suite() -> None:
-    """The compile itself: every operation the ``screen_predictors`` caches use, on a throw-away dict."""
+    """Load every kernel the ``screen_predictors`` caches use, on a throw-away dict: creation, insert, lookup, membership, length, bulk read and bulk fill all run inside disk-cached
+    kernels, so a later process loads them from the cache instead of compiling numba's own dict methods."""
     try:
-        import numba
-        from numba.core import types
+        from ._numba_utils_typed_containers import (
+            new_unicode_f64_dict,
+            set_unicode_f64,
+            typed_contains,
+            typed_dict_from,
+            typed_get,
+            typed_items,
+            typed_len,
+            typed_to_dict,
+        )
 
-        # Intentional float64: must match the unicode->float64 typed.Dict used by screen_predictors (numba contract)
-        d = numba.typed.Dict.empty(key_type=types.unicode_type, value_type=types.float64)
-        # Exercise every operation screen_predictors' caches use so each method
-        # lowering is compiled now rather than on first fit.
-        d["a,b"] = 1.0
-        d["c,d|e,f"] = 2.0
-        _ = d["a,b"]
-        _ = "a,b" in d
-        _ = "zz" in d
-        _ = len(d)
-        for _k in d:
-            _ = d[_k]
-        if "a,b" in d:
-            d["a,b"] = d["a,b"] + 0.5
-        del d["c,d|e,f"]
+        d = new_unicode_f64_dict()
+        set_unicode_f64(d, "a,b", 1.0)
+        set_unicode_f64(d, "c,d|e,f", 2.0)
+        _ = typed_get(d, "a,b")
+        _ = typed_contains(d, "zz")
+        _ = typed_len(d)
+        _ = typed_items(d)
+        set_unicode_f64(d, "a,b", (typed_get(d, "a,b") or 0.0) + 0.5)
+        _ = typed_to_dict(typed_dict_from(typed_to_dict(d)))
     except Exception as e:  # nosec B110 - non-trivial body; best-effort/optional path
         # Best-effort only; a warm-up failure must never affect a real fit.
         logger.debug("typed.Dict warm-up failed, first real fit will pay the JIT cost: %s", e)

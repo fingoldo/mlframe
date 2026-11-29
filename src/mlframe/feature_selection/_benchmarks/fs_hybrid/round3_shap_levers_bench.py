@@ -50,15 +50,16 @@ def main():
         base, noise, oper = set(t["base"]), set(t["noise"]), set(t.get("interaction_operands", []))
         p = X.shape[1]
         # parsimony_tol grid (R2s-1/4/5 + S3-2)
+        fitted_by_tol = {}  # the fitted selector of each grid point; the prefilter diagnostic below reads the tol_0.02 one instead of refitting the same config (12-F54)
         for tol in (0.02, 0.01, 0.005, 0.002):
-            r = run(f"tol_{tol}", mk(p, parsimony_tol=tol, n_revalidation_models=2), Xtr, Xte, ytr, yte, base, noise, oper)
+            fitted_by_tol[tol] = mk(p, parsimony_tol=tol, n_revalidation_models=2)
+            r = run(f"tol_{tol}", fitted_by_tol[tol], Xtr, Xte, ytr, yte, base, noise, oper)
             rows.append(r); print(f"sd{sd} {r['variant']:14s} n={r['n']:2d} base={r['base']}/{len(base)} oper={r['oper']}/{len(oper)} noise={r['noise']} {r['fit_s']:5.1f}s mean={r['auc_mean']}", flush=True)
         # n_reval 5 (S3-4)
         r = run("nreval_5", mk(p, parsimony_tol=0.02, n_revalidation_models=5), Xtr, Xte, ytr, yte, base, noise, oper)
         rows.append(r); print(f"sd{sd} {r['variant']:14s} n={r['n']:2d} base={r['base']}/{len(base)} oper={r['oper']}/{len(oper)} noise={r['noise']} {r['fit_s']:5.1f}s mean={r['auc_mean']}", flush=True)
         # prefilter diagnostic (S3-3): are interaction operands in the working set?
-        s = mk(p, parsimony_tol=0.02, n_revalidation_models=2); s.fit(Xtr, ytr)
-        rep = getattr(s, "shap_proxy_report_", {}) or {}
+        rep = getattr(fitted_by_tol[0.02], "shap_proxy_report_", {}) or {}
         pf = rep.get("prefilter", {})
         work = set()
         if isinstance(pf, dict):
@@ -70,16 +71,18 @@ def main():
         # K-split vote (R2s-2): 3 subsample fits, keep features chosen in >=2
         from collections import Counter
         cnt: Any = Counter()
+        t_ksplit = time.time()
         for b in range(3):
             rng = np.random.default_rng(100 * sd + b)
             idx = rng.choice(len(Xtr), int(0.8 * len(Xtr)), replace=False)
             sb = mk(p, parsimony_tol=0.02, n_revalidation_models=2)
             sb.fit(Xtr.iloc[idx].reset_index(drop=True), ytr.iloc[idx].reset_index(drop=True))
             cnt.update([c for c in sb.selected_features_ if c in Xtr.columns])
+        ksplit_s = time.time() - t_ksplit
         ksel = [c for c in X.columns if cnt.get(c, 0) >= 2]
         a = downstream_on_cols(Xtr, Xte, ytr, yte, ksel); am = round(float(np.nanmean(list(a.values()))), 4)
         rows.append(dict(variant="Ksplit_vote", n=len(ksel), base=len(set(ksel) & base), base_recall=round(len(set(ksel) & base) / len(base), 3),
-                         noise=len(set(ksel) & noise), oper=len(set(ksel) & oper), fit_s=0.0, auc_mean=am))
+                         noise=len(set(ksel) & noise), oper=len(set(ksel) & oper), fit_s=round(ksplit_s, 1), auc_mean=am))
         print(f"sd{sd} Ksplit_vote    n={len(ksel):2d} base={len(set(ksel)&base)}/{len(base)} noise={len(set(ksel)&noise)} mean={am}", flush=True)
     df = pd.DataFrame(rows)
     print("\n=== mean over seeds ===")

@@ -4,12 +4,9 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_constrained_weight_blend``
 """
 from __future__ import annotations
 
-from mlframe.votenrank._benchmarks._bench_shared import rmse
+from mlframe.votenrank._benchmarks._bench_shared import rmse, profile_block
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
@@ -38,22 +35,8 @@ if __name__ == "__main__":
             f"max_nonzero_weights={max_nonzero_weights!s:>4} -> {wall * 1000:9.2f} ms"
         )
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(5_000, 20, 5)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("--- dense (max_nonzero_weights=None) ---")
-    print(buf.getvalue())
+    with profile_block(15, header="--- dense (max_nonzero_weights=None) ---"):
+        _run(5_000, 20, 5)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(5_000, 20, 5, max_nonzero_weights=5)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("--- sparse (max_nonzero_weights=5) ---")
-    print(buf.getvalue())
+    with profile_block(15, header="--- sparse (max_nonzero_weights=5) ---"):
+        _run(5_000, 20, 5, max_nonzero_weights=5)

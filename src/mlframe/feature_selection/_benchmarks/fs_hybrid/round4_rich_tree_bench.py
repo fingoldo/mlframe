@@ -3,8 +3,11 @@
 Agent E (A3-5) measured that products + rich operators (absdiff |a-b|, signed sign(a)|b|, ratio a/(|b|+1)) beats
 products-only on madelon (+0.026 mean, +0.054 logit) and hard_synth (logit +0.031), and a capacity control proved
 the gain is the OPERATOR CLASS not column count. The hybrid's tree member currently folds only a*b products. This
-prototype (subclass, NO production edit) folds rich operators of the SAME co-occurrence pairs, all synergy-gated
-(FI[col] > max(FI[operands])) so only the regime-useful ones survive. Measure vs the shipped tree-member hybrid.
+prototype (subclass, NO production edit) folds rich operators of the SAME co-occurrence pairs. The gate is applied
+PER PAIR by the base tree member (``_tree_signals`` of the parent); the rich operators of a surviving pair are all
+appended WITHOUT their own FI test (no ``FI[col] > max(FI[operands])`` per operator, 12-F81), and the hybrid's later
+vote decides which of them stay. So the richtree arm measures a larger, pair-gated set than a per-operator synergy
+gate would give. Measure vs the shipped tree-member hybrid.
 PASS: madelon/hard_synth >= +0.01 mean WITHOUT regressing synth > 0.005.
 """
 from __future__ import annotations

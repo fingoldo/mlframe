@@ -44,7 +44,7 @@ SEEDS = [0, 1]
 IMPORTANCE = ["auto", "permutation", "shap"]
 
 
-from .run_experiment import compute_auc_mean
+from mlframe.feature_selection._benchmarks.fs_hybrid.run_experiment import compute_auc_mean  # full package path: the same import works run as a script or with -m
 
 
 def downstream(Xtr, Xte, ytr, yte, cols):
@@ -123,6 +123,12 @@ def main():
     summarize()
 
 
+def _mean_of(values, ndigits: int) -> float:
+    """Mean of the values that are present (None / NaN dropped, an exact 0.0 kept), NaN when none are; a cell whose fits all failed no longer breaks the summary (12-F47, 12-F48)."""
+    present = [float(v) for v in values if v is not None and not (isinstance(v, float) and np.isnan(v))]
+    return round(float(np.mean(present)), ndigits) if present else float("nan")
+
+
 def summarize():
     with open(RES, encoding="utf-8") as fh:
         rows = [json.loads(l) for l in fh if l.strip()]
@@ -133,12 +139,12 @@ def summarize():
     df = pd.DataFrame(ok)
     log("\n=== mean over (scenario,seed) by importance ===")
     g = df.groupby("importance").agg(
-        lgbm=("auc", lambda s: round(np.mean([a.get("lgbm") for a in s if a.get("lgbm")]), 4)),
-        auc_mean=("auc_mean", lambda s: round(np.mean(s), 4)),
-        n_feat=("n_feat", lambda s: round(np.mean(s), 1)),
-        base_recall=("base_recall", lambda s: round(np.mean(s), 3)),
-        noise_sel=("noise_sel", lambda s: round(np.mean(s), 1)),
-        fit_s=("fit_s", lambda s: round(np.mean(s), 1)),
+        lgbm=("auc", lambda s: _mean_of([a.get("lgbm") for a in s if isinstance(a, dict)], 4)),
+        auc_mean=("auc_mean", lambda s: _mean_of(s, 4)),
+        n_feat=("n_feat", lambda s: _mean_of(s, 1)),
+        base_recall=("base_recall", lambda s: _mean_of(s, 3)),
+        noise_sel=("noise_sel", lambda s: _mean_of(s, 1)),
+        fit_s=("fit_s", lambda s: _mean_of(s, 1)),
     )
     log(g.to_string())
     # per-cell winner by lgbm AUC

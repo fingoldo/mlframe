@@ -4,12 +4,11 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_knn_fallback_predictor``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.votenrank._benchmarks._bench_shared import profile_block
 
 from mlframe.votenrank.knn_fallback_predictor import KNNFallbackPredictor
 
@@ -48,21 +47,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"predict_blend    n_train={n_train:>6} n_query={n_query:>6} n_features={n_features:>3} -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(50000, 20000, 10)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15):
+        _run(50000, 20000, 10)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run_blend(50000, 20000, 10)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    print("predict_blend profile:")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15, header="predict_blend profile:"):
+        _run_blend(50000, 20000, 10)

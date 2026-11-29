@@ -8,6 +8,7 @@ error in this table, never a silent skip: ``leftover_placeholders`` reports it a
 
 from __future__ import annotations
 
+import ast
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,6 +45,23 @@ def _kernel_constants() -> dict:
 def _str_constant(rel_path: str, name: str) -> str:
     """The module-level string constant ``name`` of ``src/mlframe/<rel_path>``, read by AST (a ``__device__`` helper that production compiles in front of a kernel)."""
     return module_str_constant(ROOT / rel_path, name)
+
+
+def _literal_constant(rel_path: str, name: str) -> dict:
+    """The module-level literal ``name`` of ``src/mlframe/<rel_path>`` (a dict of C expressions that production splices into a kernel), read by AST."""
+    tree = ast.parse((ROOT / rel_path).read_text(encoding="utf-8"))
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if any(isinstance(t, ast.Name) and t.id == name for t in targets) and node.value is not None:
+            return ast.literal_eval(node.value)
+    raise KeyError(f"{rel_path}::{name} is not a module-level literal")
+
+
+def _pair_usability_variants(s: str) -> list:
+    """The fused pair-usability kernel built for every form (``NF`` forms unrolled, ``FORMS`` the per-form assignments), as ``_kernel_for`` builds it."""
+    form_c = _literal_constant("feature_selection/filters/_pair_usability_fused.py", "_FORM_C")
+    forms = "\n        ".join(f"v[{k}] = {expr};" for k, expr in enumerate(form_c.values()))
+    return [("all forms", f"#define NF {len(form_c)}\n" + _fill(s, **{"{REAL}": "float", "{ACC}": "double"}).replace("FORMS", forms), ())]
 
 
 def _fill(src: str, **names: str) -> str:
@@ -158,6 +176,11 @@ _RECIPES: dict = {
     "_orthogonal_univariate_fe/_fourier_batch_gpu.py::_SRC_TEMPLATE": lambda s: _both_real(s.replace("@VARIANCE_FLOOR@", "1e-12")),
     "_orthogonal_univariate_fe/_fourier_fused_gpu.py::_SRC_TEMPLATE": lambda s: _both_real(s.replace("@VARIANCE_FLOOR@", "1e-12")),
     "_orthogonal_xi_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "{WIDE}": "double"}), ()) for r in _REAL_TYPES],
+    "_column_scan.py::_KERNEL_SRC": lambda s: [(c, _fill(s, **{"{T}": c}), ()) for c in ("float", "double")],
+    "_column_scan.py::_VAR_KERNEL_SRC": lambda s: [(c, _fill(s, **{"{T}": c}), ()) for c in ("float", "double")],
+    "_occupied_joint_k_gpu.py::_SRC": lambda s: [("default", s.replace("MAXC", "12288"), ())],
+    "_pair_usability_fused.py::_SRC": _pair_usability_variants,
+    "discretization/_partition_codes_gpu.py::_CODES_SRC": lambda s: [(t, s.replace("CODE_T", t), ()) for t in ("signed char", "short", "int", "long long")],
     "_quantile_codes_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{TAG}": "f32" if r == "float" else "f64"}), ()) for r in _REAL_TYPES],
     "discretization/_discretization_cuda.py::_SEARCHSORTED_RIGHT_2D_TEMPLATE": lambda s: [
         (r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "{EDGE}": "double"}), ()) for r in _REAL_TYPES

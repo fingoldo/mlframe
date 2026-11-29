@@ -279,6 +279,8 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "_fe_step_counts_acc_": None,
     # The process-global family-wall ledger at the start of the last fit; fe_family_wall_ is the difference at its end. None on a legacy pickle, read as an empty ledger.
     "_fe_family_wall_pre_": None,
+    # Planned and realized wall time of the FE stage plans of the last fit ({group: report}); a fit starts it as {}, so an empty dict is the legacy value.
+    "fe_plan_report_": {},
     # Per-MRMR-gain list of the last fit; every consumer reads it with a [] default, and nothing tests its presence with hasattr, so an empty list is the legacy value.
     "mrmr_gains_": [],
     # Per-gate FE REJECTION LEDGER (the rejection side of fe_provenance_):

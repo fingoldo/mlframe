@@ -44,7 +44,7 @@ def _fit_signature(self, y, X, groups=None):
     # constant. The companion ``_FIT_CACHE`` path below already folded
     # ``_full_x_content_hash`` - asymmetric guarantees between the two
     # cache layers. Fold X content hash here so both layers agree.
-    _x_hash_for_sig = _full_x_content_hash(X, fresh=True)  # first call of the fit: never trust a digest memoised by an earlier fit of this frame object (AUD23-01)
+    _x_hash_for_sig = _full_x_content_hash(X, fresh=True)  # first call of the fit: never trust a digest memoised by an earlier fit of this frame object
     # Fold the selector's OWN parameter signature into the in-object skip signature.
     # Pre-fix the signature was ``(X.shape, y.shape, y_hash, x_hash, x_cols)`` - SELECTOR PARAMS were
     # absent: refitting the same MRMR instance with changed settings (via ``set_params`` or direct

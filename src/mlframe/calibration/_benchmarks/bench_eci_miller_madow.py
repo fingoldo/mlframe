@@ -10,28 +10,18 @@ This bench runs >=5 seeds x 2 scenarios (bins=10, bins=20) and reports per-cell 
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import entropy
+
+from mlframe.calibration.quality import entropy_calibration_index
 
 
 def _eci_plugin(pit_values: np.ndarray, bins: int = 10) -> float:
-    counts, _ = np.histogram(pit_values, bins=bins, range=(0, 1), density=False)
-    total = counts.sum()
-    if total == 0:
-        return 0.0
-    probs = counts / total
-    return float(np.log(bins) - entropy(probs))
+    """The shipped ECI without the Miller-Madow correction (the legacy plug-in estimate)."""
+    return entropy_calibration_index(pit_values, bins, miller_madow=False)
 
 
 def _eci_mm(pit_values: np.ndarray, bins: int = 10) -> float:
-    counts, _ = np.histogram(pit_values, bins=bins, range=(0, 1), density=False)
-    total = counts.sum()
-    if total == 0:
-        return 0.0
-    probs = counts / total
-    h_plugin = entropy(probs)
-    k_obs = int(np.count_nonzero(counts))
-    h_mm = h_plugin + (k_obs - 1) / (2.0 * total)
-    return float(np.log(bins) - h_mm)
+    """The shipped ECI with the Miller-Madow correction (its default), so a change to the production correction shows up here (01-F4)."""
+    return entropy_calibration_index(pit_values, bins, miller_madow=True)
 
 
 def main() -> None:

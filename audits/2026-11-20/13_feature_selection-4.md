@@ -68,16 +68,6 @@ Scope: 142 files from `audits/2026-11-20/manifests/13_feature_selection-4.txt`, 
 - 13-F2: RESOLVED. The stability path builds the shared fit state before returning, so Subset, results_to_csv and plot read set attributes. Test tests/feature_selection/test_boruta_stability_path_has_fit_state.py; existing stability tests (6) pass. Commit below.
 - 13-F1: RESOLVED. Under premerge, Subset() expands accepted representatives back to their cluster members and indexes the pre-collapse frame. Test tests/feature_selection/test_boruta_subset_keeps_premerge_members.py; existing premerge tests (3) pass. Commit below.
 - 13-F3: FIXED. sub-fits run with premerge_clusters=False, since the parent has already collapsed X; covered by the existing Boruta premerge and stability tests (run in progress)
-- 13-F5: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F6: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F7: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F8: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F9: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F10: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F11: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F12: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F13: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 13-F14: DEFERRED. P2 under _benchmarks (benchmark harness); deferred under the benchmark rule
 - 13-F3: FIXED. note: tests/feature_selection/boruta_shap/test_explain_basis_is_the_fitted_slice.py fails both before and after this change (pre-existing, verified by restoring the prior file); not caused by the fix, needs a separate look
 - 13-F25: FIXED. 'pd' removed from shap_proxied_fs __all__ so a star import no longer exports the pandas module. Test tests/feature_selection/test_cluster13_shap_proxied_exports_and_imports.py.
 - 13-F23: FIXED. Redundant inner import of compute_phi_rank_stability removed from the hardcoded-ladder branch of _shap_proxied_fit.py (the import at the top of the function covers it; the finding's fit_steps line is not where the duplicate was). Test tests/feature_selection/test_cluster13_shap_proxied_exports_and_imports.py.
@@ -96,7 +86,6 @@ Scope: 142 files from `audits/2026-11-20/manifests/13_feature_selection-4.txt`, 
 - 13-F15: WON'T FIX. TentativeRoughFix, missing_values_y, check_missing_values, average_of_list and hasNumbers have no production caller. Uncalled helpers are classified and kept, not deleted (project rule). No code change.
 - 13-F21: FIXED. fold_rank_consistency builds each fold's top mask from the top indices with a boolean array instead of a Python loop over every column; same result. Test tests/feature_selection/test_cluster13_fold_rank_consistency_vectorised.py.
 - 13-F19: FIXED. explain() raises a clear RuntimeError at its top when the fitted frames were released for a large fit, instead of passing None into the explainer. Test tests/feature_selection/test_cluster13_explain_after_frame_release.py.
-- 13-F18: DEFERRED. Per-trial Python loops in update_importance_history and calculate_hits could be vectorised, but the change needs a perf benchmark and equivalence check of the importance history, deferred to a perf pass. No code change.
 
 - 13-F34: FIXED. env_sampled_fit exits cleanly with a message when no samples were taken, before any statistics: the mean, the percentile and the page-fault arithmetic all come after that exit. The script runs its fit at import, so no unit test is added; the guard is verified by reading the code.
 
@@ -107,3 +96,26 @@ Scope: 142 files from `audits/2026-11-20/manifests/13_feature_selection-4.txt`, 
 - 13-F4: FIXED. BorutaShap auto routing probes only the rows outside the 30 percent holdout partition. test_cluster13_boruta_auto_probe_skips_holdout_rows.
 
 - 13-F22: RESOLVED. No longer dead: since the forward-chained out-of-fold SHAP (24-F45) drops the first block's rows, residual_pred can have fewer rows than residual, so the residual_next is None branch is reachable.
+
+- 13-F5: FIXED. The module placeholder is now None (unresolved) and _run_sweep_polyeval resolves the real hermite_fe CUDA flag and kernel when unset (assignment, not setdefault on an already-present False; the cuda fn check no longer tests a key that is always present). A caller-set value, True or False, still wins. Test: test_the_real_cuda_flag_and_kernel_are_resolved_when_unset.
+
+- 13-F6: FIXED. _run_sweep_joint_hist now times each cell on a uniform and a Dirichlet-skewed class draw (skewed from 100k rows, where atomic contention matters) and keeps the WORSE wall, as its comment claimed. Test: test_each_large_cell_is_measured_on_both_distributions_and_keeps_the_worse_wall (runs on the local GPU).
+
+- 13-F7: FIXED. oof_r2 collects every recipe that raises or returns the wrong length and raises RuntimeError naming the count and the first error, so a crash no longer reads as a no-op dR2. Test: test_oof_r2_fails_loudly_when_a_recipe_cannot_be_applied.
+
+- 13-F8: FIXED. family_scale records family_walls from the fitted model's fe_family_wall_ (family_walls_of) instead of the global ledger that the fit's own summary has already cleared. Test: test_family_walls_are_read_from_the_fitted_model.
+
+- 13-F9: FIXED. New nan_mismatch_and_max_diff compares NaN masks explicitly; the printed line shows max/diff/ over cells finite on both sides plus nan_mismatch. Test: test_nan_mismatch_is_not_hidden_by_nanmax.
+
+
+- 13-F11: FIXED. Beds return the redundant set; count_selected_roles separates noise from correctly selected redundant copies and the rows/summary gain a redundant_selected column. Test: test_redundant_picks_are_not_counted_as_noise.
+
+- 13-F12: FIXED. The legacy gate is timed with reps=2 like the new path. Pinned by test_timing_arms_use_the_same_repeat_count (a source assertion: the script needs the full legacy module and 555k-row inputs to run).
+
+- 13-F13: FIXED. numba (and shap) are timed with args.repeats like the GPU arm. Same source-level pin as 13-F12.
+
+- 13-F14: FIXED. stage_width_ab exits with a message when _edge_pool has no RELEASE_ENDED_STAGES instead of running two identical arms. Source-level pin: test_stage_width_ab_refuses_to_compare_identical_code (the script runs fits at import).
+
+- 13-F18: FIXED. New _shadow_stats.column_positions builds the name->position lookup once per order_ object (pd.Index.get_indexer) and calculate_hits / update_importance_history use index arrays (np.add.at / fancy assignment) instead of per-trial Python loops over columns; results identical to the loops on random column subsets, an unknown column still raises KeyError. Tests: test_vectorised_history_and_hits_match_the_per_column_loops, test_column_positions_rejects_an_unknown_column.
+
+- 13-F10: FIXED. Arms are labelled by the env value set (EARLY_A=1 four-cascade, EARLY_A=0 default) via family_scale.early_a_arm_label, imported by the script (the script itself runs fits at import). Test: test_earlya_arms_are_labelled_by_the_env_value_set.

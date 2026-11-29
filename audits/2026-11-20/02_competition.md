@@ -30,11 +30,14 @@ P0: 0. P1: 0. P2: 3 (02-F1, 02-F2, 02-F3). P3: 3 (02-F4, 02-F5, 02-F6).
 ## Dispositions
 
 - 02-F1: FIXED. wall time measured on an un-profiled call; benchmark-only
-- 02-F2: DEFERRED. benchmark-script cleanup not done in this pass; low impact
-- 02-F3: DEFERRED. benchmark-script cleanup not done in this pass; low impact
-- 02-F4: DEFERRED. benchmark-script cleanup not done in this pass; low impact
-- 02-F5: DEFERRED. benchmark-script cleanup not done in this pass; low impact
-- 02-F6: DEFERRED. benchmark-script cleanup not done in this pass; low impact
 - 02-F1: FIXED. The reported wall time comes from an un-profiled call (_cprofile_bench_shared). Bench-only; verified by reading.
-- 02-F2: DEFERRED. Bench-only group of scripts (seeding and setup); not read in this pass. Deferred to a bench pass.
-- 02-F3: DEFERRED. Bench-only group of scripts; not read in this pass. Deferred to a bench pass.
+
+- 02-F2: FIXED. cprofile_main(run_once, setup) builds inputs outside the profiled window; the nine named scripts (and the other generation-in-window scripts) now split _setup/_run_once. Test: test_setup_runs_outside_the_profiled_window.
+
+- 02-F3: FIXED. Every bench uses cprofile_main or the new profile_report; no script keeps its own cProfile/pstats block. Test: test_no_script_keeps_private_profiling_boilerplate_or_a_second_sort_key.
+
+- 02-F4: DOCUMENTED. bench_gmm_classifier comments that the shared class centers are intentional (variance-only separation, the script reports no accuracy).
+
+- 02-F5: FIXED. One SORT_KEY=cumulative in the shared harness; no script says cumtime. Covered with 02-F3.
+
+- 02-F6: FIXED. _make_persistent_panel is vectorised (random start state plus cumulative flips mod 2) and runs in _setup. Test: test_panel_generator_is_vectorised_and_persistent.

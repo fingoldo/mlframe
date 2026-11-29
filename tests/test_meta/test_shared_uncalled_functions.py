@@ -83,6 +83,8 @@ _PUBLIC_API = {
 #: Re-exported from a package ``__init__`` (``from x import f`` or ``__all__``): the package's public surface for library
 #: users, so no production call site is expected. Classified as public API; new names must be added here with the export.
 _REEXPORTED_PUBLIC_API = {
+    "apply_group_zero_sum_constraint",  # the per-group zero-sum correction of the calibration and inference packages (each package __init__ exports its own); the multi-constraint form is what the suite calls, the single constraint is the documented entry for known conservation-law targets (test_biz_val_group_zero_sum_constraint)
+    "entropy_chao_shen",  # Chao-Shen entropy of a normalised frequency vector, in the info_theory __all__ next to mi_chao_shen; its parity with the shared chao_shen_entropy_from_counts is pinned in test_chao_shen_duplicates_agree
     "evaluate_candidates",  # the thread-worker entry of the candidate scorer, public name of the filters package (_legacy.__all__, mrmr/__init__); the screen scores serially now, the entry stays for callers that run it on their own threads
     "sanitize",  # the dict / list copier, public name of the filters package (_legacy.__all__, mrmr/__init__); the per-worker copies of the retired scoring pool were its only internal use
     "get_fleuret_criteria_confidence_parallel",  # the segmented Fleuret confirmation (the former joblib route, now sequential segments), public name of the filters package (_legacy, mrmr/__init__) and the reference of the worker-count tests
@@ -642,8 +644,8 @@ _REEXPORTED_PUBLIC_API = {
 #: clear the entry; the reason is recorded here instead.
 #: Cache-reset helpers that tests call to isolate a memoised availability probe (documented in each docstring).
 _TEST_UTILITIES = {
-    "set_store",  # installs the planner's stage-duration store; the planner tests inject a store through it, production reads the default one
-    "load_selected_profile",  # the parametric test profile loader (testing/parametric.py), called by test modules through the env-selected profile
+    "set_store",  # replaces the process-wide stage-duration store (None builds it again); test_fe_planner_machines_and_durations uses it
+    "load_selected_profile",  # activates the hypothesis profile named by the environment; tests/conftest.py calls it at collection
     "_reset_gpu_oom_cooldown",  # clears the shared GPU OOM cooldown circuit breaker between tests; 13 test modules call it (fe_gpu_vram.py)
     "clear_edge_memo",  # the public reset of the supervised-edge memo (in __all__); test_edge_memo_warmup isolates cases through it
     "wait_for_cold_check",  # the public join of the background cold-kernel-cache check (in __all__); test_kernel_tuning_ensure_and_policy waits on it
@@ -701,9 +703,9 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
-    "_occupied_joint_k_cm_njit",  # the column-major occupied-joint count, the reference of the branch-free marking twin (test_pair_occupied_joint_k_fast_kernel compares them)
     "_chao_shen_entropy_from_counts",  # the Chao-Shen entropy of a count vector, the reference of the production coverage kernels (AUD23-22 compares values on one table)
     "entropy_chao_shen",  # the exported Chao-Shen entropy (info_theory __all__), the oracle of the coverage-corrected MI tests; production calls the fused kernels
+    "_occupied_joint_k_cm_njit",  # the single-phase column-major distinct-code count, the reference of the two-phase kernel the host and device paths call (test_occupied_joint_k_twophase compares them)
     "_gaussian_kde_log",  # the single-bandwidth form of the log-KDE; the density-ratio features call the multi-bandwidth twin, and test_density_ratio_kde_gemm_identity and test_cluster09_kde_shared_distances check the twin against this form value for value
     "_su_codes_of_finite_columns",  # the per-column host form of the SU quantiser (int32 codes and a bin count each), the oracle the device twin and the tiled block writer are checked against (test_su_quantiser_device_twin)
     "corrected_joint_mi",  # the joint MI of a column list built from scratch, the oracle test_selection_compaction checks the prefix-cached JointCache against
@@ -907,7 +909,7 @@ _SCANNER_LAG = {"_fill_bf_batch_njit"}
 #: The recipe replay helpers are named by string in ``engineered_recipes/_recipe_dispatch.py`` (``_routed(module, name)`` resolves them
 #: lazily with importlib), so no call expression exists for the scanner to see.
 _NAME_DISPATCHED = {
-    "_sweep_place",  # the module hook of the kernel-tuning sweep: _ktc_fallback reads it by name (vars(module)["_sweep_place"]) to place the inputs by residency
+    "_sweep_place",  # the placement hook of a kernel-tuning sweep module, looked up by name in vars(module) by _ktc_fallback.host_device_sweep, so the sweep puts the inputs on the device outside the timing
     "clear_gpu_operand_table_caches",
     "_apply_unary_credit",
     "_apply_unary_credit_product",
@@ -952,6 +954,7 @@ _NAME_DISPATCHED = {
 #: Replaced by a faster or more efficient version and kept as the reference the replacement is checked against. Each entry
 #: names its replacement; a superseded function with no parity test is a gap, not a reference.
 _SUPERSEDED = {
+    "_chao_shen_entropy_from_counts",  # the private count-vector form of the Chao-Shen entropy, replaced by chao_shen_entropy_from_counts of filters/_chao_shen (shared coverage basis); agreement on every count vector with a repeated category is pinned in test_chao_shen_duplicates_agree
     "_lnc_correction",  # stub returning 0.0 superseded by _lnc_correction_v2, the canonical NPEET_LNC correction; no implementation to compare, so no parity test (see the docstring in _ksg.py)
     "smote_synthesize_rowloop",  # row-loop SMOTE reference; replaced by smote_synthesize_vectorized (production via smote_synthesize_minority_vectorized)
     "subset_redundancy",  # scalar form of subset_redundancy_many; parity pinned in tests/feature_selection/shap_proxied/test_shap_proxy_calibrate.py

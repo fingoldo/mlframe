@@ -31,7 +31,9 @@ def _disable_kernel_tuning_sweep():
         _inmem = _M.KernelTuningCache(in_memory=True)
         cast(Any, _M.KernelTuningCache).load_or_create = classmethod(lambda cls: _inmem)
     except Exception as e:  # nosec B110 - best-effort path
-        logger.debug("in-memory KernelTuningCache patch failed: %s", e)
+        # Visible, not debug: with the sweep still on, the timings below include tuning work (12-F50).
+        print(f"WARNING: could not disable the kernel-tuning sweep ({type(e).__name__}: {e}); the probe timings include the sweep", file=sys.stderr, flush=True)
+        logger.warning("in-memory KernelTuningCache patch failed: %s", e)
 # NOTE: do NOT call _disable_kernel_tuning_sweep() at import -- discover_tuners imports this module and an
 # import-time monkeypatch of get_or_tune breaks ``refresh-all``. It is invoked under __main__ below.
 

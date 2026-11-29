@@ -6,6 +6,7 @@ drift out of sync across copies. Each benchmark script stays independently runna
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
 
+import inspect
 import time
 
 import lightgbm as lgb
@@ -15,7 +16,6 @@ from sklearn.metrics import roc_auc_score
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-
 
 _NAN_AUCS = {"lgbm": float("nan"), "logit": float("nan"), "knn": float("nan")}
 
@@ -99,8 +99,7 @@ def build_products(X, pairs) -> dict:
 
 def checkpoint_at(progress_path: str, msg: str) -> None:
     """Append a ``HH:MM:SS``-timestamped ``msg`` to ``progress_path`` and echo it to stdout: the
-    checkpoint helper shared by the round4 fe_accept/fe_accept_frugal bench pair (both use the same
-    ``D:/Temp/fe_accept_progress.txt`` path)."""
+    checkpoint helper shared by the round4 fe_accept/fe_accept_frugal bench pair (the path is the caller's, normally ``bench_out(...)``)."""
     with open(progress_path, "a", encoding="utf-8") as f:
         f.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
     print(f"  [ckpt] {msg}", flush=True)
@@ -138,17 +137,20 @@ def make_ckpt_writer(path):
 
 def no_sweep_get_or_tune(self, kernel_name, *, dims, tuner, axes, fallback, **kw):
     """Monkeypatch target for ``KernelTuningCache.get_or_tune``, forcing the always-fallback (no-sweep) path: never
-    tunes/sweeps, just calls ``fallback`` -- zero-arg first, falling back to dim-keyword then dim-positional so a
-    fallback needing the dims never raises a TypeError."""
+    tunes/sweeps, just calls ``fallback`` ONCE, choosing the call shape from its signature: no required parameters -> zero-arg; required parameters all
+    named like dims -> by keyword; otherwise the dims positionally. A TypeError raised inside the fallback body propagates instead of being retried (12-F6)."""
     if not callable(fallback):
         return fallback
     try:
+        params = list(inspect.signature(fallback).parameters.values())
+    except (TypeError, ValueError):  # a builtin without an introspectable signature
         return fallback()
-    except TypeError:
-        try:
-            return fallback(**dims)
-        except TypeError:
-            return fallback(*dims.values())
+    required = [p for p in params if p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    if not required:
+        return fallback()
+    if all(p.name in dims and p.kind is not p.POSITIONAL_ONLY for p in required):
+        return fallback(**{p.name: dims[p.name] for p in required})
+    return fallback(*dims.values())
 
 
 def mrmr_sel_transform(self, X):
@@ -171,3 +173,12 @@ def run_counts_by_key(rows, key="config"):
     failed = frame["error"].notna() if "error" in frame else pd.Series(False, index=frame.index)
     frame = frame.assign(failed=failed.to_numpy())
     return frame.groupby(key).agg(completed=("failed", lambda f: int((~f).sum())), failed=("failed", "sum")).astype(int)
+
+
+def products_added(x_in, x_out) -> int:
+    """Number of columns ``engineer_products`` appended; 0 means it returned the input unchanged (12-F67).
+
+    A "+cooccur_fe" row whose count is 0 is the same column set as its base row, so a bench must skip or flag it
+    rather than report it as a distinct variant.
+    """
+    return int(x_out.shape[1] - x_in.shape[1])

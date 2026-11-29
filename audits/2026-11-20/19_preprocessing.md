@@ -35,12 +35,21 @@ No P0 or P1 findings. Every file in scope is a benchmark or profiling harness, s
 
 ## Dispositions
 
-- 19-F1: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F2: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F3: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F4: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F5: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F6: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F7: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F8: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 19-F9: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
+
+- 19-F1: FIXED. The test frame now draws from extra categories the train frame never saw (train draws only cat_i), and fallback_rate() is checked above zero before timing, so the fallback branch is in the timings. Test: test_unseen_imputer_bench_hits_the_fallback_branch.
+
+- 19-F2: DOCUMENTED. The 13.5x claim is now labelled as a recorded result NOT reproducible from this file (no OLD side); the script times only the current code. Test: test_shared_column_generator_replaces_the_copies.
+
+- 19-F3: FIXED. bench_nunique74 calls the shipped cleaning._get_nunique; the private njit copy with the IndexError / silent truncation divergences is deleted. Test: test_nunique_bench_measures_the_shipped_function.
+
+- 19-F4: FIXED. check74 imports get_nunique_old from the shared module instead of re-implementing it.
+
+- 19-F5: FIXED. order_vals is np.tile(arange(rows_per_group), n_groups), independent of the group id. Test: test_sibling_order_is_independent_of_the_group_id.
+
+- 19-F6: FIXED. bench_nanminmax_serial_gate draws from default_rng(0). Test: test_nanminmax_bench_is_seeded.
+
+- 19-F7: FIXED. bench_e2e74 docstring now says the script takes no argument and an OLD/NEW comparison needs a manual git checkout.
+
+- 19-F8: FIXED. make_nunique_columns in _nunique_bench_shared is the one generator used by bench_e2e74, bench_paired74 and prof74. Test: test_shared_column_generator_replaces_the_copies.
+
+- 19-F9: FIXED. verbose=False instead of cast(Any, 0).

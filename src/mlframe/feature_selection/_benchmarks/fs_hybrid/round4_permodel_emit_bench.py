@@ -258,14 +258,34 @@ def run_bed(name, X, y, seed):
     return row
 
 
-def run_with_retry(name, X, y, seed):
+RETRY_SLEEP_S = 60  # pause before the single retry (lets a transient OOM clear)
+
+
+def run_with_retry(name, X, y, seed, runner=None, sleep=time.sleep):
+    """Run one bed, retrying once; a second failure returns an error row instead of raising, so earlier beds survive (12-F65)."""
+    runner = runner or run_bed
     try:
-        return run_bed(name, X, y, seed)
+        return runner(name, X, y, seed)
     except Exception as e:
         logger.debug("run_bed %s seed=%s failed: %s: %s", name, seed, type(e).__name__, e)
         _ckpt(f"RETRY {name} seed={seed} after error: {type(e).__name__}: {e}")
-        time.sleep(60)
-        return run_bed(name, X, y, seed)
+        sleep(RETRY_SLEEP_S)
+    try:
+        return runner(name, X, y, seed)
+    except Exception as e:
+        logger.warning("run_bed %s seed=%s failed twice: %s: %s", name, seed, type(e).__name__, e)
+        _ckpt(f"FAILED {name} seed={seed} twice: {type(e).__name__}: {e}")
+        return dict(bed=name, seed=seed, error=f"{type(e).__name__}: {e}")
+
+
+def append_row(path, row):
+    """Append one result row to the CSV at ``path`` right away (header written on first use); a later crash cannot lose it.
+
+    A failure row has different columns, so it goes to ``<path>.failed.csv`` instead of misaligning the main file.
+    """
+    if "error" in row:
+        path = path + ".failed.csv"
+    pd.DataFrame([row]).to_csv(path, mode="a", header=not os.path.exists(path), index=False)
 
 
 def main():
@@ -290,11 +310,20 @@ def main():
         Xs, ys, _ = make_dataset(n_samples=5000, seed=seed)
         beds.append(("synth", Xs, ys, seed))
 
+    rows_csv = bench_out("permodel_rows.csv")
+    for stale in (rows_csv, rows_csv + ".failed.csv"):
+        if os.path.exists(stale):
+            os.remove(stale)
     for name, X, y, seed in beds:
-        allrows.append(run_with_retry(name, X, y, seed))
+        row = run_with_retry(name, X, y, seed)
+        append_row(rows_csv, row)
+        allrows.append(row)
 
     df = pd.DataFrame(allrows)
-    df.to_csv(bench_out("permodel_rows.csv"), index=False)
+    if "error" in df.columns and df["error"].notna().any():
+        print("\n=== FAILED BEDS (excluded from the means) ===", flush=True)
+        print(df[df["error"].notna()][["bed", "seed", "error"]].to_string(index=False), flush=True)
+        df = df[df["error"].isna()].drop(columns="error")
 
     # aggregate per bed
     print("\n=== ALL ROWS ===", flush=True)

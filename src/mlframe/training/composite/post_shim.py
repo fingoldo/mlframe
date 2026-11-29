@@ -259,3 +259,19 @@ class PrePipelinePredictShim(BaseEstimator):
         # OOF composite-path does ``clone(model.estimator_)`` when ``isinstance(model, CompositeTargetEstimator)``. Forwarding ``estimator_`` from the inner keeps that path working when the composite wrapper is nested inside a shim.
         inner = self.model
         return getattr(inner, "estimator_", inner)
+
+
+def shims_for_entries(entries: Any, name_prefix: str) -> list[tuple[str, "PrePipelinePredictShim"]]:
+    """``(name, PrePipelinePredictShim)`` for every suite entry that has a predictor, named ``<name_prefix>#<position>``.
+
+    The position counts every entry, including skipped ones, so a component keeps the same name whether or not a neighbour had no ``predict``.
+    The entry's own ``pre_pipeline`` (outer frame preparation) rides on the shim; composite wrappers handle their transform themselves.
+    """
+    out: list[tuple[str, PrePipelinePredictShim]] = []
+    for i, entry in enumerate(entries or []):
+        inner = getattr(entry, "model", None) or entry
+        if not hasattr(inner, "predict"):
+            continue
+        name = f"{name_prefix}#{i}"
+        out.append((name, PrePipelinePredictShim(inner, getattr(entry, "pre_pipeline", None), name)))
+    return out

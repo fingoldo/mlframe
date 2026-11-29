@@ -29,6 +29,7 @@ def test_empty_bins_have_nan_x_and_the_diagonal_keeps_the_grid():
     panel = _calib_grid_panel(y, proba, ["a", "b"])
     assert len(panel.x) == len(panel.y) == 3
     np.testing.assert_allclose(panel.x[0], np.linspace(0.05, 0.95, 10))
+    assert len(panel.x[1:]) == len(panel.y[1:]) == 2
     for xs, ys in zip(panel.x[1:], panel.y[1:]):
         assert np.array_equal(np.isnan(xs), np.isnan(np.asarray(ys)))
         assert np.isnan(xs).any()

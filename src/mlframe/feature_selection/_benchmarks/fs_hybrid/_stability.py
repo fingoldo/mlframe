@@ -81,22 +81,20 @@ def selection_sets(records: Iterable[Dict[str, Any]], arm: str, scenario: str, k
     too wide for the runner's storage cap -- are skipped here and counted by the caller through `n_sets`,
     never silently folded in as empty selections.
     """
-    out: List[SelectionSet] = []
+    # Repeated cv_seed selections on the same data are not independent draws: keep one per dataset seed, the lowest cv_seed, so n_sets and phi count datasets (12-F15).
+    chosen: Dict[int, Tuple[int, SelectionSet]] = {}
     for rec in records:
         if rec.get("status") != "ok" or rec.get("arm") != arm or rec.get("scenario") != scenario:
             continue
         block = (rec.get("selected") or {}).get(k_label)
         if not isinstance(block, dict) or block.get("status") != "ok":
             continue
-        out.append(
-            SelectionSet(
-                arm=str(arm),
-                scenario=str(scenario),
-                dataset_seed=int(rec["dataset_seed"]),
-                columns=tuple(str(c) for c in block.get("columns", ())),
-            )
-        )
-    return out
+        seed = int(rec["dataset_seed"])
+        cv_seed = int(rec.get("cv_seed", 0) or 0)
+        if seed in chosen and chosen[seed][0] <= cv_seed:
+            continue
+        chosen[seed] = (cv_seed, SelectionSet(arm=str(arm), scenario=str(scenario), dataset_seed=seed, columns=tuple(str(c) for c in block.get("columns", ()))))
+    return [chosen[seed][1] for seed in sorted(chosen)]
 
 
 def nogueira_stability(sets: Sequence[SelectionSet], n_features: Optional[int] = None) -> StabilityResult:

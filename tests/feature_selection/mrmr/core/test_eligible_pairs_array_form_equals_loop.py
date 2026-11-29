@@ -40,5 +40,7 @@ def test_equals_the_loop(dtype):
     want = _loop(pairs, cached, checked, numeric)
     got = _eligible_pairs(pairs, cached, checked, numeric)
     assert got[0] == want[0]
+    assert len(got) == len(want)
+    assert got[1:] and want[1:]
     for g, w in zip(got[1:], want[1:]):
         assert np.allclose(np.asarray(g, dtype=np.float64), np.asarray(w, dtype=np.float64), rtol=1e-6, atol=0)

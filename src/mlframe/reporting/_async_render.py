@@ -27,6 +27,8 @@ until everything submitted before it is done (used by the combined-HTML index, w
 from __future__ import annotations
 
 import atexit
+import copy
+import dataclasses
 import logging
 import os
 import queue
@@ -169,6 +171,42 @@ def _thread_entry(fn: Callable[..., Any], args: tuple, kwargs: dict) -> Tuple[An
     return value, time.perf_counter() - t0
 
 
+_NESTED_ARRAY_DEPTH = 3  # how many container / dataclass levels below a task argument are searched for arrays
+
+
+def _map_nested(v: Any, leaf: Callable[[Any], Any], depth: int = _NESTED_ARRAY_DEPTH) -> Any:
+    """``v`` with ``leaf`` applied to every array (or descriptor) reachable through dataclass fields, lists, tuples and dicts, up to ``depth`` levels.
+
+    A container whose members all come back unchanged is returned as the same object, so an argument without arrays is never copied. A changed dataclass is
+    shallow-copied and the replaced fields set on the copy (``object.__setattr__``, which also serves frozen and slotted classes); the caller's object is not modified.
+    """
+    new = leaf(v)
+    if new is not v or depth <= 0:
+        return new
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        changes = {}
+        for f in dataclasses.fields(v):
+            old = getattr(v, f.name, None)
+            mapped = _map_nested(old, leaf, depth - 1)
+            if mapped is not old:
+                changes[f.name] = mapped
+        if not changes:
+            return v
+        clone = copy.copy(v)
+        for name, value in changes.items():
+            object.__setattr__(clone, name, value)
+        return clone
+    if isinstance(v, (list, tuple)):
+        items = [_map_nested(x, leaf, depth - 1) for x in v]
+        if all(a is b for a, b in zip(items, v)):
+            return v
+        return type(v)(items) if type(v) in (list, tuple) else v
+    if isinstance(v, dict):
+        mapped_items = {k: _map_nested(x, leaf, depth - 1) for k, x in v.items()}
+        return v if all(mapped_items[k] is v[k] for k in v) else mapped_items
+    return v
+
+
 def _process_entry(fn: Callable[..., Any], args: tuple, kwargs: dict, descs: List[SharedArrayDescriptor]) -> Tuple[Any, float]:
     """Worker-process entry: map shared arrays, call ``fn``, unmap. Descriptors inside ``args``/``kwargs`` become views."""
     t0 = time.perf_counter()
@@ -182,7 +220,7 @@ def _process_entry(fn: Callable[..., Any], args: tuple, kwargs: dict, descs: Lis
                 return attach_array(v)
             return v
 
-        value = fn(*[_resolve(a) for a in args], **{k: _resolve(v) for k, v in kwargs.items()})
+        value = fn(*[_map_nested(a, _resolve) for a in args], **{k: _map_nested(v, _resolve) for k, v in kwargs.items()})
     finally:
         for d in attached:
             detach_array(d)
@@ -510,8 +548,12 @@ class ReportRenderQueue:
             return v
 
         try:
-            new_args = tuple(conv(a) for a in args)
-            new_kwargs = {k: conv(v) for k, v in kwargs.items()}
+            if self.backend == "thread":
+                new_args = tuple(conv(a) for a in args)
+                new_kwargs = {k: conv(v) for k, v in kwargs.items()}
+            else:  # arrays inside a spec dataclass or a container are shared as well, not pickled once per task (26-F21)
+                new_args = tuple(_map_nested(a, conv) for a in args)
+                new_kwargs = {k: _map_nested(v, conv) for k, v in kwargs.items()}
         except BaseException:
             if self._pool is not None:
                 for d in descs:

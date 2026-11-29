@@ -31,7 +31,7 @@ def _mixed_strength(seed=0, n=1500, p=1500, n_strong=6, n_weak=6, strong_weight=
     logit = logit / logit.std() * 2.0
     y = (rng.random(n) < 1 / (1 + np.exp(-logit))).astype(int)
     cols = [f"f{i}" for i in range(p)]
-    return pd.DataFrame(X, columns=cols), pd.Series(y), set(strong), set(weak)
+    return pd.DataFrame(X, columns=cols), pd.Series(y), set(strong), set(weak), set()
 
 
 def _pure_strong(seed=0, n=1500, p=1500, n_strong=6, strong_weight=1.0):
@@ -42,7 +42,7 @@ def _pure_strong(seed=0, n=1500, p=1500, n_strong=6, strong_weight=1.0):
     logit = logit / logit.std() * 2.0
     y = (rng.random(n) < 1 / (1 + np.exp(-logit))).astype(int)
     cols = [f"f{i}" for i in range(p)]
-    return pd.DataFrame(X, columns=cols), pd.Series(y), set(strong), set()
+    return pd.DataFrame(X, columns=cols), pd.Series(y), set(strong), set(), set()
 
 
 def _pure_noise(seed=0, n=1500, p=1500):
@@ -50,7 +50,7 @@ def _pure_noise(seed=0, n=1500, p=1500):
     X = rng.standard_normal((n, p)).astype(np.float32)
     y = (rng.random(n) < 0.5).astype(int)
     cols = [f"f{i}" for i in range(p)]
-    return pd.DataFrame(X, columns=cols), pd.Series(y), set(), set()
+    return pd.DataFrame(X, columns=cols), pd.Series(y), set(), set(), set()
 
 
 def _regime(seed, redundancy_rho=0.0, snr=8.0):
@@ -62,7 +62,8 @@ def _regime(seed, redundancy_rho=0.0, snr=8.0):
         n_noise=200, snr=snr, task="binary", seed=seed,
     )
     informative = {c for c, r in roles.items() if r == "informative"}
-    return Xdf, pd.Series(y), informative, set()
+    redundant = {c for c, r in roles.items() if r == "redundant"}
+    return Xdf, pd.Series(y), informative, set(), redundant
 
 
 ARMS = dict(
@@ -73,7 +74,12 @@ ARMS = dict(
 )
 
 
-def run_one(name, Xdf, y, informative, weak, seed, arm_kwargs):
+def count_selected_roles(selected, informative, weak, redundant) -> tuple:
+    """Return ``(n_noise, n_redundant)`` among ``selected``: a correctly picked redundant copy is reported separately, not as noise (13-F11)."""
+    return len(selected - informative - weak - redundant), len(selected & redundant)
+
+
+def run_one(name, Xdf, y, informative, weak, redundant, seed, arm_kwargs):
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     sel = ShapProxiedFS(classification=True, random_state=seed, verbose=False, n_jobs=1, prescreen_ladder_mode="off", **arm_kwargs)
@@ -82,8 +88,8 @@ def run_one(name, Xdf, y, informative, weak, seed, arm_kwargs):
     wall = time.perf_counter() - t0
     selected = set(sel.selected_features_)
     weak_recall = len(weak & selected) / max(1, len(weak)) if weak else float("nan")
-    noise_selected = len(selected - informative - weak)
-    return dict(bed=name, seed=seed, wall=wall, n_selected=len(selected), weak_recall=weak_recall, noise_selected=noise_selected)
+    noise_selected, redundant_selected = count_selected_roles(selected, informative, weak, redundant)
+    return dict(bed=name, seed=seed, wall=wall, n_selected=len(selected), weak_recall=weak_recall, noise_selected=noise_selected, redundant_selected=redundant_selected)
 
 
 def main():
@@ -96,18 +102,18 @@ def main():
         beds.append(("regime_redundancy", *_regime(seed, redundancy_rho=0.8, snr=8.0), seed))
 
     rows = []
-    for bed_name, Xdf, y, informative, weak, seed in beds:
+    for bed_name, Xdf, y, informative, weak, redundant, seed in beds:
         for arm_name, arm_kwargs in ARMS.items():
-            row = run_one(bed_name, Xdf, y, informative, weak, seed, arm_kwargs)
+            row = run_one(bed_name, Xdf, y, informative, weak, redundant, seed, arm_kwargs)
             row["arm"] = arm_name
             rows.append(row)
             print(f"{bed_name:24s} seed={seed} arm={arm_name:8s} wall={row['wall']:.2f}s "
                   f"n_selected={row['n_selected']:3d} weak_recall={row['weak_recall']:.2f} "
-                  f"noise_selected={row['noise_selected']}")
+                  f"noise_selected={row['noise_selected']} redundant_selected={row['redundant_selected']}")
 
     df = pd.DataFrame(rows)
     print("\n=== summary (mean over seeds) ===")
-    print(df.groupby(["bed", "arm"])[["wall", "n_selected", "weak_recall", "noise_selected"]].mean().to_string())
+    print(df.groupby(["bed", "arm"])[["wall", "n_selected", "weak_recall", "noise_selected", "redundant_selected"]].mean().to_string())
 
 
 if __name__ == "__main__":

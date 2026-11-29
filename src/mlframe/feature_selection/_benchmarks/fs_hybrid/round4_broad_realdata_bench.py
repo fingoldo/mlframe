@@ -81,7 +81,12 @@ OPENML_SETS = [
 
 
 def _clean_xy(d, name, feat_budget):
-    """Coerce a fetched OpenML bundle to (numeric X df with safe f-names, binary y series, used_feat_count)."""
+    """Coerce a fetched OpenML bundle to (numeric X df with safe f-names, binary y series, used_feat_count).
+
+    The binary target is "the largest class vs the rest" (same as round3 ``load_real``). On a multi-class bed the
+    reported AUC is therefore the one-vs-rest AUC of that single class, not a multi-class score (12-F63); the
+    results header says so.
+    """
     X = d.data
     if not isinstance(X, pd.DataFrame):
         X = pd.DataFrame(X)
@@ -321,6 +326,22 @@ def load_with_retry(name, kw):
 
 
 # ---------------------------------------------------------------------------- report
+def failed_strategy_lines(df) -> list:
+    """Markdown lines listing every failed (dataset, strategy) with its error; empty when nothing failed (12-F64).
+
+    A failed strategy is stored with NaN metrics, which drop out of the delta tables and so look like a missing
+    cell; this section keeps the failure and its message visible in results.md.
+    """
+    if "error" not in df.columns:
+        return []
+    bad = df[df["error"].notna()]
+    if bad.empty:
+        return []
+    out = ["\n## FAILED strategies (excluded from the deltas above)\n", "| dataset | strategy | error |", "|---|---|---|"]
+    out += [f"| {r['dataset']} | {r['strategy']} | {str(r['error']).replace('|', '/')} |" for _, r in bad.iterrows()]
+    return out
+
+
 def write_results(df):
     if df.empty:
         with open(RESULTS, "w", encoding="ascii", errors="replace") as f:
@@ -330,7 +351,9 @@ def write_results(df):
     lines = ["# Broad real-data FS validation (round-4)\n",
              "Honest 60/40 stratified split; downstream held-out AUC (lgbm / logit / knn) + mean.",
              ("Strategies: all (no selection) | mrmr_fe (incumbent) | hybrid (3 shipped hybrid wins) | "
-             "mrmr_tree (MRMRTreeRescued rescue win).\n")]
+             "mrmr_tree (MRMRTreeRescued rescue win).\n"),
+             ("Target = the LARGEST class vs the rest: on multi-class beds (isolet, scene ...) AUC is the one-vs-rest AUC of that "
+              "single class, not a multi-class score.\n")]
 
     # full table
     lines.append("## Full dataset x strategy table\n")
@@ -383,6 +406,8 @@ def write_results(df):
         if regset:
             out += f" REGRESSIONS: {regset}."
         return out
+
+    lines += failed_strategy_lines(df)
 
     lines.append("\n## Generalisation verdict\n")
     lines.append("Threshold: |delta| > 0.002 mean-AUC counts as a win/regression; within is a tie.\n")

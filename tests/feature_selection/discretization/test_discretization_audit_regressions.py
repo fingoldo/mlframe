@@ -72,7 +72,7 @@ def test_cuda_fastpath_failure_is_warned_not_debug(monkeypatch, caplog):
 
     monkeypatch.setattr(disc_mod, "discretize_2d_array_cuda", _boom)
     with caplog.at_level(logging.WARNING):
-        out = disc_mod.discretize_2d_array(arr, n_bins=10, method="quantile", dtype=np.int8)
+        out = disc_mod.discretize_2d_array(arr, n_bins=10, method="uniform", dtype=np.int8)  # a finite float32 quantile frame takes the radix column-block path first and never reaches the full-upload kernel
     assert out.shape == arr.shape
     assert any("CUDA fastpath failed" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
 

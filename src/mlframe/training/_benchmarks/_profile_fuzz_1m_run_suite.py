@@ -59,7 +59,7 @@ def _run_suite_profiled(
     from mlframe.training.extractors import SimpleFeaturesAndTargetsExtractor
     # Lazy to break the top-level sibling-split cycle (parent re-exports this body at its bottom); these helpers are
     # defined in the parent before that bottom import, so a lazy pull here is safe and keeps the import graph acyclic.
-    from ._profile_fuzz_1m import _build_composite_discovery_config_for_1m_inline, _make_synthetic_frame
+    from ._profile_fuzz_1m import _build_composite_discovery_config_for_1m_inline
 
     # n_rows is the user-supplied UPPER bound. Heavy-axis combinations downstream may shrink
     # the frame to keep RAM bounded on commodity hardware (boruta_shap surrogate + SHAP
@@ -68,8 +68,8 @@ def _run_suite_profiled(
     # below at the axis-sampling block (search for ``_effective_n_rows``); the FULL frame is
     # built once anyway because the synthetic builder is O(n_rows) cheap and we slice via
     # ``df.head(_effective_n_rows)`` after the axes are known.
-    df = _make_synthetic_frame(target_type, n_rows, seed=seed)
-    print(f"  built frame: {len(df):_} rows x {len(df.columns)} cols")
+    # The frame is built ONCE, after the axes decide the effective row count and the extra-target / ts knobs (it used to be built here at the full n_rows and
+    # rebuilt below whenever extras were needed: two 1M-row builds, 32-F27).
 
     # Seed-derived axis variations drawn from ``_3WAY_AXES`` in
     # ``tests/training/_fuzz_combo.py``. Previously the harness only varied
@@ -199,7 +199,7 @@ def _run_suite_profiled(
     # Re-build the frame WITH the extra-target / ts knobs at the EFFECTIVE row count
     # (post heavy-axis row cap above). The first build above used full ``n_rows`` and
     # gets replaced when extras are needed; otherwise we slice the pre-built frame.
-    df = _run_suite_profiled_gets_replaced_extras_needed(_frame_extra_targets, _frame_add_ts, target_type, _effective_n_rows, seed, df)
+    df = _run_suite_profiled_gets_replaced_extras_needed(_frame_extra_targets, _frame_add_ts, target_type, _effective_n_rows, seed, n_rows)
 
     # FTE kwargs: list the requested targets per type. The legacy single-target path is
     # preserved when _n_targets=1 and _weight_schema=uniform_only (no ts).
@@ -581,7 +581,7 @@ def _run_suite_profiled_downstream_will_pick_up(_n_targets, _mix_target_types, t
             _frame_extra_targets.append(("y2", "reg" if target_type == "regression" else "bin"))
 
 
-def _run_suite_profiled_gets_replaced_extras_needed(_frame_extra_targets, _frame_add_ts, target_type, _effective_n_rows, seed, df):
+def _run_suite_profiled_gets_replaced_extras_needed(_frame_extra_targets, _frame_add_ts, target_type, _effective_n_rows, seed, n_rows):
     """Block of _run_suite_profiled starting at ``if _frame_extra_targets or _frame_add_ts:``."""
     from mlframe.training._benchmarks._profile_fuzz_1m import _make_synthetic_frame
 
@@ -591,11 +591,13 @@ def _run_suite_profiled_gets_replaced_extras_needed(_frame_extra_targets, _frame
             extra_targets=_frame_extra_targets, add_ts=_frame_add_ts,
         )
         print(f"  rebuilt frame with extras: targets={[t[0] for t in _frame_extra_targets]} add_ts={_frame_add_ts}")
-    elif _effective_n_rows < len(df):
-        # No extras to add, just trim. ``head`` works for both pandas + polars and is O(1)
-        # (zero-copy view; the un-referenced lower portion is GC'd on the next collection).
-        df = df.head(_effective_n_rows)
-        print(f"  trimmed frame to {_effective_n_rows:_} rows for heavy-axis cap")
+    else:
+        # No extras: the plain frame at the full n_rows (so its values match the earlier build), trimmed with ``head`` (O(1) zero-copy view on pandas and polars).
+        df = _make_synthetic_frame(target_type, n_rows, seed=seed)
+        print(f"  built frame: {len(df):_} rows x {len(df.columns)} cols")
+        if _effective_n_rows < len(df):
+            df = df.head(_effective_n_rows)
+            print(f"  trimmed frame to {_effective_n_rows:_} rows for heavy-axis cap")
     return df
 
 

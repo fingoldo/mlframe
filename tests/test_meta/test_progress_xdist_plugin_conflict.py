@@ -29,9 +29,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def test_no_xdist_flag_does_not_crash_with_plugin_validation_error():
     """Collecting under ``-p no:xdist`` must succeed, not crash at plugin validation."""
+    # The child runs pytest in-process so it can report whether collecting one file (which loads the root conftest) pulled the feature-selection stack in: the conftest
+    # used to import it to patch four modules and again at session end to free GPU buffers, about 20 s of imports for every pytest process and xdist worker.
+    driver = "import sys, pytest; rc = pytest.main(sys.argv[1:]); print('FILTERS_STACK_LOADED', 'mlframe.feature_selection.filters' in sys.modules); sys.exit(int(rc))"
     result = subprocess.run(
         [
-            sys.executable, "-m", "pytest", "--collect-only", "-q", str(Path(__file__).resolve()), "-p", "no:xdist", "--no-cov",
+            sys.executable, "-c", driver, "--collect-only", "-q", str(Path(__file__).resolve()), "-p", "no:xdist", "--no-cov",
             # The project addopts carry ``--dist loadgroup``, an xdist-only option: with xdist disabled it is an unknown argument, so the run
             # never reaches collection. The regression under test is the plugin-validation crash, so the addopts are restated without it.
             "-o", "addopts=-ra -s --strict-markers --strict-config --timeout=900 --ignore=legacy --ignore=benchmarks --ignore=profiling -p no:anyio -p no:asyncio",
@@ -47,4 +50,5 @@ def test_no_xdist_flag_does_not_crash_with_plugin_validation_error():
     assert "PluginValidationError" not in combined, combined
     assert "INTERNALERROR" not in combined, combined
     assert result.returncode == 0, combined
+    assert "FILTERS_STACK_LOADED False" in result.stdout, "loading the root conftest imported the feature-selection stack; patch only modules already in sys.modules"
     assert "test_no_xdist_flag_does_not_crash_with_plugin_validation_error" in result.stdout, combined

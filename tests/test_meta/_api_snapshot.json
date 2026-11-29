@@ -408,10 +408,6 @@
     "module": "mlframe.training.targets.target_temporal_audit",
     "signature": "(df:any:0:, timestamp_col:any:0:, targets:any:0:, granularity:kw:1:'auto', min_bin_fraction:kw:1:0.5, method:kw:1:'pelt', pelt_model:kw:1:'l2', pelt_penalty:kw:1:None, pelt_min_segment_size:kw:1:2, z_threshold:kw:1:3.0, z_window:kw:1:None, min_anomaly_run:kw:1:2, drift_warn_threshold:kw:1:0.1)"
   },
-  "baselines": {
-    "kind": "value",
-    "type": "module"
-  },
   "benjamini_hochberg_reject": {
     "kind": "callable",
     "module": "mlframe.training.composite.discovery._eval_stats",
@@ -422,22 +418,10 @@
     "module": "mlframe.training.composite.discovery._calibration_gate",
     "signature": "(gain:any:0:, oof_residuals:any:0:, infold_residuals:any:1:None, scale:kw:1:None, penalty_weight:kw:1:1.0, bias_weight:kw:1:1.0, var_weight:kw:1:1.0)"
   },
-  "calibration_params": {
-    "kind": "value",
-    "type": "module"
-  },
-  "callbacks": {
-    "kind": "value",
-    "type": "module"
-  },
   "canonical_predict_proba_shape": {
     "kind": "callable",
     "module": "mlframe.training._classif_helpers",
     "signature": "(probs:any:0:, classes_:any:1:None)"
-  },
-  "cb": {
-    "kind": "value",
-    "type": "module"
   },
   "clean_ram_and_gpu": {
     "kind": "callable",
@@ -449,10 +433,6 @@
     "module": "mlframe.training.targets_performance",
     "signature": "(runs:any:0:, split:kw:1:'test', normalisation:kw:1:'rank')"
   },
-  "composite": {
-    "kind": "value",
-    "type": "module"
-  },
   "compute_label_distribution_drift": {
     "kind": "callable",
     "module": "mlframe.training.drift_report",
@@ -461,16 +441,12 @@
   "compute_signature": {
     "kind": "callable",
     "module": "mlframe.training._dataset_cache_fingerprint",
-    "signature": "(X:any:0:, extra:kw:1:())"
+    "signature": "(X:any:0:, extra:kw:1:(), exact_numeric:kw:1:False)"
   },
   "config_from_dict": {
     "kind": "callable",
     "module": "mlframe.training.configs",
     "signature": "(config_class:any:0:, params:any:0:)"
-  },
-  "configs": {
-    "kind": "value",
-    "type": "module"
   },
   "configure_training_params": {
     "kind": "callable",
@@ -486,10 +462,6 @@
     "kind": "callable",
     "module": "mlframe.training._conformal_finalize",
     "signature": "(y_pred_test:kw:0:, y_true_test:kw:0:, residuals_cal:kw:1:None, y_pred_cal:kw:1:None, oof_residuals:kw:1:None, alphas:kw:1:(0.1,), score:kw:1:'normalized', structure:kw:1:'iid')"
-  },
-  "core": {
-    "kind": "value",
-    "type": "module"
   },
   "create_linear_model": {
     "kind": "callable",
@@ -510,14 +482,6 @@
     "kind": "callable",
     "module": "mlframe.training._overlapping_walk_forward_cv",
     "signature": "(metric_curves:any:0:, max_sign_change_ratio:any:1:0.4, min_seeds:any:1:2, maximize:any:1:True)"
-  },
-  "diagnostics": {
-    "kind": "value",
-    "type": "module"
-  },
-  "drift_report": {
-    "kind": "value",
-    "type": "module"
   },
   "drop_columns_from_dataframe": {
     "kind": "callable",
@@ -558,22 +522,6 @@
     "kind": "callable",
     "module": "mlframe.training._uncertainty_eval",
     "signature": "(predict_fn:any:0:, X:any:0:, y:any:0:, n:kw:1:16, sigma_scale:kw:1:0.02, seed:kw:1:0)"
-  },
-  "evaluation": {
-    "kind": "value",
-    "type": "module"
-  },
-  "extractors": {
-    "kind": "value",
-    "type": "module"
-  },
-  "feature_drift_report": {
-    "kind": "value",
-    "type": "module"
-  },
-  "feature_handling": {
-    "kind": "value",
-    "type": "module"
   },
   "filter_existing": {
     "kind": "callable",
@@ -665,18 +613,10 @@
     "module": "mlframe.training._precompute",
     "signature": "(train_df:any:0:, max_ncats_to_track:any:1:1000)"
   },
-  "helpers": {
-    "kind": "value",
-    "type": "module"
-  },
   "infer_split_structure": {
     "kind": "callable",
     "module": "mlframe.training._conformal_finalize",
     "signature": "(time_column:kw:1:None, cv_strategy:kw:1:None, use_groups:kw:1:False, bucket_stratify:kw:1:False, wholeday_splitting:kw:1:False)"
-  },
-  "io": {
-    "kind": "value",
-    "type": "module"
   },
   "is_linear_model": {
     "kind": "callable",
@@ -692,10 +632,6 @@
     "kind": "callable",
     "module": "mlframe.training.models",
     "signature": "(model_name:any:0:)"
-  },
-  "lgb_shim": {
-    "kind": "value",
-    "type": "module"
   },
   "list_registered": {
     "kind": "callable",
@@ -727,10 +663,6 @@
     "module": "mlframe.training._ram_helpers",
     "signature": "()"
   },
-  "loss_recommendation": {
-    "kind": "value",
-    "type": "module"
-  },
   "make_dmatrix": {
     "kind": "callable",
     "module": "mlframe.training._model_factories",
@@ -761,10 +693,6 @@
     "module": "mlframe.training._mc_dropout",
     "signature": "(module:any:0:, X:any:0:, n:kw:1:16)"
   },
-  "models": {
-    "kind": "value",
-    "type": "module"
-  },
   "parse_catboost_devices": {
     "kind": "callable",
     "module": "mlframe.training.helpers",
@@ -774,14 +702,6 @@
     "kind": "callable",
     "module": "mlframe.training.phases",
     "signature": "()"
-  },
-  "phases": {
-    "kind": "value",
-    "type": "module"
-  },
-  "pipeline": {
-    "kind": "value",
-    "type": "module"
   },
   "plot_residual_diagnostics": {
     "kind": "callable",
@@ -823,10 +743,6 @@
     "module": "mlframe.training.preprocessing",
     "signature": "(df:any:0:, config:any:0:, verbose:any:1:1)"
   },
-  "preprocessing": {
-    "kind": "value",
-    "type": "module"
-  },
   "process_infinities": {
     "kind": "callable",
     "module": "mlframe.training._nan_processing",
@@ -846,10 +762,6 @@
     "kind": "callable",
     "module": "mlframe.training._nan_processing",
     "signature": "(df:any:0:, fill_value:any:1:0.0, verbose:any:1:1)"
-  },
-  "provenance": {
-    "kind": "value",
-    "type": "module"
   },
   "rank_transforms_by_waic": {
     "kind": "callable",
@@ -880,10 +792,6 @@
     "kind": "callable",
     "module": "mlframe.training._nan_processing",
     "signature": "(df:any:0:, verbose:any:1:1)"
-  },
-  "reporting": {
-    "kind": "value",
-    "type": "module"
   },
   "run_grid": {
     "kind": "callable",
@@ -935,14 +843,6 @@
     "module": "mlframe.training._regression_calibration",
     "signature": "(pred_transformed:any:0:, residuals_cal:any:0:, inverse_fn:any:0:, max_cal:kw:1:2000, seed:kw:1:0)"
   },
-  "splitting": {
-    "kind": "value",
-    "type": "module"
-  },
-  "strategies": {
-    "kind": "value",
-    "type": "module"
-  },
   "stratified_split": {
     "kind": "callable",
     "module": "mlframe.training._split_helpers",
@@ -958,10 +858,6 @@
     "module": "mlframe.training._format",
     "signature": "(name:any:0:)"
   },
-  "targets": {
-    "kind": "value",
-    "type": "module"
-  },
   "train_and_evaluate_model": {
     "kind": "callable",
     "module": "mlframe.training._trainer_train_and_evaluate",
@@ -972,10 +868,6 @@
     "module": "mlframe.training.automl",
     "signature": "(train_df:any:0:, test_df:any:1:None, target_name:any:1:'target', config:any:1:None, verbose:any:1:1)"
   },
-  "train_eval": {
-    "kind": "value",
-    "type": "module"
-  },
   "train_mlframe_models_suite": {
     "kind": "callable",
     "module": "mlframe.training.core._main_train_suite",
@@ -985,10 +877,6 @@
     "kind": "callable",
     "module": "mlframe.training.ranking._ranker_suite_train",
     "signature": "(df:any:0:, target_name:any:0:, model_name:any:0:, features_and_targets_extractor:any:0:, mlframe_models:kw:1:None, use_mlframe_ensembles:kw:1:True, ranking_config:kw:1:None, test_size:kw:1:0.15, val_size:kw:1:0.15, iterations:kw:1:200, learning_rate:kw:1:0.1, early_stopping_rounds:kw:1:30, eval_at:kw:1:(1, 5, 10), ensemble_method:kw:1:None, save_dir:kw:1:None, random_seed:kw:1:42, verbose:kw:1:1, plot_file:kw:1:None, plot_outputs:kw:1:None, ltr_panels:kw:1:None, mlp_kwargs:kw:1:None, dummy_baselines_config:kw:1:None, feature_selection_config:kw:1:None, rfecv_models:kw:1:None)"
-  },
-  "trainer": {
-    "kind": "value",
-    "type": "module"
   },
   "tta_predict": {
     "kind": "callable",
@@ -1004,13 +892,5 @@
     "kind": "callable",
     "module": "mlframe.training.metrics_registry",
     "signature": "(target_type:any:0:, name:any:0:)"
-  },
-  "utils": {
-    "kind": "value",
-    "type": "module"
-  },
-  "xgb_shim": {
-    "kind": "value",
-    "type": "module"
   }
 }

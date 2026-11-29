@@ -9,6 +9,7 @@ kernel-tuning entry ``partition_codes_backend`` (work = rows x columns).
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any, Optional, cast
 
 import numpy as np
@@ -30,7 +31,7 @@ _SALT = 1
 
 
 _CODES_SRC = r"""
-extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {  // dtype-ok: the edges are float64 (padded by the caller), compared in double as the host kernel does
+extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {  // dtype-ok: the edges are double (padded by the caller), compared in double as the host kernel does
     extern __shared__ double edge_s[];
     const long long col = blockIdx.y;
     for (int e = threadIdx.x; e < n_edges; e += blockDim.x) edge_s[e] = edges[col * n_edges + e];
@@ -48,13 +49,16 @@ extern "C" __global__ void edge_codes(const float* x, const double* edges, const
 """
 _C_TYPES = {1: "signed char", 2: "short", 4: "int", 8: "long long"}
 _CODE_MODULES: dict = {}
+_CODE_MODULES_LOCK = threading.Lock()
 
 
 def _codes_kernel(cp: Any, itemsize: int) -> Any:
     """The compiled ``edge_codes`` kernel writing codes of ``itemsize`` bytes."""
-    if itemsize not in _CODE_MODULES:
-        _CODE_MODULES[itemsize] = cp.RawModule(code=_CODES_SRC.replace("CODE_T", _C_TYPES[itemsize]))
-    return _CODE_MODULES[itemsize].get_function("edge_codes")
+    with _CODE_MODULES_LOCK:
+        if itemsize not in _CODE_MODULES:
+            _CODE_MODULES[itemsize] = cp.RawModule(code=_CODES_SRC.replace("CODE_T", _C_TYPES[itemsize]))
+        module = _CODE_MODULES[itemsize]
+    return module.get_function("edge_codes")
 
 
 @releases_cached_blocks
@@ -78,14 +82,14 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
         from .._device_sort_safe import device_room
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        width = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * (4 + 2 * dt.itemsize)))))
+        col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * (4 + 2 * dt.itemsize)))))
         kernel = _codes_kernel(cp, dt.itemsize)
         threads = 256
         grid_x = int(min((n + threads - 1) // threads, 256))
         out = np.empty((n, k), dtype=dt)
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
-        for j0 in range(0, k, width):
-            j1 = min(k, j0 + width)
+        for j0 in range(0, k, col_block):
+            j1 = min(k, j0 + col_block)
             b = j1 - j0
             xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
             if not bool(cp.isfinite(xd).all()):

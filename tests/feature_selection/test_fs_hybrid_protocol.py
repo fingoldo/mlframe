@@ -125,7 +125,7 @@ def test_matched_k_grid_is_one_two_and_five_times_the_target_size() -> None:
     """The pre-registered grid, capped at the feature count."""
     assert K_MULTIPLIERS == (1, 2, 5)
     assert matched_k_grid(4, n_features=100) == {"1k": 4, "2k": 8, "5k": 20}
-    assert matched_k_grid(4, n_features=10)["5k"] == 10
+    assert matched_k_grid(4, n_features=10) == {"1k": 4, "2k": 8}  # 5k = 20 >= n_features is dropped, not capped (12-F9)
 
 
 def test_continuous_score_produces_a_ranking_and_cuts_at_k() -> None:

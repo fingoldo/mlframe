@@ -415,15 +415,20 @@ def _candidate_corrs_batch(X: Any, live: list, candidates: "list[tuple[int, int]
         return None
     where: dict = {}
     base = None
+    unreadable: list = []
     for k in sorted({k for pair in candidates for k in pair}):
         try:
             w = _column_in_matrix(np.asarray(_column_values(X, live[k])))
-        except Exception:  # a column that cannot be read as an array: one by one
+        except Exception as exc:  # a column that cannot be read as an array: one by one
+            logger.debug("degenerate audit: column %r cannot be read as an array (%s: %s)", live[k], type(exc).__name__, exc)
+            unreadable.append(k)
             continue
         if w is None or w[0].dtype.kind != "f" or (base is not None and w[0] is not base):
             continue
         base = w[0]
         where[k] = w[1]
+    if unreadable:
+        logger.warning("degenerate audit: %d candidate column(s) could not be read as an array and are confirmed one by one (slower path)", len(unreadable))
     ok = [p for p, (a, b) in enumerate(candidates) if a in where and b in where]
     if not ok:
         return None
@@ -579,7 +584,10 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
     numeric_cols: list = []  # names of numeric candidates for the collinearity pass; values are re-read from X when the matrix is filled
     n_rows = 0
 
-    for name, values, verdict, key, n_finite in _scan_columns(_column_arrays(X)):
+    for item in _scan_columns(_column_arrays(X)):
+        # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
+        name, verdict, key, n_finite, length = item[0], item[2], item[3], item[4], int(item[1].shape[0])
+        del item
         if verdict is not None:
             degenerate[name] = verdict
             continue
@@ -591,7 +599,7 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         # collect for the collinearity pass (numeric, non-degenerate only)
         if n_finite >= 2:
             numeric_cols.append(name)
-            n_rows = int(values.shape[0])
+            n_rows = length
 
     # Perfect-collinearity pass - VECTORISED so the whole correlation matrix is one
     # BLAS GEMM (O(n*p^2) in optimised C) instead of a Python O(p^2) loop of np.corrcoef

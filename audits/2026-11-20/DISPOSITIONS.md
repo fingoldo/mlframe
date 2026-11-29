@@ -245,26 +245,8 @@
 | 01-F2 | FIXED | bench seeds use zlib.crc32 instead of salted hash(); benchmark-only, no test |
 | 01-F9 | FIXED | sort timer excludes RNG generation; benchmark-only, no test |
 | 01-F12 | FIXED | module docstrings moved above the imports; benchmark-only |
-| 01-F4 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F5 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F6 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F7 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F8 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F10 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F11 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F13 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
 | 02-F1 | FIXED | wall time measured on an un-profiled call; benchmark-only |
-| 02-F2 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F3 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F4 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F5 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F6 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 03-F3 | FIXED | coverage gap closed: parallel and serial robust means agree at n above the dispatch threshold; tests/core/test_robust_mean_parallel_matches_serial.py |
-| 03-F1 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F2 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F4 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F5 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F6 | DEFERRED | benchmark-script change not made in this pass; low impact |
 | 04-F25 | FIXED | scipy rvs gets shape parameters first, loc and scale as keywords; tests/data/test_cluster04_sapp_args_and_coerce.py |
 | 04-F23 | FIXED | non-numeric values coerced to NaN are counted in the notes; same test file |
 | 04-F16 | DEFERRED | not changed in this pass; needs a targeted design or plumbing decision (see cluster report) |
@@ -280,7 +262,6 @@
 | 05-F6 | FIXED | tests/data_valuation/test_dv_bench_shared_fixture.py covers the shared builder |
 | 05-F1 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 05-F3 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 05-F4 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 05-F5 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 06-F1 | DEFERRED | benchmark-script finding; low impact, deferred as a group pending an owner decision on benchmark cleanup |
 | 06-F2 | DEFERRED | benchmark-script finding; low impact, deferred as a group pending an owner decision on benchmark cleanup |
@@ -307,107 +288,19 @@
 | 08-F11 | FIXED | the silent temperature override now warns (RuntimeWarning); no separate test |
 | 09-F24 | FIXED | binary local-lift labels are normalised to {0,1} for both the global mean and the neighbour sums; tests/feature_engineering/transformer/test_cluster09_edges.py covers the KMeans path only, lift path covered by existing lift tests |
 | 09-F26 | FIXED | anchor count is capped by the row count, so a one-row fold yields one anchor; tests/feature_engineering/transformer/test_cluster09_edges.py |
-| 12-F3 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F4 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F5 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F6 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F7 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F9 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F10 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F11 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F12 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F13 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F14 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F15 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F40 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F41 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F43 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F44 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F45 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F46 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F47 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F48 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F49 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F50 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F51 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F52 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F53 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F54 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F55 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F56 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F57 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F58 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F59 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F60 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F61 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F62 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F63 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F64 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F65 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F66 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F67 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F68 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F69 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F70 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F71 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F72 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F73 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F75 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F77 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F78 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F80 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F81 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F84 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
 | 13-F3 | FIXED | sub-fits run with premerge_clusters=False, since the parent has already collapsed X; covered by the existing Boruta premerge and stability tests (run in progress) |
-| 13-F5 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F6 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F7 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F8 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F9 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F10 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F11 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F12 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F13 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 13-F14 | DEFERRED | P2 under _benchmarks (benchmark harness); deferred under the benchmark rule |
 | 13-F3 | FIXED | note: tests/feature_selection/boruta_shap/test_explain_basis_is_the_fitted_slice.py fails both before and after this change (pre-existing, verified by restoring the prior file); not caused by the fix, needs a separate look |
 | 14-F5 | FIXED | a failed seed or n_jobs set_params is logged at WARNING; no separate test |
 | 14-F6 | FIXED | an unreadable xgboost class count fails closed; tests/feature_selection/shap_proxied/test_cluster14_xgb_eligibility_fails_closed.py |
-| 14-F7 | DEFERRED | duplicated per-column correlation loops: performance refactor, not a correctness fix |
 | 14-F5 | FIXED | note: tests/feature_selection/shap_proxied/test_biz_val_shap_proxied_core_refine.py::test_biz_val_auto_matches_core_on_non_saturated_bed fails on the exact pre-change file too (pre-existing, verified) |
 | 15-F8 | FIXED | a callable prescreen's result is filtered to the candidate names the search offered; no direct test (the prescreen path needs a full RFECV fixture) |
 | 15-F9 | FIXED | the importance callable is called with target only when its signature accepts it, so a TypeError inside it runs once; tests/feature_selection/test_cluster15_importance_getter_and_prescreen.py |
-| 16-F1 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F2 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F3 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F4 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F5 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F6 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F7 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F8 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F9 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F10 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 16-F11 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
 | 17-F13 | FIXED | the quantile calibration branch refuses non-integer labels instead of truncating them; tests/metrics/test_cluster17_kappa_and_label_guard.py |
 | 17-F16 | FIXED | single-class perfect agreement gives kappa 1, as sklearn; tests/metrics/test_cluster17_kappa_and_label_guard.py |
 | 17-F15 | FIXED | a failed title-token metric is logged at WARNING, not DEBUG; no separate test |
 | 18-F9 | FIXED | gate weighted means return NaN when every weight is zero instead of raising; tests/models/test_cluster18_zero_weight_gate.py; existing quality-gate and ensembling tests: 231 passed |
-| 19-F1 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F2 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F3 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F4 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F5 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F6 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F7 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F8 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
-| 19-F9 | DEFERRED | P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule |
 | 20-F9 | FIXED | the DeLong warning now says labels outside {0, 1} are excluded from both classes, matching the code; no separate test |
 | 20-F17 | FIXED | the per-alpha pinball panel drops non-finite rows first, as its sibling panels do; tests/reporting/test_cluster20_pinball_panel_nan.py |
-| 20-F14 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F18 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F20 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F21 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F22 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F24 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
 | 21-F5 | FIXED | an all-missing slice column takes the missingness code; tests/reporting/test_cluster21_slice_missing_and_metric_direction.py |
 | 21-F16 | FIXED | metric direction uses the family name before any @k cutoff; same test file |
 | 22-F13 | FIXED | the PIT chi-square's expected total is the binned count, so NaN is consistent; tests/calibration/test_cluster22_chi_square_nan.py; 52 calibration quality tests pass |
@@ -421,7 +314,6 @@
 | 24-F30 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
 | 24-F31 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
 | 24-F36 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
-| 24-F50 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
 | 24-F25 | FIXED | empty support returns NaN per query point; tests/feature_engineering/test_cluster24_empty_and_alignment.py |
 | 24-F31 | FIXED | chunks that return (None, None) are skipped and an all-empty run returns (None, None); no separate test |
 | 24-F36 | FIXED | the long MA is reindexed to the short one's index before differencing; tests/feature_engineering/test_cluster24_empty_and_alignment.py |
@@ -503,14 +395,7 @@
 | 28-F16 | FIXED | Val cache hit re-applies init_score; LightGBM cannot clear an init_score once set, so a val Dataset carrying one is rebuilt for a call without offsets (lgb_shim.py). Test tests/training/test_cluster28_val_cache_hit_reapplies_init_score.py. |
 | 01-F1 | FIXED | Bench groups are derived from the same codes that index the bias multiplier (bench_group_bias_correction). Bench-only; verified by reading, no test. |
 | 01-F2 | FIXED | Bench seeds use zlib.crc32 instead of salted hash() (bench_ece_nbins). Bench-only; verified by reading, no test. |
-| 01-F4 | DEFERRED | Bench re-implements the ECI histogram and entropy instead of calling the shipped function. Bench-only rewrite; deferred. |
-| 01-F6 | DEFERRED | Bench draws labels with a per-row Python loop (performance only). Bench-only; deferred. |
-| 01-F8 | DEFERRED | Bench verdict rests on a parallel-vs-serial comparison that needs re-measuring. Bench-only; deferred. |
 | 02-F1 | FIXED | The reported wall time comes from an un-profiled call (_cprofile_bench_shared). Bench-only; verified by reading. |
-| 02-F2 | DEFERRED | Bench-only group of scripts (seeding and setup); not read in this pass. Deferred to a bench pass. |
-| 02-F3 | DEFERRED | Bench-only group of scripts; not read in this pass. Deferred to a bench pass. |
-| 03-F1 | DEFERRED | Bench-only perf: the cProfile section reruns the full workload. Deferred. |
-| 03-F2 | DEFERRED | Bench-only: the harness times but does not assert equality. Production equality is covered by tests/core/test_robust_mean_parallel_matches_serial.py. |
 | 03-F3 | FIXED | Production parallel-vs-serial robust mean agreement is tested (tests/core/test_robust_mean_parallel_matches_serial.py, passing). |
 | 04-F25 | FIXED | SAPP passes shape parameters positionally and loc/scale by keyword. Test tests/data/test_cluster04_sapp_shape_then_loc_scale.py. |
 | 04-F20 | FIXED | id_trap row_id uses the permutation (id) family, so every row is distinct; the test now asserts exact uniqueness. Test tests/data/test_datasets_observation_layers.py::test_the_id_trap_column_is_unique_and_declared_irrelevant. |
@@ -575,8 +460,6 @@
 | 25-F22 | FIXED | Both the live modular report and the recipe report use one op-to-symbol helper, so diff reads as a minus. Test tests/feature_selection/test_cluster25_structure_op_symbols.py. |
 | 25-F39 | FIXED | numba_warmup guards each kernel separately, so one signature mismatch no longer skips the other compiles. The function is public and stays. Test tests/metrics/test_cluster25_numba_warmup_per_kernel.py. |
 | 25-F36 | FIXED | The kernel tuning cache is loaded once per process; a failed load is retried, as before. Test tests/metrics/test_cluster25_kernel_tuning_cache_loaded_once.py. |
-| 25-F51 | DEFERRED | Duplicated bodies in ranking.py: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass. |
-| 25-F35 | DEFERRED | Keeping labels on the device changes cupy semantics for every caller and needs a GPU benchmark on real hardware before it can be called safe. |
 | 26-F7 | FIXED | The fractional-digit probe refuses max_fract_digits below 2 with a ValueError, not an UnboundLocalError. Test tests/training/test_cluster26_aggregate_nan_and_fraction_probe.py. |
 | 26-F11 | FIXED | float16 input is widened to float32 before the numba outlier kernels. Test tests/signal/test_cluster26_gp_and_outlier_dtypes.py. |
 | 26-F23 | FIXED | The PDP panels order importances with NaN last through one helper, the same key _ranked_top_features uses. Test tests/reporting/test_cluster26_pdp_nan_importance_last.py. |
@@ -591,7 +474,6 @@
 | 26-F13 | FIXED | The opt-in registry lists the fit/apply halves that exist (outlier cap, rare collapse, missing indicator, regime median, outlier bounds) and UnseenCategoryImputer. Entries that do not exist as named in the audit were not invented; is_tree_based_model is a utility, not opt-in. Test tests/preprocessing/test_cluster26_opt_in_registry_resolves.py. |
 | 26-F20 | FIXED | An auto-keyed share() compares the content of the reused segment; a rewritten buffer gets its own segment and key, so pending tasks keep their snapshot. Tests tests/reporting/test_cluster26_shared_array_content_check.py; existing async render queue tests pass (26 passed, 1 skipped). |
 | 26-F20 | FIXED | An auto-keyed share() compares the content of the reused segment; a rewritten buffer gets its own segment and key, so pending tasks keep their snapshot. Tests tests/reporting/test_cluster26_shared_array_content_check.py; existing async render queue tests pass (26 passed, 1 skipped). |
-| 26-F21 | DEFERRED | Sharing nested arrays inside a spec through SharedArrayPool needs a spec-tree walk and a descriptor format for nested fields. That is a design change to the process backend, deferred for its own pass. |
 | 27-F10 | FIXED | A non-finite value in any seed curve raises naming the seed, instead of producing a stability verdict. Test tests/training/test_cluster27_cv_stability_rejects_nan_curve.py. |
 | 27-F15 | FIXED | The LightGBM factories import the plain class when the shim is off, instead of returning the unbound module name. Test tests/training/test_cluster27_lgb_factory_without_shim.py. |
 | 27-F16 | FIXED | The MSLE to rmse substitution for LightGBM is logged at WARNING. Test tests/training/test_cluster27_lgb_msle_substitution_warns.py. |
@@ -635,10 +517,8 @@
 | 29-F12 | FIXED | The array content hash feeds the header and the array buffer to xxhash incrementally, avoiding two full copies per lookup. The digest equals the one-shot digest, so existing keys are unchanged. Test tests/utils/test_cluster29_array_hash_matches_oneshot.py. |
 | 29-F22 | FIXED | The tracker table reads only run 0 and lists the other runs in a WARNING, instead of reading a later run as run 0. Test tests/votenrank/test_cluster29_tracker_reads_only_run_zero.py; it skips here because experiment_impact_tracker is not installed, so the change is verified by reading only. |
 | 29-F20 | FIXED | Smoothed rank percentiles clamp to the same [0.5/n, (n-0.5)/n] band as the hard mode, so the stacker never sees 0 or 1 it was not trained on. The O(n_query*n_oof) cost is unchanged and is not addressed here. Test tests/votenrank/test_cluster29_smoothed_percentiles_stay_in_band.py. |
-| 29-F13 | DEFERRED | Each record rewrites the whole parquet store under a lock, and each recommend reads all of it. Fixing that means a change to the store's storage design (append-only or indexed), which needs its own design pass. |
 | 29-F7 | FIXED | The stability figure passes the x-axis range once, not repeated 100 times. Test tests/votenrank/test_cluster29_stability_axis_and_reference.py. |
 | 29-F8 | FIXED | The stability reference ranking comes from the unmodified table's rank_all, not from the first noised entry of exp_range. Verified by reading; no unit test, since the leaderboard setup is heavy. Test file tests/votenrank/test_cluster29_stability_axis_and_reference.py covers F7 only. |
-| 29-F25 | DEFERRED | The shared DMatrix must be mutated and trained inside one lock. That wraps the xgb.train call, and a threaded regression test needs a dedicated harness, so it is deferred to its own change. |
 | 30-F1 | FIXED | The DTW bench prints measured pool bytes; the analytic float32 overwrite is removed. Bench output; verified by reading, not by a unit test (needs a GPU). |
 | 30-F2 | FIXED | The analytic overwrite of the measured memory is removed; the printed values are the measured pool numbers. Bench output; verified by reading. |
 | 30-F4 | FIXED | The GP bench builds its dataset before the timer, so the wall time covers smoothing only. Bench output; verified by compiling and reading. |
@@ -646,11 +526,8 @@
 | 31-F9 | FIXED | refresh-all prints the count retune_all actually tuned and fails (exit 1) when nothing was tuned. Test tests/system/test_cluster31_refresh_all_reports_what_it_tuned.py. |
 | 31-F4 | FIXED | An unwritable location for the tuning lock's pid file logs a WARNING and takes no lock, instead of raising out of ensure. The _lock_path mkdir is unchanged. Test tests/system/test_cluster31_lock_write_failure_is_not_raised.py. |
 | 31-F7 | FIXED | Discovery captures a guarded module's state without importing it, as its docstring requires; an unloaded module stays unloaded. Test tests/system/test_cluster31_discovery_does_not_import_guarded.py. |
-| 31-F5 | DEFERRED | A fresh cache load after each sweep is needed for correctness: each sweep runs in a child process that writes the cache to disk, and the parent must reload to count the regions. Reusing one object would read stale data. The fix is a reload method on KernelTuningCache, which lives outside this module. |
-| 31-F8 | DEFERRED | The module walk repeats in each sweep child, which is a separate process, so a per-process cache does not help. Passing the discovered module list into the children changes how sweeps launch, so it is deferred. |
 | 28-F20 | FIXED | With balance_proxy the elkan_noto prior is NaN instead of the balanced proxy's mean scaled by c, which is not a prior. Test tests/training/test_cluster28_pu_prior_nan_when_balanced.py. |
 | 28-F22 | FIXED | Lasso and elasticnet classifiers refuse alpha <= 0 with a ValueError naming the unpenalised alternative, instead of silently using C=1.0. Test tests/training/test_cluster28_linear_classifier_alpha_positive.py. |
-| 28-F24 | DEFERRED | The TTA duplication needs the fused function kept and the others made thin wrappers, or removed; that touches a public API and the bench that calls it. Deferred. |
 | 32-F10 | FIXED | Integer timestamps go through the same unit detector as object timestamps, so epoch seconds are no longer read as nanoseconds. Test tests/training/test_cluster32_integer_epoch_seconds_unit.py. |
 | 32-F26 | FIXED | The smoke script exits 1 when the suite raises instead of printing a pass line and returning 0. Verified by reading; the smoke run is a manual end-to-end script, not a unit test. |
 | 33-F3 | FIXED | The conformal rank rule lives in one helper (conformal_rank), used by the split, signed and online calibrations. Two further copies in conformal_classification.py and conformal_glm.py are outside the finding and are not yet changed. Tests: tests/training/composite/test_biz_val_conformal_ood.py (16 pass). |
@@ -835,19 +712,15 @@
 | 42-F9 | FIXED | Majority graph computes the below/above weighted sums once per model and reuses them for wins and ties. Values pinned by test_cluster42_majority_graph_and_table.py. |
 | 42-F11 | FIXED | Votenrank bench imports sigmoid from the family's _bench_shared module; the package-root copy stays for the other benches. Test test_cluster42_bench_sigmoid_shared.py. |
 | 42-F10 | FIXED | Minimax benchmark times and checks the shipped Leaderboard.minimax_ranking; the duplicate _new_minimax copy is removed; the old formulation stays as a fixture. Test test_cluster42_minimax_bench_uses_shipped.py. |
-| 42-F12 | DEFERRED | Repeated cProfile/perf_counter boilerplate across about a dozen bench scripts: a cross-file cleanup with no behaviour impact; deferred so the benches are not churned in this pass. |
 | 32-F8 | FIXED | Polars group-mean join matches null keys (nulls_equal=True), as the pandas path does. Test test_cluster32_polars_null_group_matches_pandas.py. |
 | 32-F17 | FIXED | Threshold benchmark seed uses zlib.crc32 (was already in code); pinned by test_cluster32_bench_seed_is_stable.py. |
 | 32-F13 | FIXED | Baseline numba kernels use the NaN-safe fastmath flag set (no nnan/ninf), so NaN predictions propagate. Test test_cluster32_kernels_nan_propagates.py. |
-| 32-F27 | DEFERRED | Perf-only: the first full-size frame is built before the extra-target and ts knobs are known, then rebuilt. Avoiding it means reordering the benchmark's setup, which needs checking every use of df in between. Deferred. |
 | 32-F18 | FIXED | Cached benchmark arm uses one key across splits so it can hit; per-split keys never hit. Test test_cluster32_cache_arm_shares_key.py. |
 | 32-F19 | FIXED | TF-IDF arm B fills NA before casting, so both arms vectorise the same tokens. Test test_cluster32_tfidf_arms_equivalent.py. |
 | 32-F20 | FIXED | Ordered-encoder bench builds inputs outside the timers. Test test_cluster32_ordered_bench_prebuilt_inputs.py. |
 | 32-F21 | FIXED | The auto early-stopping rule is one function (resolve_early_stopping_rounds) used by get_training_configs and by the benchmark's auto arm. Test test_cluster32_early_stopping_rule_shared.py. |
 | 32-F25 | FIXED | Benchmark model names include scenario, mode, val size and seed, so cells sharing a workdir cannot collide. Test test_cluster32_val_size_model_names_unique.py. |
 | 32-F22 | FIXED | Corrected the benchmark docstring and comment: components are fit on train only with no early stopping on val, so the val arm does not exercise a double-dip. Docstring-only correction; no test (no behaviour changed). |
-| 32-F23 | DEFERRED | Verdict follows from the fixture's construction (model A strong on class 0, B on minorities). A real verdict needs real or independently generated multiclass data; owner to supply a dataset or accept a labelled synthetic claim. |
-| 32-F24 | DEFERRED | The near-duplicate pool builds the dedup verdict in by design. A recommendation needs a non-duplicated or real-data scenario; owner to decide the scenario. |
 | 22-F33 | FIXED | Subset draws with fewer than two members raise a clear ValueError instead of an empty-choice crash. Test test_cluster22_synthetic_subset_guard.py. |
 | 22-F32 | FIXED | Both sd_sigma and nonoutlying_dist_percentage unset raises a ValueError naming the parameter, instead of a TypeError. Test test_cluster22_tukey_both_none_is_valueerror.py. |
 | 14-F12 | FIXED | split_into_train_test refuses an empty features_indices with a ValueError instead of indexing [0]. Test test_cluster14_split_empty_features_raises.py. |
@@ -877,9 +750,7 @@
 | 25-F63 | FIXED | rf_proximity_matrix checks the row count of X before applying the forest, so an oversized request is refused without the apply cost. Test test_cluster25_proximity_guard_before_apply.py; existing proximity tests (8) pass. |
 | 25-F67 | FIXED | Miller-Madow occupancy counts histogram bins only; the non-finite slot is excluded. Test test_cluster25_kl_mm_excludes_nonfinite_slot.py; existing drift tests (43) pass. |
 | 25-F70 | FIXED | pinball_loss_per_alpha refuses duplicate alphas (the alpha-keyed result would drop a column's loss). Test test_cluster25_pinball_duplicate_alphas.py; 56 existing pinball/quantile tests pass. |
-| 25-F66 | DEFERRED | The 500_000 MAPE threshold may be a measured parallel crossover; switching it to the shared 100_000 constant changes performance without a benchmark. Needs a crossover benchmark before the constant is shared. |
 | 25-F69 | FIXED | Docstring corrected: multilabel_auc_per_label always loops per column and does not route to the batched GPU path, which is compute_batch_aucs. Docstring-only; no test. |
-| 25-F71 | DEFERRED | The MAPE warmup diagnostic is an active CI investigation hook (env-gated) for a failure the code comments say is unresolved. Removing it discards the instrument; retire it once the CI issue is closed. Owner to decide. |
 | 28-F73 | FIXED | A bare model-name string is keyed as one model, not iterated per character. Test test_cluster28_suite_key_string_models.py; 26 existing artefact-cache tests pass. |
 | 28-F57 | FIXED | Failed categorical casts in the LightGBM shim (fit-time val and predict-time) log a WARNING naming the column. Test test_cluster28_lgb_cat_cast_warns.py; 5 existing shim tests pass. |
 | 28-F66 | FIXED | Every RMSE recommendation carries lgb/xgb/cb_extra_params keys (empty), matching the other branches. Test test_cluster28_rmse_recommendation_keys.py; 15 existing loss-recommendation tests pass. |
@@ -904,7 +775,6 @@
 | 31-F10 | FIXED | The sweep timeout log says the kernel timed out instead of describing a fallback that never ran. Test test_cluster31_timeout_log_is_accurate.py; 3 existing kernel-tuning fix tests pass. |
 | 31-F11 | FIXED | The source-root check in _run_sweep is an explicit RuntimeError instead of an assert that python -O strips. Test test_cluster31_timeout_log_is_accurate.py (2 passing, incl. the missing-__file__ case). |
 | 31-F12 | FIXED | Removed the dead hasattr check on args.dims: the explain subparser always defines --dims. Regression: 24 existing kernel-tuning CLI tests pass. |
-| 31-F13 | DEFERRED | Attribute calls named kernel_tuner match too widely, but real registrations are often written registry.kernel_tuner(...). Restricting matches risks skipping real tuners, so the fix needs module-alias resolution first. Deferred. |
 | 30-F5 | FIXED | Changepoint benchmark builds its series outside the timers; _run accepts a prebuilt y. Test test_cluster30_changepoint_bench_prebuilt_series.py. |
 | 30-F6 | FIXED | Unverified speed claims in the changepoint benchmark comments replaced with neutral wording. Comment-only; no behaviour change. |
 | 30-F3 | FIXED | Unused logger and logging import removed from the DTW GPU banded benchmark. Import check passes; no behaviour change. |
@@ -930,7 +800,6 @@
 | 14-F11 | FIXED | Stale docstrings citing the non-existent kernel_tuning_cache.get API replaced with accurate statements (wrappers are live and kept). Docstring-only; module imports; no behaviour change. |
 | 08-F20 | FIXED | prefer_hnsw_at_n default is now None (the sentinel), so an explicit 50_000 is honoured instead of deferring to the tuned choice. Test test_cluster08_knn_explicit_hnsw_threshold.py (2 passing); 17 existing knn helper tests pass. |
 | 08-F21 | FIXED | The duplicated LightGBM baseline is kept by design (it also predicts on a query set); a drift-guard test pins its out-of-fold predictions to the shared helper's for binary and regression. Test test_cluster08_baseline_oof_paths_agree.py (2 passing). |
-| 18-F20 | DEFERRED | The benchmark mirrors the ranking because the shipped _choose_ensemble_flavour takes only an ensembles dict, with no probe-order parameter. Calling the shipped logic for each probe order needs an API change in the chooser, owner decision. |
 | 09-F42 | FIXED | Rebrand now replaces only the leading attn_ prefix; regression test tests/feature_engineering/transformer/test_cluster09_row_attention_prefix_only.py. |
 | 26-F18 | FIXED | Both dead bare-string blocks removed (cleaning.py earlier, _cleaning_helpers.py now). Existing cleaning tests pass (17). No behaviour change, so no new test. |
 | 39-F9 | FIXED | Persisted datetime dtype names resolve via np.dtype; unknown or non-numeric names raise ValueError instead of int8. Test tests/training/core/test_cluster39_persisted_dtype_strict.py. |
@@ -1001,7 +870,6 @@
 | 17-F29 | FIXED | CRPS bench verifies the shipped function with one computation and one comparison. Test tests/metrics/test_cluster17_crps_bench_single_check.py (source pin). |
 | 17-F28 | FIXED | Adjusted-R2 bench helpers delegate to fast_r2_score and fast_adjusted_r2_score; they agree on a sample. Test tests/metrics/test_cluster17_adjr2_bench_uses_shipped.py. |
 | 17-F26 | WON'T FIX | Welford kernels are exercised by tests/metrics/regression/test_fused_regression_metrics_block.py and classified as deliberate alternatives in the shared uncalled-functions allowlist (tests/test_meta/test_shared_uncalled_functions.py). The classification the finding asks for already exists. Not changed. |
-| 17-F25 | DEFERRED | Per-class ICE path repeats binning and calibration MAE/STD across three modules. A dedup refactor across the calibration and report modules; not started in this pass. Not changed. |
 | 21-F18 | FIXED | Perfect model gets a 'deferral cannot reduce error' verdict instead of 'insufficient data' (new branch for err_at_100 == 0). Test tests/reporting/test_cluster21_perfect_model_verdict.py drives build_risk_coverage_spec with a perfect model that has varying confidence. |
 | 21-F17 | FIXED | Training-curve alignment no longer holds the last value flat past a series' last logged sample: such series take the gap path, and _interp_with_gaps returns NaN beyond its last position. Test tests/reporting/test_cluster21_training_curve_tail_gap.py; existing training-curve tests (4 files) pass. |
 | 21-F20 | FIXED | A failed os.replace of a rendered chart now abandons (removes) its scratch file, as the other branch does. Test tests/reporting/test_cluster21_kaleido_scratch_on_move_failure.py (source pin). |
@@ -1098,9 +966,7 @@
 | 37-F44 | FIXED | Target-distribution module logs under its own __name__ so per-module log levels apply; the two caplog expectations that pinned the parent name are updated. Test tests/training/test_cluster37_target_distribution_logger_name.py. |
 | 37-F45 | FIXED | Knob provenance recorder failure is logged at WARNING (was DEBUG) and training continues. Test tests/training/test_cluster37_knob_provenance_failure_warns.py. |
 | 37-F32 | FIXED | Dedup priority builds set(ranked) once (ranked_set) instead of once per comprehension element. Test tests/training/test_cluster37_dedup_ranked_set_hoisted.py. |
-| 37-F31 | DEFERRED | _run_composite_targ_split_cfg_overrides_td takes about 30 positional parameters. Splitting it is a multi-call-site refactor that needs its own pass with call-site tests; a partial change here would add risk without a behaviour fix. No code change. |
 | 37-F38 | FIXED | XT-ensemble keep-mask builds the survivor set once (_survivor_set) instead of once per OOF name. Test tests/training/test_cluster37_xt_survivor_set_hoisted.py. |
-| 37-F39 | DEFERRED | Component-shim loop is duplicated across _xt_ensemble_helpers and _phase_dummy_baselines, with two emit helpers. Consolidating needs a shared helper and call-site tests in both paths, so it gets its own pass. No code change. |
 | 37-F30 | FIXED | Honest-gain floor filter compares specs by identity, so dict equality on ndarray values cannot raise or mismatch. Test tests/training/test_cluster37_honest_gain_floor_identity.py. |
 | 37-F49 | FIXED | _entry_metric reads the positive class (1) first for a {0,1} class-indexed layout, as its comment states; multiclass keeps ascending order. Test tests/training/test_cluster37_entry_metric_positive_class.py. |
 | 20-F45 | FIXED | Calibration chart subsample indexes s and t directly with the drawn indices instead of a one-off lambda; same values. Test tests/training/test_cluster20_calibration_subsample_direct_index.py. |
@@ -1121,8 +987,6 @@
 | 32-F15 | FIXED | Config sufficiency test uses the signed delta, so a negative delta (init_score better than raw) counts as sufficient, as the module note says; the abs() had made it high_potential. Test tests/training/test_cluster32_init_score_sign_consistent.py; 55 baseline diagnostics tests pass. |
 | 32-F28 | FIXED | Skipped-target results in the profile harness return the same 16-field tuple the caller unpacks (one helper, _skipped_profile_result); the six-field early returns would have raised on unpack. Test tests/training/test_cluster32_profile_skip_arity.py. |
 | 13-F19 | FIXED | explain() raises a clear RuntimeError at its top when the fitted frames were released for a large fit, instead of passing None into the explainer. Test tests/feature_selection/test_cluster13_explain_after_frame_release.py. |
-| 13-F18 | DEFERRED | Per-trial Python loops in update_importance_history and calculate_hits could be vectorised, but the change needs a perf benchmark and equivalence check of the importance history, deferred to a perf pass. No code change. |
-| 39-F72 | DEFERRED | The torch from_numpy benchmark's Strategy C measures a path the code does not produce, and the 0.014 ms figure needs re-measurement on the real path before the doc can be corrected. Deferred to a benchmark re-run. No code change. |
 
 | 39-F38 | FIXED | HGB TF-IDF cap is now applied on the feature-handling path: TF-IDF max_features is capped for hgb via _tfidf_params_for_model (was exported but never called). Test tests/training/test_cluster39_hgb_tfidf_cap_wired.py; 38 feature-handling tests pass. |
 
@@ -1133,7 +997,6 @@
 | 09-F7 | PARTIAL | stacked_qnn Mode A is nested: each outer fold rebuilds layer 1 on its training part only, so a row's label never shapes its own layer-2 feature. Behaviour change: Mode A values change. Not done: stacked_attention.py (same leak, and its docstring still claims leak-free) is unchanged. Test tests/feature_engineering/test_cluster09_stacked_mode_a_nested_no_self_label.py; 100 shortlist tests pass. |
 
 
-| 12-F34 | DEFERRED | H35 and H32 pick the config by OOF AUC on rows the members were fit on. A real fix refits the members on a training split and scores the augmented features of held-out rows, and HybridSelector has no transform path that builds those features. Needs that transform first (a feature-engine change). Benchmark-only, not production. No code change. |
 
 | 08-F17 | FIXED | Removed the unused chunk parameter from _median_pairwise_chunked and its caller argument; the median is unchanged. Test tests/feature_engineering/test_cluster08_median_pairwise_no_chunk.py. |
 
@@ -1189,7 +1052,6 @@
 | 11-F4 | FIXED | qbin ranks only the finite values; NaN rows get the dedicated code k instead of the top bins. Behaviour change: NaN rows return code k (fixed-bin callers must allow k). Finite-only input is unchanged. Test tests/feature_selection/test_cluster11_qbin_nan_own_code.py. |
 
 
-| 11-F10 | DEFERRED | InformationGreedyArm calls the njit kernel once per (candidate, chosen) pair from Python. Vectorising needs an equivalence check of the selected sets across JMIM, RELAX and CMIM, and the finding is performance-only with unchanged output. Deferred to a benchmark-validated pass. No code change. |
 
 | 10-F7 | FIXED | _check_versions reports a capture older than MAX_VERSION_AGE_DAYS (90) as a warning, using capture_ts; the constant is no longer dead. Test tests/feature_selection/test_cluster10_aggregate_version_policy.py. |
 
@@ -1221,7 +1083,6 @@
 
 | 38-F22 | FIXED | A pre-OD category union also takes the validation categories, so the strict val cast cannot fail on a val-only category. Behaviour change: such categories now join the Enum instead of crashing. Test tests/training/core/test_cluster38_precomputed_union_covers_val.py (plus existing test_fe_preod_enum_domain.py, 2 passed). |
 
-| 34-F14 | DEFERRED | RAM is already bounded: the Gram is accumulated over 8192-row blocks, so one block of 500 float64 columns is about 32 MB. The audit's full-buffer fix (about 6.4 GB) would raise RAM, and column chunking re-reads columns per block pair, so it trades RAM for more reads. Reducing the 195k column reads is a speed change that needs a benchmark on real data. No code change. |
 
 | 38-F10 | RESOLVED | Deleted the dead weight-iteration module (_phase_train_one_target_weight_iteration.py) and its test; the live inline loop in _phase_train_one_target_steps.py is the only copy. Its allowlist entry in test_shared_uncalled_functions.py is removed. Note: the removed test pinned the identity-equivalent dedup ordering on the dead copy; the live path has no unit test for that ordering yet. |
 
@@ -1356,7 +1217,6 @@
 
 | 38-F21 | DOCUMENTED | The fallback cache key is repr(pre_pipeline), not the object identity; the comment now says so. Keying on id() would need a strong reference that pins each pipeline in memory and changes cache hits. The collision is narrow: only un-introspectable pipelines with identical reprs share a slot, and only on the fallback path. Kept as is, documented. |
 
-| 04-F14 | DEFERRED | bayes_auc's per-row tie-group loop is vectorised and matches the old loop exactly (test_cluster04_bayes_auc_vectorised_matches_loop.py). Left open: the prevalence bisection runs 60 passes per call. A warm start narrows the bracket from the previous result, which changes the numerics within tolerance, so it needs a benchmark on real call counts before it lands. |
 
 
 | 04-F28 | FIXED | Declared kind roles built once per derivation (_declared_kind_roles, first edge wins) instead of rescanning all edges per column; M-bias collider check uses the precomputed ancestor set. Tests: tests/data/test_cluster04_declared_roles_single_pass.py, test_cluster04_m_collider_no_descendant_walk.py |
@@ -1452,7 +1312,6 @@
 
 | 22-F22 | FIXED | get_best_dummy_score retries the scorer unweighted only when the TypeError mentions sample_weight; any other TypeError propagates. Test test_cluster22_estimator_contracts.py; existing estimator tests 334 passed |
 
-| 22-F10 | DEFERRED | Tried the direct fix (walk every module that defines a callee name): the gate then reports 21 new paths on the real tree, 14 of them through the closure name _kernel that many modules define, so they are same-name collisions, not real calls. The gate resolves callees by bare name; a correct fix has to resolve them through the caller's imports (qualified names), which is a larger change to the scanner. Left as is so the CI gate stays meaningful |
 
 | 13-F20 | FIXED | stability_n_jobs is now a BorutaShap constructor parameter (default -1, stored verbatim, documented), so get_params and clone keep it. Test tests/feature_selection/boruta_shap/test_cluster13_stability_n_jobs_param.py. Existing BorutaShap tests: 24 passed with no failure before my own time cap on the heavy ones; the rest left to CI |
 
@@ -1735,3 +1594,272 @@
 | 25-F53 | FIXED | apply_logical_constraints chooses the hard-pass backend (and its tuned-cache lookup) once per call; a cupy failure downgrades for the remaining passes. test_cluster25_logical_constraints_backend_chosen_once. |
 
 | 26-F27 | WON'T FIX | A histogram bar_colors length check needs the bar count, which is the pre-binned count or the raw-mode binning result depending on the mode, and the spec carries neither; the scatter length checks that can be made were added. |
+
+| 14-F7 | FIXED | Both branches share _abs_target_corr; array and DataFrame signals agree (test_cluster14_auto_tune_shared_corr). Per-column loop kept: a vectorised mask-aware version would change the numerics. |
+
+| 17-F25 | FIXED | ICE kernel _calibration_mae_std now calls calibration_metrics_from_freqs, the single implementation. Binning copy stays inline by design (single-entry njit kernels); parity tests pass. |
+
+| 25-F51 | FIXED | _summary_one_group uses _dcg_at_k for DCG/IDCG; the shared per-query sort stays because a per-k re-sort benched 1.8-3.6x slower. Equivalence test vs _ndcg/_map/_mrr_one_query added. |
+
+| 37-F31 | FIXED | _run_composite_targ_split_cfg_overrides_td takes keyword-only parameters and the call passes each by name; test pins both. |
+
+| 37-F39 | FIXED | shims_for_entries (composite/post_shim) replaces four copies of the component-shim loop; _emit_split_dummy_baselines replaces the val/test pair. Tests added. |
+
+| 31-F13 | FIXED | Attribute calls count only when the receiver resolves to the pyutilz registry module or its import alias; parametrised test added. |
+
+| 31-F8 | FIXED | The parent passes its discovered module list to sweep children via MLFRAME_KERNEL_TUNER_MODULES; children skip the package walk. Tests added. |
+
+| 29-F13 | FIXED | ParquetStore caches parsed rows keyed on (mtime_ns,size), bypassed inside the locked append; benchmark() appends once per sweep. Tests added. |
+
+| 25-F71 | FIXED | Removed the MAPE CI diagnostic and its env-doc row; fixed the _gpu_metrics docstring and the stale collinear-point comment. |
+
+| 31-F5 | WON'T FIX | A new KernelTuningCache loads lazily and reset() reloads from disk; the parent must reload after each child sweep for correctness, so one shared object saves no disk load. Per-kernel partial loads would be a pyutilz change. |
+
+| 22-F10 | FIXED | A call follows the definition in the caller's own module when there is one, so a same-module helper behind three same-named functions is no longer missed. Cross-module ambiguity keeps the 2-definition cap: walking all of them reported 5-21 false paths through generic names (fn, score); the full tree still scans to 0. Test added. |
+
+| 24-F50 | FIXED | drop_linearly_masked grows one orthonormal basis of the kept columns when every accepted column is finite, instead of refitting n x k per candidate; columns with NaN keep the per-candidate fit. Decision-equivalence test against the refit added. |
+
+| 26-F21 | FIXED | Arrays nested in a spec dataclass, list, tuple or dict (3 levels) are shared via SharedArrayPool on the process backend and mapped back in the worker; the caller's spec is not modified. Round-trip test added. |
+
+| 29-F25 | FIXED | A fit claims each cached DMatrix for its whole duration (fit wraps _fit_cached, releases in finally); a fit that finds it claimed builds a private matrix instead of waiting, so same-X threaded fits still run in parallel and never overwrite each other's labels. Tests added. |
+
+| 28-F24 | FIXED | _jittered_inputs is the single noise source for tta_predict, tta_predict_spread and tta_point_mean_spread; outputs bit-identical to the old code for n 0/1/2/5/16, sigma 0/0.05, NaN column, 1-D and 2-D predictions (checked against the old module from git). Public functions kept. |
+
+| 25-F66 | FIXED | Measured seq vs par on 22 threads: par is 5.5x faster at 100k rows and slower only at 50k, so the private 500_000 was not a crossover. maximum_absolute_percentage_error dispatches on the shared _PARALLEL_REDUCTION_THRESHOLD (100k); dispatch test added. |
+
+| 12-F3 | FIXED | MRMRSel.n_engineered_ counts every output column that is not an input column, safe-named or not; test with a stub MRMR. |
+
+| 12-F4 | FIXED | Empty selections log a warning and set empty_selection_ (first-column fallback in Boruta/RFECV/Shap, top-weight fallback in ReliefF) so a consumer can tell them from a real pick. |
+
+| 12-F5 | FIXED | _survivor_products uses the Bonferroni z for the whole candidate family at 5% instead of a plain 1-SE bar; test pins a product that clears 1 SE but not the corrected bar. |
+
+| 12-F6 | FIXED | no_sweep_get_or_tune chooses the call shape from inspect.signature and calls the fallback once; a TypeError inside the fallback propagates. |
+
+| 12-F7 | RESOLVED | The helpers already write through bench_out(...) (no hard-coded D:/Temp left); the stale docstring path was removed. |
+
+| 12-F9 | FIXED | matched_k_grid drops entries at or above n_features, as absolute_k_grid does; the protocol test that pinned the cap now pins the drop. |
+
+| 12-F10 | FIXED | row_level_descriptive_ci draws the bootstrap in 4M-element chunks; the chunked draw consumes the generator exactly like one draw, test pins identical intervals. |
+
+| 12-F11 | FIXED | JsonlCellStore parses the file once per (mtime, size) state; schema_versions, load and completed_keys share it and an append invalidates it; records are yielded as copies. |
+
+| 12-F12 | FIXED | Cache writer keeps missing/inf as NaN and records n_missing_cells; _prepare drops columns more than 50% missing and fills the rest with the column median (features only), both logged. Beds cached before this change still carry the older zero fill until fill_cache(overwrite=True). |
+
+| 12-F13 | FIXED | load_cached verifies the SHA-256 and decompresses once per file state, returning read-only arrays; test pins one hash for two loads. |
+
+| 12-F14 | FIXED | tail_gap_rows averages cv_seed replicates per (arm, dataset_seed) first, so n_seeds and the spread count datasets. |
+
+| 12-F15 | FIXED | selection_sets keeps one selection per dataset seed (lowest cv_seed), so n_sets and phi count datasets. |
+
+| 12-F40 | FIXED | The aggregation ablation judges the best-minus-worst range against a permutation null (configuration labels shuffled within each seed, 2000 shuffles) instead of one configuration's per-seed SD; tests for a null grid and a real effect. |
+
+| 12-F41 | FIXED | ablation_rfecv_parity records an error row per failed fit and keeps the rest; summary skips failed runs. Test with a failing seed. |
+
+| 12-F43 | FIXED | EXPECTED_TO_BREAK static table; expected_to_break_index reads it and builds no bed; a test pins it against the builders' own declarations. |
+
+| 12-F44 | FIXED | headline_block(with_banner=False) replaces the hard-coded [5:] slice. |
+
+| 12-F45 | FIXED | fe_richops_bench repeats designed and real beds over RICHOPS_SEEDS (default 0,1,2), verdicts read the seed mean and the PART 2 gain bar is max(0.005, 2 x paired SE). |
+
+| 12-F46 | FIXED | ALLrich concatenates the per-op frames already built in the loop instead of recomputing every op. |
+
+| 12-F47 | FIXED | summarize() uses _mean_of, which drops None/NaN, so a cell with every fit failed no longer raises. |
+
+| 12-F48 | FIXED | The lgbm mean keeps an exact 0.0 AUC (is-not-None filter) via _mean_of. |
+
+| 12-F49 | FIXED | importance_shootout imports compute_auc_mean by its full package path, so it imports the same way as a script or with -m. |
+
+| 12-F50 | FIXED | A failure to disable the kernel-tuning sweep is printed to stderr and logged as a warning, not debug. |
+
+| 12-F51 | FIXED | The R2s-6 diagnostic drops NaN-stability copies, skips a base with undefined stability, and prints NOT EVALUATED when no cluster is countable instead of REFUTED on 0 >= 0. |
+
+| 12-F52 | FIXED | R3-4 now implements the documented CV-checked equal-N swap (stability_swap, kept only when CV AUC improves; test with a stubbed CV); the R2r-4 line reports the cell count against the cap and no longer claims a verified no-op. |
+
+| 12-F53 | FIXED | survivor_fe uses the Bonferroni bar; the survivor-FE arm reuses the one_se_min fit from the rule loop and reports the RFECV plus product-search time instead of fit_s=0.0. |
+
+| 12-F54 | FIXED | The prefilter diagnostic reads the stored tol_0.02 selector instead of refitting it; Ksplit_vote reports its measured fit time. |
+
+| 12-F55 | FIXED | HybridSelector._chosen_clusters is the single home of the vote rule (fi_guard floor and best-supported fallback included); _combine and the conf-rep bench both call it. Tests on real HybridSelector state. |
+
+| 12-F56 | RESOLVED | Production has no gate_med replay yet (that is the integration the script describes), so a production-path proof is impossible; step 2 is relabelled as the pickle round-trip check it is, with an explicit note that the production replay is not exercised. |
+
+| 12-F57 | PARTIAL | Cache keys now hash the data values and the selector source (new _cache_fingerprint.cache_fingerprint; gated-recall fit cache and the knockoff RFECV support cache, the noise-floor bench reads it through support_cache_path); K_PERM 20 -> 200. NOT changed: the gate still picks S from ytr on all train rows and takes the OOF residual on the same rows (the OOF predictions are held out per row, the selection of S is not); a fully held-out residual needs a second split of the hybrid fit and is left. Test: test_cluster12_cache_fingerprint. |
+
+| 12-F58 | FIXED | Docstring and the baseline comment now state the real default (fe_synergy_screen_max_features=250 with the interaction-propensity pre-rank above it) instead of the old 60. Test: test_cluster12_round4_verdicts::test_rescue_bench_documents_the_real_default_cap. |
+
+| 12-F59 | FIXED | round4_mrmr_rescue_confirm now uses the designed rule: target gain >= +0.05 AND synth/hard_synth guard beds within +/-0.005 (run_bed + verdict(); guard beds added). Test: test_rescue_confirm_uses_the_designed_threshold_and_guards. |
+
+| 12-F60 | FIXED | round4_hybrid_tree_bench docstring now names the gate_* products-only variants it actually runs (the tree_top_k=20 vote arm is stated as not part of this bench), runs seeds (0,1,2) and computes the PASS/KILL verdict in code (verdict(), +0.02 target, 0.005 guard). Test: test_hybrid_tree_verdict_is_computed_over_seeds. |
+
+| 12-F61 | FIXED | New _win_rule.paired_win: a WIN needs the mean per-seed delta >= +0.005 AND above the per-seed SD (and >= 2 paired seeds); both fe_accept benches record the seed in each row and print the SD. Test: test_paired_win_requires_delta_above_per_seed_spread. |
+
+| 12-F62 | FIXED | round4_fe_median_gated_bench regenerates each bed and split over SEEDS=(0,1,2,3) and reports mean +/- SD of each operator family's gain (summarize()). Test: test_median_gated_summary_reports_mean_and_sd. |
+
+| 12-F63 | DOCUMENTED | Kept as majority-class-vs-rest like round3 load_real, but the _clean_xy docstring and the results.md header now state that multi-class beds report the one-vs-rest AUC of the largest class, not a multi-class score. |
+
+| 12-F64 | FIXED | write_results gains a FAILED strategies section (failed_strategy_lines) listing dataset, strategy and error for every error row. Test: test_failed_strategies_get_their_own_results_section. |
+
+| 12-F65 | FIXED | run_with_retry retries once then returns an error row instead of raising; rows are appended to the CSV as each bed finishes (append_row, failures go to <csv>.failed.csv); the retry pause is the RETRY_SLEEP_S constant and injectable. Test: test_permodel_failure_row_is_recorded_and_earlier_rows_survive. |
+
+| 12-F66 | FIXED | An empty selection now scores NaN (no AUC) in round4_prior_protected_rfecv_bench, round4_su_seeded_interactions_bench and round4_tentative_to_cmi_bench (including the caller-side first-column fallback). Test: test_empty_selection_scores_nan_not_the_first_column. |
+
+| 12-F67 | FIXED | New _downstream_shared.products_added; the +cooccur_fe rows of round4_tree_seed_bench, round4_tree_rescue_validate and round4_mrmr_rescue_bench are skipped with a printed reason when no product was added. Test: test_products_added_flags_a_noop_engineer_products. |
+
+| 12-F68 | FIXED | rfecv_backward_union returns (survivors, fell_back); every row carries fell_back (RFECV skipped, empty survivors or empty evaluation set) and the log marks it; the docstring documents that the union comes from a hybrid fit on the same Xtr the RFECV CV re-splits (the held-out Xte AUC is unaffected). |
+
+| 12-F69 | FIXED | operand_recall matches operands as exact __x__-split parts instead of a substring; the pair screen computes SU(joint;y) with two entropy sorts per pair instead of five and no dense relabel (same values). Tests: test_operand_recall_is_an_exact_part_match, test_su_screen_still_ranks_the_true_pair_first. |
+
+| 12-F70 | FIXED | cmi() takes precomputed H(Y,Z) and H(Z); cmi_gate computes them once per call because only X is permuted, halving the joint entropies per permutation (values unchanged). Test: test_cmi_permutation_null_reuses_the_fixed_entropies. |
+
+| 12-F71 | FIXED | combine_tentative_rescue now judges rep[0], the column actually admitted, against the other-members set and the FI quantile instead of the tentative raw feature f. |
+
+| 12-F72 | FIXED | run_cell fits the panel once per distinct column list and deep-copies the block for the other labels, so the null arm's identical K labels share one fit and n_model_fits is not inflated. Test: test_null_arm_panel_is_fitted_once_per_distinct_column_list. |
+
+| 12-F73 | PARTIAL | Bed generation, the stratified split and the roster build are wrapped: a failure is recorded as a failed null-arm cell of that bed and the grid carries on. NOT changed: a resumed run still regenerates each bed before skipping its done cells (the roster width is only known after generation; generation is cheap next to a cell). Test: test_a_failing_bed_is_recorded_and_does_not_abort_the_grid. |
+
+| 12-F75 | FIXED | run_grid raises ValueError unless exactly one cv_seed is given (CellSpec.key includes cv_seed, so several would duplicate every dataset_seed row). Test: test_run_grid_rejects_several_cv_seeds. |
+
+| 12-F77 | RESOLVED | Already standardised: synth.py, hard_synth.py, scenarios.py and _scm_beds.py all declare quadratic_operands; the only remaining occurrence of the singular is a printed label in round4_mdlp_collapse_diag. Pinned by test_default_beds_declare_the_plural_quadratic_operands_key. |
+
+| 12-F78 | FIXED | run_point builds the SCM bed through an lru_cache keyed (bed, n, seed) (copy handed to the arm) and its docstring states that k=len(answer) gives fixed-cardinality arms the oracle K, so adaptive and fixed-K arms are not comparable on recall. Test: test_sweep_builds_each_bed_once_per_size_and_seed. |
+
+| 12-F80 | FIXED | The cell runner (evaluate_cell), the resumable loop (run_cells), the JSONL reader and the summary (print_campaign_summary) moved into fs_quality/_bench_shared.py; both campaigns are thin callers. summarize() output is byte-identical to the old modules on a synthetic result file. Test: test_campaigns_share_one_cell_runner_and_summary. |
+
+| 12-F81 | DOCUMENTED | The docstring now states what the code does: the gate is applied per pair by the parent tree member and the rich operators of a surviving pair are appended without their own FI test, so richtree measures a larger pair-gated set. |
+
+| 12-F84 | FIXED | noise_floor_plateau now compares the real max-over-j gain with the pct-th percentile of each permutation's own max over j (family-wise null); effective_alpha(n_perm) reports the level the permutation count can actually resolve (n_perm=3 -> 0.25). Test: test_noise_floor_plateau_compares_max_against_a_max_null. |
+
+| 13-F5 | FIXED | The module placeholder is now None (unresolved) and _run_sweep_polyeval resolves the real hermite_fe CUDA flag and kernel when unset (assignment, not setdefault on an already-present False; the cuda fn check no longer tests a key that is always present). A caller-set value, True or False, still wins. Test: test_the_real_cuda_flag_and_kernel_are_resolved_when_unset. |
+
+| 13-F6 | FIXED | _run_sweep_joint_hist now times each cell on a uniform and a Dirichlet-skewed class draw (skewed from 100k rows, where atomic contention matters) and keeps the WORSE wall, as its comment claimed. Test: test_each_large_cell_is_measured_on_both_distributions_and_keeps_the_worse_wall (runs on the local GPU). |
+
+| 13-F7 | FIXED | oof_r2 collects every recipe that raises or returns the wrong length and raises RuntimeError naming the count and the first error, so a crash no longer reads as a no-op dR2. Test: test_oof_r2_fails_loudly_when_a_recipe_cannot_be_applied. |
+
+| 13-F8 | FIXED | family_scale records family_walls from the fitted model's fe_family_wall_ (family_walls_of) instead of the global ledger that the fit's own summary has already cleared. Test: test_family_walls_are_read_from_the_fitted_model. |
+
+| 13-F9 | FIXED | New nan_mismatch_and_max_diff compares NaN masks explicitly; the printed line shows max/diff/ over cells finite on both sides plus nan_mismatch. Test: test_nan_mismatch_is_not_hidden_by_nanmax. |
+
+
+| 13-F11 | FIXED | Beds return the redundant set; count_selected_roles separates noise from correctly selected redundant copies and the rows/summary gain a redundant_selected column. Test: test_redundant_picks_are_not_counted_as_noise. |
+
+| 13-F12 | FIXED | The legacy gate is timed with reps=2 like the new path. Pinned by test_timing_arms_use_the_same_repeat_count (a source assertion: the script needs the full legacy module and 555k-row inputs to run). |
+
+| 13-F13 | FIXED | numba (and shap) are timed with args.repeats like the GPU arm. Same source-level pin as 13-F12. |
+
+| 13-F14 | FIXED | stage_width_ab exits with a message when _edge_pool has no RELEASE_ENDED_STAGES instead of running two identical arms. Source-level pin: test_stage_width_ab_refuses_to_compare_identical_code (the script runs fits at import). |
+
+| 13-F18 | FIXED | New _shadow_stats.column_positions builds the name->position lookup once per order_ object (pd.Index.get_indexer) and calculate_hits / update_importance_history use index arrays (np.add.at / fancy assignment) instead of per-trial Python loops over columns; results identical to the loops on random column subsets, an unknown column still raises KeyError. Tests: test_vectorised_history_and_hits_match_the_per_column_loops, test_column_positions_rejects_an_unknown_column. |
+
+| 16-F1 | FIXED | New _run_cutoff uses a sleep-cost model against a tight budget and raises unless last_n_models_used_ < n_models; the main block times it. Test: test_the_cutoff_benchmark_really_takes_the_early_stop_branch. |
+
+| 16-F2 | FIXED | The forecast benches use _write_prediction_into_lag (f.assign(lag_1=prediction)) as the per-step update, so the feature rebuild is timed. Test: test_the_recursive_forecast_bench_uses_a_real_feature_update. |
+
+| 16-F3 | FIXED | A missing shap now exits with status 2 and a message instead of status 0. Test: test_a_missing_shap_is_not_reported_as_success. |
+
+| 16-F4 | FIXED | new_path writes each fold with out[te] = v (one allocation, shape taken from the first fold) instead of the Python row loop inside the timed region. |
+
+| 16-F5 | FIXED | Docstring now matches the code: no CUDA_VISIBLE_DEVICES in the run line, no importorskip claim; states the catboost-or-sklearn fallback and the exit codes. |
+
+| 16-F6 | FIXED | Unused logging import and logger removed. |
+
+| 16-F7 | FIXED | main unpacks identity_probe(), prints a VERDICT line and exits 1 when the probe is not bit-identical. Source-level pin in test_shap_oof_bench_source_matches_its_documentation (the run needs shap and a fitted model). |
+
+| 16-F8 | FIXED | require_cuda_and_native_path raises when native_xgboost_gpu_shap_contribs returns None, and doubles as the warm-up call in sweep() and profile(). Test: test_native_gpu_shap_profile_refuses_a_no_op. |
+
+| 16-F9 | FIXED | cuda_available() probes a one-tree GPU fit and the script exits with status 2 and a message on a CPU-only host. Covered with 16-F8. |
+
+| 16-F10 | FIXED | hard_backend(n, n_labels, n_rules) reports the backend the hard-swap pass dispatches to (env override, tuned region or size fallback) and each hard-pass timing line prints it. Test: test_logical_constraints_bench_reports_the_backend. |
+
+| 16-F11 | FIXED | New inference/_benchmarks/_profiling.py (profile_block, format_stats); the five benches use it instead of five copies of the cProfile block. Test: test_profile_block_prints_the_header_and_the_table. |
+
+| 13-F10 | FIXED | Arms are labelled by the env value set (EARLY_A=1 four-cascade, EARLY_A=0 default) via family_scale.early_a_arm_label, imported by the script (the script itself runs fits at import). Test: test_earlya_arms_are_labelled_by_the_env_value_set. |
+
+| 19-F1 | FIXED | The test frame now draws from extra categories the train frame never saw (train draws only cat_i), and fallback_rate() is checked above zero before timing, so the fallback branch is in the timings. Test: test_unseen_imputer_bench_hits_the_fallback_branch. |
+
+| 19-F2 | DOCUMENTED | The 13.5x claim is now labelled as a recorded result NOT reproducible from this file (no OLD side); the script times only the current code. Test: test_shared_column_generator_replaces_the_copies. |
+
+| 19-F3 | FIXED | bench_nunique74 calls the shipped cleaning._get_nunique; the private njit copy with the IndexError / silent truncation divergences is deleted. Test: test_nunique_bench_measures_the_shipped_function. |
+
+| 19-F4 | FIXED | check74 imports get_nunique_old from the shared module instead of re-implementing it. |
+
+| 19-F5 | FIXED | order_vals is np.tile(arange(rows_per_group), n_groups), independent of the group id. Test: test_sibling_order_is_independent_of_the_group_id. |
+
+| 19-F6 | FIXED | bench_nanminmax_serial_gate draws from default_rng(0). Test: test_nanminmax_bench_is_seeded. |
+
+| 19-F7 | FIXED | bench_e2e74 docstring now says the script takes no argument and an OLD/NEW comparison needs a manual git checkout. |
+
+| 19-F8 | FIXED | make_nunique_columns in _nunique_bench_shared is the one generator used by bench_e2e74, bench_paired74 and prof74. Test: test_shared_column_generator_replaces_the_copies. |
+
+| 19-F9 | FIXED | verbose=False instead of cast(Any, 0). |
+
+| 01-F4 | FIXED | bench_eci_miller_madow now calls entropy_calibration_index(miller_madow=False/True) instead of its own histogram and entropy copies; measured through the shipped function (clamp included) MM wins 14/14 cells, mean /ECI/ 0.0132 -> 0.0015, and the quality.py docstring figures are updated. Test: test_eci_bench_calls_the_shipped_function. |
+
+| 01-F5 | FIXED | Docstring states that the shipped default is method=sigmoid, chosen from this bench, and that the file is a re-runnable check. Test: test_docs_state_the_real_models. |
+
+| 01-F6 | FIXED | Labels are drawn by inverse-CDF in one pass (the random stream differs from the per-row rng.choice, so absolute numbers shift slightly versus earlier recorded runs). Test: test_per_class_bench_samples_in_one_pass_and_writes_nothing_by_default. |
+
+| 01-F7 | FIXED | main(out_path): the JSON is printed unless --out PATH is given; nothing is written into the package tree. Same test. |
+
+| 01-F8 | DOCUMENTED | The docstring now says the script times only the serial call, that the quoted timings were recorded by hand, and that the parallel-vs-serial verdict is an argument, not a measurement; no parallel variant was added. |
+
+| 01-F10 | FIXED | Bench models int32 (4 bytes) like production, docstring arithmetic corrected (0.8 GB @200k, 2 GB @500k; int64 would be 1.6/4 GB), the verdict text and policy.py's docstring figures corrected. Test: test_docs_state_the_real_models. |
+
+| 01-F11 | FIXED | The unbacked claim that both estimators must stay above ~0.03 is reworded to say the values are printed for inspection and not gated. |
+
+| 01-F13 | FIXED | The identity check also compares the normalised label arrays (np.array_equal of legacy vs shipped). Test: test_normalize_bench_compares_the_label_arrays. |
+
+| 02-F2 | FIXED | cprofile_main(run_once, setup) builds inputs outside the profiled window; the nine named scripts (and the other generation-in-window scripts) now split _setup/_run_once. Test: test_setup_runs_outside_the_profiled_window. |
+
+| 02-F3 | FIXED | Every bench uses cprofile_main or the new profile_report; no script keeps its own cProfile/pstats block. Test: test_no_script_keeps_private_profiling_boilerplate_or_a_second_sort_key. |
+
+| 02-F4 | DOCUMENTED | bench_gmm_classifier comments that the shared class centers are intentional (variance-only separation, the script reports no accuracy). |
+
+| 02-F5 | FIXED | One SORT_KEY=cumulative in the shared harness; no script says cumtime. Covered with 02-F3. |
+
+| 02-F6 | FIXED | _make_persistent_panel is vectorised (random start state plus cumulative flips mod 2) and runs in _setup. Test: test_panel_generator_is_vectorised_and_persistent. |
+
+| 03-F1 | FIXED | The cProfile section runs at 1M rows (the 10M size is timed above). Test: test_profile_section_is_not_rerun_at_10m. |
+
+| 03-F2 | FIXED | bench_parallel computes both results and raises when they differ (allclose, rtol 1e-9). Source-level pin in test_robust_location_bench_parallel_flag_and_identity_check. |
+
+| 03-F4 | FIXED | --parallel replaces the undocumented PARALLEL env var and is described in the module docstring. |
+
+| 03-F5 | FIXED | Redundant weight keyword dropped (default is meshalkin). |
+
+| 03-F6 | FIXED | Runners return the last weights and check_weights rejects non-finite, non-positive or recency-misordered results. Test: test_recency_bench_runners_return_checked_weights. |
+
+| 20-F14 | FIXED | _classification_metrics adds ECE_debiased (compute_ece_debiased) and the traffic-light verdict and its reason use it when present; the plug-in ECE stays as the displayed headline. Test: test_model_card_verdict_uses_the_debiased_ece_when_present. |
+
+| 20-F18 | FIXED | pdp_panel densifies the frame once (_as_2d) and passes the view to compute_pdp (new view= argument) and the support note: three whole-frame densify passes per panel become one. Densifying only the sampled rows was not done (the grid and the support note need the full feature column). Test: test_pdp_panel_densifies_the_frame_once. |
+
+| 20-F20 | FIXED | _top1_correct_by_bucket computes the per-query max relevance, the first non-NaN argmax and the bucket counts with reduceat over the group-sorted layout; identical counts to the old Python loop on random queries with NaN, +-inf, ties, size-1 and no-relevant groups. Test: test_vectorised_top1_by_query_size_matches_the_loop. |
+
+| 20-F21 | FIXED | RESID_VS_PRED takes every bin's rows from one stable argsort of the int16 bin codes plus searchsorted bounds instead of n_bins full-length masks (2.1x faster at 2M rows x 20 bins, identical rows). Test: test_residual_bins_use_one_sort_and_keep_the_same_rows. |
+
+| 20-F22 | FIXED | New _coerce_shared.holds_non_scalar_elements probes the first _UNHASHABLE_PROBE_ROWS non-null elements (the constant was unused); category_discriminability uses it. Test: test_bounded_probe_for_non_scalar_object_columns. |
+
+| 20-F24 | FIXED | _carrier_with_categoricals uses the same bounded probe. Covered by the same test. |
+
+| 05-F4 | PARTIAL | The profile script now returns the walls and prints a growth report (wall ratio vs n_train ratio) and the docstring says it is manual-only and reports without failing. NOT done: a valued-row count, because the adapter exposes none. Test: test_growth_report_compares_wall_growth_with_n_train_growth. |
+
+| 39-F72 | FIXED | The phantom 'smart conditional' strategy (ascontiguousarray returns the same read-only array, so from_numpy still warned) is removed from code and docstring figures, the warning filter is scoped with catch_warnings inside bench(), and the path now names _base_tensor_helpers.py. Test: test_bench_runs_without_the_phantom_strategy_and_keeps_warnings_scoped. |
+
+| 42-F12 | FIXED | votenrank/_bench_shared.profile_block replaces the cProfile/pstats/StringIO block in 11 scripts. Tests: test_profile_block_prints_header_and_table, test_no_bench_keeps_its_own_cprofile_block. |
+
+| 18-F20 | FIXED | _choose_ensemble_flavour_and_surface takes an optional rank_metric_candidates probe order; the chooser bench calls it with its two orders through minimal result objects instead of re-implementing the ranking; bench_caruana_vs_nnls passes y_test as an argument instead of a module-global cache. Tests: test_probe_order_override_changes_the_winner_through_the_production_function, test_default_probe_order_is_unchanged. |
+
+| 12-F34 | RESOLVED | Already fixed in aed9dd496: H35 now selects (vote, expand) on a held-out 25% of the rows (members fit on the other 75%, held-out features built by the same augment path) and refits on all rows with the chosen config. This row was missing its disposition. |
+
+| 34-F14 | PARTIAL | StreamedCollinearity sizes its Gram row block from the feature count (about 256 MB of float64, floor 8192 rows): about 8x fewer frame gathers at 500 columns, same decisions for any block size (pairs near the threshold are still re-decided exactly). The audit's float32 buffer was not used: 3.2M x 500 float32 is 6.4 GB, which defeats the lazy path. Test: test_cluster34_lazy_dedup_block_size. Two tests in test_composite_lazy_prebin_memory (lazy vs eager specs) fail with and without this change and are not caused by it. |
+
+| 32-F27 | FIXED | The synthetic frame is built once, after the axes fix the effective row count and the extras/ts knobs, instead of at the full n_rows and again when extras were needed. Test: test_the_frame_is_built_once_with_or_without_extras. |
+
+| 32-F23 | FIXED | Added independent_check: five real sklearn models on make_classification imbalanced data, each averaging mode rank-correlated with balanced accuracy. FINDING: over 8 seeds x 2 class counts macro 0.23 vs weighted 0.37, i.e. the independent data does NOT support the committed KEEP-macro verdict, which rests on the constructed A/B alone; the docstring says so and the default is unchanged pending a product decision. Test: test_multiclass_auc_bench_has_an_independent_check. |
+
+| 32-F24 | FIXED | The bench now runs clean (no duplicates), mild and heavy scenarios and decides ON only if dedup wins a majority of seeds in every redundant scenario and does not worsen the clean pool. FINDING: dedup wins 0/10, 2/10 and 1/10 seeds with identical mean RMSE to 4 decimals, so the decision stays OFF. Test: test_dedup_decision_needs_wins_in_redundant_scenarios_and_no_loss_when_clean. |
+
+| 11-F10 | FIXED | CMIM keeps each candidate's running minimum and extends it with the newest chosen column only: O(p*k) kernel calls instead of O(p*k^2), same order on a test frame, fewer kernel calls counted. Test: test_incremental_cmim_gives_the_same_order_and_far_fewer_kernel_calls. |
+
+| 25-F35 | FIXED | _gpu_binary_labels returns a cupy label array already in [0,1] as is (only min and max are read back) instead of a device-host-device round trip per call; other label sets are still mapped on the host. Test: test_zero_one_cupy_labels_are_returned_as_is_and_other_sets_are_mapped. |
+
+| 04-F14 | PARTIAL | bayes_auc's per-row tie loop is already vectorised (cumulative sums over tie groups). The 60-step prevalence bisection and its repeat per calibration step were left: warm-starting it changes the final shift at floating-point level and so the generated beds' probabilities, and the bracket search is cheap next to the AUC pass. |

@@ -194,6 +194,9 @@ def paired_t_test(deltas: Sequence[float], alpha: float = 0.05) -> PairedTResult
     return PairedTResult(m, mean, sd, se, float(t_stat), df, p_value, mean - half, mean + half)
 
 
+_BOOT_CHUNK_ELEMENTS = 4_000_000  # index elements per bootstrap chunk (32 MB of int64)
+
+
 def row_level_descriptive_ci(
     paired_row_deltas: Sequence[float],
     n_boot: int = 2000,
@@ -211,8 +214,13 @@ def row_level_descriptive_ci(
     n = arr.size
     if n == 0:
         return DescriptiveCI(float("nan"), float("nan"), n_boot)
-    idx = rng.integers(0, n, size=(n_boot, n))
-    means = arr[idx].mean(axis=1)
+    # Drawn in chunks so the (n_boot, n) index array is never held whole (n=10k, n_boot=2000 is ~160 MB); the chunks consume the generator exactly as one
+    # big draw does, so the interval is unchanged (12-F10).
+    means = np.empty(n_boot, dtype=np.float64)
+    chunk = max(1, _BOOT_CHUNK_ELEMENTS // n)
+    for start in range(0, n_boot, chunk):
+        stop = min(n_boot, start + chunk)
+        means[start:stop] = arr[rng.integers(0, n, size=(stop - start, n))].mean(axis=1)
     low, high = np.quantile(means, [alpha / 2.0, 1.0 - alpha / 2.0])
     return DescriptiveCI(float(low), float(high), n_boot)
 

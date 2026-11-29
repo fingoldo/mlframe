@@ -7,7 +7,7 @@ finite edges it is exactly ``np.searchsorted(edges, x, side="right")``, with num
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 import numba
 import numpy as np
@@ -180,10 +180,24 @@ def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
             for j, i in zip(rows, idx):
                 out[j] = base[:, i]
             continue
-        sub = np.empty((len(rows), n), dtype=dt)
-        _tiled_transpose_njit(base, np.asarray(idx, dtype=np.int64), sub)
-        out[rows] = sub
+        _tiled_transpose_rows_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
     return out
+
+
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _tiled_transpose_rows_njit(base, idx, dest, out):
+    """``out[dest[j], i] = base[i, idx[j]]``: :func:`_tiled_transpose_njit` writing each column to the row ``dest[j]`` of a larger ``out``."""
+    n = base.shape[0]
+    k = idx.shape[0]
+    for bt in prange((n + 2047) // 2048):
+        r0 = bt * 2048
+        r1 = min(n, r0 + 2048)
+        for j0 in range(0, k, 16):
+            for j in range(j0, min(k, j0 + 16)):
+                c = idx[j]
+                d = dest[j]
+                for i in range(r0, r1):
+                    out[d, i] = base[i, c]
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
@@ -242,7 +256,7 @@ def rows_to_row_major(rows: np.ndarray) -> np.ndarray:
     return out
 
 
-def column_contiguous_frame(X, free_bytes: int, max_share: float = 0.25):
+def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) -> Any:
     """``X`` with every float column that is a strided view of one frame matrix made contiguous (a frame built from a 2-D array keeps its columns ``K * itemsize`` bytes apart, and every pass down such a
     column costs a cache line an element: a full fit at 300000 x 500 took 207-219 s on it against 158-168 s on the same frame with contiguous columns, same selection). The columns are copied by a tiled
     transpose (0.3 s for 800 MB; ``DataFrame.copy`` took 3.9 s) into one new ``(k, n)`` array the new frame views, the other columns are shared with ``X``. ``X`` itself is returned when it has nothing

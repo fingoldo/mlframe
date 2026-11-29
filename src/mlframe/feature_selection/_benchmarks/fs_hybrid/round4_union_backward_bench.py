@@ -74,12 +74,16 @@ def rfecv_backward_union(Xtr_aug, ytr, union, seed):
     """One honest RFECV backward elimination over X_aug[union]: one_se_min rule (proven parsimonious), permutation
     importance (debiases impurity, the proven QUALITY driver), cv=3. Capped for the concurrent-load machine:
     LightGBM n_estimators modest, RFECV max_refits low (union is small so the curve is short), permutation repeats=3.
-    Returns the survivor column list."""
+    Returns ``(survivors, fell_back)``; ``fell_back`` is True when RFECV was skipped (union < 3) or returned nothing and
+    the whole union came back, i.e. ``union_backward`` equals ``union_all`` (12-F68).
+
+    LEAK: the union comes from a HybridSelector fit on the same full ``Xtr`` the RFECV CV then re-splits, so this CV
+    is optimistic about the union members; the held-out ``Xte`` AUC downstream is unaffected."""
     from mlframe.feature_selection.wrappers import RFECV, FIConfig, SearchConfig
     import lightgbm as lgb
     union = [c for c in union if c in Xtr_aug.columns]
     if len(union) < 3:
-        return list(union)
+        return list(union), True
     est = lgb.LGBMClassifier(n_estimators=120, num_leaves=31, learning_rate=0.06, n_jobs=N_JOBS, verbose=-1)
     # one_se_min = the PROVEN parsimonious rule (beats one_se_max/argmax/plateau here); permutation = proven driver.
     fi = FIConfig(importance_getter="permutation", n_features_selection_rule="one_se_min", n_repeats=3)
@@ -89,7 +93,7 @@ def rfecv_backward_union(Xtr_aug, ytr, union, seed):
     r = RFECV(estimator=est, cv=3, scoring=None, verbose=0, fi_config=fi, search_config=sc, n_jobs=1, random_state=seed)
     r.fit(Xtr_aug[union], ytr)
     surv = [c for c in r.get_feature_names_out() if c in Xtr_aug.columns]
-    return surv if surv else list(union)
+    return (surv, False) if surv else (list(union), True)
 
 
 def run_bed(name, X, y, seed):
@@ -106,22 +110,23 @@ def run_bed(name, X, y, seed):
 
     rows = []
 
-    def evalsel(tag, selected):
+    def evalsel(tag, selected, fell_back=False):
         sel = [c for c in dict.fromkeys(selected) if c in Ztr.columns and c in Zte.columns]
-        if not sel:
+        if not sel:  # empty evaluation set: score the baseline instead, and flag it in the row (12-F68)
             sel = list(h.raw_selected_)
+            fell_back = True
         a = downstream(Ztr[sel], Zte[sel], ytr, yte)
         am = round(float(np.nanmean(list(a.values()))), 4)
-        rows.append(dict(bed=name, seed=seed, variant=tag, n=len(sel), auc_mean=am, **a))
-        log(f"{name} seed={seed}  {tag:16s} n={len(sel):3d} mean={am} {a}")
+        rows.append(dict(bed=name, seed=seed, variant=tag, n=len(sel), auc_mean=am, fell_back=fell_back, **a))
+        log(f"{name} seed={seed}  {tag:16s} n={len(sel):3d} mean={am} {a}" + ("  [FELL BACK]" if fell_back else ""))
         return am
 
     evalsel("baseline_hybrid", list(h.raw_selected_))
     evalsel("union_all", union)
     t1 = time.time()
-    surv = rfecv_backward_union(Ztr, ytr, union, seed)
+    surv, surv_fell_back = rfecv_backward_union(Ztr, ytr, union, seed)
     rfe_s = round(time.time() - t1, 1)
-    evalsel("union_backward", surv)
+    evalsel("union_backward", surv, fell_back=surv_fell_back)
     log(f"{name} seed={seed}: union_backward RFECV {rfe_s}s -> {len(surv)} survivors")
     return rows
 

@@ -6,11 +6,12 @@ Run directly: `python bench_power_rescale.py`.
 
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.power_rescale import asymmetric_scale_by_sign, power_rescale_to_target_sum
 
@@ -27,36 +28,29 @@ def _make_signed_preds(n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
     return y_true, y_pred
 
 
-def run_power_rescale_once(n: int) -> None:
-    probs = _make_probs(n=n, seed=0)
-    target_sum = float(np.sum(probs)) * 1.8
-    power_rescale_to_target_sum(probs, target_sum)
+def _setup():
+    """Inputs built once, outside the profiled window."""
+    probs = [_make_probs(n=n, seed=0) for n in (1_000, 10_000, 100_000)]
+    signed = [_make_signed_preds(n=n, seed=42) for n in (1_000, 10_000, 50_000)]
+    return probs, signed
 
 
-def run_asymmetric_scale_once(n: int) -> None:
-    y_true, y_pred = _make_signed_preds(n=n, seed=42)
-
-    def neg_mse(candidate: np.ndarray) -> float:
-        return -float(np.mean((y_true - candidate) ** 2))
-
-    asymmetric_scale_by_sign(y_pred, neg_mse, scale_range=(1.0, 2.0), n_steps=101)
-
-
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n in (1_000, 10_000, 100_000):
+def _run_once(inputs) -> None:
+    probs, signed = inputs
+    for p in probs:
+        target_sum = float(np.sum(p)) * 1.8
         for _ in range(3):
-            run_power_rescale_once(n)
-    for n in (1_000, 10_000, 50_000):
-        for _ in range(3):
-            run_asymmetric_scale_once(n)
-    profiler.disable()
+            power_rescale_to_target_sum(p, target_sum)
+    for y_true, y_pred in signed:
 
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumtime")
-    stats.print_stats(30)
-    print(stream.getvalue())
+        def neg_mse(candidate: np.ndarray, y_true=y_true) -> float:
+            return -float(np.mean((y_true - candidate) ** 2))
+
+        for _ in range(3):
+            asymmetric_scale_by_sign(y_pred, neg_mse, scale_range=(1.0, 2.0), n_steps=101)
+
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

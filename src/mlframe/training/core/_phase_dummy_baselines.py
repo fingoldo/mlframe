@@ -166,8 +166,8 @@ def _report_strongest_dummy(
         )
         _emit_val = bool(getattr(reporting_config, "compute_valset_metrics", True))
         _emit_test = bool(getattr(reporting_config, "compute_testset_metrics", True))
-        _emit_val_dummy_baselines(_emit_val, _strongest_val_raw, current_val_target, split_preds_probs, target_type, _common, plot_file, db_report)
-        _emit_test_dummy_baselines(_emit_test, _strongest_test_raw, current_test_target, split_preds_probs, target_type, _common, plot_file, db_report)
+        _emit_split_dummy_baselines("val", _emit_val, _strongest_val_raw, current_val_target, split_preds_probs, target_type, _common, plot_file, db_report)
+        _emit_split_dummy_baselines("test", _emit_test, _strongest_test_raw, current_test_target, split_preds_probs, target_type, _common, plot_file, db_report)
     except Exception as _plot_err:  # best-effort: the dummy report path is non-critical; training continues regardless
         # Include input types in the warning so the "truth value of a Index is
         # ambiguous"-style pandas booleanness errors can be triaged without
@@ -422,33 +422,18 @@ def _emit_y_scale_dummy_strongest(_matching_spec, _db_report, target_type, targe
             )
 
 
-def _emit_val_dummy_baselines(_emit_val, _strongest_val_raw, current_val_target, _split_preds_probs, target_type, _common, plot_file, _db_report):
-    """Emit the validation-split dummy baseline reports."""
-    if _emit_val and _strongest_val_raw is not None and _has_rows(current_val_target):
-        _vp, _vpr = _split_preds_probs(_strongest_val_raw, target_type)
-        _common_val = dict(_common)
+def _emit_split_dummy_baselines(split, emit, strongest_raw, current_target, _split_preds_probs, target_type, _common, plot_file, _db_report):
+    """Emit the dummy-baseline report of one split (``split`` is ``"val"`` or ``"test"``)."""
+    if emit and strongest_raw is not None and _has_rows(current_target):
+        preds, probs = _split_preds_probs(strongest_raw, target_type)
+        common = dict(_common)
         if plot_file:
-            _common_val["plot_file"] = f"{plot_file}_dummy_{_db_report.strongest}_val"
+            common["plot_file"] = f"{plot_file}_dummy_{_db_report.strongest}_{split}"
         report_model_perf(
-            targets=current_val_target,
-            preds=_vp, probs=_vpr,
-            report_title="VAL (DUMMY) ",
-            **_common_val,
-        )
-
-
-def _emit_test_dummy_baselines(_emit_test, _strongest_test_raw, current_test_target, _split_preds_probs, target_type, _common, plot_file, _db_report):
-    """Emit the test-split dummy baseline reports."""
-    if _emit_test and _strongest_test_raw is not None and _has_rows(current_test_target):
-        _tp, _tpr = _split_preds_probs(_strongest_test_raw, target_type)
-        _common_test = dict(_common)
-        if plot_file:
-            _common_test["plot_file"] = f"{plot_file}_dummy_{_db_report.strongest}_test"
-        report_model_perf(
-            targets=current_test_target,
-            preds=_tp, probs=_tpr,
-            report_title="TEST (DUMMY) ",
-            **_common_test,
+            targets=current_target,
+            preds=preds, probs=probs,
+            report_title=f"{split.upper()} (DUMMY) ",
+            **common,
         )
 
 

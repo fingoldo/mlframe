@@ -29,10 +29,8 @@ from timeit import default_timer as timer
 from typing import Any, Callable, Optional, cast
 
 
-import numba
 import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
-from numba.core import types
 
 
 from ._internals import MAX_ITERATIONS_TO_TRACK
@@ -44,6 +42,7 @@ from .evaluation import (
     should_skip_candidate,
     _prefill_cond_MIs_gpu,
 )
+from ._numba_utils_typed_containers import new_unicode_f64_dict, typed_len
 from .gpu import mi_direct_gpu
 from .permutation import _perm_pvalue, mi_direct
 from ._honest_mdlp_null import honest_candidate_nfailed
@@ -91,11 +90,7 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
     cached_jmim_MIs = getattr(ctx, "cached_jmim_MIs", None)
     jmim_hit_counter = getattr(ctx, "jmim_hit_counter", None)
     if cached_jmim_MIs is None:
-        cached_jmim_MIs = numba.typed.Dict.empty(
-            key_type=types.unicode_type,
-            # Intentional float64: numba typed-dict value contract shared with the njit JMIM cache (must match warmup_typed_dict)
-            value_type=types.float64,
-        )
+        cached_jmim_MIs = new_unicode_f64_dict()
         ctx.cached_jmim_MIs = cached_jmim_MIs
     if jmim_hit_counter is None:
         jmim_hit_counter = np.zeros(1, dtype=np.int64)
@@ -144,7 +139,7 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
         if _use_jmim_obs():
             from . import evaluation as _ev_obs
 
-            _ev_obs._JMIM_CACHE_STATS.append({"size": len(cached_jmim_MIs), "hits": int(jmim_hit_counter[0])})
+            _ev_obs._JMIM_CACHE_STATS.append({"size": typed_len(cached_jmim_MIs), "hits": int(jmim_hit_counter[0])})
     except Exception as e:  # nosec B110 - optional dependency import guard
         logger.debug("skipping JMIM cache-stats publish: %s", e)
 

@@ -30,7 +30,7 @@ from ._raw_module_cache import RawModuleCache
 logger = logging.getLogger(__name__)
 
 MAX_CELLS = 6144  # int32 cells of the joint table of one pair held in shared memory (24 KB)
-MAX_SHARED_BYTES = 48 * 1024  # the per-block static-plus-dynamic shared memory every supported card allows: the joint table AND the three marginals must fit it (AUD23-65)
+MAX_SHARED_BYTES = 48 * 1024  # the per-block static-plus-dynamic shared memory every supported card allows: the joint table AND the three marginals must fit it
 
 _SRC = render(
     r"""

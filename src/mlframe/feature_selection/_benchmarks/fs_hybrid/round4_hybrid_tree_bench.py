@@ -5,11 +5,14 @@ FE-saturated synth (0.745 vs mrmr_fe 0.834) -- the two FE styles fail oppositely
 as a MEMBER so the composition keeps both. The incremental madelon win came from the co-occurrence PRODUCTS, not the
 top-k raw votes (the hybrid's existing members already match tree-selection), so test products-only too.
 
-Variants (all else equal):
-  hybrid_notree   = production hybrid (use_tree_member=False) -- the baseline to beat / not regress
-  hybrid_tree     = + tree member (top_k=20 votes + FI-gated cooccur products)
-  hybrid_treeprod = + tree member, PRODUCTS ONLY (tree_top_k=0) -- isolates the product contribution, no raw-vote dilution
-PASS: a tree variant lifts madelon >= +0.02 AND does NOT regress synth/hard_synth by > 0.005. KILL otherwise.
+Variants (all else equal; the products-only gate variants are the ones this bench has run since the raw-vote member
+was shown to add nothing, so the vote arm ``tree_top_k=20`` is NOT part of this bench -- 12-F60):
+  notree        = production hybrid (use_tree_member=False) -- the baseline to beat / not regress
+  gate_synergy  = + tree member, PRODUCTS ONLY (tree_top_k=0), product gate "synergy"
+  gate_relmed   = same, product gate "relevant_median"
+  gate_rawmed   = same, product gate "raw_median"
+PASS (computed by :func:`verdict`, mean over SEEDS): a gate variant lifts the real bed >= +0.02 AND does NOT
+regress synth/hard_synth by > 0.005. KILL otherwise.
 """
 from __future__ import annotations
 from typing import Any
@@ -23,6 +26,28 @@ from round3_realdata_bench import load_real, downstream
 from synth import make_dataset
 from hard_synth import make_hard_dataset
 from hybrid_selector import HybridSelector
+
+SEEDS = (0, 1, 2)  # one split seed made the verdict a single draw (12-F60)
+PASS_MIN_GAIN = 0.02
+GUARD_MAX_REGRESSION = 0.005
+GUARD_BEDS = ("synth", "hard_synth")
+VARIANTS = ("gate_synergy", "gate_relmed", "gate_rawmed")
+
+
+def verdict(df) -> dict:
+    """Evaluate the stated PASS/KILL rule per variant from per-(bed, seed, variant) rows; return {variant: 'PASS'|'KILL: why'}."""
+    mean = df.groupby(["bed", "variant"]).auc_mean.mean()
+    out = {}
+    for v in VARIANTS:
+        reasons = []
+        for bed in df.bed.unique():
+            d = float(mean[(bed, v)] - mean[(bed, "notree")])
+            if bed in GUARD_BEDS and d < -GUARD_MAX_REGRESSION:
+                reasons.append(f"{bed} regressed {d:+.4f}")
+            elif bed not in GUARD_BEDS and d < PASS_MIN_GAIN:
+                reasons.append(f"{bed} gain {d:+.4f} < {PASS_MIN_GAIN}")
+        out[v] = "PASS" if not reasons else "KILL: " + "; ".join(reasons)
+    return out
 
 
 def run_bed(name, X, y, seed=0):
@@ -48,25 +73,19 @@ def run_bed(name, X, y, seed=0):
 def main():
     allrows = []
     Xr, yr, rname = load_real()
-    print(f"\n=== REAL: {rname} shape={Xr.shape} ===", flush=True)
-    allrows += run_bed(rname, Xr, yr, seed=0)
     Xh, yh, _ = make_hard_dataset(n_samples=5000, seed=0)
-    print(f"\n=== hard_synth shape={Xh.shape} ===", flush=True)
-    allrows += run_bed("hard_synth", Xh, yh, seed=0)
     Xs, ys, _ = make_dataset(n_samples=5000, seed=0)
-    print(f"\n=== synth shape={Xs.shape} ===", flush=True)
-    allrows += run_bed("synth", Xs, ys, seed=0)
+    for seed in SEEDS:
+        for bed, X, y in ((rname, Xr, yr), ("hard_synth", Xh, yh), ("synth", Xs, ys)):
+            print(f"\n=== {bed} seed={seed} shape={X.shape} ===", flush=True)
+            allrows += [dict(r, seed=seed) for r in run_bed(bed, X, y, seed=seed)]
 
     df = pd.DataFrame(allrows)
     print("\n=== ALL ===")
     print(df.to_string(index=False))
-    print("\n=== verdict (vs notree per bed) ===")
-    for bed in df.bed.unique():
-        b = df[df.bed == bed].set_index("variant")
-        base = float(b.loc["notree", "auc_mean"])
-        for v in ("gate_synergy", "gate_relmed", "gate_rawmed"):
-            d = round(float(b.loc[v, "auc_mean"]) - base, 4)
-            print(f"  {bed:12s} {v:14s} {b.loc[v,'auc_mean']} (d={d:+}) vs notree {base}")
+    print("\n=== verdict (mean over seeds, vs notree per bed) ===")
+    for v, res in verdict(df).items():
+        print(f"  {v:14s} {res}")
 
 
 if __name__ == "__main__":

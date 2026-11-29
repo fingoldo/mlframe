@@ -49,7 +49,7 @@ ck = make_ckpt_writer(CK)
 def downstream(Xtr, Xte, ytr, yte, sel):
     sel = [c for c in dict.fromkeys(sel) if c in Xtr.columns and c in Xte.columns]
     if not sel:
-        sel = list(Xtr.columns[:1])
+        return float("nan"), 0  # an empty selection has no AUC; scoring an arbitrary first column looked meaningful (12-F66)
     m = lgb.LGBMClassifier(n_estimators=300, verbose=-1, n_jobs=4).fit(Xtr[sel], ytr)
     return round(float(roc_auc_score(yte, np.asarray(m.predict_proba(Xte[sel]))[:, 1])), 4), len(sel)
 

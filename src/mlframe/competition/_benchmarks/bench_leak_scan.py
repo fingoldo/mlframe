@@ -22,18 +22,21 @@ def _make_sparse_frame(rng: np.random.Generator, n_rows: int, n_cols: int, densi
     return pd.DataFrame(values, columns=[f"c{i}" for i in range(n_cols)])
 
 
-def _run_once() -> None:
+def _setup():
+    """Frames built once, outside the profiled window."""
     rng = np.random.default_rng(42)
+    frames = [_make_sparse_frame(rng, n_rows=n_rows, n_cols=n_cols, density=0.2) for n_rows, n_cols in [(500, 50), (2_000, 100), (5_000, 150)]]
+    return frames, _make_sparse_frame(rng, n_rows=300, n_cols=25, density=0.5)
 
-    for n_rows, n_cols in [(500, 50), (2_000, 100), (5_000, 150)]:
-        df = _make_sparse_frame(rng, n_rows=n_rows, n_cols=n_cols, density=0.2)
+
+def _run_once(inputs) -> None:
+    frames, small_df = inputs
+    for df in frames:
         sort_by_density_leak_scan(df)
-
-    small_df = _make_sparse_frame(rng, n_rows=300, n_cols=25, density=0.5)
     find_shifted_column_groups(small_df, max_lag=2)
 
 
-main = functools.partial(cprofile_main, _run_once)
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

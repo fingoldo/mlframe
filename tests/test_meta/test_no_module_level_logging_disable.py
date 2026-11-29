@@ -37,7 +37,7 @@ from pathlib import Path
 import orjson
 import pytest
 
-from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._shared_ast_cache import parsed_ast, source_text
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_module_level_logging_disable_baseline.json"
@@ -106,6 +106,8 @@ def _build_offending_set() -> set[str]:
     for py in _candidate_files():
         if "__pycache__" in py.parts:
             continue
+        if "disable" not in (source_text(py) or "disable"):
+            continue  # a ``disable(...)`` call names ``disable`` in the module text; an unreadable file falls through to the parse below
         try:
             # The process-wide parse cache first (one parse per file and worker for every meta test); a file it cannot parse is parsed here as before.
             tree = parsed_ast(py) or ast.parse(py.read_text(encoding="utf-8", errors="replace"))

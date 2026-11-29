@@ -25,6 +25,7 @@ disappearing from the file.
 
 from __future__ import annotations
 
+import copy
 import logging
 from collections import Counter
 import os
@@ -269,11 +270,18 @@ def run_cell(
         total_fits = int(arm_fits) if arm_fits is not None else 0
         selection_sets, k_grid_mode = _selection_sets(ranking, target_size, len(feature_names), constant_selection=(spec.arm == NULL_ARM))
         record["k_grid_mode"] = k_grid_mode
+        # Identical column lists (the null arm's constant selection at every K label) score identically: fit the panel
+        # once per distinct list and reuse the block, counting its fits once (12-F72).
+        panel_blocks: Dict[Tuple[str, ...], Dict[str, Any]] = {}
         for label, cols in selection_sets.items():
             if cols is None:
                 # `score_kind == "none"`: the arm supplies no order, so it has no matched-K row at all.
                 # Synthesising one would silently compare a different statistic against every other arm.
                 scores[label] = {"skipped": "no_ranking"}
+                continue
+            cols_key = tuple(str(c) for c in cols)
+            if cols_key in panel_blocks:
+                scores[label] = copy.deepcopy(panel_blocks[cols_key])
                 continue
             block = fit_and_score_panel(x_train, y_train, x_test, y_test, cols)
             block["n_features"] = len(cols)
@@ -282,6 +290,7 @@ def run_cell(
             total_fits += int(block.pop("n_model_fits", 0))
             block.pop("base_rate", None)
             scores[label] = block
+            panel_blocks[cols_key] = block
 
         record["scores"] = scores
         # Selections are persisted, not just their sizes: stability across seeds and support recovery
@@ -375,6 +384,10 @@ def run_grid(
     the filter says: every other arm is scored as a paired difference against it, so a grid without it has
     no comparator at all and its cells cannot be analysed.
     """
+    if len(set(int(s) for s in cv_seeds)) != 1:
+        # CellSpec.key() includes cv_seed, so several of them would write the same (arm, scenario, dataset_seed) once per
+        # cv_seed and double-count it in every per-dataset_seed analysis (12-F75).
+        raise ValueError(f"run_grid takes exactly one cv_seed, got {list(cv_seeds)!r}; run the grid once per cv_seed")
     scenarios = list(scenarios if scenarios is not None else _default_scenarios())
     if roster is not None and NULL_ARM not in roster:
         raise ValueError(f"the roster must contain the null hypothesis {NULL_ARM!r} on every cell")
@@ -390,12 +403,37 @@ def run_grid(
 
     for scenario_name, gen in scenarios:
         for dataset_seed in dataset_seeds:
-            x_all, y_all, truth = gen(int(dataset_seed))
-            x_train, x_test, y_train, y_test = train_test_split(x_all, y_all, test_size=HOLDOUT_FRACTION, random_state=int(dataset_seed), stratify=y_all)
-            # Built per scenario, not once for the grid: the fixed-cardinality arms (random-k, variance-sort)
-            # need this bed's feature count, and a roster carried over from a wider bed would ask them for
-            # more columns than exist here.
-            cell_roster = dict(roster) if roster is not None else build_arm_roster(int(x_all.shape[1]), random_state=int(dataset_seed), relevant=_declared_relevant(truth))
+            try:
+                x_all, y_all, truth = gen(int(dataset_seed))
+                x_train, x_test, y_train, y_test = train_test_split(x_all, y_all, test_size=HOLDOUT_FRACTION, random_state=int(dataset_seed), stratify=y_all)
+                # Built per scenario, not once for the grid: the fixed-cardinality arms (random-k, variance-sort)
+                # need this bed's feature count, and a roster carried over from a wider bed would ask them for
+                # more columns than exist here.
+                cell_roster = dict(roster) if roster is not None else build_arm_roster(int(x_all.shape[1]), random_state=int(dataset_seed), relevant=_declared_relevant(truth))
+            except _recordable_cell_errors() as exc:
+                # A bed that cannot be generated or split (a single-class draw, a failing generator) is recorded as a failed
+                # cell of the null arm and the grid carries on, instead of aborting every later bed (12-F73).
+                for cv_seed in cv_seeds:
+                    spec = CellSpec(
+                        scenario=scenario_name,
+                        arm=NULL_ARM,
+                        dataset_seed=int(dataset_seed),
+                        cv_seed=int(cv_seed),
+                        protocol_version=PROTOCOL_VERSION,
+                        config={"holdout_fraction": HOLDOUT_FRACTION, "panel": list(PANEL_MEMBERS)},
+                    )
+                    if spec.key() in done:
+                        continue
+                    record = dict(spec.as_dict())
+                    record["cell_key"] = spec.key()
+                    record["status"] = classify_exception(exc)
+                    record["error"] = f"bed setup failed: {type(exc).__name__}: {exc}"
+                    record["traceback"] = traceback.format_exc()[-2000:]
+                    store.append(record)
+                    executed += 1
+                    status_counts[str(record["status"])] += 1
+                logger.warning("bed %s seed=%s could not be set up (%s: %s); recorded as a failed null-arm cell", scenario_name, dataset_seed, type(exc).__name__, exc)
+                continue
             if arms is not None:
                 wanted = set(arms) | {NULL_ARM}
                 missing = wanted - set(cell_roster)

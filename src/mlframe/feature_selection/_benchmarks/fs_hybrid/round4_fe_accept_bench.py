@@ -43,6 +43,7 @@ from synth import make_dataset
 from hard_synth import make_hard_dataset
 import functools
 from _downstream_shared import checkpoint_at, build_products
+from _win_rule import paired_win
 
 NJ = 4  # n_jobs cap under concurrent load
 PROGRESS = bench_out("fe_accept_progress.txt")
@@ -160,7 +161,7 @@ def run_bed(name, X, y, seed=0):
         for pn in prod_names:
             Ztr[pn] = prod_tr[pn]; Zte[pn] = prod_te[pn]
         a = downstream(Ztr, Zte, ytr, yte); am = round(float(np.nanmean(list(a.values()))), 4)
-        rows.append(dict(bed=name, variant=tag, n_base=len(base_cols), n_prod=len(prod_names),
+        rows.append(dict(bed=name, seed=seed, variant=tag, n_base=len(base_cols), n_prod=len(prod_names),
                          n=int(Ztr.shape[1]), fit_s=round(time.time() - t0, 1), auc_mean=am, **a))
         print(f"[{name}] {tag:22s} base={len(base_cols):2d} prod={len(prod_names):2d} "
               f"n={int(Ztr.shape[1]):3d} {rows[-1]['fit_s']:6.1f}s mean={am} {a}", flush=True)
@@ -222,7 +223,7 @@ def run_bed(name, X, y, seed=0):
 
 
 def verdict(df):
-    lines = ["", "=== VERDICTS (delta vs keep_all; >=+0.005 = acceptance rule WINS) ==="]
+    lines = ["", "=== VERDICTS (delta vs keep_all; >=+0.005 AND above the per-seed SD = acceptance rule WINS) ==="]
     for bed in df.bed.unique():
         b = df[df.bed == bed]
         ka = b[b.variant == "keep_all"]["auc_mean"].mean()
@@ -232,8 +233,9 @@ def verdict(df):
             sub = b[b.variant == v]
             if len(sub):
                 m = sub["auc_mean"].mean()
-                win = " <== WIN" if (m - ka) >= 0.005 else ""
-                lines.append(f"      {v:18s} {round(m,4)} (d vs keep_all {round(m-ka,4):+}){win}")
+                d, sd, is_win = paired_win(b, v)
+                win = " <== WIN" if is_win else ""
+                lines.append(f"      {v:18s} {round(m,4)} (d vs keep_all {round(m-ka,4):+}, per-seed SD {sd:.4f}){win}")
     return "\n".join(lines)
 
 

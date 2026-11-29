@@ -11,7 +11,7 @@ from typing import Tuple
 from numba import get_num_threads, get_thread_id, njit, prange  # numba ships no type stubs for its dynamic exports
 import numpy as np
 
-from ._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
+from ._numba_params import _PARALLEL_REDUCTION_THRESHOLD, NUMBA_NJIT_PARAMS, _check_equal_length
 
 logger = logging.getLogger(__name__)
 
@@ -223,10 +223,9 @@ def maximum_absolute_percentage_error(y_true: np.ndarray, y_pred: np.ndarray) ->
         # ("zero-size array to reduction operation fmax"); match every sibling
         # metric in this module (smape/wmape/mdape/pinball) and return NaN instead.
         return float(np.nan)
-    # Auto seq/par dispatch. Parallel only wins at large N (race-free
-    # max via per-thread accumulator + final reduction; lose-band runs
-    # to ~200k due to setup cost).
-    if len(y_true) >= 500_000:
+    # Auto seq/par dispatch on the shared reduction threshold (race-free max via per-thread accumulator + final reduction). Measured 2026-11 on 22 threads:
+    # 50k rows seq 0.19 ms vs par 0.25 ms, 100k rows 1.46 vs 0.27 ms, 200k 3.7 vs 0.56 ms, 1M 7.2 vs 1.8 ms -- parallel wins from the shared 100k threshold up (25-F66).
+    if len(y_true) >= _PARALLEL_REDUCTION_THRESHOLD:
         value, n_zero, n_nonfinite = _max_abs_pct_error_kernel_par(y_true, y_pred, get_num_threads())
     else:
         value, n_zero, n_nonfinite = _max_abs_pct_error_kernel(y_true, y_pred)

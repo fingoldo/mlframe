@@ -62,7 +62,7 @@ def _solve_spd(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
 
     try:
         return np.asarray(cho_solve(cho_factor(matrix, check_finite=False), rhs, check_finite=False))
-    except LinAlgError:
+    except LinAlgError:  # best-effort: LU solves the same system when the matrix is not numerically positive definite
         return np.asarray(np.linalg.solve(matrix, rhs))
 
 

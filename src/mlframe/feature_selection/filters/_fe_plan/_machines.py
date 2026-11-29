@@ -15,6 +15,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
+from mlframe.utils.log_throttle import log_throttle
+
 from ._model import Instance, Mode, Task
 
 logger = logging.getLogger(__name__)
@@ -50,7 +52,7 @@ class MachineFacts:
     gpus: tuple[GpuFacts, ...] = ()
 
 
-#: The frames of host RAM one stage is planned to hold. 4/3 (the three cascades together hold about four frames, measured 2026-11-24 before the int8 bin pool and the lazy columns) kept every pair of
+#: The frames of host RAM one stage is planned to hold. 4/3 (the three cascades together hold about four frames, measured before the int8 bin pool and the lazy columns) kept every pair of
 #: cascades apart at 500000 x 1000: 161 s of early_b, mid_a and mid_b one after another. At 0.8 (about 2.4 frames for three, the working set measured at that size) the planner ran early_b and mid_a together
 #: (121 s for the three) and the fit took 694.0 s against 741.6 and 743.6 s; the lowest commit headroom was 2.24 GB (1.38 GB in the serial runs), no allocation failure. The planner still runs two stages side
 #: by side only when their demand fits the RAM free at that moment.
@@ -98,7 +100,7 @@ def probe_machine() -> MachineFacts:
     try:
         ram = float(host_memory()[0])
     except Exception as exc:  # an unreadable RAM figure: assume room for one stage at a time, the sequential order
-        logger.info("planner: free RAM unreadable (%r)", exc)
+        logger.warning("planner: free RAM unreadable (%r); planning with no room beyond one stage at a time", exc)
         ram = 0.0
     gpus: list[GpuFacts] = []
     try:
@@ -109,7 +111,8 @@ def probe_machine() -> MachineFacts:
         for d, free_b, sms in _device_facts(cp, None):
             try:
                 name = str(cp.cuda.runtime.getDeviceProperties(d).get("name", b"").decode(errors="replace"))
-            except Exception:  # best-effort: the name is for the report only
+            except Exception as exc:  # best-effort: the name is for the report only
+                log_throttle(logger, "planner_card_name", logging.WARNING, "planner: the name of card %s is unreadable (%r); the report shows it unnamed", d, exc)
                 name = ""
             gpus.append(GpuFacts(int(d), int(free_b), int(sms), name))
     except Exception as exc:  # no cupy or no device: a host-only machine

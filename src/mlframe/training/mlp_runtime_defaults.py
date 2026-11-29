@@ -77,8 +77,10 @@ def _cuda_available(override: bool | None) -> bool:
         import torch
 
         return bool(torch.cuda.is_available())
+    except ImportError:  # no torch: the expected CPU-only case
+        return False
     except Exception as e:
-        logger.debug("torch.cuda.is_available() probe failed, assuming CUDA unavailable: %s", e)
+        logger.warning("torch.cuda.is_available() probe failed, assuming CUDA unavailable: %s", e)
         return False
 
 

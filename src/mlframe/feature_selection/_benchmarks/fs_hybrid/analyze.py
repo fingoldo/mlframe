@@ -77,8 +77,8 @@ def format_report(records: Sequence[Dict[str, Any]], models: Sequence[str] = PAN
 
     self_k = leaderboard(records, models=models, k_labels=[SELF_CHOSEN_K])
     lines += ["", "=" * 100, "SELF-CHOSEN K -- reported SEPARATELY: this measures the stopping rule, not the ranking", "=" * 100]
-    # Drop the block's own banner (3 rule/title lines plus the legend) -- the section header above replaces it.
-    lines += _headline_block(self_k)[5:]
+    # The section header above replaces the block's own banner.
+    lines += _headline_block(self_k, with_banner=False)
 
     # `self` is included here even though the headline reports it separately: the cardinality control
     # declares `score_kind='none'` and so has NO matched-K row at all, making `self` the only K at which

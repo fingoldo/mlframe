@@ -221,7 +221,7 @@ def _register_pair_recipes(self, engineered_recipes, this_pair_features, transfo
 
         _pw_a = st._prewarp_specs.get(_prewarp_pair_spec_key(raw_vars_pair, var_a_idx), st._prewarp_specs.get(var_a_idx)) if unary_a_name == "prewarp" else None
         _pw_b = st._prewarp_specs.get(_prewarp_pair_spec_key(raw_vars_pair, var_b_idx), st._prewarp_specs.get(var_b_idx)) if unary_b_name == "prewarp" else None
-        # A prewarp side whose spec is stored under neither key would be a recipe whose replay raises KeyError at transform (AUD23-39): skip it like an un-replayable parent.
+        # A prewarp side whose spec is stored under neither key would be a recipe whose replay raises KeyError at transform: skip it like an un-replayable parent.
         if (unary_a_name == "prewarp" and _pw_a is None) or (unary_b_name == "prewarp" and _pw_b is None):
             if verbose:
                 logger.info("Skipping recipe construction for '%s' (a prewarp side has no fitted spec to replay).", get_new_feature_name(config, cols))

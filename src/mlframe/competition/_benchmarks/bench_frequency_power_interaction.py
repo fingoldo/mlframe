@@ -6,11 +6,12 @@ Not for production use — profiles a Kaggle-only power-interaction feature buil
 
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.frequency_power_interaction import frequency_power_interaction
 
@@ -20,23 +21,18 @@ def _make_feature(n: int, seed: int) -> np.ndarray:
     return np.round(rng.uniform(-3.0, 3.0, size=n), 1)
 
 
-def run_once(n: int) -> None:
-    x = _make_feature(n=n, seed=0)
-    frequency_power_interaction(x, feature_range=(-4.0, 4.0), count_clip_range=(1.0, 3.0))
+def _setup():
+    """Features built once, outside the profiled window."""
+    return [_make_feature(n=n, seed=0) for n in (1_000, 10_000, 100_000, 500_000)]
 
 
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n in (1_000, 10_000, 100_000, 500_000):
+def _run_once(features) -> None:
+    for x in features:
         for _ in range(3):
-            run_once(n)
-    profiler.disable()
+            frequency_power_interaction(x, feature_range=(-4.0, 4.0), count_clip_range=(1.0, 3.0))
 
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumtime")
-    stats.print_stats(30)
-    print(stream.getvalue())
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

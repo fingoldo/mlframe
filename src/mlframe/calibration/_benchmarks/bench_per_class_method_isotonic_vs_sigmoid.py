@@ -2,19 +2,20 @@
 
 The production multi-output calibrator (``_PerClassIsotonicCalibrator`` in
 ``training/_calibration_models.py``, reached from ``training/evaluation.post_calibrate_model``
-for any ``(N, K!=2)`` probability matrix) hardcodes plain isotonic for every class column.
+for any ``(N, K!=2)`` probability matrix) now defaults to ``method="sigmoid"``; that default was
+chosen from this bench and the file stays as a re-runnable check (01-F5).
 Isotonic is a free-form monotone step map: on SMALL calibration folds it interpolates the
 training calibration and overfits, generalising worse on held-out data than the 2-parameter
-Platt/sigmoid map. The binary path already CHOOSES between sigmoid and isotonic
-(``pick_best_calibrator``); the multi-output path does not. This bench measures honest
-held-out mean-per-class ECE for ``method='isotonic'`` vs ``method='sigmoid'`` so the default
-can be picked on evidence.
+Platt/sigmoid map. The binary path CHOOSES between sigmoid and isotonic
+(``pick_best_calibrator``). This bench measures honest held-out mean-per-class ECE for
+``method='isotonic'`` vs ``method='sigmoid'``.
 
 Metric: mean over classes of held-out ECE (10 equal-width bins) of the calibrated one-vs-rest
 probability column. Calibrator fit on a CALIB slice, scored on a DISJOINT held-out slice.
 Lower is better. 5 synthetic scenarios x 3 seeds.
 
-Run: python -m mlframe.calibration._benchmarks.bench_per_class_method_isotonic_vs_sigmoid
+Run: python -m mlframe.calibration._benchmarks.bench_per_class_method_isotonic_vs_sigmoid [--out PATH.json]
+(no file is written unless --out is given, 01-F7)
 """
 from __future__ import annotations
 
@@ -85,7 +86,9 @@ def _scenario(name: str, rng: Any, n: int, K: int) -> Any:
     logits = Xf @ W.T
     pt = np.exp(logits - logits.max(1, keepdims=True))
     pt /= pt.sum(1, keepdims=True)
-    y = np.array([rng.choice(K, p=pt[i]) for i in range(n)])
+    # Inverse-CDF sampling in one pass instead of one rng.choice call per row (01-F6).
+    u = rng.random(n)
+    y = np.minimum((u[:, None] > np.cumsum(pt, 1)).sum(1), K - 1)
 
     if name == "overconfident":
         s = np.exp(2.2 * logits)
@@ -117,7 +120,7 @@ def _eval(method_fit: Any, s_cal: Any, y_cal: Any, s_ho: Any, y_ho: Any, K: int)
     return float(np.mean(eces))
 
 
-def main() -> None:
+def main(out_path: str = "") -> None:
     scenarios = ["overconfident", "underconfident", "shifted", "skewed_temp", "noisy"]
     seeds = [0, 1, 2]
     K = 5
@@ -152,10 +155,14 @@ def main() -> None:
         print(f"  -> n_cal={n_cal}: sigmoid_wins={sig_wins} isotonic_wins={iso_wins} ties={ties}" f"  mean_iso={mean_iso:.4f} mean_sig={mean_sig:.4f}\n")
         all_results[str(n_cal)] = dict(rows=rows, sigmoid_wins=sig_wins, isotonic_wins=iso_wins, ties=ties, mean_iso=mean_iso, mean_sig=mean_sig)
 
-    out = Path(__file__).parent / "_results"
-    out.mkdir(exist_ok=True)
-    (out / "per_class_method_isotonic_vs_sigmoid.json").write_text(json.dumps(all_results, indent=2))
+    text = json.dumps(all_results, indent=2)
+    if out_path:
+        Path(out_path).write_text(text, encoding="utf-8")
+    else:
+        print(text)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    main(sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "")

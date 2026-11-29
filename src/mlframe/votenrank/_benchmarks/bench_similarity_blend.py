@@ -4,12 +4,11 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_similarity_blend``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.votenrank._benchmarks._bench_shared import profile_block
 from sklearn.linear_model import LinearRegression
 
 from mlframe.votenrank import SimilarityBlendEnsemble
@@ -58,22 +57,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"4-specialist   n={n:>7,} -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(60_000)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("2-specialist profile:")
-    print(buf.getvalue())
+    with profile_block(15, header="2-specialist profile:"):
+        _run(60_000)
 
-    profiler_n = cProfile.Profile()
-    profiler_n.enable()
-    _run_n_specialist(60_000, n_regions=4)
-    profiler_n.disable()
-    buf_n = StringIO()
-    stats_n = pstats.Stats(profiler_n, stream=buf_n).sort_stats("cumulative")
-    stats_n.print_stats(15)
-    print("N-specialist profile:")
-    print(buf_n.getvalue())
+    with profile_block(15, header="N-specialist profile:"):
+        _run_n_specialist(60_000, n_regions=4)

@@ -453,7 +453,7 @@ def process_model(
     KeyError
         If 'model' key is missing in model_params when not loading from cache.
     """
-    # Build model file path
+    from mlframe.training._train_eval_cache import _effective_common_params, _load_cached_model_into_state, _log_train_start, _register_trained_model
     from mlframe.utils.safe_filename import safe_file_stem
 
     fname = f"{safe_file_stem(model_file_name)}.dump"
@@ -462,7 +462,6 @@ def process_model(
     fpath = join(model_file, fname) if model_file else None
 
     # Prepare common_params with cached DataFrames if provided
-    from mlframe.training._train_eval_cache import _effective_common_params
     effective_common_params = _effective_common_params(common_params, model_name, cached_train_df, cached_val_df, cached_test_df)
 
     # Check if model exists in cache.
@@ -479,7 +478,6 @@ def process_model(
     # What this model would be trained on: a cached dump trained on anything else is stale.
     fingerprint = training_fingerprint(model_params.get("model"), model_params, common_params) if fpath else None
     model_obj: Any = None
-    from mlframe.training._train_eval_cache import _load_cached_model_into_state
     model_obj, pre_pipeline, use_cached_model = _load_cached_model_into_state(use_cached_model, fpath, verbose, common_params, fingerprint, model_obj, pre_pipeline)
     if not use_cached_model:
         if "model" not in model_params:
@@ -490,7 +488,6 @@ def process_model(
 
     # Train or evaluate the model
     start = timer()
-    from mlframe.training._train_eval_cache import _log_train_start
     _log_train_start(verbose, use_cached_model, pre_pipeline_name, model_obj, target_type, model_name)
 
     model, train_df_transformed, val_df_transformed, test_df_transformed = _call_train_evaluate_with_configs(
@@ -514,7 +511,6 @@ def process_model(
 
     _finish_model_timing(use_cached_model, verbose, start, fpath, fingerprint, model)
 
-    from mlframe.training._train_eval_cache import _register_trained_model
     _register_trained_model(fpath, model, optimize_storage, target_type, metadata_columns, pre_pipeline_name, model_file_name, models, cur_target_name, ens_models)
     if trainset_features_stats is None:
         # Fallback only: the suite computes the train-set statistics once up front and passes them in, so this branch runs for a standalone call. The write

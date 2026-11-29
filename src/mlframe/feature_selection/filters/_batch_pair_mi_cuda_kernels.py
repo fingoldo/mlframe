@@ -730,7 +730,7 @@ def batch_pair_mi_cuda_row_chunked(
     # This does mean factors_data row-chunks get re-uploaded once per pair-subchunk; that's a bounded,
     # cheap H2D transfer (~1-30ms per chunk, measured) traded for never over-allocating the accumulator.
     # With one row chunk (every row fits the chunk budget at once) the chunk is the same for every pair-subchunk: upload it once and keep it for the loop. Its device memory is what each subchunk iteration held
-    # anyway, so the peak does not grow; with several row chunks keeping them all would exceed the chunk budget, so those are re-uploaded per subchunk as before (AUD23-21).
+    # anyway, so the peak does not grow; with several row chunks keeping them all would exceed the chunk budget, so those are re-uploaded per subchunk as before.
     keep_chunk = n_row_chunks == 1 and n_pair_subchunks > 1
     resident_chunk: "tuple | None" = None
     for pair_start in range(0, n_pairs, pair_subchunk_rows):

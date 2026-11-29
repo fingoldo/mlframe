@@ -121,7 +121,7 @@ def child(a: argparse.Namespace) -> None:
         rec["wall_s"] = round(time.perf_counter() - t0, 1)
         rec["selected"] = [str(s) for s in m.get_feature_names_out()][:30]
         rec["n_selected"] = len(m.get_feature_names_out())
-        rec["family_walls"] = {k: round(v[0], 2) for k, v in sorted(FT.get_fe_family_wall().items(), key=lambda kv: -kv[1][0])[:25]}
+        rec["family_walls"] = family_walls_of(m)
         rec["status"] = "ok"
     except MemoryError as e:
         rec["status"] = "MEMORY_ERROR"
@@ -135,6 +135,21 @@ def child(a: argparse.Namespace) -> None:
     rec["other_cpu_pct"] = round(peak["other_sum"] / max(1, peak["other_n"]), 1)
     rec["contaminated"] = rec["other_cpu_pct"] > 10.0  # other processes used more than a tenth of the machine during the fit: timings are not comparable
     print("RESULT " + json.dumps(rec), flush=True)
+
+
+def early_a_arm_label(flag: bool) -> str:
+    """Label an earlya_ab arm by the env value actually set: EARLY_A=1 runs the four-cascade path, EARLY_A=0 the default path (13-F10)."""
+    return "EARLY_A=1 (four-cascade)" if flag else "EARLY_A=0 (default)"
+
+
+def family_walls_of(model: Any, top: int = 25) -> dict:
+    """Per-family wall seconds of a FITTED model, longest first.
+
+    Read from ``fe_family_wall_``, which the fit stores before its end-of-fit summary clears the process-global ledger; reading the global
+    ledger after ``fit()`` always returned ``{}`` (13-F8).
+    """
+    walls = getattr(model, "fe_family_wall_", None) or {}
+    return {name: round(float(row["wall_s"]), 2) for name, row in list(walls.items())[:top]}
 
 
 def _free_virtual_gb() -> Any:
