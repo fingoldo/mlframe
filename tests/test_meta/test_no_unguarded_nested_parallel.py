@@ -143,13 +143,13 @@ def test_a_plain_function_does_not_take_the_name_of_a_kernel(package):
     """
     import ast
 
-    from mlframe._nested_parallel_scan import _is_parallel_kernel
+    from mlframe._nested_parallel_scan import is_parallel_kernel
 
     assert package.kernels, "no parallel kernel found; the scan itself is broken"
     clashes = set()
     for path in sorted({p for paths in package.where.values() for p in paths}):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.FunctionDef) and node.name in package.kernels and not _is_parallel_kernel(node):
+            if isinstance(node, ast.FunctionDef) and node.name in package.kernels and not is_parallel_kernel(node):
                 clashes.add(f"{path.relative_to(SRC).as_posix()}::{node.name}")
     new = sorted(clashes - _KNOWN_NAME_CLASHES)
     assert not new, "rename these plain functions, a parallel=True kernel of the same name exists elsewhere:\n  " + "\n  ".join(new)
