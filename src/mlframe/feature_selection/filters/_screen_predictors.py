@@ -13,10 +13,8 @@ from timeit import default_timer as timer
 from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Iterable, Sequence
 
-import numba
 import numpy as np
 from mlframe.feature_selection.filters.info_theory.shared import reject_count
-from numba.core import types
 
 from pyutilz.numbalib import set_numba_random_seed
 
@@ -25,6 +23,7 @@ from ._confirm_predictor import ScreenContext
 from ._screen_predictors_gate import build_dcd_state
 from ._screen_predictors_prescreen import cardinality_prescreen, compute_fdr_gain_floor
 from .info_theory import merge_vars
+from ._typed_containers import new_unicode_f64_dict
 from ._numba_warmup import warmup_typed_dict
 from ._doc_attach import set_doc
 from ._screen_predictors_doc import SCREEN_PREDICTORS_DOC
@@ -81,14 +80,8 @@ def _init_screen_caches(seed_caches):
         # unicode-keyed caches below with a 128-bit-hash (UniTuple int64) key - a
         # ~7-file core rewrite gated on the selection-equivalence contract, deferred
         # as poor ROI (saves ~5s, already zero for multi-fit processes).
-        entropy_cache = numba.typed.Dict.empty(
-            key_type=types.unicode_type,
-            value_type=types.float64,  # Intentional float64: numba typed-dict value type must match the float64 values the kernel stores
-        )
-        cached_cond_MIs = numba.typed.Dict.empty(
-            key_type=types.unicode_type,
-            value_type=types.float64,  # Intentional float64: numba typed-dict value type must match the float64 values the kernel stores
-        )
+        entropy_cache = new_unicode_f64_dict()
+        cached_cond_MIs = new_unicode_f64_dict()
     return entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs
 
 
@@ -206,10 +199,7 @@ def _init_jmim_cache() -> tuple:
     grows). The plain int64 array counts cache HITS for observability. Both are forwarded through ScreenContext to evaluate_candidate; never
     pickled onto the instance.
     """
-    cached_jmim_MIs = numba.typed.Dict.empty(
-        key_type=types.unicode_type,
-        value_type=types.float64,  # Intentional float64: numba typed-dict value type must match the float64 values the kernel stores
-    )
+    cached_jmim_MIs = new_unicode_f64_dict()
     return cached_jmim_MIs, np.zeros(1, dtype=np.int64)
 
 

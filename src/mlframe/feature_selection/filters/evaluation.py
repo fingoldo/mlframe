@@ -7,9 +7,7 @@ from __future__ import annotations
 import logging
 from typing import Callable, Sequence, Tuple, Any
 
-import numba
 import numpy as np
-from numba.core import types
 
 from pyutilz.numbalib import _generate_combinations_recursive_njit_core  # noqa: F401 -- re-exported; read by the numba-dispatcher contract test
 # Module-level import so cloudpickle can resolve tqdmu when the function ships to a joblib worker.
@@ -137,6 +135,7 @@ def _su_normalize_relevance(direct_gain: float, X, y, factors_data, factors_nbin
 # ``from .evaluation import ...`` call site is unchanged.
 from ._evaluation_candidate import get_candidate_name, handle_best_candidate, should_skip_candidate  # noqa: F401  (re-export for external callers)
 
+from ._typed_containers import new_unicode_f64_dict
 from ._evaluation_knob_columns import _materialise_knob_columns  # carved to keep this file under 1000 lines; re-exported
 
 _GATE_FAILED_MSG = (
@@ -302,10 +301,7 @@ def _conditional_gain_step(
     # the driver to thread a shared dict, mirroring cached_cond_MIs) and is
     # purely local => never leaks onto an instance / breaks pickle.
     if cached_jmim_MIs is None:
-        cached_jmim_MIs = numba.typed.Dict.empty(
-            # Intentional float64: numba typed-dict value type must match the f64 JMIM-cache values the @njit kernel writes.
-            key_type=types.unicode_type, value_type=types.float64,
-        )
+        cached_jmim_MIs = new_unicode_f64_dict()
     if jmim_hit_counter is None:
         jmim_hit_counter = np.zeros(1, dtype=np.int64)
 

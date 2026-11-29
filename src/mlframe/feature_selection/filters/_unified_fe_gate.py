@@ -234,19 +234,17 @@ def _numeric_rows(raw_X: Any, num_cols: Sequence[str]) -> np.ndarray:
 
     The pandas columns of a frame built from a C-ordered ``(n, p)`` array are strided views; they are copied in row tiles (``gather_columns_to_rows``), which
     reads neighbouring columns together (13 of the 14 calls of a 100000 x 100 fit are memo hits that only build this matrix: 0.15 -> 0.03 s each)."""
-    from numba import types
-    from numba.typed import List
-
     from ._numba_utils_shared import gather_columns_to_rows
+    from ._typed_containers import append_array, new_f32_a_list, new_f64_a_list
 
     dt = _crit_np_dtype()
     rows = np.empty((len(num_cols), len(raw_X)), dtype=dt)
     views = [_column_values(raw_X, _c, dt) for _c in num_cols]
     if not views:
         return rows
-    typed = List.empty_list(types.Array(types.float32 if np.dtype(dt) == np.float32 else types.float64, 1, "A"))  # Intentional float64: the fit's float dtype may be float64
+    typed = new_f32_a_list() if np.dtype(dt) == np.float32 else new_f64_a_list()
     for v in views:
-        typed.append(v)
+        append_array(typed, v)
     gather_columns_to_rows(typed, rows)
     return rows
 

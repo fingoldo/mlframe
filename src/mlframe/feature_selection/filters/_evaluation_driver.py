@@ -14,9 +14,7 @@ import logging
 import os as _os
 from typing import TYPE_CHECKING, Any, Optional, Sequence
 
-import numba
 import numpy as np
-from numba.core import types
 
 from pyutilz.numbalib import python_dict_2_numba_dict
 
@@ -25,6 +23,7 @@ if TYPE_CHECKING:
 # Module-level import so cloudpickle can resolve tqdmu when the function ships to a joblib worker.
 from pyutilz.system import tqdmu
 
+from ._typed_containers import new_unicode_f64_dict, set_unicode_f64
 from ._internals import LARGE_CONST
 from ._numba_utils import arr2str
 from .info_theory import (
@@ -177,7 +176,7 @@ def _prefill_cond_MIs_gpu(
             )
             for j, val in zip(missing_pos, cmi_vec):
                 new_key = cand_keys[j] + "|" + z_str
-                cached_cond_MIs[new_key] = float(val)
+                set_unicode_f64(cached_cond_MIs, new_key, float(val))
                 cached_keys_shadow.add(new_key)
                 n_written += 1
         return n_written
@@ -349,29 +348,17 @@ def _hoist_round_shared_columns(
 
 def _seed_numba_caches(entropy_cache: Any, cached_cond_MIs: Any, cached_jmim_MIs: Any) -> tuple:
     """Seed the three per-call numba typed dicts from the callers' python dicts; returns ``(entropy, cond_MIs, jmim_MIs, jmim_hit_counter)``."""
-    entropy_cache_dict = numba.typed.Dict.empty(
-        key_type=types.unicode_type,
-        # Intentional float64: numba typed-dict value contract (must match the njit kernel signature)
-        value_type=types.float64,
-    )
+    entropy_cache_dict = new_unicode_f64_dict()
     python_dict_2_numba_dict(python_dict=entropy_cache, numba_dict=entropy_cache_dict)
 
-    cached_cond_MIs_dict = numba.typed.Dict.empty(
-        key_type=types.unicode_type,
-        # Intentional float64: numba typed-dict value contract (must match the njit kernel signature)
-        value_type=types.float64,
-    )
+    cached_cond_MIs_dict = new_unicode_f64_dict()
     python_dict_2_numba_dict(python_dict=cached_cond_MIs, numba_dict=cached_cond_MIs_dict)
 
     # JMIM joint-MI cache, built the SAME way as cached_cond_MIs (numba typed
     # dict seeded from the optional python dict the caller threads through; merged back to a
     # plain python dict at the return boundary so nothing non-picklable escapes onto an
     # instance). Keyed on arr2str({X} u Z); only the JMIM branch of evaluate_gain touches it.
-    cached_jmim_MIs_dict = numba.typed.Dict.empty(
-        key_type=types.unicode_type,
-        # Intentional float64: numba typed-dict value contract (must match the njit kernel signature)
-        value_type=types.float64,
-    )
+    cached_jmim_MIs_dict = new_unicode_f64_dict()
     python_dict_2_numba_dict(python_dict=cached_jmim_MIs or {}, numba_dict=cached_jmim_MIs_dict)
     # 1-element int64 hit counter, mutated in place by the @njit evaluate_gain on every
     # JMIM cache read-hit (an array, since @njit cannot mutate a python scalar by ref).

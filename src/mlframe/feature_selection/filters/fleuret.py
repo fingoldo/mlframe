@@ -31,12 +31,11 @@ from __future__ import annotations
 from typing import Optional
 
 import numpy as np
-import numba
-from numba.core import types
 
 from pyutilz.numbalib import python_dict_2_numba_dict
 
 from ._numba_utils import _fleuret_shuffle_col_lcg, distribute_permutations, evaluate_gain, get_fleuret_criteria_confidence  # noqa: F401 -- re-exported; get_fleuret_criteria_confidence is used below
+from ._typed_containers import new_unicode_f64_dict
 from .permutation import _perm_pvalue
 from .evaluation import jmim_exponent_discount_only
 from .info_theory import use_su_normalization, use_mi_miller_madow, use_jmim_aggregator
@@ -229,18 +228,10 @@ def parallel_fleuret(
     """Joblib worker: rebuild numba.typed.Dict from pickled Python dicts, run the njit core, return a Python dict for the parent's union."""
     data_copy = data.copy()
 
-    entropy_cache_dict = numba.typed.Dict.empty(
-        key_type=types.unicode_type,
-        # Intentional float64: numba typed-dict value type must match the f64 values the @njit MI kernels store.
-        value_type=types.float64,
-    )
+    entropy_cache_dict = new_unicode_f64_dict()
     python_dict_2_numba_dict(python_dict=entropy_cache, numba_dict=entropy_cache_dict)
 
-    cached_cond_MIs_dict = numba.typed.Dict.empty(
-        key_type=types.unicode_type,
-        # Intentional float64: numba typed-dict value type must match the f64 values the @njit MI kernels store.
-        value_type=types.float64,
-    )
+    cached_cond_MIs_dict = new_unicode_f64_dict()
     python_dict_2_numba_dict(python_dict=cached_cond_MIs, numba_dict=cached_cond_MIs_dict)
 
     nfailed, i = get_fleuret_criteria_confidence(

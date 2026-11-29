@@ -47,15 +47,15 @@ def warmup_typed_dict() -> None:
 def _compile_typed_dict_suite() -> None:
     """The compile itself: every operation the ``screen_predictors`` caches use, on a throw-away dict."""
     try:
-        import numba
-        from numba.core import types
+        from ._typed_containers import new_unicode_f64_dict, set_unicode_f64
 
-        # Intentional float64: must match the unicode->float64 typed.Dict used by screen_predictors (numba contract)
-        d = numba.typed.Dict.empty(key_type=types.unicode_type, value_type=types.float64)
+        # Creation and insertion go through the disk-cached kernels the fit uses (a later process loads them); the remaining operations are the
+        # Python-side ones the fit still calls, which numba compiles per process.
+        d = new_unicode_f64_dict()
         # Exercise every operation screen_predictors' caches use so each method
         # lowering is compiled now rather than on first fit.
-        d["a,b"] = 1.0
-        d["c,d|e,f"] = 2.0
+        set_unicode_f64(d, "a,b", 1.0)
+        set_unicode_f64(d, "c,d|e,f", 2.0)
         _ = d["a,b"]
         _ = "a,b" in d
         _ = "zz" in d
@@ -63,7 +63,7 @@ def _compile_typed_dict_suite() -> None:
         for _k in d:
             _ = d[_k]
         if "a,b" in d:
-            d["a,b"] = d["a,b"] + 0.5
+            set_unicode_f64(d, "a,b", d["a,b"] + 0.5)
         del d["c,d|e,f"]
     except Exception as e:  # nosec B110 - non-trivial body; best-effort/optional path
         # Best-effort only; a warm-up failure must never affect a real fit.

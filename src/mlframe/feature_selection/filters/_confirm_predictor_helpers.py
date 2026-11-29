@@ -8,6 +8,7 @@ from typing import Any, Callable
 import numpy as np
 
 from ._confirm_predictor_engineered import _conditioning_rows_per_cell
+from ._typed_containers import new_unicode_f64_dict
 from ._internals import MAX_ITERATIONS_TO_TRACK
 from ._numba_utils import count_cand_nbins, get_fleuret_criteria_confidence
 from ._fleuret_confirm_gpu import device_recheck, fleuret_base_seed, fleuret_toggles, precompute_window, take_precomputed_recheck, uses_worker_segments
@@ -201,8 +202,6 @@ def _compact_confidence_inputs(data_copy: np.ndarray, factors_nbins: np.ndarray,
     reads the conditional-MI cache never and the entropy cache only for H(Z) of an unshuffled Z, keyed by column number, so it gets private caches (seeded with the
     caller's H(Z) entries under the new numbers): the same entropies of the same values, so the same verdict. Returns ``(data, nbins, X, y, selected, (entropy_cache,
     cond_cache))``."""
-    import numba
-    from numba import types
 
     xs = [int(v) for v in np.asarray(X).ravel()]
     ys = [int(v) for v in np.asarray(y).ravel()]
@@ -213,8 +212,8 @@ def _compact_confidence_inputs(data_copy: np.ndarray, factors_nbins: np.ndarray,
     # (a compile once per machine, not per fit, unlike the per-arity tuple X below)
     data = np.ascontiguousarray(data_copy[:, cols])
     nb = np.ascontiguousarray(np.asarray(factors_nbins)[cols])
-    ent = numba.typed.Dict.empty(key_type=types.unicode_type, value_type=types.float64)  # Intentional float64: the kernel stores float64 entropies
-    cond = numba.typed.Dict.empty(key_type=types.unicode_type, value_type=types.float64)  # Intentional float64: same value type as the caller's cache
+    ent = new_unicode_f64_dict()
+    cond = new_unicode_f64_dict()
     if entropy_cache is not None:
         for c in sel:  # the H(Z) the caller already holds, renamed to the new column numbers (arr2str of a one-column Z is its number)
             v = entropy_cache.get(str(c))
