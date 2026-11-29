@@ -55,7 +55,7 @@ class HostCandidates:
 
             resident = bool(fe_gpu_strict_resident_enabled())
         except Exception as exc:  # no probe: take the per-column path
-            logger.debug("binned_numeric_agg: the strict-resident probe failed (%s: %s); taking the per-column path", type(exc).__name__, exc)
+            logger.warning("binned_numeric_agg: the strict-resident probe failed (%s: %s); taking the per-column path", type(exc).__name__, exc)
             resident = True
         if resident or not np.isfinite(col).all() or name not in self.names:
             return self._codes(col, nbins, self._qbin)

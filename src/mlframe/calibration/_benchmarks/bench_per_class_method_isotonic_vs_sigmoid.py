@@ -157,7 +157,7 @@ def main(out_path: str = "") -> None:
 
     text = json.dumps(all_results, indent=2)
     if out_path:
-        Path(out_path).write_text(text)
+        Path(out_path).write_text(text, encoding="utf-8")
     else:
         print(text)
 
