@@ -22,6 +22,7 @@ achievable ceiling and the curve would then confound difficulty with size.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import logging
@@ -55,8 +56,20 @@ SWEEP_ARMS: Tuple[str, ...] = BINNED_ARMS + PARAMETRIC_ARMS + ("variance-sort",)
 DEFAULT_BED = "linear_gaussian_lowdim_n200"
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_bed(bed: str, n_samples: int, seed: int):
+    """Build the SCM bed once per (bed, n, seed): it does not depend on the arm, and the sweep revisits it for every arm (12-F78)."""
+    from ._scm_beds import build_scm_bed
+
+    return build_scm_bed(bed, seed=seed, n_samples=n_samples)
+
+
 def run_point(bed: str, arm_name: str, n_samples: int, seed: int) -> Dict[str, Any]:
     """Fit one arm on one size of one bed and score what it recovered.
+
+    The roster is built with ``k=len(answer)``: fixed-cardinality arms (random-k, variance-sort) are handed the ORACLE
+    size of the answer key while adaptive arms choose their own, so recall comparisons between those two groups favour the
+    fixed-K arms; compare adaptive arms with each other and fixed-K arms with each other (12-F78).
 
     Args:
         bed: Name of the synthetic causal bed to build.
@@ -70,9 +83,9 @@ def run_point(bed: str, arm_name: str, n_samples: int, seed: int) -> Dict[str, A
         the arms that fail are the ones whose curve would otherwise look best.
     """
     from ._arms import build_arm_roster
-    from ._scm_beds import build_scm_bed
 
-    frame, labels, truth = build_scm_bed(bed, seed=seed, n_samples=n_samples)
+    frame, labels, truth = _cached_bed(bed, int(n_samples), int(seed))
+    frame = frame.copy()  # an arm that mutates its input must not poison the cached bed
     answer = {str(column) for column in truth["base"]}
     roster = build_arm_roster(int(frame.shape[1]), k=len(answer), random_state=seed)
     if arm_name not in roster:

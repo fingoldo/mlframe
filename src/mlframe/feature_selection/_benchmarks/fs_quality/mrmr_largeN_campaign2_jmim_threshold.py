@@ -47,13 +47,10 @@ import argparse
 import functools
 import os
 import sys
-import time
-from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
 
-from mlframe.feature_selection._benchmarks.fs_quality._bench_shared import build_mrmr, cell_key, mean_or_nan
+from mlframe.feature_selection._benchmarks.fs_quality._bench_shared import build_mrmr, cell_key, evaluate_cell, load_rows, print_campaign_summary, run_cells
 
 # Reuse campaign #1's DGP, downstream scorer, checkpoint I/O and F1 helper verbatim -- identical evaluation, comparable results.
 from mlframe.feature_selection._benchmarks.fs_quality.mrmr_largeN_campaign import (
@@ -83,32 +80,7 @@ _build_mrmr = functools.partial(build_mrmr, variants=VARIANTS)
 
 
 def _run_cell(variant: str, scenario: str, n: int, p: int, seed: int) -> dict:
-    X, y, relevant = _make_dgp(n=n, p=p, scenario=scenario, seed=seed)
-
-    rng = np.random.default_rng(seed + 7919)
-    perm = rng.permutation(n)
-    cut = int(0.7 * n)
-    tr_idx, ho_idx = perm[:cut], perm[cut:]
-    X_tr, y_tr = X[tr_idx], y[tr_idx]
-    X_ho, y_ho = X[ho_idx], y[ho_idx]
-
-    sel = _build_mrmr(variant, seed)
-    t0 = time.perf_counter()
-    sel.fit(X_tr, y_tr)
-    fit_s = time.perf_counter() - t0
-
-    sel_idx = sorted(int(i) for i in sel.get_support(indices=True).tolist())
-    relevant_set, sel_set = set(relevant), set(sel_idx)
-    tp = len(sel_set & relevant_set)
-    precision = tp / len(sel_set) if sel_set else 0.0
-    recall = tp / len(relevant_set) if relevant_set else 0.0
-    holdout = _downstream_score(X_tr, y_tr, X_ho, y_ho, sel_idx, scenario)
-
-    return {
-        "variant": variant, "scenario": scenario, "n": n, "p": p, "seed": seed,
-        "n_selected": len(sel_idx), "selected": sel_idx, "relevant": relevant,
-        "tp": tp, "precision": precision, "recall": recall, "holdout_score": holdout, "fit_s": fit_s,
-    }
+    return evaluate_cell(variant, scenario, n, p, seed, _make_dgp, _build_mrmr, _downstream_score)
 
 
 _cell_key = cell_key
@@ -128,94 +100,29 @@ def run_campaign(smoke: bool) -> None:
         seeds, scenarios = list(range(15)), SCENARIOS
 
     cells = [(v, s, n, p, seed) for v in VARIANTS for s in scenarios for n in n_values for p in p_values for seed in seeds]
-    done = _load_done(path)
-    total = len(cells)
-    print(f"[campaign2] mode={'smoke' if smoke else 'full'} total_cells={total} already_done={len(done)} -> {path.name}", flush=True)
-
-    for i, (variant, scenario, n, p, seed) in enumerate(cells, 1):
-        key = (variant, scenario, n, p, seed)
-        if key in done:
-            print(f"[{i}/{total}] SKIP (done) {key}", flush=True)
-            continue
-        t0 = time.perf_counter()
-        row = _run_cell(variant=variant, scenario=scenario, n=n, p=p, seed=seed)
-        _append_row(path, row)
-        done.add(key)
-        print(
-            f"[{i}/{total}] {variant:>13} {scenario:<14} n={n:<7} p={p:<4} seed={seed:<2} "
-            f"prec={row['precision']:.3f} rec={row['recall']:.3f} hold={row['holdout_score']} "
-            f"nsel={row['n_selected']} fit={row['fit_s']:.1f}s wall={time.perf_counter() - t0:.1f}s",
-            flush=True,
-        )
-    print(f"[campaign2] complete: {total} cells in {path.name}", flush=True)
+    run_cells("campaign2", cells, path, _run_cell, _load_done, _append_row, smoke, width=13)
 
 
 def summarize(smoke: bool) -> None:
-    import json
-
     path = SMOKE_JSONL if smoke else FULL_JSONL
     if not path.exists():
         print(f"[summarize] no results file: {path}")
         return
-    rows = []
-    with path.open("r", encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if line:
-                try:
-                    rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
+    rows = load_rows(path)
     if not rows:
         print(f"[summarize] empty: {path}")
         return
-
-    groups: dict[tuple, list[dict]] = defaultdict(list)
-    for r in rows:
-        groups[(r["variant"], r["scenario"], int(r["n"]), int(r["p"]))].append(r)
-
-    _mean = mean_or_nan
-
-    print("\n=== per-(variant, scenario, n, p) MEANS ===")
-    header = f"{'variant':>13} {'scenario':<14} {'n':>7} {'p':>4} {'prec':>6} {'rec':>6} {'F1':>6} {'hold':>7} {'nsel':>5} {'cells':>5}"
-    print(header)
-    print("-" * len(header))
-    for key in sorted(groups):
-        g = groups[key]
-        prec, rec = _mean([r["precision"] for r in g]), _mean([r["recall"] for r in g])
-        f1 = (2 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
-        v, s, n, p = key
-        print(f"{v:>13} {s:<14} {n:>7} {p:>4} {prec:>6.3f} {rec:>6.3f} {f1:>6.3f} {_mean([r['holdout_score'] for r in g]):>7.4f} {_mean([r['n_selected'] for r in g]):>5.1f} {len(g):>5}")
-
-    by_cellseed: dict[tuple, dict[str, dict]] = defaultdict(dict)
-    for r in rows:
-        by_cellseed[(r["scenario"], int(r["n"]), int(r["p"]), int(r["seed"]))][r["variant"]] = r
-
-    print("\n=== WIN COUNTS vs 'default' (paired per scenario/n/p/seed) ===")
-    win_hold: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
-    win_f1: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
-    for variants in by_cellseed.values():
-        if "default" not in variants:
-            continue
-        base = variants["default"]
-        base_hold, base_f1 = base["holdout_score"], _f1(base)
-        for v, r in variants.items():
-            if v == "default":
-                continue
-            if r["holdout_score"] is not None and base_hold is not None:
-                d = r["holdout_score"] - base_hold
-                win_hold[v][0 if d > 1e-4 else (2 if d < -1e-4 else 1)] += 1
-            df1 = _f1(r) - base_f1
-            win_f1[v][0 if df1 > 1e-4 else (2 if df1 < -1e-4 else 1)] += 1
-
-    for v in [x for x in VARIANTS if x != "default"]:
-        w, t, lo = win_hold[v]
-        w2, t2, lo2 = win_f1[v]
-        print(f"  {v:>13}: holdout W/T/L = {w}/{t}/{lo}   |   F1 W/T/L = {w2}/{t2}/{lo2}")
-
-    print("\n[verdict] A (jmim + floor) variant is a DEFAULT-FLIP candidate only if it wins the MAJORITY of paired cells on BOTH")
-    print("          holdout AND F1 across the majority of (scenario, n) groups. The whole point: keep jmim's holdout win while")
-    print("          the stricter floor lifts F1 over default. Single-seed / single-group wins do NOT count (selectors are high-variance).")
+    print_campaign_summary(
+        rows,
+        VARIANTS,
+        _f1,
+        width=13,
+        verdict_lines=[
+            "[verdict] A (jmim + floor) variant is a DEFAULT-FLIP candidate only if it wins the MAJORITY of paired cells on BOTH",
+            "          holdout AND F1 across the majority of (scenario, n) groups. The whole point: keep jmim's holdout win while",
+            "          the stricter floor lifts F1 over default. Single-seed / single-group wins do NOT count (selectors are high-variance).",
+        ],
+    )
 
 
 def main(argv=None) -> int:

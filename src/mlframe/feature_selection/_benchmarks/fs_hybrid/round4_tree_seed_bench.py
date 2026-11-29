@@ -26,6 +26,7 @@ from collections import Counter
 from sklearn.model_selection import train_test_split
 import lightgbm as lgb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _downstream_shared import products_added
 from round3_realdata_bench import load_real, downstream
 from synth import make_dataset
 from hard_synth import make_hard_dataset
@@ -94,7 +95,11 @@ def run_bed(name, X, y, seed=0):
     base = ranked[:25]
     t0 = time.time()
     Ztr = engineer_products(Xtr[base], pairs); Zte = engineer_products(Xte[base], pairs)
-    emit("tree_top25+cooccur_fe", Ztr, Zte, t0)
+    n_prod = products_added(Xtr[base], Ztr)
+    if n_prod:
+        emit("tree_top25+cooccur_fe", Ztr, Zte, t0)
+    else:
+        print(f"[{name}] tree_top25+cooccur_fe SKIPPED: no pair has both operands in the top-25 (identical to tree_top25)", flush=True)
     return rows
 
 

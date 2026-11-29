@@ -32,6 +32,8 @@ except ImportError:
     _HAVE_LGBM = False
 
 N_JOBS = 2
+SEEDS = (0, 1, 2, 3)  # bed-generation and split seeds; one seed made the ship-or-not reading a single draw (12-F62)
+KINDS = ("product", "gated0", "gated_med", "thr_and0", "thr_and_med", "absdiff")
 
 
 def split(n, seed=7):
@@ -112,29 +114,45 @@ def auc_models(Xtr, ytr, Xte, yte):
     return out
 
 
-def run(bed_name, X, y):
-    tr, te = split(len(X))
+def run(bed_name, X, y, split_seed=7):
+    """Score every engineered-op family on one bed/split; return ``{kind: d_mean}`` (AUC gain over raw-only)."""
+    tr, te = split(len(X), seed=split_seed)
     Xtr, Xte, ytr, yte = X[tr], X[te], y[tr], y[te]
-    print(f"\n# bed={bed_name} n={len(X)} p={X.shape[1]} prev={y.mean():.3f}")
+    print(f"\n# bed={bed_name} seed={split_seed} n={len(X)} p={X.shape[1]} prev={y.mean():.3f}")
     base = auc_models(Xtr, ytr, Xte, yte)
     print(f"  {'raw_only':<14} logit={base['logit']:.4f} knn={base['knn']:.4f} " f"lgbm={base.get('lgbm',float('nan')):.4f} mean={base['mean']:.4f}")
-    for kind in ("product", "gated0", "gated_med", "thr_and0", "thr_and_med", "absdiff"):
+    gains = {}
+    for kind in KINDS:
         ctr, cte = eng_cols_leaksafe(Xtr, Xte, kind)
         Xtr2 = np.column_stack([Xtr, ctr])
         Xte2 = np.column_stack([Xte, cte])
         a = auc_models(Xtr2, ytr, Xte2, yte)
         dm = a["mean"] - base["mean"]
         dl = a["logit"] - base["logit"]
+        gains[kind] = float(dm)
         print(f"  +{kind:<13} logit={a['logit']:.4f} knn={a['knn']:.4f} "
               f"lgbm={a.get('lgbm',float('nan')):.4f} mean={a['mean']:.4f} "
               f"(d_mean={dm:+.4f} d_logit={dl:+.4f})")
+    return gains
+
+
+def summarize(per_seed: list) -> dict:
+    """Mean and sample SD (ddof=1) of each kind's gain over the per-seed ``{kind: gain}`` dicts."""
+    out = {}
+    for k in KINDS:
+        v = np.array([g[k] for g in per_seed], dtype=float)
+        out[k] = (float(v.mean()), float(v.std(ddof=1)) if len(v) > 1 else float("nan"))
+    return out
 
 
 def main():
     print(f"have_lgbm={_HAVE_LGBM}")
-    run("gated_med  y=(a>med_a)*b", *bed_gated_med())
-    run("thr_and_med y=(a>med_a)&(b>med_b)", *bed_thr_and_med())
-    run("proximity  y=-|a-b|", *bed_proximity())
+    beds = (("gated_med  y=(a>med_a)*b", bed_gated_med), ("thr_and_med y=(a>med_a)&(b>med_b)", bed_thr_and_med), ("proximity  y=-|a-b|", bed_proximity))
+    for name, make in beds:
+        per_seed = [run(name, *make(seed=11 + sd), split_seed=sd) for sd in SEEDS]
+        print(f"\n== {name}: mean d_mean +/- SD over {len(SEEDS)} seeds ==")
+        for k, (m, sd) in summarize(per_seed).items():
+            print(f"  +{k:<13} {m:+.4f} +/- {sd:.4f}")
 
 
 if __name__ == "__main__":

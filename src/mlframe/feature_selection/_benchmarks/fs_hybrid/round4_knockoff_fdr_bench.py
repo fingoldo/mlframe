@@ -21,6 +21,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from round3_realdata_bench import load_real, downstream
 import fs_selectors as S
 from mlframe.feature_selection.wrappers import knockoff_importance, select_features_fdr
+from mlframe.feature_selection._benchmarks.fs_hybrid._cache_fingerprint import cache_fingerprint
+
+
+def support_cache_path(Xtr, ytr) -> str:
+    """Path of the cached RFECV support, keyed on the training data and the selector source so a stale fit is never reused (12-F57)."""
+    return bench_out(f"rfecv_support_{cache_fingerprint((Xtr, ytr), code=(S.RFECVSel,))}.pkl")
 
 
 def main():
@@ -41,7 +47,7 @@ def main():
 
     # 1) RFECV -> its (over-selected) support (cached: the fit is ~220s, deterministic at random_state=0)
     import pickle  # nosec B403 - pickle used only for trusted same-process/dev-local round-trips, see call sites in this file
-    cache = bench_out("rfecv_madelon_support.pkl")
+    cache = support_cache_path(Xtr, ytr)
     t0 = time.time()
     if os.path.exists(cache):
         with open(cache, "rb") as _f:
