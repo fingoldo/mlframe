@@ -10,6 +10,7 @@ typed-dict warm-up - on every import: measured `import mlframe.reporting` 22.2 s
 from __future__ import annotations
 
 import ast
+import os
 import subprocess
 import sys
 
@@ -41,6 +42,8 @@ def test_the_numba_typed_dict_warmup_does_not_run_at_import():
         "import mlframe.feature_selection.filters._screen_predictors as sp; "
         "import mlframe.feature_selection.filters._numba_warmup as nw; print('DONE', nw._warmup_done)"
     )
-    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=900)
+    # the import-time warm-up thread is the default; with it off, nothing but the import itself can set the flag, and the cached kernels make the thread finish within the import
+    env = {**os.environ, "MLFRAME_IMPORT_PREWARM": "0"}
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=900, env=env)
     assert out.returncode == 0, out.stderr[-2000:]
     assert "DONE False" in out.stdout, "importing the module ran the multi-second warm-up"
