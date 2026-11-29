@@ -39,12 +39,16 @@ def survivor_fe(Xtr, ytr, survivors, fi_rank, k=8):
     base_scores = cross_val_score(lgb.LGBMClassifier(n_estimators=120, verbose=-1), Xtr[survivors], ytr, cv=3, scoring="roc_auc")
     base_mu, base_se = base_scores.mean(), base_scores.std() / np.sqrt(len(base_scores))
     products = {}
-    for a, b in list(itertools.combinations(top, 2)) + [(c, c) for c in top]:
+    candidates = list(itertools.combinations(top, 2)) + [(c, c) for c in top]
+    # About 36 candidates share the same folds: the bar is the Bonferroni z for the whole family at 5%, not a plain 1 SE (12-F53).
+    from scipy.stats import norm
+    z = float(norm.isf(0.05 / max(1, len(candidates))))
+    for a, b in candidates:
         name = f"prod__{a}__{b}"
         col = (Xtr[a] * Xtr[b]).rename(name)
         aug = pd.concat([Xtr[survivors], col], axis=1)
         sc = cross_val_score(lgb.LGBMClassifier(n_estimators=120, verbose=-1), aug, ytr, cv=3, scoring="roc_auc")
-        if sc.mean() > base_mu + base_se:  # > 1 SE improvement
+        if sc.mean() > base_mu + z * base_se:  # Bonferroni-corrected SE bar
             products[name] = (a, b, round(sc.mean() - base_mu, 4))
     return products
 
@@ -57,15 +61,18 @@ def main():
         base, noise = set(t["base"]), set(t["noise"])
         oper = set(t.get("interaction_operands", []))
         # R3-2: rule audit
+        rule_fits = {}  # (selection, seconds) per rule: the survivor-FE arm below reuses the one_se_min fit instead of repeating it (12-F53)
         for rule in ("one_se_min", "one_se_max", "argmax"):
             t0 = time.time(); sel = fit_rfecv(Xtr, ytr, rule); dt = time.time() - t0
+            rule_fits[rule] = (sel, dt)
             a = downstream_on_cols(Xtr, Xte, ytr, yte, sel); am = round(float(np.nanmean(list(a.values()))), 4)
             rows.append(dict(seed=sd, config=f"rule_{rule}", n=len(sel), base=len(set(sel) & base),
                              base_recall=round(len(set(sel) & base) / len(base), 3), noise=len(set(sel) & noise),
                              fit_s=round(dt, 1), auc_mean=am))
             print(f"sd{sd} rule_{rule:11s} n={len(sel):2d} base={len(set(sel)&base)}/{len(base)} noise={len(set(sel)&noise)} {dt:5.1f}s mean={am}", flush=True)
         # R3-1: survivor-FE on the one_se_min survivors
-        sel = fit_rfecv(Xtr, ytr, "one_se_min")
+        sel, rfecv_s = rule_fits["one_se_min"]
+        t_fe = time.time()
         # FI rank = lgbm importance on survivors
         m = lgb.LGBMClassifier(n_estimators=200, verbose=-1).fit(Xtr[sel], ytr)
         fi_rank = [c for _, c in sorted(zip(m.feature_importances_, sel), reverse=True)]
@@ -75,12 +82,13 @@ def main():
             extra = {n: (Xdf[a] * Xdf[b]) for n, (a, b, _) in prods.items()}
             return pd.concat([Xdf[sel]] + [v.rename(n) for n, v in extra.items()], axis=1) if extra else Xdf[sel]
         Ztr, Zte = add_prods(Xtr), add_prods(Xte)
+        fe_s = time.time() - t_fe
         a = downstream_on_cols(Ztr, Zte, ytr, yte, list(Ztr.columns)); am = round(float(np.nanmean(list(a.values()))), 4)
         # did we form a TRUE interaction product (both operands in oper)?
         true_prod = any({pa, pb} <= oper for (pa, pb, _) in prods.values()) if oper else False
         rows.append(dict(seed=sd, config="survivor_FE", n=Ztr.shape[1], base=len(set(sel) & base),
                          base_recall=round(len(set(sel) & base) / len(base), 3), noise=len(set(sel) & noise),
-                         fit_s=0.0, auc_mean=am))
+                         fit_s=round(rfecv_s + fe_s, 1), auc_mean=am))  # the RFECV fit plus the product search, not a hard-coded zero
         print(f"sd{sd} survivor_FE     n={Ztr.shape[1]:2d} (+{len(prods)} prods) true_interaction_formed={true_prod} mean={am} auc={a}", flush=True)
         if prods:
             print(f"      products kept: {list(prods.items())[:6]}", flush=True)

@@ -137,12 +137,14 @@ def summarize(rows: Sequence[Dict[str, Any]]) -> List[str]:
         if not here:
             continue
         per_config: Dict[Tuple[str, str], List[float]] = {}
+        by_seed: Dict[Tuple[str, str], Dict[int, float]] = {}
         failed_configs = set()
         for row in here:
             config = (str(row["voting_rule"]), str(row["missing_policy"]))
             recall = float(row["recall"])
             if np.isfinite(recall):
                 per_config.setdefault(config, []).append(recall)
+                by_seed.setdefault(config, {})[int(row.get("seed", len(per_config[config])))] = recall
             else:
                 failed_configs.add(config)  # a failed run is a missing value, not a recall of 0 or NaN in the mean (12-F36)
         # A configuration with any failed run is reported incomplete rather than ranked on the runs that happened to finish (12-F36).
@@ -179,12 +181,39 @@ def summarize(rows: Sequence[Dict[str, Any]]) -> List[str]:
         if min(means.values()) >= 1.0:
             lines.append("  UNINFORMATIVE: every configuration is at the ceiling, so no knob has room to act here.")
             continue
-        verdict = "INSIDE the seed-to-seed noise: the default is representative" if np.isfinite(noise) and spread <= noise else "EXCEEDS the seed-to-seed noise: RFECV is a FAMILY here, not a method"
-        lines.append(f"  spread {spread:.3f} vs per-seed noise {noise:.3f} -- {verdict}")
+        # The configurations share their seeds, so a difference is paired. The best-minus-worst range of 24 means is the largest of many comparisons: it is judged against its own
+        # null (configuration labels shuffled within each seed), not against a single configuration's per-seed SD (12-F40).
+        p_value = range_permutation_p({c: by_seed[c] for c in means})
+        verdict = "EXCEEDS the permutation null: RFECV is a FAMILY here, not a method" if np.isfinite(p_value) and p_value < 0.05 else "INSIDE the permutation null: the default is representative"
+        lines.append(f"  spread {spread:.3f} (per-seed noise {noise:.3f}); permutation p={p_value:.3f} -- {verdict}")
         default = means.get(("Borda", "worst"))
         if default is not None:
             lines.append(f"  the library default (Borda/worst), which every headline cell used: {default:.3f}")
     return lines
+
+
+def range_permutation_p(by_config: Dict[Tuple[str, str], Dict[int, float]], n_perm: int = 2000, seed: int = 0) -> float:
+    """P-value of the observed best-minus-worst range of configuration mean recalls under "the configuration does not matter".
+
+    Under that null the configurations are exchangeable within a seed, so the recalls of each seed are shuffled across configurations and the range of the column means recomputed;
+    the p-value is the share of shuffles whose range is at least the observed one. Only seeds present for every configuration are used; NaN when fewer than two such seeds or
+    configurations remain.
+    """
+    configs = sorted(by_config)
+    if len(configs) < 2:
+        return float("nan")
+    common = sorted(set.intersection(*[set(by_config[c]) for c in configs]))
+    if len(common) < 2:
+        return float("nan")
+    matrix = np.asarray([[by_config[c][sd] for c in configs] for sd in common], dtype=np.float64)
+    observed = float(np.ptp(matrix.mean(axis=0)))
+    rng = np.random.default_rng(seed)
+    at_least = 0
+    for _ in range(int(n_perm)):
+        shuffled = np.apply_along_axis(rng.permutation, 1, matrix)
+        if float(np.ptp(shuffled.mean(axis=0))) >= observed - 1e-12:
+            at_least += 1
+    return (1 + at_least) / (1 + int(n_perm))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

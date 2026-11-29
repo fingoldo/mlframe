@@ -779,23 +779,23 @@ Each P0 was checked by reading the cited code. Disposition is the closing state.
 | 12-F16 | 12_feature_selection-3.md | FIXED | Unblinding replaces whole labels in one pass, longest first, so arm_b no longer rewrites inside arm_bx; a non-object mapping JSON means no mapping instead of a crash. Test tests/feature_selection/test_cluster12_blinding_boundaries_and_json.py; 16 blinding tests pass. |
 | 12-F17 | 12_feature_selection-3.md | FIXED | classify_exception no longer reports a timeout for ValueError, TypeError, KeyError, IndexError, AttributeError or AssertionError whose message merely contains 'timeout' or 'timed out'; TimeoutError, runtime errors that say they timed out and subprocess timeouts keep the timeout status. Test tests/feature_selection/test_cluster12_classify_exception_timeout_text.py. |
 | 12-F18 | 12_feature_selection-3.md | FIXED | _quantile_block returns an explicit 'No finite tau' line instead of crashing on an empty tau list. Test tests/feature_selection/test_cluster12_quantile_block_empty.py. |
-| 12-F40 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F41 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
+| 12-F40 | 12_feature_selection-3.md | FIXED | The aggregation ablation judges the best-minus-worst range against a permutation null (configuration labels shuffled within each seed, 2000 shuffles) instead of one configuration's per-seed SD; tests for a null grid and a real effect. |
+| 12-F41 | 12_feature_selection-3.md | FIXED | ablation_rfecv_parity records an error row per failed fit and keeps the rest; summary skips failed runs. Test with a failing seed. |
 | 12-F42 | 12_feature_selection-3.md | DOCUMENTED | The override is deliberate: _min_rows_for_minority guarantees the minimum minority count, so a null bed has max(n, 10000) rows. The _make_null docstring now says so; behaviour unchanged. |
-| 12-F43 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F44 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F45 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F46 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F47 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F48 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F49 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F50 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F51 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F52 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F53 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F54 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F55 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F56 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
+| 12-F43 | 12_feature_selection-3.md | FIXED | EXPECTED_TO_BREAK static table; expected_to_break_index reads it and builds no bed; a test pins it against the builders' own declarations. |
+| 12-F44 | 12_feature_selection-3.md | FIXED | headline_block(with_banner=False) replaces the hard-coded [5:] slice. |
+| 12-F45 | 12_feature_selection-3.md | FIXED | fe_richops_bench repeats designed and real beds over RICHOPS_SEEDS (default 0,1,2), verdicts read the seed mean and the PART 2 gain bar is max(0.005, 2 x paired SE). |
+| 12-F46 | 12_feature_selection-3.md | FIXED | ALLrich concatenates the per-op frames already built in the loop instead of recomputing every op. |
+| 12-F47 | 12_feature_selection-3.md | FIXED | summarize() uses _mean_of, which drops None/NaN, so a cell with every fit failed no longer raises. |
+| 12-F48 | 12_feature_selection-3.md | FIXED | The lgbm mean keeps an exact 0.0 AUC (is-not-None filter) via _mean_of. |
+| 12-F49 | 12_feature_selection-3.md | FIXED | importance_shootout imports compute_auc_mean by its full package path, so it imports the same way as a script or with -m. |
+| 12-F50 | 12_feature_selection-3.md | FIXED | A failure to disable the kernel-tuning sweep is printed to stderr and logged as a warning, not debug. |
+| 12-F51 | 12_feature_selection-3.md | FIXED | The R2s-6 diagnostic drops NaN-stability copies, skips a base with undefined stability, and prints NOT EVALUATED when no cluster is countable instead of REFUTED on 0 >= 0. |
+| 12-F52 | 12_feature_selection-3.md | FIXED | R3-4 now implements the documented CV-checked equal-N swap (stability_swap, kept only when CV AUC improves; test with a stubbed CV); the R2r-4 line reports the cell count against the cap and no longer claims a verified no-op. |
+| 12-F53 | 12_feature_selection-3.md | FIXED | survivor_fe uses the Bonferroni bar; the survivor-FE arm reuses the one_se_min fit from the rule loop and reports the RFECV plus product-search time instead of fit_s=0.0. |
+| 12-F54 | 12_feature_selection-3.md | FIXED | The prefilter diagnostic reads the stored tol_0.02 selector instead of refitting it; Ksplit_vote reports its measured fit time. |
+| 12-F55 | 12_feature_selection-3.md | FIXED | HybridSelector._chosen_clusters is the single home of the vote rule (fi_guard floor and best-supported fallback included); _combine and the conf-rep bench both call it. Tests on real HybridSelector state. |
+| 12-F56 | 12_feature_selection-3.md | RESOLVED | Production has no gate_med replay yet (that is the integration the script describes), so a production-path proof is impossible; step 2 is relabelled as the pickle round-trip check it is, with an explicit note that the production replay is not exercised. |
 | 12-F57 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
 | 12-F58 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
 | 12-F59 | 12_feature_selection-3.md | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |

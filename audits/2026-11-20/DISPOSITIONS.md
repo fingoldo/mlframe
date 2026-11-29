@@ -307,22 +307,6 @@
 | 08-F11 | FIXED | the silent temperature override now warns (RuntimeWarning); no separate test |
 | 09-F24 | FIXED | binary local-lift labels are normalised to {0,1} for both the global mean and the neighbour sums; tests/feature_engineering/transformer/test_cluster09_edges.py covers the KMeans path only, lift path covered by existing lift tests |
 | 09-F26 | FIXED | anchor count is capped by the row count, so a one-row fold yields one anchor; tests/feature_engineering/transformer/test_cluster09_edges.py |
-| 12-F40 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F41 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F43 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F44 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F45 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F46 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F47 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F48 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F49 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F50 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F51 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F52 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F53 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F54 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F55 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
-| 12-F56 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
 | 12-F57 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
 | 12-F58 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
 | 12-F59 | DEFERRED | P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule |
@@ -1763,3 +1747,35 @@
 | 12-F14 | FIXED | tail_gap_rows averages cv_seed replicates per (arm, dataset_seed) first, so n_seeds and the spread count datasets. |
 
 | 12-F15 | FIXED | selection_sets keeps one selection per dataset seed (lowest cv_seed), so n_sets and phi count datasets. |
+
+| 12-F40 | FIXED | The aggregation ablation judges the best-minus-worst range against a permutation null (configuration labels shuffled within each seed, 2000 shuffles) instead of one configuration's per-seed SD; tests for a null grid and a real effect. |
+
+| 12-F41 | FIXED | ablation_rfecv_parity records an error row per failed fit and keeps the rest; summary skips failed runs. Test with a failing seed. |
+
+| 12-F43 | FIXED | EXPECTED_TO_BREAK static table; expected_to_break_index reads it and builds no bed; a test pins it against the builders' own declarations. |
+
+| 12-F44 | FIXED | headline_block(with_banner=False) replaces the hard-coded [5:] slice. |
+
+| 12-F45 | FIXED | fe_richops_bench repeats designed and real beds over RICHOPS_SEEDS (default 0,1,2), verdicts read the seed mean and the PART 2 gain bar is max(0.005, 2 x paired SE). |
+
+| 12-F46 | FIXED | ALLrich concatenates the per-op frames already built in the loop instead of recomputing every op. |
+
+| 12-F47 | FIXED | summarize() uses _mean_of, which drops None/NaN, so a cell with every fit failed no longer raises. |
+
+| 12-F48 | FIXED | The lgbm mean keeps an exact 0.0 AUC (is-not-None filter) via _mean_of. |
+
+| 12-F49 | FIXED | importance_shootout imports compute_auc_mean by its full package path, so it imports the same way as a script or with -m. |
+
+| 12-F50 | FIXED | A failure to disable the kernel-tuning sweep is printed to stderr and logged as a warning, not debug. |
+
+| 12-F51 | FIXED | The R2s-6 diagnostic drops NaN-stability copies, skips a base with undefined stability, and prints NOT EVALUATED when no cluster is countable instead of REFUTED on 0 >= 0. |
+
+| 12-F52 | FIXED | R3-4 now implements the documented CV-checked equal-N swap (stability_swap, kept only when CV AUC improves; test with a stubbed CV); the R2r-4 line reports the cell count against the cap and no longer claims a verified no-op. |
+
+| 12-F53 | FIXED | survivor_fe uses the Bonferroni bar; the survivor-FE arm reuses the one_se_min fit from the rule loop and reports the RFECV plus product-search time instead of fit_s=0.0. |
+
+| 12-F54 | FIXED | The prefilter diagnostic reads the stored tol_0.02 selector instead of refitting it; Ksplit_vote reports its measured fit time. |
+
+| 12-F55 | FIXED | HybridSelector._chosen_clusters is the single home of the vote rule (fi_guard floor and best-supported fallback included); _combine and the conf-rep bench both call it. Tests on real HybridSelector state. |
+
+| 12-F56 | RESOLVED | Production has no gate_med replay yet (that is the integration the script describes), so a production-path proof is impossible; step 2 is relabelled as the pickle round-trip check it is, with an explicit note that the production replay is not exercised. |

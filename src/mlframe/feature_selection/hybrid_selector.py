@@ -756,13 +756,9 @@ class HybridSelector:
                 member_sel["tree"] = tree_votes  # use_fe=False + tree_top_k=0 -> no key, keeps the raw-only contract)
         return member_sel
 
-    def _combine(self, member_sel, cols):
-        """Cluster-aware vote: a cluster is kept when >= ``vote`` members picked any of its features; each kept
-        cluster contributes its highest-shared-FI member (or all members under ``expand_clusters``). Pure function
-        of the shared state (self.fi_ / self.members_ / self.cluster_of_) and the per-member selections, so it is
-        unit-testable without the expensive member fits."""
-        if self.anchor_fe and member_sel.get("mrmr"):
-            return self._combine_anchored(member_sel, cols)
+    def _chosen_clusters(self, member_sel, cols):
+        """The clusters the vote keeps, as ``(chosen reps, {rep: set of voting members})``: the single place the vote rule (``vote``, ``fi_guard`` floor, best-supported fallback) lives,
+        so a benchmark that re-emits the kept clusters differently calls this instead of re-implementing the rule (audit 12-F55)."""
         cluster_votes = defaultdict(set)
         for m, sel in member_sel.items():
             for f in sel:
@@ -800,6 +796,16 @@ class HybridSelector:
                 "HybridSelector: no cluster reached vote=%s (members voting: %s, fi_guard=%s); keeping the %d cluster(s) with the most votes (%d).",
                 self.vote, len(member_sel), self.fi_guard, len(chosen), top,
             )
+        return chosen, cluster_votes
+
+    def _combine(self, member_sel, cols):
+        """Cluster-aware vote: a cluster is kept when >= ``vote`` members picked any of its features; each kept
+        cluster contributes its highest-shared-FI member (or all members under ``expand_clusters``). Pure function
+        of the shared state (self.fi_ / self.members_ / self.cluster_of_) and the per-member selections, so it is
+        unit-testable without the expensive member fits."""
+        if self.anchor_fe and member_sel.get("mrmr"):
+            return self._combine_anchored(member_sel, cols)
+        chosen, _cluster_votes = self._chosen_clusters(member_sel, cols)
         selected = []
         for r in chosen:
             ms = [m for m in self.members_[r] if m in cols]

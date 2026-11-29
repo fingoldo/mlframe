@@ -140,7 +140,18 @@ def make_designed(kind, n=6000, seed=0, n_noise=20):
     return X, pd.Series(y, name="target")
 
 
-def run_designed():
+SEEDS = tuple(int(x) for x in os.environ.get("RICHOPS_SEEDS", "0,1,2").split(",") if x.strip())  # every verdict is repeated over these splits (12-F45)
+
+
+def seed_gain_se(per_seed_gain):
+    """Mean and standard error of one paired per-seed gain; the SE is NaN with fewer than two seeds."""
+    arr = np.asarray(per_seed_gain, dtype=np.float64)
+    arr = arr[np.isfinite(arr)]
+    se = float(arr.std(ddof=1) / np.sqrt(arr.size)) if arr.size > 1 else float("nan")
+    return (float(arr.mean()) if arr.size else float("nan")), se
+
+
+def run_designed(seed=0):
     print("\n########## PART 1: DESIGNED BEDS (non-product interactions) ##########", flush=True)
     _checkpoint("[ckpt] PART1 designed beds start")
     # which operator class is the "right" one for each bed (for reading the table)
@@ -148,8 +159,8 @@ def run_designed():
     rows = []
     pairs = [("a", "b")]
     for kind in ["gated", "proximity", "ratio", "signed", "thr_and"]:
-        X, y = make_designed(kind, seed=0)
-        Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=0, stratify=y)
+        X, y = make_designed(kind, seed=seed)
+        Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=seed, stratify=y)
         params = _fit_params(Xtr, pairs)
         # raw-only baseline (no engineered op): can the model get it from a,b alone?
         variants: dict[str, Optional[str]] = {"raw_only": None}
@@ -167,7 +178,7 @@ def run_designed():
                 Zte = pd.concat([Xte, ete], axis=1)
             a = downstream_frugal(Ztr, Zte, ytr, yte)
             am = round(float(np.nanmean(list(a.values()))), 4)
-            rows.append(dict(bed=f"designed_{kind}", variant=tag, n=int(Ztr.shape[1]), fit_s=round(time.time() - t0, 1), auc_mean=am, **a))
+            rows.append(dict(bed=f"designed_{kind}", seed=seed, variant=tag, n=int(Ztr.shape[1]), fit_s=round(time.time() - t0, 1), auc_mean=am, **a))
             print(f"  {tag:14s} n={int(Ztr.shape[1]):3d} {rows[-1]['fit_s']:5.1f}s mean={am} {a}", flush=True)
     _checkpoint("[ckpt] PART1 done")
     return rows
@@ -194,7 +205,7 @@ def run_real_bed(name, X, y, seed=0, top_pairs=12):
     def emit(tag, Ztr, Zte, t0):
         a = downstream_frugal(Ztr, Zte, ytr, yte)
         am = round(float(np.nanmean(list(a.values()))), 4)
-        rows.append(dict(bed=name, variant=tag, n=int(Ztr.shape[1]), fit_s=round(time.time() - t0, 1), auc_mean=am, **a))
+        rows.append(dict(bed=name, seed=seed, variant=tag, n=int(Ztr.shape[1]), fit_s=round(time.time() - t0, 1), auc_mean=am, **a))
         print(f"  {tag:22s} n={int(Ztr.shape[1]):3d} {rows[-1]['fit_s']:6.1f}s mean={am} {a}", flush=True)
 
     # all-raw baseline
@@ -214,18 +225,20 @@ def run_real_bed(name, X, y, seed=0, top_pairs=12):
     Btr, Bte = Xtr[base], Xte[base]
     t0 = time.time(); emit("tree_top25_raw", Btr, Bte, t0)
 
+    op_frames = {}  # the frames each op built, reused by ALLrich below instead of recomputing every op (12-F46)
     for op in REAL_OPS:
         t0 = time.time()
         etr = _apply_op(op, Xtr, pairs, params)  # operands come from FULL frame, appended to base
         ete = _apply_op(op, Xte, pairs, params)
+        op_frames[op] = (etr, ete)
         Ztr = pd.concat([Btr, etr], axis=1)
         Zte = pd.concat([Bte, ete], axis=1)
         emit(f"tree_top25+{op}", Ztr, Zte, t0)
 
     # combined "all rich ops" (every non-product op together) appended to base -- does the union win?
     t0 = time.time()
-    etr = pd.concat([_apply_op(op, Xtr, pairs, params) for op in REAL_OPS if op != "product"], axis=1)
-    ete = pd.concat([_apply_op(op, Xte, pairs, params) for op in REAL_OPS if op != "product"], axis=1)
+    etr = pd.concat([op_frames[op][0] for op in REAL_OPS if op != "product"], axis=1)
+    ete = pd.concat([op_frames[op][1] for op in REAL_OPS if op != "product"], axis=1)
     emit("tree_top25+ALLrich", pd.concat([Btr, etr], axis=1), pd.concat([Bte, ete], axis=1), t0)
 
     _checkpoint(f"[ckpt] PART2 {name} done")
@@ -234,17 +247,19 @@ def run_real_bed(name, X, y, seed=0, top_pairs=12):
 
 def main():
     allrows = []
-    allrows += run_designed()
-
-    # real beds
     Xr, yr, rname = load_real()
-    allrows += run_real_bed(rname, Xr, yr, seed=0)
-    Xh, yh, _ = make_hard_dataset(n_samples=5000, seed=0)
-    allrows += run_real_bed("hard_synth", Xh, yh, seed=0)
+    for seed in SEEDS:
+        allrows += run_designed(seed)
+        # real beds: the split moves with the seed (the bed's rows are fixed)
+        allrows += run_real_bed(rname, Xr, yr, seed=seed)
+        Xh, yh, _ = make_hard_dataset(n_samples=5000, seed=seed)
+        allrows += run_real_bed("hard_synth", Xh, yh, seed=seed)
 
-    df = pd.DataFrame(allrows)
+    df_all = pd.DataFrame(allrows)
     print("\n=================== ALL RESULTS ===================")
-    print(df.to_string(index=False), flush=True)
+    print(df_all.to_string(index=False), flush=True)
+    # The verdicts below read the mean over the seeds; the PART 2 verdict also reports the paired standard error of the gain.
+    df = df_all.groupby(["bed", "variant"], as_index=False).mean(numeric_only=True)
 
     # ---- PART 1 verdict: did the right operator recover where products fail?
     # The discriminating model is LOGIT (linear): it CANNOT represent threshold/ratio/conditional
@@ -286,8 +301,11 @@ def main():
                 print(f"      +{rop:12s} {rv:.4f}  (d vs products {rv - prod:+.4f})")
             print(f"      +ALLrich     {allrich:.4f}  (d vs products {allrich - prod:+.4f})")
             gain = best_rich - prod
+            per_seed = df_all[df_all.bed == bed].pivot(index="seed", columns="variant", values=metric)
+            _, gain_se = seed_gain_se(per_seed.get(f"tree_top25+{best_rich_op}", pd.Series(dtype=float)) - per_seed.get("tree_top25+product", pd.Series(dtype=float)))
+            bar = max(0.005, 2.0 * gain_se) if np.isfinite(gain_se) else 0.005
             print(f"    BEST rich = +{best_rich_op} {best_rich:.4f}  vs products {prod:.4f}  -> "
-                  f"{'ADDS' if gain > 0.005 else ('neutral' if gain > -0.005 else 'WORSE')} ({gain:+.4f})")
+                  f"{'ADDS' if gain > bar else ('neutral' if gain > -bar else 'WORSE')} ({gain:+.4f}, paired se {gain_se:.4f} over {len(SEEDS)} seed(s))")
 
 
 if __name__ == "__main__":

@@ -75,9 +75,9 @@ def _fmt_stat(value: Any, stat: Any, digits: int = 4) -> str:
     return EMPTY_CELL_TOKENS[STATUS_NOT_APPLICABLE]
 
 
-def headline_block(verdicts: Sequence[ScenarioVerdict]) -> List[str]:
-    """Render the paired-contrast leaderboard, including the explicit no-pay rows."""
-    lines: List[str] = ["", "=" * 100, "HEADLINE: paired per-dataset_seed delta vs the all-features NULL HYPOTHESIS", "=" * 100, EMPTY_CELL_LEGEND]
+def headline_block(verdicts: Sequence[ScenarioVerdict], *, with_banner: bool = True) -> List[str]:
+    """Render the paired-contrast leaderboard, including the explicit no-pay rows; ``with_banner=False`` omits the title and legend for a caller that supplies its own header."""
+    lines: List[str] = ["", "=" * 100, "HEADLINE: paired per-dataset_seed delta vs the all-features NULL HYPOTHESIS", "=" * 100, EMPTY_CELL_LEGEND] if with_banner else []
     for sv in verdicts:
         lines.append(f"\n[{sv.scenario}] model={sv.model} K={sv.k_label}")
         if not sv.arms:

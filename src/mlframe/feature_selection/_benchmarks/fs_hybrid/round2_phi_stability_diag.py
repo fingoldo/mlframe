@@ -46,12 +46,20 @@ def main():
         total += 1
         bstab = float(stab.loc[stab.feature == b, "cv_stability"].iloc[0])
         cstabs = [float(stab.loc[stab.feature == c, "cv_stability"].iloc[0]) for c in copies]
+        cstabs = [v for v in cstabs if np.isfinite(v)]  # a zero-importance copy has NaN stability; max() over NaN depends on order (12-F51)
+        if not np.isfinite(bstab) or not cstabs:
+            print(f"  {b}: stability undefined (zero-importance base or no finite copy); not counted")
+            total -= 1
+            continue
         # "copies also stable" -> the best copy's stability is within ~10% of the base's
         best_copy = max(cstabs)
         close = abs(best_copy - bstab) < 0.10 or best_copy >= bstab
         refuted_cases += int(close)
         print(f"  {b}: cv_stability={bstab:.3f} | {len(copies)} copies best_copy_stability={best_copy:.3f} "
               f"-> {'COPY ~= ORIGINAL (cannot distinguish)' if close else 'original clearly more stable'}")
+    if total <= 0:
+        print("\nR2s-6 verdict: NOT EVALUATED (no base cluster with defined stability)")
+        return
     print(f"\nR2s-6 verdict: copies indistinguishable-from-original in {refuted_cases}/{total} base clusters -> "
           + ("REFUTED (stability cannot protect the original over its copy)" if refuted_cases >= total / 2 else "stability MAY help"))
 

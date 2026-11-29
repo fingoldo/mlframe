@@ -7,7 +7,7 @@ settled) yields the support + an FI ranking; the post-process variants are appli
   R3-4 stab_rerank : bootstrap (B=10) selection-frequency; at the chosen N, swap low-freq selected for high-freq
                      dropped when a single CV eval improves (equal-N re-rank, not N-reselection).
   R3-6 / R2r-5 cluster_collapse : collapse raw-corr clusters to reps, RFECV on reps, re-expand (separate fit).
-  R2r-4 routing    : VERIFY it is a no-op on the bed (cells < the 4M permutation cap -> permutation always runs).
+  R2r-4 routing    : reports the bed's cell count against the 4M permutation cap (the real routing is not called here).
 Reports downstream honest-holdout AUC vs the baseline RFECV.
 """
 from __future__ import annotations
@@ -67,6 +67,24 @@ def noise_floor(Xtr, ytr, survivors):
     return [c for c in survivors if imp.get(c, 0.0) > shadow_max] or survivors
 
 
+def stability_swap(Xtr, ytr, surv, freq):
+    """R3-4: the documented CV-checked equal-N swap -- replace the least frequent selected features with the most frequent dropped ones, and keep the swap only when
+    the 3-fold CV AUC improves over the original selection (12-F52)."""
+    surv = list(surv)
+    dropped = [c for c, _ in freq.most_common() if c not in set(surv)]
+    selected_by_freq = sorted(surv, key=lambda c: freq.get(c, 0))
+    n_swap = min(len(dropped), sum(1 for c in selected_by_freq if freq.get(c, 0) < max(freq.values(), default=0) / 2))
+    if n_swap == 0:
+        return surv
+    swapped = [c for c in surv if c not in set(selected_by_freq[:n_swap])] + dropped[:n_swap]
+
+    def cv(cols):
+        """3-fold CV AUC of a column set."""
+        return cross_val_score(lgb.LGBMClassifier(n_estimators=120, verbose=-1), Xtr[cols], ytr, cv=3, scoring="roc_auc").mean()
+
+    return swapped if cv(swapped) > cv(surv) else surv
+
+
 def n_grid(Xtr, ytr, ranking, lo, hi):
     """R3-5: CV-argmax over top-N for N in [lo, hi]."""
     best, best_au = ranking[:lo], -1
@@ -110,9 +128,9 @@ def main():
             rng = np.random.default_rng(7 * sd + bi)
             idx = rng.choice(len(Xtr), int(0.7 * len(Xtr)), replace=False)
             freq.update(fit_rfecv(Xtr.iloc[idx].reset_index(drop=True), ytr.iloc[idx].reset_index(drop=True)))
-        top_by_freq = [c for c, _ in freq.most_common(len(surv))]
-        rec("R3-4_stabrerank", top_by_freq)
-        print(f"sd{sd} R2r-4 routing: cells={cells} (cap={_PERM_CAP}) -> permutation {'ALWAYS runs (routing is a NO-OP here)' if cells <= _PERM_CAP else 'would route to impurity'}", flush=True)
+        rec("R3-4_stabrerank", stability_swap(Xtr, ytr, surv, freq))
+        # What this bed does with the permutation cap, read from the cell count only; the real routing inside RFECV is not called here, so no "no-op" claim is made (12-F52).
+        print(f"sd{sd} R2r-4: cells={cells} (cap={_PERM_CAP}) -> {'under' if cells <= _PERM_CAP else 'over'} the permutation cap", flush=True)
     df = pd.DataFrame(rows)
     print("\n=== mean over seeds (vs baseline) ===")
     g = df.groupby("variant").agg(auc_mean=("auc_mean", "mean"), base_recall=("base_recall", "mean"), noise=("noise", "mean"), n=("n", "mean")).round(4)

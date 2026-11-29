@@ -49,12 +49,14 @@ def main():
         raise AssertionError("median did not round-trip")
     print(f"[1] extra float round-trip OK: median={rec2.extra['gate_med_a_median']:.6f}")
 
-    # 2. bit-identical replay fit-vs-transform on the SAME rows
+    # 2. The stored float drives the gate deterministically: the gate built from the ORIGINAL recipe and from its pickled copy agree bit for bit.
+    # This does NOT exercise production's recipe replay (engineered_recipes._apply_side): gate_med is not registered there yet, which is exactly the
+    # integration step named below. Claiming "replay proven" from two calls of the same function would be a tautology (12-F56).
     z_fit = gate_med_apply(a_tr, rec.extra["gate_med_a_median"]) * b_tr
     z_fit2 = gate_med_apply(a_tr, rec2.extra["gate_med_a_median"]) * b_tr
     if not (np.array_equal(z_fit, z_fit2)):
-        raise AssertionError("replay not bit-identical")
-    print(f"[2] replay bit-identical on train rows: {np.array_equal(z_fit, z_fit2)}")
+        raise AssertionError("gate differs after the recipe round-trip")
+    print(f"[2] gate output identical before/after the pickle round-trip: {np.array_equal(z_fit, z_fit2)} (production replay path NOT exercised: gate_med is not registered there yet)")
 
     # 3. leak-safety: transform uses the STORED train median, never recomputes on test
     # If we (wrongly) recomputed median on test, it would differ slightly:

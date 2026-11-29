@@ -32,7 +32,7 @@ the merged mapping.
 from __future__ import annotations
 
 import hashlib
-from typing import Callable, Dict, List, Sequence, Tuple, cast
+from typing import Callable, Dict, List, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -487,13 +487,29 @@ ADVERSARIAL_SCENARIOS: Dict[str, ScenarioFn] = {
 }
 
 
+#: The arms each bed is designed to defeat, stated once so a lookup never has to build the beds (``null_p1000`` and ``probe_flood_p1000`` are gigabytes); a test pins it
+#: against the ``expected_to_break`` each builder declares (12-F43).
+EXPECTED_TO_BREAK: Dict[str, Tuple[str, ...]] = {
+    "null_p10": ("rfecv", "boruta", "zero_importance_pruning", "variance_sort"),
+    "null_p100": ("rfecv", "boruta", "zero_importance_pruning", "variance_sort"),
+    "null_p1000": ("rfecv", "boruta", "zero_importance_pruning", "variance_sort"),
+    "group_additive": ("mrmr", "univariate_ht"),
+    "compensable_pair": ("mrmr", "mrmr-grouped", "cluster_aggregate", "univariate_ht", "knockoffs"),
+    "fdr_under_budget": ("rfecv", "mrmr", "boruta"),
+    "xor2": ("mrmr", "univariate_ht", "knockoffs", "forward_select"),
+    "xor3": ("mrmr", "rfecv", "shap_proxied", "boruta", "knockoffs", "univariate_ht", "forward_select"),
+    "xor3_plus_marginal_decoy": ("mrmr", "univariate_ht", "forward_select", "knockoffs"),
+    "probe_flood_p1000": ("rfecv", "boruta", "shap_proxied"),
+    "latent_replicates_private_delta": ("mrmr", "mrmr-grouped", "cluster_aggregate", "shap_proxied"),
+    "linear_gaussian_lowdim_n200": ("mrmr", "boruta"),
+}
+
+
 def expected_to_break_index(names: Sequence[str] = ()) -> Dict[str, Tuple[str, ...]]:
-    """Return ``arm -> scenarios it is expected to break``, for the pre-registration coverage meta-test."""
+    """Return ``arm -> scenarios it is expected to break``, for the pre-registration coverage meta-test; reads the static table, builds no bed."""
     index: Dict[str, List[str]] = {}
     for scenario in names if names else tuple(ADVERSARIAL_SCENARIOS):
-        _, _, truth = ADVERSARIAL_SCENARIOS[scenario](0)
-        arms = cast(Tuple[str, ...], truth["expected_to_break"])
-        for arm in arms:
+        for arm in EXPECTED_TO_BREAK[scenario]:
             index.setdefault(str(arm), []).append(scenario)
     return {arm: tuple(scenarios) for arm, scenarios in index.items()}
 
