@@ -122,7 +122,6 @@ Module-level scan only: count of test files importing or naming each module (not
 - 24-F30: DEFERRED. not reviewed in this pass; P2/P3 still open (see cluster report)
 - 24-F31: DEFERRED. not reviewed in this pass; P2/P3 still open (see cluster report)
 - 24-F36: DEFERRED. not reviewed in this pass; P2/P3 still open (see cluster report)
-- 24-F50: DEFERRED. not reviewed in this pass; P2/P3 still open (see cluster report)
 - 24-F25: FIXED. empty support returns NaN per query point; tests/feature_engineering/test_cluster24_empty_and_alignment.py
 - 24-F31: FIXED. chunks that return (None, None) are skipped and an all-empty run returns (None, None); no separate test
 - 24-F36: FIXED. the long MA is reindexed to the short one's index before differencing; tests/feature_engineering/test_cluster24_empty_and_alignment.py
@@ -216,3 +215,5 @@ Module-level scan only: count of test files importing or naming each module (not
 - 24-F39: FIXED. Owner decision applied (option C): the whole SGNS training loop runs in one numba call (_sgns_train_njit): window width, negatives and update stay compiled, token indices are flattened once into an array with per-sequence offsets, and negatives come from _draw_negative, an inverse-transform binary search over the cumulative freq**0.75 table (the old rng.choice re-validated p on every call). Measured on 1500 sequences x 60 tokens, 300-token vocabulary, dim 32, 2 epochs: 46.9 s before, 0.78 s after. As agreed this changes the random stream, so embeddings for a given seed differ from before (same distribution); a given random_state is still reproducible. Tests tests/feature_engineering/test_cluster24_sequence2vec_numba_loop.py (sampler distribution against freq**0.75, co-occurring tokens closer than never-co-occurring, determinism, empty sequences).
 
 - 24-F28: FIXED. variance_gated_pairwise_diff writes each diff into one preallocated column-major block wrapped by the DataFrame: no dict-of-arrays plus consolidated copy, so peak memory is the output itself; chunk_size kept for compatibility. Same test file.
+
+- 24-F50: FIXED. drop_linearly_masked grows one orthonormal basis of the kept columns when every accepted column is finite, instead of refitting n x k per candidate; columns with NaN keep the per-candidate fit. Decision-equivalence test against the refit added.

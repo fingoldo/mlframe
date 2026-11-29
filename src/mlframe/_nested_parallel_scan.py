@@ -43,6 +43,7 @@ SKIP_DIRS = frozenset({"_benchmarks", "legacy", "benchmarks", "profiling", "__py
 #: tuned to the last known bug is a depth that finds only the last known bug. 6 covers every path seen so
 #: far with room above it; raise it rather than trimming a path that reaches a kernel.
 MAX_DEPTH = 6
+MAX_DEFINITIONS = 2  # same-named definitions in other modules followed from one call (a call to a function defined in the caller's own module follows only that one)
 
 
 def _is_parallel_kernel(node: ast.AST) -> bool:
@@ -153,6 +154,17 @@ class Package:
                 if starts_pool:
                     self.pools.append((path, node.name))
 
+    def _definitions(self, callee: str, caller_path: Path) -> Tuple[Path, ...]:
+        """The modules whose ``callee`` a call from ``caller_path`` can reach.
+
+        A function defined in the caller's own module is the one that call means, so it alone is followed. Otherwise the name is ambiguous across modules and the
+        first ``MAX_DEFINITIONS`` are followed: an unbounded walk reports paths through unrelated functions that merely share a common name (``fn``).
+        """
+        modules = self.where.get(callee, ())
+        if caller_path in modules:
+            return (caller_path,)
+        return tuple(modules[:MAX_DEFINITIONS])
+
     def reachable_kernels(self, path: Path, fname: str) -> Dict[str, str]:
         """``{kernel name: the call path that reaches it}`` for every UNGUARDED kernel below this function.
 
@@ -169,7 +181,7 @@ class Package:
             for callee in self.calls.get((p, f), ()):
                 if callee in self.kernels:
                     found.setdefault(callee, " -> ".join((*trail[-2:], f, callee)))
-                for other in self.where.get(callee, ())[:2]:
+                for other in self._definitions(callee, p):
                     walk(other, callee, depth - 1, seen, (*trail, f))
 
         walk(path, fname, MAX_DEPTH, set(), ())

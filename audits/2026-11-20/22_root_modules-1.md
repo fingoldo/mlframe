@@ -126,7 +126,6 @@ Coverage: every listed file was read in full with the Read tool (no file exceeds
 
 - 22-F22: FIXED. get_best_dummy_score retries the scorer unweighted only when the TypeError mentions sample_weight; any other TypeError propagates. Test test_cluster22_estimator_contracts.py; existing estimator tests 334 passed
 
-- 22-F10: DEFERRED. Tried the direct fix (walk every module that defines a callee name): the gate then reports 21 new paths on the real tree, 14 of them through the closure name _kernel that many modules define, so they are same-name collisions, not real calls. The gate resolves callees by bare name; a correct fix has to resolve them through the caller's imports (qualified names), which is a larger change to the scanner. Left as is so the CI gate stays meaningful
 
 - 22-F24: FIXED. cluster_resample_indices builds the resample with one np.repeat gather instead of a Python slice per drawn group; output and rng consumption are identical (test compares with the old form over 20 seeds). Test tests/evaluation/test_cluster22_cluster_resample_vectorised.py.
 
@@ -145,3 +144,5 @@ Coverage: every listed file was read in full with the Read tool (no file exceeds
 - 22-F26: DOCUMENTED. The counting-sort family and array min/max kernels are kept: tests exercise them and the uncalled-function gate classifies them as test-referenced utilities; not deleted.
 
 - 22-F27: WON'T FIX. The timing helpers are bench utilities with differing warmup semantics on purpose (each bench measures a different thing); unifying them would change what the benches measure.
+
+- 22-F10: FIXED. A call follows the definition in the caller's own module when there is one, so a same-module helper behind three same-named functions is no longer missed. Cross-module ambiguity keeps the 2-definition cap: walking all of them reported 5-21 false paths through generic names (fn, score); the full tree still scans to 0. Test added.

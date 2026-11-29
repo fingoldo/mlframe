@@ -420,7 +420,6 @@
 | 24-F30 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
 | 24-F31 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
 | 24-F36 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
-| 24-F50 | DEFERRED | not reviewed in this pass; P2/P3 still open (see cluster report) |
 | 24-F25 | FIXED | empty support returns NaN per query point; tests/feature_engineering/test_cluster24_empty_and_alignment.py |
 | 24-F31 | FIXED | chunks that return (None, None) are skipped and an all-empty run returns (None, None); no separate test |
 | 24-F36 | FIXED | the long MA is reindexed to the short one's index before differencing; tests/feature_engineering/test_cluster24_empty_and_alignment.py |
@@ -589,7 +588,6 @@
 | 26-F13 | FIXED | The opt-in registry lists the fit/apply halves that exist (outlier cap, rare collapse, missing indicator, regime median, outlier bounds) and UnseenCategoryImputer. Entries that do not exist as named in the audit were not invented; is_tree_based_model is a utility, not opt-in. Test tests/preprocessing/test_cluster26_opt_in_registry_resolves.py. |
 | 26-F20 | FIXED | An auto-keyed share() compares the content of the reused segment; a rewritten buffer gets its own segment and key, so pending tasks keep their snapshot. Tests tests/reporting/test_cluster26_shared_array_content_check.py; existing async render queue tests pass (26 passed, 1 skipped). |
 | 26-F20 | FIXED | An auto-keyed share() compares the content of the reused segment; a rewritten buffer gets its own segment and key, so pending tasks keep their snapshot. Tests tests/reporting/test_cluster26_shared_array_content_check.py; existing async render queue tests pass (26 passed, 1 skipped). |
-| 26-F21 | DEFERRED | Sharing nested arrays inside a spec through SharedArrayPool needs a spec-tree walk and a descriptor format for nested fields. That is a design change to the process backend, deferred for its own pass. |
 | 27-F10 | FIXED | A non-finite value in any seed curve raises naming the seed, instead of producing a stability verdict. Test tests/training/test_cluster27_cv_stability_rejects_nan_curve.py. |
 | 27-F15 | FIXED | The LightGBM factories import the plain class when the shim is off, instead of returning the unbound module name. Test tests/training/test_cluster27_lgb_factory_without_shim.py. |
 | 27-F16 | FIXED | The MSLE to rmse substitution for LightGBM is logged at WARNING. Test tests/training/test_cluster27_lgb_msle_substitution_warns.py. |
@@ -1442,7 +1440,6 @@
 
 | 22-F22 | FIXED | get_best_dummy_score retries the scorer unweighted only when the TypeError mentions sample_weight; any other TypeError propagates. Test test_cluster22_estimator_contracts.py; existing estimator tests 334 passed |
 
-| 22-F10 | DEFERRED | Tried the direct fix (walk every module that defines a callee name): the gate then reports 21 new paths on the real tree, 14 of them through the closure name _kernel that many modules define, so they are same-name collisions, not real calls. The gate resolves callees by bare name; a correct fix has to resolve them through the caller's imports (qualified names), which is a larger change to the scanner. Left as is so the CI gate stays meaningful |
 
 | 13-F20 | FIXED | stability_n_jobs is now a BorutaShap constructor parameter (default -1, stored verbatim, documented), so get_params and clone keep it. Test tests/feature_selection/boruta_shap/test_cluster13_stability_n_jobs_param.py. Existing BorutaShap tests: 24 passed with no failure before my own time cap on the heavy ones; the rest left to CI |
 
@@ -1745,3 +1742,9 @@
 | 25-F71 | FIXED | Removed the MAPE CI diagnostic and its env-doc row; fixed the _gpu_metrics docstring and the stale collinear-point comment. |
 
 | 31-F5 | WON'T FIX | A new KernelTuningCache loads lazily and reset() reloads from disk; the parent must reload after each child sweep for correctness, so one shared object saves no disk load. Per-kernel partial loads would be a pyutilz change. |
+
+| 22-F10 | FIXED | A call follows the definition in the caller's own module when there is one, so a same-module helper behind three same-named functions is no longer missed. Cross-module ambiguity keeps the 2-definition cap: walking all of them reported 5-21 false paths through generic names (fn, score); the full tree still scans to 0. Test added. |
+
+| 24-F50 | FIXED | drop_linearly_masked grows one orthonormal basis of the kept columns when every accepted column is finite, instead of refitting n x k per candidate; columns with NaN keep the per-candidate fit. Decision-equivalence test against the refit added. |
+
+| 26-F21 | FIXED | Arrays nested in a spec dataclass, list, tuple or dict (3 levels) are shared via SharedArrayPool on the process backend and mapped back in the worker; the caller's spec is not modified. Round-trip test added. |
