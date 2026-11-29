@@ -264,6 +264,15 @@ extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long 
 _VAR_KERNELS: dict = {}
 
 
+def _var_kernel(cp: Any, dtype: Any) -> Any:
+    """The compiled shifted-moments kernel for ``dtype`` (float32 or double), compiled once per dtype under the registry lock."""
+    key = np.dtype(dtype).str
+    with _KERNEL_LOCK:
+        if key not in _VAR_KERNELS:
+            _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(dtype) == np.float32 else "double")).get_function("column_moments")
+        return _VAR_KERNELS[key]
+
+
 @releases_cached_blocks
 def variance_matrix_device(md: Any) -> Any:
     """Population variance per column of the device matrix ``md`` ``(n, b)`` (float32 / double) from shifted double sums, one pass, partials per row chunk reduced on the device (NaN where a value is
@@ -271,11 +280,7 @@ def variance_matrix_device(md: Any) -> Any:
     import cupy as cp
 
     n, b = int(md.shape[0]), int(md.shape[1])
-    key = np.dtype(md.dtype).str
-    with _KERNEL_LOCK:
-        if key not in _VAR_KERNELS:
-            _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(md.dtype) == np.float32 else "double")).get_function("column_moments")
-        var_kernel = _VAR_KERNELS[key]
+    var_kernel = _var_kernel(cp, md.dtype)
     chunks = -(-n // _ROWS_PER_CHUNK)
     # Intentional float64: the shift of the variance is taken in double
     shift = md[0].astype(cp.float64)

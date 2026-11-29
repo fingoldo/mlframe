@@ -99,3 +99,24 @@ def test_load_cached_rejects_tampered_sidecar_digest(cache_module: Any, populate
 
     with pytest.raises(ValueError, match="corrupt"):
         cache_module.load_cached(populated_name, cache_dir=tmp_path)
+
+
+def test_load_cached_verifies_once_per_file_state_and_serves_read_only_arrays(cache_module: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second load of an unchanged pair is served from the ``_LOADED`` memo (same arrays, read-only); a rewritten file is read again."""
+    monkeypatch.setattr(cache_module, "_LOADED", {})
+    npz_path = tmp_path / "tiny.npz"
+
+    def write(offset: float) -> None:
+        """Write the payload and its sidecar with the digest of the payload."""
+        np.savez(npz_path, X=np.arange(12, dtype=np.float64).reshape(4, 3) + offset, y=np.array([0, 1, 0, 1]), columns=np.array(["a", "b", "c"]))
+        (tmp_path / "tiny.json").write_bytes(orjson.dumps({"name": "tiny", "sha256": cache_module._sha256_of(npz_path)}))
+
+    write(0.0)
+    X1, y1, meta = cache_module.load_cached("tiny", cache_dir=tmp_path)
+    assert list(X1.columns) == ["a", "b", "c"] and meta["name"] == "tiny" and len(cache_module._LOADED) == 1
+    stored = next(iter(cache_module._LOADED.values()))
+    _, y2, _ = cache_module.load_cached("tiny", cache_dir=tmp_path)
+    assert y2 is y1 and y2 is stored[1] and not y1.flags.writeable and len(cache_module._LOADED) == 1
+    write(100.0)
+    X3, _, _ = cache_module.load_cached("tiny", cache_dir=tmp_path)
+    assert float(X3.iloc[0, 0]) == 100.0 and len(cache_module._LOADED) == 2

@@ -1,5 +1,7 @@
 """The refit of the binned numeric aggregate winners calls the family once per (group, aggregate) pair; what does not depend on the pair (the fold split of the rows and the target codes for the group relevance proxy) is made once per (rows, seed) / target content and gives the same result as made each time."""
 
+from collections import OrderedDict
+
 import numpy as np
 import pandas as pd
 
@@ -26,6 +28,19 @@ def test_the_fold_layout_is_the_legacy_split_and_shared_between_calls():
     assert again_ids is ids and again_tests is tests
     assert not ids.flags.writeable and not tests[0].flags.writeable
     assert not np.array_equal(B._fold_layout(n, folds, seed + 1)[0], ids)
+
+
+def test_a_fresh_fold_layout_memo_recomputes_the_same_layout_and_stays_bounded(monkeypatch):
+    """The memo is only a cache: starting from an empty one (or after an entry was evicted) gives equal arrays; the memo never holds more than its bound."""
+    monkeypatch.setattr(B, "_FOLD_LAYOUT_MEMO", OrderedDict())
+    ids, tests = B._fold_layout(2000, 4, 7)
+    assert list(B._FOLD_LAYOUT_MEMO) == [(2000, 4, 7)]
+    B._FOLD_LAYOUT_MEMO.clear()
+    again_ids, again_tests = B._fold_layout(2000, 4, 7)
+    assert again_ids is not ids and np.array_equal(again_ids, ids) and all(np.array_equal(a, b) for a, b in zip(again_tests, tests))
+    for seed in range(B._MEMO_ENTRIES + 3):
+        B._fold_layout(2000, 4, 100 + seed)
+    assert len(B._FOLD_LAYOUT_MEMO) == B._MEMO_ENTRIES
 
 
 def test_target_codes_are_memoised_by_content_and_follow_a_changed_target():

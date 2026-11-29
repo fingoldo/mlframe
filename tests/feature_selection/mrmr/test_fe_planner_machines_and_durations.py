@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters._fe_plan import plan
-from mlframe.feature_selection.filters._fe_plan._durations import StageDurationStore, ktc_prior, stage_seconds
+from mlframe.feature_selection.filters._fe_plan._durations import StageDurationStore, get_store, ktc_prior, set_store, stage_seconds
 from mlframe.feature_selection.filters._fe_plan._machines import (
     GpuFacts,
     MachineFacts,
@@ -159,3 +159,17 @@ def test_the_ram_a_stage_holds_is_tunable_by_environment_and_a_bad_value_keeps_t
     for bad in ("x", "0", "-1"):
         monkeypatch.setenv("MLFRAME_FE_STAGE_RAM_FRAMES", bad)
         assert M.default_ram_frames() == pytest.approx(M.DEFAULT_RAM_FRAMES)
+
+
+def test_the_process_store_is_replaceable_and_rebuilt_after_a_reset():
+    """``set_store`` installs the given store for ``get_store``; ``None`` makes the next ``get_store`` build a new one (restored at the end so other tests keep their store)."""
+    previous = get_store()
+    try:
+        mine = StageDurationStore(None, persist=False)
+        set_store(mine)
+        assert get_store() is mine
+        set_store(None)
+        rebuilt = get_store()
+        assert rebuilt is not mine and get_store() is rebuilt
+    finally:
+        set_store(previous)

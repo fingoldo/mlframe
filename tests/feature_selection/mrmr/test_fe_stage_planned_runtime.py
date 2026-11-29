@@ -2,7 +2,6 @@
 a refused or failed plan falls back, and the cascades' state folds into the estimator in stage order. Fake stages, no device, no fit."""
 
 import threading
-import time
 
 import pytest
 
@@ -20,6 +19,22 @@ def _specs(n):
     return [StageSpec(f"s{i}", 10.0, 100.0) for i in range(n)]
 
 
+def _watch_blocking(dispatcher):
+    """An event that is set once some thread waits in ``dispatcher.enter`` for room: the dispatcher's condition reports its first wait."""
+    blocked = threading.Event()
+
+    class _Watched(type(dispatcher._cond)):  # type: ignore[misc]
+        """A condition that says when a thread starts to wait on it."""
+
+        def wait(self, timeout=None):
+            """Report the wait, then wait."""
+            blocked.set()
+            return super().wait(timeout)
+
+    dispatcher._cond = _Watched()
+    return blocked
+
+
 def _run(lanes, specs, facts=BIG_HOST, **kw):
     """``run_planned_lanes`` on an in-memory store with a fixed machine."""
     store = StageDurationStore(None, persist=False)
@@ -31,19 +46,22 @@ def _run(lanes, specs, facts=BIG_HOST, **kw):
 def test_three_stages_on_a_big_host_run_together_and_return_in_lane_order():
     """Results are in lane order whatever the finishing order; one wave; the report carries plan, bound and realized times."""
     order = []
+    done = [threading.Event() for _ in range(3)]
 
-    def lane(i, delay):
-        """A lane that records its finish."""
+    def lane(i, after):
+        """A lane that waits for the lane ``after`` to finish (none: runs at once), records its finish and answers; the chain fixes the finishing order, and a serial run would time out."""
 
         def run(_holder):
-            """Sleep, record, answer."""
-            time.sleep(delay)
+            """Wait for the predecessor, record, answer."""
+            if after is not None:
+                assert done[after].wait(30.0), f"lane {i} never saw lane {after} finish: the stages did not run together"
             order.append(i)
+            done[i].set()
             return f"out{i}"
 
         return run
 
-    outs, report, store = _run([lane(0, 0.12), lane(1, 0.01), lane(2, 0.06)], _specs(3))
+    outs, report, store = _run([lane(0, 2), lane(1, None), lane(2, 1)], _specs(3))
     assert outs == ["out0", "out1", "out2"] and order == [1, 2, 0]
     assert report["waves"] == [["s0", "s1", "s2"]] and report["replans"] == 0 and report["admitted"] == ["s0", "s1", "s2"]
     assert report["lower_bound"] <= report["makespan"] and report["gap"] >= 0.0
@@ -57,16 +75,14 @@ def test_a_fourth_stage_starts_when_a_stage_of_the_first_wave_ends_not_when_the_
     events = []
     gate = threading.Event()
 
-    def lane(i, delay):
-        """A lane that records its start and end."""
+    def lane(i):
+        """A lane that records its start and end (s0 waits on the gate)."""
 
         def run(_holder):
-            """Sleep ``delay`` (s0 waits on the gate), record, answer."""
+            """Record the start, wait on the gate when slow, record the end, answer."""
             events.append(("start", i))
             if i == 0:
-                gate.wait(5.0)
-            else:
-                time.sleep(delay)
+                assert gate.wait(30.0), "the fourth stage never started while the slow one ran"
             events.append(("end", i))
             return i
 
@@ -79,7 +95,7 @@ def test_a_fourth_stage_starts_when_a_stage_of_the_first_wave_ends_not_when_the_
         events.append(("end", 3))
         return 3
 
-    outs, report, _ = _run([lane(0, 0.0), lane(1, 0.05), lane(2, 0.05), lane3], _specs(4), facts=ONE_CORE_SHARE)
+    outs, report, _ = _run([lane(0), lane(1), lane(2), lane3], _specs(4), facts=ONE_CORE_SHARE)
     assert outs == [0, 1, 2, 3]
     assert len(report["waves"]) == 2 and sorted(n for w in report["waves"] for n in w) == ["s0", "s1", "s2", "s3"]
     assert events.index(("start", 3)) < events.index(("end", 0)), events  # s3 started while s0 (the slow stage of the first wave) still ran
@@ -90,21 +106,37 @@ def test_the_dispatcher_admits_in_the_planned_order_within_the_capacity():
     from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
 
     d = StageDispatcher([1, 0, 2], [{"r": 2.0}, {"r": 1.0}, {"r": 5.0}], {"r": 2.0})
-    entered = []
+    blocked = _watch_blocking(d)
+    holds = [threading.Event() for _ in range(3)]
+    active: list = []
+    seen: dict = {}
+    entered_event = [threading.Event() for _ in range(3)]
 
     def worker(i):
-        """Enter, record, hold a moment, leave."""
+        """Enter, record who was running, hold until released, leave."""
         d.enter(i)
-        entered.append(i)
-        time.sleep(0.05)
+        seen[i] = list(active)
+        active.append(i)
+        entered_event[i].set()
+        assert holds[i].wait(30.0)
+        active.remove(i)
         d.leave(i)
 
     threads = [threading.Thread(target=worker, args=(i,)) for i in (0, 1, 2)]
     for t in threads:
         t.start()
+    assert entered_event[1].wait(30.0)  # s1 is first in the order and fits
+    assert blocked.wait(30.0)  # a later stage found no room and waits while s1 holds its demand
+    assert not entered_event[0].is_set() and not entered_event[2].is_set()
+    holds[1].set()
+    assert entered_event[0].wait(30.0)
+    assert not entered_event[2].is_set()  # the oversize stage waits for s0, not only for s1
+    holds[0].set()
+    assert entered_event[2].wait(30.0)
+    holds[2].set()
     for t in threads:
-        t.join(10.0)
-    assert d.admitted == [1, 0, 2] and sorted(entered) == [0, 1, 2]
+        t.join(30.0)
+    assert d.admitted == [1, 0, 2] and seen == {1: [], 0: [], 2: []}  # each entered with nothing running: the capacity of 2 held every time
     assert not any(t.is_alive() for t in threads)
 
 
@@ -113,13 +145,14 @@ def test_a_stage_that_leaves_with_an_error_releases_its_demand():
     from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import StageDispatcher
 
     d = StageDispatcher([0, 1], [{"r": 2.0}, {"r": 2.0}], {"r": 2.0})
+    blocked = _watch_blocking(d)
     d.enter(0)
     t = threading.Thread(target=lambda: (d.enter(1), d.leave(1)))
     t.start()
-    time.sleep(0.1)
+    assert blocked.wait(30.0)  # s1 is waiting in enter
     assert t.is_alive()  # s1 waits for s0
     d.leave(0)
-    t.join(5.0)
+    t.join(30.0)
     assert not t.is_alive() and d.admitted == [0, 1]
 
 
@@ -178,18 +211,22 @@ def test_the_cascades_fold_their_state_into_the_estimator_in_stage_order(monkeyp
     monkeypatch.setattr(P, "probe_machine", lambda: BIG_HOST)
     est = _Est()
 
-    def stage(i, delay):
-        """A cascade that appends its name after a delay."""
+    done = [threading.Event() for _ in range(3)]
+
+    def stage(i, after):
+        """A cascade that waits for the cascade ``after`` to finish (none: runs at once), then appends its name; the chain fixes the finishing order."""
 
         def run(copy):
-            """Append to the copy."""
-            time.sleep(delay)
+            """Wait for the predecessor, append to the copy."""
+            if after is not None:
+                assert done[after].wait(30.0)
             copy.features.append(f"c{i}")
+            done[i].set()
             return i
 
         return run
 
-    outs = P.run_planned_cascades(est, [stage(0, 0.1), stage(1, 0.0), stage(2, 0.05)], 100_000, 100, facts=BIG_HOST, store=StageDurationStore(None, persist=False))
+    outs = P.run_planned_cascades(est, [stage(0, 2), stage(1, None), stage(2, 1)], 100_000, 100, facts=BIG_HOST, store=StageDurationStore(None, persist=False))
     assert outs == [0, 1, 2] and est.features == ["c0", "c1", "c2"]
     assert "cascades" in est.fe_plan_report_ and est.fe_plan_report_["cascades"]["waves"]
 
@@ -197,6 +234,7 @@ def test_the_cascades_fold_their_state_into_the_estimator_in_stage_order(monkeyp
 def test_a_failing_cascade_keeps_the_stages_before_it_and_raises(monkeypatch):
     """The stages before the failing one in stage order that completed are folded into the estimator before the exception reaches the caller."""
     est = _Est()
+    first_done = threading.Event()
 
     def ok(i):
         """A cascade that appends and returns."""
@@ -204,12 +242,14 @@ def test_a_failing_cascade_keeps_the_stages_before_it_and_raises(monkeypatch):
         def run(copy):
             """Append."""
             copy.features.append(f"c{i}")
+            if i == 0:
+                first_done.set()
 
         return run
 
     def bad(copy):
         """Fail after the first cascade finished."""
-        time.sleep(0.05)
+        assert first_done.wait(30.0)
         raise RuntimeError("cascade failed")
 
     with pytest.raises(RuntimeError):

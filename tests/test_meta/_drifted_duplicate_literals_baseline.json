@@ -16,6 +16,10 @@
       "count": 1,
       "note": "A text-colour default in two plot renderers (a plotly layout and the pareto slice plot); each renderer owns its own palette."
     },
+    "literal-set::(10000, 30000, 100000)::feature_selection/filters/_scorer_device_dispatch.py feature_selection/filters/_tail_dependence_gpu.py feature_selection/shap_proxied_fs/_shap_proxy_score_margin_ktc.py": {
+      "count": 1,
+      "note": "Row-count points of three independent kernel-tuning sweeps (each module's grid is its own list, the common points are where the kernels' crossovers were measured); only a subset match, no shared policy."
+    },
     "literal-set::(10000, 50000)::feature_engineering/transformer/_knn_helper.py feature_selection/filters/_batch_mi_noise_gate_tuning.py feature_selection/filters/_resident_candidate_mi_ktc.py feature_selection/filters/_usability_njit_pool.py feature_selection/filters/_usability_pool_resident_ktc.py models/ensembling/per_member_tuning.py training/composite/discovery/_ktc_dispatch.py": {
       "count": 1,
       "note": "row axis of separate kernel KTC sweep grids, each with its own salt and cell cap"
@@ -28,9 +32,9 @@
       "count": 1,
       "note": "row axis of separate GPU kernel crossover sweeps; each kernel tunes independently"
     },
-    "literal-set::(1000000, 4000000)::feature_selection/filters/_wavelet_basis_fe.py feature_selection/filters/hermite_fe/_minmax_replay.py": {
+    "literal-set::(1000000, 4000000)::feature_selection/filters/_wavelet_basis_fe.py feature_selection/filters/discretization/_partition_codes_gpu.py feature_selection/filters/discretization/_partition_edges_gpu.py feature_selection/filters/hermite_fe/_minmax_replay.py": {
       "count": 1,
-      "note": "Two unrelated sweep bounds that happen to match (the wavelet FE's sample cap and the hermite minmax replay's sample count); each is tuned for its own kernel."
+      "note": "Large-n points of four independent kernel-tuning sweeps with different grids (Haar legs, partition codes, partition edges, min-max replay); only a subset match, no shared policy."
     },
     "literal-set::(15, 20)::feature_selection/filters/_gpu_resident_operand_build.py feature_selection/importance.py reporting/report_html.py training/_overlapping_walk_forward_cv.py training/core/_phase_config_setup.py training/models.py": {
       "count": 1,
@@ -79,6 +83,10 @@
     "literal-set::(50000, 200000)::data_valuation/_propagate_gpu_ktc.py feature_selection/filters/_cmim_min_gpu.py feature_selection/filters/_fe_synergy_exhaustive.py feature_selection/filters/_gain_stats_codes_gpu.py feature_selection/filters/_grouped_quantile_gpu.py feature_selection/filters/_hinge_precheck_gpu.py feature_selection/filters/_meta_fingerprint_gpu.py feature_selection/filters/_resident_candidate_mi_ktc.py feature_selection/filters/_unary_elementwise_tuning.py feature_selection/filters/batch_pair_mi_gpu.py feature_selection/filters/discretization/__init__.py metrics/_gpu_metrics.py": {
       "count": 1,
       "note": "per-kernel sweep axes anchored at each kernel's own crossover"
+    },
+    "literal-set::(500000, 2000000, 8000000, 32000000)::feature_selection/filters/_dynamic_cluster_discovery/_dcd_cmi_long_z_gpu.py feature_selection/filters/discretization/__init__.py": {
+      "count": 1,
+      "note": "The DCD long-conditioning-set sweep rows and the discretisation sweep cells share four points of two unrelated grids (rows against cells); only a subset match, no shared policy."
     },
     "literal-set::(7, 11, 13, 17, 19, 23)::feature_selection/filters/_gpu_resident_operand_build.py feature_selection/filters/_pairwise_modular_fe.py": {
       "count": 1,

@@ -14,6 +14,15 @@ from mlframe.feature_selection.filters._orthogonal_jmim_fe import _batched_code_
 from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_scoring_memo as M
 
 
+def _wait_until(condition, timeout=30.0):
+    """Block until ``condition()`` holds, polling a clock-free event with a short timeout; fail after ``timeout`` seconds."""
+    tick = threading.Event()
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "the condition never held"
+        tick.wait(0.002)
+
+
 def _matrix(n=3000, p=8, seed=0):
     """Continuous columns with a few ties."""
     rng = np.random.default_rng(seed)
@@ -125,14 +134,16 @@ def test_concurrent_lanes_build_the_basis_pool_once(monkeypatch):
     X = pd.DataFrame(rng.standard_normal((600, 4)), columns=list("abcd"))
     builds = []
     real = U._generate_univariate_basis_features_impl
+    release = threading.Event()
 
     def slow(*a, **k):
-        """The real build, slowed so the threads overlap, counted."""
+        """The real build, held until every lane is queued on the guard, counted."""
         builds.append(threading.get_ident())
-        time.sleep(0.3)
+        assert release.wait(30.0)
         return real(*a, **k)
 
     monkeypatch.setattr(U, "_generate_univariate_basis_features_impl", slow)
+    monkeypatch.setattr(U, "_BASIS_INFLIGHT", {})
     U._BASIS_MEMO.clear()
     results = []
 
@@ -142,9 +153,12 @@ def test_concurrent_lanes_build_the_basis_pool_once(monkeypatch):
 
     threads = [threading.Thread(target=ask) for _ in range(4)]
     [t.start() for t in threads]
+    _wait_until(lambda: any(entry[1] == 4 for entry in list(U._BASIS_INFLIGHT.values())))  # the builder holds the key and the other three wait on it
+    release.set()
     [t.join() for t in threads]
     assert len(builds) == 1, f"the pool was built {len(builds)} times"
     assert len(results) == 4 and all(r.equals(results[0]) for r in results)
+    assert U._BASIS_INFLIGHT == {}, "the in-flight table keeps an entry after every lane has left"
 
 
 def test_the_guard_does_not_serialise_different_requests(monkeypatch):
@@ -154,14 +168,15 @@ def test_the_guard_does_not_serialise_different_requests(monkeypatch):
     live, peak = [0], [0]
     lock = threading.Lock()
     real = U._generate_univariate_basis_features_impl
+    both_building = threading.Barrier(2, timeout=30.0)  # passes only when the two builds are inside at the same time; a serialising guard breaks it
 
     def slow(*a, **k):
         """Track concurrent builds."""
         with lock:
             live[0] += 1
             peak[0] = max(peak[0], live[0])
-        time.sleep(0.25)
         try:
+            both_building.wait()
             return real(*a, **k)
         finally:
             with lock:
