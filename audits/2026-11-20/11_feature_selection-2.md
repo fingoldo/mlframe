@@ -64,7 +64,6 @@ Coverage: read in full: `fs_hybrid/_arms.py`, `_arms_wrappers.py`, `_arms_baseli
 - 11-F4: FIXED. qbin ranks only the finite values; NaN rows get the dedicated code k instead of the top bins. Behaviour change: NaN rows return code k (fixed-bin callers must allow k). Finite-only input is unchanged. Test tests/feature_selection/test_cluster11_qbin_nan_own_code.py.
 
 
-- 11-F10: DEFERRED. InformationGreedyArm calls the njit kernel once per (candidate, chosen) pair from Python. Vectorising needs an equivalence check of the selected sets across JMIM, RELAX and CMIM, and the finding is performance-only with unchanged output. Deferred to a benchmark-validated pass. No code change.
 
 - 11-F3: DOCUMENTED. The searched arms in exp6_tables (preset_best and each mode) report the max over many in-sample candidates, while truth and als are single candidates, so the searched numbers are inflated even on noise. Documented at the comparison as an upper bound, not a like-for-like result. A null run (permuted y) would be the follow-up if a conclusion depends on it; no code or numbers changed.
 
@@ -78,3 +77,5 @@ Coverage: read in full: `fs_hybrid/_arms.py`, `_arms_wrappers.py`, `_arms_baseli
 - 11-F20: PARTIAL. Test gap closed for _integer_bins (test_cluster11_integer_bins_contract.py) and for als_rank1 (test_cluster11_als_rank1_smoke.py, 1 passed: finite per-row output, tracks the signal). Not done: family_eval and preset_matrix_best need the unary/binary transform fixtures, which are not built in this pass.
 
 - 11-F17: FIXED. greedy_backward_elimination(return_score=True) appends the survivors' CV score, also for an empty trace; the fs_hybrid wrapper uses it. test_cluster11_greedy_backward_returns_final_score.
+
+- 11-F10: FIXED. CMIM keeps each candidate's running minimum and extends it with the newest chosen column only: O(p*k) kernel calls instead of O(p*k^2), same order on a test frame, fewer kernel calls counted. Test: test_incremental_cmim_gives_the_same_order_and_far_fewer_kernel_calls.

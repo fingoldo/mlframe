@@ -92,10 +92,11 @@ Scope: the 88 files in `audits/2026-11-20/manifests/34_training-3.txt` under wor
 
 - 34-F16: WON'T FIX. calibration_adjusted_score has no caller inside the package but is a public lazy export (mlframe.training.__init__). Wiring it in would change the calibration path; removing the export breaks the public API. Classified as an intentional public helper, per the uncalled-functions rule. No code change.
 
-- 34-F14: DEFERRED. RAM is already bounded: the Gram is accumulated over 8192-row blocks, so one block of 500 float64 columns is about 32 MB. The audit's full-buffer fix (about 6.4 GB) would raise RAM, and column chunking re-reads columns per block pair, so it trades RAM for more reads. Reducing the 195k column reads is a speed change that needs a benchmark on real data. No code change.
 
 - 34-F20: DOCUMENTED. The warm-start signature is computed on the full frame, not a sample: a sampled signature can match a frame whose rows changed outside the sample and reuse stale specs. The cost is paid per call and is documented at the check. Test tests/training/test_cluster26_34_documented_choices.py (2 passed).
 
 - 34-F21: FIXED. The finite-row mask is computed once after the impute and reused; a test now pins it to the row-wise definition (target and every kept feature finite), including NaN and inf cells. Tests tests/training/composite/test_cluster34_finite_mask_matches_rows.py (2 passed).
 
 - 34-F17: DOCUMENTED. The per-permutation MI loop is kept: the batched kernel draws a block-shuffled null, a different statistic; needs a measured equivalence first.
+
+- 34-F14: PARTIAL. StreamedCollinearity sizes its Gram row block from the feature count (about 256 MB of float64, floor 8192 rows): about 8x fewer frame gathers at 500 columns, same decisions for any block size (pairs near the threshold are still re-decided exactly). The audit's float32 buffer was not used: 3.2M x 500 float32 is 6.4 GB, which defeats the lazy path. Test: test_cluster34_lazy_dedup_block_size. Two tests in test_composite_lazy_prebin_memory (lazy vs eager specs) fail with and without this change and are not caused by it.

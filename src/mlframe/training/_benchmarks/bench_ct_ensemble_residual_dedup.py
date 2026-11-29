@@ -34,7 +34,7 @@ def _nnls_stack_test_rmse(oof_preds, y_oof, test_preds, y_test):
     return float(np.sqrt(np.mean((pred - y_test) ** 2)))
 
 
-def _make_pool(seed: int, n: int = 4000, n_dup: int = 4):
+def _make_pool(seed: int, n: int = 4000, n_dup: int = 4, jitter: float = 0.02):
     rng = np.random.default_rng(seed)
     x = rng.normal(size=n)
     z = rng.normal(size=n)
@@ -46,7 +46,7 @@ def _make_pool(seed: int, n: int = 4000, n_dup: int = 4):
     members = [m_x, m_z, m_both]
     # Near-duplicates of the strongest member (m_both): tiny jitter -> residuals ~ identical.
     for _ in range(n_dup):
-        members.append(m_both + rng.normal(scale=0.02, size=n))
+        members.append(m_both + rng.normal(scale=jitter, size=n))
     M = np.column_stack(members)
     return M, y
 
@@ -57,8 +57,8 @@ def _split(M, y, frac=0.5):
     return M[:cut], y[:cut], M[cut:], y[cut:]
 
 
-def _bench_seed(seed: int, corr_threshold: float = 0.95) -> dict:
-    M, y = _make_pool(seed)
+def _bench_seed(seed: int, corr_threshold: float = 0.95, n_dup: int = 4, jitter: float = 0.02) -> dict:
+    M, y = _make_pool(seed, n_dup=n_dup, jitter=jitter)
     M_oof, y_oof, M_test, y_test = _split(M, y)
     # Per-member OOF RMSE (used as the dedup tiebreak).
     oof_rmses = np.sqrt(np.mean((M_oof - y_oof[:, None]) ** 2, axis=0))
@@ -77,10 +77,28 @@ def _bench_seed(seed: int, corr_threshold: float = 0.95) -> dict:
     }
 
 
+# The pool with built-in near-duplicates makes "dedup wins" true by construction, so the verdict also needs scenarios where it is not (32-F24):
+# ``clean`` has NO duplicate (dedup must not hurt), ``mild`` has two noisy copies (jitter 0.5, residuals correlated well below 0.95 or just around it).
+SCENARIOS = {"clean": dict(n_dup=0, jitter=0.02), "mild": dict(n_dup=2, jitter=0.5), "heavy": dict(n_dup=4, jitter=0.02)}
+
+
+def decide(per_scenario: dict) -> str:
+    """ON only if dedup wins a majority of seeds in EVERY redundant scenario and does not raise the mean RMSE on the clean pool by more than 0.1%."""
+    for name, rows in per_scenario.items():
+        wins = sum(r["dedup_wins"] for r in rows)
+        if name == "clean":
+            if np.mean([r["rmse_dedup"] for r in rows]) > np.mean([r["rmse_full"] for r in rows]) * 1.001:
+                return "OFF"
+        elif wins <= len(rows) / 2:
+            return "OFF"
+    return "ON"
+
+
 def main() -> None:
     """Benchmark the residual-correlation diversity-dedup gate against the full cross-target stack across seeds; writes the OFF/ON verdict JSON to _results/."""
     seeds = list(range(10))
-    rows = [_bench_seed(s) for s in seeds]
+    per_scenario = {name: [_bench_seed(s, **kw) for s in seeds] for name, kw in SCENARIOS.items()}
+    rows = per_scenario["heavy"]  # the original duplicated-pool table below
     wins = sum(r["dedup_wins"] for r in rows)
     mean_full = float(np.mean([r["rmse_full"] for r in rows]))
     mean_dedup = float(np.mean([r["rmse_dedup"] for r in rows]))
@@ -91,8 +109,10 @@ def main() -> None:
     for r in rows:
         print(f"| {r['seed']} | {r['rmse_full']:.4f} | {r['rmse_dedup']:.4f} | " f"{r['n_dropped']} | {r['dedup_wins']} |")
     print(f"\nmean rmse_full={mean_full:.4f}  mean rmse_dedup={mean_dedup:.4f}  " f"dedup wins {wins}/{len(seeds)} seeds")
-    verdict = "ON" if wins > len(seeds) / 2 else "OFF"
-    print(f"DECISION: default ct_ensemble_dedup_enabled = {verdict} " f"(majority-of-seeds rule).")
+    verdict = decide(per_scenario)
+    for name, scen_rows in per_scenario.items():
+        print(f"  scenario {name:6s}: dedup wins {sum(r['dedup_wins'] for r in scen_rows)}/{len(seeds)} seeds, mean rmse full={np.mean([r['rmse_full'] for r in scen_rows]):.4f} dedup={np.mean([r['rmse_dedup'] for r in scen_rows]):.4f}")
+    print(f"DECISION: default ct_ensemble_dedup_enabled = {verdict} " f"(majority of seeds in every redundant scenario, no loss on the clean pool).")
 
     out = {
         "bench": "ct_ensemble_residual_dedup",
@@ -104,6 +124,7 @@ def main() -> None:
         "dedup_wins": wins,
         "n_seeds": len(seeds),
         "decision_default": verdict,
+        "scenarios": {name: scen_rows for name, scen_rows in per_scenario.items()},
     }
     _dir = os.path.join(os.path.dirname(__file__), "_results")
     os.makedirs(_dir, exist_ok=True)
