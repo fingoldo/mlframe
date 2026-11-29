@@ -59,15 +59,14 @@ def _calls_outside_lambdas(node: ast.AST):
 
 def _import_time_fits(tree: ast.Module) -> list:
     """Lines of the module-level statements that train, directly or through a function defined in the same module."""
-    training_functions = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and _trains(n.body)}
+    module_level = [n for n in tree.body if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not _is_main_guard(n)]
+    calls = {id(n): [c for c in _calls_outside_lambdas(n) if isinstance(c.func, ast.Name)] for n in module_level}
+    # only a function that a module-level statement calls by name can make that statement train: the bodies of the other functions (most of a test module) need no walk
+    called = {c.func.id for node_calls in calls.values() for c in node_calls if isinstance(c.func, ast.Name)}
+    training_functions = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in called and _trains(n.body)}
     lines = []
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) or _is_main_guard(node):
-            continue
-        if _trains([node]):
-            lines.append(node.lineno)
-            continue
-        if any(isinstance(call.func, ast.Name) and call.func.id in training_functions for call in _calls_outside_lambdas(node)):
+    for node in module_level:
+        if _trains([node]) or any(isinstance(c.func, ast.Name) and c.func.id in training_functions for c in calls[id(node)]):
             lines.append(node.lineno)
     return lines
 
@@ -80,6 +79,8 @@ def test_import_time_scan_sees_a_fit_run_through_a_module_function():
     assert _import_time_fits(ast.parse("model.fit(x, y)\n")) == [1]
     assert _import_time_fits(ast.parse("if __name__ == '__main__':\n    model.fit(x, y)\n")) == []
     assert _import_time_fits(ast.parse("def f():\n    m.fit(x)\nS = {'a': lambda: f()}\n")) == []
+    assert _import_time_fits(ast.parse("def other():\n    model.fit(x, y)\n\ndef quiet():\n    return 1\n\nwith ctx():\n    quiet()\n")) == []
+    assert _import_time_fits(ast.parse("with ctx():\n    warm()\n\ndef warm():\n    model.fit(x, y)\n")) == [1]
 
 
 def test_no_test_module_trains_a_model_at_import():
