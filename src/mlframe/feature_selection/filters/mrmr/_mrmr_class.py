@@ -3649,7 +3649,10 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         ``MRMR.transform = _transform_func`` rebind nuked the wrapper ``__init_subclass__`` had
         attached during class definition, silently making ``MRMR.set_output(transform='pandas')``
         a no-op when transform was called directly with ndarray input (the canonical sklearn
-        contract requires a DataFrame)."""
+        contract requires a DataFrame).
+
+        A plain 2-D ndarray is read POSITIONALLY: its columns must be in the order of ``feature_names_in_`` of the fit. An array has no names, so only its width can be checked (a wrong width raises
+        ``ValueError``); the same columns in another order select the same positions and return other data without a warning. Pass a DataFrame to have the columns matched by name."""
         out = _mrmr_transform_impl(self, X, y)
         if getattr(self, "usability_aware_lists", False) and (getattr(self, "support_linear_", None) or getattr(self, "support_universal_", None)):
             out = self._append_usability_union(out, X)
