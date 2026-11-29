@@ -152,6 +152,8 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
         unary_forms_={},
         unary_forms_tied_={},
         _unary_credit_soft_=set(),
+        _fe_shared_subsample_idx=getattr(mrmr, "_fe_shared_subsample_idx", None),  # the dry runs cut the frame to the rows the real pass will use
+        random_seed=getattr(mrmr, "random_seed", None),
     )
     extra = credit_unary_forms(scratch, X, y_fit, names, seed=seed)
     n = len(y_fit)
