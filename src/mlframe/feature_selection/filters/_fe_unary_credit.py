@@ -61,6 +61,9 @@ def credit_rows(mrmr: Any, n: int) -> "np.ndarray | None":
     """Sorted row indices the credit tests run on, or ``None`` for all ``n`` rows: the fit's shared FE subsample when it is within :func:`credit_max_rows` (the rows every other FE consumer reads, so the frame is cut once),
     else a deterministic draw of that many rows when ``n`` exceeds it."""
     cap = credit_max_rows()
+    own = getattr(mrmr, "_credit_rows_cap", None)  # a dry run of the target-link choice sets its own, lower cap
+    if own is not None and own > 0:
+        cap = min(cap, int(own)) if cap > 0 else int(own)
     if cap <= 0:
         return None
     shared = getattr(mrmr, "_fe_shared_subsample_idx", None)

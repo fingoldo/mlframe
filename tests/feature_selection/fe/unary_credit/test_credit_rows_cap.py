@@ -45,3 +45,15 @@ def test_a_bad_value_means_no_cap(monkeypatch):
     """Anything that is not a non-negative integer leaves the default cap."""
     monkeypatch.setenv("MLFRAME_FE_CREDIT_MAX_ROWS", "lots")
     assert credit.credit_max_rows() == 10_000
+
+
+def test_dry_run_cap_is_lower_than_the_global_one(monkeypatch):
+    """A dry run of the target-link choice carries its own cap: the lower of it and the global cap, also where the global cap is off (0)."""
+    monkeypatch.setenv("MLFRAME_FE_CREDIT_MAX_ROWS", "10000")
+    stub = SimpleNamespace(_credit_rows_cap=6000, _fe_shared_subsample_idx=None, random_seed=0)
+    assert len(credit.credit_rows(stub, 10_000)) == 6000
+    monkeypatch.setenv("MLFRAME_FE_CREDIT_MAX_ROWS", "0")
+    assert len(credit.credit_rows(stub, 10_000)) == 6000
+    assert credit.credit_rows(stub, 5_000) is None
+    plain = SimpleNamespace(_fe_shared_subsample_idx=None, random_seed=0)
+    assert credit.credit_rows(plain, 10_000) is None
