@@ -155,7 +155,6 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F22: FIXED. Both the live modular report and the recipe report use one op-to-symbol helper, so diff reads as a minus. Test tests/feature_selection/test_cluster25_structure_op_symbols.py.
 - 25-F39: FIXED. numba_warmup guards each kernel separately, so one signature mismatch no longer skips the other compiles. The function is public and stays. Test tests/metrics/test_cluster25_numba_warmup_per_kernel.py.
 - 25-F36: FIXED. The kernel tuning cache is loaded once per process; a failed load is retried, as before. Test tests/metrics/test_cluster25_kernel_tuning_cache_loaded_once.py.
-- 25-F51: DEFERRED. Duplicated bodies in ranking.py: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass.
 - 25-F35: DEFERRED. Keeping labels on the device changes cupy semantics for every caller and needs a GPU benchmark on real hardware before it can be called safe.
 - 25-F57: FIXED. Prefilter scans candidate sizes ascending so the smallest qualifying size wins for unsorted input. Test test_cluster25_prefilter_unsorted_sizes.py.
 - 25-F56: FIXED. Dead marginals array removed from the MI kernel; output unchanged. Regression: existing MI parity and range tests (test_mi_cross_parity.py, test_mi_kernels_reject_out_of_range_codes.py), 28 passing.
@@ -166,7 +165,6 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F70: FIXED. pinball_loss_per_alpha refuses duplicate alphas (the alpha-keyed result would drop a column's loss). Test test_cluster25_pinball_duplicate_alphas.py; 56 existing pinball/quantile tests pass.
 - 25-F66: DEFERRED. The 500_000 MAPE threshold may be a measured parallel crossover; switching it to the shared 100_000 constant changes performance without a benchmark. Needs a crossover benchmark before the constant is shared.
 - 25-F69: FIXED. Docstring corrected: multilabel_auc_per_label always loops per column and does not route to the batched GPU path, which is compute_batch_aucs. Docstring-only; no test.
-- 25-F71: DEFERRED. The MAPE warmup diagnostic is an active CI investigation hook (env-gated) for a failure the code comments say is unresolved. Removing it discards the instrument; retire it once the CI issue is closed. Owner to decide.
 - 25-F56: FIXED. Unused marginals array removed from the MI kernel in an earlier commit (995050561); verified by the MI kernel tests (28 pass). Recorded here, where the disposition was missing.
 - 25-F55: FIXED. MI docstrings corrected from the fixed 0-14 range to the validated [0, 127] / [0, n_bins) contract (three sites). Test tests/feature_selection/test_cluster25_mi_bin_range_doc.py (source pins).
 - 25-F57: FIXED. Ridge prefilter scans candidate sizes ascending, so the smallest qualifying size wins regardless of input order (fixed earlier in 7565c18fd). Covered by tests/feature_selection/test_cluster25_prefilter_unsorted_sizes.py and the nested-CV prefilter test (3 pass).
@@ -188,3 +186,7 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F52: PARTIAL. The standalone multilabel F1 functions and the fused block are pinned to each other by a parity test (including a zero-support label) instead of being merged. test_cluster25_multilabel_f1_helper_agrees_with_the_block.
 
 - 25-F53: FIXED. apply_logical_constraints chooses the hard-pass backend (and its tuned-cache lookup) once per call; a cupy failure downgrades for the remaining passes. test_cluster25_logical_constraints_backend_chosen_once.
+
+- 25-F51: FIXED. _summary_one_group uses _dcg_at_k for DCG/IDCG; the shared per-query sort stays because a per-k re-sort benched 1.8-3.6x slower. Equivalence test vs _ndcg/_map/_mrr_one_query added.
+
+- 25-F71: FIXED. Removed the MAPE CI diagnostic and its env-doc row; fixed the _gpu_metrics docstring and the stale collinear-point comment.

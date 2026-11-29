@@ -405,9 +405,8 @@ def fast_roc_curve(y_true: np.ndarray, y_score: np.ndarray, *, sample_weight: np
     fps, tps, thr = _roc_curve_kernel(y_true, y_score, sample_weight, desc_score_indices, weighted)
 
     # sklearn drops "collinear" intermediate points that lie on a straight segment (optimal thresholds only).
-    # We keep every distinct-score point (a strict superset of sklearn's kept points and identical FPR/TPR vertices);
-    # collinear-drop only removes redundant points on a line, so the curve, its AUC and np.trapz are unchanged. To
-    # match sklearn's EXACT array we replicate its collinear filter below.
+    # The kernel above returns every distinct-score point; dropping collinear ones changes neither the curve, its AUC nor np.trapz,
+    # and to return sklearn's EXACT array the same collinear filter is applied below.
     total_pos = tps[-1]
     total_neg = fps[-1]
 

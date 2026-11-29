@@ -128,9 +128,7 @@ Severity counts: P0 0, P1 8, P2 21, P3 23, total 52.
 - 37-F44: FIXED. Target-distribution module logs under its own __name__ so per-module log levels apply; the two caplog expectations that pinned the parent name are updated. Test tests/training/test_cluster37_target_distribution_logger_name.py.
 - 37-F45: FIXED. Knob provenance recorder failure is logged at WARNING (was DEBUG) and training continues. Test tests/training/test_cluster37_knob_provenance_failure_warns.py.
 - 37-F32: FIXED. Dedup priority builds set(ranked) once (ranked_set) instead of once per comprehension element. Test tests/training/test_cluster37_dedup_ranked_set_hoisted.py.
-- 37-F31: DEFERRED. _run_composite_targ_split_cfg_overrides_td takes about 30 positional parameters. Splitting it is a multi-call-site refactor that needs its own pass with call-site tests; a partial change here would add risk without a behaviour fix. No code change.
 - 37-F38: FIXED. XT-ensemble keep-mask builds the survivor set once (_survivor_set) instead of once per OOF name. Test tests/training/test_cluster37_xt_survivor_set_hoisted.py.
-- 37-F39: DEFERRED. Component-shim loop is duplicated across _xt_ensemble_helpers and _phase_dummy_baselines, with two emit helpers. Consolidating needs a shared helper and call-site tests in both paths, so it gets its own pass. No code change.
 - 37-F30: FIXED. Honest-gain floor filter compares specs by identity, so dict equality on ndarray values cannot raise or mismatch. Test tests/training/test_cluster37_honest_gain_floor_identity.py.
 - 37-F49: FIXED. _entry_metric reads the positive class (1) first for a {0,1} class-indexed layout, as its comment states; multiclass keeps ascending order. Test tests/training/test_cluster37_entry_metric_positive_class.py.
 
@@ -145,3 +143,7 @@ Severity counts: P0 0, P1 8, P2 21, P3 23, total 52.
 - 37-F48: DOCUMENTED. OOD lag router docstring and deploy log state that the routing is chosen on val, so a routed val metric is optimistic and the test split is the estimate.
 
 - 37-F42: FIXED. _apply_plot_style_overrides returns a restore callable (matplotlib rcParams snapshot, plotly default template); the suite stashes it in the process-flag artifacts and restore_process_flags undoes it at finalize or on setup failure. test_cluster37_plot_style_overrides_are_restored.
+
+- 37-F31: FIXED. _run_composite_targ_split_cfg_overrides_td takes keyword-only parameters and the call passes each by name; test pins both.
+
+- 37-F39: FIXED. shims_for_entries (composite/post_shim) replaces four copies of the component-shim loop; _emit_split_dummy_baselines replaces the val/test pair. Tests added.

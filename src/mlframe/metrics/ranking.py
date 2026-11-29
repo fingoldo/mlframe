@@ -302,18 +302,9 @@ def _summary_one_group(y_t: np.ndarray, y_sc: np.ndarray, eval_ks: np.ndarray, n
         limit = k if k < n else n
 
         # IDCG@k -- if 0 the per-k NDCG is undefined (NaN sentinel).
-        idcg = 0.0
-        for j in range(limit):
-            rel = rels_ideal[j]
-            if rel > 0:
-                idcg += ((2.0**rel) - 1.0) / np.log2(j + 2.0)
+        idcg = _dcg_at_k(rels_ideal, k)
         if idcg > 0.0:
-            dcg = 0.0
-            for j in range(limit):
-                rel = rels_pred[j]
-                if rel > 0:
-                    dcg += ((2.0**rel) - 1.0) / np.log2(j + 2.0)
-            ndcg_row[kj] = dcg / idcg
+            ndcg_row[kj] = _dcg_at_k(rels_pred, k) / idcg
 
         # MAP@k -- needs at least one positive globally.
         if n_rel_total > 0:

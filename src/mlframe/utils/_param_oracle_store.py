@@ -60,23 +60,45 @@ class _ParquetStore:
     def __init__(self, store_path: str):
         self._path = store_path
         self._unreadable = False
+        # Parsed rows of the file as last read, with the (mtime_ns, size) they were read at: ``recommend`` reads the whole store on every call, and the
+        # file only changes when some process appends, which moves the stamp (audit 29-F13).
+        self._cache: tuple[tuple[int, int], list[dict]] | None = None
         os.makedirs(os.path.dirname(os.path.abspath(store_path)), exist_ok=True)
 
     # ---- low-level read ----
 
-    def read_rows(self) -> list[dict]:
-        """Read all rows from the parquet store, or ``[]`` if it doesn't exist yet or fails to parse."""
+    def _stamp(self) -> "tuple[int, int] | None":
+        """``(mtime_ns, size)`` of the store file, or None when it is absent."""
+        try:
+            info = os.stat(self._path)
+        except OSError:
+            return None
+        return info.st_mtime_ns, info.st_size
+
+    def read_rows(self, *, use_cache: bool = True) -> list[dict]:
+        """Read all rows from the parquet store, or ``[]`` if it doesn't exist yet or fails to parse.
+
+        The parsed rows are reused while the file's (mtime, size) is unchanged; the read inside ``append`` bypasses that (``use_cache=False``) because it runs under the
+        cross-process lock and must see exactly what is on disk. Each call returns fresh row dicts, so a caller may modify them.
+        """
         self._unreadable = False
-        if not os.path.isfile(self._path):
+        stamp = self._stamp()
+        if stamp is None:
+            self._cache = None
             return []
+        if use_cache and self._cache is not None and self._cache[0] == stamp:
+            return [dict(r) for r in self._cache[1]]
         try:
             import pyarrow.parquet as pq
             tbl = pq.read_table(self._path)
-            return list(tbl.to_pylist())
+            rows = list(tbl.to_pylist())
         except Exception as e:
             self._unreadable = True
+            self._cache = None
             logger.warning("param_oracle: failed to read %s: %s", self._path, e)
             return []
+        self._cache = (stamp, rows)
+        return [dict(r) for r in rows]
 
     # ---- low-level write ----
 
@@ -110,7 +132,7 @@ class _ParquetStore:
 
         def _do() -> None:
             """Read-aggregate-write cycle, run inside the cross-process file lock (when available) so concurrent appenders don't clobber each other's writes."""
-            existing = self.read_rows()
+            existing = self.read_rows(use_cache=False)
             if not existing and os.path.isfile(self._path) and self._unreadable:
                 # read_rows() answered [] because the store could not be parsed, not because it is empty: writing now would overwrite
                 # every accumulated observation. Keep the bytes aside, then start a fresh store.
@@ -119,6 +141,7 @@ class _ParquetStore:
                 logger.warning("param_oracle: unreadable store %s moved to %s; starting a fresh store", self._path, aside)
             merged = self._aggregate(existing + rows)
             self._write_rows(merged, self._path)
+            self._cache = None
 
         with _APPEND_LOCK:
             if lock is not None:

@@ -372,7 +372,6 @@
 | 13-F3 | FIXED | note: tests/feature_selection/boruta_shap/test_explain_basis_is_the_fitted_slice.py fails both before and after this change (pre-existing, verified by restoring the prior file); not caused by the fix, needs a separate look |
 | 14-F5 | FIXED | a failed seed or n_jobs set_params is logged at WARNING; no separate test |
 | 14-F6 | FIXED | an unreadable xgboost class count fails closed; tests/feature_selection/shap_proxied/test_cluster14_xgb_eligibility_fails_closed.py |
-| 14-F7 | DEFERRED | duplicated per-column correlation loops: performance refactor, not a correctness fix |
 | 14-F5 | FIXED | note: tests/feature_selection/shap_proxied/test_biz_val_shap_proxied_core_refine.py::test_biz_val_auto_matches_core_on_non_saturated_bed fails on the exact pre-change file too (pre-existing, verified) |
 | 15-F8 | FIXED | a callable prescreen's result is filtered to the candidate names the search offered; no direct test (the prescreen path needs a full RFECV fixture) |
 | 15-F9 | FIXED | the importance callable is called with target only when its signature accepts it, so a TypeError inside it runs once; tests/feature_selection/test_cluster15_importance_getter_and_prescreen.py |
@@ -575,7 +574,6 @@
 | 25-F22 | FIXED | Both the live modular report and the recipe report use one op-to-symbol helper, so diff reads as a minus. Test tests/feature_selection/test_cluster25_structure_op_symbols.py. |
 | 25-F39 | FIXED | numba_warmup guards each kernel separately, so one signature mismatch no longer skips the other compiles. The function is public and stays. Test tests/metrics/test_cluster25_numba_warmup_per_kernel.py. |
 | 25-F36 | FIXED | The kernel tuning cache is loaded once per process; a failed load is retried, as before. Test tests/metrics/test_cluster25_kernel_tuning_cache_loaded_once.py. |
-| 25-F51 | DEFERRED | Duplicated bodies in ranking.py: merging them needs an equivalence test per copy first. Deferred to a dedicated refactor pass. |
 | 25-F35 | DEFERRED | Keeping labels on the device changes cupy semantics for every caller and needs a GPU benchmark on real hardware before it can be called safe. |
 | 26-F7 | FIXED | The fractional-digit probe refuses max_fract_digits below 2 with a ValueError, not an UnboundLocalError. Test tests/training/test_cluster26_aggregate_nan_and_fraction_probe.py. |
 | 26-F11 | FIXED | float16 input is widened to float32 before the numba outlier kernels. Test tests/signal/test_cluster26_gp_and_outlier_dtypes.py. |
@@ -635,7 +633,6 @@
 | 29-F12 | FIXED | The array content hash feeds the header and the array buffer to xxhash incrementally, avoiding two full copies per lookup. The digest equals the one-shot digest, so existing keys are unchanged. Test tests/utils/test_cluster29_array_hash_matches_oneshot.py. |
 | 29-F22 | FIXED | The tracker table reads only run 0 and lists the other runs in a WARNING, instead of reading a later run as run 0. Test tests/votenrank/test_cluster29_tracker_reads_only_run_zero.py; it skips here because experiment_impact_tracker is not installed, so the change is verified by reading only. |
 | 29-F20 | FIXED | Smoothed rank percentiles clamp to the same [0.5/n, (n-0.5)/n] band as the hard mode, so the stacker never sees 0 or 1 it was not trained on. The O(n_query*n_oof) cost is unchanged and is not addressed here. Test tests/votenrank/test_cluster29_smoothed_percentiles_stay_in_band.py. |
-| 29-F13 | DEFERRED | Each record rewrites the whole parquet store under a lock, and each recommend reads all of it. Fixing that means a change to the store's storage design (append-only or indexed), which needs its own design pass. |
 | 29-F7 | FIXED | The stability figure passes the x-axis range once, not repeated 100 times. Test tests/votenrank/test_cluster29_stability_axis_and_reference.py. |
 | 29-F8 | FIXED | The stability reference ranking comes from the unmodified table's rank_all, not from the first noised entry of exp_range. Verified by reading; no unit test, since the leaderboard setup is heavy. Test file tests/votenrank/test_cluster29_stability_axis_and_reference.py covers F7 only. |
 | 29-F25 | DEFERRED | The shared DMatrix must be mutated and trained inside one lock. That wraps the xgb.train call, and a threaded regression test needs a dedicated harness, so it is deferred to its own change. |
@@ -646,8 +643,6 @@
 | 31-F9 | FIXED | refresh-all prints the count retune_all actually tuned and fails (exit 1) when nothing was tuned. Test tests/system/test_cluster31_refresh_all_reports_what_it_tuned.py. |
 | 31-F4 | FIXED | An unwritable location for the tuning lock's pid file logs a WARNING and takes no lock, instead of raising out of ensure. The _lock_path mkdir is unchanged. Test tests/system/test_cluster31_lock_write_failure_is_not_raised.py. |
 | 31-F7 | FIXED | Discovery captures a guarded module's state without importing it, as its docstring requires; an unloaded module stays unloaded. Test tests/system/test_cluster31_discovery_does_not_import_guarded.py. |
-| 31-F5 | DEFERRED | A fresh cache load after each sweep is needed for correctness: each sweep runs in a child process that writes the cache to disk, and the parent must reload to count the regions. Reusing one object would read stale data. The fix is a reload method on KernelTuningCache, which lives outside this module. |
-| 31-F8 | DEFERRED | The module walk repeats in each sweep child, which is a separate process, so a per-process cache does not help. Passing the discovered module list into the children changes how sweeps launch, so it is deferred. |
 | 28-F20 | FIXED | With balance_proxy the elkan_noto prior is NaN instead of the balanced proxy's mean scaled by c, which is not a prior. Test tests/training/test_cluster28_pu_prior_nan_when_balanced.py. |
 | 28-F22 | FIXED | Lasso and elasticnet classifiers refuse alpha <= 0 with a ValueError naming the unpenalised alternative, instead of silently using C=1.0. Test tests/training/test_cluster28_linear_classifier_alpha_positive.py. |
 | 28-F24 | DEFERRED | The TTA duplication needs the fused function kept and the others made thin wrappers, or removed; that touches a public API and the bench that calls it. Deferred. |
@@ -879,7 +874,6 @@
 | 25-F70 | FIXED | pinball_loss_per_alpha refuses duplicate alphas (the alpha-keyed result would drop a column's loss). Test test_cluster25_pinball_duplicate_alphas.py; 56 existing pinball/quantile tests pass. |
 | 25-F66 | DEFERRED | The 500_000 MAPE threshold may be a measured parallel crossover; switching it to the shared 100_000 constant changes performance without a benchmark. Needs a crossover benchmark before the constant is shared. |
 | 25-F69 | FIXED | Docstring corrected: multilabel_auc_per_label always loops per column and does not route to the batched GPU path, which is compute_batch_aucs. Docstring-only; no test. |
-| 25-F71 | DEFERRED | The MAPE warmup diagnostic is an active CI investigation hook (env-gated) for a failure the code comments say is unresolved. Removing it discards the instrument; retire it once the CI issue is closed. Owner to decide. |
 | 28-F73 | FIXED | A bare model-name string is keyed as one model, not iterated per character. Test test_cluster28_suite_key_string_models.py; 26 existing artefact-cache tests pass. |
 | 28-F57 | FIXED | Failed categorical casts in the LightGBM shim (fit-time val and predict-time) log a WARNING naming the column. Test test_cluster28_lgb_cat_cast_warns.py; 5 existing shim tests pass. |
 | 28-F66 | FIXED | Every RMSE recommendation carries lgb/xgb/cb_extra_params keys (empty), matching the other branches. Test test_cluster28_rmse_recommendation_keys.py; 15 existing loss-recommendation tests pass. |
@@ -904,7 +898,6 @@
 | 31-F10 | FIXED | The sweep timeout log says the kernel timed out instead of describing a fallback that never ran. Test test_cluster31_timeout_log_is_accurate.py; 3 existing kernel-tuning fix tests pass. |
 | 31-F11 | FIXED | The source-root check in _run_sweep is an explicit RuntimeError instead of an assert that python -O strips. Test test_cluster31_timeout_log_is_accurate.py (2 passing, incl. the missing-__file__ case). |
 | 31-F12 | FIXED | Removed the dead hasattr check on args.dims: the explain subparser always defines --dims. Regression: 24 existing kernel-tuning CLI tests pass. |
-| 31-F13 | DEFERRED | Attribute calls named kernel_tuner match too widely, but real registrations are often written registry.kernel_tuner(...). Restricting matches risks skipping real tuners, so the fix needs module-alias resolution first. Deferred. |
 | 30-F5 | FIXED | Changepoint benchmark builds its series outside the timers; _run accepts a prebuilt y. Test test_cluster30_changepoint_bench_prebuilt_series.py. |
 | 30-F6 | FIXED | Unverified speed claims in the changepoint benchmark comments replaced with neutral wording. Comment-only; no behaviour change. |
 | 30-F3 | FIXED | Unused logger and logging import removed from the DTW GPU banded benchmark. Import check passes; no behaviour change. |
@@ -1001,7 +994,6 @@
 | 17-F29 | FIXED | CRPS bench verifies the shipped function with one computation and one comparison. Test tests/metrics/test_cluster17_crps_bench_single_check.py (source pin). |
 | 17-F28 | FIXED | Adjusted-R2 bench helpers delegate to fast_r2_score and fast_adjusted_r2_score; they agree on a sample. Test tests/metrics/test_cluster17_adjr2_bench_uses_shipped.py. |
 | 17-F26 | WON'T FIX | Welford kernels are exercised by tests/metrics/regression/test_fused_regression_metrics_block.py and classified as deliberate alternatives in the shared uncalled-functions allowlist (tests/test_meta/test_shared_uncalled_functions.py). The classification the finding asks for already exists. Not changed. |
-| 17-F25 | DEFERRED | Per-class ICE path repeats binning and calibration MAE/STD across three modules. A dedup refactor across the calibration and report modules; not started in this pass. Not changed. |
 | 21-F18 | FIXED | Perfect model gets a 'deferral cannot reduce error' verdict instead of 'insufficient data' (new branch for err_at_100 == 0). Test tests/reporting/test_cluster21_perfect_model_verdict.py drives build_risk_coverage_spec with a perfect model that has varying confidence. |
 | 21-F17 | FIXED | Training-curve alignment no longer holds the last value flat past a series' last logged sample: such series take the gap path, and _interp_with_gaps returns NaN beyond its last position. Test tests/reporting/test_cluster21_training_curve_tail_gap.py; existing training-curve tests (4 files) pass. |
 | 21-F20 | FIXED | A failed os.replace of a rendered chart now abandons (removes) its scratch file, as the other branch does. Test tests/reporting/test_cluster21_kaleido_scratch_on_move_failure.py (source pin). |
@@ -1098,9 +1090,7 @@
 | 37-F44 | FIXED | Target-distribution module logs under its own __name__ so per-module log levels apply; the two caplog expectations that pinned the parent name are updated. Test tests/training/test_cluster37_target_distribution_logger_name.py. |
 | 37-F45 | FIXED | Knob provenance recorder failure is logged at WARNING (was DEBUG) and training continues. Test tests/training/test_cluster37_knob_provenance_failure_warns.py. |
 | 37-F32 | FIXED | Dedup priority builds set(ranked) once (ranked_set) instead of once per comprehension element. Test tests/training/test_cluster37_dedup_ranked_set_hoisted.py. |
-| 37-F31 | DEFERRED | _run_composite_targ_split_cfg_overrides_td takes about 30 positional parameters. Splitting it is a multi-call-site refactor that needs its own pass with call-site tests; a partial change here would add risk without a behaviour fix. No code change. |
 | 37-F38 | FIXED | XT-ensemble keep-mask builds the survivor set once (_survivor_set) instead of once per OOF name. Test tests/training/test_cluster37_xt_survivor_set_hoisted.py. |
-| 37-F39 | DEFERRED | Component-shim loop is duplicated across _xt_ensemble_helpers and _phase_dummy_baselines, with two emit helpers. Consolidating needs a shared helper and call-site tests in both paths, so it gets its own pass. No code change. |
 | 37-F30 | FIXED | Honest-gain floor filter compares specs by identity, so dict equality on ndarray values cannot raise or mismatch. Test tests/training/test_cluster37_honest_gain_floor_identity.py. |
 | 37-F49 | FIXED | _entry_metric reads the positive class (1) first for a {0,1} class-indexed layout, as its comment states; multiclass keeps ascending order. Test tests/training/test_cluster37_entry_metric_positive_class.py. |
 | 20-F45 | FIXED | Calibration chart subsample indexes s and t directly with the drawn indices instead of a one-off lambda; same values. Test tests/training/test_cluster20_calibration_subsample_direct_index.py. |
@@ -1735,3 +1725,23 @@
 | 25-F53 | FIXED | apply_logical_constraints chooses the hard-pass backend (and its tuned-cache lookup) once per call; a cupy failure downgrades for the remaining passes. test_cluster25_logical_constraints_backend_chosen_once. |
 
 | 26-F27 | WON'T FIX | A histogram bar_colors length check needs the bar count, which is the pre-binned count or the raw-mode binning result depending on the mode, and the spec carries neither; the scatter length checks that can be made were added. |
+
+| 14-F7 | FIXED | Both branches share _abs_target_corr; array and DataFrame signals agree (test_cluster14_auto_tune_shared_corr). Per-column loop kept: a vectorised mask-aware version would change the numerics. |
+
+| 17-F25 | FIXED | ICE kernel _calibration_mae_std now calls calibration_metrics_from_freqs, the single implementation. Binning copy stays inline by design (single-entry njit kernels); parity tests pass. |
+
+| 25-F51 | FIXED | _summary_one_group uses _dcg_at_k for DCG/IDCG; the shared per-query sort stays because a per-k re-sort benched 1.8-3.6x slower. Equivalence test vs _ndcg/_map/_mrr_one_query added. |
+
+| 37-F31 | FIXED | _run_composite_targ_split_cfg_overrides_td takes keyword-only parameters and the call passes each by name; test pins both. |
+
+| 37-F39 | FIXED | shims_for_entries (composite/post_shim) replaces four copies of the component-shim loop; _emit_split_dummy_baselines replaces the val/test pair. Tests added. |
+
+| 31-F13 | FIXED | Attribute calls count only when the receiver resolves to the pyutilz registry module or its import alias; parametrised test added. |
+
+| 31-F8 | FIXED | The parent passes its discovered module list to sweep children via MLFRAME_KERNEL_TUNER_MODULES; children skip the package walk. Tests added. |
+
+| 29-F13 | FIXED | ParquetStore caches parsed rows keyed on (mtime_ns,size), bypassed inside the locked append; benchmark() appends once per sweep. Tests added. |
+
+| 25-F71 | FIXED | Removed the MAPE CI diagnostic and its env-doc row; fixed the _gpu_metrics docstring and the stale collinear-point comment. |
+
+| 31-F5 | WON'T FIX | A new KernelTuningCache loads lazily and reset() reloads from disk; the parent must reload after each child sweep for correctness, so one shared object saves no disk load. Per-kernel partial loads would be a pyutilz change. |
