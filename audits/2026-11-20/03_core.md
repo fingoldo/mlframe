@@ -25,11 +25,14 @@ Scope: `src/mlframe/core/_benchmarks/` (manifest 03_core.txt: `__init__.py`, `be
 ## Dispositions
 
 - 03-F3: FIXED. coverage gap closed: parallel and serial robust means agree at n above the dispatch threshold; tests/core/test_robust_mean_parallel_matches_serial.py
-- 03-F1: DEFERRED. benchmark-script change not made in this pass; low impact
-- 03-F2: DEFERRED. benchmark-script change not made in this pass; low impact
-- 03-F4: DEFERRED. benchmark-script change not made in this pass; low impact
-- 03-F5: DEFERRED. benchmark-script change not made in this pass; low impact
-- 03-F6: DEFERRED. benchmark-script change not made in this pass; low impact
-- 03-F1: DEFERRED. Bench-only perf: the cProfile section reruns the full workload. Deferred.
-- 03-F2: DEFERRED. Bench-only: the harness times but does not assert equality. Production equality is covered by tests/core/test_robust_mean_parallel_matches_serial.py.
 - 03-F3: FIXED. Production parallel-vs-serial robust mean agreement is tested (tests/core/test_robust_mean_parallel_matches_serial.py, passing).
+
+- 03-F1: FIXED. The cProfile section runs at 1M rows (the 10M size is timed above). Test: test_profile_section_is_not_rerun_at_10m.
+
+- 03-F2: FIXED. bench_parallel computes both results and raises when they differ (allclose, rtol 1e-9). Source-level pin in test_robust_location_bench_parallel_flag_and_identity_check.
+
+- 03-F4: FIXED. --parallel replaces the undocumented PARALLEL env var and is described in the module docstring.
+
+- 03-F5: FIXED. Redundant weight keyword dropped (default is meshalkin).
+
+- 03-F6: FIXED. Runners return the last weights and check_weights rejects non-finite, non-positive or recency-misordered results. Test: test_recency_bench_runners_return_checked_weights.

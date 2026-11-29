@@ -50,7 +50,7 @@ def main() -> None:
         yi = y[idx]
         e_old = _ece_score(_old_normalize_f64(yi).astype(np.float64), p[idx], n_bins=10)
         e_new = _ece_score(yi, p[idx], n_bins=10)
-        ok = e_old == e_new
+        ok = e_old == e_new and np.array_equal(_old_normalize_f64(yi), _normalize_binary_labels(yi))  # labels too, not only the ECE scalar (01-F13)
         print(f"{n:>10} {old:>10.2f} {new:>10.2f} {old/new:>7.2f}x  ece_equal={ok} ({e_old:.12f})")
 
     # representative resample loop (n=200k, 200 resamples), isolated normalize cost

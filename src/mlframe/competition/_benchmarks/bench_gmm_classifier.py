@@ -17,6 +17,8 @@ from mlframe.competition.gmm_classifier import GaussianMixtureClassifier
 def _make_dataset(n: int, n_features: int, seed: int):
     rng = np.random.default_rng(seed)
     n_per_bucket = n // 4
+    # The two classes share their centers on purpose: they differ only in covariance (0.5 vs 3.5), a variance-only separation that exercises the
+    # per-class covariance path; this script times the code and reports no accuracy (02-F4).
     class0_centers = [np.full(n_features, -0.5), np.full(n_features, 0.5)]
     class1_centers = [np.full(n_features, -0.5), np.full(n_features, 0.5)]
     X_parts, y_parts = [], []
@@ -32,17 +34,20 @@ def _make_dataset(n: int, n_features: int, seed: int):
     return X[perm], y[perm]
 
 
-def _run_once() -> None:
-    for n, n_features in [(2_000, 10), (5_000, 20), (10_000, 30)]:
-        X_train, y_train = _make_dataset(n, n_features, seed=0)
-        X_test, _ = _make_dataset(n, n_features, seed=1)
+def _setup():
+    """Datasets built once, outside the profiled window."""
+    return [(_make_dataset(n, f, seed=0), _make_dataset(n, f, seed=1)[0]) for n, f in [(2_000, 10), (5_000, 20), (10_000, 30)]]
+
+
+def _run_once(cases) -> None:
+    for (X_train, y_train), X_test in cases:
         clf = GaussianMixtureClassifier(n_components_per_class=2, random_state=0)
         clf.fit(X_train, y_train)
         clf.predict_proba(X_test)
         clf.predict(X_test)
 
 
-main = functools.partial(cprofile_main, _run_once)
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

@@ -7,36 +7,31 @@ Run: python -m mlframe.competition._benchmarks.bench_rounded_categorical_interac
 
 from __future__ import annotations
 
-import cProfile
-import pstats
-from io import StringIO
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 import pandas as pd
 
 from mlframe.competition.rounded_categorical_interaction import RoundedNumericCategoricalInteraction
 
 
-def run(n: int = 2_000_000) -> pd.Series:
+def _setup(n: int = 2_000_000):
+    """Series built once, outside the profiled window."""
     rng = np.random.default_rng(0)
     numeric = pd.Series(rng.uniform(0.0, 1000.0, size=n), name="numeric_col")
     categorical = pd.Series(rng.choice([f"cat_{i}" for i in range(500)], size=n), name="cat_col")
-
-    interaction = RoundedNumericCategoricalInteraction(decimals=2, sep="|")
-    return interaction.transform(numeric, categorical)
+    return numeric, categorical
 
 
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    result = run()
-    profiler.disable()
+def _run_once(inputs) -> None:
+    numeric, categorical = inputs
+    RoundedNumericCategoricalInteraction(decimals=2, sep="|").transform(numeric, categorical)
 
-    stream = StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumulative")
-    stats.print_stats(30)
-    print(stream.getvalue())
-    print(f"rows produced: {len(result)}")
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

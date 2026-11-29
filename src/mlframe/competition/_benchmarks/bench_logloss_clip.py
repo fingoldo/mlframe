@@ -6,11 +6,12 @@ Not for production use — profiles a Kaggle-only log-loss metric-gaming utility
 
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.logloss_clip import clip_probabilities_for_logloss
 
@@ -20,23 +21,18 @@ def _make_probs(n: int, seed: int) -> np.ndarray:
     return rng.beta(a=0.5, b=0.5, size=n)
 
 
-def run_clip_once(n: int) -> None:
-    probs = _make_probs(n=n, seed=0)
-    clip_probabilities_for_logloss(probs, lower=0.05, upper=0.95)
+def _setup():
+    """Probabilities built once, outside the profiled window."""
+    return [_make_probs(n=n, seed=0) for n in (1_000, 10_000, 100_000, 1_000_000)]
 
 
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n in (1_000, 10_000, 100_000, 1_000_000):
+def _run_once(inputs) -> None:
+    for probs in inputs:
         for _ in range(5):
-            run_clip_once(n)
-    profiler.disable()
+            clip_probabilities_for_logloss(probs, lower=0.05, upper=0.95)
 
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumtime")
-    stats.print_stats(30)
-    print(stream.getvalue())
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

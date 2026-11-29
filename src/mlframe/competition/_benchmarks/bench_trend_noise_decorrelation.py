@@ -6,11 +6,12 @@ utility (mlframe.competition). Run directly: `python bench_trend_noise_decorrela
 
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.trend_noise_decorrelation import inject_noise_and_recenter
 
@@ -23,27 +24,20 @@ def _make_segment(n: int, seed: int) -> np.ndarray:
     return base + np.linspace(0.0, 6.0, n)
 
 
-def run_once(n: int, seed: int) -> None:
-    segment = _make_segment(n, seed)
-    inject_noise_and_recenter(segment, noise_std=0.5, random_state=seed)
+def _setup():
+    """Segments built once, outside the profiled window."""
+    return [(i, _make_segment(n, i)) for n in (150_000, 500_000, 1_000_000) for i in range(5)]
 
-    # Profiled at n up to 1M: cumtime is dominated by numpy's median (partition) and the RNG draw,
+
+def _run_once(segments) -> None:
+    # Profiled at n up to 1M: the cumulative time is dominated by numpy's median (partition) and the RNG draw,
     # both already C-speed vectorized ops; the function is called far below the ~100x/fit threshold
-    # that would justify njit/parallel — no actionable speedup here.
+    # that would justify njit/parallel -- no actionable speedup here.
+    for seed, segment in segments:
+        inject_noise_and_recenter(segment, noise_std=0.5, random_state=seed)
 
 
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n in (150_000, 500_000, 1_000_000):
-        for i in range(5):
-            run_once(n, seed=i)
-    profiler.disable()
-
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumtime")
-    stats.print_stats(30)
-    print(stream.getvalue())
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

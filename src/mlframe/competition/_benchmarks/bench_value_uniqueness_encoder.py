@@ -6,12 +6,11 @@ Run: python -m mlframe.competition._benchmarks.bench_value_uniqueness_encoder
 
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import profile_report
 import pandas as pd
 
 from mlframe.competition.value_uniqueness_encoder import value_uniqueness_encoder
@@ -47,15 +46,7 @@ def main() -> None:
     train, test, real_mask, y_train = _make_bench_dataset(50_000, 20_000, 5)
     columns = list(train.columns)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    value_uniqueness_encoder(train, test, real_test_mask=real_mask, y_train=y_train, columns=columns)
-    profiler.disable()
-
-    stream = StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumulative")
-    stats.print_stats(30)
-    print(stream.getvalue())
+    profile_report(lambda: value_uniqueness_encoder(train, test, real_test_mask=real_mask, y_train=y_train, columns=columns))
 
 
 if __name__ == "__main__":

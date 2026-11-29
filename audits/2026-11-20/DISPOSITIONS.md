@@ -245,26 +245,8 @@
 | 01-F2 | FIXED | bench seeds use zlib.crc32 instead of salted hash(); benchmark-only, no test |
 | 01-F9 | FIXED | sort timer excludes RNG generation; benchmark-only, no test |
 | 01-F12 | FIXED | module docstrings moved above the imports; benchmark-only |
-| 01-F4 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F5 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F6 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F7 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F8 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F10 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F11 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
-| 01-F13 | DEFERRED | not changed in the P2/P3 pass yet; benchmark-only, low impact |
 | 02-F1 | FIXED | wall time measured on an un-profiled call; benchmark-only |
-| 02-F2 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F3 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F4 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F5 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
-| 02-F6 | DEFERRED | benchmark-script cleanup not done in this pass; low impact |
 | 03-F3 | FIXED | coverage gap closed: parallel and serial robust means agree at n above the dispatch threshold; tests/core/test_robust_mean_parallel_matches_serial.py |
-| 03-F1 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F2 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F4 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F5 | DEFERRED | benchmark-script change not made in this pass; low impact |
-| 03-F6 | DEFERRED | benchmark-script change not made in this pass; low impact |
 | 04-F25 | FIXED | scipy rvs gets shape parameters first, loc and scale as keywords; tests/data/test_cluster04_sapp_args_and_coerce.py |
 | 04-F23 | FIXED | non-numeric values coerced to NaN are counted in the notes; same test file |
 | 04-F16 | DEFERRED | not changed in this pass; needs a targeted design or plumbing decision (see cluster report) |
@@ -320,12 +302,6 @@
 | 18-F9 | FIXED | gate weighted means return NaN when every weight is zero instead of raising; tests/models/test_cluster18_zero_weight_gate.py; existing quality-gate and ensembling tests: 231 passed |
 | 20-F9 | FIXED | the DeLong warning now says labels outside {0, 1} are excluded from both classes, matching the code; no separate test |
 | 20-F17 | FIXED | the per-alpha pinball panel drops non-finite rows first, as its sibling panels do; tests/reporting/test_cluster20_pinball_panel_nan.py |
-| 20-F14 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F18 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F20 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F21 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F22 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
-| 20-F24 | DEFERRED | not changed in this pass; chart-semantics or benchmark finding needing individual judgment (see cluster report) |
 | 21-F5 | FIXED | an all-missing slice column takes the missingness code; tests/reporting/test_cluster21_slice_missing_and_metric_direction.py |
 | 21-F16 | FIXED | metric direction uses the family name before any @k cutoff; same test file |
 | 22-F13 | FIXED | the PIT chi-square's expected total is the binned count, so NaN is consistent; tests/calibration/test_cluster22_chi_square_nan.py; 52 calibration quality tests pass |
@@ -420,14 +396,7 @@
 | 28-F16 | FIXED | Val cache hit re-applies init_score; LightGBM cannot clear an init_score once set, so a val Dataset carrying one is rebuilt for a call without offsets (lgb_shim.py). Test tests/training/test_cluster28_val_cache_hit_reapplies_init_score.py. |
 | 01-F1 | FIXED | Bench groups are derived from the same codes that index the bias multiplier (bench_group_bias_correction). Bench-only; verified by reading, no test. |
 | 01-F2 | FIXED | Bench seeds use zlib.crc32 instead of salted hash() (bench_ece_nbins). Bench-only; verified by reading, no test. |
-| 01-F4 | DEFERRED | Bench re-implements the ECI histogram and entropy instead of calling the shipped function. Bench-only rewrite; deferred. |
-| 01-F6 | DEFERRED | Bench draws labels with a per-row Python loop (performance only). Bench-only; deferred. |
-| 01-F8 | DEFERRED | Bench verdict rests on a parallel-vs-serial comparison that needs re-measuring. Bench-only; deferred. |
 | 02-F1 | FIXED | The reported wall time comes from an un-profiled call (_cprofile_bench_shared). Bench-only; verified by reading. |
-| 02-F2 | DEFERRED | Bench-only group of scripts (seeding and setup); not read in this pass. Deferred to a bench pass. |
-| 02-F3 | DEFERRED | Bench-only group of scripts; not read in this pass. Deferred to a bench pass. |
-| 03-F1 | DEFERRED | Bench-only perf: the cProfile section reruns the full workload. Deferred. |
-| 03-F2 | DEFERRED | Bench-only: the harness times but does not assert equality. Production equality is covered by tests/core/test_robust_mean_parallel_matches_serial.py. |
 | 03-F3 | FIXED | Production parallel-vs-serial robust mean agreement is tested (tests/core/test_robust_mean_parallel_matches_serial.py, passing). |
 | 04-F25 | FIXED | SAPP passes shape parameters positionally and loc/scale by keyword. Test tests/data/test_cluster04_sapp_shape_then_loc_scale.py. |
 | 04-F20 | FIXED | id_trap row_id uses the permutation (id) family, so every row is distinct; the test now asserts exact uniqueness. Test tests/data/test_datasets_observation_layers.py::test_the_id_trap_column_is_unique_and_declared_irrelevant. |
@@ -1834,3 +1803,51 @@
 | 19-F8 | FIXED | make_nunique_columns in _nunique_bench_shared is the one generator used by bench_e2e74, bench_paired74 and prof74. Test: test_shared_column_generator_replaces_the_copies. |
 
 | 19-F9 | FIXED | verbose=False instead of cast(Any, 0). |
+
+| 01-F4 | FIXED | bench_eci_miller_madow now calls entropy_calibration_index(miller_madow=False/True) instead of its own histogram and entropy copies; measured through the shipped function (clamp included) MM wins 14/14 cells, mean /ECI/ 0.0132 -> 0.0015, and the quality.py docstring figures are updated. Test: test_eci_bench_calls_the_shipped_function. |
+
+| 01-F5 | FIXED | Docstring states that the shipped default is method=sigmoid, chosen from this bench, and that the file is a re-runnable check. Test: test_docs_state_the_real_models. |
+
+| 01-F6 | FIXED | Labels are drawn by inverse-CDF in one pass (the random stream differs from the per-row rng.choice, so absolute numbers shift slightly versus earlier recorded runs). Test: test_per_class_bench_samples_in_one_pass_and_writes_nothing_by_default. |
+
+| 01-F7 | FIXED | main(out_path): the JSON is printed unless --out PATH is given; nothing is written into the package tree. Same test. |
+
+| 01-F8 | DOCUMENTED | The docstring now says the script times only the serial call, that the quoted timings were recorded by hand, and that the parallel-vs-serial verdict is an argument, not a measurement; no parallel variant was added. |
+
+| 01-F10 | FIXED | Bench models int32 (4 bytes) like production, docstring arithmetic corrected (0.8 GB @200k, 2 GB @500k; int64 would be 1.6/4 GB), the verdict text and policy.py's docstring figures corrected. Test: test_docs_state_the_real_models. |
+
+| 01-F11 | FIXED | The unbacked claim that both estimators must stay above ~0.03 is reworded to say the values are printed for inspection and not gated. |
+
+| 01-F13 | FIXED | The identity check also compares the normalised label arrays (np.array_equal of legacy vs shipped). Test: test_normalize_bench_compares_the_label_arrays. |
+
+| 02-F2 | FIXED | cprofile_main(run_once, setup) builds inputs outside the profiled window; the nine named scripts (and the other generation-in-window scripts) now split _setup/_run_once. Test: test_setup_runs_outside_the_profiled_window. |
+
+| 02-F3 | FIXED | Every bench uses cprofile_main or the new profile_report; no script keeps its own cProfile/pstats block. Test: test_no_script_keeps_private_profiling_boilerplate_or_a_second_sort_key. |
+
+| 02-F4 | DOCUMENTED | bench_gmm_classifier comments that the shared class centers are intentional (variance-only separation, the script reports no accuracy). |
+
+| 02-F5 | FIXED | One SORT_KEY=cumulative in the shared harness; no script says cumtime. Covered with 02-F3. |
+
+| 02-F6 | FIXED | _make_persistent_panel is vectorised (random start state plus cumulative flips mod 2) and runs in _setup. Test: test_panel_generator_is_vectorised_and_persistent. |
+
+| 03-F1 | FIXED | The cProfile section runs at 1M rows (the 10M size is timed above). Test: test_profile_section_is_not_rerun_at_10m. |
+
+| 03-F2 | FIXED | bench_parallel computes both results and raises when they differ (allclose, rtol 1e-9). Source-level pin in test_robust_location_bench_parallel_flag_and_identity_check. |
+
+| 03-F4 | FIXED | --parallel replaces the undocumented PARALLEL env var and is described in the module docstring. |
+
+| 03-F5 | FIXED | Redundant weight keyword dropped (default is meshalkin). |
+
+| 03-F6 | FIXED | Runners return the last weights and check_weights rejects non-finite, non-positive or recency-misordered results. Test: test_recency_bench_runners_return_checked_weights. |
+
+| 20-F14 | FIXED | _classification_metrics adds ECE_debiased (compute_ece_debiased) and the traffic-light verdict and its reason use it when present; the plug-in ECE stays as the displayed headline. Test: test_model_card_verdict_uses_the_debiased_ece_when_present. |
+
+| 20-F18 | FIXED | pdp_panel densifies the frame once (_as_2d) and passes the view to compute_pdp (new view= argument) and the support note: three whole-frame densify passes per panel become one. Densifying only the sampled rows was not done (the grid and the support note need the full feature column). Test: test_pdp_panel_densifies_the_frame_once. |
+
+| 20-F20 | FIXED | _top1_correct_by_bucket computes the per-query max relevance, the first non-NaN argmax and the bucket counts with reduceat over the group-sorted layout; identical counts to the old Python loop on random queries with NaN, +-inf, ties, size-1 and no-relevant groups. Test: test_vectorised_top1_by_query_size_matches_the_loop. |
+
+| 20-F21 | FIXED | RESID_VS_PRED takes every bin's rows from one stable argsort of the int16 bin codes plus searchsorted bounds instead of n_bins full-length masks (2.1x faster at 2M rows x 20 bins, identical rows). Test: test_residual_bins_use_one_sort_and_keep_the_same_rows. |
+
+| 20-F22 | FIXED | New _coerce_shared.holds_non_scalar_elements probes the first _UNHASHABLE_PROBE_ROWS non-null elements (the constant was unused); category_discriminability uses it. Test: test_bounded_probe_for_non_scalar_object_columns. |
+
+| 20-F24 | FIXED | _carrier_with_categoricals uses the same bounded probe. Covered by the same test. |
