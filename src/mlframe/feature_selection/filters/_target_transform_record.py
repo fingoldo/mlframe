@@ -154,6 +154,7 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
         _unary_credit_soft_=set(),
         _fe_shared_subsample_idx=getattr(mrmr, "_fe_shared_subsample_idx", None),  # the dry runs cut the frame to the rows the real pass will use
         random_seed=getattr(mrmr, "random_seed", None),
+        _credit_rows_cap=_MAX_ROWS,  # the verdict is read on at most this many rows below, so the dry run does not need more
     )
     extra = credit_unary_forms(scratch, X, y_fit, names, seed=seed)
     n = len(y_fit)

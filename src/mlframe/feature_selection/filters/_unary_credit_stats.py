@@ -243,13 +243,31 @@ def apply_form(form: UnaryForm, x: np.ndarray) -> np.ndarray:
     return np.asarray(out)
 
 
+#: Smallest singular value of a (column-normalised) block, relative to its largest, that still counts as a direction.
+_BLOCK_RANK_TOL = 1e-7
+
+
+def orthonormal_block(block: np.ndarray) -> np.ndarray:
+    """Orthonormal basis ``(n, r)`` of the column space of ``block`` (a few columns, many rows): the columns are scaled to unit length (the span does not change, and a column of another scale is no longer judged against the largest), then the
+    eigen decomposition of the Gram matrix is applied twice (the second pass removes the loss of orthogonality the squared condition number of the first leaves) and the directions under ``_BLOCK_RANK_TOL`` of the largest singular
+    value are dropped. The span of the SVD, where a Householder QR without pivoting keeps a rounding-noise direction for a duplicate column and then orthogonalises the later columns against it (about one percent of the column space lost);
+    a tenth of the QR's time on ``(10000, 10)``."""
+    q = np.asarray(block, dtype=np.float64)  # Intentional float64: regression sums of squares and p-values of the credit test
+    lengths = np.sqrt(np.einsum("ij,ij->j", q, q))
+    q = q[:, lengths > 0.0] / lengths[lengths > 0.0]
+    for tol in (_BLOCK_RANK_TOL, 1e-6):
+        if q.shape[1] == 0:
+            break
+        w, v = np.linalg.eigh(q.T @ q)
+        keep = w > (tol * tol) * float(w[-1])
+        q = q @ (v[:, keep] / np.sqrt(w[keep]))
+    return np.asarray(q)
+
+
 def _orthonormal_design(columns: "list[np.ndarray]", n: int) -> np.ndarray:
-    """Orthonormal basis (n, k) of the intercept and the given columns (rank-revealing QR drops a collinear one)."""
+    """Orthonormal basis (n, k) of the intercept and the given columns (a collinear one adds no direction)."""
     # Intentional float64: regression sums of squares and p-values of the credit test
-    design = stack_columns([np.ones(n)] + [np.asarray(c, dtype=np.float64) for c in columns])
-    q, r = np.linalg.qr(design)
-    keep = np.abs(np.diag(r)) > 1e-9 * max(1.0, float(np.abs(r).max()))
-    return q[:, keep]
+    return orthonormal_block(stack_columns([np.ones(n)] + [np.asarray(c, dtype=np.float64) for c in columns]))
 
 
 @dataclass(frozen=True)
@@ -382,38 +400,35 @@ def fold_coefficients(design: np.ndarray, y: np.ndarray, folds: int = OOF_FOLDS)
     design = np.asarray(design, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
     y = np.asarray(y, dtype=np.float64)
-    fold = np.arange(y.size) % folds
     k = design.shape[1]
     grams = np.empty((folds, k, k))
     rhs = np.empty((folds, k))
-    for f in range(folds):
-        part = design[fold == f]
+    for f in range(folds):  # the rows ``i % folds == f`` are the slice ``f::folds``
+        part = design[f::folds]
         grams[f] = part.T @ part
-        rhs[f] = part.T @ y[fold == f]
-    total_gram, total_rhs = grams.sum(axis=0), rhs.sum(axis=0)
-    ridge = _GRAM_RIDGE * np.eye(k)
+        rhs[f] = part.T @ y[f::folds]
+    gram, b = grams.sum(axis=0) - grams, rhs.sum(axis=0) - rhs  # the training Gram matrices and right-hand sides, one per fold
+    scale = np.sqrt(np.maximum(np.einsum("fii->fi", gram), 1e-300))
+    scaled = gram / (scale[:, :, None] * scale[:, None, :]) + _GRAM_RIDGE * np.eye(k)
+    try:
+        coefs: "np.ndarray | None" = np.linalg.solve(scaled, (b / scale)[..., None])[..., 0] / scale
+    except np.linalg.LinAlgError:
+        coefs = None
     out = []
     for f in range(folds):
-        gram, b = total_gram - grams[f], total_rhs - rhs[f]
-        scale = np.sqrt(np.maximum(np.diag(gram), 1e-300))
-        try:
-            coef = np.linalg.solve(gram / np.outer(scale, scale) + ridge, b / scale) / scale
-        except np.linalg.LinAlgError:
-            coef = None
+        coef = None if coefs is None else coefs[f]
         if coef is None or not np.isfinite(coef).all():
-            test = fold == f
-            coef = np.linalg.lstsq(design[~test], y[~test], rcond=None)[0]
+            keep = np.arange(y.size) % folds != f
+            coef = np.linalg.lstsq(design[keep], y[keep], rcond=None)[0]
         out.append(coef)
     return out
 
 
 def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.ndarray:
     """Out-of-fold MAE of a least-squares fit on ``design``, one value per fold (the rows ``i`` with ``i % folds == k`` are the test fold ``k``)."""
-    fold = np.arange(y.size) % folds
     out = np.empty(folds)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
-        test = fold == k
-        out[k] = float(np.abs(y[test] - design[test] @ coef).mean())
+        out[k] = float(np.abs(y[k::folds] - design[k::folds] @ coef).mean())
     return out
 
 
@@ -442,11 +457,9 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     y = np.asarray(y, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
     design = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
-    fold = np.arange(y.size) % folds
     err = np.empty(y.size)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
-        test = fold == k
-        err[test] = (y[test] - design[test] @ coef) ** 2
+        err[k::folds] = (y[k::folds] - design[k::folds] @ coef) ** 2
     return err
 
 

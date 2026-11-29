@@ -101,6 +101,7 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
             rest = [a for a in alive if a != j]
             loss_lin = (oof_squared_error(design[:, rest], y, folds).mean() - base_lin) / variance
             loss_smooth = (oof_squared_error(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
+            logger.debug("credit parsimony: column %d without it loses %.5f (linear head), %.5f (smooth head) of the variance; the limit is %.5f", j, loss_lin, loss_smooth, R2_DROP)
             if loss_lin < R2_DROP and loss_smooth < R2_DROP and (best is None or loss_lin + loss_smooth < best[0]):
                 best = (loss_lin + loss_smooth, j)
         if best is None:

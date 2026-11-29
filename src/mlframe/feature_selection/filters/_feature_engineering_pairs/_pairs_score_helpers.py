@@ -327,6 +327,7 @@ def _score_one_pair_mi_threshold_ratio_fix(fe_mm_debias_prevalence, pair_mi, bes
             _k_joint = quantization_nbins * quantization_nbins
         _gate_ratio = mm_debiased_prevalence_ratio(
             best_mi, pair_mi, k_eng=_k_eng, k_joint=_k_joint, k_y=_k_y, n=_n_rows,
+            joint_codes=_joint_codes if _ca is not None and _cb is not None else None, y_codes=classes_y,
         )
     return _gate_ratio
 
@@ -460,7 +461,7 @@ def record_family_gate_rejection(best_config: Any, best_mi: Any, raw_vars_pair: 
         rejection_ledger_out.append(rec)
 
 
-def _score_one_pair_all_values_were_already(_passes_joint_gate, _prewarp_accept, _marginal_uplift_accept, _usability_accept, fe_min_engineered_mi_prevalence, num_fs_steps, best_config, raw_vars_pair, cols, _gate_ratio, rejection_records, rejection_ledger_out, ratio_ok=None):
+def _score_one_pair_all_values_were_already(_passes_joint_gate, _prewarp_accept, _marginal_uplift_accept, _usability_accept, fe_min_engineered_mi_prevalence, num_fs_steps, best_config, raw_vars_pair, cols, _gate_ratio, rejection_records, rejection_ledger_out, ratio_ok=None, uplift_record=None, vetoed=False):
     """Block of _score_one_pair starting at ``if not (_passes_joint_gate or _prewarp_accept or _marginal_uplift_acce``."""
     if not (_passes_joint_gate or _prewarp_accept or _marginal_uplift_accept or _usability_accept):
         try:
@@ -477,14 +478,14 @@ def _score_one_pair_all_values_were_already(_passes_joint_gate, _prewarp_accept,
                     _rej_op = None
             if not _passes_joint_gate:
                 _rej_rec = {
-                    "gate": "engineered_mi_prevalence" if not ratio_ok else "operand_uplift_floor",
+                    "gate": "engineered_mi_prevalence" if not ratio_ok else ("dominated_by_operands" if vetoed else "operand_uplift_floor"),  # vetoed: a later veto (degenerate or noise-wrapped winner) dropped a pair that cleared the ratio and the larger-operand floor
                     "candidate": str(raw_vars_pair),
                     "operands": tuple(raw_vars_pair),
                     "operand_names": "(" + ", ".join(str(cols[_i]) for _i in raw_vars_pair) + ")",
                     "operator": _rej_op,
-                    "observed": float(_gate_ratio),
-                    "threshold": _rej_thr,
-                    "reason": "best_mi_over_pair_mi_below_floor" if not ratio_ok else "best_mi_under_larger_operand_uplift",
+                    "observed": uplift_record[0] if (ratio_ok and uplift_record is not None) else float(_gate_ratio),
+                    "threshold": uplift_record[1] if (ratio_ok and uplift_record is not None) else (float("nan") if (ratio_ok and vetoed) else _rej_thr),
+                    "reason": "best_mi_over_pair_mi_below_floor" if not ratio_ok else ("winner_vetoed_after_joint_gate" if vetoed else "best_mi_under_larger_operand_uplift"),
                 }
             else:
                 _rej_rec = {

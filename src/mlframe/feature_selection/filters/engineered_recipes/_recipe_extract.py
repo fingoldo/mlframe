@@ -139,6 +139,33 @@ def build_category_code_map(values: Any, block_has_nan: bool | None = None) -> d
     return result
 
 
+def fold_adjusted_code_map(cat_map: dict, values: Any, fitted_codes: Any) -> dict:
+    """The code map composed with the fold the fit applied AFTER the factorisation: the thin levels (``categorical_fold_strategy="min_support"``) and the levels above the cardinality cap share one bucket in the codes
+    the fit used, while the map holds the factorisation's codes, so a replayed raw value in a folded level got a code the fit never used for it (train / serve skew, tracker AUD23-08).
+
+    ``values`` is the training column and ``fitted_codes`` the codes ``categorize_dataset`` gave it. The map is returned unchanged when its replay of every training value already equals the fitted codes, or when
+    the fitted code is not a function of the raw value or the replayed code does not determine the fitted one (nothing safe to compose); otherwise every entry ``raw -> base`` becomes ``raw -> fold[base]``."""
+    if not cat_map or pd is None:
+        return cat_map
+    ser = values if isinstance(values, pd.Series) else pd.Series(values)
+    fitted = np.asarray(fitted_codes).ravel()
+    if fitted.shape[0] != len(ser):
+        return cat_map
+    inverse, uniques = pd.factorize(ser, use_na_sentinel=False)
+    _, first = np.unique(inverse, return_index=True)
+    fit_of_unique = fitted[first].astype(np.int64)
+    if not np.array_equal(fit_of_unique[inverse], fitted.astype(np.int64)):
+        return cat_map
+    replayed = _codes_from_cat_map(np.asarray(uniques, dtype=object), cat_map, 2**31 - 1, "fit", "fold_adjusted_code_map", "clip")
+    if np.array_equal(replayed, fit_of_unique):
+        return cat_map
+    pairs = np.unique(np.stack([replayed, fit_of_unique], axis=1), axis=0)
+    if np.unique(pairs[:, 0]).size != pairs.shape[0]:
+        return cat_map
+    fold = {int(a): int(b) for a, b in pairs}
+    return {k: (v if k == _TYPED_KEYS_FLAG else fold.get(int(v), int(v))) for k, v in cat_map.items()}
+
+
 def _shifted_code_map(base: dict, col_has_nan: bool, block_has_nan: bool | None) -> dict:
     """The code map with the block-level ``+1`` NaN shift applied (see :func:`build_category_code_map`)."""
     # Whether the +1 shift applies is a BLOCK property in ``categorize_dataset``

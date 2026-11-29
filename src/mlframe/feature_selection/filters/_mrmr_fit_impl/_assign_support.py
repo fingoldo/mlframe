@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 import logging
+from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
 
@@ -786,7 +787,7 @@ def _readd_redundancy_dropped_engineered(self, selected_vars, cols, data, target
             if _eb_added and verbose:
                 logger.info("MRMR emit_both operand re-attach: added %d raw operand(s) that add information beyond their selected engineered features: %s", len(_eb_added), _eb_added)
         except Exception as _eb_exc:
-            logger.debug("MRMR emit_both operand re-attach skipped (%s: %s).", type(_eb_exc).__name__, _eb_exc)
+            log_throttle(logger, "mrmr.emit_both_operand_reattach", logging.WARNING, "MRMR emit_both operand re-attach skipped (%s: %s): the raw operands of the selected engineered features are not added", type(_eb_exc).__name__, _eb_exc)
 
 
 def _resolve_fused_subsumed(self, _fused_subsumed, engineered_recipes, selected_vars, verbose):

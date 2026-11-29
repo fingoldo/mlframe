@@ -442,8 +442,8 @@ def tail_concentration_form_override(
 
     ``perf`` is ``{form_config: rank_mi}``; ``usability`` is ``{form_config: |corr(continuous y)|}``. Override
     fires only on a rank-vs-linear DISAGREEMENT a plain tie-band cannot bridge: the rank-MI leader is NOT the
-    ``|corr|`` leader, the rank-MI gap between them EXCEEDS the Miller-Madow tie band (so it is a REAL rank-MI
-    lead, not the binning noise the existing usability tie-break already resolves), the ``|corr|``-leader form
+    ``|corr|`` leader (a rank-MI gap inside the Miller-Madow tie band is a statistical tie that the usability
+    tie-break cannot resolve for a form outside the emitted leader set, so it is promoted too), the ``|corr|``-leader form
     is strongly usable (``|corr|`` >= ``min_corr``), and it beats ``best_single_corr`` by ``pairness_margin``.
     Under those conditions the coarse rank-MI is provably the wrong arbiter (the true signal is
     tail-concentrated) so the ``|corr|``-leader form is promoted. Returns None - leaving the rank-MI winner
@@ -456,9 +456,8 @@ def tail_concentration_form_override(
         _corr_leader, _corr_val = max(((k, float(usability.get(k, 0.0))) for k in perf.keys()), key=lambda kv: kv[1])
         if _corr_leader == _mi_leader:
             return None
-        _band = float(mi_band) if (mi_band and mi_band > 0.0) else 0.0
-        if (float(perf[_mi_leader]) - float(perf.get(_corr_leader, 0.0))) <= _band:
-            return None
+        # a |corr| leader whose rank MI sits inside the tie band of the MI leader is a statistical tie, and the tie-break decides among the emitted leaders only: a form just under the leader-set cut
+        # (97 % of the leader's MI on F2 with_outliers/uniform) never reaches it, so the tail-concentrated pair is promoted here, where the pair is already known to be tail-concentrated.
         if _corr_val < float(min_corr):
             return None
         if _corr_val < float(pairness_margin) * float(best_single_corr):

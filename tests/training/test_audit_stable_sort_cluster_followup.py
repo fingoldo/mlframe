@@ -199,7 +199,7 @@ def test_baseline_diagnostics_ablation_uses_lexsort() -> None:
     X = pd.DataFrame(np.zeros((8, 4)), columns=cols)
     dropped: list[str] = []
 
-    def _fit_quick_and_score(X_drop, y, kept, cat_kept, target_type, metric_name, inner_n_jobs):
+    def _fit_quick_and_score(X_drop, y, kept, cat_kept, target_type, metric_name, inner_n_jobs, columns=None):
         """Record which feature the ablation left out and report a fixed metric."""
         dropped.append(next(c for c in cols if c not in kept))
         return 0.5, None

@@ -71,6 +71,7 @@ FE_GATE_LABELS = (
     "marginal_uplift_floor",  # gate 5: marginal-uplift / joint-recovery (abs-MAD) fallback floor
     "cmi_redundancy",  # gate 3: S5 conditional-MI redundancy gate
     "stability_vote",  # gate 4: cross-fold stability quorum vote
+    "pair_partner_test",  # pair whose joint MI clears the maxT floor but whose weaker operand does not stand out among all partners in what it adds to the stronger one (the family-wise partner test)
     "operand_uplift_floor",  # gate: engineered MI must beat the larger operand by its permutation-null uplift bar
     "pair_family_maxt",  # pair winner that does not clear the family-wise permutation maximum over all of the pair's configurations
     "binagg_source_redundancy",  # binned-numeric-agg candidate dropped as redundant with its own source column

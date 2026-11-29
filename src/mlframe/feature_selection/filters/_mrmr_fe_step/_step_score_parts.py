@@ -282,9 +282,21 @@ def _materialise_and_fina_step2_final_support_gate(_all_names, _gates_of, st, _r
             _gate_composite_drop.add(_nm)
 
 
+def _covered_by_alive(toks, name, alive):
+    """Whether the other kept clean survivors (not ``name``, not a column of the same token set) cover ``toks`` without one of them covering it alone: ``(within_one, union_covers)``."""
+    others = [ts for nm, ts in alive.items() if nm != name and ts != toks]
+    within_one = any(toks <= ts for ts in others)
+    union = set().union(*others) if others else set()
+    return within_one, bool(toks) and toks <= union
+
+
 def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fsc, _raw_src_fsc, _clean_token_sets_fsc):
-    """Names of the over-materialised engineered columns to drop: standalone cross-group gates and cross-signal binary artefacts fully covered by the clean survivors."""
+    """Names of the over-materialised engineered columns to drop: standalone cross-group gates and cross-signal binary artefacts fully covered by the clean survivors.
+
+    A binary node is covered only by survivors that stay: a column dropped by this same pass covers nothing, and every drop is re-checked against the final survivors (a true compound {c, d} used to be dropped because two cross-signal artefacts, themselves dropped by the same rule, "covered" its operands)."""
     _fsc_drop: set = set()
+    alive: dict = {nm: frozenset(_raw_src_fsc.get(nm, frozenset())) for nm in _all_names_fsc if not _gates_fsc.get(nm, ()) and nm not in _gmap_fsc}
+    binary_nodes = []
     for _nm in _all_names_fsc:
         st._gcs = _gates_fsc.get(_nm, ())
         if _nm in _gmap_fsc:
@@ -301,18 +313,26 @@ def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fs
         if st._gcs:
             continue  # gate COMPOSITES already handled by the block above
         # (B) non-gate engineered binary node: cross-group cross-signal artefact.
-        _toks = set(_raw_src_fsc.get(_nm, frozenset()))
+        _toks = frozenset(_raw_src_fsc.get(_nm, frozenset()))
         if len(_toks) < 2:
             continue
-        _others = [_ts for _ts in _clean_token_sets_fsc if _ts != _toks]
-        # "Cross-group" == no OTHER single clean survivor jointly covers this node's whole token set.
-        st._within_one = any(_toks <= _ts for _ts in _clean_token_sets_fsc if _ts != _toks)
-        if st._within_one:
-            continue
-        _union_others = set().union(*_others) if _others else set()
-        # Each operand already covered by some clean within-group survivor -> dropping loses nothing.
-        if _toks and _toks <= _union_others:
+        binary_nodes.append((_nm, _toks))
+    for _nm, _toks in binary_nodes:
+        _within_one, _covered = _covered_by_alive(_toks, _nm, alive)
+        # "Cross-group" == no OTHER single clean survivor jointly covers this node's whole token set; each operand already covered by a kept within-group survivor -> dropping loses nothing.
+        if not _within_one and _covered:
             _fsc_drop.add(_nm)
+            alive.pop(_nm, None)
+    changed = True
+    while changed:
+        changed = False
+        for _nm, _toks in binary_nodes:
+            if _nm in _fsc_drop:
+                _within_one, _covered = _covered_by_alive(_toks, _nm, alive)
+                if _within_one or not _covered:
+                    _fsc_drop.discard(_nm)
+                    alive[_nm] = _toks
+                    changed = True
     return _fsc_drop
 
 
