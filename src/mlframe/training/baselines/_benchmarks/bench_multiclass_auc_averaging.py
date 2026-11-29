@@ -61,7 +61,7 @@ def _probs_for(y, n_classes, strong_classes, strength, rng):
     return e / e.sum(axis=1, keepdims=True)
 
 
-def independent_check(seeds=(0, 1, 2)) -> dict:
+def independent_check(seeds=(0, 1, 2)) -> dict[str, Any]:
     """Does each averaging mode track balanced accuracy across REAL fitted models on independently generated data? (audit 32-F23)
 
     The constructed A/B above decides its own verdict (model A is built weak on minorities, B strong), so "macro wins" follows from the fixture. Here
@@ -77,7 +77,7 @@ def independent_check(seeds=(0, 1, 2)) -> dict:
     from sklearn.naive_bayes import GaussianNB
     from sklearn.neighbors import KNeighborsClassifier
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for seed in seeds:
         for k, weights in ((3, [0.85, 0.10, 0.05]), (4, [0.80, 0.10, 0.06, 0.04])):
             X, y = make_classification(n_samples=6000, n_features=12, n_informative=6, n_classes=k, weights=weights, n_clusters_per_class=1, random_state=seed)
@@ -145,7 +145,7 @@ def run():
         t = results[mode]["total"]
         results[mode]["B_win_rate"] = results[mode]["B_wins"] / t if t else 0.0
 
-    out = {
+    out: dict[str, Any] = {
         "lever": "multiclass headline AUC averaging (macro vs weighted)",
         "honest_metric": "rank-correctness: how often the minority-strong model B is scored >= the majority-strong model A",
         "results": results,

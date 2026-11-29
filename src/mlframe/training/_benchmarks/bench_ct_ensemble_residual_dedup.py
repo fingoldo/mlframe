@@ -18,6 +18,7 @@ Usage::
 from __future__ import annotations
 
 import json
+from typing import Any
 import os
 from datetime import datetime
 
@@ -79,7 +80,7 @@ def _bench_seed(seed: int, corr_threshold: float = 0.95, n_dup: int = 4, jitter:
 
 # The pool with built-in near-duplicates makes "dedup wins" true by construction, so the verdict also needs scenarios where it is not (32-F24):
 # ``clean`` has NO duplicate (dedup must not hurt), ``mild`` has two noisy copies (jitter 0.5, residuals correlated well below 0.95 or just around it).
-SCENARIOS = {"clean": dict(n_dup=0, jitter=0.02), "mild": dict(n_dup=2, jitter=0.5), "heavy": dict(n_dup=4, jitter=0.02)}
+SCENARIOS: dict[str, dict[str, Any]] = {"clean": dict(n_dup=0, jitter=0.02), "mild": dict(n_dup=2, jitter=0.5), "heavy": dict(n_dup=4, jitter=0.02)}
 
 
 def decide(per_scenario: dict) -> str:
