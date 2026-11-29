@@ -39,11 +39,36 @@ def _gpu_present() -> bool:
 needs_gpu = pytest.mark.skipif(not _gpu_present(), reason="no usable cupy device on this host")
 
 
+def _install_modelled_clock(monkeypatch, sp):
+    """Replace the sweep's wall clock by a cost model advanced by each streamed call, keeping the real kernels for the equivalence gate.
+
+    The sweep ranks backends by timed calls, so on a loaded host the parallel CPU kernel gets slower than the GPU launch cost and the pick flips. The model is
+    the measured crossover of the module (GPU fixed cost 0.5 ms, CPU cost proportional to pairs x rows, equal at ``PRT_GPU_MIN_PAIR_ROWS``); the real kernels still
+    run so a variant that diverges from the reference is still dropped, which is the defect this test exists to catch.
+    """
+    from pyutilz.dev import benchmarking
+
+    clock = [0.0]
+    real = sp.best_pair_streamed
+
+    def modelled(get_block, p, r, k, kr, backend, block_cols):
+        """Run the real call, then advance the clock by the modelled cost of that backend at this shape."""
+        out = real(get_block, p, r, k, kr, backend, block_cols)
+        pair_rows = (p * (p - 1) / 2) * len(r)
+        scale = pair_rows / sp.PRT_GPU_MIN_PAIR_ROWS
+        clock[0] += (0.5e-3 * scale) if backend == "njit" else (0.5e-3 + 0.01e-3 * scale)
+        return out
+
+    monkeypatch.setattr(sp, "best_pair_streamed", modelled)
+    monkeypatch.setattr(benchmarking, "timer", lambda: clock[0])
+
+
 @needs_gpu
 def test_pair_residual_sweep_chooses_cpu_small_and_gpu_large(monkeypatch):
-    """On a reduced grid the sweep keeps both variants and the winner changes with the shape."""
+    """On a reduced grid the sweep keeps both variants and the winner changes with the shape (costs modelled, so host load cannot flip the pick)."""
     from mlframe.feature_selection.filters import _fe_sufficient_summary_pairs as sp
 
+    _install_modelled_clock(monkeypatch, sp)
     monkeypatch.setattr(sp, "_PRT_SWEEP_N_SAMPLES", [1_500, 20_000])
     monkeypatch.setattr(sp, "_PRT_SWEEP_N_PAIRS_GRID", [100, 80_000])
     regions = sp._run_pair_residual_sweep()
