@@ -58,8 +58,10 @@ def _fit_params(Xtr, pairs):
 def _apply_op(op, X, pairs, params):
     """Return a DataFrame of engineered columns for `op` over `pairs`, using train-fit `params`."""
     new = {}
+    skipped = []
     for i, (a, b) in enumerate(pairs):
         if a not in X.columns or b not in X.columns:
+            skipped.append(i)
             continue
         va, vb = X[a].values.astype(float), X[b].values.astype(float)
         pr = params[(a, b)]
@@ -84,6 +86,8 @@ def _apply_op(op, X, pairs, params):
         else:
             raise ValueError(op)
         new[f"{op}_{i}"] = col
+    if skipped:  # the engineered width then differs from the pair count: say so instead of leaving silent index gaps (12-F87)
+        print(f"[WARN] {op}: {len(skipped)} of {len(pairs)} pairs skipped, operand missing from the frame (pair indices {skipped[:10]})", flush=True)
     return pd.DataFrame(new, index=X.index)
 
 

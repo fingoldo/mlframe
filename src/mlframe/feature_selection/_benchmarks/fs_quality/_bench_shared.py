@@ -159,10 +159,14 @@ def print_campaign_summary(rows, variants, f1, width, verdict_lines) -> None:
             df1 = f1(r) - base_f1
             win_f1[v][0 if df1 > 1e-4 else (2 if df1 < -1e-4 else 1)] += 1
 
+    dropped: dict[str, int] = defaultdict(int)  # cells whose downstream fit failed (holdout_score None): they are absent from the holdout W/T/L (12-F79)
+    for r in rows:
+        if r["holdout_score"] is None:
+            dropped[r["variant"]] += 1
     for v in [x for x in variants if x != "default"]:
         w, t, lo = win_hold[v]
         w2, t2, lo2 = win_f1[v]
-        print(f"  {v:>{width}}: holdout W/T/L = {w}/{t}/{lo}   |   F1 W/T/L = {w2}/{t2}/{lo2}")
+        print(f"  {v:>{width}}: holdout W/T/L = {w}/{t}/{lo}   |   F1 W/T/L = {w2}/{t2}/{lo2}   |   holdout cells without a score = {dropped[v]}")
     print()
     for line in verdict_lines:
         print(line)

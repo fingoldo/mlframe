@@ -158,7 +158,6 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F88: FIXED. Quadratic truth key is 'quadratic_operands' in hard_synth, synth and the round4 diagnostic reader; hard_synth2 docstring corrected to 1970 noise (2000 - 15 linear - 15 redundant). Test tests/feature_selection/test_cluster12_truth_key_plural.py.
 - 12-F89: FIXED. Golden fingerprint refuses a selected column with no FI score (was 0.0); MODE=baseline refuses to overwrite an existing golden unless ALLOW_REBASELINE=1. Test tests/feature_selection/test_cluster12_golden_fingerprint_fi_complete.py.
 - 12-F90: FIXED. Round-3 hard-bed print divides by len(strong) and len(weak) instead of /4 and /8; noise_floor drops a discarded LGBMClassifier fit. Source-level pins in tests/feature_selection/test_cluster12_bench_denominators_and_fit.py.
-- 12-F92: PARTIAL. Verdict prints 'undefined' when no relay variant ran (NaN best) instead of 'no gain / KILL'. The per-column np.corrcoef loop at lines 50-51 is not changed. Test tests/feature_selection/test_cluster12_relay_verdict_undefined.py.
 - 12-F98: FIXED. fs_hybrid bench scripts write results through bench_out(name) (new _bench_out.py): MLFRAME_BENCH_OUT if set, else _results next to the package. 46 code-level D:/Temp sites in 22 files rewritten; docstring mentions reworded. Tests tests/feature_selection/test_cluster12_bench_out_location.py include a source guard against new code-level D:/Temp literals. Outside fs_hybrid (filters, other _benchmarks) not changed.
 - 12-F100: PARTIAL. Tie-break seed in run_experiment is a SeedSequence over (dataset_seed, cv_seed); the old dataset*1000+cv collided for cv_seed >= 1000. Test tests/feature_selection/test_cluster12_tie_break_seed_no_collision.py. The slow full-bed prewidth read in run_phase0 (perf half of the finding) is not changed.
 - 12-F101: PARTIAL. Unknown scenario raises KeyError naming the request and listing valid names (scenarios.make). Still open: sweep_recovery_vs_n json.dump writes NaN, which is not strict JSON. Test tests/feature_selection/test_cluster12_scenario_unknown_name_lists_valid.py.
@@ -166,11 +165,9 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F102: PARTIAL. Module-level warnings.filterwarnings('ignore') removed; LightGBM test uses importorskip. Not changed: the single-seed 0.01 AUC tolerance and the 303-column fit. Tests tests/feature_selection/test_cluster12_tree_member_test_hygiene.py (source pins) and the file's own gate tests.
 - 12-F91: PARTIAL. Bootstrap RFECV seed is 1000*sd+b, unique per outer seed. Not changed: the per-config m.transform recompute in round3_mrmr_bench. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py (source pin).
 - 12-F93: PARTIAL. Rich-tree bench transforms the test split once and reuses it for AUC and width. Not changed: the ~12 other per-row or repeated transform sites across the round-4/5 benches named in the finding. Test tests/feature_selection/test_cluster12_rich_tree_single_transform.py (source pin).
-- 12-F94: PARTIAL. Both FE acceptance benches print a labelled WARNING when the base falls back to the first 25 columns by position. Not changed: the unlabeled base selection itself and the unused n_jobs=1 in the frugal bench. Test tests/feature_selection/test_cluster12_fe_accept_fallback_warns.py (source pin).
 - 12-F95: FIXED. Cap cost bench repeats each (n, cap) fit REPEATS times (CAP_REPEATS, default 3) and stores the median. Test tests/feature_selection/test_cluster12_cap_bench_median_repeats.py (source pin).
 - 12-F96: PARTIAL. Confirm bench: the non-regression bar is printed as a one-sided floor (d >= -0.005) and the test transform is computed once. Not changed: the duplicated transform in round4_hybrid_mrmrcap_bench and round4_jmim_bench named in the finding. Test tests/feature_selection/test_cluster12_hybrid_confirm_guard_label.py (source pins).
 - 12-F97: PARTIAL. Knockoff cut prints SKIPPED when fewer than 5 features instead of returning silently. Not changed: verdicts are still prose (KILL/CONFIRMED rules not computed in code) and round4_mdlp_collapse_diag is untouched. Test tests/feature_selection/test_cluster12_knockoff_skip_logged.py (source pin).
-- 12-F87: PARTIAL. Removed the unused sd_a/sd_b fit fields and the unreachable ratio_eps branch from fe_richops_bench. Not changed: _apply_op skips a pair with a missing operand without recording it; output names carry the pair index, so the gaps are identifiable. Test tests/feature_selection/test_cluster12_richops_dead_code_removed.py.
 - 12-F16: FIXED. Unblinding replaces whole labels in one pass, longest first, so arm_b no longer rewrites inside arm_bx; a non-object mapping JSON means no mapping instead of a crash. Test tests/feature_selection/test_cluster12_blinding_boundaries_and_json.py; 16 blinding tests pass.
 
 
@@ -178,7 +175,6 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 
 - 12-F76: FIXED. run_phase0 raises ValueError naming any --arms entry missing from the roster, before anything runs, instead of building a roster without it and exiting 0. Test tests/feature_selection/test_cluster12_phase0_unknown_arm.py.
 
-- 12-F79: PARTIAL. A failing downstream fit in the campaign is now logged as a WARNING with the error type and message (was DEBUG), so a cell dropped from the holdout verdict is visible in the log. Not done: the None count in summarize (the benchmark report layout is the campaign owner's). Test tests/feature_selection/test_cluster12_campaign_failure_visible.py.
 
 
 - 12-F2: FIXED. ReliefF's neighbour count now uses the size of the rarest class that occurs (np.unique counts) instead of bincount().argmin(), which picked an empty class for labels not in 0..K-1 (balanced {1,2} gave k=1) and raised on negative labels. Test tests/feature_selection/test_cluster12_relief_minority_count.py.
@@ -296,3 +292,11 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F84: FIXED. noise_floor_plateau now compares the real max-over-j gain with the pct-th percentile of each permutation's own max over j (family-wise null); effective_alpha(n_perm) reports the level the permutation count can actually resolve (n_perm=3 -> 0.25). Test: test_noise_floor_plateau_compares_max_against_a_max_null.
 
 - 12-F34: RESOLVED. Already fixed in aed9dd496: H35 now selects (vote, expand) on a held-out 25% of the rows (members fit on the other 75%, held-out features built by the same augment path) and refits on all rows with the chosen config. This row was missing its disposition.
+
+- 12-F79: FIXED. Campaign summary prints, per variant, how many cells have no holdout score (downstream fit failed) next to the holdout W/T/L, on top of the earlier WARNING log. Test tests/feature_selection/test_cluster12_partial_closeout.py.
+
+- 12-F87: FIXED. _apply_op prints a WARNING naming how many pairs were skipped for a missing operand (and their indices); the dead sd_a/sd_b and ratio_eps were removed earlier. Test tests/feature_selection/test_cluster12_partial_closeout.py.
+
+- 12-F92: FIXED. Verdict prints 'undefined' on NaN best; the per-column corrcoef loop is one centred product (abs_column_corr, equal to the loop to 1e-12, constant column scores 0). Test tests/feature_selection/test_cluster12_partial_closeout.py.
+
+- 12-F94: FIXED. Both FE acceptance benches label the positional first-25 fallback with a WARNING (a degenerate-tree input of a bench, so a loud label rather than an abort); the unused n_jobs=1 on the lbfgs LogisticRegression and the redundant except (MemoryError, Exception) were removed.

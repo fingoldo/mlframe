@@ -109,7 +109,7 @@ def holdout_greedy_accept(base_mat, prod_dict, y, floor=GREEDY_FLOOR, seed=0):
         Mtr = np.hstack([base_tr, *extra_tr]) if extra_tr else base_tr
         Mva = np.hstack([base_va, *extra_va]) if extra_va else base_va
         sc = StandardScaler().fit(Mtr)
-        clf = LogisticRegression(max_iter=500, C=1.0, n_jobs=1)
+        clf = LogisticRegression(max_iter=500, C=1.0)
         clf.fit(sc.transform(Mtr), yi_tr)
         return roc_auc_score(yi_va, clf.predict_proba(sc.transform(Mva))[:, 1])
 
@@ -292,7 +292,7 @@ def main():
             df.to_csv(bench_out("fe_accept_all_rows.csv"), index=False)
             print("\n=== madelon rows ===")
             print(pd.DataFrame(mrows).to_string(index=False))
-        except (MemoryError, Exception) as e:
+        except Exception as e:
             print(f"  (madelon stress skipped: {type(e).__name__}: {e})", flush=True)
 
     final_df = pd.DataFrame(allrows)

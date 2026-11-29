@@ -23,6 +23,14 @@ from hard_synth import make_hard_dataset
 from hybrid_selector import HybridSelector
 
 
+def abs_column_corr(Xd: np.ndarray, resid: np.ndarray) -> np.ndarray:
+    """|Pearson r| of every column of ``Xd`` with ``resid`` in one centred product (was one np.corrcoef call per column, 12-F92); a constant column scores 0."""
+    Xc = Xd - Xd.mean(axis=0)
+    rc = resid - resid.mean()
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.abs(np.nan_to_num((Xc * rc[:, None]).sum(axis=0) / np.sqrt((Xc**2).sum(axis=0) * (rc**2).sum())))
+
+
 def run_bed(name, X, y, seed=0):
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=seed, stratify=y)
     rows = []
@@ -50,7 +58,7 @@ def run_bed(name, X, y, seed=0):
     dropped = [c for c in Xtr.columns if c not in Sset]
     if dropped:
         Xd = Xtr[dropped].values
-        corr = np.abs(np.nan_to_num([np.corrcoef(Xd[:, j], resid)[0, 1] for j in range(Xd.shape[1])]))
+        corr = abs_column_corr(Xd, resid)
         order_corr = [dropped[j] for j in np.argsort(corr)[::-1]]
         rbin = (resid > np.median(resid)).astype(int)
         mi = mutual_info_classif(Xd, rbin, random_state=seed)

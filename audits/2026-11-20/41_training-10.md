@@ -114,7 +114,6 @@ None. All 63 manifest files were read in full. Grep was used for callers and def
 
 - 41-F40: FIXED. The sample probe now takes the first non-null element via dropna().iloc[0]. Re-reading the loop found a worse defect: the branch tested 'dt is object', which is never true for a pandas dtype instance, so no object column was categorised or checked for nested embeddings. It now uses dt == object. Test tests/training/test_cluster41_ranker_object_columns_swept.py.
 
-- 41-F42: PARTIAL. Removed the duplicate logger and _NOT_AGGREGATABLE definitions, the doubled @dataclass on TemporalAuditResult, the unused importlib.util import and the unused second _SLUG_PATTERN in strategies/base.py. Not done: the truncated comment at the regression __init__ and the shared MTRESID helper (two call sites with different inputs, a small refactor left for the regression-report owner). Test tests/training/test_cluster41_duplicate_definitions_removed.py.
 
 - 41-F44: FIXED. The DSL render branch now also honours an explicit save_path / show by falling through to the matplotlib branch.
 
@@ -129,3 +128,5 @@ None. All 63 manifest files were read in full. Grep was used for callers and def
 - 41-F11: FIXED. Clustered-target detection masks the group ids with the same finite mask as y instead of requiring no NaN, so one missing label no longer hides a clustered target. test_cluster41_clustered_target_check_survives_a_nan_label.
 
 - 41-F14: PARTIAL. The predict()-fallback probabilities are now announced in the WARNING as hard 0/1 indicators whose ROC AUC / PR AUC / Brier / calibration are label metrics; gating each probabilistic block off on that path is not done (report_probabilistic_model_perf computes about 50 parameters' worth in one pass). test_cluster41_hard_label_probabilities_are_flagged.
+
+- 41-F42: FIXED. Duplicates removed earlier; now also the truncated comment at the regression __init__ is completed and the report printer calls _is_t_scale_composite_chart_name instead of repeating the MTRESID substring check. Test tests/training/test_cluster41_mtresid_predicate_shared.py.
