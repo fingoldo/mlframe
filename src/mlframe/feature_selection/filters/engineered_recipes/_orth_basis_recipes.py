@@ -101,14 +101,15 @@ def _apply_orth_pre_transform(x: np.ndarray, pre_transform: str, sd: Optional[fl
     return x
 
 
-_F64_MEMO: "OrderedDict[tuple, tuple]" = OrderedDict()  # (id of the frame matrix, address, shape, strides, dtype) -> (weak reference to that matrix, the column widened to float64, read-only)
+_F64_MEMO: "OrderedDict[tuple, tuple]" = OrderedDict()  # (id of the frame matrix, address, shape, strides, dtype) -> (weak reference to that matrix, the column widened to double, read-only)
 _F64_MEMO_LOCK = threading.Lock()
 _F64_MEMO_MAX_BYTES = 96 << 20
 _F64_MEMO_MIN_ROWS = 100_000
 
 
+# Intentional float64: the widening helper of the recipe evaluator (fit/replay bit-identity contract)
 def _as_float64(x: np.ndarray) -> np.ndarray:
-    """``np.asarray(x, dtype=np.float64)``, with the widened copy of a long column that is a VIEW of a frame matrix kept for the next recipe replayed on it.
+    """``np.asarray(x, dtype=np.double)``, with the widened copy of a long column that is a VIEW of a frame matrix kept for the next recipe replayed on it.
 
     The lazy engineered columns of one source (its ``He2``, ``He3`` and Fourier columns are replayed one after the other) each widened the same strided float32 column to a contiguous double one: a cache
     line an element, 8 ms of the 24 ms a replay at 500000 rows. The entry is keyed by the matrix the view lives in (a weak reference guards a recycled id: the entry is used only while that very matrix

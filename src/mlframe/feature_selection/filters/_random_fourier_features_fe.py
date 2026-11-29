@@ -80,6 +80,7 @@ def _apply_rff_params(X: np.ndarray, W: np.ndarray, b: np.ndarray, bandwidth: fl
     # Each row's dot product over the p sources is the same in a block as in one product, so the stored values are unchanged.
     step = max(1024, (64 << 20) // max(1, 8 * m))
     for r0 in range(0, n, step):
+        # Intentional float64: the random projection runs in double (W64)
         Z = (X[r0 : r0 + step].astype(np.float64) @ W64) / bandwidth + b
         np.cos(Z, out=Z)
         Z *= scale

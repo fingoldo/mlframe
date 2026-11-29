@@ -31,7 +31,7 @@ _SALT = 1
 
 
 _CODES_SRC = r"""
-extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {  // dtype-ok: the edges are float64 (padded by the caller), compared in double as the host kernel does
+extern "C" __global__ void edge_codes(const float* x, const double* edges, const int n_edges, const long long n, CODE_T* out) {  // dtype-ok: the edges are double (padded by the caller), compared in double as the host kernel does
     extern __shared__ double edge_s[];
     const long long col = blockIdx.y;
     for (int e = threadIdx.x; e < n_edges; e += blockDim.x) edge_s[e] = edges[col * n_edges + e];

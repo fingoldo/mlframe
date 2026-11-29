@@ -47,14 +47,14 @@ def test_kaleido_chart_save_failure_logs_error_and_does_not_raise(monkeypatch, c
 
 
 def test_training_loop_sites_marked_best_effort():
-    """The multilabel-stack and post-hoc-calibration except handlers carry a marker."""
+    """The post-hoc-calibration except handler carries a marker; the multilabel label-stack failure is no longer a swallow, it logs a warning naming the loss CatBoost falls back to."""
     import mlframe.training._training_loop as tl
     import mlframe.training._training_loop_cb_utils as tl_cb_utils
     import mlframe.training._training_loop_fallback_helpers as tl_fallback
 
     # the facade's fallback body is split into helper modules; the markers live next to their handlers
     src = comment_text(tl, tl_cb_utils, tl_fallback)
-    assert src.count("# best-effort:") == 2
+    assert src.count("# best-effort:") == 1
 
 
 def test_dummy_baseline_overlay_save_failure_logs_and_returns_figure(tmp_path, caplog):

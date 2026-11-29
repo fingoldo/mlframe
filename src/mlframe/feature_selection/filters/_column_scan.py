@@ -138,7 +138,7 @@ def _scan_host(columns):
 
 
 _KERNEL_SRC = r"""
-extern "C" __global__ void column_scan(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, double* __restrict__ part_lo, double* __restrict__ part_hi,  // dtype-ok: the partial minima / maxima buffers are allocated float64 by the caller so float32 and float64 columns compare exactly
+extern "C" __global__ void column_scan(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, double* __restrict__ part_lo, double* __restrict__ part_hi,  // dtype-ok: the partial minima / maxima buffers are allocated double by the caller so float32 and double columns compare exactly
                                        unsigned char* __restrict__ part_bad) {
     const int j = blockIdx.x * blockDim.x + threadIdx.x;
     if (j >= b) return;
@@ -161,7 +161,7 @@ _THREADS = 128
 
 
 def _kernel(cp, dtype):
-    """The compiled one-pass scan kernel for ``dtype`` (float32 or float64)."""
+    """The compiled one-pass scan kernel for ``dtype`` (float32 or double)."""
     key = np.dtype(dtype).str
     with _KERNEL_LOCK:
         if key not in _KERNELS:
@@ -172,7 +172,7 @@ def _kernel(cp, dtype):
 
 @releases_cached_blocks
 def scan_matrix_device(md: Any) -> Any:
-    """``(all finite, min, max)`` per column of the device matrix ``md`` ``(n, b)`` (float32 or float64, C order): ONE pass over the matrix, a thread per column and row chunk (the reads of a warp are
+    """``(all finite, min, max)`` per column of the device matrix ``md`` ``(n, b)`` (float32 or double, C order): ONE pass over the matrix, a thread per column and row chunk (the reads of a warp are
     consecutive columns of one row, coalesced), partial results per chunk reduced on the device; the three results come back to the host."""
     import cupy as cp
 
@@ -193,8 +193,9 @@ def _scan_device(columns):
     k = len(columns)
     n = int(columns[0].shape[0])
     dt = np.result_type(*[c.dtype for c in columns])
+    # Intentional float64: the dtypes this device scan accepts
     if dt not in (np.float32, np.float64):
-        raise TypeError(f"device column scan takes float32 / float64 columns, got {dt}")
+        raise TypeError(f"device column scan takes single or double precision columns, got {dt}")
     col_block = max(1, _BLOCK_BYTES // max(1, n * int(np.dtype(dt).itemsize)))
     finite = np.empty(k, dtype=bool)
     lo = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
@@ -229,6 +230,7 @@ def _variance_matrix_njit(m, shift, var_out):
     for b in prange(nb):
         for i in range(b * _ROW_BLOCK, min(n, b * _ROW_BLOCK + _ROW_BLOCK)):
             for j in range(k):
+                # Intentional float64: the shifted double sums of the variance reference
                 d = np.float64(m[i, j]) - shift[j]
                 s1[b, j] += d
                 s2[b, j] += d * d
@@ -243,7 +245,7 @@ def _variance_matrix_njit(m, shift, var_out):
 
 
 _VAR_KERNEL_SRC = r"""
-extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, const double* __restrict__ shift, double* __restrict__ p1,  // dtype-ok: shift and the partial sums are allocated float64 by the caller (shifted double sums)
+extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, const double* __restrict__ shift, double* __restrict__ p1,  // dtype-ok: shift and the partial sums are allocated double by the caller (shifted double sums)
                                           double* __restrict__ p2) {
     const int j = blockIdx.x * blockDim.x + threadIdx.x;
     if (j >= b) return;
@@ -264,7 +266,7 @@ _VAR_KERNELS: dict = {}
 
 @releases_cached_blocks
 def variance_matrix_device(md: Any) -> Any:
-    """Population variance per column of the device matrix ``md`` ``(n, b)`` (float32 / float64) from shifted double sums, one pass, partials per row chunk reduced on the device (NaN where a value is
+    """Population variance per column of the device matrix ``md`` ``(n, b)`` (float32 / double) from shifted double sums, one pass, partials per row chunk reduced on the device (NaN where a value is
     not finite); returned on the host."""
     import cupy as cp
 
@@ -275,6 +277,7 @@ def variance_matrix_device(md: Any) -> Any:
             _VAR_KERNELS[key] = cp.RawModule(code=_VAR_KERNEL_SRC.replace("{T}", "float" if np.dtype(md.dtype) == np.float32 else "double")).get_function("column_moments")
         var_kernel = _VAR_KERNELS[key]
     chunks = -(-n // _ROWS_PER_CHUNK)
+    # Intentional float64: the shift of the variance is taken in double
     shift = md[0].astype(cp.float64)
     p1 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares
     p2 = cp.empty((chunks, b), dtype=cp.float64)  # Intentional float64: shifted sums of squares

@@ -419,7 +419,8 @@ def _candidate_corrs_batch(X: Any, live: list, candidates: "list[tuple[int, int]
     for k in sorted({k for pair in candidates for k in pair}):
         try:
             w = _column_in_matrix(np.asarray(_column_values(X, live[k])))
-        except Exception:  # a column that cannot be read as an array: one by one
+        except Exception as exc:  # a column that cannot be read as an array: one by one
+            logger.debug("degenerate audit: column %r cannot be read as an array (%s: %s)", live[k], type(exc).__name__, exc)
             unreadable.append(k)
             continue
         if w is None or w[0].dtype.kind != "f" or (base is not None and w[0] is not base):

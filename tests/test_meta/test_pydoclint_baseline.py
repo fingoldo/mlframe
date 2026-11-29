@@ -21,6 +21,8 @@ from pathlib import Path
 
 from py_ci_shared.baseline_ratchet import Baseline
 
+from tests.test_meta._scan_guard import assert_scanned_enough
+
 TEST_META_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TEST_META_DIR.parent.parent
 SRC_DIR = REPO_ROOT / "src" / "mlframe"
@@ -79,6 +81,7 @@ def _run_pydoclint() -> dict[str, str]:
         report = "\n".join(pool.map(lambda shard: _run_pydoclint_shard(pydoclint_exe, shard), shards))
     found: dict[str, str] = {}
     current_file: str | None = None
+    scanned = 0
     for line in report.splitlines():
         if line.startswith("Skipping files"):
             continue
@@ -94,6 +97,8 @@ def _run_pydoclint() -> dict[str, str]:
             found[key] = message.strip()
         elif line.strip() and not line.startswith(" "):
             current_file = line.strip().replace("\\", "/")
+            scanned += 1
+    assert_scanned_enough(scanned, "src/mlframe (files in the pydoclint report)")
     return found
 
 

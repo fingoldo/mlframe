@@ -4,6 +4,8 @@ out of sync across copies.
 """
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 
@@ -38,7 +40,7 @@ def coerce_float_2d(vals: np.ndarray) -> np.ndarray:
 UNHASHABLE_PROBE_ROWS: int = 1000
 
 
-def holds_non_scalar_elements(values, probe_rows: int = UNHASHABLE_PROBE_ROWS) -> bool:
+def holds_non_scalar_elements(values: Any, probe_rows: int = UNHASHABLE_PROBE_ROWS) -> bool:
     """True when the first ``probe_rows`` non-null elements of a pandas object ``values`` include a list, tuple or ndarray (an embedding column that cannot be categorised).
 
     Scanning the whole column cost one ``isinstance`` call per row per object column (about 200M calls for 10M rows x 20 columns); a column of such elements is uniform in practice, so a bounded probe decides it.

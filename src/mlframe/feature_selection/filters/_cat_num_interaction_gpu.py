@@ -4,7 +4,7 @@ The host fit makes one pass over the rows per fold and per pair (six passes of a
 ``(column, fold, category)`` keys gives the per-fold, per-category sums and counts of all numeric columns of a block, the training sums of a fold are the total minus that fold's sums, the shrunken
 per-category means, the out-of-fold prediction (a gather by ``fold * n_cats + category``) and the residual follow as array operations, and only the residual block and the full-data sums come back.
 
-The sums are float64 like the host's but are added in a different order, so the values agree with the host's to rounding (the residual is stored in the criterion dtype, float32 by default, where a
+The sums are double like the host's but are added in a different order, so the values agree with the host's to rounding (the residual is stored in the criterion dtype, float32 by default, where a
 difference of the last digit of a few values is possible); the global mean of a column is taken on the host exactly as the host fit takes it. Host or device is chosen per call from the kernel-tuning
 entry ``cat_num_interaction_backend`` (work = rows x numeric columns), else from the ``DEVICE_FALLBACK_ROWS`` floor.
 """
@@ -70,9 +70,11 @@ def cat_num_block_device(
             xs = cp.asarray(np.stack(columns))
             if dev_cache is not None and block_key is not None:
                 dev_cache[block_key] = xs
+        # Intentional float64: the group sums are accumulated in double like the host kernel
         x = xs.astype(cp.float64)
         valid = cp.isfinite(x)
         v0 = cp.where(valid, x, 0.0)
+        # Intentional float64: the group sums are accumulated in double like the host kernel
         w = valid.astype(cp.float64)
         key = cp.asarray(np.ascontiguousarray(fold_ids, dtype=np.int64)) * C + cp.asarray(np.ascontiguousarray(inverse, dtype=np.int64))
         cells = F * C
@@ -105,7 +107,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     cols = {f"n{j}": rng.standard_normal(n).astype(np.float32) for j in range(_SWEEP_NUMS)}
     for j in range(0, _SWEEP_NUMS, 10):
         cols[f"n{j}"][::17] = np.nan
-    frame = pd.DataFrame({"c": rng.integers(0, _SWEEP_CATS, n).astype(str), **cols})
+    frame = pd.DataFrame({"c": rng.integers(0, _SWEEP_CATS, n).astype(str), **cols}, copy=False)
     return (frame, rng.integers(0, 2, n), "c", [f"n{j}" for j in range(_SWEEP_NUMS)])
 
 

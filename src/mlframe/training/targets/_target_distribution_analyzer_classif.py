@@ -58,7 +58,7 @@ def _group_ids_pathologies(group_ids, y, finite, n, y_for_stats, diagnostics, pa
         gids = np.asarray(group_ids).reshape(-1)
         # A NaN in y used to switch the whole clustered-target check off (``finite.sum() == n`` was required), silently. The group ids are masked with the same
         # finite mask as y_for_stats instead, so one missing target no longer hides a clustered one (41-F11).
-        if gids.size == y.size and finite.size == y.size and int(finite.sum()) == int(np.asarray(y_for_stats).size):
+        if gids.size == y.size and finite.size == y.size and int(finite.sum()) == int(np.size(y_for_stats)):
             ratio = _within_between_group_variance_ratio(y_for_stats, gids[finite])
             diagnostics["within_between_group_var_ratio"] = ratio
             if math.isfinite(ratio) and ratio < _CLUSTERED_TARGET_VARIANCE_RATIO:

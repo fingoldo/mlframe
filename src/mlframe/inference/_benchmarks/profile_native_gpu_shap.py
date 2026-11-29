@@ -13,6 +13,7 @@ Two parts:
 """
 from __future__ import annotations
 
+import logging
 import time
 
 import numpy as np
@@ -35,7 +36,8 @@ def cuda_available() -> bool:
 
         xgb.XGBClassifier(n_estimators=1, device="cuda", tree_method="hist").fit(np.zeros((8, 2), dtype=np.float32), np.array([0, 1] * 4))
         return True
-    except Exception:
+    except Exception as exc:
+        logging.getLogger(__name__).warning("no usable CUDA device for xgboost (%s: %s)", type(exc).__name__, exc)
         return False
 
 

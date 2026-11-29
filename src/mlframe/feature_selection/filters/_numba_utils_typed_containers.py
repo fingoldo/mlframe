@@ -14,27 +14,30 @@ import numpy as np
 from numba import njit, types
 from numba.typed import Dict, List
 
+# Intentional float64: the memo cache holds doubles
 _ARRAY_F64_A = types.Array(types.float64, 1, "A")
 _ARRAY_F32_A = types.Array(types.float32, 1, "A")
+# Intentional float64: the memo cache holds doubles
 _ARRAY_F64_C = types.Array(types.float64, 1, "C")
 _ARRAY_F32_C = types.Array(types.float32, 1, "C")
 
 
 @njit(cache=True)
 def new_unicode_f64_dict() -> Any:
-    """An empty typed ``Dict`` with ``str`` keys and float64 values (the memo-cache type of the information-theory kernels)."""
+    """An empty typed ``Dict`` with ``str`` keys and double values (the memo-cache type of the information-theory kernels)."""
+    # Intentional float64: the memo cache holds doubles
     return Dict.empty(key_type=types.unicode_type, value_type=types.float64)
 
 
 @njit(cache=True)
 def set_unicode_f64(cache: Any, key: str, value: float) -> None:
-    """``cache[key] = value`` on a ``str -> float64`` typed dict."""
+    """``cache[key] = value`` on a ``str -> double`` typed dict."""
     cache[key] = value
 
 
 @njit(cache=True)
 def new_f64_a_list() -> Any:
-    """An empty typed list of 1-D float64 arrays of any layout."""
+    """An empty typed list of 1-D double arrays of any layout."""
     return List.empty_list(_ARRAY_F64_A)
 
 
@@ -46,7 +49,7 @@ def new_f32_a_list() -> Any:
 
 @njit(cache=True)
 def new_f64_c_list() -> Any:
-    """An empty typed list of C-contiguous 1-D float64 arrays."""
+    """An empty typed list of C-contiguous 1-D double arrays."""
     return List.empty_list(_ARRAY_F64_C)
 
 
@@ -69,20 +72,20 @@ _KEY_SEP = "\x00"
 
 @njit(cache=True)
 def unicode_f64_len(cache: Any) -> int:
-    """``len(cache)`` of a ``str -> float64`` typed dict."""
+    """``len(cache)`` of a ``str -> double`` typed dict."""
     return len(cache)
 
 
 @njit(cache=True)
 def unicode_f64_contains(cache: Any, key: str) -> bool:
-    """``key in cache`` of a ``str -> float64`` typed dict."""
+    """``key in cache`` of a ``str -> double`` typed dict."""
     return key in cache
 
 
 @njit(cache=True)
 def unicode_f64_lookup(cache: Any, key: str, default: float) -> float:
-    """``cache.get(key, default)`` of a ``str -> float64`` typed dict."""
-    return cache.get(key, default)
+    """``cache.get(key, default)`` of a ``str -> double`` typed dict."""
+    return cache.get(key, default)  # type: ignore[no-any-return]  # the typed dict is an untyped numba container to mypy
 
 
 @njit(cache=True)
@@ -112,7 +115,7 @@ def is_unicode_f64_dict(obj: Any) -> bool:
 
 
 def typed_len(cache: Any) -> int:
-    """``len(cache)`` of a plain mapping or a ``str -> float64`` typed dict, without compiling numba's ``len`` method."""
+    """``len(cache)`` of a plain mapping or a ``str -> double`` typed dict, without compiling numba's ``len`` method."""
     return int(unicode_f64_len(cache)) if is_unicode_f64_dict(cache) else len(cache)
 
 
@@ -140,7 +143,7 @@ def typed_get(cache: Any, key: str, default: Optional[float] = None) -> Optional
 
 
 def typed_items(cache: Any) -> "list[tuple[str, float]]":
-    """``list(cache.items())`` of a plain mapping or a ``str -> float64`` typed dict, in the dict's own order."""
+    """``list(cache.items())`` of a plain mapping or a ``str -> double`` typed dict, in the dict's own order."""
     if not is_unicode_f64_dict(cache):
         return list(cache.items())
     n = int(unicode_f64_len(cache))
@@ -154,7 +157,7 @@ def typed_items(cache: Any) -> "list[tuple[str, float]]":
 
 
 def typed_to_dict(cache: Any) -> dict:
-    """``dict(cache)`` of a plain mapping or a ``str -> float64`` typed dict."""
+    """``dict(cache)`` of a plain mapping or a ``str -> double`` typed dict."""
     return dict(typed_items(cache)) if is_unicode_f64_dict(cache) else dict(cache)
 
 
@@ -164,7 +167,7 @@ def typed_keys(cache: Any) -> "list[str]":
 
 
 def typed_dict_from(mapping: Optional[Any]) -> Any:
-    """A new ``str -> float64`` typed dict holding the items of ``mapping`` (``None`` or empty: an empty one); built and filled inside cached kernels."""
+    """A new ``str -> double`` typed dict holding the items of ``mapping`` (``None`` or empty: an empty one); built and filled inside cached kernels."""
     cache = new_unicode_f64_dict()
     if not mapping:
         return cache
@@ -174,5 +177,6 @@ def typed_dict_from(mapping: Optional[Any]) -> Any:
         for k in keys:
             set_unicode_f64(cache, k, float(mapping[k]))
         return cache
+    # Intentional float64: the memo cache holds doubles
     _fill_unicode_f64(cache, joined, _KEY_SEP, np.fromiter((mapping[k] for k in keys), dtype=np.float64, count=len(keys)))
     return cache

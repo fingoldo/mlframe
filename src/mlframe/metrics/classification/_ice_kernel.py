@@ -14,7 +14,7 @@ from typing import cast
 import numpy as np
 import numba
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
-from mlframe.metrics.calibration._calibration_metrics import calibration_metrics_from_freqs
+from mlframe.metrics.calibration.shared import calibration_metrics_from_freqs
 
 logger = logging.getLogger(__name__)
 

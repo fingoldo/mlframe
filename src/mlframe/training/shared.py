@@ -7,6 +7,7 @@ helper can move inside the package without breaking its users, and the private-i
 from . import (
     _patch_lgb_feature_names_in_setter as patch_lgb_feature_names_in_setter,
 )
+from ._dataset_cache_fingerprint import CONTENT_KEY_LEN
 from .io import (
     _write_save_meta_sidecar as write_save_meta_sidecar,
 )
@@ -15,6 +16,7 @@ from .trainer import (
 )
 
 __all__ = [
+    "CONTENT_KEY_LEN",
     "build_configs_from_params",
     "patch_lgb_feature_names_in_setter",
     "write_save_meta_sidecar",

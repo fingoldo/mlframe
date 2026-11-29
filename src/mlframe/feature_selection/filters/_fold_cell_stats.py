@@ -31,7 +31,7 @@ def fold_cell_sum_cnt(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Per-cell (sum, count) of y over rows outside fold ``skip_fold`` (``skip_fold=-1`` keeps every row), optionally restricted to ``valid``.
 
-    Summation runs in row order exactly like ``np.add.at`` on the boolean-masked arrays, so the result is bit-identical. Arrays already contiguous in the kernel's dtypes (int64 codes and fold ids, float64 y, bool valid) are passed without a copy.
+    Summation runs in row order exactly like ``np.add.at`` on the boolean-masked arrays, so the result is bit-identical. Arrays already contiguous in the kernel's dtypes (int64 codes and fold ids, double y, bool valid) are passed without a copy.
     """
     use_valid = valid is not None
     v = np.ascontiguousarray(valid, dtype=np.bool_) if valid is not None else np.ones(1, dtype=np.bool_)

@@ -50,6 +50,7 @@ def _drop_linearly_masked_incremental(X: np.ndarray, out: np.ndarray, order: lis
     basis: list[np.ndarray] = []
     n_kept = 0
     for j in order:
+        # Intentional float64: the masking regression is solved in double
         col = np.asarray(X[:, j], dtype=np.float64)
         t = col - col.mean()
         if n_kept and n > n_kept + 2:

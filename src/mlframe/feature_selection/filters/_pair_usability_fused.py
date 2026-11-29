@@ -134,5 +134,6 @@ def fused_pair_corr_f32(y: Any, operand_matrix: Any, pair_a: Any, pair_b: Any, f
     if n_pairs == 0:
         return cast(np.ndarray, cp.asnumpy(out))
     blocks = (n_pairs * 32 + _THREADS - 1) // _THREADS
+    # Intentional float64: the near-zero divisor threshold crosses as a double, as the kernel declares
     _kernel_for(cp, ids)((blocks,), (_THREADS,), (y_d, ops_d, pa, pb, np.int32(n_rows), np.int32(n_pairs), np.float64(eps), np.float32(cv2), out))  # launch-ok: one warp a (pair, form) and four warps a block: the lane mapping needs a multiple of 32
     return cast(np.ndarray, cp.asnumpy(out))

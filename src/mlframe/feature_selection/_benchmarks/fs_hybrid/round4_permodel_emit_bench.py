@@ -273,6 +273,7 @@ def run_with_retry(name, X, y, seed, runner=None, sleep=time.sleep):
     try:
         return runner(name, X, y, seed)
     except Exception as e:
+        logger.warning("run_bed %s seed=%s failed twice: %s: %s", name, seed, type(e).__name__, e)
         _ckpt(f"FAILED {name} seed={seed} twice: {type(e).__name__}: {e}")
         return dict(bed=name, seed=seed, error=f"{type(e).__name__}: {e}")
 
