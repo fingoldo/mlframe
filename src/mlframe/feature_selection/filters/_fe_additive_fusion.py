@@ -385,6 +385,12 @@ def _build_fusion_recipe(self: Any, ha: dict, hb: dict, _binary: str, fused_vals
     return name, recipe
 
 
+def is_escalation_name(name: Any) -> bool:
+    """Whether ``name`` is a column of the auto-escalation (its names start with ``esc_`` or carry one of its basis tags)."""
+    text = str(name)
+    return text.startswith("esc_") or "esc_poly_" in text or "esc_fourier_" in text or "esc_chirp_" in text
+
+
 def propose_additive_fusions(
     self,
     *,
@@ -407,6 +413,9 @@ def propose_additive_fusions(
     names the caller must drop from ``selected_vars`` / ``engineered_recipes`` (they are
     now carried by the fused compound). Pure / no live state captured (picklable fit).
     """
+    if not bool(getattr(self, "fe_escalation_feedforward_enable", False)):
+        # the escalation's columns are terminal (fused into a sum they would drop the clean columns beside them: the pair stage keeps them out of its pool the same way)
+        newly_engineered_names = [nm for nm in newly_engineered_names if not is_escalation_name(nm)]
     _gpu_result = _try_gpu_resident_fusions(
         self, engineered_recipes, engineered_continuous, newly_engineered_names, raw_name_set, cols, classes_y, X, nbins, seed, verbose,
     )
