@@ -6,12 +6,11 @@ Run: python -m mlframe.competition._benchmarks.bench_train_test_union_frequency
 
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import profile_report
 import pandas as pd
 
 from mlframe.competition.train_test_union_frequency import train_test_union_frequency_encode
@@ -50,15 +49,7 @@ def main() -> None:
 
     train_series, test_series = _make_bench_version_series(50_000, 20_000, 200)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    train_test_union_frequency_encode(train_series, test_series, hierarchical_split_sep=".")
-    profiler.disable()
-
-    stream = StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumulative")
-    stats.print_stats(30)
-    print(stream.getvalue())
+    profile_report(lambda: train_test_union_frequency_encode(train_series, test_series, hierarchical_split_sep="."))
 
 
 if __name__ == "__main__":

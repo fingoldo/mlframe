@@ -11,12 +11,11 @@ measures the backends; that is expected ``async_sweep=True`` behaviour, not a re
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.votenrank._benchmarks._bench_shared import profile_block
 
 from mlframe.votenrank.confidence_gated_blend import confidence_gated_blend
 
@@ -63,14 +62,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n_samples={n_samples:>9,} n_calls={n_calls:>4} -> {wall * 1000:9.2f} ms total, {wall / n_calls * 1e6:9.2f} us/call")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(1_000_000, 50)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15):
+        _run(1_000_000, 50)
 
     print("--- per_sample_gate_calibration=True path (fresh isotonic fit every call) ---")
     for n_samples, n_calibration, n_calls in [(10_000, 2_000, 200), (1_000_000, 2_000, 20)]:
@@ -82,11 +75,5 @@ if __name__ == "__main__":
             f"{wall * 1000:9.2f} ms total, {wall / n_calls * 1e6:9.2f} us/call"
         )
 
-    profiler_cal = cProfile.Profile()
-    profiler_cal.enable()
-    _run_calibrated(1_000_000, 2_000, 20)
-    profiler_cal.disable()
-    buf_cal = StringIO()
-    stats_cal = pstats.Stats(profiler_cal, stream=buf_cal).sort_stats("cumulative")
-    stats_cal.print_stats(15)
-    print(buf_cal.getvalue())
+    with profile_block(15):
+        _run_calibrated(1_000_000, 2_000, 20)

@@ -4,12 +4,11 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_rank_percentile_stacking``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.votenrank._benchmarks._bench_shared import profile_block
 
 from mlframe.votenrank.rank_percentile_stacking import rank_percentile_transform
 
@@ -37,21 +36,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"[smoothed] n_oof={n_oof:>9,} n_test={n_test:>9,} n_calls={n_calls:>3} -> " f"{wall * 1000:9.2f} ms total, {wall / n_calls * 1000:9.3f} ms/call")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(1_000_000, 500_000, 5)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15):
+        _run(1_000_000, 500_000, 5)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(1_000, 500, 20, smoothing=0.35)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("[smoothed]")
-    print(buf.getvalue())
+    with profile_block(15, header="[smoothed]"):
+        _run(1_000, 500, 20, smoothing=0.35)

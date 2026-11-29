@@ -24,23 +24,23 @@ def _make_scaled_noised_integer_feature(rng: np.random.Generator, n: int, true_s
     return true_int * true_step + noise, true_int
 
 
-def _run_once() -> None:
+def _setup():
+    """Features built once, outside the profiled window."""
     rng = np.random.default_rng(42)
+    singles = [_make_scaled_noised_integer_feature(rng, n=n, true_step=0.037, noise_scale=0.037 * 0.03, int_high=max(50, n // 20))[0] for n in (1_000, 10_000, 100_000)]
+    features = {f"feat_{i}": _make_scaled_noised_integer_feature(rng, n=5_000, true_step=0.01 * (i + 1), noise_scale=0.01 * (i + 1) * 0.03, int_high=300)[0] for i in range(20)}
+    return singles, features
 
-    sizes = [1_000, 10_000, 100_000]
-    for n in sizes:
-        x, _true_int = _make_scaled_noised_integer_feature(rng, n=n, true_step=0.037, noise_scale=0.037 * 0.03, int_high=max(50, n // 20))
+
+def _run_once(inputs) -> None:
+    singles, features = inputs
+    for x in singles:
         step = detect_quantization_step(x)
         derounded_feature(x, step)
-
-    features = {}
-    for i in range(20):
-        x, _ = _make_scaled_noised_integer_feature(rng, n=5_000, true_step=0.01 * (i + 1), noise_scale=0.01 * (i + 1) * 0.03, int_high=300)
-        features[f"feat_{i}"] = x
     rank_features_by_quantization_confidence(features)
 
 
-main = functools.partial(cprofile_main, _run_once)
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

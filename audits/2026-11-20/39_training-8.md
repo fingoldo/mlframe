@@ -181,7 +181,6 @@ Totals: 72 findings. P0: 0. P1: 20. P2: 26. P3: 26.
 - 39-F13: RESOLVED. Already correct: the warm-start probe is inside a conditional that short-circuits when warm_start is False, so no estimator is built. Pinned by tests/training/test_cluster39_learning_curve_no_probe_without_warm_start.py.
 - 39-F58: FIXED. Lookahead slow/fast sync issues one torch._foreach_lerp_ and one torch._foreach_copy_ instead of a per-parameter loop; numerically identical. Test tests/training/test_cluster39_lookahead_batched_sync.py; 17 lookahead tests pass.
 - 39-F30: WON'T FIX. Uncalled helpers are classified, not deleted (project rule): fingerprint_df and CustomHandler.signature have no production caller and are kept as public API. purge_by_df_token is NOT dead: the dataset-cache phase calls it through getattr (_phase_train_one_target_dataset_cache.py:193). No code change.
-- 39-F72: DEFERRED. The torch from_numpy benchmark's Strategy C measures a path the code does not produce, and the 0.014 ms figure needs re-measurement on the real path before the doc can be corrected. Deferred to a benchmark re-run. No code change.
 
 - 39-F38: FIXED. HGB TF-IDF cap is now applied on the feature-handling path: TF-IDF max_features is capped for hgb via _tfidf_params_for_model (was exported but never called). Test tests/training/test_cluster39_hgb_tfidf_cap_wired.py; 38 feature-handling tests pass.
 
@@ -202,3 +201,5 @@ Totals: 72 findings. P0: 0. P1: 20. P2: 26. P3: 26.
 - 39-F61: FIXED. generate_mlp logs a WARNING when output_activation is set for num_classes != 1 (no builder default exists in the current code). test_cluster39_output_activation_warns_for_classification.
 
 - 39-F24: DOCUMENTED. The global-prior constant for rows no forward-chaining fold holds out is documented (about 1/N own-label share); excluding them would use later labels.
+
+- 39-F72: FIXED. The phantom 'smart conditional' strategy (ascontiguousarray returns the same read-only array, so from_numpy still warned) is removed from code and docstring figures, the warning filter is scoped with catch_warnings inside bench(), and the path now names _base_tensor_helpers.py. Test: test_bench_runs_without_the_phantom_strategy_and_keeps_warnings_scoped.

@@ -4,12 +4,11 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_rank_splice``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.votenrank._benchmarks._bench_shared import profile_block
 
 from mlframe.votenrank.rank_splice import segment_rank_splice
 
@@ -38,22 +37,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n={n:>9} segment_frac={segment_frac:>4} n_calls={n_calls:>5} blend_weight=0.5 (soft blend) -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(1000000, 0.2, 200)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("hard cutover (blend_weight=0.0) profile:")
-    print(buf.getvalue())
+    with profile_block(15, header="hard cutover (blend_weight=0.0) profile:"):
+        _run(1000000, 0.2, 200)
 
-    profiler_blend = cProfile.Profile()
-    profiler_blend.enable()
-    _run(1000000, 0.2, 200, blend_weight=0.5)
-    profiler_blend.disable()
-    buf_blend = StringIO()
-    stats_blend = pstats.Stats(profiler_blend, stream=buf_blend).sort_stats("cumulative")
-    stats_blend.print_stats(15)
-    print("soft blend (blend_weight=0.5) profile:")
-    print(buf_blend.getvalue())
+    with profile_block(15, header="soft blend (blend_weight=0.5) profile:"):
+        _run(1000000, 0.2, 200, blend_weight=0.5)

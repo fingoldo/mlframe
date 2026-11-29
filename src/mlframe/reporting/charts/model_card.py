@@ -76,7 +76,7 @@ def _mcc(tp: float, tn: float, fp: float, fn: float) -> float:
 def _classification_metrics(sort: _ScoreSort, yt: np.ndarray, ys: np.ndarray, threshold: float) -> Dict[str, float]:
     """Headline classification metrics from the shared score sort (one O(n log n) pass already paid)."""
     from mlframe.metrics import fast_brier_score_loss
-    from mlframe.metrics.calibration import compute_ece_and_brier_decomposition
+    from mlframe.metrics.calibration import compute_ece_and_brier_decomposition, compute_ece_debiased
     from mlframe.reporting.charts.calibration import delong_auc_ci
     from mlframe.reporting.charts.binary import _ks_curve
 
@@ -90,6 +90,8 @@ def _classification_metrics(sort: _ScoreSort, yt: np.ndarray, ys: np.ndarray, th
     out["PR_AUC"] = float(np.sum(np.diff(np.concatenate(([0.0], recall))) * precision))
     ece, _, _, _, _ = compute_ece_and_brier_decomposition(yt.astype(np.float64), ys, _ECE_NBINS)
     out["ECE"] = float(ece)
+    # The plug-in ECE is biased upward on few rows (a calibrated model reads > 0); the traffic-light verdict is judged on the bias-corrected estimate the other charts use (20-F14).
+    out["ECE_debiased"] = float(compute_ece_debiased(yt.astype(np.float64), ys.astype(np.float64), _ECE_NBINS))
     out["Brier"] = float(fast_brier_score_loss(yt.astype(np.float64), ys))
     _, _, _, ks_stat, _ = _ks_curve(sort)
     out["KS"] = float(ks_stat)
@@ -105,7 +107,7 @@ def _classification_metrics(sort: _ScoreSort, yt: np.ndarray, ys: np.ndarray, th
 def _classification_verdict(m: Dict[str, float]) -> ModelCardVerdict:
     """GREEN/AMBER/RED on ROC_AUC discrimination, downgraded one step when ECE flags miscalibration."""
     auc = m["ROC_AUC"]
-    ece = m["ECE"]
+    ece = m.get("ECE_debiased", m["ECE"])  # debiased when available: the plug-in estimate would downgrade a calibrated model on few rows (20-F14)
     if auc >= AUC_GREEN:
         color, label = "green", "STRONG"
     elif auc >= AUC_AMBER:
@@ -113,14 +115,15 @@ def _classification_verdict(m: Dict[str, float]) -> ModelCardVerdict:
     else:
         color, label = "red", "WEAK"
     reason = f"ROC_AUC={auc:.3f}"
+    ece_name = "debiased ECE" if "ECE_debiased" in m else "ECE"
     # Calibration downgrade: a discriminating but badly-miscalibrated model is not production-green.
     if ece >= ECE_RED and color == "green":
         color, label = "amber", "MISCALIBRATED"
-        reason += f"; ECE={ece:.3f} (>= {ECE_RED:g}) drops it from green"
+        reason += f"; {ece_name}={ece:.3f} (>= {ECE_RED:g}) drops it from green"
     elif ece >= ECE_AMBER and color == "green":
-        reason += f"; calibration borderline (ECE={ece:.3f})"
+        reason += f"; calibration borderline ({ece_name}={ece:.3f})"
     else:
-        reason += f", ECE={ece:.3f}"
+        reason += f", {ece_name}={ece:.3f}"
     return ModelCardVerdict(color=color, label=label, reason=reason, headline=m)
 
 

@@ -6,11 +6,12 @@ Not for production use — profiles a Kaggle-only post-hoc "magic correction" gr
 
 from __future__ import annotations
 
-import cProfile
-import io
-import pstats
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.threshold_range_rescaler import ThresholdRangeRescaler
 
@@ -28,29 +29,24 @@ def _make_dataset(n: int, seed: int):
     return pred, y, subgroups
 
 
-def run_once(n: int, n_grid: int) -> None:
-    pred, y, subgroups = _make_dataset(n=n, seed=0)
-    rescaler = ThresholdRangeRescaler(
-        thresholds=np.linspace(0.1, 0.9, n_grid),
-        multipliers=np.linspace(0.5, 1.5, n_grid),
-        n_splits=5,
-        max_corrections=3,
-        random_state=0,
-    )
-    rescaler.fit(pred, y, subgroups)
+def _setup():
+    """Datasets built once, outside the profiled window."""
+    return [(n_grid, *_make_dataset(n=n, seed=0)) for n, n_grid in ((2_000, 9), (10_000, 17), (50_000, 17))]
 
 
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n, n_grid in ((2_000, 9), (10_000, 17), (50_000, 17)):
-        run_once(n=n, n_grid=n_grid)
-    profiler.disable()
+def _run_once(cases) -> None:
+    for n_grid, pred, y, subgroups in cases:
+        rescaler = ThresholdRangeRescaler(
+            thresholds=np.linspace(0.1, 0.9, n_grid),
+            multipliers=np.linspace(0.5, 1.5, n_grid),
+            n_splits=5,
+            max_corrections=3,
+            random_state=0,
+        )
+        rescaler.fit(pred, y, subgroups)
 
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumtime")
-    stats.print_stats(30)
-    print(stream.getvalue())
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

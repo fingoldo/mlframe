@@ -423,6 +423,37 @@ def _score_by_rel_panel(y_true, y_score, group_ids, shared: Optional[dict] = Non
     )
 
 
+def _top1_correct_by_bucket(sorted_y_true, sorted_y_score, group_starts, sizes, buckets) -> Tuple[list, list]:
+    """Per query-size bucket: ``(n queries whose top-scored doc holds the query's max relevance, n scorable queries)``, vectorised over the group-sorted layout (20-F20).
+
+    A query is scored when it has at least 2 documents, a positive max relevance and at least one finite score. The top doc is the FIRST document with the maximum
+    score among the non-NaN ones (``np.nanargmax`` semantics); a tie on relevance with the max counts as correct. Replaces a Python loop over every query.
+    """
+    n_groups = int(sizes.size)
+    starts = np.asarray(group_starts[:-1], dtype=np.int64)
+    rels = np.asarray(sorted_y_true)
+    scores = np.asarray(sorted_y_score, dtype=np.float64)
+    gid = np.repeat(np.arange(n_groups), sizes)
+    rel_max = np.maximum.reduceat(rels, starts)
+    any_finite = np.add.reduceat(np.isfinite(scores).astype(np.int64), starts) > 0
+    valid = ~np.isnan(scores)
+    fill = np.where(valid, scores, -np.inf)
+    gmax = np.maximum.reduceat(fill, starts)
+    hit_pos = np.flatnonzero(valid & (fill == gmax[gid]))
+    first_g, first_idx = np.unique(gid[hit_pos], return_index=True)
+    top_pos = np.full(n_groups, -1, dtype=np.int64)
+    top_pos[first_g] = hit_pos[first_idx]
+    scored = (sizes >= 2) & (rel_max > 0) & any_finite & (top_pos >= 0)
+    is_correct = np.zeros(n_groups, dtype=bool)
+    is_correct[scored] = rels[top_pos[scored]] == rel_max[scored]
+    correct, counts = [], []
+    for blo, bhi in buckets:
+        in_bucket = scored & (sizes >= blo) & (sizes <= bhi)
+        counts.append(int(in_bucket.sum()))
+        correct.append(int((in_bucket & is_correct).sum()))
+    return correct, counts
+
+
 def _top1_by_qsize_panel(y_true, y_score, group_ids, shared: Optional[dict] = None) -> PanelSpec:
     """Top-1 accuracy bucketed by query size, as a categorical bar.
 
@@ -436,31 +467,7 @@ def _top1_by_qsize_panel(y_true, y_score, group_ids, shared: Optional[dict] = No
     """
     sorted_y_true, sorted_y_score, group_starts, sizes = _sorted_layout(y_true, y_score, group_ids, shared)
     buckets = [(2, 3), (4, 5), (6, 8), (9, 15), (16, 10**9)]
-    correct = [0] * len(buckets)
-    counts = [0] * len(buckets)
-    for gi in range(int(sizes.size)):  # group_starts is a BOUNDARY array (n_groups + 1 entries); sizes is per group
-        n = int(sizes[gi])
-        if n < 2:
-            continue
-        lo_i = int(group_starts[gi])
-        rels_q = sorted_y_true[lo_i : lo_i + n]
-        scores_q = sorted_y_score[lo_i : lo_i + n]
-        rel_max = rels_q.max()
-        if rel_max <= 0:
-            continue  # no relevant doc -> degenerate query
-        # nan-safe argmax: a NaN score picked as top would under-report correct@1 silently.
-        _finite = np.isfinite(scores_q)
-        if not _finite.any():
-            continue  # all-NaN query: cannot pick a top document
-        top_pred_idx = int(np.argmax(scores_q)) if _finite.all() else int(np.nanargmax(scores_q))
-        # "Correct" = the predicted top holds the maximum relevance in the query (ties count as correct).
-        is_correct = rels_q[top_pred_idx] == rel_max
-        for b_idx, (blo, bhi) in enumerate(buckets):
-            if blo <= n <= bhi:
-                counts[b_idx] += 1
-                if is_correct:
-                    correct[b_idx] += 1
-                break
+    correct, counts = _top1_correct_by_bucket(sorted_y_true, sorted_y_score, group_starts, sizes, buckets)
     accs = np.array([(c / n_) if n_ > 0 else np.nan for c, n_ in zip(correct, counts)])
     populated = np.flatnonzero(np.array(counts) > 0)
     if populated.size == 0:

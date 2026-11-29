@@ -14,6 +14,8 @@ from typing import Any, List, Optional, Tuple
 
 import numpy as np
 
+from mlframe.reporting.charts._coerce_shared import holds_non_scalar_elements
+
 logger = logging.getLogger(__name__)
 
 def _model_text_feature_names(model: Any, carrier_columns: Optional[List[str]]) -> set:
@@ -64,7 +66,7 @@ def _carrier_with_categoricals(carrier: Any, model: Any = None) -> Any:
     # can't hash into the category-uniquing table. Drop such columns from the cast set (a single embedding vector
     # isn't a meaningful category anyway); they stay their original object dtype and the model call downstream
     # either handles them natively or fails on its own terms, same as any other unsupported dtype.
-    obj_cols = [c for c in obj_cols if not any(isinstance(v, (list, tuple, np.ndarray)) for v in carrier[c])]
+    obj_cols = [c for c in obj_cols if not holds_non_scalar_elements(carrier[c])]  # bounded probe, not a scan of every row (20-F24)
     text_cols = _model_text_feature_names(model, list(carrier.columns)) if model is not None else set()
     obj_cols = [c for c in obj_cols if c not in text_cols]
     return carrier.assign(**{c: carrier[c].astype("category") for c in obj_cols}) if obj_cols else carrier

@@ -28,6 +28,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from mlframe.reporting.charts._coerce_shared import UNHASHABLE_PROBE_ROWS, holds_non_scalar_elements
 from mlframe.reporting.spec import AnnotationPanelSpec, BarPanelSpec, FigureSpec, PanelSpec
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ except ImportError:  # numba unavailable: two-bincount numpy fallback (bit-ident
 
 # Rows probed when deciding whether an object column holds non-scalar (unhashable) elements. The probe is a
 # Python-level scan, so it must not be O(n): see the call site for the measured cost of scanning the whole column.
-_UNHASHABLE_PROBE_ROWS: int = 1000
+_UNHASHABLE_PROBE_ROWS: int = UNHASHABLE_PROBE_ROWS
 
 
 def level_woe(
@@ -125,7 +126,7 @@ def _iter_categorical_columns(X: Any, features: Optional[Sequence[str]]):
             # categorized -- ``s.astype("category")`` factorizes via hashing, and numpy arrays/lists aren't
             # hashable, raising "TypeError: unhashable type: 'numpy.ndarray'". A single embedding vector isn't
             # a meaningful category anyway, so treat such a column as non-categorical here.
-            return not any(isinstance(v, (list, tuple, np.ndarray)) for v in col)
+            return not holds_non_scalar_elements(col)  # probes the first _UNHASHABLE_PROBE_ROWS non-null rows (20-F22)
         # pandas' dedicated string dtype (StringDtype, and the newer numpy-backed "str" dtype some
         # pandas versions/configs infer by default for plain-string columns instead of object) can
         # only ever hold actual strings/NA -- no embedding-column hashability concern, unlike object.

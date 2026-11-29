@@ -69,18 +69,14 @@ _AUC_FIRST = (("roc_auc", "higher"), ("ice", "lower"))
 
 
 def _choose(flavour_metrics: dict, order, split="oof") -> Any:
-    """Mirror of _choose_ensemble_flavour ranking logic for a given probe order."""
-    for metric, direction in order:
-        scored = [(k, m[split].get(metric)) for k, m in flavour_metrics.items()]
-        scored = [(k, s) for k, s in scored if s is not None and np.isfinite(s)]
-        if not scored:
-            continue
-        if direction == "lower":
-            scored.sort(key=lambda kv: (kv[1], kv[0]))
-        else:
-            scored.sort(key=lambda kv: (-kv[1], kv[0]))
-        return scored[0][0]
-    return next(iter(flavour_metrics))
+    """Winning flavour for a probe ``order``, decided by the PRODUCTION chooser (``_choose_ensemble_flavour_and_surface``) rather than a copy of its ranking (18-F20)."""
+    from types import SimpleNamespace
+
+    from mlframe.training.core._ensemble_chooser import _choose_ensemble_flavour_and_surface
+
+    ensembles = {k: SimpleNamespace(metrics={split: dict(m[split])}) for k, m in flavour_metrics.items()}
+    candidates = tuple((split, metric, direction) for metric, direction in order)
+    return _choose_ensemble_flavour_and_surface(ensembles, rank_metric_candidates=candidates)[0]
 
 
 def run():

@@ -352,8 +352,12 @@ def compute_pdp(
     ice: bool = True,
     centered: bool = False,
     seed: int = 0,
+    view: Any = None,
 ) -> dict:
     """One-feature partial dependence + ICE.
+
+    ``view`` is an optional precomputed ``_as_2d(X)`` triple: ``pdp_panel`` densifies the frame once and passes it through instead of paying the
+    whole-frame densify (``to_numpy`` plus per-column factorize) in every helper (20-F18).
 
     Subsamples to ``sample`` rows, then for each grid value sets the feature column to that value across all
     sampled rows and predicts ONCE (vectorized over rows) -- ``grid`` predict calls total, independent of n.
@@ -367,7 +371,7 @@ def compute_pdp(
         ``kind``      : "proba" / "predict" (model output read)
         ``feature_index`` : resolved column index
     """
-    vals, carrier, names = _as_2d(X)
+    vals, carrier, names = view if view is not None else _as_2d(X)
     carrier = _carrier_with_categoricals(carrier, model)  # so categorical models can predict on the substituted block
     n, n_cols = vals.shape
     col_idx = _resolve_feature_index(feature, names, n_cols)
@@ -544,14 +548,15 @@ def pdp_panel(
     interaction shape is comparable across rows of different baselines. A degenerate single-point grid (constant
     feature) returns an AnnotationPanelSpec.
     """
-    _, _, names = _as_2d(X)
+    view = _as_2d(X)  # the ONE densify of this panel; compute_pdp and the support note reuse it (20-F18)
+    names = view[2]
     risk = catboost_pool_rebuild_risk(model)
     if risk:
         return AnnotationPanelSpec(
             text=f"PDP / ICE not computed: {risk}",
             title="PDP / ICE",
         )
-    res = compute_pdp(model, X, feature, grid=grid, sample=sample, ice=ice, centered=centered, seed=seed)
+    res = compute_pdp(model, X, feature, grid=grid, sample=sample, ice=ice, centered=centered, seed=seed, view=view)
     label = _feat_label(feature, names, res["feature_index"])
     gv = res["grid"]
     if gv.shape[0] < 2:
@@ -582,7 +587,7 @@ def pdp_panel(
 
     support_note = ""
     try:
-        _arr, _, _ = _as_2d(X)
+        _arr = view[0]
         _vals = np.asarray(_arr[:, res["feature_index"]], dtype=np.float64)
         _vals = _vals[np.isfinite(_vals)]
         if _vals.size and gv.shape[0] > 1:

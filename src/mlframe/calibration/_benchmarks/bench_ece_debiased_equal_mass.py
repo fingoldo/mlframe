@@ -148,7 +148,7 @@ def _run_one_n(n: int, seeds: Any, nbins_grid: Any, calib_scenarios: Any, miscal
     print("-" * 100)
     print(f"CALIBRATED per-cell wins (equal-mass closer to 0): {total_eqmass_wins}/{total_cells}")
     print("=" * 100)
-    print("MISCALIBRATED scenarios (true ECE > 0); both estimators must STILL flag (stay above ~0.03)")
+    print("MISCALIBRATED scenarios (true ECE > 0); both estimators should still flag; the values are printed for inspection and not gated (01-F11)")
     print("-" * 100)
     for sc in miscal_scenarios:
         for nb in nbins_grid:

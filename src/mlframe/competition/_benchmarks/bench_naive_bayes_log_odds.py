@@ -24,17 +24,20 @@ def _make_dataset(n: int, n_features: int, n_informative: int, seed: int):
     return X, y
 
 
-def _run_once() -> None:
-    for n, n_features, n_informative in [(2_000, 20, 3), (5_000, 50, 5), (8_000, 80, 3)]:
-        X_train, y_train = _make_dataset(n, n_features, n_informative, seed=0)
-        X_test, _ = _make_dataset(n, n_features, n_informative, seed=1)
+def _setup():
+    """Datasets built once, outside the profiled window."""
+    return [(_make_dataset(n, f, k, seed=0), _make_dataset(n, f, k, seed=1)[0]) for n, f, k in [(2_000, 20, 3), (5_000, 50, 5), (8_000, 80, 3)]]
+
+
+def _run_once(cases) -> None:
+    for (X_train, y_train), X_test in cases:
         ens = NaiveBayesLogOddsEnsembler(calibrate=False)
         ens.fit(X_train, y_train)
         ens.predict_proba(X_test)
         ens.predict_proba_average_baseline(X_test)
 
 
-main = functools.partial(cprofile_main, _run_once)
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

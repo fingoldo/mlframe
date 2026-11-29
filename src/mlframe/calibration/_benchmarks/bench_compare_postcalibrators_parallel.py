@@ -1,4 +1,4 @@
-"""Measures whether parallelising compare_postcalibrators's per-calibrator loop is worth the risk.
+"""Times the serial compare_postcalibrators per-calibrator loop (the baseline any parallelisation would have to beat).
 
 The audit flagged the loop (fitting ~15-20 independent third-party calibrators) as fully serial with
 no measured verdict either way. This script runs the real function (via a lightweight calibrator zoo
@@ -16,10 +16,10 @@ correctness risk to a function that also aggregates a shared metrics dict, a sha
 dict, and a shared full_name-collision counter across calibrators - all of which would need to
 move to a post-hoc reduce step rather than in-loop mutation under a process pool.
 
-Verdict: no actionable speedup measured at the realistic zoo size; the win is not clearly worth the
-correctness risk of parallelising a leakage/exception-isolation-hardened loop. Left as a documented,
-re-runnable benchmark (not deleted) so a future pass with a larger production zoo size, or a
-thread-backend attempt gated to calibrators confirmed GIL-releasing, can re-measure and revisit.
+Status: NOT a measurement of parallel vs serial. This script times only the SERIAL ``compare_postcalibrators`` call and prints one number; the
+timings quoted above were recorded by hand and no code here produces them. The reasoning above (process-spawn overhead of the same order as
+the per-calibrator cost, plus the shared-state aggregation risk) is an argument, not a result. Re-measure with a process- or thread-backed
+variant before acting on it; a larger production zoo size or a thread backend gated to GIL-releasing calibrators are the cases to try (01-F8).
 
 Run: PYTHONPATH=src python src/mlframe/calibration/_benchmarks/bench_compare_postcalibrators_parallel.py
 """

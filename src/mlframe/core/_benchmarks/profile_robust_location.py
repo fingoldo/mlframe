@@ -1,6 +1,7 @@
 """cProfile + scaling bench for robust location estimators (PZAD probweights).
 
-Run:  python -m mlframe.core._benchmarks.profile_robust_location
+Run:  python -m mlframe.core._benchmarks.profile_robust_location [--parallel]
+``--parallel`` also times the serial IRLS against the prange variant and fails if their results differ.
 
 robust_mean_mestimator is O(iters * n); geometric_median is O(iters * n * d). Both are njit.
 This harness times them across n to decide whether a prange variant is warranted (per the
@@ -49,7 +50,7 @@ def profile():
     pr = cProfile.Profile()
     pr.enable()
     for _ in range(5):
-        robust_mean_mestimator(x, weight="meshalkin")
+        robust_mean_mestimator(x)
         geometric_median(X)
     pr.disable()
     print("\n=== cProfile (n=100k, x5) ===")
@@ -65,14 +66,18 @@ def bench_parallel():
     wc = WEIGHTS.index("tukey")
     for n in (10_000, 100_000, 1_000_000):
         x = np.ascontiguousarray(rng.normal(0, 1, size=n))
+        s_result = _robust_mean_irls(x, wc, 4.685, -1.0, 50, 1e-8)
+        p_result = _robust_mean_irls_parallel(x, wc, 4.685, -1.0, 50, 1e-8)
+        if not np.allclose(np.asarray(s_result, dtype=float), np.asarray(p_result, dtype=float), rtol=1e-9):
+            raise AssertionError(f"prange IRLS diverged from the serial one at n={n}: {s_result!r} vs {p_result!r}")
         s = _best_of(_robust_mean_irls, x, wc, 4.685, -1.0, 50, 1e-8, n=4)
         p = _best_of(_robust_mean_irls_parallel, x, wc, 4.685, -1.0, 50, 1e-8, n=4)
         print(f"{n:>10} {s*1e3:>12.2f} {p*1e3:>14.2f} {s/p:>8.2f}x")
 
-if __name__ == "__main__" and "PARALLEL" in __import__("os").environ:
-    bench_parallel()
-
-
 if __name__ == "__main__":
+    import sys
+
+    if "--parallel" in sys.argv:
+        bench_parallel()
     bench()
     profile()

@@ -6,11 +6,12 @@ Run directly: `python bench_float_precision_denoise.py`.
 
 from __future__ import annotations
 
-import cProfile
-import pstats
-import io
+import functools
+
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import cprofile_main
 
 from mlframe.competition.float_precision_denoise import FloatPrecisionDenoiser
 
@@ -23,24 +24,18 @@ def _make_amex_like(n: int, scale: float, seed: int) -> np.ndarray:
     return true_value + noise
 
 
-def run_once(n: int) -> None:
-    noisy = _make_amex_like(n=n, scale=100.0, seed=0)
-    denoiser = FloatPrecisionDenoiser(max_decimal_pow=6, max_denominator=1000, use_floor=True)
-    denoiser.fit_transform(noisy)
+def _setup():
+    """Noisy inputs built once, outside the profiled window."""
+    return [_make_amex_like(n=n, scale=100.0, seed=0) for n in (1_000, 10_000, 100_000)]
 
 
-def main() -> None:
-    profiler = cProfile.Profile()
-    profiler.enable()
-    for n in (1_000, 10_000, 100_000):
+def _run_once(inputs) -> None:
+    for noisy in inputs:
         for _ in range(3):
-            run_once(n)
-    profiler.disable()
+            FloatPrecisionDenoiser(max_decimal_pow=6, max_denominator=1000, use_floor=True).fit_transform(noisy)
 
-    stream = io.StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumulative")
-    stats.print_stats(30)
-    print(stream.getvalue())
+
+main = functools.partial(cprofile_main, _run_once, _setup)
 
 
 if __name__ == "__main__":

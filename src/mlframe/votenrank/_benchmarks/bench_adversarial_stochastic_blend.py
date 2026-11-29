@@ -4,12 +4,9 @@ Run: ``python -m mlframe.votenrank._benchmarks.bench_adversarial_stochastic_blen
 """
 from __future__ import annotations
 
-from mlframe.votenrank._benchmarks._bench_shared import rmse
+from mlframe.votenrank._benchmarks._bench_shared import rmse, profile_block
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
@@ -61,21 +58,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"[diagnostics] n_samples={n_samples:>5} n_models={n_models:>2} n_iterations={n_iterations:>4} -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(2000, 3, 100)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print(buf.getvalue())
+    with profile_block(20):
+        _run(2000, 3, 100)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run_with_diagnostics(2000, 3, 100)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print("[diagnostics path]")
-    print(buf.getvalue())
+    with profile_block(20, header="[diagnostics path]"):
+        _run_with_diagnostics(2000, 3, 100)

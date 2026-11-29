@@ -6,12 +6,11 @@ Run: python -m mlframe.competition._benchmarks.bench_synthetic_row_detector
 
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
+
+from mlframe.competition._benchmarks._cprofile_bench_shared import profile_report
 import pandas as pd
 
 from mlframe.competition.synthetic_row_detector import count_encoding_shift_report, detect_synthetic_rows
@@ -42,16 +41,11 @@ def main() -> None:
 
     test_df = _make_bench_dataset(50_000, 50_000, 5)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    mask = detect_synthetic_rows(test_df)
-    count_encoding_shift_report(test_df, mask, warn=False)
-    profiler.disable()
+    def _profiled() -> None:
+        mask = detect_synthetic_rows(test_df)
+        count_encoding_shift_report(test_df, mask, warn=False)
 
-    stream = StringIO()
-    stats = pstats.Stats(profiler, stream=stream).sort_stats("cumulative")
-    stats.print_stats(30)
-    print(stream.getvalue())
+    profile_report(_profiled)
 
 
 if __name__ == "__main__":
