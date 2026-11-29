@@ -57,3 +57,28 @@ def walk_cached(tree: ast.AST) -> list[ast.AST]:
         hit = (tree, list(ast.walk(tree)))
         _NODE_LISTS[id(tree)] = hit
     return hit[1]
+
+
+_STATEMENT_NODES = (ast.stmt, ast.excepthandler, ast.match_case)
+_STATEMENT_LISTS: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
+
+
+def walk_statements(node: ast.AST) -> list[ast.AST]:
+    """``walk(node)`` restricted to statements, except handlers and match cases, in the same breadth-first order, computed once per node.
+
+    A statement can only be the child of another statement, so the walk never enters an expression: the scanners that look for assignments, returns, ``if``
+    and ``del`` statements and function definitions see the same nodes in the same order without visiting the (much larger) expression trees.
+    The node is stored beside its list so a recycled ``id`` can never return another tree's statements.
+    """
+    hit = _STATEMENT_LISTS.get(id(node))
+    if hit is not None and hit[0] is node:
+        return hit[1]
+    out: list[ast.AST] = [node]
+    index = 0
+    while index < len(out):
+        for child in ast.iter_child_nodes(out[index]):
+            if isinstance(child, _STATEMENT_NODES):
+                out.append(child)
+        index += 1
+    _STATEMENT_LISTS[id(node)] = (node, out)
+    return out

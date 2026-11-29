@@ -60,7 +60,7 @@ import orjson
 import pytest
 from py_ci_shared.nondiscriminating_shapes import SHAPE_HELP, shape_reasons
 
-from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
+from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_statements
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_nondiscriminating_assert_baseline.json"
@@ -95,8 +95,33 @@ def _own_nodes(func: ast.AST) -> list[ast.AST]:
     return nodes
 
 
+_STATEMENT_KINDS = (ast.stmt, ast.excepthandler, ast.match_case)
+_OWN_STATEMENTS: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
+
+
+def _own_statements(func: ast.AST) -> list[ast.AST]:
+    """The statements and except handlers of ``func`` without descending into nested function definitions; computed once per function.
+
+    The checks that look for ``assert``, ``if``, ``del`` and handler nodes read these instead of every expression node of the function.
+    """
+    hit = _OWN_STATEMENTS.get(id(func))
+    if hit is not None and hit[0] is func:
+        return hit[1]
+    nodes: list[ast.AST] = []
+    stack = list(func.body) if isinstance(func, _FUNC_NODES) else [c for c in ast.iter_child_nodes(func) if isinstance(c, _STATEMENT_KINDS)]
+    while stack:
+        node = stack.pop()
+        nodes.append(node)
+        if not isinstance(node, _FUNC_NODES):
+            stack.extend(c for c in ast.iter_child_nodes(node) if isinstance(c, _STATEMENT_KINDS))
+    _OWN_STATEMENTS[id(func)] = (func, nodes)
+    return nodes
+
+
 def _has_any_check(func: ast.AST) -> bool:
     """True when the function contains an assert statement or a call that performs a check."""
+    if any(isinstance(node, ast.Assert) for node in _own_statements(func)):
+        return True  # the common case, found without building the function's full node list
     for node in _own_nodes(func):
         if isinstance(node, ast.Assert):
             return True
@@ -113,7 +138,7 @@ def _has_any_check(func: ast.AST) -> bool:
 
 def _swallows_assertion_error(func: ast.AST) -> bool:
     """True when a handler catches AssertionError (directly or via Exception/bare) and does not re-raise."""
-    for node in _own_nodes(func):
+    for node in _own_statements(func):
         if not isinstance(node, ast.ExceptHandler):
             continue
         if node.type is None:
@@ -133,11 +158,11 @@ def _swallows_assertion_error(func: ast.AST) -> bool:
 
 def _every_assert_is_conditional(func: ast.AST) -> bool:
     """True when the function has assertions and every one of them is nested inside an `if`."""
-    asserts = [n for n in _own_nodes(func) if isinstance(n, ast.Assert)]
+    asserts = [n for n in _own_statements(func) if isinstance(n, ast.Assert)]
     if not asserts:
         return False
     conditional: set = set()
-    for node in _own_nodes(func):
+    for node in _own_statements(func):
         if isinstance(node, ast.If):
             conditional.update(id(inner) for inner in ast.walk(node) if isinstance(inner, ast.Assert))
     return all(id(a) in conditional for a in asserts)
@@ -145,7 +170,7 @@ def _every_assert_is_conditional(func: ast.AST) -> bool:
 
 def _has_pass_only_if(func: ast.AST) -> bool:
     """True when an `if` body is exactly `pass` -- a documented expectation written as a no-op."""
-    for node in _own_nodes(func):
+    for node in _own_statements(func):
         if isinstance(node, ast.If) and len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
             return True
     return False
@@ -197,8 +222,8 @@ _LATER_SHAPE_HELP = {
 }
 
 
-def _reasons(func: ast.AST) -> list:
-    """Every nondiscriminating shape this function exhibits, as short slugs."""
+def _reasons(func: ast.AST, xfail_possible: bool = True) -> list:
+    """Every nondiscriminating shape this function exhibits, as short slugs; ``xfail_possible`` is False for a module whose text never says ``xfail``."""
     out: list = []
     if not _has_any_check(func):
         out.append("no-assert")
@@ -208,7 +233,7 @@ def _reasons(func: ast.AST) -> list:
         out.append("all-asserts-conditional")
     if _has_pass_only_if(func):
         out.append("pass-body-if")
-    if _has_imperative_xfail(func):
+    if xfail_possible and _has_imperative_xfail(func):
         out.append("imperative-xfail")
     return out
 
@@ -228,10 +253,11 @@ def _build_offending_set() -> set:
         if tree is None:
             continue
         rel = py.relative_to(_TESTS_DIR).as_posix()
-        for func in walk_cached(tree):
+        xfail_possible = "xfail" in (source_text(py) or "")  # a ``.xfail(...)`` call names xfail in the module text
+        for func in walk_statements(tree):
             if not isinstance(func, _FUNC_NODES) or not func.name.startswith("test_"):
                 continue
-            reasons = _reasons(func)
+            reasons = _reasons(func, xfail_possible)
             if reasons:
                 out.add(f"{rel}:{func.name}:{','.join(reasons)}")
             # The later shapes get one key each, so adding a shape never re-keys the entries recorded before it.

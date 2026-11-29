@@ -9,9 +9,12 @@ new unwritten read fails at once, and a key that became written or is no longer 
 
 from __future__ import annotations
 from tests.test_meta._scan_guard import assert_scanned_enough
-from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
+from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_cached
 
 import ast
+import os
+import re
+from functools import cache
 from pathlib import Path
 
 import orjson
@@ -31,11 +34,17 @@ def _literal(node: ast.AST) -> str | None:
     return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
+# A module can hold a finding only if its text has a ``kernel_name`` keyword or a method call whose first argument starts with a string literal.
+_CANDIDATE = re.compile(r"kernel_name|\.\s*(?:lookup|" + "|".join(_WRITE_METHODS) + r")\s*\((?:\s|\(|#[^\n]*)*[rRuU]{0,2}[\"']")
+
+
+@cache
 def _scan() -> tuple[dict[str, list[str]], set[str]]:
-    """``({lookup key: [file:line, ...]}, {written keys})`` over ``src``."""
+    """``({lookup key: [file:line, ...]}, {written keys})`` over ``src``, computed once per process and shared by the tests below: do not mutate it."""
     lookups: dict[str, list[str]] = {}
     written: set[str] = set()
     sweep_pkg = SRC / "mlframe" / "feature_selection" / "_benchmarks" / "kernel_tuning_cache"
+    sweep_prefix = str(sweep_pkg) + os.sep
     files = _py_files()
     assert_scanned_enough(len(files), "src/mlframe")
     for path in files:
@@ -43,7 +52,9 @@ def _scan() -> tuple[dict[str, list[str]], set[str]]:
             tree = parsed_ast(path) or ast.parse(path.read_text(encoding="utf-8", errors="replace"))  # the process-wide parse cache first
         except SyntaxError:
             continue
-        in_sweeps = sweep_pkg in path.parents
+        in_sweeps = str(path).startswith(sweep_prefix)
+        if not in_sweeps and not _CANDIDATE.search(source_text(path) or ""):
+            continue
         for node in walk_cached(tree):
             if in_sweeps and (lit := _literal(node)):
                 written.add(lit)
@@ -87,3 +98,22 @@ def test_known_dead_keys_stay_gone():
     """The key the FE batch dispatcher used to read in vain is not read again."""
     lookups, _written = _scan()
     assert "fe_batch_backend" not in lookups
+
+
+def test_the_text_prefilter_keeps_every_call_shape_the_walk_reads():
+    """Every spelling of a lookup, a write and a ``kernel_name`` keyword that the AST walk would record is a candidate; a call without a literal key is not."""
+    candidates = (
+        'cache.lookup("k", n=1)',
+        "cache.lookup('k')",
+        'self.cache . update ( "k", regions)',
+        'c.record(\n    "k",\n)',
+        'c.put(( "k"), v)',
+        'c.store(  # why\n    "k", v)',
+        'c.get_or_tune(r"k", fn)',
+        'kernel_tuner(kernel_name="k")',
+    )
+    for text in candidates:
+        assert _CANDIDATE.search(text), text
+        assert any(isinstance(n, ast.Call) for n in ast.walk(ast.parse(text))), text
+    for text in ("cache.lookup(key)", "d.update(other)", "f.write(data)", "x = foo(1)"):
+        assert not _CANDIDATE.search(text), text

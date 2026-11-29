@@ -29,7 +29,7 @@ import pytest
 
 import mlframe
 
-from tests.test_meta._shared_ast_cache import parsed_ast
+from tests.test_meta._shared_ast_cache import parsed_ast, source_text
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "_readonly_to_numpy_mutation_baseline.json"
@@ -79,6 +79,9 @@ def _build_offending_set() -> set[str]:
     for py in _candidate_files():
         if any(frag in py.parts for frag in _EXEMPT_PATH_FRAGMENTS):
             continue
+        text = source_text(py) or ""
+        if "to_numpy" not in text or not ("fill_diagonal" in text or "copyto" in text):
+            continue  # a finding needs a ``.to_numpy`` call and an in-place mutator call in the same module
         tree = parsed_ast(py)
         if tree is None:
             continue
