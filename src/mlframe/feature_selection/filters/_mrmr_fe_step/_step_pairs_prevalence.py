@@ -105,8 +105,8 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
         return []
     top = max(nums) + 1
     lut = np.zeros(top, dtype=bool)
+    lut[nums] = True
     inside = np.asarray((arr >= 0).all(axis=1) & (arr < top).all(axis=1))
-    inside = (arr >= 0).all(axis=1) & (arr < top).all(axis=1)
     safe = np.where(inside[:, None], arr, 0)
     visited = np.flatnonzero(inside & lut[safe[:, 0]] & lut[safe[:, 1]])
     if max_prescan > 0:
