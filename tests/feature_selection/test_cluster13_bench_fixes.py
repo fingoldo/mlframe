@@ -1,11 +1,14 @@
 """Regression tests for audit 13-F7..F18: benchmark-script helpers and the vectorised BorutaShap history updates."""
 
 import os
+import runpy
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
+
+from tests._bench_ast import arg_expression, find_calls, keyword_values, parse_script
 
 _BENCH = os.path.join(os.path.dirname(__file__), "..", "..", "src", "mlframe", "feature_selection", "_benchmarks")
 
@@ -51,7 +54,7 @@ def test_earlya_arms_are_labelled_by_the_env_value_set():
     from mlframe.feature_selection._benchmarks.profiling.family_scale import early_a_arm_label
 
     assert early_a_arm_label(True).startswith("EARLY_A=1") and early_a_arm_label(False).startswith("EARLY_A=0")
-    assert "F.early_a_arm_label(flag)" in open(os.path.join(_BENCH, "profiling", "earlya_ab.py"), encoding="utf-8").read()
+    assert len(find_calls(parse_script(os.path.join(_BENCH, "profiling", "earlya_ab.py")), "F.early_a_arm_label", args=["flag"])) == 1
 
 
 def test_redundant_picks_are_not_counted_as_noise():
@@ -63,16 +66,23 @@ def test_redundant_picks_are_not_counted_as_noise():
 
 def test_timing_arms_use_the_same_repeat_count():
     """13-F12/F13: both sides of each speedup ratio are timed with the same number of repeats."""
-    scaling = open(os.path.join(_BENCH, "..", "shap_proxied_fs", "_benchmarks", "bench_su_chance_scaling.py"), encoding="utf-8").read()
-    assert "legacy.veto_chance_edges, cols, ei, ej, 0.5, reps=2)" in scaling
-    gpu = open(os.path.join(_BENCH, "profiling", "treeshap_gpu_profile.py"), encoding="utf-8").read()
-    assert "treeshap_phi_base_numba(ens, X), args.repeats)" in gpu and "treeshap_phi_base_numba(ens, X), 2)" not in gpu
+    scaling = parse_script(os.path.join(_BENCH, "..", "shap_proxied_fs", "_benchmarks", "bench_su_chance_scaling.py"))
+    scaling_reps = [keyword_values(c)["reps"] for c in find_calls(scaling, "timed", arg_contains=(0, "veto_chance_edges"))]
+    assert scaling_reps == [2, 2]
+    gpu = parse_script(os.path.join(_BENCH, "profiling", "treeshap_gpu_profile.py"))
+    numba_arm = find_calls(gpu, "best_of", arg_contains=(0, "treeshap_phi_base_numba"))
+    assert len(numba_arm) == 1 and arg_expression(numba_arm[0], 1) == "args.repeats"
 
 
-def test_stage_width_ab_refuses_to_compare_identical_code():
+def test_stage_width_ab_refuses_to_compare_identical_code(monkeypatch):
     """13-F14: without the experimental flag the script exits instead of printing noise as an A/B result."""
-    text = open(os.path.join(_BENCH, "profiling", "stage_width_ab.py"), encoding="utf-8").read()
-    assert 'hasattr(E, "RELEASE_ENDED_STAGES")' in text and "raise SystemExit" in text
+    from mlframe.feature_selection.filters import _edge_pool
+
+    monkeypatch.delattr(_edge_pool, "RELEASE_ENDED_STAGES", raising=False)
+    for key in ("MLFRAME_FE_GPU_STRICT", "MLFRAME_CMI_GPU", "MLFRAME_FE_VRAM_F32", "MLFRAME_FE_GPU_DISCRETIZE", "MLFRAME_FE_GPU_BINNING"):
+        monkeypatch.setenv(key, os.environ.get(key, "0"))  # the script setdefaults them; the monkeypatch undoes whatever it leaves behind
+    with pytest.raises(SystemExit, match="RELEASE_ENDED_STAGES"):
+        runpy.run_path(os.path.join(_BENCH, "profiling", "stage_width_ab.py"), run_name="__main__")
 
 
 def _boruta_state(rng, n_cols=12, n_use=7):

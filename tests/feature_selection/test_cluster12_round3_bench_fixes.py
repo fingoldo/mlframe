@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._bench_ast import find_calls, parse_script, subscripts
+
 _FS_HYBRID = Path(__file__).resolve().parents[2] / "src/mlframe/feature_selection/_benchmarks/fs_hybrid"
 
 
@@ -43,5 +45,5 @@ def test_no_hard_coded_zero_fit_time_for_arms_that_fit(name):
 
 def test_shap_bench_reuses_the_tol_fit_for_the_prefilter_diagnostic():
     """The prefilter diagnostic reads the stored tol_0.02 selector instead of building and fitting another one."""
-    src = (_FS_HYBRID / "round3_shap_levers_bench.py").read_text(encoding="utf-8")
-    assert "fitted_by_tol[0.02]" in src and "s.fit(Xtr, ytr)" not in src
+    tree = parse_script(_FS_HYBRID / "round3_shap_levers_bench.py")
+    assert subscripts(tree, "fitted_by_tol", "0.02") and find_calls(tree, "s.fit", args=["Xtr", "ytr"]) == []

@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._bench_ast import branch_raises, holds_text, loops_over, parse_script, referenced_names
+
 _BENCH = os.path.join(os.path.dirname(__file__), "..", "..", "src", "mlframe", "inference", "_benchmarks")
 
 
@@ -40,11 +42,11 @@ def test_a_missing_shap_is_not_reported_as_success(monkeypatch):
 
 def test_shap_oof_bench_source_matches_its_documentation():
     """16-F4/F5/F6/F7: no Python write loop in the timed path, an accurate docstring, no unused logger, and a gate on the identity probe."""
-    text = open(os.path.join(_BENCH, "bench_shap_oof_per_fold.py"), encoding="utf-8").read()
-    assert "for j, ridx in enumerate(te)" not in text
-    assert 'CUDA_VISIBLE_DEVICES=""' not in text and "importorskip" not in text
-    assert "logger" not in text
-    assert "if not bit_identical:" in text and "raise SystemExit(1)" in text
+    tree = parse_script(os.path.join(_BENCH, "bench_shap_oof_per_fold.py"))
+    assert loops_over(tree, "enumerate(te)") == []
+    assert not holds_text(tree, "CUDA_VISIBLE_DEVICES") and "importorskip" not in referenced_names(tree)
+    assert "logger" not in referenced_names(tree)
+    assert branch_raises(tree, "not bit_identical", "SystemExit(1)")
 
 
 def test_native_gpu_shap_profile_refuses_a_no_op(monkeypatch):

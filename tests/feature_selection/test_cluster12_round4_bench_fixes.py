@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._bench_ast import parse_script, referenced_names
+
 _HERE = os.path.join(os.path.dirname(__file__), "..", "..", "src", "mlframe", "feature_selection", "_benchmarks", "fs_hybrid")
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
@@ -222,5 +224,5 @@ def test_campaigns_share_one_cell_runner_and_summary(capsys):
     out = capsys.readouterr().out
     assert "jmim: holdout W/T/L = 0/1/0" in out and out.rstrip().endswith("[verdict] x")
     for name in ("mrmr_largeN_campaign", "mrmr_largeN_campaign2_jmim_threshold"):
-        src = open(os.path.join(os.path.dirname(shared.__file__), name + ".py"), encoding="utf-8").read()
-        assert "evaluate_cell" in src and "print_campaign_summary" in src and "run_cells" in src
+        used = referenced_names(parse_script(os.path.join(os.path.dirname(shared.__file__), name + ".py")))
+        assert {"evaluate_cell", "print_campaign_summary", "run_cells"} <= used

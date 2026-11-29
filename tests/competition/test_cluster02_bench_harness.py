@@ -5,6 +5,8 @@ import os
 
 import numpy as np
 
+from tests._bench_ast import holds_text, imported_modules, parse_script
+
 _BENCH = os.path.join(os.path.dirname(__file__), "..", "..", "src", "mlframe", "competition", "_benchmarks")
 
 
@@ -32,10 +34,12 @@ def test_setup_runs_outside_the_profiled_window(capsys):
 
 def test_no_script_keeps_private_profiling_boilerplate_or_a_second_sort_key():
     """02-F3/F5: no bench imports cProfile/pstats itself, and none sorts by ``cumtime``."""
-    for path in glob.glob(os.path.join(_BENCH, "bench_*.py")):
-        text = open(path, encoding="utf-8").read()
-        assert "import cProfile" not in text and "pstats" not in text, path
-        assert "cumtime" not in text, path
+    paths = glob.glob(os.path.join(_BENCH, "bench_*.py"))
+    assert paths
+    for path in paths:
+        tree = parse_script(path)
+        assert not {"cProfile", "pstats"} & imported_modules(tree), path
+        assert not holds_text(tree, "cumtime"), path
 
 
 def test_panel_generator_is_vectorised_and_persistent():
