@@ -16,22 +16,22 @@ from typing import Any, cast
 import numpy as np
 
 _SRC = r"""
-extern "C" __global__ void pair_corr_fused(const float* __restrict__ y, const float* __restrict__ ops, const long long* __restrict__ pa, const long long* __restrict__ pb,
-    const int n_rows, const int n_pairs, const double eps, const float cv2, float* __restrict__ out) {
+extern "C" __global__ void pair_corr_fused(const {REAL}* __restrict__ y, const {REAL}* __restrict__ ops, const long long* __restrict__ pa, const long long* __restrict__ pb,
+    const int n_rows, const int n_pairs, const {ACC} eps, const {REAL} cv2, {REAL}* __restrict__ out) {
     const long long gid = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     const long long p = gid >> 5;
     const int lane = threadIdx.x & 31;
     if (p >= n_pairs) return;
-    const float* x0p = ops + pa[p] * (long long)n_rows;
-    const float* x1p = ops + pb[p] * (long long)n_rows;
-    const float nanf_ = __int_as_float(0x7fc00000);
+    const {REAL}* x0p = ops + pa[p] * (long long)n_rows;
+    const {REAL}* x1p = ops + pb[p] * (long long)n_rows;
+    const {REAL} nanf_ = __int_as_float(0x7fc00000);
     int cnt[NF];
-    float sa[NF], sv[NF];
+    {REAL} sa[NF], sv[NF];
 #pragma unroll
     for (int f = 0; f < NF; ++f) { cnt[f] = 0; sa[f] = 0.f; sv[f] = 0.f; }
     for (int i = lane; i < n_rows; i += 32) {
-        const float yi = y[i], x0 = x0p[i], x1 = x1p[i];
-        float v[NF];
+        const {REAL} yi = y[i], x0 = x0p[i], x1 = x1p[i];
+        {REAL} v[NF];
         FORMS
         const bool yf = isfinite(yi);
 #pragma unroll
@@ -48,20 +48,20 @@ extern "C" __global__ void pair_corr_fused(const float* __restrict__ y, const fl
         sa[f] = __shfl_sync(0xFFFFFFFF, sa[f], 0);
         sv[f] = __shfl_sync(0xFFFFFFFF, sv[f], 0);
     }
-    float ma[NF], mv[NF], saa[NF], svv[NF], sav[NF];
+    {REAL} ma[NF], mv[NF], saa[NF], svv[NF], sav[NF];
 #pragma unroll
     for (int f = 0; f < NF; ++f) {
-        const float inv = 1.f / (float)(cnt[f] < 1 ? 1 : cnt[f]);
+        const {REAL} inv = 1.f / ({REAL})(cnt[f] < 1 ? 1 : cnt[f]);
         ma[f] = sa[f] * inv; mv[f] = sv[f] * inv; saa[f] = 0.f; svv[f] = 0.f; sav[f] = 0.f;
     }
     for (int i = lane; i < n_rows; i += 32) {
-        const float yi = y[i], x0 = x0p[i], x1 = x1p[i];
-        float v[NF];
+        const {REAL} yi = y[i], x0 = x0p[i], x1 = x1p[i];
+        {REAL} v[NF];
         FORMS
         const bool yf = isfinite(yi);
 #pragma unroll
         for (int f = 0; f < NF; ++f) {
-            if (yf && isfinite(v[f])) { const float da = yi - ma[f], dv = v[f] - mv[f]; saa[f] += da * da; svv[f] += dv * dv; sav[f] += da * dv; }
+            if (yf && isfinite(v[f])) { const {REAL} da = yi - ma[f], dv = v[f] - mv[f]; saa[f] += da * da; svv[f] += dv * dv; sav[f] += da * dv; }
         }
     }
 #pragma unroll
@@ -75,12 +75,12 @@ extern "C" __global__ void pair_corr_fused(const float* __restrict__ y, const fl
     if (lane == 0) {
 #pragma unroll
         for (int f = 0; f < NF; ++f) {
-            float r = 0.f;
+            {REAL} r = 0.f;
             if (cnt[f] >= 2) {
-                const float fc = (float)cnt[f];
+                const {REAL} fc = ({REAL})cnt[f];
                 if (!(saa[f] <= fc * cv2 * ma[f] * ma[f] || svv[f] <= fc * cv2 * mv[f] * mv[f])) {
-                    const float den = sqrtf(saa[f]) * sqrtf(svv[f]);
-                    if (den > 0.f) { const float c = sav[f] / den; if (isfinite(c)) r = c < 0.f ? -c : c; }
+                    const {REAL} den = sqrtf(saa[f]) * sqrtf(svv[f]);
+                    if (den > 0.f) { const {REAL} c = sav[f] / den; if (isfinite(c)) r = c < 0.f ? -c : c; }
                 }
             }
             out[p * NF + f] = r;
@@ -112,7 +112,7 @@ def _kernel_for(cp: Any, form_ids: "tuple[int, ...]") -> Any:
         kernel = _KERNELS.get(form_ids)
         if kernel is None:
             forms = "\n        ".join(f"v[{k}] = {_FORM_C[f]};" for k, f in enumerate(form_ids))
-            module = cp.RawModule(code=f"#define NF {len(form_ids)}\n" + _SRC.replace("FORMS", forms))
+            module = cp.RawModule(code=f"#define NF {len(form_ids)}\n" + _SRC.replace("{REAL}", "float").replace("{ACC}", "double").replace("FORMS", forms))
             kernel = _KERNELS[form_ids] = module.get_function("pair_corr_fused")
         return kernel
 

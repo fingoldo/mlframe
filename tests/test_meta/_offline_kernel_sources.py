@@ -61,7 +61,7 @@ def _pair_usability_variants(s: str) -> list:
     """The fused pair-usability kernel built for every form (``NF`` forms unrolled, ``FORMS`` the per-form assignments), as ``_kernel_for`` builds it."""
     form_c = _literal_constant("feature_selection/filters/_pair_usability_fused.py", "_FORM_C")
     forms = "\n        ".join(f"v[{k}] = {expr};" for k, expr in enumerate(form_c.values()))
-    return [("all forms", f"#define NF {len(form_c)}\n" + s.replace("FORMS", forms), ())]
+    return [("all forms", f"#define NF {len(form_c)}\n" + _fill(s, **{"{REAL}": "float", "{ACC}": "double"}).replace("FORMS", forms), ())]
 
 
 def _fill(src: str, **names: str) -> str:
