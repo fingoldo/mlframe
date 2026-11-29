@@ -8,6 +8,9 @@ return are ordinary typed ``Dict`` / ``List`` objects of the same numba types th
 
 from __future__ import annotations
 
+from typing import Any, Optional
+
+import numpy as np
 from numba import njit, types
 from numba.typed import Dict, List
 
@@ -57,3 +60,119 @@ def new_f32_c_list():
 def append_array(items, array):
     """``items.append(array)`` on a typed list of 1-D arrays."""
     items.append(array)
+
+
+# Python-side reads and bulk copies of the ``str -> float64`` caches. Each Python-side method call on a typed dict (``len``, ``in``, ``[]``, ``.get``, iteration) compiles numba's own method
+# implementation in every new process; the kernels below do the same work inside cached functions. Keys cross the boundary as one string joined by ``_KEY_SEP`` and one float64 array.
+_KEY_SEP = "\x00"
+
+
+@njit(cache=True)
+def unicode_f64_len(cache):
+    """``len(cache)`` of a ``str -> float64`` typed dict."""
+    return len(cache)
+
+
+@njit(cache=True)
+def unicode_f64_contains(cache, key):
+    """``key in cache`` of a ``str -> float64`` typed dict."""
+    return key in cache
+
+
+@njit(cache=True)
+def unicode_f64_lookup(cache, key, default):
+    """``cache.get(key, default)`` of a ``str -> float64`` typed dict."""
+    return cache.get(key, default)
+
+
+@njit(cache=True)
+def _dump_unicode_f64(cache, sep):
+    """The keys of ``cache`` joined by ``sep`` and the matching values, in the dict's iteration order."""
+    keys = List.empty_list(types.unicode_type)
+    values = np.empty(len(cache), dtype=np.float64)  # Intentional float64: the values of a float64 dict
+    i = 0
+    for k in cache:
+        keys.append(k)
+        values[i] = cache[k]
+        i += 1
+    return sep.join(keys), values
+
+
+@njit(cache=True)
+def _fill_unicode_f64(cache, joined, sep, values):
+    """``cache[key_i] = values[i]`` for the keys joined in ``joined``."""
+    keys = joined.split(sep)
+    for i in range(values.shape[0]):
+        cache[keys[i]] = values[i]
+
+
+def is_unicode_f64_dict(obj: Any) -> bool:
+    """True for a numba typed dict (any other mapping, a plain ``dict``, is read with the Python operations)."""
+    return isinstance(obj, Dict)
+
+
+def typed_len(cache: Any) -> int:
+    """``len(cache)`` of a plain mapping or a ``str -> float64`` typed dict, without compiling numba's ``len`` method."""
+    return int(unicode_f64_len(cache)) if is_unicode_f64_dict(cache) else len(cache)
+
+
+def typed_set(cache: Any, key: str, value: float) -> None:
+    """``cache[key] = value`` of a plain mapping or a typed dict."""
+    if is_unicode_f64_dict(cache):
+        set_unicode_f64(cache, key, value)
+    else:
+        cache[key] = value
+
+
+def typed_contains(cache: Any, key: str) -> bool:
+    """``key in cache`` of a plain mapping or a typed dict."""
+    return bool(unicode_f64_contains(cache, key)) if is_unicode_f64_dict(cache) else key in cache
+
+
+def typed_get(cache: Any, key: str, default: Optional[float] = None) -> Optional[float]:
+    """``cache.get(key, default)`` of a plain mapping or a typed dict (``default`` may be ``None``)."""
+    if not is_unicode_f64_dict(cache):
+        found = cache.get(key, default)
+        return None if found is None else float(found)
+    if not unicode_f64_contains(cache, key):
+        return default
+    return float(unicode_f64_lookup(cache, key, 0.0))
+
+
+def typed_items(cache: Any) -> "list[tuple[str, float]]":
+    """``list(cache.items())`` of a plain mapping or a ``str -> float64`` typed dict, in the dict's own order."""
+    if not is_unicode_f64_dict(cache):
+        return list(cache.items())
+    n = int(unicode_f64_len(cache))
+    if not n:
+        return []
+    joined, values = _dump_unicode_f64(cache, _KEY_SEP)
+    keys = joined.split(_KEY_SEP)
+    if len(keys) != n:  # a key holds the separator: read the dict key by key
+        return [(k, float(unicode_f64_lookup(cache, k, 0.0))) for k in cache]
+    return list(zip(keys, values.tolist()))
+
+
+def typed_to_dict(cache: Any) -> dict:
+    """``dict(cache)`` of a plain mapping or a ``str -> float64`` typed dict."""
+    return dict(typed_items(cache)) if is_unicode_f64_dict(cache) else dict(cache)
+
+
+def typed_keys(cache: Any) -> "list[str]":
+    """``list(cache.keys())`` of a plain mapping or a typed dict."""
+    return [k for k, _v in typed_items(cache)] if is_unicode_f64_dict(cache) else list(cache.keys())
+
+
+def typed_dict_from(mapping: Optional[Any]) -> Any:
+    """A new ``str -> float64`` typed dict holding the items of ``mapping`` (``None`` or empty: an empty one); built and filled inside cached kernels."""
+    cache = new_unicode_f64_dict()
+    if not mapping:
+        return cache
+    keys = list(mapping.keys())
+    joined = _KEY_SEP.join(keys)
+    if joined.count(_KEY_SEP) != len(keys) - 1:  # a key holds the separator: one cached insert per key
+        for k in keys:
+            set_unicode_f64(cache, k, float(mapping[k]))
+        return cache
+    _fill_unicode_f64(cache, joined, _KEY_SEP, np.fromiter((mapping[k] for k in keys), dtype=np.float64, count=len(keys)))
+    return cache

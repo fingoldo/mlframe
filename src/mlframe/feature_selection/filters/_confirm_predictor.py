@@ -42,7 +42,7 @@ from .evaluation import (
     should_skip_candidate,
     _prefill_cond_MIs_gpu,
 )
-from ._typed_containers import new_unicode_f64_dict
+from ._typed_containers import new_unicode_f64_dict, typed_len
 from .gpu import mi_direct_gpu
 from .permutation import _perm_pvalue, mi_direct
 from ._honest_mdlp_null import honest_candidate_nfailed
@@ -139,7 +139,7 @@ def score_candidates(ctx: ScreenContext, best_gain: float, best_candidate: Any, 
         if _use_jmim_obs():
             from . import evaluation as _ev_obs
 
-            _ev_obs._JMIM_CACHE_STATS.append({"size": len(cached_jmim_MIs), "hits": int(jmim_hit_counter[0])})
+            _ev_obs._JMIM_CACHE_STATS.append({"size": typed_len(cached_jmim_MIs), "hits": int(jmim_hit_counter[0])})
     except Exception as e:  # nosec B110 - optional dependency import guard
         logger.debug("skipping JMIM cache-stats publish: %s", e)
 

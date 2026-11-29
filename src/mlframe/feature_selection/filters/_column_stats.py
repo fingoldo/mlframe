@@ -34,6 +34,8 @@ import pandas as pd
 
 from mlframe.utils.log_throttle import log_throttle
 
+from ._typed_containers import typed_get, typed_len
+
 logger = logging.getLogger(__name__)
 
 __all__ = ["record_column_stats", "join_provenance"]
@@ -74,12 +76,10 @@ def _probe_failures_this_fit(self) -> int:
 
 def _entropy_of(entropy_cache: Any, position: int) -> float:
     """H(codes of column ``position``) from the screen's entropy cache (keyed by the underscore-joined variable indices), NaN when the screen never needed it."""
-    if not entropy_cache:
+    if entropy_cache is None or not typed_len(entropy_cache):
         return float("nan")
-    key = str(position)
-    if key in entropy_cache:
-        return float(entropy_cache[key])
-    return float("nan")
+    value = typed_get(entropy_cache, str(position))
+    return float("nan") if value is None else float(value)
 
 
 def _target_entropy(freqs_y: Any) -> float:

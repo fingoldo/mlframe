@@ -32,10 +32,9 @@ from typing import Optional
 
 import numpy as np
 
-from pyutilz.numbalib import python_dict_2_numba_dict
 
 from ._numba_utils import _fleuret_shuffle_col_lcg, distribute_permutations, evaluate_gain, get_fleuret_criteria_confidence  # noqa: F401 -- re-exported; get_fleuret_criteria_confidence is used below
-from ._typed_containers import new_unicode_f64_dict
+from ._typed_containers import typed_dict_from, typed_items, typed_set, typed_to_dict
 from .permutation import _perm_pvalue
 from .evaluation import jmim_exponent_discount_only
 from .info_theory import use_su_normalization, use_mi_miller_madow, use_jmim_aggregator
@@ -103,8 +102,8 @@ def fleuret_segment_counts(
             max_veteranes_interactions_order=max_veteranes_interactions_order,
             extra_knowledge_multipler=extra_knowledge_multipler,
             sink_threshold=sink_threshold,
-            cached_cond_MIs=dict(cached_cond_MIs or {}),
-            entropy_cache=dict(entropy_cache or {}),
+            cached_cond_MIs=typed_to_dict(cached_cond_MIs) if cached_cond_MIs is not None else {},
+            entropy_cache=typed_to_dict(entropy_cache) if entropy_cache is not None else {},
             extra_x_shuffling=extra_x_shuffling,
             dtype=dtype,
             base_seed=int(base_seed),
@@ -122,8 +121,8 @@ def fleuret_segment_counts(
     for worker_nfailed, worker_i, entropy_cache_dict in res:
         nfailed += worker_nfailed
         nchecked += worker_i
-        for key, value in entropy_cache_dict.items():
-            entropy_cache[key] = value
+        for key, value in typed_items(entropy_cache_dict):
+            typed_set(entropy_cache, key, value)
 
     return nfailed, nchecked, entropy_cache
 
@@ -228,11 +227,8 @@ def parallel_fleuret(
     """Joblib worker: rebuild numba.typed.Dict from pickled Python dicts, run the njit core, return a Python dict for the parent's union."""
     data_copy = data.copy()
 
-    entropy_cache_dict = new_unicode_f64_dict()
-    python_dict_2_numba_dict(python_dict=entropy_cache, numba_dict=entropy_cache_dict)
-
-    cached_cond_MIs_dict = new_unicode_f64_dict()
-    python_dict_2_numba_dict(python_dict=cached_cond_MIs, numba_dict=cached_cond_MIs_dict)
+    entropy_cache_dict = typed_dict_from(entropy_cache)
+    cached_cond_MIs_dict = typed_dict_from(cached_cond_MIs)
 
     nfailed, i = get_fleuret_criteria_confidence(
         data_copy=data_copy,
@@ -259,4 +255,4 @@ def parallel_fleuret(
         jmim_discount_only=jmim_discount_only,
     )
 
-    return nfailed, i, dict(entropy_cache_dict)
+    return nfailed, i, typed_to_dict(entropy_cache_dict)

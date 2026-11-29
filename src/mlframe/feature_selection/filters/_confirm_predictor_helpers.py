@@ -8,7 +8,7 @@ from typing import Any, Callable
 import numpy as np
 
 from ._confirm_predictor_engineered import _conditioning_rows_per_cell
-from ._typed_containers import new_unicode_f64_dict
+from ._typed_containers import new_unicode_f64_dict, set_unicode_f64, typed_get
 from ._internals import MAX_ITERATIONS_TO_TRACK
 from ._numba_utils import count_cand_nbins, get_fleuret_criteria_confidence
 from ._fleuret_confirm_gpu import device_recheck, fleuret_base_seed, fleuret_toggles, precompute_window, take_precomputed_recheck, uses_worker_segments
@@ -216,9 +216,9 @@ def _compact_confidence_inputs(data_copy: np.ndarray, factors_nbins: np.ndarray,
     cond = new_unicode_f64_dict()
     if entropy_cache is not None:
         for c in sel:  # the H(Z) the caller already holds, renamed to the new column numbers (arr2str of a one-column Z is its number)
-            v = entropy_cache.get(str(c))
+            v = typed_get(entropy_cache, str(c))
             if v is not None:
-                ent[str(pos[c])] = v
+                set_unicode_f64(ent, str(pos[c]), v)
     # always an int64 array: a tuple X is typed by its LENGTH (UniTuple(int64, k)), so every new arity compiled the kernel again inside the fit
     # (2.8 s of llvmlite in a warm 100k fit); the kernel reads X the same way from either
     x_new = np.asarray([pos[c] for c in xs], dtype=np.int64)

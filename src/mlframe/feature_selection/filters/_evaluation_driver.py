@@ -16,14 +16,12 @@ from typing import TYPE_CHECKING, Any, Optional, Sequence
 
 import numpy as np
 
-from pyutilz.numbalib import python_dict_2_numba_dict
-
 if TYPE_CHECKING:
     from ._dynamic_cluster_discovery import DCDState
 # Module-level import so cloudpickle can resolve tqdmu when the function ships to a joblib worker.
 from pyutilz.system import tqdmu
 
-from ._typed_containers import new_unicode_f64_dict, set_unicode_f64
+from ._typed_containers import typed_dict_from, typed_keys, typed_set, typed_to_dict
 from ._internals import LARGE_CONST
 from ._numba_utils import arr2str
 from .info_theory import (
@@ -149,7 +147,7 @@ def _prefill_cond_MIs_gpu(
         # simply treated as "missing" here too (re-dispatched, then overwritten with the same value at
         # write time - redundant work, never a correctness bug: the CMI value is a pure function of
         # (cand, z), not of which path filled it first).
-        cached_keys_shadow = set(cached_cond_MIs.keys())
+        cached_keys_shadow = set(typed_keys(cached_cond_MIs))
         n_written = 0
         for z in selected_vars:
             z_idx = int(z)
@@ -176,7 +174,7 @@ def _prefill_cond_MIs_gpu(
             )
             for j, val in zip(missing_pos, cmi_vec):
                 new_key = cand_keys[j] + "|" + z_str
-                set_unicode_f64(cached_cond_MIs, new_key, float(val))
+                typed_set(cached_cond_MIs, new_key, float(val))
                 cached_keys_shadow.add(new_key)
                 n_written += 1
         return n_written
@@ -348,18 +346,14 @@ def _hoist_round_shared_columns(
 
 def _seed_numba_caches(entropy_cache: Any, cached_cond_MIs: Any, cached_jmim_MIs: Any) -> tuple:
     """Seed the three per-call numba typed dicts from the callers' python dicts; returns ``(entropy, cond_MIs, jmim_MIs, jmim_hit_counter)``."""
-    entropy_cache_dict = new_unicode_f64_dict()
-    python_dict_2_numba_dict(python_dict=entropy_cache, numba_dict=entropy_cache_dict)
-
-    cached_cond_MIs_dict = new_unicode_f64_dict()
-    python_dict_2_numba_dict(python_dict=cached_cond_MIs, numba_dict=cached_cond_MIs_dict)
+    entropy_cache_dict = typed_dict_from(entropy_cache)
+    cached_cond_MIs_dict = typed_dict_from(cached_cond_MIs)
 
     # JMIM joint-MI cache, built the SAME way as cached_cond_MIs (numba typed
     # dict seeded from the optional python dict the caller threads through; merged back to a
     # plain python dict at the return boundary so nothing non-picklable escapes onto an
     # instance). Keyed on arr2str({X} u Z); only the JMIM branch of evaluate_gain touches it.
-    cached_jmim_MIs_dict = new_unicode_f64_dict()
-    python_dict_2_numba_dict(python_dict=cached_jmim_MIs or {}, numba_dict=cached_jmim_MIs_dict)
+    cached_jmim_MIs_dict = typed_dict_from(cached_jmim_MIs)
     # 1-element int64 hit counter, mutated in place by the @njit evaluate_gain on every
     # JMIM cache read-hit (an array, since @njit cannot mutate a python scalar by ref).
     jmim_hit_counter = np.zeros(1, dtype=np.int64)
@@ -478,8 +472,8 @@ def _evaluate_candidates_inner(
         if run_out_of_time:
             break
 
-    entropy_cache = dict(entropy_cache_dict)
-    cached_cond_MIs = dict(cached_cond_MIs_dict)
+    entropy_cache = typed_to_dict(entropy_cache_dict)
+    cached_cond_MIs = typed_to_dict(cached_cond_MIs_dict)
     # Convert the JMIM typed dict back to a plain python dict at the
     # boundary (mirrors cached_cond_MIs) so nothing non-picklable can leak onto an
     # instance. The cache is currently per-call (not threaded through the driver's
@@ -496,7 +490,7 @@ def _evaluate_candidates_inner(
     # At interactions_max_order==1 the (current_gain, last_checked_k) resume already evaluates
     # each (X, Z) once across the whole fit, so the cache populates but never HITS (n=6000
     # p=150: ~456k entries, 0 hits) - harmless, kept for the order>=2 win.
-    cached_jmim_MIs = dict(cached_jmim_MIs_dict)
+    cached_jmim_MIs = typed_to_dict(cached_jmim_MIs_dict)
     if use_jmim_aggregator():
         _JMIM_CACHE_STATS.append({"size": len(cached_jmim_MIs), "hits": int(jmim_hit_counter[0])})
 

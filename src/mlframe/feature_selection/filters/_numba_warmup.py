@@ -45,26 +45,29 @@ def warmup_typed_dict() -> None:
 
 
 def _compile_typed_dict_suite() -> None:
-    """The compile itself: every operation the ``screen_predictors`` caches use, on a throw-away dict."""
+    """Load every kernel the ``screen_predictors`` caches use, on a throw-away dict: creation, insert, lookup, membership, length, bulk read and bulk fill all run inside disk-cached
+    kernels, so a later process loads them from the cache instead of compiling numba's own dict methods."""
     try:
-        from ._typed_containers import new_unicode_f64_dict, set_unicode_f64
+        from ._typed_containers import (
+            new_unicode_f64_dict,
+            set_unicode_f64,
+            typed_contains,
+            typed_dict_from,
+            typed_get,
+            typed_items,
+            typed_len,
+            typed_to_dict,
+        )
 
-        # Creation and insertion go through the disk-cached kernels the fit uses (a later process loads them); the remaining operations are the
-        # Python-side ones the fit still calls, which numba compiles per process.
         d = new_unicode_f64_dict()
-        # Exercise every operation screen_predictors' caches use so each method
-        # lowering is compiled now rather than on first fit.
         set_unicode_f64(d, "a,b", 1.0)
         set_unicode_f64(d, "c,d|e,f", 2.0)
-        _ = d["a,b"]
-        _ = "a,b" in d
-        _ = "zz" in d
-        _ = len(d)
-        for _k in d:
-            _ = d[_k]
-        if "a,b" in d:
-            set_unicode_f64(d, "a,b", d["a,b"] + 0.5)
-        del d["c,d|e,f"]
+        _ = typed_get(d, "a,b")
+        _ = typed_contains(d, "zz")
+        _ = typed_len(d)
+        _ = typed_items(d)
+        set_unicode_f64(d, "a,b", (typed_get(d, "a,b") or 0.0) + 0.5)
+        _ = typed_to_dict(typed_dict_from(typed_to_dict(d)))
     except Exception as e:  # nosec B110 - non-trivial body; best-effort/optional path
         # Best-effort only; a warm-up failure must never affect a real fit.
         logger.debug("typed.Dict warm-up failed, first real fit will pay the JIT cost: %s", e)
