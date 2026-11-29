@@ -7,7 +7,7 @@ import logging
 
 import numpy as np
 
-from ._pairs_operand_floor import _beats_the_larger_operand, engineered_uplift_bar, operand_uplift_null_bar_for_pair
+from ._pairs_operand_floor import _beats_the_larger_operand, _joint_mi_without_chance, engineered_uplift_bar, operand_uplift_null_bar_for_pair
 from ._pairs_sufficiency import MIN_MI_RATIO_TO_TEST, interaction_verdict, pair_regression_stats
 from ._pairs_abs_corr_gpu import candidate_abs_corr
 from ._pairs_score_helpers import (
@@ -202,7 +202,7 @@ def _score_one_pair_step4_iteration_serialization_point(  # audit-exempt: duplic
             _engineered_bar = engineered_uplift_bar(_uplift_bar, int(quantization_nbins), _k_joint4)
     _cleared_ratio = bool(st._passes_joint_gate)
     st._passes_joint_gate = st._passes_joint_gate and _beats_the_larger_operand(
-        st.best_mi, _operand_marginal_mi, raw_vars_pair, st.messages if verbose else None, pair_mi, _uplift_bar, _engineered_bar
+        st.best_mi, _operand_marginal_mi, raw_vars_pair, st.messages if verbose else None, _joint_mi_without_chance(pair_mi, raw_vars_pair, _operand_discretized, classes_y), _uplift_bar, _engineered_bar
     )
     # what the ledger records when the larger-operand floor is what dropped the pair: the engineered MI against the MI it had to exceed
     st._operand_uplift_record = None

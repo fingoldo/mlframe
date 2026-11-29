@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 from numba import njit, prange
 
-__all__ = ["_beats_the_larger_operand", "engineered_uplift_bar", "operand_uplift_null_bar"]
+__all__ = ["_beats_the_larger_operand", "_joint_mi_without_chance", "engineered_uplift_bar", "operand_uplift_null_bar"]
 
 
 @njit(cache=True, nogil=True)
@@ -145,6 +145,22 @@ def engineered_uplift_bar(joint_bar: float, k_eng: int, k_joint: int) -> float:
     if joint_bar <= 1.0 or k_joint <= 1:
         return float(joint_bar)
     return float(1.0 + (joint_bar - 1.0) * min(1.0, max(int(k_eng) - 1, 0) / (int(k_joint) - 1)))
+
+
+def _joint_mi_without_chance(pair_mi: float, raw_vars_pair, operand_discretized, classes_y) -> float:
+    """The raw pair's joint MI less the MI a table of its codes reaches by chance (shuffled-target mean): the joint table is far sparser than one operand's, so its plug-in MI carries a bias of tens of percent that
+    a one-operand MI does not, and compared as it is the joint of a weak partner "clears" the uplift over the larger operand by bias alone. Without the codes, or above the shuffle row limit, the value is returned as it came."""
+    from ._pairs_gates import PERMUTATION_BIAS_MAX_ROWS, permutation_mi_bias
+
+    try:
+        ca, cb = operand_discretized(raw_vars_pair[0]), operand_discretized(raw_vars_pair[1])
+        y = np.asarray(classes_y).ravel()
+        if ca is None or cb is None or y.shape[0] > PERMUTATION_BIAS_MAX_ROWS:
+            return float(pair_mi)
+        joint = np.asarray(ca, dtype=np.int64) * (int(np.asarray(cb).max()) + 1) + np.asarray(cb, dtype=np.int64)
+        return max(float(pair_mi) - float(permutation_mi_bias(joint, y)), 0.0)
+    except Exception:  # best-effort: the raw joint MI stands
+        return float(pair_mi)
 
 
 def _beats_the_larger_operand(best_mi: float, operand_marginal_mi, raw_vars_pair, messages, pair_mi: float = 0.0, uplift_bar: float = 1.0, engineered_bar: "float | None" = None) -> bool:
