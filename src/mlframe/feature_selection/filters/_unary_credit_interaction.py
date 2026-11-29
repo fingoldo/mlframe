@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from ._fe_credit_parsimony import rank_hats
@@ -53,6 +56,22 @@ def partner_basis(raw: np.ndarray, current: np.ndarray, credited: bool = False) 
     z = robust_scaled(current)
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     return z[:, None] if credited else stack_columns([z, rank_hats(np.asarray(raw, dtype=np.float64), HATS)])
+
+
+def design_threads(items: int) -> int:
+    """Threads for the independent per-partner designs: ``MLFRAME_CREDIT_THREADS`` (0 or 1 = serial) when set, else half the cores, never more than ``items``."""
+    raw = os.environ.get("MLFRAME_CREDIT_THREADS", "").strip()
+    want = int(raw) if raw.isdigit() else max(1, (os.cpu_count() or 1) // 2)
+    return max(1, min(want, int(items)))
+
+
+def _build_designs(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]") -> "list[_PartnerDesign]":
+    """The null designs of every partner, built on threads when there are several (they share no state, the work is BLAS and eigen decompositions that release the interpreter lock)."""
+    workers = design_threads(len(bases))
+    if workers <= 1 or len(bases) < 3:
+        return [_PartnerDesign(x, y, mains, basis, forms) for basis in bases]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(lambda basis: _PartnerDesign(x, y, mains, basis, forms), bases))
 
 
 def _block(values: np.ndarray, basis: np.ndarray) -> np.ndarray:
@@ -131,7 +150,7 @@ def _test_column(
     n = x.shape[0]
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     x = np.asarray(x, dtype=np.float64)
-    designs = [_PartnerDesign(x, y, mains, basis, forms) for basis in bases]
+    designs = _build_designs(x, y, mains, bases, forms)
     observed = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])  # (partners, forms)
     per_form = observed.max(axis=0)
     gate = gate_mask(forms)
