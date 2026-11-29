@@ -170,7 +170,7 @@ def report_regression_model_perf(
             plot_sample_size=plot_sample_size, plot_dpi=plot_dpi, report_title=report_title, verbose=verbose,
         )
         return render_mtr_report(st.targets_arr, st.preds_arr, model_name, **mtr_options)
-    # Generic prediction-envelope clip (carved to _sensors.py). Bounds preds to a sigma window around the train (or
+    # Generic prediction-envelope clip (carved to _sensors.py): bounds preds to a sigma window around the train target range (y_train_min / y_train_max / y_train_std).
     from mlframe.training.reporting._reporting_regression._regression_stages import _report_regression_clip_stage
     preds = _report_regression_clip_stage(st, y_train_min, y_train_max, y_train_std, model_name, report_title, preds)
     from mlframe.training.reporting._reporting_regression._regression_stages import _report_regression_point_and_sensor_stage
@@ -666,13 +666,8 @@ def _report_regression__print_report(print_report, model_name, report_title, MAE
         from mlframe.training._format import format_metric as _fmt
 
         # Annotate composite-target reports as T-scale. Composite targets carry ``MTRESID=`` in the model_name (stamped by ``select_target``); this indicates the printed metrics live on the RESIDUAL scale, not the raw y-scale. The wrap pass separately emits y-scale numbers via ``[CompositeTargetEstimator] ... y-scale metrics:`` so the operator can compare apples-to-apples with raw-target reports.
-        # same fix as the chart-skip gate
-        # above -- only ``MTRESID`` token marks a T-scale chart. The
-        # composite-target-NAME token is present on y-scale charts too;
-        # the prior ``is_composite_target_name`` predicate was wrong
-        # here and skipped legitimate y-scale prediction-quality
-        # reports.
-        _is_t_scale_composite = "MTRESID" in model_name
+        # Same predicate as the chart-skip gate (one definition, 41-F42): only the ``MTRESID`` token marks a T-scale chart; the composite-target NAME is on y-scale charts too.
+        _is_t_scale_composite = _is_t_scale_composite_chart_name(model_name)
         # a composite target's MAE/RMSE/R2 are in the
         # residual/composite scale, NOT the original-target scale, so they are
         # NOT comparable to the raw-target leaderboard. The user requires that
