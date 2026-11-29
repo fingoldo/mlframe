@@ -127,8 +127,7 @@ def _probe_gpu_metrics_available() -> bool:
     probe runs on a daemon thread with a bounded join so a driver hang costs
     at most ``_GPU_PROBE_TIMEOUT_S`` once, never the whole session.
 
-    Result is cached after the first call. ``except BaseException`` covers
-    RecursionError too.
+    A definite answer is cached after the first call; a transient probe failure (``except Exception``) is not cached and the next call probes again.
     """
     global _GPU_AVAILABLE
     if _GPU_AVAILABLE is not None:

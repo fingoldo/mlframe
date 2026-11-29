@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
 from pyutilz.performance.kernel_tuning.code_versioning import compute_code_version
+from ._discovery import MODULES_ENV, last_discovered_modules
 from mlframe.utils.log_throttle import log_throttle
 
 __all__ = ["cmd_ensure", "spec_code_version", "spec_status", "survey"]
@@ -262,6 +263,9 @@ def _run_sweep(spec: Any, timeout_s: float) -> tuple:
         raise RuntimeError("mlframe imported without a __file__ (namespace package?); cannot locate its source root for the sweep child")
     src_root = os.path.dirname(os.path.dirname(os.path.abspath(mlframe_file)))
     env["PYTHONPATH"] = os.pathsep.join(p for p in (src_root, env.get("PYTHONPATH", "")) if p)
+    found = last_discovered_modules()
+    if found:  # the child imports exactly what this process found instead of walking the package again
+        env[MODULES_ENV] = ",".join(found)
     try:
         proc = subprocess.run(cmd, timeout=timeout_s, check=False, env=env)  # nosec B603 - fixed argv: this interpreter, this package, a registered kernel name
     except subprocess.TimeoutExpired as _exc:

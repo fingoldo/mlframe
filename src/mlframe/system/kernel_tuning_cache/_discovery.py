@@ -21,12 +21,20 @@ from typing import Iterator
 
 from pyutilz.performance.kernel_tuning.registry import get_registry
 
-__all__ = ["discover_specs", "registering_modules"]
+__all__ = ["MODULES_ENV", "discover_specs", "last_discovered_modules", "registering_modules"]
 
 logger = logging.getLogger(__name__)
 
 # Modules a registering module's import chain might block and a sweep needs.
 _GUARDED = ("cupy",)
+
+# The module whose ``kernel_tuner`` decorator registers a tuner; ``<this>.kernel_tuner(...)`` and its import aliases count as registrations.
+_REGISTRY_MODULE = "pyutilz.performance.kernel_tuning.registry"
+
+# A parent that already walked the package hands the result to its sweep children through this variable (comma-separated dotted names), so each child
+# imports the registering modules directly instead of re-reading every ``.py`` file of the package (audit 31-F8).
+MODULES_ENV = "MLFRAME_KERNEL_TUNER_MODULES"
+_LAST_DISCOVERED: tuple[str, ...] | None = None
 
 
 def _registers_a_tuner(path: Path) -> bool:
@@ -40,20 +48,56 @@ def _registers_a_tuner(path: Path) -> bool:
         logger.warning("tuner discovery: cannot read %s (%s: %s); any tuner it registers is skipped", path, type(exc).__name__, exc)
         return False
     names = {"kernel_tuner"}
+    registry_modules = {_REGISTRY_MODULE}
     for node in ast.walk(tree):  # `from ...registry import kernel_tuner as _ktuner` registers under another name
         if isinstance(node, ast.ImportFrom):
             names.update(alias.asname for alias in node.names if alias.name == "kernel_tuner" and alias.asname)
+            for alias in node.names:  # `from pyutilz.performance.kernel_tuning import registry [as reg]`
+                if f"{node.module}.{alias.name}" == _REGISTRY_MODULE:
+                    registry_modules.add(alias.asname or alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:  # `import pyutilz.performance.kernel_tuning.registry as reg`
+                if alias.name == _REGISTRY_MODULE and alias.asname:
+                    registry_modules.add(alias.asname)
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             func = node.func
-            name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
-            if name in names:
-                return True
+            if isinstance(func, ast.Name):
+                if func.id in names:
+                    return True
+            elif isinstance(func, ast.Attribute) and func.attr == "kernel_tuner" and _dotted(func.value) in registry_modules:
+                return True  # `registry.kernel_tuner(...)`; `obj.kernel_tuner(...)` on anything else is not a registration
     return False
 
 
+def _dotted(node: ast.AST) -> str:
+    """``a.b.c`` for a chain of names and attributes, ``""`` for anything else."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+        return ".".join(reversed(parts))
+    return ""
+
+
+def last_discovered_modules() -> tuple[str, ...] | None:
+    """The registering modules the latest ``discover_specs("mlframe")`` call found, or None before any such call."""
+    return _LAST_DISCOVERED
+
+
 def registering_modules(package: str = "mlframe") -> Iterator[str]:
-    """Dotted names of the modules under ``package`` that register a tuner, found by reading their source."""
+    """Dotted names of the modules under ``package`` that register a tuner: the list a parent process passed in ``MODULES_ENV``, else found by reading their source."""
+    preset = os.environ.get(MODULES_ENV)
+    if preset is not None and package == "mlframe":
+        yield from (name for name in preset.split(",") if name)
+        return
+    yield from _scan_registering_modules(package)
+
+
+def _scan_registering_modules(package: str) -> Iterator[str]:
+    """Walk ``package``'s files and yield the dotted names of those that register a tuner."""
     spec = importlib.util.find_spec(package)
     if spec is None or not spec.submodule_search_locations:
         return
@@ -102,7 +146,11 @@ def discover_specs(package: str = "mlframe") -> dict:
 
     A guarded dependency (cupy) that was blocked before the call stays blocked - an explicit CPU-only choice is the caller's - and one that was usable stays usable.
     """
+    global _LAST_DISCOVERED
     real = {name: _capture(name) for name in _GUARDED}
-    for modname in registering_modules(package):
+    modules = tuple(registering_modules(package))
+    if package == "mlframe":
+        _LAST_DISCOVERED = modules
+    for modname in modules:
         _import_guarded(modname, real)
     return get_registry()

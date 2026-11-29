@@ -88,7 +88,6 @@ Grep-only verification: `pyproject.toml:13` (requires-python), callers of `creat
 - 29-F12: FIXED. The array content hash feeds the header and the array buffer to xxhash incrementally, avoiding two full copies per lookup. The digest equals the one-shot digest, so existing keys are unchanged. Test tests/utils/test_cluster29_array_hash_matches_oneshot.py.
 - 29-F22: FIXED. The tracker table reads only run 0 and lists the other runs in a WARNING, instead of reading a later run as run 0. Test tests/votenrank/test_cluster29_tracker_reads_only_run_zero.py; it skips here because experiment_impact_tracker is not installed, so the change is verified by reading only.
 - 29-F20: FIXED. Smoothed rank percentiles clamp to the same [0.5/n, (n-0.5)/n] band as the hard mode, so the stacker never sees 0 or 1 it was not trained on. The O(n_query*n_oof) cost is unchanged and is not addressed here. Test tests/votenrank/test_cluster29_smoothed_percentiles_stay_in_band.py.
-- 29-F13: DEFERRED. Each record rewrites the whole parquet store under a lock, and each recommend reads all of it. Fixing that means a change to the store's storage design (append-only or indexed), which needs its own design pass.
 - 29-F7: FIXED. The stability figure passes the x-axis range once, not repeated 100 times. Test tests/votenrank/test_cluster29_stability_axis_and_reference.py.
 - 29-F8: FIXED. The stability reference ranking comes from the unmodified table's rank_all, not from the first noised entry of exp_range. Verified by reading; no unit test, since the leaderboard setup is heavy. Test file tests/votenrank/test_cluster29_stability_axis_and_reference.py covers F7 only.
 - 29-F25: DEFERRED. The shared DMatrix must be mutated and trained inside one lock. That wraps the xgb.train call, and a threaded regression test needs a dedicated harness, so it is deferred to its own change.
@@ -114,3 +113,5 @@ Grep-only verification: `pyproject.toml:13` (requires-python), callers of `creat
 - 29-F30: DOCUMENTED. Deliberate: silenced_once is the thread-safe replacement for warnings.catch_warnings on pool threads, whose snapshot/restore of the global filter list races; its docstring already says it installs one narrow filter once and never restores it. All five call sites use it for the same numba.cuda performance warning. A restoring context manager would reintroduce the race, so no change.
 
 - 29-F15: DOCUMENTED. _knn_recommend docstring states k does not make it a vote and why the behaviour is kept.
+
+- 29-F13: FIXED. ParquetStore caches parsed rows keyed on (mtime_ns,size), bypassed inside the locked append; benchmark() appends once per sweep. Tests added.

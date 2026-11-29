@@ -108,6 +108,17 @@ def _float_columns(arr: np.ndarray) -> np.ndarray:
     return out
 
 
+def _abs_target_corr(col: np.ndarray, yfloat: np.ndarray) -> "float | None":
+    """``|corr(col, y)|`` over the rows where both are finite, or None when fewer than 10 rows remain, the column is constant there, or the correlation is not finite."""
+    mask = np.isfinite(col) & np.isfinite(yfloat)
+    if mask.sum() < 10:
+        return None
+    if np.nanstd(col[mask]) < 1e-12:
+        return None
+    rho = float(np.corrcoef(col[mask], yfloat[mask])[0, 1])
+    return abs(rho) if np.isfinite(rho) else None
+
+
 def _array_column_signals(X, y_arr: np.ndarray, p: int) -> tuple[bool, float, float]:
     """NaN presence and the max / mean absolute target correlation of a fully numeric ndarray ``X``."""
     max_corr = 0.0
@@ -121,16 +132,9 @@ def _array_column_signals(X, y_arr: np.ndarray, p: int) -> tuple[bool, float, fl
     yfloat = _target_as_float(y_arr)
     corrs = []
     for j in range(p):
-        col = X_arr[:, j].astype(float, copy=False)
-        mask = np.isfinite(col) & np.isfinite(yfloat)
-        if mask.sum() < 10:
-            continue
-        xstd = np.nanstd(col[mask])
-        if xstd < 1e-12:
-            continue
-        rho = float(np.corrcoef(col[mask], yfloat[mask])[0, 1])
-        if np.isfinite(rho):
-            corrs.append(abs(rho))
+        rho = _abs_target_corr(X_arr[:, j].astype(float, copy=False), yfloat)
+        if rho is not None:
+            corrs.append(rho)
     if corrs:
         max_corr = float(np.max(corrs))
         mean_corr = float(np.mean(corrs))
@@ -170,16 +174,9 @@ def _column_signals(X, y_arr: np.ndarray, p: int, n: int) -> tuple[float, float,
             # floats trivially exceed this threshold and are NOT high-card.
             if X[c].dtype.kind in "iub" and nu > 0.5 * n:
                 hi_card += 1
-            col_f = col
-            mask = np.isfinite(col_f) & np.isfinite(yfloat)
-            if mask.sum() < 10:
-                continue
-            xstd = np.nanstd(col_f[mask])
-            if xstd < 1e-12:
-                continue
-            rho = float(np.corrcoef(col_f[mask], yfloat[mask])[0, 1])
-            if np.isfinite(rho):
-                corrs.append(abs(rho))
+            rho = _abs_target_corr(col, yfloat)
+            if rho is not None:
+                corrs.append(rho)
         frac_high_card = hi_card / max(1, p)
         frac_constant = const / max(1, p)
         if corrs:

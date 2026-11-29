@@ -597,9 +597,13 @@ class ParamOracle:
     ) -> None:
         """Append one observation. ``ts`` is accepted as a parameter so
         callers can pin a deterministic timestamp; defaults to wall clock."""
+        self.store.append([self._observation_row(fp_dict, params, objective, ts, fn_name)])
+
+    def _observation_row(self, fp_dict: Mapping[str, Any], params: Mapping[str, Any], objective: Mapping[str, float], ts: Optional[str], fn_name: str) -> dict:
+        """The store row of one observation (``ts`` defaults to the wall clock)."""
         if ts is None:
             ts = _utc_now_iso()
-        row = {
+        return {
             "schema_version": SCHEMA_VERSION,
             "fn_name": fn_name,
             "host": self.host,
@@ -609,7 +613,6 @@ class ParamOracle:
             "n_obs": 1,
             "ts": ts,
         }
-        self.store.append([row])
 
     # ----- kernel_tuning_cache import bridge (read-only) -----
 
@@ -845,10 +848,15 @@ class ParamOracle:
         fp = self.fingerprint_fn(args, kwargs)
         fn_name = getattr(fn, "__name__", "<anon>")
         results: dict = {}
-        for combo in self._all_combos():
-            obj, _out = self._run_one(fn, args, kwargs, combo)
-            self.record(fp, combo, obj, ts=ts, fn_name=fn_name)
-            results[_combo_key(combo)] = obj
+        rows: list[dict] = []
+        try:
+            for combo in self._all_combos():
+                obj, _out = self._run_one(fn, args, kwargs, combo)
+                rows.append(self._observation_row(fp, combo, obj, ts, fn_name))
+                results[_combo_key(combo)] = obj
+        finally:
+            # One read-merge-write of the store for the whole sweep instead of one per combo; the combos measured before a failing one are still kept (29-F13).
+            self.store.append(rows)
         return results
 
     def _run_one(self, fn: Callable, args: Sequence[Any], kwargs: Mapping[str, Any], combo: Mapping[str, Any]) -> tuple[dict, Any]:
