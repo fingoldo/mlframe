@@ -19,7 +19,7 @@ def _make_frame(n_groups: int, rows_per_group: int, seed: int = 0) -> pd.DataFra
     rng = np.random.default_rng(seed)
     levels = np.cumsum(rng.normal(scale=0.5, size=n_groups)) + 50
     group_ids = np.repeat(np.arange(n_groups), rows_per_group)
-    order_vals = np.repeat(np.arange(n_groups), rows_per_group)
+    order_vals = np.tile(np.arange(rows_per_group), n_groups)  # within-group order, independent of the group id (19-F5)
     values = np.repeat(levels, rows_per_group) + rng.normal(scale=0.3, size=n_groups * rows_per_group)
     cold_start = rng.choice(n_groups, size=max(1, n_groups // 10), replace=False)
     values[np.isin(group_ids, cold_start)] = np.nan

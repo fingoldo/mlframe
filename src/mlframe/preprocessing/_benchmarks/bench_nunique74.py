@@ -1,47 +1,19 @@
-"""Microbench: _get_nunique (np.unique full sort + post-filter) vs a njit count-distinct
-that sorts once and counts distinct values skipping nan + skip_vals, never materializing the unique array.
+"""Microbench: the OLD ``np.unique`` full sort + post-filter vs the SHIPPED ``cleaning._get_nunique`` (a sort + njit count-distinct that skips nan + skip_vals without materializing the unique array).
+The NEW side is the production function itself, not a private copy, so a change to the shipped code is what this measures (19-F3).
 
 The caller (is_variable_truly_continuous) only uses the COUNT, never the unique values themselves,
 so the unique-array materialization + the trailing boolean-mask passes (unique_vals != val) are pure waste.
 """
 import time
 import numpy as np
-import numba
 
 from mlframe.preprocessing._benchmarks._nunique_bench_shared import get_nunique_old
-
-
-@numba.njit(cache=True)
-def _count_distinct_float(sorted_vals, skip0, skip1):
-    n = sorted_vals.shape[0]
-    count = 0
-    prev = np.nan
-    have_prev = False
-    for i in range(n):
-        v = sorted_vals[i]
-        if np.isnan(v):
-            continue
-        if v == skip0 or (skip1 == skip1 and v == skip1):
-            continue
-        if (not have_prev) or v != prev:
-            count += 1
-            prev = v
-            have_prev = True
-    return count
+from mlframe.preprocessing.cleaning import _get_nunique
 
 
 def get_nunique_new(vals, skip_vals):
-    sv = np.sort(vals, kind="quicksort")
-    if skip_vals is None:
-        skip0 = np.nan
-        skip1 = np.nan
-    elif len(skip_vals) == 1:
-        skip0 = float(skip_vals[0])
-        skip1 = np.nan
-    else:
-        skip0 = float(skip_vals[0])
-        skip1 = float(skip_vals[1])
-    return _count_distinct_float(sv, skip0, skip1)
+    """The production count, called with the same ``skip_vals`` tuple."""
+    return _get_nunique(vals, skip_vals=skip_vals)
 
 
 if __name__ == "__main__":

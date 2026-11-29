@@ -5,24 +5,15 @@ Alternates OLD/NEW back-to-back across N trials; reports paired wins + min/media
 import time
 import scipy.stats  # noqa: F401
 import numba  # noqa: F401
-import numpy as np
 import mlframe.preprocessing.cleaning as C
 from mlframe.preprocessing.cleaning import is_variable_truly_continuous
-from mlframe.preprocessing._benchmarks._nunique_bench_shared import get_nunique_old as OLD
+from mlframe.preprocessing._benchmarks._nunique_bench_shared import get_nunique_old as OLD, make_nunique_columns
 
 NEW = C._get_nunique
 
 
 if __name__ == "__main__":
-    rng = np.random.default_rng(0)
-    N = 200000
-    cols = {
-        "cont": rng.normal(0, 1, N).astype(np.float64),
-        "cont2": (rng.normal(100, 30, N)).astype(np.float64),
-        "frac": np.round(rng.uniform(0, 1000, N), 3),
-        "intlike": rng.integers(0, 500, N).astype(np.float64),
-        "wide": rng.uniform(-1e6, 1e6, N).astype(np.float64),
-    }
+    cols = make_nunique_columns(200000, seed=0)
 
     def run_once():
         out = []

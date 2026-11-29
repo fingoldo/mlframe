@@ -32,14 +32,25 @@ No P0 or P1 findings. All 7 files are cProfile/timing harnesses, not production 
 
 ## Dispositions
 
-- 16-F1: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F2: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F3: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F4: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F5: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F6: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F7: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F8: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F9: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F10: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
-- 16-F11: DEFERRED. P2/P3 located under _benchmarks (benchmark harness); deferred under the benchmark rule
+
+- 16-F1: FIXED. New _run_cutoff uses a sleep-cost model against a tight budget and raises unless last_n_models_used_ < n_models; the main block times it. Test: test_the_cutoff_benchmark_really_takes_the_early_stop_branch.
+
+- 16-F2: FIXED. The forecast benches use _write_prediction_into_lag (f.assign(lag_1=prediction)) as the per-step update, so the feature rebuild is timed. Test: test_the_recursive_forecast_bench_uses_a_real_feature_update.
+
+- 16-F3: FIXED. A missing shap now exits with status 2 and a message instead of status 0. Test: test_a_missing_shap_is_not_reported_as_success.
+
+- 16-F4: FIXED. new_path writes each fold with out[te] = v (one allocation, shape taken from the first fold) instead of the Python row loop inside the timed region.
+
+- 16-F5: FIXED. Docstring now matches the code: no CUDA_VISIBLE_DEVICES in the run line, no importorskip claim; states the catboost-or-sklearn fallback and the exit codes.
+
+- 16-F6: FIXED. Unused logging import and logger removed.
+
+- 16-F7: FIXED. main unpacks identity_probe(), prints a VERDICT line and exits 1 when the probe is not bit-identical. Source-level pin in test_shap_oof_bench_source_matches_its_documentation (the run needs shap and a fitted model).
+
+- 16-F8: FIXED. require_cuda_and_native_path raises when native_xgboost_gpu_shap_contribs returns None, and doubles as the warm-up call in sweep() and profile(). Test: test_native_gpu_shap_profile_refuses_a_no_op.
+
+- 16-F9: FIXED. cuda_available() probes a one-tree GPU fit and the script exits with status 2 and a message on a CPU-only host. Covered with 16-F8.
+
+- 16-F10: FIXED. hard_backend(n, n_labels, n_rules) reports the backend the hard-swap pass dispatches to (env override, tuned region or size fallback) and each hard-pass timing line prints it. Test: test_logical_constraints_bench_reports_the_backend.
+
+- 16-F11: FIXED. New inference/_benchmarks/_profiling.py (profile_block, format_stats); the five benches use it instead of five copies of the cProfile block. Test: test_profile_block_prints_the_header_and_the_table.

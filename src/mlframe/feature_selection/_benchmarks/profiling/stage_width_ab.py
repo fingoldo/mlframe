@@ -9,6 +9,9 @@ for k, v in {"MLFRAME_FE_GPU_STRICT": "1", "MLFRAME_CMI_GPU": "1", "MLFRAME_FE_V
 from mlframe.feature_selection._benchmarks.profiling import family_scale as F
 from mlframe.feature_selection.filters.mrmr import MRMR
 from mlframe.feature_selection.filters import _edge_pool as E
+if not hasattr(E, "RELEASE_ENDED_STAGES"):
+    # Both arms would run identical code and the noise would print as an A/B result (13-F14).
+    raise SystemExit("_edge_pool has no RELEASE_ENDED_STAGES flag (the experiment was reverted): this A/B would compare identical code, so it refuses to run")
 kw: dict[str, Any] = {f: True for f in F._flag_names()}; kw["binning_scheme"] = "mdlp"
 MRMR(verbose=0, random_seed=0, n_jobs=1, **kw).fit(*F._make(20000, 30, 1))
 class H(logging.Handler):

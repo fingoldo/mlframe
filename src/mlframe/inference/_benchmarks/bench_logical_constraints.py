@@ -4,18 +4,24 @@ Run: ``python -m mlframe.inference._benchmarks.bench_logical_constraints``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
+from mlframe.inference._benchmarks._profiling import profile_block
 from mlframe.inference.logical_constraints import (
     apply_logical_constraints,
     discover_logical_constraints,
     discover_logical_constraints_soft,
 )
+
+
+def hard_backend(n: int, n_labels: int, n_rules: int) -> str:
+    """The backend the hard-swap pass dispatches to for this shape (env override, tuned region or size fallback), so each timing line can be attributed (16-F10)."""
+    from mlframe.inference.logical_constraints import _hard_pass_plan
+
+    rules = [(i, i + 1) for i in range(0, min(n_rules * 2, n_labels - 1), 2)]
+    return _hard_pass_plan(n, n_labels, rules)[1]
 
 
 def _run(n: int, n_labels: int, n_rules: int, n_calls: int) -> None:
@@ -56,7 +62,7 @@ if __name__ == "__main__":
         t0 = time.perf_counter()
         _run(n, n_labels, n_rules, n_calls)
         wall = time.perf_counter() - t0
-        print(f"n={n:>9,} labels={n_labels:>2} rules={n_rules:>2} -> {wall * 1000:8.2f} ms total, {wall / n_calls * 1e6:8.2f} us/call")
+        print(f"n={n:>9,} labels={n_labels:>2} rules={n_rules:>2} backend={hard_backend(n, n_labels, n_rules)} -> {wall * 1000:8.2f} ms total, {wall / n_calls * 1e6:8.2f} us/call")
 
     for n, n_labels, n_calls in [(1_000, 30, 50), (10_000, 100, 20), (100_000, 30, 5)]:
         t0 = time.perf_counter()
@@ -77,14 +83,8 @@ if __name__ == "__main__":
         print(f"discover_soft n={n:>9,} labels={n_labels:>3} -> {wall * 1000:8.2f} ms total, {wall / n_calls * 1e6:8.2f} us/call")
 
     n, n_labels, n_rules, n_calls = 100_000, 20, 5, 50
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(n, n_labels, n_rules, n_calls)
-    _run_soft(n, n_labels, n_rules, n_calls)
-    _run_discover(10_000, 100, 20)
-    _run_discover_soft(10_000, 100, 20)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15):
+        _run(n, n_labels, n_rules, n_calls)
+        _run_soft(n, n_labels, n_rules, n_calls)
+        _run_discover(10_000, 100, 20)
+        _run_discover_soft(10_000, 100, 20)

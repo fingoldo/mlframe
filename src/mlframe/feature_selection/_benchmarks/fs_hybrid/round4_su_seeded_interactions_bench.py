@@ -94,6 +94,8 @@ def pairwise_su_screen(X, y, top_k=20, nbins=8, max_cols=120):
     if len(np.unique(y)) <= 20:
         yb = np.asarray(y).astype(np.int64)
     bins = {c: _qbin(X[c].values, nbins=nbins) for c in cols}
+    h_y = _entropy(yb)
+    y_base = int(yb.max()) + 1
     marg = {c: _su(bins[c], yb) for c in cols}
     # restrict pair scan to the most promising marginals + a noise sample (keeps O(P^2) bounded)
     ranked = sorted(cols, key=lambda c: -marg[c])
@@ -101,9 +103,10 @@ def pairwise_su_screen(X, y, top_k=20, nbins=8, max_cols=120):
     pairs = []
     for a, b in itertools.combinations(pool, 2):
         ja = bins[a].astype(np.int64) * (bins[b].max() + 1) + bins[b]
-        # relabel joint to dense ints
-        _, ja = np.unique(ja, return_inverse=True)
-        joint_su = _su(ja.astype(np.int64), yb)
+        # entropy() accepts any integer code, so no dense relabel (the old extra np.unique sort per pair is gone, 12-F69);
+        # SU(joint; y) = 2*(H(joint)+H(y)-H(joint,y)) / (H(joint)+H(y)), same value as _su(ja, yb) with two sorts instead of five.
+        h_j = _entropy(ja)
+        joint_su = 0.0 if h_j + h_y <= 1e-12 else 2.0 * (h_j + h_y - _entropy(ja * y_base + yb)) / (h_j + h_y)
         syn = joint_su - max(marg[a], marg[b])
         pairs.append((syn, joint_su, a, b))
     pairs.sort(key=lambda t: -t[0])
@@ -131,6 +134,16 @@ def downstream_auc(Xtr, Xte, ytr, yte):
     return round(float(roc_auc_score(yte, np.asarray(m.predict_proba(Xte))[:, 1])), 4)
 
 
+def operand_recall(sel_cols, operands) -> int:
+    """Count operands recovered: the raw column is selected, or a ``a__x__b`` product column has it as an EXACT part.
+
+    A substring test would count ``op_a`` as recovered by ``op_ab__x__z`` (12-F69).
+    """
+    sel = set(sel_cols)
+    parts = {p for c in sel_cols if "__x__" in str(c) for p in str(c).split("__x__")}
+    return sum(1 for op in operands if op in sel or op in parts)
+
+
 def run_bed(name, X, y, truth):
     operands = truth["operands"]
     print(f"\n=== {name} {X.shape} ===", flush=True); ck(f"A4-4 {name} start {X.shape}")
@@ -156,13 +169,7 @@ def run_bed(name, X, y, truth):
 
     # --- end-to-end: plain ShapSel vs ShapSel + SU-top-K product columns ----------------------
     def recall_of(sel_cols):
-        s = set(c for c in sel_cols)
-        # an operand counts as recovered if the raw col OR a product col containing it is selected
-        rec = 0
-        for op in operands:
-            if op in s or any(op in str(c) and "__x__" in str(c) for c in sel_cols):
-                rec += 1
-        return rec
+        return operand_recall(sel_cols, operands)
 
     rows = []
     # plain      : additive default selector, no products.
@@ -192,9 +199,8 @@ def run_bed(name, X, y, truth):
         # downstream AUC on the selected set
         keep_tr = [c for c in chosen if c in Xtr2.columns]
         keep_te = [c for c in keep_tr if c in Xte2.columns]
-        if not keep_te:
-            keep_te = list(Xtr2.columns[:1])
-        auc = downstream_auc(Xtr2[keep_te], Xte2[keep_te], ytr, yte)
+        # An empty selection has no AUC: NaN, not the AUC of an arbitrary first column (12-F66).
+        auc = downstream_auc(Xtr2[keep_te], Xte2[keep_te], ytr, yte) if keep_te else float("nan")
         n_prod_sel = sum(1 for c in chosen if "__x__" in str(c))
         rows.append(dict(bed=name, variant=tag, n_sel=len(chosen), op_recall=rec,
                          n_added_prod=len(added), n_prod_selected=n_prod_sel, auc=auc, fit_s=fit_s))

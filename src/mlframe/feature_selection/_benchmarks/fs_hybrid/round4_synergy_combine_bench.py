@@ -155,7 +155,9 @@ class SynergyHybrid(HybridSelector):
             if r is None:
                 continue
             rep = self._emit([r], cols)
-            if rep and rep[0] not in base and (f in other or fi.get(f, 0.0) >= q75):
+            # judge the REPRESENTATIVE that is actually admitted (rep[0]), not the tentative raw feature ``f`` it came from:
+            # ``f`` may be a different member of the same cluster (12-F71).
+            if rep and rep[0] not in base and (rep[0] in other or fi.get(rep[0], 0.0) >= q75):
                 rescued.extend(rep)
         return [c for c in dict.fromkeys(rescued) if c in cols]
 

@@ -4,13 +4,11 @@ Run: ``python -m mlframe.inference._benchmarks.bench_entity_prediction_collapse`
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 
+from mlframe.inference._benchmarks._profiling import profile_block
 from mlframe.inference.entity_prediction_collapse import collapse_predictions_by_group
 
 
@@ -48,20 +46,8 @@ if __name__ == "__main__":
     wall = time.perf_counter() - t0
     print(f"n_entities=50000 rows/entity=30 (weighted quantile) -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(50000, 30, "quantile")
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print(buf.getvalue())
+    with profile_block(20):
+        _run(50000, 30, "quantile")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(50000, 30, "quantile", weighted=True)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(20)
-    print(buf.getvalue())
+    with profile_block(20):
+        _run(50000, 30, "quantile", weighted=True)

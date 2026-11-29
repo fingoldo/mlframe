@@ -712,10 +712,11 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         padded_history_shadow = np.full((self.ncols_), np.nan)
         padded_history_x = np.full((self.ncols_), np.nan)
 
-        for index, col in enumerate(self.columns_):
-            map_index = self.order_[col]
-            padded_history_shadow[map_index] = self.Shadow_feature_import_[index]
-            padded_history_x[map_index] = self.X_feature_import_[index]
+        from ._shadow_stats import column_positions
+
+        positions, rows = column_positions(self), np.arange(len(self.columns_))
+        padded_history_shadow[positions] = np.asarray(self.Shadow_feature_import_)[rows]
+        padded_history_x[positions] = np.asarray(self.X_feature_import_)[rows]
 
         self.history_shadow_ = np.vstack((self.history_shadow_, padded_history_shadow))
         self.history_x_ = np.vstack((self.history_x_, padded_history_x))

@@ -19,6 +19,24 @@ from scipy.stats import ks_2samp
 from sklearn.ensemble import IsolationForest
 
 
+def column_positions(self) -> np.ndarray:
+    """Positions ``order_[col]`` of the current ``columns_`` as one int array, so per-trial history and hit updates are vectorised (13-F18).
+
+    The name -> position lookup is built once per ``order_`` object (``pd.Index.get_indexer`` is a C hash lookup) and cached on the instance, replacing an O(P) Python loop of dict reads on every trial.
+    """
+    cache = getattr(self, "_order_lookup_", None)
+    if cache is None or cache[0] is not self.order_:
+        keys = pd.Index(list(self.order_))
+        cache = (self.order_, keys, np.asarray(list(self.order_.values()), dtype=np.int64))
+        self._order_lookup_ = cache
+    _, keys, values = cache
+    slots = keys.get_indexer(list(self.columns_))
+    if (slots < 0).any():
+        missing = [c for c, k in zip(self.columns_, slots) if k < 0]
+        raise KeyError(missing[0])
+    return np.asarray(values[slots], dtype=np.int64)
+
+
 def calculate_hits(self) -> np.ndarray:
     """
     If a features importance is greater than the maximum importance value of all the random shadow
@@ -63,9 +81,7 @@ def calculate_hits(self) -> np.ndarray:
     self._null_hit_p_sum = float(getattr(self, "_null_hit_p_sum", 0.0)) + finite_pool_null_hit_p(_m, float(self.percentile))
     self._null_hit_p_trials = int(getattr(self, "_null_hit_p_trials", 0)) + 1
 
-    for index, col in enumerate(self.columns_):
-        map_index = self.order_[col]
-        padded_hits[map_index] += hits[index]
+    np.add.at(padded_hits, column_positions(self), np.asarray(hits)[: len(self.columns_)].astype(float))
 
     return padded_hits
 

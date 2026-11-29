@@ -64,13 +64,20 @@ def oof_r2(X, y, recipes, raw_cols, seed):
         if nm in X.columns:
             cols.append(np.nan_to_num(X[nm].to_numpy(float)))
     from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
+    dropped = []
     for r in recipes:
         try:
             v = np.nan_to_num(np.asarray(apply_recipe(r, X), float).ravel())
             if v.shape[0] == len(X):
                 cols.append(v)
-        except Exception as e:  # nosec B110 - best-effort path
+            else:
+                dropped.append(f"length {v.shape[0]} != {len(X)}")
+        except Exception as e:
             logger.debug("candidate column append failed: %s", e)
+            dropped.append(f"{type(e).__name__}: {e}")
+    if dropped:
+        # A recipe that raises silently vanished, its column contributed nothing, dR2 read 0 and the bench reported "no-op" for a crash (13-F7).
+        raise RuntimeError(f"{len(dropped)} of {len(recipes)} recipes could not be applied, first: {dropped[0]}")
     if not cols:
         return float("nan")
     M = np.column_stack(cols)

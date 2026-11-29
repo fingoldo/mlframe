@@ -1,8 +1,9 @@
 """Round-4: can MRMR-STANDALONE be rescued on madelon WITHOUT the hybrid, via ctor kwargs / wrapping?
 
 MEASURED context: MRMR-standalone collapses to ~3 features on madelon (downstream lgbm ~0.69 vs
-all-features ~0.87) because (a) its synergy bootstrap is SKIPPED on wide frames (madelon p=500 >
-cap fe_synergy_screen_max_features=60) so it never engineers the interaction products, and (b) the
+all-features ~0.87) because (a) its synergy bootstrap sweeps only the top ``fe_synergy_screen_max_features`` columns
+(default 250; it was 60 when this bench was written, 12-F58) chosen by the interaction-propensity pre-rank
+(``fe_synergy_prerank``), so on madelon p=500 half the columns never enter the sweep, and (b) the
 interaction operands have ~0 marginal MI so the greedy never selects them.
 
 Three rescue routes, all WITHOUT editing the (concurrently-owned) MRMR source -- only ctor kwargs /
@@ -43,7 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from round3_realdata_bench import load_real, downstream
 from synth import make_dataset
 from hard_synth import make_hard_dataset
-from _downstream_shared import mrmr_sel_transform
+from _downstream_shared import mrmr_sel_transform, products_added
 
 _SAFE = re.compile(r"^[A-Za-z0-9_]+$")
 PROGRESS = bench_out("mrmr_fix_progress.txt")
@@ -127,7 +128,7 @@ def run_bed(name, X, y, cap_grid, seed=0):
     # 0) all features
     t0 = time.time(); emit(rows, name, "all", Xtr, Xte, ytr, yte, t0)
 
-    # 1) baseline mrmr_fe (default cap=60)
+    # 1) baseline mrmr_fe (default cap=250, pre-rank above it; MRMR's own default, not the old 60)
     t0 = time.time()
     sel = build_mrmr().fit(Xtr, ytr)
     emit(rows, name, "mrmr_fe_default", sel.transform(Xtr), sel.transform(Xte), ytr, yte, t0, extra=f"(raw={sel.n_raw_} eng={sel.n_eng_})")
@@ -176,7 +177,10 @@ def run_bed(name, X, y, cap_grid, seed=0):
     base = ranked[:25]
     t0 = time.time()
     Ztr = engineer_products(Xtr[base], pairs); Zte = engineer_products(Xte[base], pairs)
-    emit(rows, name, "tree_top25+cooccur_ref", Ztr, Zte, ytr, yte, t0)
+    if products_added(Xtr[base], Ztr):
+        emit(rows, name, "tree_top25+cooccur_ref", Ztr, Zte, ytr, yte, t0)
+    else:
+        print(f"[{name}] tree_top25+cooccur_ref SKIPPED: no product added (identical to the tree_top25 set)", flush=True)
 
     return rows
 

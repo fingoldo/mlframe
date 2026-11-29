@@ -134,29 +134,6 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F23: DEFERRED. The baseline filters raw_selected_ to raw columns, dropping engineered names. The fix must use the hybrid's transform output (Ztr = h.transform(Xtr)) and filter against it. Confirming which names survive takes a full HybridSelector fit (minutes), so it cannot be covered by a cheap test here; deferred until a cheap fixture for the transform output exists.
 - 12-F24: RESOLVED. Protected core is the intersection of Boruta and MRMR accepts (agreed_core), matching the docstring. Test tests/feature_selection/test_protected_core_is_the_intersection.py. Commit below.
 - 12-F25: DEFERRED. Whether RFECV with max_runtime_mins=3 timed out on this data is only visible from a real run (cv_results_ length); the fix (fail or flag a timed-out run) needs that run to be defined. Deferred.
-- 12-F57: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F58: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F59: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F60: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F61: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F62: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F63: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F64: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F65: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F66: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F67: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F68: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F69: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F70: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F71: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F72: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F73: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F75: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F77: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F78: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F80: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F81: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F84: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
 - 12-F38: FIXED. downstream returns NaN for an empty selection, as downstream_on_cols does, instead of crashing the run. Test tests/feature_selection/test_fs_hybrid_empty_selection_downstream.py.
 - 12-F38: FIXED. see the dispositions log.
 - 12-F20: FIXED. An empty RFECV selection is recorded as empty_selection and not scored; the first-column fallback is removed. No dedicated test yet: the module uses relative imports, so it cannot be loaded by path.
@@ -272,3 +249,49 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F55: FIXED. HybridSelector._chosen_clusters is the single home of the vote rule (fi_guard floor and best-supported fallback included); _combine and the conf-rep bench both call it. Tests on real HybridSelector state.
 
 - 12-F56: RESOLVED. Production has no gate_med replay yet (that is the integration the script describes), so a production-path proof is impossible; step 2 is relabelled as the pickle round-trip check it is, with an explicit note that the production replay is not exercised.
+
+- 12-F57: PARTIAL. Cache keys now hash the data values and the selector source (new _cache_fingerprint.cache_fingerprint; gated-recall fit cache and the knockoff RFECV support cache, the noise-floor bench reads it through support_cache_path); K_PERM 20 -> 200. NOT changed: the gate still picks S from ytr on all train rows and takes the OOF residual on the same rows (the OOF predictions are held out per row, the selection of S is not); a fully held-out residual needs a second split of the hybrid fit and is left. Test: test_cluster12_cache_fingerprint.
+
+- 12-F58: FIXED. Docstring and the baseline comment now state the real default (fe_synergy_screen_max_features=250 with the interaction-propensity pre-rank above it) instead of the old 60. Test: test_cluster12_round4_verdicts::test_rescue_bench_documents_the_real_default_cap.
+
+- 12-F59: FIXED. round4_mrmr_rescue_confirm now uses the designed rule: target gain >= +0.05 AND synth/hard_synth guard beds within +/-0.005 (run_bed + verdict(); guard beds added). Test: test_rescue_confirm_uses_the_designed_threshold_and_guards.
+
+- 12-F60: FIXED. round4_hybrid_tree_bench docstring now names the gate_* products-only variants it actually runs (the tree_top_k=20 vote arm is stated as not part of this bench), runs seeds (0,1,2) and computes the PASS/KILL verdict in code (verdict(), +0.02 target, 0.005 guard). Test: test_hybrid_tree_verdict_is_computed_over_seeds.
+
+- 12-F61: FIXED. New _win_rule.paired_win: a WIN needs the mean per-seed delta >= +0.005 AND above the per-seed SD (and >= 2 paired seeds); both fe_accept benches record the seed in each row and print the SD. Test: test_paired_win_requires_delta_above_per_seed_spread.
+
+- 12-F62: FIXED. round4_fe_median_gated_bench regenerates each bed and split over SEEDS=(0,1,2,3) and reports mean +/- SD of each operator family's gain (summarize()). Test: test_median_gated_summary_reports_mean_and_sd.
+
+- 12-F63: DOCUMENTED. Kept as majority-class-vs-rest like round3 load_real, but the _clean_xy docstring and the results.md header now state that multi-class beds report the one-vs-rest AUC of the largest class, not a multi-class score.
+
+- 12-F64: FIXED. write_results gains a FAILED strategies section (failed_strategy_lines) listing dataset, strategy and error for every error row. Test: test_failed_strategies_get_their_own_results_section.
+
+- 12-F65: FIXED. run_with_retry retries once then returns an error row instead of raising; rows are appended to the CSV as each bed finishes (append_row, failures go to <csv>.failed.csv); the retry pause is the RETRY_SLEEP_S constant and injectable. Test: test_permodel_failure_row_is_recorded_and_earlier_rows_survive.
+
+- 12-F66: FIXED. An empty selection now scores NaN (no AUC) in round4_prior_protected_rfecv_bench, round4_su_seeded_interactions_bench and round4_tentative_to_cmi_bench (including the caller-side first-column fallback). Test: test_empty_selection_scores_nan_not_the_first_column.
+
+- 12-F67: FIXED. New _downstream_shared.products_added; the +cooccur_fe rows of round4_tree_seed_bench, round4_tree_rescue_validate and round4_mrmr_rescue_bench are skipped with a printed reason when no product was added. Test: test_products_added_flags_a_noop_engineer_products.
+
+- 12-F68: FIXED. rfecv_backward_union returns (survivors, fell_back); every row carries fell_back (RFECV skipped, empty survivors or empty evaluation set) and the log marks it; the docstring documents that the union comes from a hybrid fit on the same Xtr the RFECV CV re-splits (the held-out Xte AUC is unaffected).
+
+- 12-F69: FIXED. operand_recall matches operands as exact __x__-split parts instead of a substring; the pair screen computes SU(joint;y) with two entropy sorts per pair instead of five and no dense relabel (same values). Tests: test_operand_recall_is_an_exact_part_match, test_su_screen_still_ranks_the_true_pair_first.
+
+- 12-F70: FIXED. cmi() takes precomputed H(Y,Z) and H(Z); cmi_gate computes them once per call because only X is permuted, halving the joint entropies per permutation (values unchanged). Test: test_cmi_permutation_null_reuses_the_fixed_entropies.
+
+- 12-F71: FIXED. combine_tentative_rescue now judges rep[0], the column actually admitted, against the other-members set and the FI quantile instead of the tentative raw feature f.
+
+- 12-F72: FIXED. run_cell fits the panel once per distinct column list and deep-copies the block for the other labels, so the null arm's identical K labels share one fit and n_model_fits is not inflated. Test: test_null_arm_panel_is_fitted_once_per_distinct_column_list.
+
+- 12-F73: PARTIAL. Bed generation, the stratified split and the roster build are wrapped: a failure is recorded as a failed null-arm cell of that bed and the grid carries on. NOT changed: a resumed run still regenerates each bed before skipping its done cells (the roster width is only known after generation; generation is cheap next to a cell). Test: test_a_failing_bed_is_recorded_and_does_not_abort_the_grid.
+
+- 12-F75: FIXED. run_grid raises ValueError unless exactly one cv_seed is given (CellSpec.key includes cv_seed, so several would duplicate every dataset_seed row). Test: test_run_grid_rejects_several_cv_seeds.
+
+- 12-F77: RESOLVED. Already standardised: synth.py, hard_synth.py, scenarios.py and _scm_beds.py all declare quadratic_operands; the only remaining occurrence of the singular is a printed label in round4_mdlp_collapse_diag. Pinned by test_default_beds_declare_the_plural_quadratic_operands_key.
+
+- 12-F78: FIXED. run_point builds the SCM bed through an lru_cache keyed (bed, n, seed) (copy handed to the arm) and its docstring states that k=len(answer) gives fixed-cardinality arms the oracle K, so adaptive and fixed-K arms are not comparable on recall. Test: test_sweep_builds_each_bed_once_per_size_and_seed.
+
+- 12-F80: FIXED. The cell runner (evaluate_cell), the resumable loop (run_cells), the JSONL reader and the summary (print_campaign_summary) moved into fs_quality/_bench_shared.py; both campaigns are thin callers. summarize() output is byte-identical to the old modules on a synthetic result file. Test: test_campaigns_share_one_cell_runner_and_summary.
+
+- 12-F81: DOCUMENTED. The docstring now states what the code does: the gate is applied per pair by the parent tree member and the rich operators of a surviving pair are appended without their own FI test, so richtree measures a larger pair-gated set.
+
+- 12-F84: FIXED. noise_floor_plateau now compares the real max-over-j gain with the pct-th percentile of each permutation's own max over j (family-wise null); effective_alpha(n_perm) reports the level the permutation count can actually resolve (n_perm=3 -> 0.25). Test: test_noise_floor_plateau_compares_max_against_a_max_null.

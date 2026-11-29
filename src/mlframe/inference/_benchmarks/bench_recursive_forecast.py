@@ -4,16 +4,19 @@ Run: ``python -m mlframe.inference._benchmarks.bench_recursive_forecast``
 """
 from __future__ import annotations
 
-import cProfile
-import pstats
 import time
-from io import StringIO
 
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import Ridge
 
+from mlframe.inference._benchmarks._profiling import profile_block
 from mlframe.inference.recursive_forecast import recursive_multi_step_forecast, diagnose_error_accumulation
+
+
+def _write_prediction_into_lag(features: pd.DataFrame, predictions: np.ndarray, step: int) -> pd.DataFrame:
+    """A real per-step update: the prediction becomes the next lag value in a NEW frame, so the timing includes the feature-rebuild cost (16-F2)."""
+    return features.assign(lag_1=np.asarray(predictions, dtype=float))
 
 
 def _run(n_series: int, n_steps: int) -> None:
@@ -23,7 +26,7 @@ def _run(n_series: int, n_steps: int) -> None:
     model = Ridge(alpha=0.1).fit(X_train, y_train)
 
     features = pd.DataFrame({"lag_1": rng.normal(size=n_series)})
-    recursive_multi_step_forecast(model, features, n_steps, "lag_1", lambda f, p, s: f)
+    recursive_multi_step_forecast(model, features, n_steps, "lag_1", _write_prediction_into_lag)
 
 
 def _run_diagnose(n_series: int, n_steps: int) -> None:
@@ -40,7 +43,7 @@ def _run_diagnose(n_series: int, n_steps: int) -> None:
     initial_features = pd.DataFrame({"lag_1": series[:, 0]})
     true_targets = series[:, 1 : n_steps + 1].T
     oracle_lag_values = series[:, :n_steps].T
-    diagnose_error_accumulation(model, initial_features, n_steps, "lag_1", lambda f, p, s: f, true_targets=true_targets, oracle_lag_values=oracle_lag_values)
+    diagnose_error_accumulation(model, initial_features, n_steps, "lag_1", _write_prediction_into_lag, true_targets=true_targets, oracle_lag_values=oracle_lag_values)
 
 
 if __name__ == "__main__":
@@ -56,21 +59,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"[diagnose_error_accumulation] n_series={n_series:>6} n_steps={n_steps:>3} -> {wall * 1000:9.2f} ms")
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run(50000, 50)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print(buf.getvalue())
+    with profile_block(15):
+        _run(50000, 50)
 
-    profiler = cProfile.Profile()
-    profiler.enable()
-    _run_diagnose(50000, 50)
-    profiler.disable()
-    buf = StringIO()
-    stats = pstats.Stats(profiler, stream=buf).sort_stats("cumulative")
-    stats.print_stats(15)
-    print("[diagnose_error_accumulation]")
-    print(buf.getvalue())
+    with profile_block(15, header="[diagnose_error_accumulation]"):
+        _run_diagnose(50000, 50)

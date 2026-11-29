@@ -173,3 +173,12 @@ def run_counts_by_key(rows, key="config"):
     failed = frame["error"].notna() if "error" in frame else pd.Series(False, index=frame.index)
     frame = frame.assign(failed=failed.to_numpy())
     return frame.groupby(key).agg(completed=("failed", lambda f: int((~f).sum())), failed=("failed", "sum")).astype(int)
+
+
+def products_added(x_in, x_out) -> int:
+    """Number of columns ``engineer_products`` appended; 0 means it returned the input unchanged (12-F67).
+
+    A "+cooccur_fe" row whose count is 0 is the same column set as its base row, so a bench must skip or flag it
+    rather than report it as a distinct variant.
+    """
+    return int(x_out.shape[1] - x_in.shape[1])
