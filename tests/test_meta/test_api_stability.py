@@ -156,6 +156,9 @@ def _build_snapshot() -> dict:
             # Lazy-import failures are NOT recorded — they're either
             # already broken or genuinely platform-conditional.
             continue
+        if inspect.ismodule(obj):
+            # a submodule is bound on the package only once something imported it: import-order state, not an exported name
+            continue
         if inspect.isclass(obj):
             snapshot[name] = _capture_class(obj)
         elif callable(obj):
