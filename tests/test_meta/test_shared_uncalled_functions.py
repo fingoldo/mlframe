@@ -33,6 +33,7 @@ _KEPT_KERNEL_VERSIONS = {"_pair_mi_best_per_first", "_pair_mi_best_per_first_v1"
 #: Documented public API: users call these, nothing inside the package has to. Each is exported (``__all__`` or a package
 #: re-export) and covered by tests of its own.
 _PUBLIC_API = {
+    "apply_group_zero_sum_constraint",  # public prediction post-processing (calibration and inference twins); a caller applies it to its own predictions
     "edges_uniform",  # fixed-nbins uniform-width edges: the single-rule entry of the adaptive-nbins module next to edges_quantile (module __all__; test_discretization_coverage)
     "soft_winsorize",  # public estimators.custom utility (documented example); clip_to_quantiles uses its per-side helpers directly
     "ewma",
@@ -641,6 +642,8 @@ _REEXPORTED_PUBLIC_API = {
 #: clear the entry; the reason is recorded here instead.
 #: Cache-reset helpers that tests call to isolate a memoised availability probe (documented in each docstring).
 _TEST_UTILITIES = {
+    "set_store",  # installs the planner's stage-duration store; the planner tests inject a store through it, production reads the default one
+    "load_selected_profile",  # the parametric test profile loader (testing/parametric.py), called by test modules through the env-selected profile
     "_reset_gpu_oom_cooldown",  # clears the shared GPU OOM cooldown circuit breaker between tests; 13 test modules call it (fe_gpu_vram.py)
     "clear_edge_memo",  # the public reset of the supervised-edge memo (in __all__); test_edge_memo_warmup isolates cases through it
     "wait_for_cold_check",  # the public join of the background cold-kernel-cache check (in __all__); test_kernel_tuning_ensure_and_policy waits on it
@@ -698,6 +701,9 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "_occupied_joint_k_cm_njit",  # the column-major occupied-joint count, the reference of the branch-free marking twin (test_pair_occupied_joint_k_fast_kernel compares them)
+    "_chao_shen_entropy_from_counts",  # the Chao-Shen entropy of a count vector, the reference of the production coverage kernels (AUD23-22 compares values on one table)
+    "entropy_chao_shen",  # the exported Chao-Shen entropy (info_theory __all__), the oracle of the coverage-corrected MI tests; production calls the fused kernels
     "_gaussian_kde_log",  # the single-bandwidth form of the log-KDE; the density-ratio features call the multi-bandwidth twin, and test_density_ratio_kde_gemm_identity and test_cluster09_kde_shared_distances check the twin against this form value for value
     "_su_codes_of_finite_columns",  # the per-column host form of the SU quantiser (int32 codes and a bin count each), the oracle the device twin and the tiled block writer are checked against (test_su_quantiser_device_twin)
     "corrected_joint_mi",  # the joint MI of a column list built from scratch, the oracle test_selection_compaction checks the prefix-cached JointCache against
@@ -901,6 +907,7 @@ _SCANNER_LAG = {"_fill_bf_batch_njit"}
 #: The recipe replay helpers are named by string in ``engineered_recipes/_recipe_dispatch.py`` (``_routed(module, name)`` resolves them
 #: lazily with importlib), so no call expression exists for the scanner to see.
 _NAME_DISPATCHED = {
+    "_sweep_place",  # the module hook of the kernel-tuning sweep: _ktc_fallback reads it by name (vars(module)["_sweep_place"]) to place the inputs by residency
     "clear_gpu_operand_table_caches",
     "_apply_unary_credit",
     "_apply_unary_credit_product",

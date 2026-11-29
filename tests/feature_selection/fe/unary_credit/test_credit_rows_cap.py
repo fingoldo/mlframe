@@ -1,4 +1,4 @@
-"""``MLFRAME_FE_CREDIT_MAX_ROWS`` caps the rows the credit tests run on: off by default, the fit's shared FE subsample when it is within the cap, else a deterministic draw."""
+"""``MLFRAME_FE_CREDIT_MAX_ROWS`` caps the rows the credit tests run on: 10000 rows by default (0 runs all rows), the fit's shared FE subsample when it is within the cap, else a deterministic draw."""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ import numpy as np
 from mlframe.feature_selection.filters import _fe_unary_credit as credit
 
 
-def test_off_by_default(monkeypatch):
-    """No variable, no cap: every row is used."""
+def test_default_cap_is_ten_thousand_rows(monkeypatch):
+    """No variable: the credit tests run on at most 10000 rows (a draw of them for a larger frame, all rows for a smaller one)."""
     monkeypatch.delenv("MLFRAME_FE_CREDIT_MAX_ROWS", raising=False)
-    assert credit.credit_max_rows() == 0
-    assert credit.credit_rows(SimpleNamespace(), 1_000_000) is None
+    assert credit.credit_max_rows() == 10_000
+    assert len(credit.credit_rows(SimpleNamespace(), 1_000_000)) == 10_000
+    assert credit.credit_rows(SimpleNamespace(), 10_000) is None
 
 
 def test_the_shared_subsample_is_reused_when_it_fits_the_cap(monkeypatch):
@@ -41,6 +42,6 @@ def test_a_shared_subsample_above_the_cap_is_not_used_and_the_draw_is_determinis
 
 
 def test_a_bad_value_means_no_cap(monkeypatch):
-    """Anything that is not a non-negative integer leaves the default (no cap)."""
+    """Anything that is not a non-negative integer leaves the default cap."""
     monkeypatch.setenv("MLFRAME_FE_CREDIT_MAX_ROWS", "lots")
-    assert credit.credit_max_rows() == 0
+    assert credit.credit_max_rows() == 10_000

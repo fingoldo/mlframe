@@ -38,6 +38,7 @@ _GATE_TO_HINT_KNOB: dict[str, str] = {
     "engineered_mi_prevalence": "lower fe_min_engineered_mi_prevalence (e.g. 0.90 -> 0.80) to admit weaker engineered uplift",
     "marginal_pair_mi_prescreen": "lower fe_synergy_min_prevalence to let lower-synergy pairs through the pre-screen",
     "order2_maxt_floor": "raise the order-2 permutation budget / lower its null floor to admit borderline joint-MI pairs",
+    "pair_partner_test": "the pair's joint MI clears the floor but its weaker operand does not stand out among all partners: add evidence (rows) or accept the stronger operand alone",
     "marginal_uplift_floor": "lower the marginal-uplift floor to admit pairs with weaker joint recovery",
     "cmi_redundancy": "raise the CMI redundancy tolerance to keep partly-redundant engineered features",
     "stability_vote": "lower the cross-fold stability quorum to admit features that pass on fewer folds",

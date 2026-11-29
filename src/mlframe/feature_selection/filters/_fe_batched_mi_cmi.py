@@ -211,6 +211,9 @@ def batched_joint_entropy_global(X: Any, b: Any, Kx: int, Kb: int, inv_n: float,
         out_h = cp.empty(K, dtype=cp.float64)  # Intentional float64: entropies, as the fused kernel writes them
         out_k = cp.empty(K, dtype=cp.int64)
         g_threads = _tree_block(g_kernels[0], 0, n)
+        if int(g_threads) < int(G):
+            # ``rstride = blockDim / g`` is zero below ``G`` threads: no row would be counted and no error raised; the caller's handler takes the count+reduce path
+            raise ValueError(f"batched_joint_entropy2_g: block width {int(g_threads)} is below the column group {int(G)}")
         g_kernels[0](
             (g,),
             (g_threads,),

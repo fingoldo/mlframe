@@ -560,6 +560,8 @@ def _score_one_pair_part1(
         st._gate_ratio,
         rejection_records,
         rejection_ledger_out,
+        uplift_record=getattr(st, "_operand_uplift_record", None),
+        vetoed=getattr(st, "_operand_uplift_record", None) is None and getattr(st, "_operand_uplift_checked", False),
     )
 
     # FAMILY-WISE GATE over every configuration scored for this pair: the winner is the maximum over all of them, so it must clear the family
