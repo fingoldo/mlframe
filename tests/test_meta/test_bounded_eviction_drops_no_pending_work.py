@@ -66,6 +66,8 @@ def _sources():
 
 def _evicts_at_all(tree: ast.Module, name: str) -> bool:
     """True when some function evicts from ``name`` in any form, its result used or not."""
+    if ":" in name:  # a registry of another module is labelled "module:NAME"; the names matched below are bare identifiers, so it can never match
+        return False
     names = set(module_level_dicts(tree))
     for fn in function_defs(tree):
         alias = aliases_in(fn, names)
@@ -217,3 +219,43 @@ def test_a_dict_imported_through_a_reexport_resolves_to_its_origin():
     reexports = build_reexport_index({"pkg/shared.py": shared}, index)
     assert imported_module_dicts(user, "other/user.py", index, reexports) == {"_pending": "mlframe.pkg._reg:_PENDING"}
     assert imported_module_dicts(user, "other/user.py", index) == {}  # what the gates saw before: nothing
+
+
+_NESTED_SOURCE = '''
+import os
+def outer(x):
+    if x:
+        def in_if(): pass
+    else:
+        async def in_else(): pass
+    try:
+        def in_try(): pass
+    except ValueError:
+        def in_handler(): pass
+    finally:
+        def in_finally(): pass
+    for i in x:
+        with open(i) as fh:
+            def in_with(): pass
+    while x:
+        class K:
+            def method(self): return lambda: 1
+    match x:
+        case 1:
+            def in_case(): pass
+class C:
+    def m(self):
+        def inner(): pass
+'''
+
+
+def test_statement_walk_is_the_statement_subsequence_of_the_full_walk():
+    """The statement-only walk lists the statements, handlers and match cases of ``ast.walk`` in the same order; ``function_defs`` the same functions."""
+    from tests.test_meta._module_mutable_state import walk_statements
+
+    tree = ast.parse(_NESTED_SOURCE)
+    kinds = (ast.stmt, ast.excepthandler, ast.match_case)
+    assert walk_statements(tree) == [n for n in ast.walk(tree) if isinstance(n, kinds) or n is tree]
+    assert function_defs(tree) == [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    outer = function_defs(tree)[0]
+    assert walk_statements(outer) == [n for n in ast.walk(outer) if isinstance(n, kinds) or n is outer]

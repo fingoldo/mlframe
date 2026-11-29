@@ -113,18 +113,21 @@ def uncovered_fields(
     randomizer (class in ``randomizer_wired`` AND a :func:`GENERICALLY_FUZZABLE_SHAPE` annotation), a semantic generator (field in ``semantic``
     AND class in ``semantic_wired``), or derivation from a source field that is itself mentioned (``derived``)."""
     derived = derived or {}
+    # A field name is an identifier, so ``\bname\b`` matches exactly when some maximal run of word characters of the corpus equals the name: one pass over the
+    # corpus builds the set of those runs instead of one regex scan of the whole corpus per field.
+    words = frozenset(re.findall(r"\w+", corpus))
     out = []
     for cls_name, cls in classes.items():
         for field_name, info in cls.model_fields.items():
             key = f"{cls_name}.{field_name}"
             if key in semantic and cls_name in semantic_wired:
                 continue
-            if re.search(rf"\b{re.escape(field_name)}\b", corpus):
+            if field_name in words:
                 continue
             if cls_name in randomizer_wired and GENERICALLY_FUZZABLE_SHAPE(info.annotation):
                 continue
             src = derived.get(key)
-            if src is not None and re.search(rf"\b{re.escape(src.split('.', 1)[1])}\b", corpus):
+            if src is not None and src.split(".", 1)[1] in words:
                 continue
             out.append(key)
     return sorted(out)
@@ -247,3 +250,15 @@ def test_derived_fields_follow_their_source():
         assert getattr(cfg, field) == ("ROC_AUC", "KS")
         cfg = _CONFIG_CLASSES[cls_name](**{src_field: "ROC_AUC KS", field: ("ICE",)})
         assert getattr(cfg, field) == ("ROC_AUC", "KS"), f"{derived} became independently settable; give it its own generator"
+
+
+def test_a_mention_counts_only_as_a_whole_word():
+    """``alpha`` inside ``alpha_cfg`` or ``my_alpha`` is not a mention of ``alpha``; ``alpha=`` and ``x.alpha`` are."""
+
+    class _Cls:
+        """Stand-in config class with one string field."""
+
+        model_fields = {"alpha": type("F", (), {"annotation": str})()}
+
+    for corpus, covered in (("alpha_cfg my_alpha alpha2", False), ("f(alpha=1)", True), ("combo.alpha", True), ("", False)):
+        assert (uncovered_fields({"C": _Cls}, corpus, frozenset()) == []) is covered, corpus

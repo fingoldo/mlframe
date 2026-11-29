@@ -10,9 +10,7 @@ from __future__ import annotations
 
 import ast
 
-from py_ci_shared._core import walk
-
-from tests.test_meta._module_mutable_state import aliases_in, base_name, function_defs, module_level_dicts
+from tests.test_meta._module_mutable_state import aliases_in, base_name, function_defs, module_level_dicts, walk_statements
 
 EVICT_OK_MARKER = "evict-ok:"
 
@@ -52,7 +50,7 @@ def discarded_evictions(tree: ast.Module, imported: dict[str, str] | None = None
             b = alias.get(b, b)
             return b if b in names else ""
 
-        for node in walk(fn):
+        for node in walk_statements(fn):
             if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
                 call, f = node.value, node.value.func
                 target = resolve(f.value)
@@ -73,21 +71,30 @@ def _is_bare_none_return(stmt: ast.stmt) -> bool:
     return isinstance(stmt, ast.Return) and (stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None))
 
 
+_READERS: dict[int, tuple[ast.AST, dict[str, list[str]]]] = {}
+
+
 def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
     """``{dict_name: [func, ...]}``: functions that look an entry up and, on a miss, return nothing.
+
+    Computed once per tree; the returned dict is shared and must not be mutated.
 
     The shape is ``h = X.get(k)`` (or ``X.pop(k, None)``) followed by ``if h is None: return``, in a function that
     never returns a value. That is a procedure acting on the entry, so a missing entry means the action is skipped.
     A cache reader returns the value (or computes it), which this does not match.
     """
+    hit = _READERS.get(id(tree))
+    if hit is not None and hit[0] is tree:
+        return hit[1]
     names = set(module_level_dicts(tree))
     out: dict[str, list[str]] = {}
     for fn in function_defs(tree):
-        if any(isinstance(n, ast.Return) and not _is_bare_none_return(n) for n in walk(fn)):
+        statements = walk_statements(fn)
+        if any(isinstance(n, ast.Return) and not _is_bare_none_return(n) for n in statements):
             continue
         alias = aliases_in(fn, names)
         looked_up: dict[str, str] = {}
-        for node in walk(fn):
+        for node in statements:
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
                 v = node.value
                 if isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr in ("get", "pop"):
@@ -95,7 +102,7 @@ def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
                     b = alias.get(b, b)
                     if b in names:
                         looked_up[node.targets[0].id] = b
-        for node in walk(fn):
+        for node in statements:
             if (
                 isinstance(node, ast.If)
                 and isinstance(node.test, ast.Compare)
@@ -109,6 +116,7 @@ def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
                 and _is_bare_none_return(node.body[0])
             ):
                 out.setdefault(looked_up[node.test.left.id], []).append(fn.name)
+    _READERS[id(tree)] = (tree, out)
     return out
 
 

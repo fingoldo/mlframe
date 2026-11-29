@@ -16,6 +16,31 @@ from py_ci_shared._core import walk
 MUTATING_METHODS = frozenset({"pop", "clear", "setdefault", "update", "popitem", "move_to_end"})
 
 
+_STATEMENT_NODES = (ast.stmt, ast.excepthandler, ast.match_case)
+_STATEMENT_LISTS: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
+
+
+def walk_statements(node: ast.AST) -> list[ast.AST]:
+    """``walk(node)`` restricted to statements, except handlers and match cases, in the same breadth-first order, computed once per node.
+
+    A statement can only be the child of another statement, so the walk never enters an expression: the scanners that look for assignments, returns, ``if``
+    and ``del`` statements and function definitions see the same nodes in the same order without visiting the (much larger) expression trees.
+    The node is stored beside its list so a recycled ``id`` can never return another tree's statements.
+    """
+    hit = _STATEMENT_LISTS.get(id(node))
+    if hit is not None and hit[0] is node:
+        return hit[1]
+    out: list[ast.AST] = [node]
+    index = 0
+    while index < len(out):
+        for child in ast.iter_child_nodes(out[index]):
+            if isinstance(child, _STATEMENT_NODES):
+                out.append(child)
+        index += 1
+    _STATEMENT_LISTS[id(node)] = (node, out)
+    return out
+
+
 def is_dict_like_value(value: ast.AST) -> bool:
     """True if ``value`` is a fresh dict-like container literal or constructor call."""
     if isinstance(value, ast.Dict):
@@ -59,7 +84,7 @@ def module_level_dicts(tree: ast.Module) -> dict[str, int]:
 def aliases_in(func: ast.AST, names: set[str]) -> dict[str, str]:
     """``{local: module_name}`` for plain local aliases ``local = MODULE_NAME`` inside ``func``."""
     out: dict[str, str] = {}
-    for node in walk(func):
+    for node in walk_statements(func):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name) and node.value.id in names:
             for t in node.targets:
                 if isinstance(t, ast.Name):
@@ -108,9 +133,17 @@ def mutations_of(func: ast.AST, names: set[str]) -> set[str]:
     return hit
 
 
+_FUNCTION_LISTS: dict[int, tuple[ast.AST, list]] = {}
+
+
 def function_defs(tree: ast.Module) -> list:
-    """Every function definition in the module, nested ones included."""
-    return [n for n in walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    """Every function definition in the module, nested ones included, in ``ast.walk`` order; the list is shared between callers and must not be mutated."""
+    hit = _FUNCTION_LISTS.get(id(tree))
+    if hit is not None and hit[0] is tree:
+        return hit[1]
+    funcs = [n for n in walk_statements(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    _FUNCTION_LISTS[id(tree)] = (tree, funcs)
+    return funcs
 
 
 def mutable_module_dicts(tree: ast.Module) -> dict[str, int]:
