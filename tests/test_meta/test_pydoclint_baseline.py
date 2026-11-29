@@ -97,6 +97,18 @@ def _run_pydoclint() -> dict[str, str]:
     return found
 
 
+def test_the_pydoclint_shards_cover_every_module_exactly_once() -> None:
+    """Each ``.py`` file under ``src/mlframe`` falls in exactly one shard, so the merged report is the report of a single run over the tree."""
+    seen: list[Path] = []
+    for shard in _shards():
+        for entry in shard:
+            path = REPO_ROOT / entry
+            seen.extend(sorted(path.rglob("*.py")) if path.is_dir() else [path])
+    expected = sorted(SRC_DIR.rglob("*.py"))
+    assert len(seen) == len(set(seen)), "a module is in two shards"
+    assert sorted(set(seen)) == expected, f"modules in no shard: {sorted(set(expected) - set(seen))[:5]}"
+
+
 def regenerate_baseline(path: Path = TEST_META_DIR / "_pydoclint_baseline.json") -> None:
     """Rewrite the pydoclint baseline from today's findings, for ``regen_baselines.py``."""
     Baseline("_pydoclint_baseline", directory=str(TEST_META_DIR), refresh_command=f"pytest tests/test_meta/test_pydoclint_baseline.py {REFRESH_FLAG}").regenerate(_run_pydoclint())
