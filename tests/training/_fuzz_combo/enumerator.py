@@ -51,16 +51,28 @@ def _combo_is_runnable(models: tuple[str, ...], target_type: str) -> bool:
 
 
 _FUZZCOMBO_FIELDS = frozenset(f.name for f in dataclasses.fields(FuzzCombo))
+_FIELD_DEFAULTS: dict[str, Any] = {f.name: f.default for f in dataclasses.fields(FuzzCombo) if f.default is not dataclasses.MISSING}
 
 
 def _sample_axes(rng: random.Random) -> dict[str, Any]:
-    """Sample axes."""
-    return {name: rng.choice(values) for name, values in AXES.items()}
+    """Draw one value per axis. ``rng.choice`` inlined: the same ``getrandbits`` rejection loop, so the stream and the values are unchanged."""
+    getrandbits = rng.getrandbits
+    out: dict[str, Any] = {}
+    for name, values in AXES.items():
+        n = len(values)
+        if not n:
+            raise IndexError("Cannot choose from an empty sequence")
+        k = n.bit_length()
+        r = getrandbits(k)
+        while r >= n:
+            r = getrandbits(k)
+        out[name] = values[r]
+    return out
 
 
 def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> FuzzCombo:
     """Build combo."""
-    combo = FuzzCombo(
+    explicit: dict[str, Any] = dict(
         models=tuple(sorted(models)),
         input_type=axes["input_type"],
         n_rows=axes["n_rows"],
@@ -636,8 +648,10 @@ def _build_combo(models: tuple[str, ...], axes: dict[str, Any], seed: int) -> Fu
         composite_gate_kind_cfg=axes.get("composite_gate_kind_cfg", "nnls"),
         mrmr_fe_additive_fusion_enable_cfg=axes.get("mrmr_fe_additive_fusion_enable_cfg", True),
     )
-    carried = {k: v for k, v in axes.items() if k in _FUZZCOMBO_FIELDS and getattr(combo, k) != v}
-    return dataclasses.replace(combo, **carried) if carried else combo
+    # One construction: a value an axis carries for a field the explicit arguments leave at its default (or set to an equal value) is applied
+    # exactly as ``dataclasses.replace`` of the first instance would have applied it, without building the instance twice.
+    carried = {k: v for k, v in axes.items() if k in _FUZZCOMBO_FIELDS and (explicit[k] if k in explicit else _FIELD_DEFAULTS[k]) != v}
+    return FuzzCombo(**{**explicit, **carried})
 
 
 def _all_axis_pairs() -> set[tuple[str, Any, str, Any]]:

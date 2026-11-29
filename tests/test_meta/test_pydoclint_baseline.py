@@ -12,9 +12,11 @@ amended in the same change::
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from py_ci_shared.baseline_ratchet import Baseline
@@ -26,6 +28,34 @@ SRC_DIR = REPO_ROOT / "src" / "mlframe"
 _FINDING_RE = re.compile(r"^\s+(\d+): (DOC\d+): (.*)$")
 _SYMBOL_RE = re.compile(r"`([^`]+)`")
 REFRESH_FLAG = "--refresh-pydoclint-baseline"
+
+
+def _shards() -> list[list[str]]:
+    """``src/mlframe`` split into path lists of about equal file count, one pydoclint process each.
+
+    pydoclint checks every file on its own, so the union of the shards' reports is the report of one run over the whole tree (the same options come
+    from ``[tool.pydoclint]``). The loose modules of the package directory form one shard on their own; each subpackage goes whole into the lightest shard.
+    """
+    n_shards = max(1, min(4, (os.cpu_count() or 2) // 2))
+    subpackages = sorted((d for d in SRC_DIR.iterdir() if d.is_dir() and d.name != "__pycache__"), key=lambda d: -sum(1 for _ in d.rglob("*.py")))
+    shards: list[list[str]] = [[] for _ in range(n_shards)]
+    weights = [0] * n_shards
+    loose = sorted(SRC_DIR.glob("*.py"))
+    shards[0].extend(f"src/mlframe/{f.name}" for f in loose)
+    weights[0] += len(loose)
+    for sub in subpackages:
+        lightest = weights.index(min(weights))
+        shards[lightest].append(f"src/mlframe/{sub.name}")
+        weights[lightest] += sum(1 for _ in sub.rglob("*.py"))
+    return [shard for shard in shards if shard]
+
+
+def _run_pydoclint_shard(pydoclint_exe: str, paths: list[str]) -> str:
+    """The text report of one ``pydoclint --style=google`` run over *paths* (it writes to stderr)."""
+    proc = subprocess.run([pydoclint_exe, "--style=google", *paths], cwd=REPO_ROOT, capture_output=True, text=True, check=False)
+    report = proc.stdout + proc.stderr
+    assert report.strip(), f"pydoclint invocation over {paths} produced no output at all (rc={proc.returncode})"
+    return report
 
 
 def _run_pydoclint() -> dict[str, str]:
@@ -44,16 +74,9 @@ def _run_pydoclint() -> dict[str, str]:
     if pydoclint_exe is None:
         # console-script entry point, not a runnable `python -m pydoclint` package.
         pydoclint_exe = str(Path(sys.executable).with_name("pydoclint"))
-    proc = subprocess.run(
-        [pydoclint_exe, "--style=google", "src/mlframe"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    # pydoclint writes its report to stderr, not stdout.
-    report = proc.stdout + proc.stderr
-    assert report.strip(), f"pydoclint invocation produced no output at all (rc={proc.returncode})"
+    shards = _shards()
+    with ThreadPoolExecutor(max_workers=len(shards)) as pool:  # the threads only wait for their child processes
+        report = "\n".join(pool.map(lambda shard: _run_pydoclint_shard(pydoclint_exe, shard), shards))
     found: dict[str, str] = {}
     current_file: str | None = None
     for line in report.splitlines():
@@ -72,6 +95,18 @@ def _run_pydoclint() -> dict[str, str]:
         elif line.strip() and not line.startswith(" "):
             current_file = line.strip().replace("\\", "/")
     return found
+
+
+def test_the_pydoclint_shards_cover_every_module_exactly_once() -> None:
+    """Each ``.py`` file under ``src/mlframe`` falls in exactly one shard, so the merged report is the report of a single run over the tree."""
+    seen: list[Path] = []
+    for shard in _shards():
+        for entry in shard:
+            path = REPO_ROOT / entry
+            seen.extend(sorted(path.rglob("*.py")) if path.is_dir() else [path])
+    expected = sorted(SRC_DIR.rglob("*.py"))
+    assert len(seen) == len(set(seen)), "a module is in two shards"
+    assert sorted(set(seen)) == expected, f"modules in no shard: {sorted(set(expected) - set(seen))[:5]}"
 
 
 def regenerate_baseline(path: Path = TEST_META_DIR / "_pydoclint_baseline.json") -> None:
