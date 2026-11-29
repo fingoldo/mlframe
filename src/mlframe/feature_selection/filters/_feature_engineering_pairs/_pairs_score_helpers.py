@@ -327,6 +327,7 @@ def _score_one_pair_mi_threshold_ratio_fix(fe_mm_debias_prevalence, pair_mi, bes
             _k_joint = quantization_nbins * quantization_nbins
         _gate_ratio = mm_debiased_prevalence_ratio(
             best_mi, pair_mi, k_eng=_k_eng, k_joint=_k_joint, k_y=_k_y, n=_n_rows,
+            joint_codes=_joint_codes if _ca is not None and _cb is not None else None, y_codes=classes_y,
         )
     return _gate_ratio
 

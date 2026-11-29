@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 from numba import njit, prange
 
-__all__ = ["_beats_the_larger_operand", "operand_uplift_null_bar"]
+__all__ = ["_beats_the_larger_operand", "engineered_uplift_bar", "operand_uplift_null_bar"]
 
 
 @njit(cache=True, nogil=True)
@@ -136,7 +136,18 @@ def operand_uplift_null_bar_for_pair(raw_vars_pair: Any, operand_marginal_mi: An
     return operand_uplift_null_bar(operand_discretized(first), operand_discretized(second), codes_y, floor, **kwargs)
 
 
-def _beats_the_larger_operand(best_mi: float, operand_marginal_mi, raw_vars_pair, messages, pair_mi: float = 0.0, uplift_bar: float = 1.0) -> bool:
+def engineered_uplift_bar(joint_bar: float, k_eng: int, k_joint: int) -> float:
+    """The uplift bar of a ONE-dimensional engineered code over the larger operand, from the null bar of the pair's JOINT table (:func:`operand_uplift_null_bar`).
+
+    The null uplift of a noise partner is mostly the plug-in bias of the joint table, which grows with its cells (``(K - 1)(k_y - 1) / 2n``); an engineered code of ``k_eng`` bins carries a bias of ``k_eng`` cells only,
+    so the bar it has to clear is the excess ``joint_bar - 1`` scaled by the cell counts: ``1 + (joint_bar - 1) * (k_eng - 1) / (k_joint - 1)``, never above the joint's bar and never below 1. The F2 scaled profile at
+    20 fixed bins: a 484-cell joint gives a bar of 5.28, so a code with a genuine uplift of 1.29 over the larger operand (engineered MI 0.125 against 0.097) was refused; a degraded copy of one operand (uplift 1.01 to 1.03) still is."""
+    if joint_bar <= 1.0 or k_joint <= 1:
+        return float(joint_bar)
+    return float(1.0 + (joint_bar - 1.0) * min(1.0, max(int(k_eng) - 1, 0) / (int(k_joint) - 1)))
+
+
+def _beats_the_larger_operand(best_mi: float, operand_marginal_mi, raw_vars_pair, messages, pair_mi: float = 0.0, uplift_bar: float = 1.0, engineered_bar: "float | None" = None) -> bool:
     """Whether the engineered MI clears *uplift_bar* over the larger operand's own MI.
 
     With one strong operand and one noise operand the pair joint MI is about the strong operand's own MI, so the joint
@@ -147,7 +158,8 @@ def _beats_the_larger_operand(best_mi: float, operand_marginal_mi, raw_vars_pair
     """
     floor = max(operand_marginal_mi(raw_vars_pair[0]), operand_marginal_mi(raw_vars_pair[1]))
     bar = floor * uplift_bar
-    if floor <= 0.0 or best_mi > bar or pair_mi > bar:
+    engineered = bar if engineered_bar is None else floor * min(float(engineered_bar), float(uplift_bar))  # the engineered code is judged against its own (one-dimensional) bar, the pair's joint MI against the joint's
+    if floor <= 0.0 or best_mi > engineered or pair_mi > bar:
         return True
     if messages is not None:
         messages.append(
