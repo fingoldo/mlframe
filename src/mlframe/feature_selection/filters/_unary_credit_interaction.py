@@ -32,6 +32,7 @@ from ._unary_credit_stats import (
     robust_scaled,
     fold_coefficients,
     fold_mae,
+    orthonormal_block,
     indistinguishable,
     simplest_tied,
 )
@@ -61,26 +62,6 @@ def _block(values: np.ndarray, basis: np.ndarray) -> np.ndarray:
     return stack_columns([values, values[:, None] * basis])
 
 
-#: Smallest singular value of a candidate block, relative to its largest, that still counts as a direction (the Householder QR it replaced dropped a column whose ``R`` diagonal fell under ``1e-7`` of the largest).
-_BLOCK_RANK_TOL = 1e-7
-
-
-def orthonormal_block(block: np.ndarray) -> np.ndarray:
-    """Orthonormal basis ``(n, r)`` of the column space of ``block`` (a few columns, many rows): the eigen decomposition of its Gram matrix, applied twice (the second pass removes the loss of orthogonality the squared
-    condition number of the first leaves), directions with a singular value under ``_BLOCK_RANK_TOL`` of the largest dropped. The same span as the rank-revealing QR of the block, a tenth of its time on ``(10000, 10)``."""
-    q = np.asarray(block, dtype=np.float64)  # Intentional float64: regression sums of squares and p-values of the interaction credit test
-    for tol in (_BLOCK_RANK_TOL, 1e-6):
-        w, v = np.linalg.eigh(q.T @ q)
-        top = float(w[-1])
-        if top <= 0.0:
-            return q[:, :0]
-        keep = w > (tol * tol) * top
-        if not keep.any():
-            return q[:, :0]
-        q = q @ (v[:, keep] / np.sqrt(w[keep]))
-    return q
-
-
 class _PartnerDesign:
     """The null design of one partner (intercept, the other columns, the partner's basis as a main effect, the identity block of the column), the residual of ``y`` on it and the orthonormal candidate blocks of every form partialled on it. Built from the column ``x``, the target ``y``, the other columns ``mains``, the partner's ``basis`` and the candidate ``forms``."""
 
@@ -88,12 +69,11 @@ class _PartnerDesign:
         n = x.shape[0]
         self.q0 = _orthonormal_design([*mains, *basis.T, *_block(x, basis).T], n)
         self.residual = y - self.q0 @ (self.q0.T @ y)
-        self.blocks = []
-        for form in forms:
-            block = _block(apply_form(form, x), basis)
-            block = block - block.mean(axis=0)
-            block = block - self.q0 @ (self.q0.T @ block)
-            self.blocks.append(orthonormal_block(block))
+        width = 1 + basis.shape[1]
+        stacked = np.concatenate([_block(apply_form(form, x), basis) for form in forms], axis=1)  # every form's block side by side: one projection off q0 for all of them
+        stacked = stacked - stacked.mean(axis=0)
+        stacked = stacked - self.q0 @ (self.q0.T @ stacked)
+        self.blocks = [orthonormal_block(stacked[:, i * width : (i + 1) * width]) for i in range(len(forms))]
 
     def scores(self, residuals: np.ndarray) -> np.ndarray:
         """Share of every residual vector (columns) that each form's block explains: (forms, vectors)."""

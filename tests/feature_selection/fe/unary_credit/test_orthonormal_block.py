@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from mlframe.feature_selection.filters._unary_credit_interaction import orthonormal_block
+from mlframe.feature_selection.filters._unary_credit_stats import orthonormal_block
 
 
 def _svd_basis(block: np.ndarray) -> np.ndarray:
