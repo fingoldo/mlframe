@@ -460,7 +460,6 @@
 | 25-F22 | FIXED | Both the live modular report and the recipe report use one op-to-symbol helper, so diff reads as a minus. Test tests/feature_selection/test_cluster25_structure_op_symbols.py. |
 | 25-F39 | FIXED | numba_warmup guards each kernel separately, so one signature mismatch no longer skips the other compiles. The function is public and stays. Test tests/metrics/test_cluster25_numba_warmup_per_kernel.py. |
 | 25-F36 | FIXED | The kernel tuning cache is loaded once per process; a failed load is retried, as before. Test tests/metrics/test_cluster25_kernel_tuning_cache_loaded_once.py. |
-| 25-F35 | DEFERRED | Keeping labels on the device changes cupy semantics for every caller and needs a GPU benchmark on real hardware before it can be called safe. |
 | 26-F7 | FIXED | The fractional-digit probe refuses max_fract_digits below 2 with a ValueError, not an UnboundLocalError. Test tests/training/test_cluster26_aggregate_nan_and_fraction_probe.py. |
 | 26-F11 | FIXED | float16 input is widened to float32 before the numba outlier kernels. Test tests/signal/test_cluster26_gp_and_outlier_dtypes.py. |
 | 26-F23 | FIXED | The PDP panels order importances with NaN last through one helper, the same key _ranked_top_features uses. Test tests/reporting/test_cluster26_pdp_nan_importance_last.py. |
@@ -716,15 +715,12 @@
 | 32-F8 | FIXED | Polars group-mean join matches null keys (nulls_equal=True), as the pandas path does. Test test_cluster32_polars_null_group_matches_pandas.py. |
 | 32-F17 | FIXED | Threshold benchmark seed uses zlib.crc32 (was already in code); pinned by test_cluster32_bench_seed_is_stable.py. |
 | 32-F13 | FIXED | Baseline numba kernels use the NaN-safe fastmath flag set (no nnan/ninf), so NaN predictions propagate. Test test_cluster32_kernels_nan_propagates.py. |
-| 32-F27 | DEFERRED | Perf-only: the first full-size frame is built before the extra-target and ts knobs are known, then rebuilt. Avoiding it means reordering the benchmark's setup, which needs checking every use of df in between. Deferred. |
 | 32-F18 | FIXED | Cached benchmark arm uses one key across splits so it can hit; per-split keys never hit. Test test_cluster32_cache_arm_shares_key.py. |
 | 32-F19 | FIXED | TF-IDF arm B fills NA before casting, so both arms vectorise the same tokens. Test test_cluster32_tfidf_arms_equivalent.py. |
 | 32-F20 | FIXED | Ordered-encoder bench builds inputs outside the timers. Test test_cluster32_ordered_bench_prebuilt_inputs.py. |
 | 32-F21 | FIXED | The auto early-stopping rule is one function (resolve_early_stopping_rounds) used by get_training_configs and by the benchmark's auto arm. Test test_cluster32_early_stopping_rule_shared.py. |
 | 32-F25 | FIXED | Benchmark model names include scenario, mode, val size and seed, so cells sharing a workdir cannot collide. Test test_cluster32_val_size_model_names_unique.py. |
 | 32-F22 | FIXED | Corrected the benchmark docstring and comment: components are fit on train only with no early stopping on val, so the val arm does not exercise a double-dip. Docstring-only correction; no test (no behaviour changed). |
-| 32-F23 | DEFERRED | Verdict follows from the fixture's construction (model A strong on class 0, B on minorities). A real verdict needs real or independently generated multiclass data; owner to supply a dataset or accept a labelled synthetic claim. |
-| 32-F24 | DEFERRED | The near-duplicate pool builds the dedup verdict in by design. A recommendation needs a non-duplicated or real-data scenario; owner to decide the scenario. |
 | 22-F33 | FIXED | Subset draws with fewer than two members raise a clear ValueError instead of an empty-choice crash. Test test_cluster22_synthetic_subset_guard.py. |
 | 22-F32 | FIXED | Both sd_sigma and nonoutlying_dist_percentage unset raises a ValueError naming the parameter, instead of a TypeError. Test test_cluster22_tukey_both_none_is_valueerror.py. |
 | 14-F12 | FIXED | split_into_train_test refuses an empty features_indices with a ValueError instead of indexing [0]. Test test_cluster14_split_empty_features_raises.py. |
@@ -1001,7 +997,6 @@
 | 09-F7 | PARTIAL | stacked_qnn Mode A is nested: each outer fold rebuilds layer 1 on its training part only, so a row's label never shapes its own layer-2 feature. Behaviour change: Mode A values change. Not done: stacked_attention.py (same leak, and its docstring still claims leak-free) is unchanged. Test tests/feature_engineering/test_cluster09_stacked_mode_a_nested_no_self_label.py; 100 shortlist tests pass. |
 
 
-| 12-F34 | DEFERRED | H35 and H32 pick the config by OOF AUC on rows the members were fit on. A real fix refits the members on a training split and scores the augmented features of held-out rows, and HybridSelector has no transform path that builds those features. Needs that transform first (a feature-engine change). Benchmark-only, not production. No code change. |
 
 | 08-F17 | FIXED | Removed the unused chunk parameter from _median_pairwise_chunked and its caller argument; the median is unchanged. Test tests/feature_engineering/test_cluster08_median_pairwise_no_chunk.py. |
 
@@ -1057,7 +1052,6 @@
 | 11-F4 | FIXED | qbin ranks only the finite values; NaN rows get the dedicated code k instead of the top bins. Behaviour change: NaN rows return code k (fixed-bin callers must allow k). Finite-only input is unchanged. Test tests/feature_selection/test_cluster11_qbin_nan_own_code.py. |
 
 
-| 11-F10 | DEFERRED | InformationGreedyArm calls the njit kernel once per (candidate, chosen) pair from Python. Vectorising needs an equivalence check of the selected sets across JMIM, RELAX and CMIM, and the finding is performance-only with unchanged output. Deferred to a benchmark-validated pass. No code change. |
 
 | 10-F7 | FIXED | _check_versions reports a capture older than MAX_VERSION_AGE_DAYS (90) as a warning, using capture_ts; the constant is no longer dead. Test tests/feature_selection/test_cluster10_aggregate_version_policy.py. |
 
@@ -1089,7 +1083,6 @@
 
 | 38-F22 | FIXED | A pre-OD category union also takes the validation categories, so the strict val cast cannot fail on a val-only category. Behaviour change: such categories now join the Enum instead of crashing. Test tests/training/core/test_cluster38_precomputed_union_covers_val.py (plus existing test_fe_preod_enum_domain.py, 2 passed). |
 
-| 34-F14 | DEFERRED | RAM is already bounded: the Gram is accumulated over 8192-row blocks, so one block of 500 float64 columns is about 32 MB. The audit's full-buffer fix (about 6.4 GB) would raise RAM, and column chunking re-reads columns per block pair, so it trades RAM for more reads. Reducing the 195k column reads is a speed change that needs a benchmark on real data. No code change. |
 
 | 38-F10 | RESOLVED | Deleted the dead weight-iteration module (_phase_train_one_target_weight_iteration.py) and its test; the live inline loop in _phase_train_one_target_steps.py is the only copy. Its allowlist entry in test_shared_uncalled_functions.py is removed. Note: the removed test pinned the identity-equivalent dedup ordering on the dead copy; the live path has no unit test for that ordering yet. |
 
@@ -1224,7 +1217,6 @@
 
 | 38-F21 | DOCUMENTED | The fallback cache key is repr(pre_pipeline), not the object identity; the comment now says so. Keying on id() would need a strong reference that pins each pipeline in memory and changes cache hits. The collision is narrow: only un-introspectable pipelines with identical reprs share a slot, and only on the fallback path. Kept as is, documented. |
 
-| 04-F14 | DEFERRED | bayes_auc's per-row tie-group loop is vectorised and matches the old loop exactly (test_cluster04_bayes_auc_vectorised_matches_loop.py). Left open: the prevalence bisection runs 60 passes per call. A warm start narrows the bracket from the previous result, which changes the numerics within tolerance, so it needs a benchmark on real call counts before it lands. |
 
 
 | 04-F28 | FIXED | Declared kind roles built once per derivation (_declared_kind_roles, first edge wins) instead of rescanning all edges per column; M-bias collider check uses the precomputed ancestor set. Tests: tests/data/test_cluster04_declared_roles_single_pass.py, test_cluster04_m_collider_no_descendant_walk.py |
@@ -1855,3 +1847,19 @@
 | 42-F12 | FIXED | votenrank/_bench_shared.profile_block replaces the cProfile/pstats/StringIO block in 11 scripts. Tests: test_profile_block_prints_header_and_table, test_no_bench_keeps_its_own_cprofile_block. |
 
 | 18-F20 | FIXED | _choose_ensemble_flavour_and_surface takes an optional rank_metric_candidates probe order; the chooser bench calls it with its two orders through minimal result objects instead of re-implementing the ranking; bench_caruana_vs_nnls passes y_test as an argument instead of a module-global cache. Tests: test_probe_order_override_changes_the_winner_through_the_production_function, test_default_probe_order_is_unchanged. |
+
+| 12-F34 | RESOLVED | Already fixed in aed9dd496: H35 now selects (vote, expand) on a held-out 25% of the rows (members fit on the other 75%, held-out features built by the same augment path) and refits on all rows with the chosen config. This row was missing its disposition. |
+
+| 34-F14 | PARTIAL | StreamedCollinearity sizes its Gram row block from the feature count (about 256 MB of float64, floor 8192 rows): about 8x fewer frame gathers at 500 columns, same decisions for any block size (pairs near the threshold are still re-decided exactly). The audit's float32 buffer was not used: 3.2M x 500 float32 is 6.4 GB, which defeats the lazy path. Test: test_cluster34_lazy_dedup_block_size. Two tests in test_composite_lazy_prebin_memory (lazy vs eager specs) fail with and without this change and are not caused by it. |
+
+| 32-F27 | FIXED | The synthetic frame is built once, after the axes fix the effective row count and the extras/ts knobs, instead of at the full n_rows and again when extras were needed. Test: test_the_frame_is_built_once_with_or_without_extras. |
+
+| 32-F23 | FIXED | Added independent_check: five real sklearn models on make_classification imbalanced data, each averaging mode rank-correlated with balanced accuracy. FINDING: over 8 seeds x 2 class counts macro 0.23 vs weighted 0.37, i.e. the independent data does NOT support the committed KEEP-macro verdict, which rests on the constructed A/B alone; the docstring says so and the default is unchanged pending a product decision. Test: test_multiclass_auc_bench_has_an_independent_check. |
+
+| 32-F24 | FIXED | The bench now runs clean (no duplicates), mild and heavy scenarios and decides ON only if dedup wins a majority of seeds in every redundant scenario and does not worsen the clean pool. FINDING: dedup wins 0/10, 2/10 and 1/10 seeds with identical mean RMSE to 4 decimals, so the decision stays OFF. Test: test_dedup_decision_needs_wins_in_redundant_scenarios_and_no_loss_when_clean. |
+
+| 11-F10 | FIXED | CMIM keeps each candidate's running minimum and extends it with the newest chosen column only: O(p*k) kernel calls instead of O(p*k^2), same order on a test frame, fewer kernel calls counted. Test: test_incremental_cmim_gives_the_same_order_and_far_fewer_kernel_calls. |
+
+| 25-F35 | FIXED | _gpu_binary_labels returns a cupy label array already in [0,1] as is (only min and max are read back) instead of a device-host-device round trip per call; other label sets are still mapped on the host. Test: test_zero_one_cupy_labels_are_returned_as_is_and_other_sets_are_mapped. |
+
+| 04-F14 | PARTIAL | bayes_auc's per-row tie loop is already vectorised (cumulative sums over tie groups). The 60-step prevalence bisection and its repeat per calibration step were left: warm-starting it changes the final shift at floating-point level and so the generated beds' probabilities, and the bracket search is cheap next to the AUC pass. |

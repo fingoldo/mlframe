@@ -21,7 +21,17 @@ from .screening import _extract_column_array
 # The block Gram's |corr| differs from the two-pass per-pair value by about n x 1e-16; pairs closer than this to the
 # threshold are re-decided exactly, so the band only trades exact re-checks for safety.
 _BAND = 1e-7
-_ROW_BLOCK = 8192
+_ROW_BLOCK = 8192  # the floor: the block never gets smaller than this
+_BLOCK_BYTES = 256 * 2**20  # the (block x features) float64 matrix is sized to about this much, so wide frames use fewer, larger gathers
+
+
+def _row_block(n_features: int) -> int:
+    """Rows per Gram block: as many as fit ``_BLOCK_BYTES`` (at least ``_ROW_BLOCK``).
+
+    Every column is gathered once per block, so the number of frame gathers is ``blocks x features``; a fixed 8192-row block made that 390 x 500 = 195k gathers at
+    3.2M rows x 500 columns, and the per-call overhead dominated. Sizing the block by the feature count cuts it about 8x there without a float plane (34-F14).
+    """
+    return max(_ROW_BLOCK, _BLOCK_BYTES // (8 * max(n_features, 1)))
 
 
 class StreamedCollinearity:
@@ -42,8 +52,9 @@ class StreamedCollinearity:
             finite[j] = bool(np.isfinite(col).all())
             means[j] = col.mean() if finite[j] else 0.0
         gram = np.zeros((f, f))
-        for start in range(0, n, _ROW_BLOCK):
-            block_rows = self._rows[start : start + _ROW_BLOCK]
+        step = _row_block(f)
+        for start in range(0, n, step):
+            block_rows = self._rows[start : start + step]
             block = np.empty((block_rows.shape[0], f))
             for j, c in enumerate(self._cols):
                 block[:, j] = np.asarray(_extract_column_array(df, c, rows=block_rows), dtype=np.float64) - means[j]

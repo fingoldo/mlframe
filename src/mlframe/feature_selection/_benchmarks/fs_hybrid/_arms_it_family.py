@@ -30,7 +30,7 @@ continuous score.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -76,6 +76,7 @@ class InformationGreedyArm(BaseArm):
         # RelaxMRMR's cost grows with the square of the chosen set.
         self.max_order = None if max_order is None else int(max_order)
         self.name = f"it-{scorer}"
+        self._cmim_cache: Dict[int, Tuple[int, float]] = {}
 
     def _relevance(self, codes: List[np.ndarray], y_codes: np.ndarray, nbins: List[int], nbins_y: int) -> np.ndarray:
         """Return `I(X_j; Y)` for every column, from the same kernel the conditional scores use."""
@@ -111,10 +112,17 @@ class InformationGreedyArm(BaseArm):
         # the already-computed relevance of the conditioning column, so each pair costs one kernel call.
         from mlframe.feature_selection.filters._jmim_scorer import _joint_mi_3d_njit
 
-        worst = float("inf")
-        for i in chosen:
+        # ``chosen`` only ever grows by one column per greedy step, so candidate ``j``'s running minimum is extended with the NEWEST chosen column instead of being recomputed over
+        # the whole chosen set: O(p*k) kernel calls in total instead of O(p*k^2) (11-F10). The cache is dropped (full recompute) whenever the chosen prefix does not match.
+        cache = self._cmim_cache.get(j)
+        if cache is not None and cache[0] == len(chosen) - 1:
+            worst, start = cache[1], len(chosen) - 1
+        else:
+            worst, start = float("inf"), 0
+        for i in chosen[start:]:
             conditional = float(_joint_mi_3d_njit(codes[j], codes[i], y_codes, nbins[j], nbins[i], nbins_y)) - float(relevance[i])
             worst = min(worst, conditional)
+        self._cmim_cache[j] = (len(chosen), worst)
         return max(0.0, worst)
 
     def _compute(self, X: pd.DataFrame, y: np.ndarray) -> Dict[str, Any]:
@@ -125,6 +133,7 @@ class InformationGreedyArm(BaseArm):
         y_codes = _target_codes(y)
         nbins_y = int(y_codes.max()) + 1 if y_codes.size else 1
         relevance = self._relevance(codes, y_codes, nbins, nbins_y)
+        self._cmim_cache = {}
 
         limit = len(names) if self.max_order is None else min(len(names), max(self.k, self.max_order))
         chosen: List[int] = []

@@ -173,7 +173,6 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F87: PARTIAL. Removed the unused sd_a/sd_b fit fields and the unreachable ratio_eps branch from fe_richops_bench. Not changed: _apply_op skips a pair with a missing operand without recording it; output names carry the pair index, so the gaps are identifiable. Test tests/feature_selection/test_cluster12_richops_dead_code_removed.py.
 - 12-F16: FIXED. Unblinding replaces whole labels in one pass, longest first, so arm_b no longer rewrites inside arm_bx; a non-object mapping JSON means no mapping instead of a crash. Test tests/feature_selection/test_cluster12_blinding_boundaries_and_json.py; 16 blinding tests pass.
 
-- 12-F34: DEFERRED. H35 and H32 pick the config by OOF AUC on rows the members were fit on. A real fix refits the members on a training split and scores the augmented features of held-out rows, and HybridSelector has no transform path that builds those features. Needs that transform first (a feature-engine change). Benchmark-only, not production. No code change.
 
 - 12-F31: RESOLVED. All 60 fs_hybrid bench files that installed a bare catch-all ignore now silence only FutureWarning and DeprecationWarning; other warnings surface. Each file compiles. Test tests/feature_selection/test_cluster12_no_catch_all_warning_filter.py.
 
@@ -295,3 +294,5 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F81: DOCUMENTED. The docstring now states what the code does: the gate is applied per pair by the parent tree member and the rich operators of a surviving pair are appended without their own FI test, so richtree measures a larger pair-gated set.
 
 - 12-F84: FIXED. noise_floor_plateau now compares the real max-over-j gain with the pct-th percentile of each permutation's own max over j (family-wise null); effective_alpha(n_perm) reports the level the permutation count can actually resolve (n_perm=3 -> 0.25). Test: test_noise_floor_plateau_compares_max_against_a_max_null.
+
+- 12-F34: RESOLVED. Already fixed in aed9dd496: H35 now selects (vote, expand) on a held-out 25% of the rows (members fit on the other 75%, held-out features built by the same augment path) and refits on all rows with the chosen config. This row was missing its disposition.

@@ -78,15 +78,12 @@ Grep and Read used for caller checks: `core/_phase_dummy_baselines.py` (the try/
 - 32-F8: FIXED. Polars group-mean join matches null keys (nulls_equal=True), as the pandas path does. Test test_cluster32_polars_null_group_matches_pandas.py.
 - 32-F17: FIXED. Threshold benchmark seed uses zlib.crc32 (was already in code); pinned by test_cluster32_bench_seed_is_stable.py.
 - 32-F13: FIXED. Baseline numba kernels use the NaN-safe fastmath flag set (no nnan/ninf), so NaN predictions propagate. Test test_cluster32_kernels_nan_propagates.py.
-- 32-F27: DEFERRED. Perf-only: the first full-size frame is built before the extra-target and ts knobs are known, then rebuilt. Avoiding it means reordering the benchmark's setup, which needs checking every use of df in between. Deferred.
 - 32-F18: FIXED. Cached benchmark arm uses one key across splits so it can hit; per-split keys never hit. Test test_cluster32_cache_arm_shares_key.py.
 - 32-F19: FIXED. TF-IDF arm B fills NA before casting, so both arms vectorise the same tokens. Test test_cluster32_tfidf_arms_equivalent.py.
 - 32-F20: FIXED. Ordered-encoder bench builds inputs outside the timers. Test test_cluster32_ordered_bench_prebuilt_inputs.py.
 - 32-F21: FIXED. The auto early-stopping rule is one function (resolve_early_stopping_rounds) used by get_training_configs and by the benchmark's auto arm. Test test_cluster32_early_stopping_rule_shared.py.
 - 32-F25: FIXED. Benchmark model names include scenario, mode, val size and seed, so cells sharing a workdir cannot collide. Test test_cluster32_val_size_model_names_unique.py.
 - 32-F22: FIXED. Corrected the benchmark docstring and comment: components are fit on train only with no early stopping on val, so the val arm does not exercise a double-dip. Docstring-only correction; no test (no behaviour changed).
-- 32-F23: DEFERRED. Verdict follows from the fixture's construction (model A strong on class 0, B on minorities). A real verdict needs real or independently generated multiclass data; owner to supply a dataset or accept a labelled synthetic claim.
-- 32-F24: DEFERRED. The near-duplicate pool builds the dedup verdict in by design. A recommendation needs a non-duplicated or real-data scenario; owner to decide the scenario.
 - 32-F16: FIXED. Group-target cast is one assignment; the two identical branches are collapsed. Test tests/training/test_cluster32_group_target_single_cast.py.
 - 32-F15: FIXED. Config sufficiency test uses the signed delta, so a negative delta (init_score better than raw) counts as sufficient, as the module note says; the abs() had made it high_potential. Test tests/training/test_cluster32_init_score_sign_consistent.py; 55 baseline diagnostics tests pass.
 - 32-F28: FIXED. Skipped-target results in the profile harness return the same 16-field tuple the caller unpacks (one helper, _skipped_profile_result); the six-field early returns would have raised on unpack. Test tests/training/test_cluster32_profile_skip_arity.py.
@@ -103,3 +100,9 @@ Grep and Read used for caller checks: `core/_phase_dummy_baselines.py` (the try/
 - 32-F11: FIXED. The init_score combiner is fit on the quick model's training rows only (the same 80/20 split, via _quick_train_mask) and scores every row, so the holdout labels no longer shape the holdout init_score. Tests tests/training/baselines/test_cluster32_init_score_combiner_train_only.py and the existing test_baseline_diagnostics.py (36 passed).
 
 - 32-F14: FIXED. _fit_quick_and_score takes columns= on the full frame and selects each split side with one iloc[rows, column_positions]; the ablation no longer copies X.loc[:, kept] per drop. Same metric and importances as the copied frame. test_cluster32_quick_fit_column_subset_matches_a_copied_frame.
+
+- 32-F27: FIXED. The synthetic frame is built once, after the axes fix the effective row count and the extras/ts knobs, instead of at the full n_rows and again when extras were needed. Test: test_the_frame_is_built_once_with_or_without_extras.
+
+- 32-F23: FIXED. Added independent_check: five real sklearn models on make_classification imbalanced data, each averaging mode rank-correlated with balanced accuracy. FINDING: over 8 seeds x 2 class counts macro 0.23 vs weighted 0.37, i.e. the independent data does NOT support the committed KEEP-macro verdict, which rests on the constructed A/B alone; the docstring says so and the default is unchanged pending a product decision. Test: test_multiclass_auc_bench_has_an_independent_check.
+
+- 32-F24: FIXED. The bench now runs clean (no duplicates), mild and heavy scenarios and decides ON only if dedup wins a majority of seeds in every redundant scenario and does not worsen the clean pool. FINDING: dedup wins 0/10, 2/10 and 1/10 seeds with identical mean RMSE to 4 decimals, so the decision stays OFF. Test: test_dedup_decision_needs_wins_in_redundant_scenarios_and_no_loss_when_clean.

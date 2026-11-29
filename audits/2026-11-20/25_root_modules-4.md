@@ -155,7 +155,6 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F22: FIXED. Both the live modular report and the recipe report use one op-to-symbol helper, so diff reads as a minus. Test tests/feature_selection/test_cluster25_structure_op_symbols.py.
 - 25-F39: FIXED. numba_warmup guards each kernel separately, so one signature mismatch no longer skips the other compiles. The function is public and stays. Test tests/metrics/test_cluster25_numba_warmup_per_kernel.py.
 - 25-F36: FIXED. The kernel tuning cache is loaded once per process; a failed load is retried, as before. Test tests/metrics/test_cluster25_kernel_tuning_cache_loaded_once.py.
-- 25-F35: DEFERRED. Keeping labels on the device changes cupy semantics for every caller and needs a GPU benchmark on real hardware before it can be called safe.
 - 25-F57: FIXED. Prefilter scans candidate sizes ascending so the smallest qualifying size wins for unsorted input. Test test_cluster25_prefilter_unsorted_sizes.py.
 - 25-F56: FIXED. Dead marginals array removed from the MI kernel; output unchanged. Regression: existing MI parity and range tests (test_mi_cross_parity.py, test_mi_kernels_reject_out_of_range_codes.py), 28 passing.
 - 25-F58: FIXED. Anchor de-duplication uses a set for membership (O(1)) and keeps the list for rank order; output unchanged. Regression: test_biz_val_varying_size_top_k_subsets.py, test_varying_size_cluster_anchors_nan_and_offset.py, 6 passing.
@@ -191,3 +190,5 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F71: FIXED. Removed the MAPE CI diagnostic and its env-doc row; fixed the _gpu_metrics docstring and the stale collinear-point comment.
 
 - 25-F66: FIXED. Measured seq vs par on 22 threads: par is 5.5x faster at 100k rows and slower only at 50k, so the private 500_000 was not a crossover. maximum_absolute_percentage_error dispatches on the shared _PARALLEL_REDUCTION_THRESHOLD (100k); dispatch test added.
+
+- 25-F35: FIXED. _gpu_binary_labels returns a cupy label array already in [0,1] as is (only min and max are read back) instead of a device-host-device round trip per call; other label sets are still mapped on the host. Test: test_zero_one_cupy_labels_are_returned_as_is_and_other_sets_are_mapped.
