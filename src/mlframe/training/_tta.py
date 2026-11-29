@@ -12,9 +12,23 @@ Opt-in (``behavior_config.tta_samples`` wiring is a later step); this module is 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Optional
+from typing import Iterator, Optional
 
 import numpy as np
+
+
+def _jittered_inputs(Xf: np.ndarray, n_passes: int, sigma_scale: float, feature_std: Optional[np.ndarray], seed: int) -> Iterator[np.ndarray]:
+    """``Xf`` plus independent per-feature Gaussian noise, once per pass (the single source of the jitter for every TTA function here).
+
+    Jitter sd per feature = ``sigma_scale * feature_std`` (``nanstd`` of ``Xf`` when not supplied: a plain std is NaN for any column holding a NaN, which made that
+    column's jittered passes all NaN, audit 28-F5). Per-pass independent RNG streams via ``SeedSequence.spawn``: each augmentation draws statistically independent noise,
+    reproducible under a fixed ``seed`` and composable when several TTA ensembles are stacked (distinct parent seeds give disjoint child streams).
+    """
+    if feature_std is None:
+        feature_std = np.nan_to_num(np.nanstd(Xf, axis=0))
+    scale = sigma_scale * np.asarray(feature_std, dtype=np.float64).reshape(1, -1)
+    for pass_rng in np.random.default_rng(seed).spawn(max(0, n_passes)):
+        yield Xf + pass_rng.standard_normal(Xf.shape) * scale
 
 
 def tta_predict(
@@ -38,19 +52,7 @@ def tta_predict(
     clean = np.asarray(predict_fn(Xf))
     if n <= 1 or sigma_scale <= 0:
         return clean
-    if feature_std is None:
-        # nanstd: a plain std is NaN for any column holding a NaN, which made that column's jittered passes all NaN (audit 28-F5).
-        feature_std = np.nan_to_num(np.nanstd(Xf, axis=0))
-    feature_std = np.asarray(feature_std, dtype=np.float64).reshape(1, -1)
-    # Per-pass independent RNG streams via SeedSequence.spawn: each jittered
-    # augmentation draws statistically independent noise (proper diversity),
-    # reproducible under a fixed `seed`, and composable when several TTA
-    # ensembles are stacked (distinct parent seeds -> disjoint child streams).
-    child_rngs = np.random.default_rng(seed).spawn(n - 1)
-    preds = [clean]
-    for pass_rng in child_rngs:
-        noise = pass_rng.standard_normal(Xf.shape) * (sigma_scale * feature_std)
-        preds.append(np.asarray(predict_fn(Xf + noise)))
+    preds = [clean] + [np.asarray(predict_fn(Xj)) for Xj in _jittered_inputs(Xf, n - 1, sigma_scale, feature_std, seed)]
     stacked = np.stack(preds, axis=0)
     if agg == "median":
         return np.asarray(np.median(stacked, axis=0))
@@ -73,16 +75,7 @@ def tta_predict_spread(
     sd; rescale by ``sqrt(n/(n-1))`` if an unbiased sd estimate is required.
     """
     Xf = np.asarray(X, dtype=np.float64)
-    if feature_std is None:
-        # nanstd: a plain std is NaN for any column holding a NaN, which made that column's jittered passes all NaN (audit 28-F5).
-        feature_std = np.nan_to_num(np.nanstd(Xf, axis=0))
-    feature_std = np.asarray(feature_std, dtype=np.float64).reshape(1, -1)
-    # Per-pass independent RNG streams via SeedSequence.spawn (see tta_predict).
-    child_rngs = np.random.default_rng(seed).spawn(max(0, n - 1))
-    preds = [np.asarray(predict_fn(Xf))]
-    for pass_rng in child_rngs:
-        noise = pass_rng.standard_normal(Xf.shape) * (sigma_scale * feature_std)
-        preds.append(np.asarray(predict_fn(Xf + noise)))
+    preds = [np.asarray(predict_fn(Xf))] + [np.asarray(predict_fn(Xj)) for Xj in _jittered_inputs(Xf, n - 1, sigma_scale, feature_std, seed)]
     return np.asarray(np.std(np.stack(preds, axis=0), axis=0))
 
 
@@ -113,21 +106,12 @@ def tta_point_mean_spread(
     point = np.asarray(predict_fn(Xf), dtype=np.float64)
     if n <= 1 or sigma_scale <= 0:
         return point, point.copy(), np.zeros_like(point)
-    if feature_std is None:
-        # nanstd: a plain std is NaN for any column holding a NaN, which made that column's jittered passes all NaN (audit 28-F5).
-        feature_std = np.nan_to_num(np.nanstd(Xf, axis=0))
-    feature_std = np.asarray(feature_std, dtype=np.float64).reshape(1, -1)
-    # Per-pass independent RNG streams via SeedSequence.spawn (see tta_predict);
-    # identical spawn scheme to tta_predict / tta_predict_spread, so mean and
-    # spread match those standalone helpers member-for-member.
-    child_rngs = np.random.default_rng(seed).spawn(n - 1)
     # Welford accumulators seeded with the clean pass as member #1.
     count = 1
     mean = point.astype(np.float64).copy()
     m2 = np.zeros_like(mean)
-    for pass_rng in child_rngs:
-        noise = pass_rng.standard_normal(Xf.shape) * (sigma_scale * feature_std)
-        x = np.asarray(predict_fn(Xf + noise), dtype=np.float64)
+    for Xj in _jittered_inputs(Xf, n - 1, sigma_scale, feature_std, seed):
+        x = np.asarray(predict_fn(Xj), dtype=np.float64)
         count += 1
         delta = x - mean
         mean += delta / count

@@ -51,6 +51,26 @@ def _binarise(y_raw: np.ndarray) -> np.ndarray:
     return np.asarray(y_raw == majority, dtype=np.int64)
 
 
+MAX_MISSING_FRACTION = 0.5  # a column with more missing or non-numeric entries than this is dropped rather than imputed
+
+
+def _impute_missing(numeric: pd.DataFrame) -> pd.DataFrame:
+    """Drop columns that are mostly missing and fill the rest with the column median, logging both (12-F12).
+
+    A silent ``0.0`` fill turns "not measured" into a measurement that can look like signal. The median uses the features only (no target), so it adds no label leakage.
+    """
+    missing = numeric.isna().mean()
+    too_sparse = missing[missing > MAX_MISSING_FRACTION].index
+    if len(too_sparse):
+        logger.warning("real bed: dropping %d column(s) with more than %.0f%% missing/non-numeric values", len(too_sparse), 100 * MAX_MISSING_FRACTION)
+        numeric = numeric.drop(columns=too_sparse)
+    n_missing = int(numeric.isna().sum().sum())
+    if n_missing:
+        logger.warning("real bed: imputing %d missing/non-numeric cell(s) with the column median", n_missing)
+        numeric = numeric.fillna(numeric.median())
+    return numeric
+
+
 def _prepare(frame: pd.DataFrame, y_raw: np.ndarray, seed: int) -> Tuple[pd.DataFrame, np.ndarray]:
     """Coerce to numeric, drop constant columns, then subsample rows and cap width under the shared budgets.
 
@@ -58,7 +78,7 @@ def _prepare(frame: pd.DataFrame, y_raw: np.ndarray, seed: int) -> Tuple[pd.Data
     function of the seed in a way that changes which signal is present, whereas the variance rank is fixed
     for the bed and only the ROWS move with the seed.
     """
-    numeric = frame.apply(pd.to_numeric, errors="coerce").fillna(0.0)
+    numeric = _impute_missing(frame.apply(pd.to_numeric, errors="coerce"))
     nunique = numeric.nunique()
     numeric = numeric.loc[:, nunique[nunique > 1].index]
     if numeric.shape[1] > FEAT_BUDGET:

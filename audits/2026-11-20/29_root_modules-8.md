@@ -90,7 +90,6 @@ Grep-only verification: `pyproject.toml:13` (requires-python), callers of `creat
 - 29-F20: FIXED. Smoothed rank percentiles clamp to the same [0.5/n, (n-0.5)/n] band as the hard mode, so the stacker never sees 0 or 1 it was not trained on. The O(n_query*n_oof) cost is unchanged and is not addressed here. Test tests/votenrank/test_cluster29_smoothed_percentiles_stay_in_band.py.
 - 29-F7: FIXED. The stability figure passes the x-axis range once, not repeated 100 times. Test tests/votenrank/test_cluster29_stability_axis_and_reference.py.
 - 29-F8: FIXED. The stability reference ranking comes from the unmodified table's rank_all, not from the first noised entry of exp_range. Verified by reading; no unit test, since the leaderboard setup is heavy. Test file tests/votenrank/test_cluster29_stability_axis_and_reference.py covers F7 only.
-- 29-F25: DEFERRED. The shared DMatrix must be mutated and trained inside one lock. That wraps the xgb.train call, and a threaded regression test needs a dedicated harness, so it is deferred to its own change.
 - 29-F29: FIXED. A raising post-import callback is logged with its traceback and the remaining callbacks still run. Test test_cluster29_post_import_callbacks_all_run.py; 3 existing post-import tests pass.
 - 29-F32: FIXED. Plain signed numbers are not formula-prefixed; real formulas still are. Test test_cluster29_csv_safe_numbers_untouched.py (8 passing); existing formula-injection tests (3) pass.
 - 29-F38: FIXED. A failing KTC cache lookup logs a WARNING naming the fallback backend, instead of DEBUG. Test test_cluster29_ktc_lookup_failure_warns.py; 13 existing KTC/gated-blend tests pass.
@@ -115,3 +114,5 @@ Grep-only verification: `pyproject.toml:13` (requires-python), callers of `creat
 - 29-F15: DOCUMENTED. _knn_recommend docstring states k does not make it a vote and why the behaviour is kept.
 
 - 29-F13: FIXED. ParquetStore caches parsed rows keyed on (mtime_ns,size), bypassed inside the locked append; benchmark() appends once per sweep. Tests added.
+
+- 29-F25: FIXED. A fit claims each cached DMatrix for its whole duration (fit wraps _fit_cached, releases in finally); a fit that finds it claimed builds a private matrix instead of waiting, so same-X threaded fits still run in parallel and never overwrite each other's labels. Tests added.

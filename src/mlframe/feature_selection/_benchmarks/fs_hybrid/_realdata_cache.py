@@ -88,10 +88,11 @@ def _to_float_matrix(frame: pd.DataFrame) -> np.ndarray:
     """Coerce a fetched feature frame to a 2-D float array, downcasting to float32 only when that is lossless."""
     numeric = frame.apply(pd.to_numeric, errors="coerce")
     arr = np.asarray(numeric.to_numpy(dtype=np.float64))
-    arr = np.asarray(np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float64)
+    # Missing and infinite values stay NaN: a 0.0 here would read as a real measurement. The bed builder imputes (or drops the column) and logs it (12-F12).
+    arr = np.where(np.isfinite(arr), arr, np.nan)
     as32 = arr.astype(np.float32)
     # a float32 store halves the cache and every later read; only take it when the round trip is exact
-    return as32 if np.array_equal(as32.astype(np.float64), arr) else arr
+    return as32 if np.array_equal(as32.astype(np.float64), arr, equal_nan=True) else arr
 
 
 def _encode_target(target: Any) -> Tuple[np.ndarray, int]:
@@ -158,6 +159,7 @@ def fill_cache(
                 n_rows=int(matrix.shape[0]),
                 n_cols=int(matrix.shape[1]),
                 n_classes=n_classes,
+                n_missing_cells=int(np.isnan(matrix).sum()),
                 positive_rate=round(_positive_rate(codes), 6),
                 sha256=_sha256_of(npz_path),
                 fetched_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -170,6 +172,9 @@ def fill_cache(
             log_throttle(logger, "_realdata_cache:169", logging.WARNING, "failed to cache %s: %s: %s", name, type(exc).__name__, exc)
             report.append(dict(name=name, ok=False, error=f"{type(exc).__name__}: {exc}"))
     return report
+
+
+_LOADED: Dict[Tuple[str, int, int, int], Tuple[np.ndarray, np.ndarray, List[str], Dict[str, Any]]] = {}
 
 
 def load_cached(name: str, cache_dir: Optional[PathLike] = None) -> Tuple[pd.DataFrame, np.ndarray, Dict[str, Any]]:
@@ -186,6 +191,12 @@ def load_cached(name: str, cache_dir: Optional[PathLike] = None) -> Tuple[pd.Dat
             f"real-data cache miss for {name!r} in {root} (expected {npz_path.name} + {json_path.name}); "
             "run mlframe.feature_selection._benchmarks.fs_hybrid._realdata_cache.fill_cache() once, with network access"
         )
+    info = npz_path.stat()
+    stamp = (str(npz_path), info.st_mtime_ns, info.st_size, json_path.stat().st_mtime_ns)
+    hit = _LOADED.get(stamp)
+    if hit is not None:  # verified and decompressed once per file state; the arrays are read-only so a caller cannot corrupt the cache (12-F13)
+        matrix, y, columns, meta = hit
+        return pd.DataFrame(matrix, columns=columns), y, dict(meta)
     meta = json.loads(json_path.read_text(encoding="utf-8"))
     actual = _sha256_of(npz_path)
     expected = str(meta.get("sha256", ""))
@@ -196,9 +207,12 @@ def load_cached(name: str, cache_dir: Optional[PathLike] = None) -> Tuple[pd.Dat
         )
     with np.load(npz_path, allow_pickle=False) as payload:
         matrix = payload["X"]
-        y = payload["y"]
+        y = np.asarray(payload["y"])
         columns = [str(c) for c in payload["columns"]]
-    return pd.DataFrame(matrix, columns=columns), np.asarray(y), meta
+    matrix.setflags(write=False)
+    y.setflags(write=False)
+    _LOADED[stamp] = (matrix, y, columns, meta)
+    return pd.DataFrame(matrix, columns=columns), y, dict(meta)
 
 
 def available(cache_dir: Optional[PathLike] = None) -> List[Dict[str, Any]]:

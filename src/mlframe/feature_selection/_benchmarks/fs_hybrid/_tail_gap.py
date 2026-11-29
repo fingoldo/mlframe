@@ -95,7 +95,9 @@ def tail_gap_rows(records: Sequence[Dict[str, Any]], k_label: str = "1k", bed: s
     if not here:
         return []
 
-    by_arm: Dict[str, List[Tuple[float, float]]] = {}
+    # One share pair per (arm, dataset_seed): several cv_seed records of the same data are replicates of one cell, so they are averaged first and counted once
+    # (the one-row-per-cell rule of _paired_stats; 12-F14).
+    per_cell: Dict[Tuple[str, Any], List[Tuple[float, float]]] = {}
     for record in here:
         columns = _selected_columns(record, k_label)
         if not columns:
@@ -104,7 +106,11 @@ def tail_gap_rows(records: Sequence[Dict[str, Any]], k_label: str = "1k", bed: s
         # Groups are read from the SELECTION, so an arm that picked nothing from either group contributes a
         # zero gap rather than being dropped: declining to choose is an answer to this bed's question.
         total = float(len(columns))
-        by_arm.setdefault(str(record["arm"]), []).append((len(tail) / total, len(control) / total))
+        per_cell.setdefault((str(record["arm"]), record.get("dataset_seed")), []).append((len(tail) / total, len(control) / total))
+
+    by_arm: Dict[str, List[Tuple[float, float]]] = {}
+    for (arm_name, _seed), pairs in per_cell.items():
+        by_arm.setdefault(arm_name, []).append((float(np.mean([p[0] for p in pairs])), float(np.mean([p[1] for p in pairs]))))
 
     out: List[TailGapRow] = []
     for arm, shares in sorted(by_arm.items()):

@@ -134,18 +134,6 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F23: DEFERRED. The baseline filters raw_selected_ to raw columns, dropping engineered names. The fix must use the hybrid's transform output (Ztr = h.transform(Xtr)) and filter against it. Confirming which names survive takes a full HybridSelector fit (minutes), so it cannot be covered by a cheap test here; deferred until a cheap fixture for the transform output exists.
 - 12-F24: RESOLVED. Protected core is the intersection of Boruta and MRMR accepts (agreed_core), matching the docstring. Test tests/feature_selection/test_protected_core_is_the_intersection.py. Commit below.
 - 12-F25: DEFERRED. Whether RFECV with max_runtime_mins=3 timed out on this data is only visible from a real run (cv_results_ length); the fix (fail or flag a timed-out run) needs that run to be defined. Deferred.
-- 12-F3: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F4: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F5: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F6: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F7: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F9: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F10: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F11: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F12: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F13: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F14: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
-- 12-F15: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
 - 12-F40: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
 - 12-F41: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
 - 12-F43: DEFERRED. P2 located under _benchmarks (benchmark or research harness); deferred under the benchmark rule
@@ -244,3 +232,27 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F8: FIXED. The three fs_hybrid downstream evaluators share one model definition (_raw_aucs) and rounding; empty input is NaN everywhere. test_cluster12_downstream_evaluators_share_one_definition.
 
 - 12-F103: PARTIAL. The shared module is consolidated (12-F8); the per-script downstream copies in the round2-4 bench scripts stay (bench scripts are DEFERRED by project rule unless they hide a real bug).
+
+- 12-F3: FIXED. MRMRSel.n_engineered_ counts every output column that is not an input column, safe-named or not; test with a stub MRMR.
+
+- 12-F4: FIXED. Empty selections log a warning and set empty_selection_ (first-column fallback in Boruta/RFECV/Shap, top-weight fallback in ReliefF) so a consumer can tell them from a real pick.
+
+- 12-F5: FIXED. _survivor_products uses the Bonferroni z for the whole candidate family at 5% instead of a plain 1-SE bar; test pins a product that clears 1 SE but not the corrected bar.
+
+- 12-F6: FIXED. no_sweep_get_or_tune chooses the call shape from inspect.signature and calls the fallback once; a TypeError inside the fallback propagates.
+
+- 12-F7: RESOLVED. The helpers already write through bench_out(...) (no hard-coded D:/Temp left); the stale docstring path was removed.
+
+- 12-F9: FIXED. matched_k_grid drops entries at or above n_features, as absolute_k_grid does; the protocol test that pinned the cap now pins the drop.
+
+- 12-F10: FIXED. row_level_descriptive_ci draws the bootstrap in 4M-element chunks; the chunked draw consumes the generator exactly like one draw, test pins identical intervals.
+
+- 12-F11: FIXED. JsonlCellStore parses the file once per (mtime, size) state; schema_versions, load and completed_keys share it and an append invalidates it; records are yielded as copies.
+
+- 12-F12: FIXED. Cache writer keeps missing/inf as NaN and records n_missing_cells; _prepare drops columns more than 50% missing and fills the rest with the column median (features only), both logged. Beds cached before this change still carry the older zero fill until fill_cache(overwrite=True).
+
+- 12-F13: FIXED. load_cached verifies the SHA-256 and decompresses once per file state, returning read-only arrays; test pins one hash for two loads.
+
+- 12-F14: FIXED. tail_gap_rows averages cv_seed replicates per (arm, dataset_seed) first, so n_seeds and the spread count datasets.
+
+- 12-F15: FIXED. selection_sets keeps one selection per dataset seed (lowest cv_seed), so n_sets and phi count datasets.

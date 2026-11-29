@@ -23,6 +23,13 @@ def _is_safe(name: str) -> bool:
     return bool(_SAFE.match(str(name)))
 
 
+def _first_column_fallback(adapter, X) -> list:
+    """The first raw column, used when a selector kept nothing; says so (12-F4) and sets ``adapter.empty_selection_`` so a consumer can tell it from a real pick."""
+    adapter.empty_selection_ = True
+    logger.warning("%s kept no feature; falling back to the first raw column %r (recorded as empty_selection_)", getattr(adapter, "name", type(adapter).__name__), X.columns[0])
+    return list(X.columns[:1])
+
+
 def _raw_selected_transform(self, X):
     """Shared ``.transform`` body for adapters that keep only ``self.raw_selected_`` (no engineered cols)."""
     return X[self.raw_selected_]
@@ -57,7 +64,8 @@ class MRMRSel:
                 self.rename_[c] = c
             else:
                 self.rename_[c] = f"eng_{k}"; k += 1
-        self.n_engineered_ = k
+        # Every output column that is not a raw input is engineered, whether or not its name needed renaming (12-F3).
+        self.n_engineered_ = sum(1 for c in self.out_cols_ if c not in X.columns)
         self.raw_selected_ = [c for c in self.out_cols_ if _is_safe(c) and c in X.columns]
         return self
     def transform(self, X):
@@ -83,7 +91,7 @@ class BorutaSel:
         self.b_.fit(X, y)
         self.raw_selected_ = [c for c in self.b_.selected_features_ if c in X.columns]
         if not self.raw_selected_:
-            self.raw_selected_ = list(X.columns[:1])
+            self.raw_selected_ = _first_column_fallback(self, X)
         self.n_engineered_ = 0
         return self
     transform = _raw_selected_transform
@@ -111,7 +119,7 @@ class RFECVSel:
         raise ValueError(self.kind)
     def _survivor_products(self, X, y, survivors, k=8):
         """CV-gated pairwise products/squares of the top-k survivors (by LightGBM impurity); keep a product only if
-        adding it raises 3-fold CV ROC-AUC over the survivor set by > 1 SE. Returns list of (a, b) operand pairs."""
+        adding it raises 3-fold CV ROC-AUC over the survivor set by more than the Bonferroni-corrected SE bar. Returns list of (a, b) operand pairs."""
         import itertools, lightgbm as lgb
         from sklearn.model_selection import cross_val_score
         if len(survivors) < 2:
@@ -119,9 +127,13 @@ class RFECVSel:
         m = lgb.LGBMClassifier(n_estimators=200, verbose=-1).fit(X[survivors], y)
         top = [c for _, c in sorted(zip(m.feature_importances_, survivors), reverse=True)][:k]
         base = cross_val_score(lgb.LGBMClassifier(n_estimators=120, verbose=-1), X[survivors], y, cv=3, scoring="roc_auc")
-        thr = base.mean() + base.std() / (len(base) ** 0.5)
+        candidates = list(itertools.combinations(top, 2)) + [(c, c) for c in top]
+        # About 36 candidates are tried on the same folds: a plain 1-SE bar lets chance products through, so the bar is the Bonferroni z for the whole family at 5% (12-F5).
+        from scipy.stats import norm
+        z = float(norm.isf(0.05 / max(1, len(candidates))))
+        thr = base.mean() + z * base.std() / (len(base) ** 0.5)
         kept = []
-        for a, b in list(itertools.combinations(top, 2)) + [(c, c) for c in top]:
+        for a, b in candidates:
             aug = pd.concat([X[survivors], (X[a] * X[b]).rename("prod")], axis=1)
             sc = cross_val_score(lgb.LGBMClassifier(n_estimators=120, verbose=-1), aug, y, cv=3, scoring="roc_auc")
             if sc.mean() > thr:
@@ -141,7 +153,7 @@ class RFECVSel:
         self.r_.fit(X, y)
         self.raw_selected_ = [c for c in self.r_.get_feature_names_out() if c in X.columns]
         if not self.raw_selected_:
-            self.raw_selected_ = list(X.columns[:1])
+            self.raw_selected_ = _first_column_fallback(self, X)
         self.all_selected_ = list(self.r_.get_feature_names_out())
         self.products_ = self._survivor_products(X, y, self.raw_selected_) if self.survivor_fe else []
         self.n_engineered_ = sum(1 for c in self.all_selected_ if c not in X.columns) + len(self.products_)
@@ -176,7 +188,7 @@ class ShapSel:
         self.s_.fit(X, y)
         self.raw_selected_ = [c for c in self.s_.selected_features_ if c in X.columns]
         if not self.raw_selected_:
-            self.raw_selected_ = list(X.columns[:1])
+            self.raw_selected_ = _first_column_fallback(self, X)
         self.all_selected_ = list(self.s_.selected_features_)
         self.n_engineered_ = sum(1 for c in self.all_selected_ if c not in X.columns)
         try:
@@ -233,6 +245,8 @@ class ReliefFSel:
         if not keep:
             kk = max(8, int(np.sqrt(len(cols))))
             keep = [cols[i] for i in np.argsort(-w)[:kk]]
+            self.empty_selection_ = True
+            logger.warning("relieff: no feature has a positive weight; keeping the top %d by weight (recorded as empty_selection_)", len(keep))
         self.raw_selected_ = keep
         self.n_engineered_ = 0
         return self

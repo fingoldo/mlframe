@@ -57,6 +57,9 @@ class JsonlCellStore:
     def __init__(self, path: PathLike) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Parsed records with the (mtime_ns, size) of the file they came from: resume calls schema_versions, load and completed_keys in sequence, and each used to
+        # re-read and re-parse the whole JSONL (12-F11). Any append, from this or another process, moves the stamp.
+        self._parsed: "tuple[tuple[int, int], List[Dict[str, Any]]] | None" = None
 
     def schema_versions(self) -> Set[int]:
         """Return every schema version present in the file, unversioned records counting as version 1."""
@@ -92,9 +95,21 @@ class JsonlCellStore:
 
     def iter_records(self) -> Iterator[Dict[str, Any]]:
         """Yield every well-formed record in the file, skipping a truncated trailing line."""
-        if not self.path.exists():
-            return
+        for obj in self._records():
+            yield dict(obj)
+
+    def _records(self) -> List[Dict[str, Any]]:
+        """Every well-formed record of the file, parsed once per file state."""
+        try:
+            info = self.path.stat()
+        except OSError:
+            self._parsed = None
+            return []
+        stamp = (info.st_mtime_ns, info.st_size)
+        if self._parsed is not None and self._parsed[0] == stamp:
+            return self._parsed[1]
         text = self.path.read_bytes().decode("utf-8", errors="replace")
+        records: List[Dict[str, Any]] = []
         for lineno, line in enumerate(text.splitlines(), start=1):
             line = line.strip()
             if not line:
@@ -105,7 +120,9 @@ class JsonlCellStore:
                 log_throttle(logger, "_cell_store:104", logging.WARNING, "dropping unparseable JSONL line %d of %s (partial write?)", lineno, self.path)
                 continue
             if isinstance(obj, dict):
-                yield obj
+                records.append(obj)
+        self._parsed = (stamp, records)
+        return records
 
     def load(self) -> List[Dict[str, Any]]:
         """Return one record per cell, last write winning.

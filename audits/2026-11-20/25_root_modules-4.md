@@ -163,7 +163,6 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F63: FIXED. rf_proximity_matrix checks the row count of X before applying the forest, so an oversized request is refused without the apply cost. Test test_cluster25_proximity_guard_before_apply.py; existing proximity tests (8) pass.
 - 25-F67: FIXED. Miller-Madow occupancy counts histogram bins only; the non-finite slot is excluded. Test test_cluster25_kl_mm_excludes_nonfinite_slot.py; existing drift tests (43) pass.
 - 25-F70: FIXED. pinball_loss_per_alpha refuses duplicate alphas (the alpha-keyed result would drop a column's loss). Test test_cluster25_pinball_duplicate_alphas.py; 56 existing pinball/quantile tests pass.
-- 25-F66: DEFERRED. The 500_000 MAPE threshold may be a measured parallel crossover; switching it to the shared 100_000 constant changes performance without a benchmark. Needs a crossover benchmark before the constant is shared.
 - 25-F69: FIXED. Docstring corrected: multilabel_auc_per_label always loops per column and does not route to the batched GPU path, which is compute_batch_aucs. Docstring-only; no test.
 - 25-F56: FIXED. Unused marginals array removed from the MI kernel in an earlier commit (995050561); verified by the MI kernel tests (28 pass). Recorded here, where the disposition was missing.
 - 25-F55: FIXED. MI docstrings corrected from the fixed 0-14 range to the validated [0, 127] / [0, n_bins) contract (three sites). Test tests/feature_selection/test_cluster25_mi_bin_range_doc.py (source pins).
@@ -190,3 +189,5 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F51: FIXED. _summary_one_group uses _dcg_at_k for DCG/IDCG; the shared per-query sort stays because a per-k re-sort benched 1.8-3.6x slower. Equivalence test vs _ndcg/_map/_mrr_one_query added.
 
 - 25-F71: FIXED. Removed the MAPE CI diagnostic and its env-doc row; fixed the _gpu_metrics docstring and the stale collinear-point comment.
+
+- 25-F66: FIXED. Measured seq vs par on 22 threads: par is 5.5x faster at 100k rows and slower only at 50k, so the private 500_000 was not a crossover. maximum_absolute_percentage_error dispatches on the shared _PARALLEL_REDUCTION_THRESHOLD (100k); dispatch test added.
