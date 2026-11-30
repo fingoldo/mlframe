@@ -557,6 +557,7 @@ def _fold_sqerr_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) 
 
 def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.ndarray:
     """Out-of-fold MAE of a least-squares fit on ``design``, one value per fold (the rows ``i`` with ``i % folds == k`` are the test fold ``k``)."""
+    # Intentional float64: regression design and response of the fold-MAE kernel
     fast = _fold_mae_nb(np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), int(folds), _GRAM_RIDGE)
     if np.isfinite(fast).all():
         return np.asarray(fast)

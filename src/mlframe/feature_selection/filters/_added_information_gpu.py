@@ -82,7 +82,8 @@ _SRC_MULTI = _SRC.replace("added_information_g(", "added_information_g_multi(", 
     "    const int k = blockIdx.x;\n    const int src = sidx[k];\n    const int bs = bsa[src];\n    const int* __restrict__ s = s_all + (long long)src * n;\n",
     1,
 )
-assert "added_information_g_multi(" in _SRC_MULTI and "s_all + (long long)src * n" in _SRC_MULTI and "const int bs = bsa[src]" in _SRC_MULTI
+if not ("added_information_g_multi(" in _SRC_MULTI and "s_all + (long long)src * n" in _SRC_MULTI and "const int bs = bsa[src]" in _SRC_MULTI):
+    raise RuntimeError("the multi-source added-information kernel text no longer carries the source-index patch it is built from")
 
 _KERNELS: dict = {}
 _KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)

@@ -514,8 +514,8 @@ def _arg_fingerprint(value: Any) -> str:
             _h = hashlib.blake2b(_cells.view(np.uint8).data, digest_size=16)
             _h.update(_schema.encode("utf-8", "replace"))
             return f"frame:{_h.hexdigest()}"
-        except Exception:  # unhashable cell content: fall through to the generic path
-            pass
+        except Exception as _exc:  # unhashable cell content: fall through to the generic path
+            log_throttle(logger, "suite_artefact_cache_frame_hash_fallback", logging.WARNING, "SuiteArtefactCache: the frame fingerprint fell back to the generic path after %s", type(_exc).__name__)
     if hasattr(value, "to_numpy") or isinstance(value, np.ndarray):
         arr = np.ascontiguousarray(value.to_numpy() if hasattr(value, "to_numpy") else value)
         if arr.dtype.hasobject:

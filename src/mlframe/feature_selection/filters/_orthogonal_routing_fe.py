@@ -410,6 +410,8 @@ def _enumerate_routing_blocks(
     import numba
 
     from ._adaptive_nbins import _resolve_edge_jobs
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
     from ._numba_utils import rows_to_columns_into
 
     cols = list(cols)
@@ -432,7 +434,8 @@ def _enumerate_routing_blocks(
         cand_cols.extend(c_cols)
         cand_meta.extend(c_meta)
         if block.shape[0]:
-            rows_to_columns_into(block, cand_mat, at)
+            with parallel_kernel_entry():  # a prange kernel: held so a concurrent stage cannot enter another one at the same time (no-op under TBB)
+                rows_to_columns_into(block, cand_mat, at)
         at += block.shape[0]
         per_col[i] = ([], block[:0], [])  # release the block as soon as it is written
     return cand_cols, cand_mat, cand_meta

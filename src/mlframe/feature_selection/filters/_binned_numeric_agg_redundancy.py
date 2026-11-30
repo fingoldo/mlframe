@@ -98,7 +98,8 @@ def _known_widths(mat: Any, y_cls: Any, z_joint: Any, z_card: Any) -> "tuple[int
         if lo < 0:
             return None
         return hi + 1, int(y.max()) + 1, int(z_card)
-    except Exception:
+    except Exception as exc:
+        log_throttle(logger, "binagg_known_widths_failed", logging.WARNING, "binned-aggregate width probe failed (%s: %s); the widths are read from the data instead", type(exc).__name__, exc)
         return None
 
 
