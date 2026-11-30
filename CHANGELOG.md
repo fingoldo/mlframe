@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- The CMI gate of the binned numeric aggregates scores the statistics of one (group, aggregate) pair in one batched device workload (364 blocking per-candidate CMI calls became 91 in a 100000 x 100 fit); values equal the per-candidate ones to 1e-15.
+
 - External validation of a pair on the resident GPU path takes its batch of external factors from the free VRAM, not from the host RAM budget: a 106-factor pair is one gate dispatch and one read instead of 9-18 (2729 analytic-gate dispatches of a 100000 x 100 fit became 100; the selection is unchanged). A device refusal re-runs the batch in host-sized pieces.
 
 - A SIR direction column is kept only when it beats the additive fit of its own source columns (linear plus spline term per source); a blend that restates an additive law no longer takes the greedy's first pick and costs the raw columns that carry the law (`y = a**2 + 0.3*c` selects `c` and `sq0(a)` again at the default 14 bins).

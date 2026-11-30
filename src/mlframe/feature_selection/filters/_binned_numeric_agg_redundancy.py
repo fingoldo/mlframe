@@ -79,12 +79,48 @@ def _labels_for_pair(cache: dict, key: tuple, y_cls, strata, n_perm: int, seed: 
     return matrix
 
 
+def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
+    """``CMI(candidate; y | z)`` of every candidate that shares its conditioning columns with another one (the statistics of one (group, aggregate) pair), one batched device workload per group.
+
+    The plug-in CMI is symmetric in its two variables, so the candidates stack as the columns of one matrix against the fixed ``y_cls`` and ``z`` (the layout the permutation null below already uses); the
+    per-candidate call costs four joint entropies and a blocking read each. Empty when the device CMI is off or a group fails: the loop then scores every candidate as before."""
+    from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_gpu_enabled, _renumber_joint
+
+    groups: dict = {}
+    for nm in cands.names:
+        srcs = tuple(c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns)
+        if srcs:
+            groups.setdefault(srcs, []).append(nm)
+    out: dict = {}
+    for srcs, names in groups.items():
+        if len(names) < 2 or not _cmi_gpu_enabled(n=int(y_cls.shape[0]), p=len(names), min_p=2):
+            continue
+        try:
+            from mlframe.feature_selection.filters._fe_batched_mi import batched_cmi_gpu
+
+            z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0]
+            cols = [cands.codes(nm, nbins_base) for nm in names]
+            if any(hasattr(c, "get") for c in cols):  # resident codes stay on the card: stack them there, no round trip
+                import cupy as cp
+
+                mat = cp.stack([cp.asarray(c).ravel() for c in cols], axis=1)
+            else:
+                mat = np.column_stack([np.asarray(c).ravel() for c in cols])
+            vals = np.asarray(batched_cmi_gpu(mat, y_cls, z_joint), dtype=np.float64)  # Intentional float64: CMI statistic vector
+            if vals.shape == (len(names),):
+                out.update({nm: float(v) for nm, v in zip(names, vals)})
+        except Exception as exc:
+            log_throttle(logger, "binagg_group_cmi_fallback", logging.WARNING, "grouped binned-aggregate CMI failed (%s: %s); scoring the candidates one by one", type(exc).__name__, exc)
+    return out
+
+
 def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_cmi_gain, _rng, _n_perm, _NULL_Z, kept_cols, reject_sink, linear_usability=True):
     """Build the replayable recipe of every binned-aggregate column; with ``linear_usability`` a column the CMI gate rejects is still kept when it lifts a linear fit."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, _cmi_gpu_enabled, _renumber_joint
 
     rejected: dict = {}
     labels_cache: dict = {}
+    _grouped_cmi = _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls)
     for nm in cands.names:
         srcs = [c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns]
         z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0] if srcs else None
@@ -94,7 +130,7 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
         # routes large columns to its device twin under the STRICT-resident path (size-gated
         # _quantile_bin_gpu), so this gate's binning is device-backed without a partition change.
         cand_bin = cands.codes(nm, nbins_base)
-        cmi = _cmi_from_binned(cand_bin, y_cls, z_joint)
+        cmi = _grouped_cmi[nm] if nm in _grouped_cmi else _cmi_from_binned(cand_bin, y_cls, z_joint)
         null_ceiling = 0.0
         if np.isfinite(cmi) and cmi >= float(min_cmi_gain):
             # BATCHED null (launch-reduction): cand_bin / z_joint are FIXED across the _n_perm shuffles;
