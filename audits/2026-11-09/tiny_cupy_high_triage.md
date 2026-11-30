@@ -3,7 +3,7 @@
 The detector's `high` hits in the current source, one row per function. The baseline (`tests/test_meta/_tiny_cupy_loops_baseline.json`) holds these keys.
 Dispositions to fill in: **FALSE POSITIVE** (the loop is a chunk, fold or fallback loop with a few trips and real work per trip), **FALLBACK** (the cupy loop runs only when a batched path is not taken, measured), **REAL** (a launch-bound loop, to restructure), **OPEN** (not yet read).
 
-Rows: 119.
+Rows: 125.
 
 | file | function | line(s) | disposition |
 |---|---|---|---|
@@ -54,7 +54,6 @@ Rows: 119.
 | feature_selection/filters/_gpu_resident_operand_build.py | _build_resident_operand_table_part1 | 301 | REAL, measured 2026-11-16 (100000 x 100 all-families GPU fit, cProfile, 68.7 s): not reached in this fit (0 calls); one device build per column that is not in a batch |
 | feature_selection/filters/_gpu_resident_operand_build.py | build_resident_operand_table | 182 | FALSE POSITIVE: a blocked loop (`for block in _spec_blocks(...)`), each trip one raw-operand group upload and one batched unary launch for a block of specs; one trip when the distinct raw operands fit a quarter of the pool room (the 54-column pool of the sweep is one trip) |
 | feature_selection/filters/_gpu_strict_fe/_state.py | build | 82 | FALSE POSITIVE: loops over the few devices, each one bulk upload |
-| feature_selection/filters/_grouped_quantile_fe.py | _p_added_by_column | 732 | FALSE POSITIVE: a blocked loop (`for src, members in by_source.items()`), each trip one batched device call over all candidates of that source (`added_information_p_many`); the trips are the number of source columns |
 | feature_selection/filters/_hinge_basis_fe.py | _detect_hinge_breakpoints_for_columns | 590 | REAL, measured 2026-11-16 (100000 x 100 all-families GPU fit, cProfile, 68.7 s): 0.09 s cumulative over 1 calls (0.1 % of the fit); one hinge scan per column, budgeted by the deadline |
 | feature_selection/filters/_hinge_detect_gpu_resident.py | _hinge_full_scan | 203 | FALSE POSITIVE: loops over the few breakpoint rounds, each a full projection |
 | feature_selection/filters/_hinge_detect_gpu_resident_batch.py | _batched_precheck_gpu | 76 | FALSE POSITIVE: the loop is over the fixed quantile levels (a few trips), each a K-wide vector operation |
@@ -120,7 +119,6 @@ Rows: 119.
 | feature_selection/filters/_wavelet_basis_fe.py | _heldout_incremental_mi_from_prep | 683 | FALSE POSITIVE: the fixed 12-permutation null, a few trips |
 | feature_selection/filters/_wavelet_basis_fe.py | _heldout_incremental_mi_prep | 602 | FALSE POSITIVE: the fixed 12-permutation baseline, a few trips |
 | feature_selection/filters/_wavelet_basis_fe_batched.py | _per_leg_matrices | 136 | FALLBACK when the fused builder fits one block; in the blocked mode each trip is an O(n) leg build over at least the block budget, so launch overhead is a small share (GPU11-68) |
-| feature_selection/filters/_wavelet_basis_fe_batched.py | select_wavelet_legs_columns_device | 333 | FALLBACK: the per-column loop only builds the operand and the fused leg matrices of each column into the pending block; the scoring is one MI call per block of columns (200 MI calls for 100 columns before), so the per-column trip is the leg build (an O(n) device pass per column, GPU11-68) and launch overhead is a small share |
 | feature_selection/filters/hermite_fe/__init__.py | _polyeval_try_cuda | 398 | FALSE POSITIVE: loops over the devices with per-device fault isolation, each trip one launch |
 | feature_selection/filters/hermite_fe/_als_fused_gpu.py | als_sweep_fused | 230 | FALSE POSITIVE: the sequential ALS iterations, each a few fused kernels (launches are documented launch-ok) |
 | feature_selection/filters/hermite_fe/_hermite_prewarp.py | warm_start_als_seed | 323 | FALSE POSITIVE: the sequential ALS iterations of a host numpy seed, a few trips |
@@ -128,3 +126,9 @@ Rows: 119.
 | feature_selection/shap_proxied_fs/_shap_proxy_gpu.py | brute_force_top_n_gpu | 142 | FALSE POSITIVE: loops over the few combination sizes, each one batched |
 | metrics/_gpu_metrics.py | compute_batch_aucs | 644 | FALLBACK: the per-column branch; the batched call over all columns is the default |
 | models/ensembling/_correlation.py | _probs_pairs | 94 | FALSE POSITIVE: loops over the classes on host numpy arrays |
+| feature_selection/filters/_binned_numeric_agg_redundancy.py | _build_binned_agg_recipes | 153, 201 | FALSE POSITIVE: the candidate loop does real work per trip (binning, the permutation null, the gate) and its device calls are already batched (the statistic CMI per group in `_group_cmis`, the null as one batched call per candidate); the loop at 201 is the host recomputation of that null, run only when the batched null is off or fails (a logged fallback) |
+| feature_selection/filters/_binned_numeric_agg_redundancy.py | _group_cmis | 119 | FALSE POSITIVE: the loop runs once per (group, aggregate) pair and each trip is ONE batched CMI call over all the candidates of the pair |
+| feature_selection/filters/_ksg_cd_gpu.py | mi_cd_columns_device | 214 | FALLBACK: the loop runs only over the blocks that hold columns float32 cannot represent (the double-precision redo); each trip is a batched block score, after one small read of the flags |
+| feature_selection/filters/_unary_credit_design_gpu.py | _orthonormal_blocks | 82 | FALSE POSITIVE: two trips (the rank tolerances), each a batched Gram product over every form with the decomposition on the host |
+| feature_selection/filters/_wavelet_basis_fe_batched.py | _collect_leg_blocks | 290, 295 | FALSE POSITIVE: the outer loop is a chunk loop over groups of at most 64 columns whose support counts are read once (`leg_support_counts_many`); the inner loop builds one fused leg matrix per column, a kernel launch with real work |
+| feature_selection/filters/_wavelet_basis_fe_batched.py | _leg_axes | 275 | FALSE POSITIVE: one operand upload and one scaling per column of a group of at most 64, the only per-column work before the batched support read |

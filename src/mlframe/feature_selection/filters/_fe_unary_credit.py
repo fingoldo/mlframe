@@ -91,6 +91,7 @@ def linear_explains_target(X: Any, y: np.ndarray, names: "list[str]") -> bool:
     var = float(np.var(yy)) if yy.size else 0.0
     if not np.isfinite(var) or var <= 0.0 or yy.size < 200:
         return False
+    # Intentional float64: target and column statistics of the credit pass
     cols = [np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in names]
     if not cols or not all(np.isfinite(c).all() for c in cols):
         return False

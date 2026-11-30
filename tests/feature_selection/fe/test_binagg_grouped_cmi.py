@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters import _binned_numeric_agg_redundancy as B
-from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, _renumber_joint
+from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, _cmi_gpu_enabled, _renumber_joint
 
 
 class _Cands:
@@ -22,8 +22,10 @@ class _Cands:
 
 def test_grouped_cmi_equals_the_per_candidate_cmi():
     """Four statistics of one (group, aggregate) pair and one of another: the grouped values equal ``_cmi_from_binned`` candidate by candidate (the singleton is left to the loop)."""
-    rng = np.random.default_rng(0)
     n = 6000
+    if not _cmi_gpu_enabled(n=n, p=4, min_p=2):
+        pytest.skip("the device CMI is off on this host")
+    rng = np.random.default_rng(0)
     g = rng.integers(0, 6, n).astype(np.int64)
     a = rng.integers(0, 6, n).astype(np.int64)
     y = ((g + rng.integers(0, 3, n)) % 4).astype(np.int64)
@@ -34,8 +36,6 @@ def test_grouped_cmi_equals_the_per_candidate_cmi():
     X = type("F", (), {"columns": ["g", "a"]})()
     bins = {"g": g, "a": a}
     got = B._group_cmis(_Cands(cols), raw, X, lambda c: bins[c], 8, y)
-    if not got:
-        pytest.skip("the device CMI is off on this host")
     assert set(got) == {f"c{k}" for k in range(4)}
     z = _renumber_joint(g, a)[0]
     for nm, v in got.items():

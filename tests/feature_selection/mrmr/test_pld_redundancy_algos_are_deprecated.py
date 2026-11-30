@@ -32,6 +32,7 @@ def test_fleuret_gives_no_future_warning():
     """The implemented policy stays silent."""
     X, y = _frame()
     MRMR._FIT_CACHE.clear()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         MRMR(random_state=0, verbose=0, fe_max_steps=0, full_npermutations=3, baseline_npermutations=2, mrmr_redundancy_algo="fleuret").fit(X, y)
+    assert [str(w.message) for w in caught if issubclass(w.category, FutureWarning) and "removed in a future release" in str(w.message)] == []

@@ -59,4 +59,7 @@ def test_switch_zero_keeps_the_host(monkeypatch):
     x, y, mains, basis, forms = _inputs(1200)
     monkeypatch.setenv("MLFRAME_CREDIT_DESIGN_DEVICE", "0")
     monkeypatch.setattr(design, "design_arrays_device", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the device was used")))
-    design.design_arrays_dispatch(x, y, mains, basis, forms[:4])
+    _q0, res, blocks = design.design_arrays_dispatch(x, y, mains, basis, forms[:4])
+    _q0_h, res_h, blocks_h = design.design_arrays_host(x, y, mains, basis, forms[:4])
+    np.testing.assert_array_equal(res, res_h)
+    assert len(blocks) == len(blocks_h)

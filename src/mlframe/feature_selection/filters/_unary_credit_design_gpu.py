@@ -8,7 +8,7 @@ tiny Gram matrices.
 The device builds in the project's critical dtype (``_crit_np_dtype``: float32 by default). A block is projected off ``q0`` and then scaled to unit length, so a form nearly collinear with the identity
 block (a wide ``tanh`` is nearly linear) leaves a direction that is rounding noise in float32; a float32 Gram resolves singular values down to about 1e-3 of the largest, so the rank tolerances are looser there. The
 credit's null is built from the same blocks (the signs of the residual are flipped and projected on them), so a noise direction enters the observed share and its null alike: it costs a little power, not calibration.
-Measured on 12 designs of 28 forms: the shares agree with the float64 host to 1e-4 of the largest, no rank differs, the leading form is the same.
+Measured on 12 designs of 28 forms: the shares agree with the double precision host to 1e-4 of the largest, no rank differs, the leading form is the same.
 
 The device answers when the kernel-tuning entry ``credit_design_backend`` (work = rows x forms) says so, else from the ``DEVICE_FALLBACK_ROWS`` floor; a card without room for the working set, or any device error,
 leaves the host path to answer. ``MLFRAME_CREDIT_DESIGN_DEVICE=0|1`` forces a side.
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["design_arrays_dispatch", "design_arrays_host", "design_arrays_device", "design_device_chosen"]
 
-#: rows x forms from which the device runs before a sweep has run: measured 2026-11-30 (float64, GTX 1050 Ti), one design takes 42 ms on the host and 24 ms on the device at 2000 rows x 28 forms, 30 and 20 ms at 5000 x 6,
+#: rows x forms from which the device runs before a sweep has run: measured (float64, GTX 1050 Ti), one design takes 42 ms on the host and 24 ms on the device at 2000 rows x 28 forms, 30 and 20 ms at 5000 x 6,
 #: 125 and 56 ms at 5000 x 28, 489 and 174 ms at 20000 x 28; the scores of the blocks agree to 1e-14.
 DEVICE_FALLBACK_ROWS = 20_000
 _SWEEP_ROWS_OF_DESIGN = 5_000
@@ -57,13 +57,14 @@ def design_arrays_host(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", 
 
 
 def _orthonormal_columns(cp: Any, block: Any, tols: "tuple[float, float]" = _RANK_TOLS) -> Any:
-    """``orthonormal_block`` of one ``(n, k)`` device matrix: unit-length columns, the Gram decomposed on the host in float64 (twice), the directions under the rank tolerance dropped."""
+    """``orthonormal_block`` of one ``(n, k)`` device matrix: unit-length columns, the Gram decomposed on the host in double precision (twice), the directions under the rank tolerance dropped."""
     lengths = cp.sqrt((block * block).sum(axis=0))
     keep = cp.asnumpy(lengths) > 0.0
     q = block[:, cp.asarray(keep)] / lengths[cp.asarray(keep)]
     for tol in tols:
         if q.shape[1] == 0:
             break
+        # Intentional float64: the Gram is decomposed on the host in double precision; the rank tolerances rely on it
         w, v = np.linalg.eigh(cp.asnumpy(q.T @ q).astype(np.float64))
         kept = w > (tol * tol) * float(w[-1])
         q = q @ cp.asarray(v[:, kept] / np.sqrt(w[kept]), dtype=q.dtype)
@@ -79,6 +80,7 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
     q = blocks / safe[:, None, :]  # a zero column stays zero: its eigenvalue is 0 and the rank test drops it
     ranks = np.zeros(forms, dtype=np.int64)
     for tol in tols:
+        # Intentional float64: the Gram is decomposed on the host in double precision; the rank tolerances rely on it
         gram = cp.asnumpy(cp.matmul(q.transpose(0, 2, 1), q)).astype(np.float64)
         w, v = np.linalg.eigh(gram)  # ascending eigenvalues per form
         transform = np.zeros((forms, width, width))
@@ -89,20 +91,22 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
             ranks[f] = r
             transform[f, :, :r] = v[f][:, kept] / np.sqrt(w[f][kept])
         q = cp.matmul(q, cp.asarray(transform, dtype=q.dtype))
+    # Intentional float64: the Gram is decomposed on the host in double precision; the rank tolerances rely on it
     host = cp.asnumpy(q).astype(np.float64)
     return [np.ascontiguousarray(host[f, :, : int(ranks[f])]) for f in range(forms)]
 
 
 def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]") -> "tuple[np.ndarray, np.ndarray, list[np.ndarray]]":
-    """The device version of :func:`design_arrays_host`: ``(q0, residual, blocks)`` as float64 host arrays; the form values are taken on the host (``apply_form`` is per form code) and uploaded once.
+    """The device version of :func:`design_arrays_host`: ``(q0, residual, blocks)`` as double precision host arrays; the form values are taken on the host (``apply_form`` is per form code) and uploaded once.
 
-    The products and projections run in the project's critical dtype (``_crit_np_dtype``: float32 by default, float64 with ``MLFRAME_CRIT_DTYPE_RELAXED=0``); a float32 Gram resolves singular values only down to about
-    1e-3 of the largest, so the rank tolerances of that case are ``_RANK_TOLS_F32``. The Gram matrices are decomposed on the host in float64 either way."""
+    The products and projections run in the project's critical dtype (``_crit_np_dtype``: float32 by default, double precision with ``MLFRAME_CRIT_DTYPE_RELAXED=0``); a float32 Gram resolves singular values only down to about
+    1e-3 of the largest, so the rank tolerances of that case are ``_RANK_TOLS_F32``. The Gram matrices are decomposed on the host in double precision either way."""
     import cupy as cp
 
     from ._unary_credit_stats import apply_form
 
     single = np.dtype(_crit_np_dtype()) == np.dtype(np.float32)
+    # Intentional float64: the project's critical dtype: double when MLFRAME_CRIT_DTYPE_RELAXED=0
     dt = cp.float32 if single else cp.float64
     tols = _RANK_TOLS_F32 if single else _RANK_TOLS
     n = x.shape[0]
@@ -112,6 +116,7 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
     parts = [cp.ones((n, 1), dtype=dt)]
     if mains:
+        # Intentional float64: the host form values are stacked in double precision before the device cast
         parts.append(cp.asarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]), dtype=dt))
     parts += [bd, xd[:, None] * extended]
     q0 = _orthonormal_columns(cp, cp.concatenate(parts, axis=1), tols)
@@ -122,11 +127,12 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     stacked = stacked - stacked.mean(axis=0)
     stacked = stacked - q0 @ (q0.T @ stacked)
     blocks = _orthonormal_blocks(cp, cp.ascontiguousarray(stacked.reshape(n, len(forms), width).transpose(1, 0, 2)), tols)
+    # Intentional float64: the results come back to the host as double precision arrays
     return cp.asnumpy(q0).astype(np.float64), cp.asnumpy(residual).astype(np.float64), blocks
 
 
 def _fits_device(n: int, n_forms: int, width: int) -> bool:
-    """Whether the working set (the stacked blocks and a few copies of them, in float64) fits ``_ROOM_SHARE`` of the room under this stage's pool limit."""
+    """Whether the working set (the stacked blocks and a few copies of them, in double precision) fits ``_ROOM_SHARE`` of the room under this stage's pool limit."""
     import cupy as cp
 
     from ._device_sort_safe import device_room

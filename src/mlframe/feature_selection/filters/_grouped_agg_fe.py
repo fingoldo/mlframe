@@ -54,6 +54,7 @@ import pandas as pd
 from ._internals import canonical_group_token, group_key_strings
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from mlframe.utils.array_shape import length_of
 from mlframe.utils.log_throttle import log_throttle
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -488,7 +489,7 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
     try:
         from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
 
-        n = int(np.asarray(y_bin).shape[0])
+        n = int(length_of(y_bin))
         if len(cols) < 2 or not _cmi_gpu_enabled(n=n, p=len(cols), min_p=2):
             return None
         from ._fe_batched_mi import batched_cmi_gpu
@@ -504,7 +505,7 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
             return None
         return {c: float(v) for c, v in zip(cols, vals)}
     except Exception as exc:
-        logger.debug("batched marginal MI unavailable (%s); scoring the columns one by one", exc)
+        log_throttle(logger, "grouped_agg_batched_marginal_mi_failed", logging.WARNING, "grouped_agg: the batched marginal MI failed (%s: %s); scoring the columns one by one", type(exc).__name__, exc)
         return None
 
 

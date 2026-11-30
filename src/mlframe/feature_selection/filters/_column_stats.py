@@ -155,6 +155,6 @@ def join_provenance(self: Any) -> None:
             if field in keyed.columns:
                 stats[field] = stats["column"].map(keyed[field])
         if "in_output" in stats.columns:
-            stats["in_output"] = stats["in_output"].fillna(False).astype(bool)  # a column the provenance does not list was not part of the output
+            stats["in_output"] = stats["in_output"].astype("boolean").fillna(False).astype(bool)  # a column the provenance does not list was not part of the output; the nullable dtype keeps pandas from downcasting an object column
     except Exception as exc:  # metadata only
         log_throttle(logger, "column_stats.join", logging.WARNING, "column_stats: the selection fate could not be joined (%r)", exc)
