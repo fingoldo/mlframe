@@ -321,33 +321,11 @@ def entropy_chao_shen(freqs: np.ndarray, n: int) -> float:
     """Chao & Shen (2003) coverage-adjusted entropy from a normalized frequency vector ``freqs``
     (``freqs[i] = count_i / n``, as returned by ``merge_vars``) and the sample size ``n``. Recovers
     integer per-bin counts via ``round(freqs * n)`` (exact for the ``count/n`` divisions ``merge_vars``
-    produces) and re-estimates entropy with the coverage correction ``C_hat = 1 - f1/n`` (``f1`` = number
-    of singleton bins) instead of the plug-in estimator's implicit ``C_hat=1``. See,
-    05_concurrency_and_statistics.md."""
+    produces) and evaluates the shared :func:`chao_shen_entropy_from_counts`: coverage ``C_hat = 1 - f1/n``
+    (``f1`` = number of singleton bins) instead of the plug-in estimator's implicit ``C_hat=1``, and the
+    plug-in entropy when every observed bin is a singleton (coverage zero). See 05_concurrency_and_statistics.md."""
     occ = freqs[freqs > 0]
-    counts = np.rint(occ * n).astype(np.int64)
-    f1 = 0
-    for i in range(len(counts)):
-        if counts[i] == 1:
-            f1 += 1
-    if f1 >= n:
-        c_hat = (n - 1.0) / n if n > 1 else 1.0
-    else:
-        c_hat = 1.0 - f1 / n
-    h = 0.0
-    for i in range(len(counts)):
-        ni = counts[i]
-        if ni <= 0:
-            continue
-        p_tilde = c_hat * ni / n
-        if p_tilde <= 0.0:
-            continue
-        lam = 1.0 - (1.0 - p_tilde) ** n
-        term = -p_tilde * np.log(p_tilde)
-        if lam > 1e-12:
-            term = term / lam
-        h += term
-    return float(h)
+    return chao_shen_entropy_from_counts(np.rint(occ * n).astype(np.int64))
 
 
 @njit(cache=True, nogil=True)

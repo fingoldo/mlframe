@@ -6,7 +6,7 @@ import math
 import numpy as np
 from numba import njit
 
-from .._chao_shen import _joint_chao_shen_mi_njit
+from .._chao_shen import _joint_chao_shen_mi_njit, chao_shen_entropy_from_counts
 from ._state_and_dispatch import use_mi_chao_shen, use_mi_miller_madow, use_su_normalization
 
 @njit(nogil=True, cache=True)
@@ -44,38 +44,8 @@ def compute_mi_mm_from_classes(
 
 @njit(nogil=True, cache=True)
 def _chao_shen_entropy_from_counts(counts: np.ndarray, n: int) -> float:
-    """Chao & Shen (2003) coverage-adjusted entropy estimator from a category count vector.
-
-    Corrects the plug-in entropy estimator's downward bias from UNSEEN categories by rescaling each
-    observed frequency by the estimated sample coverage ``C_hat = 1 - f1/n`` (``f1`` = count of
-    singleton categories) and applying the Horvitz-Thompson-style ``1 - (1-p)^n`` inclusion-probability
-    correction per category. Falls back to the plug-in estimator (mathematically equivalent to
-    ``C_hat=1``) when every observed category is a singleton (``f1==n``, coverage estimate undefined)
-    or when the per-category correction denominator underflows - both edge cases where the plug-in
-    term is already a reasonable finite-sample estimate and the correction would otherwise blow up.
-    """
-    f1 = 0
-    for i in range(len(counts)):
-        if counts[i] == 1:
-            f1 += 1
-    if f1 >= n:
-        c_hat = (n - 1.0) / n if n > 1 else 1.0
-    else:
-        c_hat = 1.0 - f1 / n
-    h = 0.0
-    for i in range(len(counts)):
-        ni = counts[i]
-        if ni <= 0:
-            continue
-        p_tilde = c_hat * ni / n
-        if p_tilde <= 0.0:
-            continue
-        lam = 1.0 - (1.0 - p_tilde) ** n
-        term = -p_tilde * math.log(p_tilde)
-        if lam > 1e-12:
-            term = term / lam
-        h += term
-    return h
+    """Chao & Shen (2003) coverage-adjusted entropy of a category count vector: the shared :func:`chao_shen_entropy_from_counts` (``n`` is the vector's sum and is kept for the call signature)."""
+    return chao_shen_entropy_from_counts(counts)
 
 @njit(nogil=True, cache=True)
 def compute_mi_cs_from_classes(
