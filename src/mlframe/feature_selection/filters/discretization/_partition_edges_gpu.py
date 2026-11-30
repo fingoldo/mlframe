@@ -36,7 +36,7 @@ _SALT = 1
 def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarray:
     """numpy's linear-quantile interpolation (``_lerp``) of the order statistics ``lower`` / ``upper`` at the fractions ``t``, in double precision: ``(b, q)`` arrays in, ``(b, q)`` edges out."""
     diff = upper - lower
-    return np.where(t >= 0.5, upper - diff * (1.0 - t), lower + diff * t)
+    return np.asarray(np.where(t >= 0.5, upper - diff * (1.0 - t), lower + diff * t))
 
 
 @releases_cached_blocks

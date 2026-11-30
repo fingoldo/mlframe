@@ -77,7 +77,7 @@ def _tukey_fences_multiplier(
     if ppf == 0.0:
         # The median of a symmetric distribution: the fence multiplier divides by it and has no value there.
         raise ValueError(f"get_tukey_fences_multiplier_for_quantile: quantile {quantile!r} is the median; the multiplier is undefined there.")
-    return float((sd_sigma - ppf) / (2 * ppf))
+    return float(np.asarray((sd_sigma - ppf) / (2 * ppf)).item())  # .item(): a size-1 array loc gives a (1,) result, which float() rejects on current NumPy
 
 
 @lru_cache
