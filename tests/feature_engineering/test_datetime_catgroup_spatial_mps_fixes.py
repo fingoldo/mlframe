@@ -39,7 +39,7 @@ def test_w1130_04_f2_noise_columns_not_merged() -> None:
     df = pd.DataFrame({f"c{i}": rng.integers(0, 4, n).astype(str) for i in range(5)})
     y = rng.integers(0, 2, n)
     groups = discover_categorical_groups(df, list(df.columns), y)
-    assert all(len(g) == 1 for g in groups)
+    assert groups and all(len(g) == 1 for g in groups)
 
 
 def test_w1130_04_f2_real_interaction_still_merged() -> None:

@@ -661,6 +661,22 @@ class _DMatrixReuseMixin:
             params.pop("eval_metric", None)
         return _metric_decorator(_callables[0]) if _callables else None
 
+    def _make_iteration_metrics_callback(self, y, dval, yval, stride):
+        """The per-iteration metric-capture callback for the first eval set, typed (regression / binary / multiclass) from the estimator and ``y``; None when it cannot be built."""
+        from sklearn.base import is_classifier as _sk_is_classifier
+        from .callbacks.iteration_metrics import make_xgb_iteration_metrics_callback
+
+        _ncls = getattr(self, "n_classes_", None) or getattr(self, "_n_classes", None)
+        if _ncls is None and _sk_is_classifier(self):
+            _ncls = int(np.unique(np.asarray(y)).shape[0])
+        if not _sk_is_classifier(self):
+            _tt = "regression"
+        elif _ncls is not None and int(_ncls) > 2:
+            _tt = "multiclass_classification"
+        else:
+            _tt = "binary_classification"
+        return make_xgb_iteration_metrics_callback(dval, yval, _tt, stride=int(stride), n_classes=int(_ncls) if _ncls else None)
+
     def _fit_cached(
         self,
         X,
@@ -757,21 +773,7 @@ class _DMatrixReuseMixin:
         # re-predicted directly via iteration_range; capture every stride round + always the final round.
         _iter_metrics_cb = None
         if capture_iteration_metrics and _iter_metrics_dval is not None and _iter_metrics_yval is not None:
-            from sklearn.base import is_classifier as _sk_is_classifier
-            from .callbacks.iteration_metrics import make_xgb_iteration_metrics_callback
-            _ncls = getattr(self, "n_classes_", None) or getattr(self, "_n_classes", None)
-            if _ncls is None and _sk_is_classifier(self):
-                _ncls = int(np.unique(np.asarray(y)).shape[0])
-            if not _sk_is_classifier(self):
-                _tt = "regression"
-            elif _ncls is not None and int(_ncls) > 2:
-                _tt = "multiclass_classification"
-            else:
-                _tt = "binary_classification"
-            _iter_metrics_cb = make_xgb_iteration_metrics_callback(
-                _iter_metrics_dval, _iter_metrics_yval, _tt,
-                stride=int(iteration_metrics_stride), n_classes=int(_ncls) if _ncls else None,
-            )
+            _iter_metrics_cb = self._make_iteration_metrics_callback(y, _iter_metrics_dval, _iter_metrics_yval, iteration_metrics_stride)
             if _iter_metrics_cb is not None:
                 callbacks.append(_iter_metrics_cb)
 
