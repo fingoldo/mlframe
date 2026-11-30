@@ -84,8 +84,9 @@ Coverage: every listed file was read in full except `_phase_train_one_target_wei
 
 - 38-F10: RESOLVED. Deleted the dead weight-iteration module (_phase_train_one_target_weight_iteration.py) and its test; the live inline loop in _phase_train_one_target_steps.py is the only copy. Its allowlist entry in test_shared_uncalled_functions.py is removed. Note: the removed test pinned the identity-equivalent dedup ordering on the dead copy; the live path has no unit test for that ordering yet.
 
-- 38-F9: PARTIAL. The pre-screen skip now tests the group column's own protection (group_ids_raw carries its name), not the whole protected set, which target names always filled. Not done: the explicit group-name field from the extractor, which needs a new TrainingContext slot. Test tests/training/core/test_cluster38_group_guard_specific.py.
 
 - 38-F24: FIXED. A CV policy without a target_type is refused with a ValueError instead of being silently wired as regression. Test tests/training/core/test_cluster38_cv_policy_needs_target_type.py (2 passed).
 
 - 38-F21: DOCUMENTED. The fallback cache key is repr(pre_pipeline), not the object identity; the comment now says so. Keying on id() would need a strong reference that pins each pipeline in memory and changes cache hits. The collision is narrow: only un-introspectable pipelines with identical reprs share a slot, and only on the fallback path. Kept as is, documented.
+
+- 38-F9: FIXED. The pre-screen now protects the extractor's declared group_field / ts_field (new TrainingContext slots group_column_name / timestamp_column_name, set where the extractor output is stored), so group ids that arrive as a plain ndarray no longer leave the group column unprotected; the group-specific skip test (earlier) now also reads that name. Test tests/training/core/test_cluster38_group_guard_specific.py.

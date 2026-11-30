@@ -766,6 +766,8 @@ def _phase_load_and_preprocess(
     ctx.group_ids_raw = group_ids_raw
     ctx.group_ids = _positional_group_ids(group_ids)
     ctx.timestamps = timestamps
+    ctx.group_column_name = getattr(features_and_targets_extractor, "group_field", None)
+    ctx.timestamp_column_name = getattr(features_and_targets_extractor, "ts_field", None)
     ctx.artifacts = artifacts
     ctx.additional_columns_to_drop = additional_columns_to_drop
     ctx.sample_weights = sample_weights
