@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- A frame with a pandas categorical column no longer takes the residual rescue down (`np.issubdtype` raised `TypeError` on the category dtype in three stages; `is_number_dtype` answers False for it), and a pair operand with missing values no longer enters the regression design of the interaction credit as a main effect, where its decomposition did not converge and the whole credit stage was skipped on every continuous target with a NaN column.
+
 - The CMI gate of the binned numeric aggregates scores the statistics of one (group, aggregate) pair in one batched device workload (364 blocking per-candidate CMI calls became 91 in a 100000 x 100 fit); values equal the per-candidate ones to 1e-15.
 
 - External validation of a pair on the resident GPU path takes its batch of external factors from the free VRAM, not from the host RAM budget: a 106-factor pair is one gate dispatch and one read instead of 9-18 (2729 analytic-gate dispatches of a 100000 x 100 fit became 100; the selection is unchanged). A device refusal re-runs the batch in host-sized pieces.

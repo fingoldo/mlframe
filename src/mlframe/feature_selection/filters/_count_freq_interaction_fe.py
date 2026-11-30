@@ -49,6 +49,7 @@ import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
+from mlframe.feature_selection.filters._column_dtype import is_number_dtype
 
 from ._fold_cell_stats import fold_cell_sum_cnt
 from ._cat_num_interaction_gpu import cat_num_device_chosen
@@ -535,7 +536,7 @@ def cat_num_interaction_with_recipes(
     cat_cols = [c for c in cat_cols if c in X.columns]
     # ``X[c]`` is a DataFrame (no ``.dtype``) when ``c`` is a duplicated column name; skip such ambiguous columns
     # (a single numeric dtype can't be determined) instead of raising AttributeError and losing the whole FE pass.
-    num_cols = [c for c in num_cols if c in X.columns and getattr(X[c], "ndim", 2) == 1 and np.issubdtype(X[c].dtype, np.number)]
+    num_cols = [c for c in num_cols if c in X.columns and getattr(X[c], "ndim", 2) == 1 and is_number_dtype(X[c].dtype)]
     if not cat_cols or not num_cols:
         return X, [], []
     appended: list[str] = []

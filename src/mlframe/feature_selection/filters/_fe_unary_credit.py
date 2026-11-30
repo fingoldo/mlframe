@@ -249,10 +249,11 @@ def _credit_products(
     from ._unary_credit_interaction import credit_interactions, select_products
     from .engineered_recipes import build_unary_credit_product_recipe
 
-    candidates = pair_operand_names(mrmr, X)[:MAX_INTERACTION_COLUMNS]
+    # a column with a missing or infinite value cannot stand in the regression designs of the interaction test (every other column's design holds it as a main effect, and its decomposition does not converge)
+    candidates = [nm for nm in pair_operand_names(mrmr, X) if np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()][:MAX_INTERACTION_COLUMNS]
     if len(candidates) < 2:
         return {}, []
-    columns = (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4]
+    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()]
     # Intentional float64: target and column statistics of the credit pass
     block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
     skip = tuple(i for i, nm in enumerate(columns) if nm not in candidates)

@@ -20,6 +20,7 @@ from time import perf_counter
 import numpy as np
 
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+from mlframe.feature_selection.filters._column_dtype import is_number_dtype
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed, record_fe_family_wall
 
@@ -57,7 +58,7 @@ def _cell_table_candidates(self, X, y, design, raw_cols, design_sources, pool) -
     from .._pair_residual_screen import pair_interaction_screen
     from .._residual_rescue_fe import design_residual
 
-    numeric = [c for c in X.columns if str(c) in raw_cols and np.issubdtype(X[c].dtype, np.number)]
+    numeric = [c for c in X.columns if str(c) in raw_cols and is_number_dtype(X[c].dtype)]
     recipes: dict = {}
     current = dict(design)
     for _ in range(MAX_PAIRS):
@@ -330,7 +331,7 @@ def _admit_from_pool(self, X, y, design: dict, raw_cols, design_sources: list, e
         and str(c) not in sel_names
         and str(c) not in prune_names
         and str(c) not in redundancy_dropped
-        and np.issubdtype(X[c].dtype, np.number)
+        and is_number_dtype(X[c].dtype)
         and classify(_raw_sources(str(c), raw_cols)) != "skip"
     }
     linear_only = {name for name in pool if classify(_raw_sources(name, raw_cols)) == "linear"}
@@ -441,7 +442,7 @@ def run_residual_rescue(self, X: Any, selected_vars: Any, cols: Any, engineered_
         eng_names = [str(n) for n in (self._engineered_features_ or [])]
         design = {}
         for name in sel_order:
-            if name in X.columns and name not in engineered_recipes and np.issubdtype(X[name].dtype, np.number):
+            if name in X.columns and name not in engineered_recipes and is_number_dtype(X[name].dtype):
                 design[name] = np.asarray(X[name].to_numpy(), dtype=_crit_np_dtype())
         for name, rec in zip(eng_names, self._engineered_recipes_ or []):
             design[name] = np.nan_to_num(np.asarray(apply_recipe(rec, X), dtype=_crit_np_dtype()).ravel(), nan=0.0, posinf=0.0, neginf=0.0)
