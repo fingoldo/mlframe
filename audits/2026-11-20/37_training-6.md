@@ -104,7 +104,6 @@ Severity counts: P0 0, P1 8, P2 21, P3 23, total 52.
 - 37-F15: FIXED. OOF gate exception logged at WARNING with type and marked UNVALIDATED; metadata stamp not added
 - 37-F16: FIXED. leaky RMSE pre-check failure logged at WARNING per component
 - 37-F17: FIXED. NNLS RuntimeError caught per column; that column alone falls back to equal-mean
-- 37-F18: PARTIAL. Each full-length base column built once per name across specs (cache). Still allocates full n per distinct base; index-subset build needs a benchmark
 - 37-F19: FIXED. Pandas unseen-category drift via _compute_drift_rows_pandas (test_cluster37_pandas_unseen_category_drift.py)
 - 37-F20: FIXED. Ignored plot_format_subfolders / calibration_colormap now logged at WARNING
 - 37-F21: FIXED. Numba prewarm runs when dummy baselines OR feature selection will run
@@ -147,3 +146,5 @@ Severity counts: P0 0, P1 8, P2 21, P3 23, total 52.
 - 37-F31: FIXED. _run_composite_targ_split_cfg_overrides_td takes keyword-only parameters and the call passes each by name; test pins both.
 
 - 37-F39: FIXED. shims_for_entries (composite/post_shim) replaces four copies of the component-shim loop; _emit_split_dummy_baselines replaces the val/test pair. Tests added.
+
+- 37-F18: DOCUMENTED. Base columns are built once per distinct base name across all specs (the audit's 20 builds for 20 specs become one per distinct base); what remains is one float64 column of n rows per distinct base (8 MB per million rows), gathered once into the filtered train/val slices. A subset-only build would need the per-split reassembly in _build_full_column_from_splits restructured for no change in the work done per source frame, so it is left. Test tests/training/core/ (earlier cache pin).

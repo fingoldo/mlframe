@@ -134,7 +134,7 @@ def fused_regression_metrics(y_true, y_pred, parallel_threshold: int = 200_000):
     rmse = np.sqrt(mse)
     max_err = max_abs
     if ss_tot <= 0.0:
-        r2 = 0.0 if sum_sqr == 0.0 else float("-inf")
+        r2 = 1.0 if sum_sqr == 0.0 else 0.0  # constant y_true: the production fast_r2_score convention (1.0 perfect, 0.0 otherwise), not -inf (17-F27)
     else:
         r2 = 1.0 - sum_sqr / ss_tot
     return {"MAE": mae, "RMSE": rmse, "MaxError": max_err, "R2": r2}
