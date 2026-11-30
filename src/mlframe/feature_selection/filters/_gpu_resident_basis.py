@@ -724,9 +724,10 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         yv = y_cont.astype(work_dtype, copy=False).ravel()
         yc = cp.ascontiguousarray(yv - yv.mean())
         mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))  # ``mu``: the column means when the caller already has them (the fused validity pass)
-        Syy = float((yc * yc).sum())
+        syy_dev = (yc * yc).sum()
         if m >= MIN_COLUMNS:
-            return abs_corr_tiled(cp, cand2, yc, mu, Syy)  # version 2: a warp reads consecutive columns of one row
+            return abs_corr_tiled(cp, cand2, yc, mu, syy_dev)  # version 2: a warp reads consecutive columns of one row; the result stays on the device
+        Syy = float(syy_dev)
         out = cp.empty(m, dtype=cp.float64)  # Intentional float64: statistic vector (|corr|), accumulated in double
         real_t = "float" if cand2.dtype == cp.float32 else "double"
         # Intentional float64: scalar kernel argument contract (must match the CUDA kernel signature)
@@ -769,16 +770,24 @@ def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_
         _heavy = np.zeros(K, dtype=bool)
     # corr_by_basis[basis] = (K,) host array of bcorr (max over degrees, degenerate-skipped), init 0.0
     corr_by_basis: dict = {}
+    pending: list = []  # (basis, meta, device |corr| vector): every basis is launched before the one read below
     for basis in candidate_bases:
-        # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
-        bcorr = np.zeros(K, dtype=np.float64)
         cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * K, list(degrees), robust_axis=robust_axis, heavy_host=_heavy)
         if cand is not None:
-            ac = cp.asnumpy(_gpu_batched_abs_corr(cp, cand, y_cont))  # (len(meta),)
-            for j, (ci, _b, _d) in enumerate(meta):
-                if ac[j] > bcorr[ci]:
-                    bcorr[ci] = ac[j]
-        corr_by_basis[basis] = bcorr
+            pending.append((basis, meta, _gpu_batched_abs_corr(cp, cand, y_cont)))
+        del cand
+    flat = cp.asnumpy(cp.concatenate([cp.asarray(ac_dev, dtype=cp.float64).ravel() for _b, _m, ac_dev in pending])) if pending else np.zeros(0, dtype=np.float64)  # Intentional float64: |corr| statistic
+    offset = 0
+    for basis in candidate_bases:
+        # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
+        corr_by_basis[basis] = np.zeros(K, dtype=np.float64)
+    for basis, meta, _ac_dev in pending:
+        bcorr = corr_by_basis[basis]
+        ac = flat[offset : offset + len(meta)]  # (len(meta),)
+        offset += len(meta)
+        for j, (ci, _b, _d) in enumerate(meta):
+            if ac[j] > bcorr[ci]:
+                bcorr[ci] = ac[j]
     chosen: list = []
     for ci in range(K):
         best_corr = -1.0
