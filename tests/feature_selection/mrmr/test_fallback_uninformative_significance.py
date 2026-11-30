@@ -73,8 +73,11 @@ def test_uninformative_needs_a_significant_p_value_not_only_positive_mi():
     raw_mi = [(0, 0.003, 0)]
     _commit_fallback_support(est, [0], raw_mi, 0, 1, p_value=0.5)
     assert est.fallback_metadata_["uninformative"] is True
+    est_mid = _Est()
+    _commit_fallback_support(est_mid, [0], raw_mi, 0, 1, p_value=0.001)  # clears the first level (0.01) but not the confirmed one
+    assert est_mid.fallback_metadata_["uninformative"] is True
     est2 = _Est()
-    _commit_fallback_support(est2, [0], raw_mi, 0, 1, p_value=0.001)
+    _commit_fallback_support(est2, [0], raw_mi, 0, 1, p_value=0.0001)
     assert est2.fallback_metadata_["uninformative"] is False
     est3 = _Est()
     _commit_fallback_support(est3, [0], raw_mi, 0, 1, p_value=float("nan"))

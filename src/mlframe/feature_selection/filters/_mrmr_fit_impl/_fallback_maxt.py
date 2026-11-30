@@ -17,6 +17,9 @@ from .._parity_fe import _mi_codes_njit
 
 FALLBACK_MAXT_PERMUTATIONS = 999
 FAMILY_ALPHA = 0.01
+#: Permutations of the second test of the kept column, and the level it must reach for the fit to count as informative (the first test, at FAMILY_ALPHA on 999 permutations, only opens it).
+FALLBACK_CONFIRM_PERMUTATIONS = 9999
+CONFIRMED_ALPHA = 0.0005
 
 
 def fallback_maxt_floor(
@@ -76,4 +79,4 @@ def fallback_maxt_floor(
     return observed, null_max
 
 
-__all__ = ["FALLBACK_MAXT_PERMUTATIONS", "fallback_maxt_floor"]
+__all__ = ["CONFIRMED_ALPHA", "FALLBACK_CONFIRM_PERMUTATIONS", "FALLBACK_MAXT_PERMUTATIONS", "fallback_maxt_floor"]
