@@ -599,6 +599,7 @@ def _pipeline_signature_for_cache(pipeline) -> str:
         return f"single:{type(pipeline).__name__}:{pipeline!r}"
     for name, step in steps:
         kls = type(step).__name__
+        params = None  # never leak the previous step's params (or an unbound name) into the seed-extras check below (51-F6)
         try:
             params = step.get_params(deep=False)
             kw = ",".join(f"{k}={_param_key_repr(params[k])}" for k in sorted(params))

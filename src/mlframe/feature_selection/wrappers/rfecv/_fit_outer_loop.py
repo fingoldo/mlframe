@@ -183,6 +183,9 @@ def run_outer_loop_iteration(
     # losing-subset importances at the same N, biasing the next subset pick.
     # Opt-out via self.keep_loser_subset_fi (default False = new behaviour).
     _fi_keys_before = set(state.feature_importances.keys())
+    # 32-F6: a revisit of the same N overwrites the SAME "{N}_{fold}[_e{i}]" keys, so also snapshot their previous values for restore on rejection.
+    _fi_prefix = f"{len(current_features)}_"
+    _fi_values_before = {k: v for k, v in state.feature_importances.items() if isinstance(k, str) and k.startswith(_fi_prefix)}
 
     # ``current_features`` and ``scores`` are bound here to the current outer-iter values; the evaluator is created fresh each outer iter and consumed within that iter (sequentially or via joblib.Parallel).
     # Evaluates a single CV fold at this outer iteration, forwarding the current subset/state to ``_eval_fold_body``.
@@ -213,7 +216,7 @@ def run_outer_loop_iteration(
         self=self,
     )
     # Only commit selected_features when this run actually won at its N.
-    _commit_winning_subset(self, was_stored, current_features, state, scores, _fi_keys_before)
+    _commit_winning_subset(self, was_stored, current_features, state, scores, _fi_keys_before, _fi_values_before)
 
     _align_mbh_optimizer_target(self, top_predictors_search_method, scores_mean, final_score, state, current_features, verbose, ndigits, scores_std)
 
@@ -344,7 +347,7 @@ def _pin_estimator_threads_once(estimator: Any, pin_threads_to_one: Callable[...
     pin_threads_to_one(estimator)
 
 
-def _commit_winning_subset(self, was_stored, current_features, state, scores, _fi_keys_before):
+def _commit_winning_subset(self, was_stored, current_features, state, scores, _fi_keys_before, _fi_values_before=None):
     """Commit the selected features when this run won at its feature count."""
     if was_stored:
         state.selected_features_per_nfeatures[len(current_features)] = current_features
@@ -357,6 +360,9 @@ def _commit_winning_subset(self, was_stored, current_features, state, scores, _f
             _new_fi_keys = set(state.feature_importances.keys()) - _fi_keys_before
             for _k in _new_fi_keys:
                 state.feature_importances.pop(_k, None)
+            # Restore the winner's FI for keys the loser overwrote (same-N revisit).
+            for _k, _v in (_fi_values_before or {}).items():
+                state.feature_importances[_k] = _v
 
 
 def _abort_on_consecutive_nan_scores(self, final_score):

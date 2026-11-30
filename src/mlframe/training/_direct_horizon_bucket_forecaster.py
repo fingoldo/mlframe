@@ -147,14 +147,15 @@ class DirectHorizonBucketForecaster:
 
             # symmetric linear ramp: own-bucket weight is exactly 0.5 right at the boundary on both sides
             # (matching continuity across the edge) and rises to ~1 at the far end of the blend zone.
-            left_zone = group_mask & (horizon_day > boundary - edge_blend_width) & (horizon_day <= boundary)
+            # Restrict each zone to rows of its OWN bucket: a blend width wider than the bucket must not overwrite a third bucket's rows (audit 40-F12).
+            left_zone = group_mask & (horizon_day > boundary - edge_blend_width) & (horizon_day <= boundary) & (horizon_day >= left[0])
             if left_zone.any():
                 other_pred = right_model.predict(X.loc[left_zone, feature_cols])
                 dist = boundary - horizon_day[left_zone]  # 0 at boundary .. edge_blend_width-1 at far end
                 own_weight = 0.5 + 0.5 * dist / edge_blend_width
                 preds[left_zone] = own_weight * hard[left_zone] + (1 - own_weight) * other_pred
 
-            right_zone = group_mask & (horizon_day >= boundary + 1) & (horizon_day < boundary + 1 + edge_blend_width)
+            right_zone = group_mask & (horizon_day >= boundary + 1) & (horizon_day < boundary + 1 + edge_blend_width) & (horizon_day <= right[1])
             if right_zone.any():
                 other_pred = left_model.predict(X.loc[right_zone, feature_cols])
                 dist = horizon_day[right_zone] - (boundary + 1)  # 0 at boundary .. edge_blend_width-1 at far end

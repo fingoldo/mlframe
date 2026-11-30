@@ -125,7 +125,8 @@ def _polars_categorical_exprs(df, cols_ordered, cat_features, na_filler, verbose
                         logger, "catboost_prep_bare_categorical_cast", logging.WARNING,
                         "prepare_df_for_catboost: bare pl.Categorical cast for %r (widens global string cache). Prefer pl.Enum upstream.", var,
                     )
-                    expr = expr.cast(pl.Categorical)
+                    # Via String: a direct integer/boolean -> Categorical cast is rejected, and only at execution time (36-F3).
+                    expr = expr.cast(pl.String).cast(pl.Categorical)
                 except Exception:
                     log_throttle(logger, "catboost_prep_polars_categorical_convert_failed", logging.WARNING, "Could not convert column %s to categorical.", var)
                     if skipped_columns is not None:

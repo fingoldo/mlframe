@@ -45,6 +45,9 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
         """Common logic for fit and partial_fit."""
         if fit_params is None:
             fit_params = {}
+        if eval_set is None:
+            # ``fit(X, y, eval_set=None)`` (an optional validation set forwarded as None) means "no validation" (51-F5).
+            eval_set = (None, None)
 
         # Make embedding-vector + free-text columns numeric BEFORE validation + input-dim computation (the MLP has no
         # native embedding/text layers). Stashes the fitted encoder on self for predict(). No-op when none are named.
@@ -181,7 +184,7 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
         Returns:
             The result of ``_fit_common``, i.e. the fitted estimator (``self``).
         """
-        eval_set = fit_params.get("eval_set", (None, None))
+        eval_set = fit_params.get("eval_set") or (None, None)
         # Support sample_weight both as parameter and in fit_params
         if sample_weight is None:
             sample_weight = fit_params.get("sample_weight")
@@ -189,7 +192,7 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
 
     def partial_fit(self, X, y, classes: Optional[np.ndarray] = None, sample_weight=None, **fit_params):
         """Incremental training for online learning."""
-        eval_set = fit_params.get("eval_set", (None, None))
+        eval_set = fit_params.get("eval_set") or (None, None)
         if sample_weight is None:
             sample_weight = fit_params.get("sample_weight")
         return self._fit_common(X, y, eval_set=eval_set, is_partial_fit=True, classes=classes, fit_params=fit_params, sample_weight=sample_weight)

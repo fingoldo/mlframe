@@ -23,8 +23,20 @@ def get_ktc_cache() -> Any:
     """Return the shared ``KernelTuningCache`` singleton, or ``None`` if pyutilz/FS is unavailable."""
     try:
         from mlframe.feature_selection.filters import get_kernel_tuning_cache
-    except Exception as exc:  # pyutilz / FS package unavailable -> hardcoded fallback.
+    except ImportError as exc:  # pyutilz / FS package genuinely absent -> hardcoded fallback.
         logger.debug("get_ktc_cache: import failed, tuning cache unavailable: %s", exc)
+        return None
+    except Exception as exc:
+        # The FS package probes CUDA at import time, so a transient device fault is a non-ImportError: warn (throttled) instead of silently
+        # downgrading the measured backend to the hardcoded threshold for the rest of the process.
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(
+            logger, "ktc_shared_import_failed", logging.WARNING,
+            "get_ktc_cache: importing the kernel-tuning cache raised %s (%s), which is not the package-absent case; "
+            "dispatchers fall back to hardcoded thresholds for the rest of this process.",
+            type(exc).__name__, exc,
+        )
         return None
     try:
         return get_kernel_tuning_cache()

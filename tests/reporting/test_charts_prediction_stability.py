@@ -92,7 +92,9 @@ def test_nan_members_ignored_per_row():
     """Nan members ignored per row."""
     preds = np.array([[1.0, 2.0, np.nan], [np.nan, np.nan, 5.0], [0.0, 0.0, 0.0]])
     res = compute_prediction_stability(preds)
-    assert np.isfinite(res.spread_std).all()
+    # A row with a single finite member has no disagreement to measure: NaN spread, excluded from the summaries (audit 38-F3).
+    assert np.isfinite(res.spread_std[[0, 2]]).all() and np.isnan(res.spread_std[1])
+    assert res.n_excluded == 1
     assert res.ensemble_mean[0] == pytest.approx(1.5)
     assert res.ensemble_mean[1] == pytest.approx(5.0)
     assert res.spread_std[2] == pytest.approx(0.0)

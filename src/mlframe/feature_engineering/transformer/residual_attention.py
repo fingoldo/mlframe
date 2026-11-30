@@ -134,7 +134,7 @@ def compute_residual_attention(
 
     # Scatter each fold's val-row features into the master output at val_idx. Column names are deterministic (dedupe disabled per fold), so all folds share a schema.
     names = fold_frames[0].columns
-    matrix: np.ndarray = np.zeros((n_train, len(names)), dtype=dtype)
+    matrix: np.ndarray = np.full((n_train, len(names)), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     for frame, val_idx in zip(fold_frames, fold_val_idx):
         matrix[val_idx] = frame.select(names).to_numpy().astype(dtype, copy=False)
 

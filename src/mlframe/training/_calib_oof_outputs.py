@@ -57,8 +57,17 @@ def _align_to_model_feature_names(df: Any, model: object) -> Any:
         return df
     _missing = [c for c in _expected_list if c not in df.columns]
     if _missing:
-        logger.debug("_align_to_model_feature_names: %d expected column(s) absent from the predict frame (%s); reindex will NaN-fill them.", len(_missing), _missing[:5])
-    return df.reindex(columns=_expected_list)
+        # Warning, not debug: the NaN-filled columns silently degrade the probabilities calibration is fit on (audit 39-F2).
+        logger.warning("_align_to_model_feature_names: %d expected column(s) absent from the predict frame (%s); they will be NaN-filled.", len(_missing), _missing[:5])
+    if hasattr(df, "reindex"):
+        return df.reindex(columns=_expected_list)
+    if hasattr(df, "with_columns") and hasattr(df, "select"):  # polars has no .reindex
+        if _missing:
+            import polars as pl
+
+            df = df.with_columns([pl.lit(float("nan")).alias(c) for c in _missing])
+        return df.select(_expected_list)
+    return df
 
 
 def maybe_run_confidence_analysis(
@@ -197,7 +206,8 @@ def compute_calib_and_oof_outputs(
     # Regression calib-slice point predictions: the leakage-free residual source for split-conformal in finalize.
     # Runs only when the model has no predict_proba (regression) but can predict; mirrors the classification block's
     # subset+transform+predict path. None on classification / no calib frame so the conformal consumer no-ops.
-    if model is not None and calib_df is not None and calib_probs is None and hasattr(model, "predict"):
+    # Gate on "no predict_proba", not "calib_probs is None": a classifier whose proba call failed must not get label preds (audit 39-F1).
+    if model is not None and calib_df is not None and not hasattr(model, "predict_proba") and hasattr(model, "predict"):
         try:
             _calib_df_prep, _calib_target_prep, _ = _prepare_test_split(
                 df=None,

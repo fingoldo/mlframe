@@ -119,10 +119,10 @@ def get_predicted_classes(predictions: np.ndarray, thresholds: Optional[np.ndarr
     if thresholds is None:
         thresholds = np.array([0.0, 0.1, 0.5, 1.0])
     distances = np.abs(thresholds - predictions.reshape(-1, 1))
-    distances = np.abs(1 - distances)
-    sum_dst = distances.sum(axis=1)
-    probs = distances / sum_dst.reshape(-1, 1)
-    preds = probs.argmax(axis=1)
+    # Monotone-decreasing similarity for ANY distance (``abs(1 - d)`` inverted the order beyond d > 1, audit 03-F9); argmin(distance) is the class.
+    similarity = 1.0 / (1.0 + distances)
+    probs = similarity / similarity.sum(axis=1, keepdims=True)
+    preds = distances.argmin(axis=1)
     return probs, preds
 
 
@@ -348,7 +348,7 @@ def _evaluate_test_set(
 
         if "classes_" in dir(est):
             labels_to_use = est.classes_
-            target_names_to_use = {key: value for key, value in target_names.items() if value in labels_to_use}
+            target_names_to_use = {key: value for key, value in target_names.items() if key in labels_to_use}
         else:
             labels_to_use = None
             target_names_to_use = target_names
@@ -468,7 +468,9 @@ def _evaluate_estimator_nclasses(nclasses, threshold, probs, pos_label):
         # per-column thresholding semantic distinct from argmax. When pos_label=1
         # that collapses to the intended behavior; for pos_label=0 it silently
         # inverted the threshold's meaning. Use an explicit column threshold:
-        preds = (probs[:, pos_label] > threshold).astype(np.int8)
+        # Emit the CLASS LABEL: pos_label when its probability clears the threshold, the other class otherwise (audit 03-F10). A bare 0/1 mask is
+        # inverted relative to y_test for pos_label=0.
+        preds = np.where(probs[:, pos_label] > threshold, pos_label, 1 - pos_label).astype(np.int8)
     else:
         # nan-safe argmax.
         from mlframe.utils.nan_safe import argmax_classes_safe

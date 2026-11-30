@@ -228,6 +228,8 @@ def _bin_target(y: np.ndarray, n_bins: int = 10) -> np.ndarray:
     if y_arr.dtype.kind in "iub":
         _, codes = np.unique(y_arr, return_inverse=True)
         return cast("np.ndarray", codes.astype(np.int64))
+    if y_arr.dtype.kind in "fc" and not bool(np.isfinite(y_arr).all()):
+        raise ValueError("cat pair FE: y contains NaN/inf; drop or impute those rows first (quantile binning would collapse to a constant target).")
     if y_arr.dtype.kind in "fc" and int(np.unique(y_arr).size) > n_bins:
         # Intentional float64: target labels kept f64 (exact binning / comparison contract)
         q = np.quantile(y_arr.astype(np.float64), np.linspace(0, 1, n_bins + 1))

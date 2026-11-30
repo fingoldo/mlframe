@@ -19,7 +19,7 @@ PRE_RENAME_ATTRS = (
 # Training-data copies and per-trial scratch: valid right after ``fit`` only, never serialised with the estimator.
 TRANSIENT_ATTRS = (
     "X_", "y_", "starting_X_", "X_shadow_", "X_boruta_", "X_boruta_train_", "X_boruta_test_", "y_train_", "y_test_", "X_categorical_",
-    "X_feature_import_", "Shadow_feature_import_", "preds_", "shap_values_",
+    "X_feature_import_", "Shadow_feature_import_", "preds_", "shap_values_", "_premerge_original_frame_",
 )
 
 # Defaults an estimator pickled before an attribute existed gets on load; core selection state (support_, selected_features_) is deliberately absent.

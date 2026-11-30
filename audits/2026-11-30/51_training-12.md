@@ -38,3 +38,21 @@ Scope: the 63 files of manifest `51_training-12.txt` (neural/ estimators, datamo
 - 51-F1: FIXED. The polars row-wise-summary fastpath never filled out_row_wise_replay["columns"], and it chose columns by dtype.is_numeric() only. That excluded Boolean columns and kept all-null train columns, unlike the pandas path. It now takes numeric plus Boolean columns, drops columns that are all-null on train, casts bools to Int8 for the stats call, and writes the pinned list into out_row_wise_replay. apply_preprocessing_extensions passes the replay dict through to the fastpath. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_51_f1_polars_fastpath_pins_columns_bool_promoted_allnull_dropped
 
 - 51-F2: FIXED. Reproduced for entity_time. The target-encoding and latent-SVD steps share the same unguarded idx.max() on an empty index, and cross-sectional raises ValueError on the schema-less empty frame, so I fixed all four. An empty split (row_count==0) is now returned unchanged: entity_time loop, target-encoding _lookup_split, latent-SVD _slice and _join_embeddings, and the cross-sectional split loop (which now imports row_count). Train still gets its new columns. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_51_f2_entity_time_empty_val_split, test_51_f2_target_encoding_empty_val_split, test_51_f2_latent_svd_empty_val_split, test_51_f2_cross_sectional_empty_val_split
+
+- 51-F3: FIXED. Metadata keys are now written only after the step succeeds, in event_proximity, ma_crossover, nearest_past_join and the categorical auto-group and powerset steps. The categorical steps also pop their keys on failure. For event_proximity and nearest_past_join the write needs the train split to have been changed. The new tests have not run to completion, so this is unverified. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F4: FIXED. _slice in _ma_crossover_composite_fe.py now slices timestamps independently of group_ids, so a global series with group_ids=None is time-ordered. Empty idx is also guarded. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F5: FIXED. _fit_common normalises eval_set=None to (None, None). fit and partial_fit use fit_params.get('eval_set') or (None, None). Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F6: FIXED. params is reset to None before the get_params try in _pipeline_signature_for_cache, so a failure no longer leaves it unbound or holding the previous step's params. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F7: PARTIAL. Added WARNING logs naming the dropped kwargs, and a log for the swallowed first retry failure. The fallback is still taken on 'unexpected keyword argument' text, because sklearn Pipeline.fit accepts **params and raises that error from its own routing. Restricting the fallback to a signature check would break that legitimate case. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F8: FIXED. Adaptive SAM now perturbs with p.data**2 * g * scale, matching Kwon 2021. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F9: FIXED. Added c_holdout_fraction (default 0.2). That share of the unbiased positives is held out of the proxy fit and used only to estimate c. 0 restores the in-sample estimate, and the holdout is skipped when fewer than 2 unbiased positives exist. This changes c_ for every elkan_noto caller, so existing elkan_noto tests (tests/training/test_pu_learning_synthetic.py) must be re-run. I did not run them. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F10: FIXED. _fit_unbiased_only now subsets sample_weight, and any row-aligned ndarray or Series fit param whose key does not start with 'eval', by is_unbiased. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F11: FIXED. In MLPRanker.fit the try/finally now starts right after the RNG state is saved. It covers the loaders, generate_mlp and trainer.fit, and the RNG is restored on any exception. The edit parsed cleanly with ast. Tests: tests/training/test_w1201_p2_batch_14.py

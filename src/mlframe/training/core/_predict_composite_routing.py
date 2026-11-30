@@ -162,3 +162,11 @@ def per_original_target_float_ensembles(per_target_preds: dict, metadata: Any, c
         if floats:
             groups.setdefault((tt, original_target_of(metadata, tt, tn)), []).extend(floats)
     return {f"{tt}_{orig}": (combine(np.stack(ps)) if len(ps) > 1 else ps[0]) for (tt, orig), ps in groups.items()}
+
+
+def has_single_original_target(per_target_preds: dict, metadata: Any) -> bool:
+    """True when every predicting member belongs to ONE ``(target_type, original target)``: only then may their predictions be pooled suite-wide.
+
+    Members of different original targets predict different quantities (or shapes), so a suite-wide mean / stack of them is meaningless (audit 48-F3).
+    """
+    return len({(tt, original_target_of(metadata, tt, tn)) for (tt, tn), plist in per_target_preds.items() if plist}) <= 1

@@ -76,7 +76,12 @@ class PointRecalibrator:
         if self._identity:
             return yp
         if self.method == "isotonic":
-            return np.asarray(self._model.predict(yp), dtype=np.float64)
+            # IsotonicRegression.predict raises on NaN/inf: map the finite rows and pass the rest through, like the linear branch (audit 41-F1).
+            out = yp.copy()
+            finite = np.isfinite(yp)
+            if finite.any():
+                out[finite] = np.asarray(self._model.predict(yp[finite]), dtype=np.float64)
+            return out
         return self._slope * yp + self._intercept
 
 

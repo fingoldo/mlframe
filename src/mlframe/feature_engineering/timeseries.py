@@ -512,7 +512,17 @@ def compute_splitting_stats(
         # numaggs[col] is a fractional position; map to a row index and CLAMP into [0, len-1].
         # The previous `... - 1` allowed index = -1 which iloc[:-1] interpreted as "drop last",
         # silently corrupting the split ratio.
-        raw_index = int(numaggs_values[col_idx] * len(window_df)) - 1
+        frac_pos = numaggs_values[col_idx]
+        if not np.isfinite(frac_pos):
+            # compute_numaggs returns all-NaN for windows with <= 1 finite value; int(nan) used to abort the whole feature build (audit 05-F13).
+            # Emit NaN split features instead, keeping the row's feature count aligned with the names.
+            for subvar in subvars:
+                if subvar in window_df:
+                    splitting_vals.append(np.nan)
+                    if create_features_names and splitting_ratios_names is not None:
+                        splitting_ratios_names.append(captions_vars_sep.join([cast(str, dataset_name), var, col, subvar, "split"]))
+            continue
+        raw_index = int(frac_pos * len(window_df)) - 1
         index = max(0, min(raw_index, len(window_df) - 1))
 
         for subvar in subvars:

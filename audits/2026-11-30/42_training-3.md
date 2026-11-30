@@ -9,3 +9,5 @@ Scope: partial read only. Fully read: composite/_quantile_edges.py, composite/_c
 ## Checked, no finding
 - quantile_bin_edges: discrete-axis fallback and constant axis handled; bins_for_rows monotone and capped.
 - stop_file callbacks: callback return conventions for CatBoost/XGBoost/LightGBM/Lightning are consistent with each library.
+
+- 42-F1: FIXED. top_label_calibration_bins drops rows with non-finite probabilities before max/argmax/digitize; docstring updated. Tests: test_w1201_p2_batch_12.py::test_42_f1

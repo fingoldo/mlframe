@@ -43,3 +43,21 @@ Scope: all 49 files of manifest `35_models-1.txt` under `src/mlframe/models/` (c
 - Benchmarks not listed above (`_bench_cpx16_old_driver.py`, `_old_selection_cpx15.py`, `bench_additive_interaction_diagnostic.py`, `bench_cpx15_selection.py`, `bench_favorize_unexplored_cat_only_loop.py`, `bench_masked_multilabel_objective.py`, and the ensembling `bench_backward_ensemble_elimination.py`, `bench_caruana_vs_nnls.py`, `bench_mad_factor_sweep.py`, `bench_pairwise_corr_scatter.py`, `bench_quality_gate_groupcollapse_iter132.py`, `bench_score_ensemble.py`, `bench_stepwise_ensemble_selection.py`): the old and new paths under comparison are both exercised, and holdouts are honest where claimed. Only cosmetic stale module or function names remain (for example `quality_gate.filter_ensemble_members` in the iter132 docstring). `_benchmarks/__init__.py` is empty.
 
 - 35-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). _apply_diversity_and_flavour_filters already calls realign_gate_preds(_pre_div_members, gate.members, gate.gate_preds) after apply_diversity_drop. I did not narrow the blanket except in run_stacking_aware_gate (it is marked defensive). Tests: tests/test_w1130_misc_packages.py
+
+- 35-F2: FIXED. process_method._split_member_predictions regression branch now unwraps via _entry_of and getattr(...,None). Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F3: FIXED. score_levels.run_ensembling_levels sets precomputed_weights=None for ensembling_level>0 (weights are level-0 aligned). Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F4: FIXED. _build_votenrank_leaderboard_from_results unwraps tuple results (_result[0]) before reading metrics. Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F5: FIXED. _stack_member_predictions skips stamping member_test_preds when a member is (N,K>2) instead of producing N*K rows. Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F6: FIXED. MBHOptimizer keeps failed_candidates (non-finite evals); added to the exclusion set in suggest_candidate so greedy/exploit/explore never re-suggest them. Tests: tests/models/test_w1201_p2_batch_10_models.py (passes post-fix; not proven to fail pre-fix, depends on surrogate ranking)
+
+- 35-F7: FIXED. enrich_ensemble_preds_with_numaggs builds probability column names only when keep_probs and validates len(models_names)==predictions.shape[1] (ValueError). Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F8: PARTIAL. _compute_outlier_gate medians now use finite per-member stats only, so an all-NaN member no longer makes rel thresholds NaN. The all-NaN member itself is not added to the skip set (it contributes no finite cells); not wired to quality_gate's shared helper. Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F9: FIXED. compute_high_correlation_pairs now adds i1/i2 positions to each pair; apply_diversity_drop drops by position (tag-resolving fallback for pairs without positions), so duplicate tags lose only one member. Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F10: FIXED. Streaming path accumulates finite-masked sum/count and passes the finite-member mean to _streaming_nonfinite_fallback (new optional finite_mean arg). Tests: tests/models/test_w1201_p2_batch_10_models.py

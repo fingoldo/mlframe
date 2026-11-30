@@ -55,13 +55,6 @@ def apply_nearest_past_join_composite_fe(
     _min_group_size_cfg = getattr(config, "nearest_past_join_min_group_size", None)
     min_group_size = 1 if _min_group_size_cfg is None else int(_min_group_size_cfg)
 
-    if metadata is not None:
-        metadata["nearest_past_join_on"] = on
-        metadata["nearest_past_join_by"] = by
-        metadata["nearest_past_join_value_cols"] = value_cols
-        metadata["nearest_past_join_fallback_by_chain"] = fallback_by_chain
-        metadata["nearest_past_join_min_group_size"] = min_group_size
-
     # The columns the train split carries are the schema every other split must carry too (40-F15).
     _train_pd = to_pandas(train_df)
     _ref_ok = _train_pd is not None and on in _train_pd.columns and all(c in _train_pd.columns for c in by)
@@ -100,6 +93,13 @@ def apply_nearest_past_join_composite_fe(
             logger.warning("apply_nearest_past_join_composite_fe: step failed for split %r; skipping the step for all splits.", split_name, exc_info=True)
             return train_df, val_df, test_df
 
+    # Persist the replay config only when the train split really got the join (51-F3): metadata must not claim a step that did not run.
+    if metadata is not None and out["train"] is not train_df:
+        metadata["nearest_past_join_on"] = on
+        metadata["nearest_past_join_by"] = by
+        metadata["nearest_past_join_value_cols"] = value_cols
+        metadata["nearest_past_join_fallback_by_chain"] = fallback_by_chain
+        metadata["nearest_past_join_min_group_size"] = min_group_size
     return out["train"], out["val"], out["test"]
 
 

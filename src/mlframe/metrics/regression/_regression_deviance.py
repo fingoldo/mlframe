@@ -159,6 +159,13 @@ def _maybe_warn_tweedie(name: str, invalid: int, total: int) -> None:
     )
 
 
+def _check_same_shape(yt: np.ndarray, yp: np.ndarray) -> None:
+    """Raise ``ValueError`` on a length or shape mismatch: the njit kernels index ``yp[i]`` for ``i < len(yt)`` with bounds checking off (audit 34-F7)."""
+    _check_equal_length(yt, yp)
+    if yt.shape != yp.shape:
+        raise ValueError(f"y_true shape {yt.shape} != y_pred shape {yp.shape}; a column prediction would be misread.")
+
+
 def fast_poisson_deviance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Tweedie deviance at power=1 (Poisson).
 
@@ -171,6 +178,7 @@ def fast_poisson_deviance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
+    _check_same_shape(yt, yp)
     if yt.shape[0] == 0:
         return np.nan
     val, invalid = _tweedie_deviance_poisson_kernel(yt, yp)
@@ -190,6 +198,7 @@ def fast_gamma_deviance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
+    _check_same_shape(yt, yp)
     if yt.shape[0] == 0:
         return np.nan
     val, invalid = _tweedie_deviance_gamma_kernel(yt, yp)
@@ -214,6 +223,7 @@ def fast_tweedie_deviance(
     """
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
+    _check_same_shape(yt, yp)
     if yt.shape[0] == 0:
         return np.nan
     if power == 0.0:

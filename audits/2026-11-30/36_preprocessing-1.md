@@ -42,3 +42,19 @@ Scope: all 55 files of manifest 36_preprocessing-1.txt (src/mlframe/preprocessin
 - Benchmarks other than F9/F11/F16 (`_nunique_bench_shared`, `bench_*`, `check74`, `prof74`): shared reference matches production semantics, monkeypatch targets are looked up at call time in production (`from .cleaning import ...` inside helpers), seeds are fixed; `bench_cb_prep_null_scan_iter120.py` and `bench_rareval_merge_iter101.py` re-implement or omit the OLD side (the latter says so itself), so they document rather than verify.
 
 - 36-F1: FIXED. _analyse_and_clean__m_step2_col_iterable_columns now takes a shallow df copy when update_data is False, so the object->category conversion no longer mutates the caller's frame. With update_data=True the behaviour is unchanged. The test that checks the caller dtype stays object passed after the fix; I did not run it against the pre-fix code. Tests: tests/test_w1130_misc_packages.py
+
+- 36-F2: FIXED. temporal_drift_augment: standardized.where(safe_std.notna() / raw.isna(), 0.0); same rule in select_true_last_standardized, so NaN stays NaN. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F3: FIXED. transforms._polars_categorical_exprs casts via pl.String then pl.Categorical, so integer cat columns no longer abort with_columns. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F4: FIXED. smoothed_target_encode_column works positionally (iloc, numpy output, positional groupby keys), correct on a non-unique index. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F5: FIXED. clusterize uses getattr(db,'core_sample_indices_',None); all points are core when absent. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F6: FIXED. _replace_with_label removes only the just-collapsed categories (cat.remove_categories) instead of all unused ones, keeping the fit-time domain. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F7: FIXED. match_missingness_rate/match_noise_level work per column, write back only changed columns (float32 dtype restored), and raise a clear ValueError when X_test lacks a train numeric column. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F8: FIXED. reject_outliers gains random_state (default 0) passed to IsolationForest; documented, incl. the SimpleImputer note. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F9: FIXED. Bench CPX18 now times np.unique vs _get_nunique(skip_nan=True) (real njit path), with a spy guard that the kernel runs; remeasured 0.75x@100k, 1.20x@1M (mixed), cleaning.py rejection comment rewritten with that honest data. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py

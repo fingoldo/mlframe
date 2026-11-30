@@ -11,7 +11,9 @@ same feature space to draw from.
 """
 from __future__ import annotations
 
-from typing import Callable, Dict, List, Optional, Sequence
+from dataclasses import dataclass, field
+from functools import wraps
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -19,7 +21,36 @@ import pandas as pd
 _VALID_METHODS = ("svd", "pca", "ica", "grp", "srp")
 
 
-def multi_decomposition_feature_bank(
+@dataclass
+class FittedDecompositionBank:
+    """Fitted decomposition models reusable on NEW rows, so train and test live in the SAME coordinate system (audit 05-F25).
+
+    ``multi_decomposition_feature_bank`` alone returns only the projection of the frame it was given; refitting on test rows gives a different basis and
+    fitting on train+test leaks. Fit once with :func:`fit_multi_decomposition_bank` and call :meth:`transform` on every later frame.
+    """
+
+    columns: List[str]
+    col_medians: np.ndarray
+    column_prefix: str
+    models: Dict[str, Any] = field(default_factory=dict)
+    n_keep: Dict[str, int] = field(default_factory=dict)
+    keep_cols: List[str] = field(default_factory=list)
+
+    def transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Project ``df`` with the fitted models; NaN is filled with the TRAIN medians. Same column names as the fit-time bank."""
+        X = df[self.columns].to_numpy(dtype=np.float64)
+        nan_mask = np.isnan(X)
+        if nan_mask.any():
+            X = np.where(nan_mask, self.col_medians[np.newaxis, :], X)
+        out: Dict[str, np.ndarray] = {}
+        for method, model in self.models.items():
+            projection = np.asarray(model.transform(X))[:, : self.n_keep[method]]
+            for i in range(projection.shape[1]):
+                out[f"{self.column_prefix}_{method}_{i}"] = projection[:, i]
+        return pd.DataFrame(out, index=df.index)[self.keep_cols]
+
+
+def fit_multi_decomposition_bank(
     df: pd.DataFrame,
     columns: Optional[Sequence[str]] = None,
     n_components: int = 10,
@@ -31,8 +62,10 @@ def multi_decomposition_feature_bank(
     prune_tolerance: float = 0.02,
     auto_k: bool = False,
     auto_k_variance_ratio: float = 0.95,
-) -> pd.DataFrame:
-    """Fit several unsupervised decomposition methods and concatenate their projections as new feature columns.
+) -> Tuple[pd.DataFrame, FittedDecompositionBank]:
+    """Fit several unsupervised decomposition methods; return their concatenated projections AND the fitted bank for later frames.
+
+    ``multi_decomposition_feature_bank`` is the same call returning only the projection frame.
 
     Parameters
     ----------
@@ -60,7 +93,9 @@ def multi_decomposition_feature_bank(
         near-chance AUC band of ``0.5 +/- prune_tolerance``) -- so a method contributing even one informative component survives
         intact. This targets the common failure mode where a shotgun of 5 decompositions includes methods
         (typically ICA on data without independent latent sources, or GRP/SRP on small data) that are pure
-        noise for a *given* target, diluting downstream models with useless columns.
+        noise for a *given* target, diluting downstream models with useless columns. The decompositions themselves never see ``y``, so the
+        AUC screen on the fit rows scores unsupervised components against the label; only the keep/drop choice of whole methods uses ``y``
+        (audit 05-F25: score a held-out split yourself if that method choice must be validated).
     prune_tolerance
         Passed through to ``drop_near_noise_univariate_auc`` -- a component is "near noise" when
         ``abs(auc - 0.5) <= prune_tolerance``.
@@ -101,8 +136,10 @@ def multi_decomposition_feature_bank(
     # Unconditional df.fillna(df.median()) pays a full-frame median reduction even when no NaN is present
     # (same wasted-work pattern as np.nanquantile's unconditional slow path, fixed earlier this session in
     # row_wise_summary.py) -- only compute/apply the median fill when a NaN is actually there.
+    col_medians = np.zeros(X.shape[1], dtype=np.float64)
     if np.isnan(X).any():
-        col_medians = np.nanmedian(X, axis=0)
+        with np.errstate(all="ignore"):
+            col_medians = np.nan_to_num(np.nanmedian(X, axis=0), nan=0.0)
         nan_mask = np.isnan(X)
         X = np.where(nan_mask, col_medians[np.newaxis, :], X)
     n_samples, n_features = X.shape
@@ -110,11 +147,15 @@ def multi_decomposition_feature_bank(
 
     out: Dict[str, np.ndarray] = {}
     method_columns: Dict[str, List[str]] = {}
+    fitted_models: Dict[str, Any] = {}
+    kept_components: Dict[str, int] = {}
     for method in methods:
         if auto_k:
-            projection = _fit_transform_auto_k(method, X, k, random_state, auto_k_variance_ratio)
+            projection, model = _fit_transform_auto_k(method, X, k, random_state, auto_k_variance_ratio)
         else:
-            projection = _fit_transform(method, X, k, random_state)
+            projection, model = _fit_transform(method, X, k, random_state)
+        fitted_models[method] = model
+        kept_components[method] = int(projection.shape[1])
         method_cols = []
         for i in range(projection.shape[1]):
             col_name = f"{column_prefix}_{method}_{i}"
@@ -134,32 +175,50 @@ def multi_decomposition_feature_bank(
                 continue  # every component of this method is near-chance -- drop the whole method group
             keep_cols.extend(method_cols)
         bank = bank[keep_cols]
+    fitted = FittedDecompositionBank(
+        columns=cols,
+        col_medians=col_medians,
+        column_prefix=column_prefix,
+        models={m: fitted_models[m] for m in methods},
+        n_keep=kept_components,
+        keep_cols=list(bank.columns),
+    )
+    return bank, fitted
 
-    return bank
+
+@wraps(fit_multi_decomposition_bank)
+def multi_decomposition_feature_bank(*args: Any, **kwargs: Any) -> pd.DataFrame:
+    """Projection frame of :func:`fit_multi_decomposition_bank` (no fitted object). Use the fit variant to project NEW rows consistently."""
+    return fit_multi_decomposition_bank(*args, **kwargs)[0]
 
 
-def _fit_transform(method: str, X: np.ndarray, k: int, random_state: int) -> np.ndarray:
-    """Fit the named decomposition method with a fixed ``k`` components and return the projection."""
+def _fit_transform(method: str, X: np.ndarray, k: int, random_state: int) -> Tuple[np.ndarray, Any]:
+    """Fit the named decomposition method with a fixed ``k`` components; return ``(projection, fitted_model)``."""
     if method == "svd":
         from sklearn.decomposition import TruncatedSVD
 
-        return np.asarray(TruncatedSVD(n_components=k, random_state=random_state).fit_transform(X))
+        model = TruncatedSVD(n_components=k, random_state=random_state)
+        return np.asarray(model.fit_transform(X)), model
     if method == "pca":
         from sklearn.decomposition import PCA
 
-        return np.asarray(PCA(n_components=k, random_state=random_state).fit_transform(X))
+        model = PCA(n_components=k, random_state=random_state)
+        return np.asarray(model.fit_transform(X)), model
     if method == "ica":
         from sklearn.decomposition import FastICA
 
-        return np.asarray(FastICA(n_components=k, random_state=random_state, max_iter=500).fit_transform(X))
+        model = FastICA(n_components=k, random_state=random_state, max_iter=500)
+        return np.asarray(model.fit_transform(X)), model
     if method == "grp":
         from sklearn.random_projection import GaussianRandomProjection
 
-        return np.asarray(GaussianRandomProjection(n_components=k, random_state=random_state).fit_transform(X))
+        model = GaussianRandomProjection(n_components=k, random_state=random_state)
+        return np.asarray(model.fit_transform(X)), model
     if method == "srp":
         from sklearn.random_projection import SparseRandomProjection
 
-        return np.asarray(SparseRandomProjection(n_components=k, random_state=random_state).fit_transform(X))
+        model = SparseRandomProjection(n_components=k, random_state=random_state)
+        return np.asarray(model.fit_transform(X)), model
     raise ValueError(f"_fit_transform: unknown method {method!r}")  # pragma: no cover -- guarded by caller
 
 
@@ -207,44 +266,44 @@ def _reconstruction_errors(X: np.ndarray, projection: np.ndarray, inverse_transf
     return errors
 
 
-def _fit_transform_auto_k(method: str, X: np.ndarray, k_max: int, random_state: int, variance_ratio: float) -> np.ndarray:
-    """Fit the named decomposition method at ``k_max`` components, then trim to the auto-selected k."""
+def _fit_transform_auto_k(method: str, X: np.ndarray, k_max: int, random_state: int, variance_ratio: float) -> Tuple[np.ndarray, Any]:
+    """Fit the named decomposition method at ``k_max`` components, trim to the auto-selected k; return ``(projection, fitted_model)``."""
     if method == "svd":
         from sklearn.decomposition import TruncatedSVD
 
         model_svd = TruncatedSVD(n_components=k_max, random_state=random_state)
         projection = np.asarray(model_svd.fit_transform(X))
         k_selected = _select_k_by_variance_threshold(np.cumsum(model_svd.explained_variance_ratio_), variance_ratio)
-        return projection[:, :k_selected]
+        return projection[:, :k_selected], model_svd
     if method == "pca":
         from sklearn.decomposition import PCA
 
         model_pca = PCA(n_components=k_max, random_state=random_state)
         projection = np.asarray(model_pca.fit_transform(X))
         k_selected = _select_k_by_variance_threshold(np.cumsum(model_pca.explained_variance_ratio_), variance_ratio)
-        return projection[:, :k_selected]
+        return projection[:, :k_selected], model_pca
     if method == "ica":
         from sklearn.decomposition import FastICA
 
         model_ica = FastICA(n_components=k_max, random_state=random_state, max_iter=500)
         projection = np.asarray(model_ica.fit_transform(X))
         errors = _reconstruction_errors(X, projection, model_ica.inverse_transform)
-        return projection[:, : _select_k_by_reconstruction_elbow(errors)]
+        return projection[:, : _select_k_by_reconstruction_elbow(errors)], model_ica
     if method == "grp":
         from sklearn.random_projection import GaussianRandomProjection
 
         model_grp = GaussianRandomProjection(n_components=k_max, random_state=random_state, compute_inverse_components=True)
         projection = np.asarray(model_grp.fit_transform(X))
         errors = _reconstruction_errors(X, projection, model_grp.inverse_transform)
-        return projection[:, : _select_k_by_reconstruction_elbow(errors)]
+        return projection[:, : _select_k_by_reconstruction_elbow(errors)], model_grp
     if method == "srp":
         from sklearn.random_projection import SparseRandomProjection
 
         model_srp = SparseRandomProjection(n_components=k_max, random_state=random_state, compute_inverse_components=True)
         projection = np.asarray(model_srp.fit_transform(X))
         errors = _reconstruction_errors(X, projection, model_srp.inverse_transform)
-        return projection[:, : _select_k_by_reconstruction_elbow(errors)]
+        return projection[:, : _select_k_by_reconstruction_elbow(errors)], model_srp
     raise ValueError(f"_fit_transform_auto_k: unknown method {method!r}")  # pragma: no cover -- guarded by caller
 
 
-__all__ = ["multi_decomposition_feature_bank"]
+__all__ = ["multi_decomposition_feature_bank", "fit_multi_decomposition_bank", "FittedDecompositionBank"]

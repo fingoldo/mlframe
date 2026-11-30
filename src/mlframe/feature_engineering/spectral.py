@@ -28,7 +28,7 @@ __all__ = [
     "rolling_periodicity_score",
 ]
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -227,15 +227,32 @@ def rolling_hf_lf_ratio(
     return np.clip(ratio, clip_range[0], clip_range[1])
 
 
-def _spec_pow(seg: np.ndarray, K: int, detrend: bool) -> Tuple[np.ndarray, np.ndarray]:
-    """Window into K-stride, impute NaN per window, optional zero-mean detrend, return |rfft|^2.
+_SPEC_CHUNK_WINDOWS: int = 50_000  # windows materialised at once; bounds the (rows, K) detrended matrix and the rfft output (audit 05-F24)
+
+
+def _spec_chunks(seg: np.ndarray, K: int, detrend: bool, overlap: int = 0):
+    """Yield ``(lo, hi, spec)`` over row chunks of a segment's sliding windows, ``spec`` = |rfft|^2 of windows ``lo-overlap .. hi-1``.
+
+    Peak memory is O(chunk * K) instead of O(n_windows * K) for a long entity (a 2M-row group with K=100 needed several 1.6 GB temporaries at once).
+    ``overlap=1`` prepends the previous window to every chunk after the first (spectral flux compares neighbouring windows).
+    """
+    n_win = seg.shape[0] - K + 1
+    for lo in range(0, max(n_win, 0), _SPEC_CHUNK_WINDOWS):
+        hi = min(lo + _SPEC_CHUNK_WINDOWS, n_win)
+        first = max(lo - overlap, 0)
+        spec, _ = _spec_pow(seg, K, detrend, first, hi)
+        yield lo, hi, spec
+
+
+def _spec_pow(seg: np.ndarray, K: int, detrend: bool, start: int = 0, stop: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
+    """Window into K-stride (windows ``start:stop``), impute NaN per window, optional zero-mean detrend, return |rfft|^2.
 
     NaN is filled with the mean of the finite values inside each window, not of the whole segment: a segment-wide mean
     would carry future values into every window that precedes them (audit 24-F32). An all-NaN window is filled with 0.
     Helper shared by centroid/bandwidth/rolloff/flatness/flux/periodicity.
     """
     from numpy.lib.stride_tricks import sliding_window_view
-    wins = sliding_window_view(seg, K)
+    wins = sliding_window_view(seg, K)[start:stop]
     finite_mask = np.isfinite(wins)
     if not finite_mask.all():
         mu = np.where(finite_mask.any(axis=1, keepdims=True), np.nanmean(wins, axis=1, keepdims=True), 0.0)
@@ -266,12 +283,12 @@ def rolling_spectral_centroid(
         values, group_ids, window_K=window_K,
     ):
         seg = values[sort_idx_seg].astype(np.float64)
-        spec, _ = _spec_pow(seg, window_K, detrend)
-        n_freq = spec.shape[1]
-        k = np.arange(n_freq, dtype=np.float64)
-        denom = spec.sum(axis=1)
-        # spec @ k == (spec * k[None, :]).sum(axis=1) but via BLAS gemv (no (rows, n_freq) temporary): 5-30x faster on the reduction, ~1e-16 reduction-order delta.
-        out[write_idx] = safe_div(spec @ k, denom)
+        for lo, hi, spec in _spec_chunks(seg, window_K, detrend):
+            n_freq = spec.shape[1]
+            k = np.arange(n_freq, dtype=np.float64)
+            denom = spec.sum(axis=1)
+            # spec @ k == (spec * k[None, :]).sum(axis=1) but via BLAS gemv (no (rows, n_freq) temporary): 5-30x faster on the reduction, ~1e-16 reduction-order delta.
+            out[write_idx[lo:hi]] = safe_div(spec @ k, denom)
     return out
 
 
@@ -294,15 +311,15 @@ def rolling_spectral_bandwidth(
         values, group_ids, window_K=window_K,
     ):
         seg = values[sort_idx_seg].astype(np.float64)
-        spec, _ = _spec_pow(seg, window_K, detrend)
-        n_freq = spec.shape[1]
-        k = np.arange(n_freq, dtype=np.float64)
-        denom = spec.sum(axis=1)
-        centroid = safe_div(spec @ k, denom)  # BLAS gemv; see rolling_spectral_centroid for the equivalence note.
-        # variance about centroid
-        var = (spec * (k[None, :] - centroid[:, None]) ** 2).sum(axis=1)
-        var = safe_div(var, denom)
-        out[write_idx] = np.sqrt(np.clip(var, 0.0, None))
+        for lo, hi, spec in _spec_chunks(seg, window_K, detrend):
+            n_freq = spec.shape[1]
+            k = np.arange(n_freq, dtype=np.float64)
+            denom = spec.sum(axis=1)
+            centroid = safe_div(spec @ k, denom)  # BLAS gemv; see rolling_spectral_centroid for the equivalence note.
+            # variance about centroid
+            var = (spec * (k[None, :] - centroid[:, None]) ** 2).sum(axis=1)
+            var = safe_div(var, denom)
+            out[write_idx[lo:hi]] = np.sqrt(np.clip(var, 0.0, None))
     return out
 
 
@@ -332,17 +349,17 @@ def rolling_spectral_rolloff(
         values, group_ids, window_K=window_K,
     ):
         seg = values[sort_idx_seg].astype(np.float64)
-        spec, _ = _spec_pow(seg, window_K, detrend)
-        cum = np.cumsum(spec, axis=1)
-        # No epsilon here (unlike centroid's denom, `total` is never a divisor in this function): at
-        # percentile=1.0 (explicitly allowed by this function's own validation), `target = total + eps`
-        # was strictly greater than the true cumulative total at every bin, so `cum >= target` was False
-        # everywhere and argmax silently returned bin 0 instead of the correct last bin.
-        total = cum[:, -1:]
-        targets = percentile * total
-        # First column index where cum >= target per row.
-        idx = (cum >= targets).argmax(axis=1)
-        out[write_idx] = idx.astype(np.float64)
+        for lo, hi, spec in _spec_chunks(seg, window_K, detrend):
+            cum = np.cumsum(spec, axis=1)
+            # No epsilon here (unlike centroid's denom, `total` is never a divisor in this function): at
+            # percentile=1.0 (explicitly allowed by this function's own validation), `target = total + eps`
+            # was strictly greater than the true cumulative total at every bin, so `cum >= target` was False
+            # everywhere and argmax silently returned bin 0 instead of the correct last bin.
+            total = cum[:, -1:]
+            targets = percentile * total
+            # First column index where cum >= target per row.
+            idx = (cum >= targets).argmax(axis=1)
+            out[write_idx[lo:hi]] = idx.astype(np.float64)
     return out
 
 
@@ -373,17 +390,17 @@ def rolling_spectral_flatness(
         values, group_ids, window_K=window_K,
     ):
         seg = values[sort_idx_seg].astype(np.float64)
-        spec, _ = _spec_pow(seg, window_K, detrend)
-        # Drop DC bin (always 0 after detrend; would give log(0) noise).
-        s = spec[:, 1:]
-        a = s.mean(axis=1)
-        # eps is relative to each window's own mean power, so the ratio is scale-free; a zero-power window is undefined (NaN).
-        floor = a[:, None] * eps
-        with np.errstate(divide="ignore", invalid="ignore"):
-            log_g = np.log(np.maximum(s, floor)).mean(axis=1)
-            flat = np.exp(log_g) / a
-        # A zero-power window (e.g. all NaN) has no spectral shape; it reports 0.0 so the output stays finite.
-        out[write_idx] = np.where(a > 0, flat, 0.0)
+        for lo, hi, spec in _spec_chunks(seg, window_K, detrend):
+            # Drop DC bin (always 0 after detrend; would give log(0) noise).
+            s = spec[:, 1:]
+            a = s.mean(axis=1)
+            # eps is relative to each window's own mean power, so the ratio is scale-free; a zero-power window is undefined (NaN).
+            floor = a[:, None] * eps
+            with np.errstate(divide="ignore", invalid="ignore"):
+                log_g = np.log(np.maximum(s, floor)).mean(axis=1)
+                flat = np.exp(log_g) / a
+            # A zero-power window (e.g. all NaN) has no spectral shape; it reports 0.0 so the output stays finite.
+            out[write_idx[lo:hi]] = np.where(a > 0, flat, 0.0)
     return out
 
 
@@ -415,19 +432,17 @@ def rolling_spectral_flux(
         values, group_ids, window_K=window_K,
     ):
         seg = values[sort_idx_seg].astype(np.float64)
-        spec, _ = _spec_pow(seg, window_K, detrend)
-        mag = np.sqrt(spec)
-        # Flux at row r = sum over k of (mag[r, k] - mag[r-1, k])^2.
-        # First row of segment has no previous -> NaN.
-        diff = mag[1:] - mag[:-1]
-        flux = (diff**2).sum(axis=1)
-        if normalize:
-            tot = mag[1:].sum(axis=1) + mag[:-1].sum(axis=1)
-            flux = safe_div(flux, tot)
-        # write_idx points to the LAST-position anchor for each window.
-        # First sliding-window row is at write_idx[0]; flux is undefined
-        # there (no previous window). Map flux to write_idx[1:].
-        out[write_idx[1:]] = flux
+        for lo, hi, spec in _spec_chunks(seg, window_K, detrend, overlap=1):
+            mag = np.sqrt(spec)
+            # Flux at window r = sum over k of (mag[r, k] - mag[r-1, k])^2; window 0 of the segment has no previous -> NaN. Chunks after the first
+            # carry the previous window as their first row, so their flux rows are windows lo .. hi-1 exactly.
+            diff = mag[1:] - mag[:-1]
+            flux = (diff**2).sum(axis=1)
+            if normalize:
+                tot = mag[1:].sum(axis=1) + mag[:-1].sum(axis=1)
+                flux = safe_div(flux, tot)
+            # write_idx points to the LAST-position anchor for each window; the flux rows map to windows max(lo, 1) .. hi-1.
+            out[write_idx[max(lo, 1) : hi]] = flux
     return out
 
 
@@ -456,13 +471,13 @@ def rolling_periodicity_score(
         values, group_ids, window_K=window_K,
     ):
         seg = values[sort_idx_seg].astype(np.float64)
-        spec, _ = _spec_pow(seg, window_K, detrend)
-        acf = np.fft.irfft(spec, n=window_K, axis=1)
-        # Use first half (lags 0 .. K//2) where ACF is meaningful.
-        half = window_K // 2
-        start = 1 if exclude_lag_zero else 0
-        acf_lags = acf[:, start : half + 1]
-        peak = np.abs(acf_lags).max(axis=1)
-        mean_abs = np.abs(acf_lags).mean(axis=1)
-        out[write_idx] = safe_div(peak, mean_abs)
+        for lo, hi, spec in _spec_chunks(seg, window_K, detrend):
+            acf = np.fft.irfft(spec, n=window_K, axis=1)
+            # Use first half (lags 0 .. K//2) where ACF is meaningful.
+            half = window_K // 2
+            start = 1 if exclude_lag_zero else 0
+            acf_lags = acf[:, start : half + 1]
+            peak = np.abs(acf_lags).max(axis=1)
+            mean_abs = np.abs(acf_lags).mean(axis=1)
+            out[write_idx[lo:hi]] = safe_div(peak, mean_abs)
     return out

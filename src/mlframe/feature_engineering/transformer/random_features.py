@@ -66,7 +66,7 @@ def _rff_fit_state(X_arr, *, seed, n_features, sigma, standardize, column_prefix
     elif isinstance(sigma, (int, float)):
         if sigma <= 0:
             raise ValueError(f"sigma must be positive; got {sigma}.")
-        sigma_w = float(sigma)
+        sigma_w = 1.0 / float(sigma)  # sigma is the RBF bandwidth (like "median"), so the W std is its inverse (07-F7)
     else:
         raise TypeError(f"sigma must be 'median' or a positive float; got {type(sigma).__name__}={sigma!r}.")
 

@@ -68,6 +68,10 @@ def leakage_safe_aggregate(
     if entity_col not in as_of.columns:
         raise ValueError(f"leakage_safe_aggregate: as_of frame missing entity column {entity_col!r}")
 
+    if bool(as_of[cutoff_col].isna().any()):
+        # searchsorted places NaN/NaT after every time, so a missing cutoff would silently select the WHOLE history (future rows included)
+        raise ValueError(f"leakage_safe_aggregate: as_of cutoff column {cutoff_col!r} contains NaN/NaT; a missing cutoff would select the entire history")
+
     query = as_of.reset_index(drop=True)
     out_cols: Dict[str, np.ndarray] = {f"{col}_{fn}": np.full(len(query), np.nan) for col, fns in agg_funcs.items() for fn in fns}
 

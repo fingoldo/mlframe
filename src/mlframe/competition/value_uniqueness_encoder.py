@@ -150,7 +150,13 @@ def value_uniqueness_encoder(
       routed through the count/target logic above (a NaN is not "unique" or "repeating" in any
       meaningful sense).
 
-    Causality / no-leakage guarantees:
+    Train-label caveat (audit 02-F6): the train flags ``repeats_only_with_target_1`` / ``_0`` are a function of
+    the train labels INCLUDING the row's own label, and test rows can never receive them. A model fitted on
+    these flags without an out-of-fold harness learns a label proxy absent at test time and its CV score is
+    inflated. Leave-one-out flags would not fix it (they anti-correlate with the own label), so the function
+    must be called per fold: fit-fold rows as ``train``, held-out rows as ``test``.
+
+    Causality guarantees (across the train/test boundary only, not within train):
         - Train-row flags are computed using ONLY ``train`` values and ``y_train`` -
           test data never influences a train row's flag.
         - Test-row flags are computed using ONLY value counts within ``test`` (optionally

@@ -29,8 +29,9 @@ logger = logging.getLogger(__name__)
 
 def _default_model_factory() -> Any:
     """Build the default unfitted regressor used when no custom model_factory is supplied."""
-    from sklearn.ensemble import GradientBoostingRegressor
-    return GradientBoostingRegressor(n_estimators=50, max_depth=3)
+    # HistGradientBoostingRegressor handles NaN predictors natively (the documented use case is an often-missing external score)
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    return HistGradientBoostingRegressor(max_iter=50, max_depth=3)
 
 
 def _validate_aux_inputs(X_train: Any, target_features: Sequence[str], n_uncertainty_repeats: int) -> None:
@@ -71,8 +72,9 @@ def compute_auxiliary_feature_prediction_features(
         OOF features for ``X_train`` itself via ``splitter`` (required in that case); ``X_query`` given
         computes features for a genuinely held-out query frame using a model fit on the full ``X_train``.
     model_factory
-        Zero-arg callable returning a fresh unfitted regressor; defaults to a small
-        ``GradientBoostingRegressor``.
+        Zero-arg callable returning a fresh unfitted regressor; defaults to a small NaN-tolerant
+        ``HistGradientBoostingRegressor``. Models are fit only on rows where the target feature is finite; a row whose
+        actual value is missing gets a prediction but a NaN residual.
     n_uncertainty_repeats
         Opt-in (default 1, matching the historical single-fit behavior bit-for-bit). When >1, fits that many
         differently-seeded models per feature/fold (or per feature in Mode B), averages their predictions into
@@ -95,6 +97,11 @@ def compute_auxiliary_feature_prediction_features(
 
     def _fit_one_model(Xt: pd.DataFrame, other_cols: list[str], feature: str, model_seed: int) -> Any:
         """Fit a fresh model instance predicting feature from other_cols on Xt."""
+        finite = np.isfinite(Xt[feature].to_numpy(dtype=np.float64))
+        if not bool(finite.all()):
+            if not bool(finite.any()):
+                raise ValueError(f"compute_auxiliary_feature_prediction_features: feature {feature!r} has no finite training value.")
+            Xt = Xt.loc[finite]
         model = factory()
         try:
             model.set_params(random_state=model_seed)
@@ -118,7 +125,10 @@ def compute_auxiliary_feature_prediction_features(
         # are otherwise deterministic given the same training rows, which would make an across-repeat std
         # collapse to ~0 and carry no real disagreement signal.
         other_cols = [c for c in Xt.columns if c != feature]
+        Xt = Xt.loc[np.isfinite(Xt[feature].to_numpy(dtype=np.float64))]
         n_fit = Xt.shape[0]
+        if n_fit == 0:
+            raise ValueError(f"compute_auxiliary_feature_prediction_features: feature {feature!r} has no finite training value.")
         preds = np.empty((n_uncertainty_repeats, Xq.shape[0]), dtype=np.float64)
         for repeat_idx in range(n_uncertainty_repeats):
             repeat_seed = fold_seed + repeat_idx * 97
@@ -150,11 +160,20 @@ def compute_auxiliary_feature_prediction_features(
     if splitter is None:
         raise ValueError("compute_auxiliary_feature_prediction_features: Mode A (X_query=None) requires a splitter.")
     n_train = X_train.shape[0]
-    out_cols: Dict[str, np.ndarray] = {f"{column_prefix}_{f}_pred": np.zeros(n_train, dtype=dtype) for f in target_features}
-    out_cols.update({f"{column_prefix}_{f}_resid": np.zeros(n_train, dtype=dtype) for f in target_features})
+    out_cols: Dict[str, np.ndarray] = {f"{column_prefix}_{f}_pred": np.full(n_train, np.nan, dtype=dtype) for f in target_features}
+    out_cols.update({f"{column_prefix}_{f}_resid": np.full(n_train, np.nan, dtype=dtype) for f in target_features})
     if want_uncertainty:
-        out_cols.update({f"{column_prefix}_{f}_uncertainty": np.zeros(n_train, dtype=dtype) for f in target_features})
+        out_cols.update({f"{column_prefix}_{f}_uncertainty": np.full(n_train, np.nan, dtype=dtype) for f in target_features})
     splits = list(splitter.split(X_train))
+    covered = np.zeros(n_train, dtype=bool)
+    for _tr, _va in splits:
+        covered[np.asarray(_va)] = True
+    if not bool(covered.all()):
+        logger.warning(
+            "auxiliary_feature_prediction: %d of %d rows are in no validation fold (e.g. TimeSeriesSplit); their features stay NaN, not 0",
+            int((~covered).sum()),
+            n_train,
+        )
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         Xt = X_train.iloc[train_idx].reset_index(drop=True)
         Xq = X_train.iloc[val_idx].reset_index(drop=True)

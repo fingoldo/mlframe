@@ -157,6 +157,27 @@ def _render_target_temporal_audit(_all_target_audits, target_type, cur_target_na
             )
 
 
+def _fhc_train_sample_weight(ctx: Any, n_train: int) -> Any:
+    """One train-aligned weight array (first non-uniform schema of ``ctx.sample_weights``, sliced to the filtered train rows), or None.
+
+    ``ctx.sample_weights`` is a ``{schema: weights}`` dict (values may be None); ``feature_handling_apply`` wants ONE array aligned to the train
+    target, and a dict reaching a target encoder made the whole FHC enrichment fail and be dropped with a warning (audit 48-F8).
+    """
+    from ._ctx_sample_weight import resolve_ctx_sample_weight
+
+    w = resolve_ctx_sample_weight(ctx)
+    if w is None:
+        return None
+    w = np.asarray(w, dtype=np.float64).reshape(-1)
+    idx = ctx.filtered_train_idx if ctx.filtered_train_idx is not None else ctx.train_idx
+    if idx is not None:
+        try:
+            w = w[np.asarray(idx)]
+        except (IndexError, TypeError):
+            return None
+    return w if w.shape[0] == n_train else None
+
+
 def _slice_target(cur_target_values: Any, idx: Any) -> Any:
     """Row-select ``idx`` from a target held as ndarray / polars Series (positional ``[]``) or pandas (``.iloc``)."""
     return cur_target_values[idx] if isinstance(cur_target_values, (np.ndarray, pl.Series)) else cur_target_values.iloc[idx]
@@ -218,7 +239,7 @@ def _run_diagnostic_phases(
         val_df=_fhc_val_df,
         test_df=_fhc_test_df,
         current_train_target=current_train_target,
-        sample_weight=ctx.sample_weights,
+        sample_weight=_fhc_train_sample_weight(ctx, len(current_train_target)),
     )
 
     metadata = run_per_target_diagnostics(

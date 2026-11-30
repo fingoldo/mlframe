@@ -28,6 +28,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 import numpy as np
 
 from mlframe.reporting.spec import FIGSIZE_BANNER
+from mlframe.utils.array_shape import shape_of
 
 try:
     import matplotlib.pyplot as plt
@@ -35,8 +36,9 @@ except ImportError:  # plt-using paths are guarded; matplotlib-less envs skip pl
     plt = None  # type: ignore[assignment]
 
 from mlframe.reporting.charts.shap_panels import (
-    _as_frame_and_names,
+    _carrier_and_names,
     _close_figs,
+    _model_has_catboost_embedding_features,
     _row_subset,
     _save_figure,
     _shap_values_2d,
@@ -131,9 +133,11 @@ def shap_worst_errors_explanation(
     Returns a :class:`ShapPerInstanceResult`; degenerate / skipped input returns ``skipped`` set.
     """
 
-    carrier, vals, names = _as_frame_and_names(X, feature_names)
-    n = vals.shape[0]
-    if n == 0 or vals.shape[1] == 0:
+    # Shape only: no dense float copy of the whole frame (audit 38-F10).
+    carrier, names = _carrier_and_names(X, feature_names)
+    _shape = shape_of(carrier)
+    n = int(_shape[0])
+    if n == 0 or (len(_shape) > 1 and int(_shape[1]) == 0):
         return _skip("empty input")
 
     if not is_tree_model(model):
@@ -141,6 +145,9 @@ def shap_worst_errors_explanation(
     if _is_multi_output_catboost(model):
         # The multi-output CatBoost leaf layout crashes shap's TreeExplainer natively (see shap_panels._catboost_unsupported_skip).
         return _skip("multi-output CatBoost: shap's TreeExplainer cannot parse its leaf layout")
+    if _model_has_catboost_embedding_features(model):
+        # Same Pool-rebuild crash class as the main SHAP panel (38-F11): embedding features are not forwarded.
+        return _skip("CatBoost model has embedding_features: shap's Pool rebuild drops them and can crash the process")
 
     yt = np.asarray(y_true).ravel()
     ys = np.asarray(y_score, dtype=np.float64).ravel()

@@ -616,7 +616,12 @@ def add_ohlcv_ta_indicators(
 
     # fill_null then fill_nan: polars distinguishes the two; TA warmup periods produce nulls
     # while divide-by-zero in some indicators produces NaN. Both must be scrubbed.
-    res = res.with_columns(cs.numeric().fill_null(nans_filler).fill_nan(nans_filler))
+    # Only the columns THIS function created are scrubbed: the caller's own numeric columns (labels, ids, raw prices with legitimate nulls)
+    # must keep their nulls (audit 05-F19).
+    original_columns = set(ohlcv.columns)
+    created = [c for c in res.columns if c not in original_columns]
+    if created:
+        res = res.with_columns((cs.by_name(created) & cs.numeric()).fill_null(nans_filler).fill_nan(nans_filler))
 
     if cast_f64_to_f32:
         res = pllib.cast_f64_to_f32(res)

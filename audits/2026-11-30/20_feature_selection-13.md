@@ -14,3 +14,5 @@ Scope: 55 files of src/mlframe/feature_selection/filters (_honest_null_accept_bi
 - _ks_stability.py: the empty `feature_cols`, all-NaN column and split_frac validation paths are handled. The majority-vote threshold `n_unstable <= n_splits // 2` is a strict majority.
 - _lazy_engineered.py (lines 160-200): `hash(idx.tobytes())` is salted per process but is used only for an in-process cache key. Prefetch failures are logged at INFO and re-raised by the reader.
 - grep scan of all 55 files: swallowed exceptions are logged at debug only in best-effort GPU, telemetry or cleanup paths (_hsic_gpu, _joblib_safe, _ktc_fallback, _honest_null_presort_gpu). No salted-hash reproducibility issue was found.
+
+- 20-F1: FIXED. _ks_stability.py: values cast to float64 for KS (removed float32 _crit_np_dtype and its import). Tests: test_w1201_p2_batch_08.py::test_ks_stability_runs_in_float64

@@ -203,15 +203,18 @@ def _fused_resample_auc_batch_parallel(idxs: np.ndarray, base_rank: np.ndarray, 
     return out
 
 
-def bootstrap_auc_distribution_parallel(y_true: np.ndarray, y_score: np.ndarray, n_bootstrap: int, random_state: "int | None" = None, chunk_size: int = 200) -> "np.ndarray | None":
+_INDEX_CHUNK_BUDGET_BYTES = 256 * 1024 * 1024  # peak bytes of the per-chunk int64 resample-index matrix
+
+
+def bootstrap_auc_distribution_parallel(y_true: np.ndarray, y_score: np.ndarray, n_bootstrap: int, random_state: "int | None" = None, chunk_size: "int | None" = None) -> "np.ndarray | None":
     """Compute a FULL bootstrap AUC distribution (``n_bootstrap`` resamples) via the batched
     ``prange``-parallel kernel, gated on the same all-distinct-base-scores condition as
     :func:`make_bootstrap_auc_resampler`'s fast path.
 
     Chunks the resample dimension at ``chunk_size`` to bound peak memory to
-    ``O(chunk_size * n)`` for the index matrix (the dominant allocation at large ``n`` -- e.g.
-    ``chunk_size=200`` at ``n=2e6`` caps the index chunk at ~320MB instead of materialising all
-    ``n_bootstrap`` resamples' indices at once). Returns ``None`` when the tie-free gate fails (ties
+    ``O(chunk_size * n)`` int64 entries for the index matrix (the dominant allocation at large ``n``). ``chunk_size=None`` (default) derives it from a
+    256MB budget, ``max(1, 256MB // (8 * n))`` (capped at 200), so n=2e6 uses 16 resamples per chunk; an explicit ``chunk_size=200`` at ``n=2e6`` would
+    allocate 200 * 2e6 * 8 = 3.2GB. Returns ``None`` when the tie-free gate fails (ties
     present); the caller should fall back to :func:`make_bootstrap_auc_resampler`'s grouped/exact path.
 
     Bit-identical to calling ``make_bootstrap_auc_resampler(y_true, y_score)`` once per resample IF fed
@@ -243,6 +246,9 @@ def bootstrap_auc_distribution_parallel(y_true: np.ndarray, y_score: np.ndarray,
 
     rng = np.random.default_rng(random_state)
     out = np.empty(n_bootstrap, dtype=np.float64)
+    if chunk_size is None:
+        chunk_size = int(min(200, max(1, _INDEX_CHUNK_BUDGET_BYTES // (8 * max(n, 1)))))
+    chunk_size = max(1, int(chunk_size))
     for lo in range(0, n_bootstrap, chunk_size):
         hi = min(lo + chunk_size, n_bootstrap)
         idxs = rng.integers(0, n, size=(hi - lo, n), dtype=np.int64)

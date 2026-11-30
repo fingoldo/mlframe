@@ -97,8 +97,11 @@ def decision_threshold_block(
             return {"status": "skipped", "reason": "decision-threshold tuning is binary-only (multiclass OOF probabilities)"}
     p = p.ravel()
     y = np.asarray(oof_target, dtype=np.float64).ravel()
-    n = min(p.shape[0], y.shape[0])
-    p, y = p[:n], y[:n]
+    if p.shape[0] != y.shape[0]:
+        # Truncating to the shorter length pairs row i of one array with row i of the other, which are different rows after an outlier drop /
+        # split change / masked OOF warm-up rows (audit 40-F11); refuse, like the calibration block does.
+        return {"status": "skipped", "reason": f"OOF probabilities ({p.shape[0]} rows) and target ({y.shape[0]} rows) cannot be paired by position"}
+    n = p.shape[0]
     if n < 4:
         return {"status": "skipped", "reason": f"aligned OOF row count {n} < 4"}
     _uniq = np.unique(y[np.isfinite(y)])

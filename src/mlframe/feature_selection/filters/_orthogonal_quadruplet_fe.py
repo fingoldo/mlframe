@@ -654,9 +654,11 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
                     basis_b = basis_route_by_moments(x_j)
                     basis_c = basis_route_by_moments(x_k)
                     basis_d = basis_route_by_moments(x_l)
-                except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-                    logger.debug("suppressed: %s", e)
-                    pass
+                except Exception as e:
+                    log_throttle(
+                        logger, "quadruplet_recipe_basis_route_failed", logging.WARNING,
+                        "hybrid_orth_mi_quadruplet_fe_with_recipes: moment-based basis routing failed for %r (%s: %s); keeping the requested basis.", name, type(e).__name__, e,
+                    )
             # REPLAY-FIDELITY FIX: freeze each leg's fit-time basis-preprocess params so
             # transform() replays the basis axis byte-exactly (no slice-vs-full refit drift). Guarded.
             _pp_a = _pp_b = _pp_c = _pp_d = None
@@ -665,9 +667,12 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
                 _, _pp_b = _evaluate_basis_column(x_j, basis_b, deg_b, return_params=True)
                 _, _pp_c = _evaluate_basis_column(x_k, basis_c, deg_c, return_params=True)
                 _, _pp_d = _evaluate_basis_column(x_l, basis_d, deg_d, return_params=True)
-            except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-                logger.debug("suppressed: %s", e)
-                pass
+            except Exception as e:
+                log_throttle(
+                    logger, "quadruplet_recipe_freeze_params_failed", logging.WARNING,
+                    "hybrid_orth_mi_quadruplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
+                    name, type(e).__name__, e,
+                )
             recipes.append(build_orth_quadruplet_cross_recipe(
                 name=name,
                 src_a_name=col_i, src_b_name=col_j,
@@ -696,8 +701,12 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
                 # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
                 _x_u = X[src].to_numpy(dtype=np.float64)  # value-construction: always float64, see above
                 _, _pp_u = _evaluate_basis_column(_x_u, chosen_basis, chosen_degree, return_params=True)
-            except Exception as e:  # nosec B110 - optional dependency import guard
-                logger.debug("Could not freeze fit-time basis-preprocess params for %r (%s: %s); recipe replays without them", src, type(e).__name__, e)
+            except Exception as e:
+                log_throttle(
+                    logger, "quadruplet_recipe_freeze_params_failed_univariate", logging.WARNING,
+                    "hybrid_orth_mi_quadruplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
+                    src, type(e).__name__, e,
+                )
             recipes.append(build_orth_univariate_recipe(
                 name=name, src_name=src,
                 basis=chosen_basis, degree=chosen_degree,

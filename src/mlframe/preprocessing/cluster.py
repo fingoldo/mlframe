@@ -52,7 +52,12 @@ def clusterize(X:Optional[Any]=None,true_labels:Optional[Sequence]=None,clusteri
     if clusterizer is None: clusterizer=DBSCAN(eps=0.8, min_samples=3)
     db = clusterizer.fit(X)
     core_samples_mask = np.zeros_like(db.labels_, dtype=bool)
-    core_samples_mask[db.core_sample_indices_] = True
+    # Only DBSCAN/OPTICS expose core samples; for other estimators (KMeans, ...) every point is treated as core (36-F5).
+    _core = getattr(db, "core_sample_indices_", None)
+    if _core is None:
+        core_samples_mask[:] = True
+    else:
+        core_samples_mask[_core] = True
     labels = db.labels_
 
     # Number of clusters in labels, ignoring noise if present.

@@ -68,7 +68,7 @@ def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
     """Empirical CDF position of each ``x`` in ``sorted_vals`` - the fraction
     of group values ``<= x`` via the midpoint of the left / right insertion
     ranks (ties get their average rank, matching ``rank(pct=True)`` semantics).
-    Returns values in ``[0, 1]``; an empty reference yields 0.5 (neutral).
+    Returns values in ``[0, 1]``; an empty reference and a NaN query yield 0.5 (neutral).
     """
     m = sorted_vals.size
     if m == 0:
@@ -86,4 +86,8 @@ def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
         hi[tied] = np.searchsorted(sorted_vals, x[tied], side="right")
     # Average rank for ties; normalise by m so the result is a CDF position.
     rank: np.ndarray = (lo + hi) / (2.0 * m)
+    # searchsorted places NaN after every finite value (rank 1.0 = "group maximum"); a missing value is neutral instead. +-inf keep their 1.0 / 0.0 ends.
+    x_nan = np.isnan(x)
+    if x_nan.any():
+        rank[x_nan] = 0.5
     return rank

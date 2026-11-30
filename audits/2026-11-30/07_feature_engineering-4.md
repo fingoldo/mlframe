@@ -52,3 +52,27 @@ Scope: all 40 files of manifest `07_feature_engineering-4.txt` (transformer/ nn_
 - per_column_rff.py, persistence_diagram.py, tree_path_boolean.py (apart from F15), target_quantile.py (apart from F21): no correctness defect found.
 
 - 07-F1: FIXED. stacked_qnn._mode_a_nested allocated the output with np.empty, so rows that no outer fold validates held uninitialised memory. It now uses np.full(..., nan), matching stacked_attention. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py
+
+- 07-F2: FIXED. All 16 Mode A OOF matrices (quantile_neighbours, nn_oof_target_mean, pairwise_kl_divergence, performer_attention, persistence_diagram, predictive_info_delta, prediction_band_attention, pseudo_smote, pure_pos_smote, quantile_band_attention, quantile_spread_fan, residual_band_attention, residual_stratified_distance, robustness_budget, per_class_spectral, rf_proximity y_mean/y_std) now start as np.full(NaN). I did not add the shared helper that logs the uncovered row count. Tests: tests/feature_engineering/transformer/test_w1201_p2_batch_06.py::test_f2
+
+- 07-F3: FIXED. per_class_spectral._compute_spectral_for_subset passes the class subgraph's own bandwidth (median of the k-th neighbour distance, from _build_knn_graph) as sigma to _nystrom_extend. A query row's embedding no longer depends on its batch. Tests: test_f3
+
+- 07-F4: FIXED. nn_oof_target_mean: _fit_3baselines_predict_two takes groups and forwards it to _fit_3baselines_two. The Mode A loop passes fold_train_groups(splitter, train_idx), so the inner KFold(3) is group-aware. Tests: test_f4
+
+- 07-F5: FIXED. quantile_spread_fan binary branch now sorts preds along axis 1, so spread >= 0. The reweighting sample weights are floored at 1e-3. Tests: test_f5
+
+- 07-F6: FIXED. target_kmeans_codebook emits the cluster id as a canonical rank by ascending cluster y-mean (ties by index), so ids are ordinal and comparable across folds and Mode B. The y_mean, size and distance columns are unchanged. The module docstring still says 'one-hot bin' (not edited). Tests: test_f6
+
+- 07-F7: FIXED. random_features: a float sigma is now the bandwidth, so W std = 1/sigma, the same meaning as the 'median' path. The existing test with sigma=1.0 is unaffected, and the existing float-sigma test (sigma=0.5) still passes. Tests: test_f7
+
+- 07-F8: FIXED. The numpy fallback of rolling_zero_crossings sets NaN for any window containing a non-finite value. Tests: test_f8
+
+- 07-F9: FIXED. rolling_integral_above_baseline gained baseline_scope. The default 'expanding' uses a per-row baseline over rows [0, t] of the group only (via pandas expanding), so there is no look-ahead. 'group' keeps the old whole-group baseline as an explicit opt-in and emits a UserWarning. This changes default results for baseline_fn callers. Existing smoke tests still pass. Tests: test_f9
+
+- 07-F10: FIXED. wavelet_denoise trims the reconstruction to len(signal). Tests: test_f10
+
+- 07-F11: DOCUMENTED. swap_noise_augment keeps its deterministic default_rng(0) fallback, since changing it would alter results for existing callers. The docstring now says that the default is deterministic, that every call without rng applies the same corruption, and that per-epoch callers must pass and reuse a Generator. The test pins that behaviour. Tests: test_f11
+
+- 07-F12: FIXED. rf_proximity._topk_proximity now works in query-row blocks sized by _TOPK_BLOCK_BYTES (256MB) of dense similarity. Top-k results are identical to the single-block path, which the test confirms. Tests: test_f12
+
+- 07-F13: FIXED. stacked_attention skips the train OOF compute_row_attention pass on the last layer when X_query is given. train_concat is only built in Mode A. The test confirms 1 train OOF call instead of 2 for n_layers=2. Tests: test_f13

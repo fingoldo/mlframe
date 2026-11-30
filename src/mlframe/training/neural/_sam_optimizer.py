@@ -169,7 +169,7 @@ class SAM(Optimizer):
                 # restore before stepping.
                 self._param_backup[id(p)] = p.data.clone()
                 g = p.grad
-                e_w = (torch.abs(p.data) if self.adaptive else 1.0) * g * scale.to(p.data.device)
+                e_w = (torch.pow(p.data, 2) if self.adaptive else 1.0) * g * scale.to(p.data.device)
                 p.data.add_(e_w)
         if zero_grad:
             self.zero_grad(set_to_none=False)

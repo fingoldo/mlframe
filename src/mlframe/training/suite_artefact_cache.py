@@ -30,6 +30,7 @@ import functools
 import hashlib
 
 import numpy as np
+import pandas as pd
 import logging
 import os
 import threading
@@ -503,6 +504,18 @@ _DEFAULT_CACHE: Optional[SuiteArtefactCache] = None
 def _arg_fingerprint(value: Any) -> str:
     """A key fragment for one argument. Arrays and array-likes are digested from their BYTES: ``repr`` elides the middle of a large
     array, so two different arrays with the same head and tail produced one key and the wrong artefact (audit 28-F29)."""
+    if isinstance(value, (pd.DataFrame, pd.Series)):
+        # Columns, dtypes and index are part of the key, and every cell is hashed (object cells included): ``repr`` elides the middle of a
+        # large frame and ``to_numpy`` bytes alone ignore the labels (audit 52-F3).
+        try:
+            _cells = pd.util.hash_pandas_object(value, index=True).to_numpy(dtype=np.uint64)
+            _frame = value if isinstance(value, pd.DataFrame) else value.to_frame()
+            _schema = repr((list(map(repr, _frame.columns)), [str(t) for t in _frame.dtypes], type(value).__name__, value.shape))
+            _h = hashlib.blake2b(_cells.view(np.uint8).data, digest_size=16)
+            _h.update(_schema.encode("utf-8", "replace"))
+            return f"frame:{_h.hexdigest()}"
+        except Exception:  # unhashable cell content: fall through to the generic path
+            pass
     if hasattr(value, "to_numpy") or isinstance(value, np.ndarray):
         arr = np.ascontiguousarray(value.to_numpy() if hasattr(value, "to_numpy") else value)
         if arr.dtype.hasobject:

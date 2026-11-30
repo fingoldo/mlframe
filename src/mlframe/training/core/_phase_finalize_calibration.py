@@ -9,6 +9,8 @@ import logging
 import os
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 if TYPE_CHECKING:
     from ._training_context import TrainingContext
 
@@ -313,6 +315,21 @@ def _conformal_finalize_structure(ctx: "TrainingContext") -> str:
     )
 
 
+def _heldout_recalibrated_calib_preds(cp: np.ndarray, ct: np.ndarray, method: str) -> np.ndarray | None:
+    """``g(calib_preds)`` where each half of the calib slice is mapped by a recalibrator fit on the OTHER half; ``None`` when a half is too small."""
+    from .._regression_calibration import fit_point_recalibrator
+
+    n = cp.size
+    if n < 8:
+        return None
+    fold = np.arange(n) % 2
+    out = np.empty(n, dtype=np.float64)
+    for k in (0, 1):
+        tr, ho = fold != k, fold == k
+        out[ho] = np.asarray(fit_point_recalibrator(cp[tr], ct[tr], method).transform(cp[ho]), dtype=np.float64).reshape(-1)
+    return out
+
+
 def _recalibrate_one_entry(_entry, _i, _ttype, _tname, method, min_gain):
     """Recalibrate one regression entry when the calib-slice gain beats ``min_gain``; return ``(key, record)`` when applied, else ``None``."""
     from .._regression_calibration import RecalibratedRegressor, cv2_recalibration_gain, fit_point_recalibrator
@@ -335,12 +352,15 @@ def _recalibrate_one_entry(_entry, _i, _ttype, _tname, method, min_gain):
         log_throttle(logger, "finalize_calib_regression_recal_wrap_failed", logging.WARNING, "[regression_recal] wrap failed for %s/%s: %s", _ttype, _tname, _wrap_err)
         return None
     # Re-stamp cached preds to the SHIPPED (recalibrated) values so conformal + any later reader agree.
-    # calib_preds are NOT re-stamped: they are the recalibrator's fit set, so conformal residuals taken on them were in-sample
-    # for the recalibrator (audit 38-F2). They keep the pre-recalibration values, the same ones the conformal step reads.
+    # calib_preds are NOT re-stamped: they are the recalibrator's fit set, so residuals on them would be in-sample for the
+    # recalibrator (audit 38-F2); the conformal step reads the held-out ``calib_preds_recalibrated`` stamped below instead (audit 48-F6).
     for _attr in ("test_preds", "val_preds", "train_preds", "oof_preds"):
         _v = _arr(getattr(_e, _attr, None))
         if _v is not None:
             setattr(_e, _attr, g.transform(_v))
+    # Conformal must score the SHIPPED predictor: stamp the calib predictions mapped through g, but HELD-OUT (2 interleaved folds, g refit on the
+    # other half) so the residuals are not in-sample for the recalibrator (audit 48-F6).
+    _e.calib_preds_recalibrated = _heldout_recalibrated_calib_preds(cp, ct, method)
     _mn = _entry_model_name(_e, _i)
     return f"{_ttype}/{_tname}/{_mn}", {"method": method, "cv2_gain": float(gain), "metrics_are_pre_recalibration": True}
 
@@ -461,6 +481,10 @@ def _regression_conformal_report(_e, _ttype, _tname, alphas, score, structure):
         return None
     calib_preds = _arr(getattr(_e, "calib_preds", None))
     calib_target = _arr(getattr(_e, "calib_target", None))
+    # After a point recalibration the shipped predictor is g(pred): centre and score the conformal residuals on the held-out g(calib_preds) (audit 48-F6).
+    _recal_cp = _arr(getattr(_e, "calib_preds_recalibrated", None))
+    if _recal_cp is not None and calib_preds is not None and _recal_cp.size == calib_preds.size:
+        calib_preds = _recal_cp
     oof_preds = _arr(getattr(_e, "oof_preds", None))
     train_target = _arr(getattr(_e, "train_target", None))
     kwargs: dict = {}

@@ -32,3 +32,15 @@ Scope: master commit c7cba51dc. Read in full: reporting/report_html.py, renderer
 - `save.py`: thread-local overrides, `_backend_is_needed`, the empty `base_path` write gating, and the collision-suffix logic are correct.
 - `_cache_pipeline_schema.py`: the first-step-only logic and the exception envelope are fine.
 - `parametric.py`: profile registration is idempotent and thread-guarded.
+
+- 39-F1: FIXED. _calib_oof_outputs.py: regression calib-slice block now gated on `not hasattr(model,'predict_proba')` instead of `calib_probs is None`, so a classifier whose proba call failed no longer gets hard labels in calib_preds. Tests: test_w1201_p2_batch_12.py::test_39_f1
+
+- 39-F2: FIXED. _align_to_model_feature_names now warns (not debug) on missing columns and handles polars frames (add NaN literal columns, then select) instead of AttributeError on .reindex. Tests: test_w1201_p2_batch_12.py::test_39_f2
+
+- 39-F3: FIXED. changepoint_detection.py: new _effect_size helper pools only ddof=1 variances of segments with >=2 rows; with none it uses the robust series scale instead of NaN->inf. Tests: test_w1201_p2_batch_12.py::test_39_f3
+
+- 39-F4: FIXED. Breakpoint filter is now a fixed point: each candidate is judged against its surviving neighbours, dropping the weakest failing candidate per pass, so decisions match the final segment_stats (seed-155 case verified to be inconsistent in the old logic). Tests: test_w1201_p2_batch_12.py::test_39_f4
+
+- 39-F5: FIXED. detect_regime_changepoints raises ValueError on non-finite y before the short-series shortcut and the kernel. Tests: test_w1201_p2_batch_12.py::test_39_f5
+
+- 39-F6: FIXED. _ensure.py: stale-lock takeover now atomically os.replace()s the lock to a unique name, re-reads it, and if the content is not the stale one we judged, restores it via no-clobber os.link and yields False; new helpers _read_lock_text/_remove_stale_lock. Tests: test_w1201_p2_batch_12.py::test_39_f6

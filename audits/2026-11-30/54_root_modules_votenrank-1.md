@@ -33,3 +33,7 @@ Scope: all 39 files of manifest 54 (version.py, votenrank package incl. leaderbo
 - `rank_percentile_stacking.py`: the test-percentile offset and the clamping are consistent with the OOF scale.
 - `shapley_blend.py`: the permutation estimator, the empty-coalition baseline, the documented stderr proxy and the degenerate fallback are consistent.
 - Benchmarks `_bench_shared`, constrained, correlation, dual, geometric, hill_climb, knn, minimax, rank_percentile and similarity: each exercises the code it names. The minimax identity check compares against the shipped `Leaderboard`.
+
+- 54-F1: FIXED. The parsers in votenrank/utils.py (2 sites) and stability_exp.py (2 sites) now use x.partition(':')[2].strip(), so a model name containing ':' is kept whole. Tests: tests/test_w1201_p2_batch_15.py
+
+- 54-F2: FIXED. shapley_model_values decides binary vs continuous once and binds it with functools.partial(_default_score_fn, binary=...). _default_score_fn takes an optional binary argument. The separate default at shapley_blend.py:236 (kwargs.get('score_fn') or _default_score_fn) was left on the old per-call check. Tests: tests/test_w1201_p2_batch_15.py

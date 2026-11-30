@@ -12,6 +12,7 @@ computation added for the feature-direction-alignment entry) rather than reimple
 """
 from __future__ import annotations
 
+import warnings
 from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -27,6 +28,26 @@ def _summ_drop_near_noise_univariate_auc(res, b):
     cols = b.arguments.get("columns")
     n = len(cols) if cols is not None else int(b.arguments["df"].select_dtypes("number").shape[1])
     return res, n, f"within tolerance {b.arguments.get('tolerance', 0.02)} of chance AUC"
+
+
+def finite_row_aucs(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
+    """Per-column univariate AUC scored on each column's own finite rows; NaN where undefined (single-class finite rows or <2 rows).
+
+    ``batch_univariate_auc`` refuses non-finite cells and single-class targets, so both are handled per column here.
+    """
+    if np.isfinite(X).all():
+        try:
+            return np.asarray(batch_univariate_auc(X, y_arr), dtype=np.float64)
+        except ValueError:
+            pass  # single-class target: fall through to the per-column path, which yields NaN per column
+    aucs = np.full(X.shape[1], np.nan, dtype=np.float64)  # Intentional float64: univariate AUC statistic vector compared at full precision
+    for j in range(X.shape[1]):
+        finite = np.isfinite(X[:, j])
+        try:
+            aucs[j] = batch_univariate_auc(X[finite, j : j + 1], y_arr[finite])[0]
+        except ValueError:
+            aucs[j] = np.nan
+    return aucs
 
 
 @logs_selection("drop_near_noise_univariate_auc", _summ_drop_near_noise_univariate_auc, what="dropped")
@@ -81,18 +102,7 @@ def drop_near_noise_univariate_auc(
     X = df[cols].to_numpy(dtype=_crit_np_dtype())
 
     if n_bootstrap is None:
-        if np.isfinite(X).all():
-            aucs = batch_univariate_auc(X, y_arr)
-        else:
-            # batch_univariate_auc refuses non-finite cells (a missing value sorts last and would bias the AUC), so each column is scored on
-            # its own finite rows. A column whose finite rows are single-class has no defined AUC and is kept (never dropped on no evidence).
-            aucs = np.full(len(cols), np.nan, dtype=np.float64)  # Intentional float64: univariate AUC statistic vector compared at full precision
-            for j in range(len(cols)):
-                finite = np.isfinite(X[:, j])
-                try:
-                    aucs[j] = batch_univariate_auc(X[finite, j : j + 1], y_arr[finite])[0]
-                except ValueError:
-                    aucs[j] = np.nan
+        aucs = finite_row_aucs(X, y_arr)
         return [col for col, auc in zip(cols, aucs) if np.isfinite(auc) and abs(auc - 0.5) <= tolerance]
 
     if n_bootstrap <= 0:
@@ -105,13 +115,16 @@ def drop_near_noise_univariate_auc(
     resampled_aucs = np.empty((n_bootstrap, len(cols)), dtype=np.float64)  # Intentional float64: bootstrap AUC statistic vector compared at full precision
     for i in range(n_bootstrap):
         idx = rng.choice(n_rows, size=sample_size, replace=False)
-        resampled_aucs[i, :] = batch_univariate_auc(X[idx, :], y_arr[idx])
+        resampled_aucs[i, :] = finite_row_aucs(X[idx, :], y_arr[idx])
 
     low_pct, high_pct = bootstrap_percentile_band
-    lo = np.percentile(resampled_aucs, low_pct, axis=0)
-    hi = np.percentile(resampled_aucs, high_pct, axis=0)
+    # Undefined (NaN) resample AUCs (single-class subsample / no finite rows) are skipped; a column with none defined stays NaN and is kept.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        lo = np.nanpercentile(resampled_aucs, low_pct, axis=0)
+        hi = np.nanpercentile(resampled_aucs, high_pct, axis=0)
     consistently_near_noise = (np.abs(lo - 0.5) <= tolerance) & (np.abs(hi - 0.5) <= tolerance)
     return [col for col, flagged in zip(cols, consistently_near_noise) if flagged]
 
 
-__all__ = ["drop_near_noise_univariate_auc"]
+__all__ = ["drop_near_noise_univariate_auc", "finite_row_aucs"]

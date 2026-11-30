@@ -97,32 +97,39 @@ def apply_diversity_drop(
         # POST-gate tag list (sliced if the gate dropped members), so realign by looking up the
         # member's current position in the sliced list and using that index into per_member_mae
         # only when the lists are the same length; otherwise fall back to alphabetical-only.
-        _tag_to_mae: dict[str, float] = {}
+        # Work by member POSITION: two members can share a tag, and a tag-keyed drop removed both (35-F9).
+        _idx_to_mae: dict[int, float] = {}
         if _gate_per_mae is not None and len(_gate_per_mae) == len(_ensemble_member_tags):
-            for _i, _t in enumerate(_ensemble_member_tags):
+            for _i in range(len(_ensemble_member_tags)):
                 try:
-                    _tag_to_mae[_t] = float(_gate_per_mae[_i])
+                    _idx_to_mae[_i] = float(_gate_per_mae[_i])
                 except (TypeError, ValueError):  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
                     pass
+        _drop_idx: set[int] = set()
         for _pair in _high_corr_pairs:
             if abs(_pair["corr"]) < float(_drop_floor):
                 continue
             _m1, _m2 = _pair["m1"], _pair["m2"]
-            try:
-                _ensemble_member_tags.index(_m1)
-                _ensemble_member_tags.index(_m2)
-            except ValueError:
+            _i1, _i2 = _pair.get("i1"), _pair.get("i2")
+            if _i1 is None or _i2 is None:
+                # Pairs without positions (older callers): resolve the tags, taking two distinct positions for a duplicated tag.
+                _pos1 = [i for i, t in enumerate(_ensemble_member_tags) if t == _m1]
+                _pos2 = [i for i, t in enumerate(_ensemble_member_tags) if t == _m2 and i not in _pos1[:1]]
+                if not _pos1 or not _pos2:
+                    continue
+                _i1, _i2 = _pos1[0], _pos2[0]
+            if not (0 <= _i1 < len(_ensemble_member_tags) and 0 <= _i2 < len(_ensemble_member_tags)):
                 continue
-            _mae1 = _tag_to_mae.get(_m1, float("nan"))
-            _mae2 = _tag_to_mae.get(_m2, float("nan"))
-            # Drop the worse (higher MAE) member; ties (including all-NaN) -> alphabetical drop.
+            _mae1 = _idx_to_mae.get(_i1, float("nan"))
+            _mae2 = _idx_to_mae.get(_i2, float("nan"))
+            # Drop the worse (higher MAE) member; ties (including all-NaN) -> alphabetical tag, then the later position.
             if np.isfinite(_mae1) and np.isfinite(_mae2) and _mae1 != _mae2:
-                _drop_tag = _m1 if _mae1 > _mae2 else _m2
+                _drop_idx.add(_i1 if _mae1 > _mae2 else _i2)
             else:
-                _drop_tag = max(_m1, _m2)
-            _to_drop_tags.add(_drop_tag)
-        if _to_drop_tags:
-            _kept_pairs = [(i, m) for i, m in enumerate(level_models_and_predictions) if _ensemble_member_tags[i] not in _to_drop_tags]
+                _drop_idx.add(max((_i1, _i2), key=lambda i: (_ensemble_member_tags[i], i)))
+        _to_drop_tags = {_ensemble_member_tags[i] for i in _drop_idx}
+        if _drop_idx:
+            _kept_pairs = [(i, m) for i, m in enumerate(level_models_and_predictions) if i not in _drop_idx]
             if len(_kept_pairs) >= 1:
                 level_models_and_predictions = [m for _, m in _kept_pairs]
                 _kept_indices = [i for i, _ in _kept_pairs]

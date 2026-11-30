@@ -22,6 +22,7 @@ from mlframe.reporting.spec import LinePanelSpec
 
 from mlframe.reporting.colors import line_color
 
+from ._plotly_asinh import asinh_line_spec
 from ._plotly_color import _rgba
 from ._shared_helpers import PX_PER_INCH as _PX_PER_INCH
 from ._shared_helpers import _per_series_flags, epoch_ns_ticks, plotly_axis_suffix, rotated_tick_pitch_in, stagger_label_rows, ticks_that_fit
@@ -52,6 +53,8 @@ def _line(self, fig, p: LinePanelSpec, row: int, col: int) -> None:
 
     go = _go()
 
+    # Plotly has no asinh axis: transform the data and label the ticks with the original values (audit 38-F6).
+    p, _asinh_x_ticks, _asinh_y_ticks = asinh_line_spec(p)
     ys = p.y if isinstance(p.y, tuple) else (p.y,)
     xs_per_series = isinstance(p.x, tuple)
     labels = p.series_labels if p.series_labels is not None else (None,) * len(ys)
@@ -129,6 +132,10 @@ def _line(self, fig, p: LinePanelSpec, row: int, col: int) -> None:
     fig.update_yaxes(**_ykw)
     if has_secondary:
         fig.update_yaxes(title_text=p.secondary_ylabel, row=row, col=col, secondary_y=True, showgrid=False)
+    if _asinh_x_ticks is not None:
+        fig.update_xaxes(tickmode="array", tickvals=_asinh_x_ticks[0], ticktext=_asinh_x_ticks[1], row=row, col=col)
+    if _asinh_y_ticks is not None:
+        fig.update_yaxes(tickmode="array", tickvals=_asinh_y_ticks[0], ticktext=_asinh_y_ticks[1], row=row, col=col, secondary_y=False)
 
 
 def _line_series_traces(

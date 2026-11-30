@@ -55,3 +55,29 @@ Scope: all 73 files of manifest `03_data_valuation_etc-1.txt` (data_valuation pa
 - 03-F2: FIXED. _ks_statistic_njit now advances both pointers over the whole tie group before comparing CDFs, matching scipy and the searchsorted path. Tests: test_w1130_data_evaluation_batch.py::test_03_f2
 
 - 03-F3: FIXED. leak_scan._spearman_against slices x_mat[rows, j:j+1] instead of x_mat[rows][:, [j]], avoiding a full-matrix copy per NaN column. Tests: test_w1130_data_evaluation_batch.py::test_03_f3 (equivalence check; the memory gain is not asserted)
+
+- 03-F4: FIXED. Added _prevalence_of, which reads NaN/None prevalence via the index.isna() mask, so object columns match float columns. Tests: test_subpopulation_drift_nan_on_object_column_not_flagged
+
+- 03-F5: FIXED. _ci_from_samples takes n_total and multiplies the acceleration by sqrt(m/n_total) when the jackknife was sub-sampled. The call sites in bootstrap.py (2), the fused bundle and calibration/policy.py pass n. Tests: test_bca_acceleration_rescaled_for_subsampled_jackknife
+
+- 03-F6: FIXED. _consider accepts model_provider=None, and the staged backend passes None. It deep-copies the ensemble once after the loop, then truncates to best_stage. Tests: test_staged_early_stopping_snapshots_once_and_truncates
+
+- 03-F7: FIXED. MyDecorrelator.fit uses a greedy pass: a column is dropped only when it correlates with a column that was kept. Updated the double-loop oracle in tests/estimators/test_cpx39_decorrelator_identity.py to the same rule. The bench file bench_cpx39_decorrelator.py was NOT updated: its reference loop still encodes the old rule and was not run. Tests: test_decorrelator_greedy_chain_keeps_third_column; test_cpx39_decorrelator_identity.py updated
+
+- 03-F8: FIXED. clip_to_quantiles copies integer input to float64 before the soft winsor write-back. Tests: test_soft_winsor_keeps_fractions_on_integer_input
+
+- 03-F9: FIXED. get_predicted_classes uses argmin(distance) for the class and 1/(1+d) normalised as probs, which is monotone for any distance and never divides by zero. Tests: test_get_predicted_classes_out_of_range_picks_nearest
+
+- 03-F10: FIXED. Binary preds are np.where(P(pos_label) > threshold, pos_label, 1 - pos_label), so they follow pos_label=0. Tests: test_binary_preds_follow_pos_label_zero
+
+- 03-F11: FIXED. target_names_to_use filters on the key (key in labels_to_use), not the display name. Tests: test_target_names_filtered_on_key_not_value (runs evaluate_estimators with a spy)
+
+- 03-F12: FIXED. The mask block is sized as _MASK_BLOCK_BYTES // (17*n_rows) for the peak of float64 draw + bool mask + float64 cast. Updated tests/data_valuation/test_data_banzhaf_mask_blocks.py, which pinned 1 byte per cell. Tests: test_banzhaf_mask_block_respects_peak_bytes; test_data_banzhaf_mask_blocks.py updated
+
+- 03-F13: FIXED. EstimatorWithEarlyStopping._resolve_stratify returns None when shuffle is False. Only the helper is tested directly, not a full fit with shuffle=False. Tests: test_resolve_stratify_respects_shuffle_false
+
+- 03-F14: FIXED. Added the shared _apply_degraded_rule in _bootstrap_jackknife.py, used by both bootstrap_metrics and the fused bundle. The fused path now widens to the surviving min/max when more than 25% of resamples fail and returns a degraded key. Tests: test_fused_bundle_degraded_rule_and_stratify_validation
+
+- 03-F15: FIXED. Added _validated_stratify (asarray, ravel, length check, ValueError). It runs eagerly in bootstrap_auc_brier_ll_ece_batch and again in _iter_resample_idx_chunks. Tests: test_fused_bundle_degraded_rule_and_stratify_validation
+
+- 03-F16: FIXED. Added _mean_pairwise_distance (chunked scipy cdist) in place of the (n,m,d) broadcasts in _energy_distance and _build_joint_ctx. The warning now also fires when n*m*d exceeds 400M. Tests: test_energy_distance_matches_broadcast_and_chunks

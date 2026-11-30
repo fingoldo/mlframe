@@ -16,9 +16,51 @@ from ._utils import require_seed, validate_numeric_input
 logger = logging.getLogger(__name__)
 
 
+def enumerate_closed_concepts(bools: np.ndarray, max_concepts: int) -> tuple[list[tuple[int, tuple[int, ...]]], bool]:
+    """Ganter's NextClosure over a boolean (objects x attributes) context, stopping after ``max_concepts`` concepts.
+
+    Returns ``([(extent_size, intent_attribute_indices), ...], truncated)``. Extents/intents are Python-int bitsets, so each closure is O(d + n) big-int ANDs.
+    """
+    bools = np.asarray(bools, dtype=bool)
+    n, d = bools.shape
+    full_objs = (1 << n) - 1
+    full_attrs = (1 << d) - 1
+    ext_attr = [sum(1 << i for i in np.flatnonzero(bools[:, j])) for j in range(d)]
+    row_attrs = [sum(1 << j for j in np.flatnonzero(bools[i])) for i in range(n)]
+
+    def closure(attrs: int) -> tuple[int, int]:
+        """Return the (extent, intent) bitsets of the closure of an attribute set."""
+        ext = full_objs
+        for j in range(d):
+            if (attrs >> j) & 1:
+                ext &= ext_attr[j]
+        intent = full_attrs
+        for i in range(n):
+            if (ext >> i) & 1:
+                intent &= row_attrs[i]
+        return ext, intent
+
+    out: list[tuple[int, tuple[int, ...]]] = []
+    ext, cur = closure(0)
+    while True:
+        out.append((bin(ext).count("1"), tuple(j for j in range(d) if (cur >> j) & 1)))
+        if len(out) >= max_concepts:
+            return out, True
+        for i in range(d - 1, -1, -1):
+            if (cur >> i) & 1:
+                continue
+            low = (1 << i) - 1
+            b_ext, b_int = closure((cur & low) | (1 << i))
+            if (b_int & low) == (cur & low):
+                ext, cur = b_ext, b_int
+                break
+        else:
+            return out, False
+
+
 def compute_fca_closed_concepts_features(
     X_train: Any, y_train: Any, X_query: Any=None, splitter: Any=None, *, seed: int,
-    top_k: int=8, column_prefix: str="fca", dtype: type=np.float32,
+    top_k: int=8, max_concepts: int=50000, column_prefix: str="fca", dtype: type=np.float32,
 ) -> pl.DataFrame:
     """Formal Concept Analysis membership features: emits per-query indicators for the top-K closed concepts
     (by extent size) of a boolean context built from median-thresholded train attributes, plus n_matched
@@ -28,11 +70,6 @@ def compute_fca_closed_concepts_features(
     (``x_j > median(x_j)``), a monotonic, scale-invariant comparison, so rescaling X cannot change the concepts, and the
     construction never reads the task.
     """
-    try:
-        import concepts as _concepts  # noqa: F401 -- probe import to fail fast with a clear error if concepts is missing
-    except ImportError as exc:
-        raise ImportError("fca_closed_concepts requires concepts library") from exc
-
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)
     if X_query is not None:
@@ -43,7 +80,6 @@ def compute_fca_closed_concepts_features(
 
     def _process(Xt, Xq, y_t):
         """Build the FCA context from a 200-row subsample of Xt, extract the top-K closed concepts, and score the query rows against each concept's intent."""
-        d = Xt.shape[1]
         medians = np.median(Xt, axis=0)
         # Boolean attributes: x_j > median(x_j)
         bool_train = (Xt > medians).astype(bool)
@@ -52,34 +88,21 @@ def compute_fca_closed_concepts_features(
         n_sample = min(200, Xt.shape[0])
         rng = np.random.default_rng(int(seed))
         sample_idx = rng.choice(Xt.shape[0], n_sample, replace=False)
-        # Build context for `concepts` lib: objects=row indices, properties=feature_above_median
-        objects = [f"r{i}" for i in range(n_sample)]
-        properties = [f"f{j}" for j in range(d)]
-        bools = bool_train[sample_idx]
-        try:
-            # concepts.Context expects rows = strings, cols = strings, with boolean matrix
-            from concepts import Context
-            ctx_data = [tuple(row) for row in bools.astype(bool).tolist()]
-            ctx = Context(objects, properties, ctx_data)
-            lattice = ctx.lattice
-            # Concepts: take top K by extent size (most common)
-            all_concepts = [(c.extent, c.intent) for c in lattice if 0 < len(c.extent) < n_sample]
-            # Secondary content key (the intent tuple) so equal-extent-size concepts break ties by content,
-            # not by the `concepts` lib's lattice iteration order -- otherwise the top_k selection could
-            # depend on a library-internal ordering rather than the data.
-            all_concepts.sort(key=lambda x: (-len(x[0]), tuple(sorted(x[1]))))
-            top_concepts = all_concepts[:top_k]
-        except Exception as exc:
-            # WARNING, not INFO: the features become all zeros, which downstream reads as "no concept matched" (09-F16).
-            logger.warning("fca_closed_concepts: lattice construction failed (%s); falling back to no concepts.", exc)
-            top_concepts = []
+        # Bounded NextClosure enumeration of the closed concepts (06-F9): the lattice size is exponential in d, so it stops after ``max_concepts``.
+        all_concepts, truncated = enumerate_closed_concepts(bool_train[sample_idx], max_concepts)
+        if truncated:
+            logger.warning("fca_closed_concepts: more than %d closed concepts; the lattice was truncated (top-%d selection is approximate).", max_concepts, top_k)
+        # Concepts: take top K by extent size (most common). Secondary content key (the intent tuple) breaks equal-extent-size ties by content.
+        all_concepts = [(n_ext, intent) for n_ext, intent in all_concepts if 0 < n_ext < n_sample]
+        all_concepts.sort(key=lambda x: (-x[0], tuple(sorted(f"f{j}" for j in x[1]))))
+        top_concepts = all_concepts[:top_k]
         # Evaluate concept-membership on query rows (does query row satisfy concept's intent?)
         top_indicators_q = np.zeros((Xq.shape[0], top_k), dtype=np.float32)
         for k, (_extent, intent) in enumerate(top_concepts):
             if not intent:
                 top_indicators_q[:, k] = 1.0
                 continue
-            intent_features = [properties.index(p) for p in intent]
+            intent_features = list(intent)
             mask = np.all(bool_query[:, intent_features], axis=1).astype(np.float32)
             top_indicators_q[:, k] = mask
         n_matched = top_indicators_q.sum(axis=1).astype(np.float32)
@@ -100,7 +123,7 @@ def compute_fca_closed_concepts_features(
     if splitter is None:
         raise ValueError("Mode A requires splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features_out), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features_out), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     for fold_idx, (train_idx, val_idx) in enumerate(splitter.split(X_train_f)):
         out[val_idx] = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx]).astype(dtype, copy=False)
         logger.info("fca_closed_concepts: fold %d done", fold_idx + 1)

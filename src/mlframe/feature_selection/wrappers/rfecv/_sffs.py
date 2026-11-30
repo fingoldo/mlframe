@@ -85,22 +85,26 @@ def _sffs_swap_pass(
     _mean_w = float(getattr(self, "mean_perf_weight", 1.0))
     _std_w = float(getattr(self, "std_perf_weight", 0.0))
 
+    _pins = list(getattr(self, "_must_include_resolved", None) or [])
     cur_set = list(best_set)
     cur_score = float(best_score_ref)
     n_swaps_accepted = 0
     for out_f, in_f in zip(swap_out, swap_in):
         trial_set = [in_f if f == out_f else f for f in cur_set]
+        # 32-F10: the main loop scores ``must_include + subset``; the CV here must include the pins too, but the stored subset stays pin-less.
+        _fit_cols = list(_pins) + trial_set
         try:
             if X_estimator is not None and col_pos is not None:
                 # All-numeric fast path: feed the estimator numpy column-subsets by integer position so
                 # cross_val_score's inner fits/predicts skip the per-call pandas reconversion. float64
                 # mirror -> bit-identical to ``X[trial_set]`` for the all-numeric case.
-                pos = [col_pos[f] for f in trial_set]
+                pos = [col_pos[f] for f in _fit_cols]
                 trial_X = X_estimator[:, pos]
             elif isinstance(X, pd.DataFrame):
-                trial_X = X[trial_set]
+                trial_X = X[_fit_cols]
             else:
-                idx = [list(original_features).index(f) for f in trial_set]
+                _of = list(original_features)
+                idx = [_of.index(f) if f in _of else f for f in _fit_cols]
                 trial_X = X[:, idx]
             trial_scores = cross_val_score(
                 clone(estimator), trial_X, y, cv=cv,

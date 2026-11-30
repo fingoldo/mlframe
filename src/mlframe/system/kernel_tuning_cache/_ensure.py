@@ -15,6 +15,7 @@ import subprocess  # nosec B404 - runs this same interpreter on a fixed module p
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from collections.abc import Iterator
 from typing import Any, Optional
@@ -186,6 +187,7 @@ def single_flight() -> Iterator[bool]:
         if _held_here(path):
             yield False
             return
+        stale_text = _read_lock_text(path)
         holder = _lock_holder(path)
         # A live pid is the holder only if it is the SAME process that wrote the lock: after a reboot a reused pid belongs to an
         # unrelated process, which must not block tuning (audit 31-F3).
@@ -199,7 +201,9 @@ def single_flight() -> Iterator[bool]:
             yield False
             return
         try:
-            path.unlink()
+            if not _remove_stale_lock(path, stale_text):
+                yield False
+                return
         except OSError as exc:
             logger.warning("could not remove the stale tuning lock %s (%s: %s); not starting a run", path, type(exc).__name__, exc)
             yield False
@@ -208,6 +212,37 @@ def single_flight() -> Iterator[bool]:
 
 
 _YOUNG_LOCK_SECONDS = 10.0
+
+
+def _read_lock_text(path: Path) -> str:
+    """Raw text of the lock file (``""`` when unreadable); the identity a stale-lock takeover must re-verify (audit 39-F6)."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def _remove_stale_lock(path: Path, expected_text: str) -> bool:
+    """Atomically take the stale lock out of the way; False when what was moved was not the stale lock we judged (audit 39-F6).
+
+    A check-then-unlink lets two processes that read the same dead holder race: A unlinks and creates its fresh lock, then B's unlink removes A's
+    lock. Renaming to a unique name is atomic, so exactly one process wins the rename; the moved file is re-read and, when it is not the stale
+    content (a fresh lock slipped in), it is put back with a no-clobber hard link.
+    """
+    grave = path.with_name(f"{path.name}.stale.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}")
+    try:
+        os.replace(path, grave)
+    except FileNotFoundError:
+        return True  # someone else already removed it; the next create attempt decides
+    if _read_lock_text(grave) != expected_text:
+        with contextlib.suppress(OSError):
+            os.link(grave, path)
+        with contextlib.suppress(OSError):
+            grave.unlink()
+        return False
+    with contextlib.suppress(OSError):
+        grave.unlink()
+    return True
 
 
 def _create_lock(path: Path) -> bool:

@@ -106,9 +106,10 @@ def _batched_fwl_sse(cp, R, ok, r_y, proj, sse_B: float, cuts, found):
     return sse_h
 
 
-def _heldout_uplift_gpu(cp, xg, yg, tau: float, min_rows: int) -> float:
+def _heldout_uplift_gpu(cp, xg, yg, tau: float, min_rows: int, prev_taus=()) -> float:
     """Device twin of ``_heldout_hinge_r2_uplift``: %3-stride split, both designs fit on train rows with
-    ``cp.linalg.lstsq``, scored held-out; returns ``R2_hinge_val - R2_linear_val`` (scalar)."""
+    ``cp.linalg.lstsq``, scored held-out; returns ``R2_hinge_val - R2_linear_val`` (scalar). ``prev_taus`` (already accepted breakpoints) are legs of BOTH designs,
+    so the uplift is that of the new leg alone."""
     n = int(xg.size)
     if n < min_rows:
         return 0.0
@@ -128,8 +129,8 @@ def _heldout_uplift_gpu(cp, xg, yg, tau: float, min_rows: int) -> float:
 
     def _val_r2(with_relu: bool) -> float:
         """Fit a linear (or linear+hinge-leg, when ``with_relu``) least-squares model on the train split and return its held-out R2 on the val split."""
-        cols_tr = [cp.ones_like(x_tr), x_tr]
-        cols_va = [cp.ones_like(x_va), x_va]
+        cols_tr = [cp.ones_like(x_tr), x_tr, *[cp.maximum(x_tr - float(t), 0.0) for t in prev_taus]]
+        cols_va = [cp.ones_like(x_va), x_va, *[cp.maximum(x_va - float(t), 0.0) for t in prev_taus]]
         if with_relu:
             cols_tr.append(cp.maximum(x_tr - tau, 0.0))
             cols_va.append(cp.maximum(x_va - tau, 0.0))
@@ -218,7 +219,7 @@ def _hinge_full_scan(cp, xg, yg, ones, n, proj, r_y, sse_lin, cand_q_lo, cand_q_
         if not np.isfinite(sse_all[_bi]):
             break
         best_tau = float(cand[_bi])
-        uplift = _heldout_uplift_gpu(cp, xg, yg, best_tau, min_rows)
+        uplift = _heldout_uplift_gpu(cp, xg, yg, best_tau, min_rows, tuple(found))
         if uplift < float(min_heldout_r2_uplift):
             break
         found.append(best_tau)

@@ -49,3 +49,23 @@ Scope: all 54 files of `manifests/40_training-1.txt` (`src/mlframe/training/_cal
 - 40-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). decision_threshold_block already reduces a 2-D oof_probs to the positive column (shape[1]==2) and skips multiclass before ravel. Test fixed to pass model_entry=None, the required positional arg it omitted. Tests: tests/training/test_w1130_training_core.py
 
 - 40-F2: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Both LGB _signature_of and XGB _signature_of already use compute_signature(exact_numeric=True). The existing test confirms a single edited unsampled cell changes the key. Tests: tests/training/test_w1130_training_core.py
+
+- 40-F3: FIXED. _io_save._collect_swaps_guarded: on a mid-walk exception, restores from the partial compile_swaps/bloat_strips lists (existing restore helpers) before resetting them. Tests: test_w1201_p2_batch_12.py::test_40_f3
+
+- 40-F4: FIXED. _canonical_predict_proba_shape: the (N,1) per-label branch emits ones when classes_[j] == [1], zeros otherwise. Tests: test_w1201_p2_batch_12.py::test_40_f4
+
+- 40-F5: FIXED. _decategorise_float_cat_columns._decat always shallow-copies and no longer reads or sets the _mlframe_filled attribute. Tests: test_w1201_p2_batch_12.py::test_40_f5
+
+- 40-F6: PARTIAL. _append_split_rate_suffix: 0/1 and bool targets now use the fixed positive label 1 (a split with only 0 reads 0%); non-0/1 targets still use the split max since the caller passes only the split target, so a non-0/1 label set with a positive-free split remains ambiguous (needs the train positive label threaded through callers). Tests: test_w1201_p2_batch_12.py::test_40_f6
+
+- 40-F7: FIXED. MultilabelDispatchConfig validator raises when strategy='chain' and len(chain_seeds) != n_chains. Tests: test_w1201_p2_batch_12.py::test_40_f7
+
+- 40-F8: FIXED. calibrate_namespace_model: _is_multi also true when the target is 2-D with >1 columns, so 2-label multilabel uses the per-class isotonic path. Tests: test_w1201_p2_batch_12.py::test_40_f8
+
+- 40-F9: FIXED. _cuda_batched_permutation_importance: the setup-failure except now restores net device, train mode and empties the CUDA cache before returning the fallback. Test fakes CUDA availability with a stub net, so it runs without a GPU. Tests: test_w1201_p2_batch_12.py::test_40_f9
+
+- 40-F10: FIXED. _non_native_importances subsamples X and y once (new _subsample_rows_xy/_take_rows, seed _PERM_FI_RANDOM_STATE, cap 5000) before _net_input_frame, and skips the transform for first_layer; CUDA path receives the aligned subsampled y. The CPU permutation fallbacks still get the full X and y. Tests: test_w1201_p2_batch_12.py::test_40_f10
+
+- 40-F11: FIXED. decision_threshold_block returns status skipped with a 'cannot be paired by position' reason when OOF probs and target lengths differ, instead of truncating. Tests: test_w1201_p2_batch_12.py::test_40_f11
+
+- 40-F12: FIXED. _blend_bucket_edges: left and right blend zones are intersected with their own bucket (>= left[0], <= right[1]), so a wide blend no longer overwrites a third bucket's rows. Tests: test_w1201_p2_batch_12.py::test_40_f12

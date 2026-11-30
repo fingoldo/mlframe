@@ -136,27 +136,62 @@ class PseudoLabelingLoop(BaseEstimator):
         self.threshold_final = threshold_final
         self.class_thresholds = class_thresholds
 
-    def _fold_ensemble_score(self, X_labeled: Any, y_labeled: np.ndarray, X_unlabeled: Any) -> Tuple[np.ndarray, np.ndarray]:
+    def _fold_ensemble_score(
+        self,
+        X_labeled: Any,
+        y_labeled: np.ndarray,
+        X_unlabeled: Any,
+        sample_weight: Optional[np.ndarray] = None,
+        pseudo_src: Optional[np.ndarray] = None,
+    ) -> Tuple[np.ndarray, np.ndarray]:
         """Fit K fold-models on K-1/K slices of the labeled data, return (mean, std) of their predictions
-        over the FULL unlabeled pool -- the leakage-safe "out-of-fold ensemble" scoring mechanism."""
+        over the FULL unlabeled pool -- the leakage-safe "out-of-fold ensemble" scoring mechanism.
+
+        From round 1 on ``X_labeled`` is real rows followed by the previous round's accepted pseudo rows;
+        ``pseudo_src`` gives each pseudo row's index in the unlabeled pool and ``sample_weight`` the per-row fit
+        weights (pseudo rows down-weighted). Each pseudo row is withheld from ``min(2, K-1)`` fold-models and its
+        score is aggregated ONLY over the models that never saw its own pseudo-label (OOF-style masking), so a
+        wrong pseudo-label is not reproduced by models trained on it.
+        """
         from sklearn.model_selection import KFold
 
         n = len(y_labeled) if hasattr(y_labeled, "__len__") else y_labeled.shape[0]
+        n_u = len(X_unlabeled) if hasattr(X_unlabeled, "__len__") else X_unlabeled.shape[0]
+        src = np.asarray(pseudo_src, dtype=np.int64) if pseudo_src is not None else np.zeros(0, dtype=np.int64)
+        n_real = n - src.size
         kf = KFold(n_splits=self.n_splits, shuffle=True, random_state=self.random_state)
-        fold_preds: List[np.ndarray] = []
-        for train_idx, _ in kf.split(np.arange(n)):
+        rng = np.random.default_rng(self.random_state)
+        pseudo_fold = rng.integers(0, self.n_splits, size=src.size)
+        n_excl = max(1, min(2, self.n_splits - 1))
+        w_all = None if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
+        y_all = np.asarray(y_labeled)
+        sums = np.zeros(n_u, dtype=np.float64)
+        sq = np.zeros(n_u, dtype=np.float64)
+        cnt = np.zeros(n_u, dtype=np.float64)
+        for f, (train_idx, _) in enumerate(kf.split(np.arange(n_real))):
             mask = np.zeros(n, dtype=bool)
             mask[train_idx] = True
+            valid = np.ones(n_u, dtype=bool)
+            if src.size:
+                withheld = ((f - pseudo_fold) % self.n_splits) < n_excl
+                mask[n_real:] = ~withheld
+                valid[src[~withheld]] = False  # this model trained on those rows' own pseudo-label
             model = clone(self.estimator_factory())
-            model.fit(_select(X_labeled, mask), np.asarray(y_labeled)[mask])
+            if w_all is not None and _model_fit_accepts_sample_weight(model):
+                model.fit(_select(X_labeled, mask), y_all[mask], sample_weight=w_all[mask])
+            else:
+                model.fit(_select(X_labeled, mask), y_all[mask])
             if self.task == "classification":
                 pred = np.asarray(model.predict_proba(X_unlabeled), dtype=np.float64)[:, 1]
             else:
                 pred = np.asarray(model.predict(X_unlabeled), dtype=np.float64)
-            fold_preds.append(pred)
-
-        stacked = np.stack(fold_preds, axis=0)
-        return stacked.mean(axis=0), stacked.std(axis=0)
+            sums += np.where(valid, pred, 0.0)
+            sq += np.where(valid, pred * pred, 0.0)
+            cnt += valid
+        cnt = np.maximum(cnt, 1.0)
+        mean = sums / cnt
+        std = np.sqrt(np.maximum(sq / cnt - mean * mean, 0.0))
+        return mean, std
 
     def _round_threshold(self, round_idx: int) -> Optional[float]:
         """Static (round-invariant) by default; annealed only when both ``threshold_anneal`` and
@@ -205,8 +240,9 @@ class PseudoLabelingLoop(BaseEstimator):
         cur_y_soft = y_arr
         self.pseudo_labels_history_: List[Tuple[np.ndarray, np.ndarray, np.ndarray]] = []
 
+        pseudo_src = np.zeros(0, dtype=np.int64)
         for round_idx in range(self.n_rounds):
-            mean_pred, std_pred = self._fold_ensemble_score(cur_X, cur_y, X_unlabeled)
+            mean_pred, std_pred = self._fold_ensemble_score(cur_X, cur_y, X_unlabeled, sample_weight=cur_w, pseudo_src=pseudo_src)
             round_threshold = self._round_threshold(round_idx)
             accept = self._accept_mask(mean_pred, std_pred, round_threshold)
             confidence = (np.abs(mean_pred - 0.5) * 2.0) if self.task == "classification" else -std_pred
@@ -217,6 +253,7 @@ class PseudoLabelingLoop(BaseEstimator):
             pseudo_X = _select(X_unlabeled, accept)
             pseudo_y_hard = hard_labels[accept]
             pseudo_y_soft = mean_pred[accept]
+            pseudo_src = np.flatnonzero(accept)
             pseudo_w = np.full(int(accept.sum()), self.pseudo_label_weight, dtype=np.float64)
 
             cur_X = _concat(X_labeled, pseudo_X)

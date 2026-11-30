@@ -67,9 +67,9 @@ if _NUMBA_AVAILABLE:
         """Per-row mean/std/median over each group's values UP TO AND INCLUDING that row.
 
         The whole-segment variant gives row 0 a number determined by events that happen later, which cannot exist at
-        serving time and flatters any backtest. The running median keeps a sorted buffer of the finite values seen so
-        far and inserts each new one, so the whole pass is O(k^2) in a group's length in the worst case but touches
-        contiguous memory; entity segments are short in practice.
+        serving time and flatters any backtest. The running median is read off a Fenwick tree over the ranks of the group's finite values
+        (insert and k-th selection are O(log k)), so a group of length k costs O(k log k) instead of the O(k^2) insertion-sorted buffer
+        (audit 05-F22); the windowed kernels use ``isfinite`` like the numpy fallbacks, so an inf never poisons a mean/std.
         """
         n = values_sorted.shape[0]
         means = np.full(n, np.nan, dtype=np.float64)
@@ -78,7 +78,26 @@ if _NUMBA_AVAILABLE:
         for g in range(starts.shape[0]):
             lo = starts[g]
             hi = ends[g]
-            buf = np.empty(hi - lo, dtype=np.float64)
+            seg = values_sorted[lo:hi]
+            order = np.argsort(seg)  # NaN sorts last; inf stays among the sorted block but is excluded below via isfinite
+            n_fin = 0
+            for j in range(seg.shape[0]):
+                if np.isfinite(seg[j]):
+                    n_fin += 1
+            # rank (1-based, among finite values) of each finite element; sorted_vals[r-1] is its value
+            rank = np.zeros(seg.shape[0], dtype=np.int64)
+            sorted_vals = np.empty(n_fin, dtype=np.float64)
+            r = 0
+            for j in range(seg.shape[0]):
+                idx = order[j]
+                if np.isfinite(seg[idx]):
+                    sorted_vals[r] = seg[idx]
+                    r += 1
+                    rank[idx] = r
+            tree = np.zeros(n_fin + 1, dtype=np.int64)
+            top = 1
+            while top * 2 <= n_fin:
+                top *= 2
             count = 0
             total = 0.0
             mean_w = 0.0
@@ -86,21 +105,37 @@ if _NUMBA_AVAILABLE:
             for i in range(lo, hi):
                 v = values_sorted[i]
                 if np.isfinite(v):
-                    # Insertion into the sorted running buffer.
-                    pos = count
-                    while pos > 0 and buf[pos - 1] > v:
-                        buf[pos] = buf[pos - 1]
-                        pos -= 1
-                    buf[pos] = v
+                    p_ = rank[i - lo]
+                    while p_ <= n_fin:
+                        tree[p_] += 1
+                        p_ += p_ & (-p_)
                     mean_w, m2 = welford_push(count, mean_w, m2, v)
                     count += 1
                     total += v
                 if count == 0:
                     continue
-                mean = total / count
-                means[i] = mean
+                means[i] = total / count
                 stds[i] = welford_std(m2, count, 0) if count > 1 else 0.0
-                medians[i] = _median_sorted_njit(buf[:count])
+                # k-th smallest among inserted values via Fenwick descent
+                k1 = (count + 1) // 2
+                k2 = count // 2 + 1
+                found1 = 0.0
+                found2 = 0.0
+                for which in range(2):
+                    kk = k1 if which == 0 else k2
+                    pos = 0
+                    step = top
+                    while step > 0:
+                        nxt = pos + step
+                        if nxt <= n_fin and tree[nxt] < kk:
+                            pos = nxt
+                            kk -= tree[nxt]
+                        step //= 2
+                    if which == 0:
+                        found1 = sorted_vals[pos]
+                    else:
+                        found2 = sorted_vals[pos]
+                medians[i] = found1 if count % 2 == 1 else 0.5 * (found1 + found2)
         return means, stds, medians
 
     @numba.njit(cache=True)
@@ -120,7 +155,7 @@ if _NUMBA_AVAILABLE:
                 cnt = 0
                 for j in range(lo, i + 1):
                     v = values_sorted[j]
-                    if not np.isnan(v):
+                    if np.isfinite(v):
                         total += v
                         cnt += 1
                 if cnt == 0:
@@ -133,7 +168,7 @@ if _NUMBA_AVAILABLE:
                 var_sum = 0.0
                 for j in range(lo, i + 1):
                     v = values_sorted[j]
-                    if not np.isnan(v):
+                    if np.isfinite(v):
                         var_sum += (v - m) * (v - m)
                 stds[i] = np.sqrt(var_sum / cnt)
         return means, stds
@@ -166,7 +201,7 @@ if _NUMBA_AVAILABLE:
             for i in range(s, e):
                 while lo < i and timestamps_sorted[lo] <= timestamps_sorted[i] - window_time:
                     v_lo = values_sorted[lo]
-                    if not np.isnan(v_lo):
+                    if np.isfinite(v_lo):
                         if cnt == 1:
                             cnt = 0
                             mean = 0.0
@@ -179,7 +214,7 @@ if _NUMBA_AVAILABLE:
                             cnt = new_cnt
                     lo += 1
                 v_i = values_sorted[i]
-                if not np.isnan(v_i):
+                if np.isfinite(v_i):
                     cnt += 1
                     delta = v_i - mean
                     mean = mean + delta / cnt
@@ -313,26 +348,47 @@ def _broadcast_group_stats(values: np.ndarray, group_ids: np.ndarray, causal: bo
 
     from mlframe.feature_engineering.grouped import per_group_apply
 
-    def _expanding(seg: np.ndarray, fn) -> np.ndarray:
-        """``fn`` applied to every prefix of the segment (NaN while no finite value has been seen yet)."""
+    def _expanding(seg: np.ndarray, kind: str) -> np.ndarray:
+        """Running ``kind`` ('mean' / 'std' / 'median') over every prefix of the segment, NaN while no finite value has been seen yet.
+
+        One pass with a bisect-maintained sorted list and Welford updates instead of re-reducing every prefix (audit 05-F22).
+        """
+        import bisect
+
         out = np.full(seg.shape, np.nan, dtype=np.float64)
+        sorted_vals: list = []
+        mean_w = 0.0
+        m2 = 0.0
         for i in range(seg.shape[0]):
-            prefix = seg[: i + 1]
-            if np.isfinite(prefix).any():
-                out[i] = fn(prefix)
+            v = float(seg[i])
+            if np.isfinite(v):
+                bisect.insort(sorted_vals, v)
+                delta = v - mean_w
+                mean_w += delta / len(sorted_vals)
+                m2 += delta * (v - mean_w)
+            cnt = len(sorted_vals)
+            if cnt == 0:
+                continue
+            if kind == "mean":
+                out[i] = mean_w
+            elif kind == "std":
+                out[i] = float(np.sqrt(max(m2, 0.0) / cnt))
+            else:
+                mid = cnt // 2
+                out[i] = sorted_vals[mid] if cnt % 2 else 0.5 * (sorted_vals[mid - 1] + sorted_vals[mid])
         return out
 
     def _mean_fn(seg: np.ndarray) -> np.ndarray:
         """Broadcast the segment's nan-mean to every row of the segment."""
-        return _expanding(seg, np.nanmean) if causal else np.full(seg.shape, np.nanmean(seg))
+        return _expanding(seg, "mean") if causal else np.full(seg.shape, np.nanmean(seg))
 
     def _std_fn(seg: np.ndarray) -> np.ndarray:
         """Broadcast the segment's nan-std to every row of the segment."""
-        return _expanding(seg, np.nanstd) if causal else np.full(seg.shape, np.nanstd(seg))
+        return _expanding(seg, "std") if causal else np.full(seg.shape, np.nanstd(seg))
 
     def _median_fn(seg: np.ndarray) -> np.ndarray:
         """Broadcast the segment's nan-median to every row of the segment."""
-        return _expanding(seg, np.nanmedian) if causal else np.full(seg.shape, np.nanmedian(seg))
+        return _expanding(seg, "median") if causal else np.full(seg.shape, np.nanmedian(seg))
 
     return (
         per_group_apply(values_arr, group_ids, _mean_fn),

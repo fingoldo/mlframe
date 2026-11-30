@@ -32,5 +32,5 @@ def test_a_failed_target_coercion_is_throttled_under_a_fixed_name(monkeypatch):
         seen.append((key, level))
 
     monkeypatch.setattr(mod, "log_throttle", spy)
-    mod._train_one_model_postcalibrators({"m": _Model()}, [0, 1], None, 0.9, 0.5, {})
+    mod._guard_calib_test_overlap({"m": _Model()}, [0, 1], None, 0.9, 0.5, {})
     assert seen == [("post_train_calib_target_coerce_failed", logging.WARNING)]

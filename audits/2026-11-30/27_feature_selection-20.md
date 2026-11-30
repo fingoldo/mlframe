@@ -29,3 +29,11 @@ Scope: slice 27_feature_selection-20 (56 files, ~15.9k lines under src/mlframe/f
 - `cat_fe_state.py`: config validation is sound (the cross-field shortlist check and the alpha/frac bounds). `cat_interactions.py` pair kernel: the out-of-range code guard and the per-thread buffers are fine.
 - `batch_pair_tail_rankaware.py`: the two-stage logic mirrors its stated reference. I did not verify NaN behaviour of `np.argmax` over `pair_corrs` against the dispatcher's output, so no verdict.
 - Not read, no verdict: `_triple_mi_gpu`, `_unary_credit_logit_cuda`, `_unary_credit_null_gpu`, `_unary_stack_cuda`, `_unified_fe_gate`, `_usability_aware_selection`, `_usability_gpu`, `_usability_greedy_clf_batched`, `_usability_greedy_clf_gpu_resident`, `_usability_greedy_gpu_resident`, `_usability_greedy_gpu_shared`, `_usability_njit_pool`, `_usability_pool_resident`, `_usability_pool_resident_ktc`, the `_vendored/` tree, the `_wavelet_basis_fe*` modules, `batch_mi_noise_gate_gpu`, `batch_pair_mi_gpu` and `batch_pair_usability_corr_gpu`.
+
+- 27-F1: FIXED. UnaryForm gets a fixed fill (discovery-rows median of the form output) set in fit_form, stored in recipes (single and product) and used by apply_form. Legacy recipes without a fill keep the old batch-median fallback. Tests: test_unary_form_fill_is_fixed_at_fit_time, test_unary_recipe_round_trips_fill
+
+- 27-F2: FIXED. Fit-side expanding and lag now read the state at the first row of each entity+timestamp tie block (_tie_block_first njit helper), so they are strict in time. Replay queues same-timestamp test rows until a later time. Updated the oracle in test_temporal_agg_fe_identity.py, which pinned the old positional within-test semantics. Tests: test_expanding_and_lag_fit_are_strict_in_time, test_expanding_and_lag_replay_are_strict_in_time
+
+- 27-F3: FIXED. Streaming cache stores per-column content hashes (col_hashes) and reuses a marginal MI only when the hash matches. Legacy caches without hashes are never reused. The index-vs-name keying is covered by the content hash, not changed. Tests: test_streaming_cache_not_reused_for_a_permuted_column
+
+- 27-F4: FIXED. apply_temporal_rolling merges train history and test rows into one stream scored by the njit kernel for count/mean/std/min/max. Median keeps the per-row path. Tests: test_rolling_replay_uses_the_njit_kernel_and_matches_brute_force

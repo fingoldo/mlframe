@@ -59,3 +59,17 @@ Scope: all 44 files of manifest `32_feature_selection-25.txt` (RFECV package und
 - 32-F4: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _split_early_stopping_val builds per_type_fit_params per estimator class, giving ES kwargs only to classes with early-stopping support. _fit_fold.py:347 uses _own_params for each estimator. Code verified; no new test. Tests: none new (code verified)
 
 - 32-F5: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _drop_exact_duplicate_columns keys on a 16-byte blake2b digest and confirms candidates with .equals(). Test checks that an exact copy is dropped and a near-copy is kept. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py
+
+- 32-F6: FIXED. _fit_outer_loop.py: snapshot FI values for keys prefixed '{N}_' before the folds; _commit_winning_subset restores them on rejection (same-N revisit overwrite), besides popping new keys. Tests: tests/test_w1201_p2_batch_09.py::test_32_f6_loser_revisit_restores_winner_fi
+
+- 32-F7: FIXED. _fit_fold.py: searched N captured before _apply_fold_prescreen; empty-fold FI keys (_fold_slice_is_empty now takes searched_n) and the per-estimator FI key (new current_features_n kwarg) use it, not the masked length. Tests: test_32_f7_empty_fold_fi_key_uses_searched_n
+
+- 32-F8: FIXED. _cv_setup.py: added an else branch to the int/None cv branch that pops 'timestamps' from fit_params when cv is already a splitter. Tests: test_32_f8_timestamps_popped_when_cv_is_a_splitter
+
+- 32-F9: FIXED. _validate.py: must_include added to _group_protected (dup, near-dup and ID-like passes) and degenerate-column drop skips pinned columns. Tests: test_32_f9_pinned_column_survives_drop_passes (3 params)
+
+- 32-F10: PARTIAL. _sffs.py: trial CV now fits on must_include_resolved + trial_set while the stored subset stays pin-less. The secondary remark (sample weights reaching only the estimator fit, not the scorer) is not changed. Tests: test_32_f10_swap_trials_include_pinned_columns
+
+- 32-F11: FIXED. _univariate_ht.py: Mann-Whitney, Kruskal-Wallis, Kendall and to_numpy paths use np.float64 instead of the relaxed crit dtype; the chi2 count table keeps the crit dtype. Tests: test_32_f11_rank_test_keeps_float64_resolution
+
+- 32-F12: FIXED. _stability_select.py: each estimator's FI vector is max-abs normalised before summing into the bootstrap vote. Tests: test_32_f12_stability_votes_are_scale_normalised

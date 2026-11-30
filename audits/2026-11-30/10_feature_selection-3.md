@@ -34,3 +34,9 @@ Slice: 88 files under `src/mlframe/feature_selection/_benchmarks/` (the `fs_hybr
 - 10-F1: FIXED. fit_B reused the name m for the shrinkage pseudo-count and the train MI. Renamed the score to `score` in run_ops.py. The claimed defect was verified in the code. Existing rows_B_*.jsonl files were not re-run or flagged. Tests: tests/feature_selection/test_w1130_fs_filters_and_benches.py::test_10_f1_fit_b_keeps_shrinkage_m
 
 - 10-F2: FIXED. Added _kill_workers(executor) in _runner_pool.py. It terminates, joins and, if needed, kills every worker in executor._processes. _Slot.recycle and the failed-startup path in _spawn call it before shutdown, so a timed-out cell no longer keeps running next to its replacement. The false docstring was corrected. Tests: test_10_f2_kill_workers_terminates_running_task
+
+- 10-F3: PARTIAL. round3_realdata_bench.flip_verdict uses the Student-t critical value (scipy.stats.t.ppf(0.975, n-1)) instead of 1.96, and a comment says the splits are not independent. The repeated-disjoint-seed protocol was not added; that would change the bench design. Tests: tests/feature_selection/test_w1201_p2_batch_06.py::test_10f3
+
+- 10-F4: FIXED. round4_broad_realdata_bench.run_dataset takes reraise_oom. load_with_retry passes True on the first attempt, so an OOM in a strategy propagates and triggers the half-budget retry. On the reduced attempt it is recorded as a FAILED row. Tests: test_10f4
+
+- 10-F5: FIXED. The round-3 load_real and the round-4 _clean_xy both use _real_beds._impute_missing (drop columns with more than 50% missing, median-impute the rest) instead of fillna(0.0). I did not route them through _real_beds._prepare or load_cached. Tests: test_10f5

@@ -205,7 +205,10 @@ def _collect_swaps_guarded(payload: object) -> tuple[list, list]:
         logger.warning("pre-dump swap collection failed, proceeding with an unswapped dump attempt: %s", e)
         # Defensive: a malformed payload should still attempt the dump; the
         # wrapping try/except below catches dump-time errors. Reset the swap
-        # lists so the restore loop at the bottom is a no-op.
+        # lists so the restore loop at the bottom is a no-op -- but ONLY after undoing whatever the walk already applied to the caller's
+        # live object graph (audit 40-F3); dropping the partial lists would leave _trainer / selector markers / compiled modules lost.
+        _save_mlframe_model_eager_fallback(compile_swaps)
+        _save_mlframe_model_re_fitting(bloat_strips)
         compile_swaps = []
         bloat_strips = []
     return compile_swaps, bloat_strips

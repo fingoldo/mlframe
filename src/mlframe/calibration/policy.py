@@ -229,6 +229,12 @@ def _normalize_binary_labels(y: np.ndarray) -> np.ndarray:
         raise ValueError(
             f"_ece_score: y_true must have exactly 2 distinct (finite) label values for binary " f"ECE; got {uniq.size} distinct value(s): {uniq.tolist()[:10]}"
         )
+    if arr.dtype.kind == "f":
+        # Non-finite labels must stay NaN (the kernel skips them); an int64 cast would turn NaN into garbage / class 0.
+        a64 = arr.astype(np.float64)
+        if uniq[0] == 0 and uniq[1] == 1:
+            return a64
+        return np.asarray(np.where(np.isfinite(a64), (a64 == float(uniq.max())).astype(np.float64), np.nan))
     if uniq[0] == 0 and uniq[1] == 1:
         return arr.astype(np.int64, copy=False)
     hi = uniq.max()
@@ -548,7 +554,7 @@ def _bootstrap_ece_with_indices(
             jackknife = _jackknife_ece(y_true, y_pred, n_bins=int(n_bins))
         if jackknife is None:
             jackknife = _jackknife_metric(y_true, y_pred, metric_fn)
-    lo, hi = _ci_from_samples(samples, point, alpha, method, jackknife)
+    lo, hi = _ci_from_samples(samples, point, alpha, method, jackknife, n_total=int(np.asarray(y_true).shape[0]))
     return {"point": point, "lo": lo, "hi": hi}
 
 
@@ -610,6 +616,9 @@ def _heldout_ece_inner_cv(
         train_mask[held] = False
         train_idx = all_idx[train_mask]
         if train_idx.shape[0] < 2:
+            continue
+        # A rare class can leave a held-out fold with one label value, for which ECE's two-label guard raises: skip it.
+        if np.unique(oof_y[held][np.isfinite(oof_y[held].astype(np.float64))]).size < 2:
             continue
         apply_fn = _fit_calibrator(name, oof_p_pos[train_idx], oof_y[train_idx])
         if apply_fn is None:

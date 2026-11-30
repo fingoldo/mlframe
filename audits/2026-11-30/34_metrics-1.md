@@ -37,3 +37,17 @@ Scope: all 30 files in manifests/34_metrics-1.txt (calibration plot and dispatch
 - `core.py`, `shared.py` (metrics, calibration, classification, regression) and the two `__init__.py` files were read and are re-export facades with no logic to report.
 
 - 34-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). _fast_mae_seq already carries @numba.njit(**NUMBA_NJIT_PARAMS). Tests: tests/test_w1130_misc_packages.py
+
+- 34-F2: FIXED. _classification_report.py: group_ids is filtered by the same finite-probability mask as y_true/y_pred before the AUC and group-size calls. Tests: test_34_f2_calibration_report_filters_group_ids_with_nan_probs
+
+- 34-F3: PARTIAL. _classification_extras.py: balanced_accuracy_binary and g_mean_binary now use the shared present-class recall helper, matching the fused block. Not changed: the third variant (fast_classification_report / iteration_metrics) still has its own definition. No existing test pinned the old standalone values. Tests: test_34_f3_balanced_accuracy_and_gmean_match_fused_block
+
+- 34-F4: FIXED. _classification_extras_blocks.py: kappa returns 1.0 for perfect agreement when 1-p_e == 0, as cohen_kappa_binary. Tests: test_34_f4_block_kappa_is_one_for_perfect_single_class
+
+- 34-F5: FIXED. _regression_metrics.py and _regression_extras.py: per-thread max loops use 'abs_err > m or abs_err != abs_err'; the extras combine step propagates NaN; _fast_max_error_par counts NaN residuals through an integer reduction and returns NaN. Tests: test_34_f5_parallel_max_error_propagates_nan
+
+- 34-F6: FIXED. _regression_corr.py: fast_kendall_tau returns NaN when either input contains NaN, before the kernel/scipy dispatch. Tests: test_34_f6_kendall_tau_nan_input_is_nan
+
+- 34-F7: FIXED. _regression_deviance.py: new _check_same_shape (equal length + equal shape) called in poisson, gamma and tweedie wrappers. Tests: test_34_f7_deviances_reject_length_mismatch
+
+- 34-F8: FIXED. scoring.py: fast_rmse and rmse_loss raise ValueError on any shape mismatch via a new shape-check helper. Tests: test_34_f8_fast_rmse_and_rmse_loss_reject_shape_mismatch

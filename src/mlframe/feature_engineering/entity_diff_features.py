@@ -14,7 +14,7 @@ from typing import Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from mlframe.feature_engineering.grouped import per_group_shift
+from mlframe.feature_engineering.grouped import per_group_shift_source_index
 
 
 def entity_diff_features(
@@ -66,10 +66,13 @@ def entity_diff_features(
     group_ids = df[entity_col].to_numpy()
     lag_list = list(n_ for n_ in (lags if lags is not None else [n]))
     diffs: dict[str, np.ndarray] = {}
+    # Group segmentation once per lag, shared by every column (it was redone per (column, lag): thousands of identical sorts; audit 05-F23).
+    lag_src = {lag: per_group_shift_source_index(group_ids, n=lag) for lag in dict.fromkeys(lag_list)}
     for col in feature_cols:
         values = df[col].to_numpy(dtype=np.float64)
         for lag in lag_list:
-            lagged = per_group_shift(values, group_ids, n=lag)
+            src = lag_src[lag]
+            lagged = np.where(src >= 0, values[np.maximum(src, 0)], np.nan)
             col_name = f"{col}{suffix}" if lags is None else f"{col}{suffix}_lag{lag}"
             diffs[col_name] = values - lagged
 

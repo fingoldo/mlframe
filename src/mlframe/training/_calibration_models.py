@@ -498,7 +498,9 @@ def calibrate_namespace_model(entry: Any, *, target_type: "TargetTypes | None" =
         return False
 
     wrapped: Any
-    _is_multi = _cp.ndim == 2 and _cp.shape[1] != 2
+    # A 2-label multilabel target also has (N, 2) probabilities but a 2-D (N, 2) target: decide from the target's shape first (audit 40-F8).
+    _is_multilabel_cy = _cy.ndim == 2 and _cy.shape[1] > 1
+    _is_multi = _cp.ndim == 2 and (_cp.shape[1] != 2 or _is_multilabel_cy)
     wrapped = _fit_calibrated_wrapper(entry, base, _cp, _cy, target_type, _is_multi)
 
     _stamp_calibrated_probs(entry, base, wrapped, _is_multi)

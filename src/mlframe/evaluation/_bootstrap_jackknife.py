@@ -29,12 +29,25 @@ from mlframe.utils.log_throttle import log_throttle
 _isfinite = math.isfinite
 
 
+def _apply_degraded_rule(samples: np.ndarray, n_failed: int, n_bootstrap: int, lo: float, hi: float) -> tuple[float, float, bool]:
+    """Widen ``(lo, hi)`` to the full surviving range when more than a quarter of the resamples failed; returns ``(lo, hi, degraded)``.
+
+    Shared by ``bootstrap_metrics`` and the fused binary bundle so both apply one rule (audit 03-F14): too few surviving resamples make a
+    percentile/BCa band over them misleadingly narrow.
+    """
+    degraded = n_failed > n_bootstrap // 4
+    if degraded:
+        return float(np.min(samples)), float(np.max(samples)), True
+    return lo, hi, False
+
+
 def _ci_from_samples(
     samples: np.ndarray,
     point: float,
     alpha: float,
     method: str,
     jackknife: Optional[np.ndarray] = None,
+    n_total: Optional[int] = None,
 ) -> tuple[float, float]:
     """Reduce a bootstrap distribution to a (lo, hi) CI by percentile or BCa.
 
@@ -44,6 +57,10 @@ def _ci_from_samples(
     sampling distribution (``acceleration`` from the jackknife). On skewed / bounded metrics (AUC near 1.0,
     Pearson r) percentile silently UNDER-COVERS; BCa recovers close-to-nominal coverage. When the BCa inputs
     are degenerate (no jackknife, all-equal samples, non-finite z0/a) BCa gracefully falls back to percentile.
+
+    ``n_total`` is the full sample size. When the jackknife was sub-sampled to ``m < n_total`` points, the
+    acceleration (``sum d^3 / (6 sum d^2 ^1.5)`` scales as ``m^-1/2``) is rescaled by ``sqrt(m / n_total)`` so it
+    estimates the full-sample value instead of being inflated by ``sqrt(n / m)``.
     """
     lo_pct = (alpha / 2.0) * 100.0
     hi_pct = (1.0 - alpha / 2.0) * 100.0
@@ -81,6 +98,8 @@ def _ci_from_samples(
     if denom == 0.0 or not np.isfinite(denom):
         return _pct_pair(lo_pct, hi_pct)
     a = float(np.sum(diffs**3) / denom)
+    if n_total is not None and n_total > jackknife.shape[0]:
+        a *= math.sqrt(jackknife.shape[0] / float(n_total))
 
     z_lo = stats.norm.ppf(alpha / 2.0)
     z_hi = stats.norm.ppf(1.0 - alpha / 2.0)

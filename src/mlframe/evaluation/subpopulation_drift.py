@@ -79,8 +79,8 @@ def subpopulation_ratio_drift_check(
 
     rows = []
     for value in all_values:
-        t_prev = float(train_prev.get(value, 0.0))
-        e_prev = float(test_prev.get(value, 0.0))
+        t_prev = _prevalence_of(train_prev, value)
+        e_prev = _prevalence_of(test_prev, value)
         ratio = _prevalence_ratio(t_prev, e_prev)
         row: dict[str, Union[str, float, bool]] = {
             "subgroup_value": value,
@@ -102,6 +102,13 @@ def subpopulation_ratio_drift_check(
         return pd.DataFrame(columns=columns)
     report = pd.DataFrame(rows)
     return report.sort_values("prevalence_ratio", ascending=False).reset_index(drop=True)
+
+
+def _prevalence_of(prevalence: pd.Series, value: object) -> float:
+    """Look ``value`` up in a ``value_counts`` Series; a NaN/None value is read via the index's NaN mask, since ``.get(nan)`` misses on object dtype."""
+    if pd.isna(value):
+        return float(prevalence[prevalence.index.isna()].sum())
+    return float(prevalence.get(value, 0.0))
 
 
 def _prevalence_ratio(train_prevalence: float, test_prevalence: float) -> float:

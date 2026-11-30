@@ -227,7 +227,9 @@ class EarlyStoppingWrapper(BaseEstimator):
             self.best_score_ = score
             # Snapshot AT the best iteration: a live reference would keep mutating in later iterations, so
             # best_model_ would hold the FINAL (often degraded) weights -- silently defeating ES.
-            self.best_model_ = copy.deepcopy(model_provider())
+            # ``None`` means the caller snapshots once itself after the loop (staged backend: every improving stage would copy the whole grown ensemble).
+            if model_provider is not None:
+                self.best_model_ = copy.deepcopy(model_provider())
             self.no_improvement_count_ = 0
         else:
             self.no_improvement_count_ += 1
@@ -281,9 +283,10 @@ class EarlyStoppingWrapper(BaseEstimator):
         else:
             stages = self.estimator_.staged_predict(X_val)
         best_stage = 0
+        self.best_model_ = None
         for stage, y_pred in enumerate(stages, start=1):
             score = scoring(y_val, y_pred)
-            stop = stage >= self.start_iter and self._consider(score, lambda: self.estimator_)
+            stop = stage >= self.start_iter and self._consider(score, None)
             if self.no_improvement_count_ == 0:
                 best_stage = stage
             if stop:
@@ -299,8 +302,10 @@ class EarlyStoppingWrapper(BaseEstimator):
         # ``set_params(n_estimators=best_stage)`` left the snapshot predicting with every stage it had grown --
         # early stopping had NO effect at all on this backend, while ``best_score_`` and ``n_iterations_`` went
         # on reporting a plausible stop. Slicing ``estimators_`` is what the staged curve was measuring.
-        if self.best_model_ is None or best_stage <= 0:
+        if best_stage <= 0:
             return
+        # ONE deep copy of the grown ensemble, after the sweep (a copy per improving stage was O(stages^2)).
+        self.best_model_ = copy.deepcopy(self.estimator_)
         _truncate_fitted_stages(self.best_model_, best_stage)
 
     def _fit_warm(self, X_train, y_train, X_val, y_val, scoring, n_attr, deadline):

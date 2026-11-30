@@ -70,7 +70,8 @@ def _key(data: Any, classes_y: np.ndarray, cand: Sequence[int], kwargs: dict) ->
     from mlframe._array_buffer import array_buffer
     h = new_content_hasher()
     h.update(array_buffer(np.asarray(data)[:, list(cand)]))
-    h.update(array_buffer(classes_y))
+    # Normalised to int64 codes: the early prefetch (merge_vars dtype) and the step prefetch can carry the same codes in different dtypes, which must not read as different keys.
+    h.update(array_buffer(np.ascontiguousarray(np.asarray(classes_y), dtype=np.int64)))
     return (h.hexdigest(), tuple(cand), tuple(sorted(kwargs.items())))
 
 
@@ -97,6 +98,8 @@ def prefetch_surrogate_seeds(self: Any, *, num_fs_steps: int, data: Any, cols: S
                 return  # the early start (before the screening) is this very call
             if _EXECUTOR is None:
                 _EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gbm_seeder")
+            if pending is not None:
+                pending[-1].cancel()  # a stale job of another key must not keep the single worker busy ahead of the new one (no-op once it is running)
             _PENDING[id(self)] = (self, key, _EXECUTOR.submit(surrogate_gbm_interaction_seeds, data, y, cand, **kwargs))
     except Exception as exc:
         log_throttle(logger, "gbm_seeder_prefetch.start", logging.WARNING, "surrogate seeder prefetch not started (%s); the seeder runs in place", exc)

@@ -180,7 +180,12 @@ def compute_mtr_oof_nnls_weights(
         surv_idx = np.asarray(survivors, dtype=np.intp)
         oof_surv = oof[surv_idx]  # (n_surv, n, k); all-finite by construction
         for kk in range(k):
-            w_k = _nnls_one_column(oof_surv[:, :, kk].T, y_arr[:, kk], kk, len(survivors))
+            A_k, b_k = oof_surv[:, :, kk].T, y_arr[:, kk]
+            if sw_arr is not None:
+                # Weighted least squares: the blend minimises the SAME weighted objective the components were refit on (audit 47-F1).
+                sqrt_w = np.sqrt(np.clip(np.nan_to_num(np.asarray(sw_arr, dtype=np.float64).reshape(-1)[:n], nan=0.0), 0.0, None))
+                A_k, b_k = A_k * sqrt_w[:, None], b_k * sqrt_w
+            w_k = _nnls_one_column(A_k, b_k, kk, len(survivors))
             if float(w_k.sum()) > 0:
                 weights[surv_idx, kk] = w_k
             else:

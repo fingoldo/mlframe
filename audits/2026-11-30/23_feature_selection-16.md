@@ -22,3 +22,7 @@ Scope: manifest 23_feature_selection-16.txt (51 files, ~15.7k lines) at master c
 - `_mrmr_tree_rescue`: the `factors_to_use` restriction applies to the fit itself, ties rank stably, and the column-count mismatch guard returns early.
 - `_oof_cell2d_fe`, `_oof_warp_fe`: the OOF table of a row is fitted on the other folds only (no self-leakage). Held-out MI is computed on odd rows with edges from even rows. Non-finite coordinates fall back to the fill. Device and host paths keep the same candidate order.
 - `_mrmr_passthrough`: sampling-based detection with a bounded scan, NaN cells skipped.
+
+- 23-F1: FIXED. partial_fit validates weight length and trims first-call weights to the windowed buffer. Tests: test_partial_fit_first_call_trims_weights_with_window
+
+- 23-F2: FIXED. New per-row weight buffer _partial_fit_w_buffer_ (setstate default, reset on explicit fit), validated every call, trimmed with the window and multiplied into decay weights at refit. _weight_trailing_batch is now unused but kept. Tests: test_partial_fit_buffered_batch_weights_are_kept_and_validated

@@ -370,13 +370,14 @@ def _lag_floor_rmse(df, target_col, lag_values, n, rows_hold, y_hold):
 
 
 def _holdout_split(grp_sub, n_sub, holdout_frac, rng, min_groups):
-    """Group-disjoint holdout split when a usable group key exists, else a random one."""
-    split = None
+    """Group-disjoint holdout split when a group key exists, a random one when no groups were supplied.
+
+    Returns ``None`` when groups WERE supplied but a group-disjoint split is impossible: a random holdout would share groups between
+    the fit and holdout rows, so the measurement would not be honest (audit 47-F2) and the caller must return ``proceed``.
+    """
     if grp_sub is not None:
-        split = _group_disjoint_split(grp_sub, holdout_frac, rng, min_groups)
-    if split is None:
-        split = _random_split(n_sub, holdout_frac, rng)
-    return split
+        return _group_disjoint_split(grp_sub, holdout_frac, rng, min_groups)
+    return _random_split(n_sub, holdout_frac, rng)
 
 
 def measure_achievable_ceiling(
@@ -440,6 +441,8 @@ def measure_achievable_ceiling(
 
     # Group-disjoint holdout when a usable group key exists; random holdout otherwise.
     split = _holdout_split(grp_sub, y_sub.shape[0], holdout_frac, rng, min_groups)
+    if split is None:
+        return _proceed("group-disjoint holdout impossible (too few groups or rows); a random holdout would leak groups, so the ceiling is unmeasurable", lag1_ar=lag1_ar)
     fit_pos, hold_pos = split
     if fit_pos.size < _MIN_HOLDOUT_ROWS or hold_pos.size < _MIN_HOLDOUT_ROWS:
         return _proceed(f"holdout too small (fit={fit_pos.size}, hold={hold_pos.size})", lag1_ar=lag1_ar)

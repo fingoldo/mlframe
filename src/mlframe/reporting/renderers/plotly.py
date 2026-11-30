@@ -43,6 +43,7 @@ from ._kaleido import (
 from ._plotly_interactivity import apply_interactivity, html_config
 from ._plotly_render_layout import _apply_legend_layout, _subplot_specs, _subplot_titles
 from ._plotly_spacing import horizontal_spacing_fraction, row_bottom_furniture_px, vertical_spacing_fraction
+from ._plotly_asinh import asinh_t, asinh_ticks
 from ._plotly_color import _mpl_to_plotly_cmap
 from ._shared_helpers import (  # noqa: F401 -- _HEATMAP_MAX_TICKS re-exported for callers importing the tick-thinning constant from this module
     _HEATMAP_CELL_TEXT_MAX, _HEATMAP_MAX_TICKS, _HIST_PREBIN_THRESHOLD, _SCATTER_MAX_POINTS, PX_PER_INCH,
@@ -512,9 +513,22 @@ class PlotlyRenderer:
 
         self._draw_normal_overlay(fig, p, row, col, overlay_x_lo, overlay_x_hi)
 
+        _asinh_hist = getattr(p, "xscale", "linear") == "asinh"
+        _hist_lw = float(getattr(p, "xscale_linear_width", 1.0))
         if p.xlim is not None:
-            fig.update_xaxes(range=list(p.xlim), row=row, col=col)
+            fig.update_xaxes(range=[float(v) for v in (asinh_t(list(p.xlim), _hist_lw) if _asinh_hist else p.xlim)], row=row, col=col)
         fig.update_xaxes(title_text=p.xlabel, row=row, col=col, showgrid=p.grid)
+        if _asinh_hist:
+            if bin_centers is not None and len(bin_centers) > 0:
+                _w = np.asarray(width0 if width0 is not None else (p.bin_width if p.bin_width is not None else 0.0), dtype=float)
+                _d_lo, _d_hi = float(np.min(np.asarray(bin_centers) - _w / 2.0)), float(np.max(np.asarray(bin_centers) + _w / 2.0))
+            else:
+                _rv = np.asarray(p.values, dtype=float).ravel()
+                _rv = _rv[np.isfinite(_rv)]
+                _d_lo, _d_hi = (float(_rv.min()), float(_rv.max())) if _rv.size else (0.0, 0.0)
+            _tk = asinh_ticks(_d_lo, _d_hi, _hist_lw)
+            if _tk is not None:
+                fig.update_xaxes(tickmode="array", tickvals=_tk[0], ticktext=_tk[1], row=row, col=col)
         # Tick DENSITY, not just the scale type. The matplotlib twin installs a LogLocator with the 2/5
         # subdivisions (or a MaxNLocator on a linear axis) because the stock locators label one decade on a
         # histogram spanning a decade and a bit -- an axis carrying a scale name and no readable values.
@@ -559,6 +573,13 @@ class PlotlyRenderer:
         else:
             width_any = float(cast(float, width0))
         width = width_any
+        _x_bars = np.asarray(bin_centers)
+        if getattr(p, "xscale", "linear") == "asinh" and len(bin_centers) > 0:
+            # No asinh axis in plotly: place each bar between its transformed edges so uneven widths survive (audit 38-F6).
+            _lw = float(getattr(p, "xscale_linear_width", 1.0))
+            _half = np.asarray(width, dtype=float) / 2.0
+            _t_lo, _t_hi = asinh_t(_x_bars - _half, _lw), asinh_t(_x_bars + _half, _lw)
+            _x_bars, width = (_t_lo + _t_hi) / 2.0, _t_hi - _t_lo
         colors_kw: dict[str, Any] = dict(color=p.color)
         if p.bar_colors is not None:
             # The range and its degeneracy guard were computed and then discarded -- `colors_kw` was
@@ -576,14 +597,12 @@ class PlotlyRenderer:
                 cmax=_h_max,
             )
         fig.add_trace(
-            go.Bar(
-                x=np.asarray(bin_centers), y=np.asarray(heights), width=width, marker=dict(line=dict(color="white", width=0.5), **colors_kw), showlegend=False
-            ),
+            go.Bar(x=_x_bars, y=np.asarray(heights), width=width, marker=dict(line=dict(color="white", width=0.5), **colors_kw), showlegend=False),
             row=row,
             col=col,
         )
         if len(bin_centers) > 0:
-            overlay_x_lo, overlay_x_hi = histogram_bar_extent(bin_centers, width)
+            overlay_x_lo, overlay_x_hi = histogram_bar_extent(bin_centers, width_any)
         return overlay_x_lo, overlay_x_hi, heights
 
     def _draw_raw_histogram(self, fig, p: HistogramPanelSpec, row: int, col: int) -> None:
@@ -593,6 +612,8 @@ class PlotlyRenderer:
         # go.Histogram silently renders an empty framed panel instead, which reads as "no data at all".
         raw_vals = np.asarray(p.values, dtype=float).ravel()
         raw_vals = raw_vals[np.isfinite(raw_vals)]
+        if raw_vals.size and getattr(p, "xscale", "linear") == "asinh":
+            raw_vals = asinh_t(raw_vals, float(getattr(p, "xscale_linear_width", 1.0)))
         if raw_vals.size:
             fig.add_trace(
                 go.Histogram(x=raw_vals,
@@ -623,8 +644,9 @@ class PlotlyRenderer:
             x_grid = np.linspace(overlay_x_lo, overlay_x_hi, 200)
             normal_pdf = 1 / (sigma * np.sqrt(2 * np.pi)) * np.exp(-0.5 * ((x_grid - mu) / sigma) ** 2)
             label = p.overlay_label if p.overlay_label is not None else f"Normal(mu={mu:.2g}, sigma={sigma:.2g})"
+            _x_plot = asinh_t(x_grid, float(getattr(p, "xscale_linear_width", 1.0))) if getattr(p, "xscale", "linear") == "asinh" else x_grid
             fig.add_trace(
-                go.Scatter(x=x_grid, y=normal_pdf, mode="lines", line=dict(color=NORMAL_OVERLAY, dash="dash", width=1.4), name=label, showlegend=True),
+                go.Scatter(x=_x_plot, y=normal_pdf, mode="lines", line=dict(color=NORMAL_OVERLAY, dash="dash", width=1.4), name=label, showlegend=True),
                 row=row,
                 col=col,
             )

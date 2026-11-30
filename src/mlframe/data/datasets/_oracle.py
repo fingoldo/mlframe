@@ -162,10 +162,9 @@ def _miller_madow(column: np.ndarray, labels: np.ndarray, n_bins: int) -> float:
     if n <= 1:
         return plugin
     classes = int(np.unique(labels).size)
-    # (cells - rows - cols + 1) / (2n): the standard first-order correction for the entropy plug-in's
-    # downward bias in mutual information.
+    # (Kx-1)(Ky-1) / (2n): the first-order UPWARD bias of the plug-in MI (the joint entropy's downward bias dominates). Subtract it.
     correction = (n_bins * classes - n_bins - classes + 1) / (2.0 * n)
-    return float(plugin + correction)
+    return float(max(plugin - correction, 0.0))
 
 
 def _coverage_adjusted_plugin(column: np.ndarray, labels: np.ndarray, n_bins: int) -> float:

@@ -30,3 +30,13 @@ Scope: the manifest `47_training-8.txt` lists 57 files. I read about 25 of them 
 - `_phase_composite_discovery_dedup.py` and `_phase_composite_discovery_gates.py` (`_drop_below_honest_gain_floor`, `select_composites_to_train`, `rank_pending_composites`): NaN gains are dropped explicitly, ids are used instead of dict equality, and the tiers are ranked separately.
 - `unary.py`: the YJ, Box-Cox and signed-power forward and inverse maths is consistent. The base floor and T-range clamp are applied on inverse. The Box-Cox scaling is applied once. The quantile-normal ties and clipping are consistent. The chain functions forward `sample_weight` only when the fit accepts it.
 - No unseeded RNG, salted `hash()` or global RNG use was found in the files read. A grep over the whole manifest for these patterns was clean.
+
+- 47-F1: FIXED. _phase_composite_post_xt_mtr_oof.py: per column, A_k and b_k are scaled by sqrt(sample_weight) (NaN->0, clipped >=0) before NNLS, so the blend minimises the weighted objective. Tests: test_47_f1
+
+- 47-F2: FIXED. _achievable_ceiling.py: _holdout_split returns None when groups were supplied but a group-disjoint split is impossible, and measure_achievable_ceiling returns a proceed verdict saying the ceiling is unmeasurable. A random holdout is used only when no groups were supplied. Tests: test_47_f2
+
+- 47-F3: FIXED. _phase_drift_snapshot.py: cache entries are (weakref(train_df), sets) and are trusted only if the weakref still resolves to the current frame. Frames that cannot be weakly referenced are not cached. Tests: test_47_f3 (simulated id recycling)
+
+- 47-F4: FIXED. _inject_lag_predict failure now logs via log_throttle at WARNING with the exception type and message, instead of DEBUG. Tests: test_47_f4
+
+- 47-F5: FIXED. _ensemble_chooser.py: pass 1 ranks only on a probe every candidate exposes (falls through oof -> val -> test otherwise). Pass 2, used only when no probe covers all candidates, keeps the old partial ranking but logs a throttled WARNING naming the excluded flavours. Tests: test_47_f5 x2

@@ -539,4 +539,4 @@ def wavelet_denoise(
         else:
             raise ValueError(f"mode must be 'soft' or 'hard', got {mode!r}")
         new_coeffs.append(d2)
-    return waverec(new_coeffs, wavelet)
+    return np.asarray(waverec(new_coeffs, wavelet))[: len(signal)]  # odd lengths reconstruct one sample long (07-F10)

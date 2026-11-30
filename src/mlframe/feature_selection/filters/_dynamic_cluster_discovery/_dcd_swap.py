@@ -21,7 +21,7 @@ import numpy as np
 
 from .._fe_usability_signal import _crit_np_dtype
 
-from ._dcd_metrics import _binarize_aggregate
+from ._dcd_metrics import _aggregate_fit_edges, _binarize_aggregate
 from types import SimpleNamespace as _SimpleNamespace
 
 if TYPE_CHECKING:
@@ -528,8 +528,9 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
             # uses identical edges at transform-time (no re-quantile drift).
             _bin = np.asarray(decision.binned_rep)
             if _bin.size > 0:
-                n_bins_eff = int(_bin.max()) + 1
-                _q_arr = np.linspace(0.0, 100.0, n_bins_eff + 1)
+                # Edges follow the SAME rule/bin count as ``_binarize_aggregate`` used for ``decision.binned_rep`` (method-aware; quantile ties collapse the
+                # same way), so ``apply_recipe`` bins rows exactly as the fit-time selection scored them.
+                _req_bins = int(decision.rep_n_bins) if int(decision.rep_n_bins) >= 2 else int(_bin.max()) + 1
                 # Derive edges from the continuous rep consistent with the fit-time binning.
                 try:
                     if decision.rep_continuous is not None:
@@ -541,7 +542,7 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
                             np.asarray(decision.rep_continuous, dtype=_crit_np_dtype()),
                             copy=False, nan=0.0, posinf=0.0, neginf=0.0,
                         )
-                        _edges = np.nanpercentile(_cont, _q_arr)
+                        _edges = _aggregate_fit_edges(_cont, method=str(state.quantization_method), n_bins=_req_bins)
                         _quant["edges"] = _edges.tolist()
                     elif state.X_raw_ref is not None and hasattr(state.X_raw_ref, "columns"):
                         # Fallback: reconstruct the standardized + sign-aligned matrix the swap
@@ -573,7 +574,7 @@ def _register_engineered_recipe(state: DCDState, decision: SwapDecision, enginee
                         _cont = np.nan_to_num(
                             _cont, copy=False, nan=0.0, posinf=0.0, neginf=0.0,
                         )
-                        _edges = np.nanpercentile(_cont, _q_arr)
+                        _edges = _aggregate_fit_edges(_cont, method=str(state.quantization_method), n_bins=_req_bins)
                         _quant["edges"] = _edges.tolist()
                 except Exception as e:
                     log_throttle(logger, "dcd_swap.recipe_edges_failed", logging.WARNING, "cluster-aggregate %r: fit-time bin edges not stored (%s: %s); transform re-quantiles", decision.aggregate_name, type(e).__name__, e)

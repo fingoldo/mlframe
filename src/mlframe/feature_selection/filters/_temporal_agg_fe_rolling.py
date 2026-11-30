@@ -283,13 +283,35 @@ def apply_temporal_rolling(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarr
     n = len(X_test)
     out = np.full(n, prior, dtype=_STAT_DTYPE)
     order = _stable_time_order(times_num)
-    # FUTURE (perf): this per-row concatenate+mask reduce is O(N^2) per entity,
-    # same shape as the expanding replay that was converted to O(N) accumulators.
-    # A two-pointer sliding window (monotone left bound, since `t` is
-    # non-decreasing within an entity's processing order) would make it O(N) for
-    # mean/count/min/max, but train/test time interleaving + window eviction of
-    # min/max needs a monotonic deque - deferred as the rolling path is opt-in
-    # (windows default empty) and correctness risk is higher than the win here.
+    if stat in _EXPANDING_STAT_CODE:
+        # The train history and the test rows form ONE (entity, time) stream scored by the fit's njit kernel (count/mean/std/min/max over the strict-past window), instead of rebuilding
+        # both histories as arrays for every test row. Only the median (not a kernel stat) takes the per-row path below.
+        keys = np.asarray([str(k) for k in key], dtype=object)
+        ents, codes_test = np.unique(keys, return_inverse=True)
+        h_t_parts, h_v_parts, h_c_parts = [], [], []
+        for c, ent in enumerate(ents):
+            h = history.get(str(ent), {})
+            h_t = np.asarray(h.get("t", []), dtype=times_num.dtype)
+            h_v = np.asarray(h.get("v", []), dtype=_STAT_DTYPE)
+            m = min(h_t.size, h_v.size)
+            h_t_parts.append(h_t[:m])
+            h_v_parts.append(h_v[:m])
+            h_c_parts.append(np.full(m, c, dtype=np.int64))
+        n_hist = int(sum(part.size for part in h_t_parts))
+        all_t = np.concatenate([*h_t_parts, times_num])
+        all_v = np.concatenate([*h_v_parts, vals])
+        all_c = np.concatenate([*h_c_parts, np.asarray(codes_test, dtype=np.int64).ravel()])
+        stream = np.argsort(all_t, kind="mergesort")
+        res = np.asarray(
+            _rolling_stat_past_only_njit(
+                np.ascontiguousarray(all_t[stream]), np.ascontiguousarray(all_v[stream]), np.ascontiguousarray(all_c[stream]),
+                td, _EXPANDING_STAT_CODE[stat], max(int(ents.size), 1),
+            )
+        )
+        res_by_row = np.empty(all_t.size, dtype=_STAT_DTYPE)
+        res_by_row[stream] = res
+        test_res = res_by_row[n_hist:]
+        return np.where(np.isfinite(test_res), test_res, prior).astype(_STAT_DTYPE, copy=False)
     test_hist: dict[str, dict] = {}
     for idx in order:
         ent = str(key[idx])

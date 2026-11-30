@@ -720,7 +720,7 @@ def _fused_regression_ext_pass1_par(
             abs_err = err if err >= 0.0 else -err
             s_abs += abs_err
             s_sqr += err * err
-            if abs_err > m_abs:
+            if abs_err > m_abs or abs_err != abs_err:  # propagate a NaN residual (audit 34-F5)
                 m_abs = abs_err
             s_y += yt
             s_p += yp
@@ -753,7 +753,7 @@ def _fused_regression_ext_pass1_par(
     for tid in range(n_threads):
         sum_abs += l_sum_abs[tid]
         sum_sqr += l_sum_sqr[tid]
-        if l_max_abs[tid] > max_abs:
+        if l_max_abs[tid] > max_abs or l_max_abs[tid] != l_max_abs[tid]:
             max_abs = l_max_abs[tid]
         sum_y += l_sum_y[tid]
         sum_p += l_sum_p[tid]

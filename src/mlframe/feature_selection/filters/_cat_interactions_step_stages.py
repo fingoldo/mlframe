@@ -84,7 +84,7 @@ def _stage_candidates(
     st.cache_active = getattr(cfg, "enable_streaming_cache", False) and streaming_cache is not None and streaming_cache  # non-empty
     # Content signature of the (discretized) target - gates cache reuse so a changed Y invalidates the
     # cached MI(X;Y) even when X's distribution is unchanged.
-    from .cat_interactions import _target_signature
+    from .cat_interactions import _column_content_hash, _target_signature
     st.target_sig = _target_signature(data[:, target_indices])
     st.new_signatures = {}
     st.candidate_mi, st.new_signatures = _run_cat_interactio_cache_active(st.cache_active, streaming_cache, data, st.candidate_idxs_arr, nbins, cfg, st.target_sig, verbose, classes_y, freqs_y, dtype, st.new_signatures)
@@ -94,6 +94,7 @@ def _stage_candidates(
         st.state.streaming_cache_out = {
             "target_sig": st.target_sig,
             "col_signatures": st.new_signatures,
+            "col_hashes": {int(i): _column_content_hash(data[:, int(i)]) for i in st.candidate_idxs_arr},
             "marginal_mis": {int(st.candidate_idxs_arr[k]): float(st.candidate_mi[k]) for k in range(len(st.candidate_idxs_arr))},
         }
     # marginal_floor prune
@@ -212,16 +213,18 @@ def _stage_select_survivors(
     # ---- Anti-redundancy re-rank (opt-in via anti_redundancy_beta>0) ----
     # Adjusts each survivor's score by ``beta * mean_z I(merged; Z)`` where Z ranges over already-selected features in ``selected_so_far``. No-op when beta=0 or selected_so_far is empty.
     if selected_so_far:
-        st.ii_arr, st.selected_idx = _anti_redundancy_rerank(
+        # The penalised score only RANKS/floors the survivors; ``st.ii_arr`` stays the raw II statistic so the permutation / bandit / bootstrap
+        # confirmation and the diagnostics compare the true II against its (unpenalised) null.
+        _ar_scored, st.selected_idx = _anti_redundancy_rerank(
             factors_data=data, pairs_a=pairs_a, pairs_b=pairs_b,
             selected_idx=st.selected_idx, ii_arr=st.ii_arr,
             nbins=nbins, selected_so_far=selected_so_far,
             classes_y=classes_y, cfg=cfg, dtype=dtype, verbose=verbose,
             weights=weights if use_weights else None,
         )
-        # Re-apply the floor after anti-redundancy correction
+        # Re-apply the floor after anti-redundancy correction (on the penalised score)
         st.floor = resolve_min_interaction_information(cfg, st.n_samples)
-        st.keep = _selection_keep_mask(cfg, st.ii_arr, st.selected_idx, st.floor)
+        st.keep = _selection_keep_mask(cfg, _ar_scored, st.selected_idx, st.floor)
         st.selected_idx = st.selected_idx[st.keep]
         if len(st.selected_idx) == 0:
             return _skipped(st, verbose, "cat-FE: 0 pairs survived anti-redundancy floor")

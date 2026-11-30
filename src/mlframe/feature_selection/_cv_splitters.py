@@ -241,8 +241,15 @@ class TimestampOrderedSplit:
         """Yield ``(train_idx, test_idx)`` pairs; every test row is later than every train row of its fold."""
         n = _n_rows(X, y, groups)
         order = self._order(n)
-        if groups is None and self.groups is not None and len(self.groups) == n:
-            groups = self.groups
+        if groups is None and self.groups is not None:
+            if len(self.groups) == n:
+                groups = self.groups
+            else:
+                logger.warning(
+                    "TimestampOrderedSplit: holds %d bound groups but was asked to split %d rows; splitting WITHOUT group isolation, so the same "
+                    "entity can land in train and test. Rebuild the splitter with groups matching these rows.",
+                    len(self.groups), n,
+                )
         if groups is None and getattr(self, "_groups_dropped", False):
             logger.warning(
                 "TimestampOrderedSplit: its bound groups were not pickled; splitting without group isolation. Rebuild the splitter with groups to refit.",

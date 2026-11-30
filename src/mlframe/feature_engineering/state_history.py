@@ -54,6 +54,33 @@ def _collapse_short_dwells_numpy(codes_sorted: np.ndarray, starts: np.ndarray, e
                 i = j
 
 
+def _causal_debounce_numpy(codes_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, min_dwell_duration: float) -> np.ndarray:
+    """Causal flicker filter: a new state becomes the effective state only once it has lasted ``min_dwell_duration`` rows.
+
+    Row ``t`` depends on rows ``<= t`` only (audit 05-F9), so training-time features equal what a serving system that cannot see a run's end
+    would compute. A run shorter than the threshold never becomes effective, so it never enters the history.
+    """
+    out = codes_sorted.copy()
+    for g in range(starts.shape[0]):
+        s, e = starts[g], ends[g]
+        if e <= s:
+            continue
+        confirmed = codes_sorted[s]
+        cand = codes_sorted[s]
+        run = 1
+        for i in range(s, e):
+            if i > s:
+                if codes_sorted[i] == cand:
+                    run += 1
+                else:
+                    cand = codes_sorted[i]
+                    run = 1
+                if cand != confirmed and run >= min_dwell_duration:
+                    confirmed = cand
+            out[i] = confirmed
+    return out
+
+
 def _state_history_numpy(codes_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, k: int) -> Tuple[np.ndarray, np.ndarray]:
     """Pure-numpy computation of each row's last-k prior state codes and their run durations within each group."""
     n = codes_sorted.shape[0]
@@ -124,10 +151,11 @@ if _NUMBA_AVAILABLE:
     # identical body under a new name -- numba.njit accepts an existing function directly, so there is only
     # ever one physical copy of this algorithm's source in the file.
     _state_history_njit = numba.njit(cache=True)(_state_history_numpy)
+    _causal_debounce_njit = numba.njit(cache=True)(_causal_debounce_numpy)
 
 
 def last_k_distinct_states_with_durations(
-    state_codes: np.ndarray, group_ids: np.ndarray, k: int = 10, min_dwell_duration: Optional[float] = None
+    state_codes: np.ndarray, group_ids: np.ndarray, k: int = 10, min_dwell_duration: Optional[float] = None, causal_dwell: bool = True
 ) -> Dict[str, np.ndarray]:
     """Per-row history of the last ``k`` distinct COMPLETED state segments preceding each row.
 
@@ -147,7 +175,13 @@ def last_k_distinct_states_with_durations(
         change: it is relabeled to the state of an adjacent stable run BEFORE segmenting, so it never
         produces its own spurious entry in the last-K history and never splits the surrounding stable
         segment's dwell duration. Relabeling cascades within a group (a merge can expose or shorten a
-        further run) until no run in the group is below threshold.
+        further run) until no run in the group is below threshold. See ``causal_dwell``.
+    causal_dwell
+        Only used with ``min_dwell_duration``. ``True`` (default): causal debounce -- a new state is adopted only
+        once it has lasted ``min_dwell_duration`` rows, so every row depends on earlier rows only and training
+        features match serving (audit 05-F9). ``False``: the legacy whole-group relabelling, which is NON-causal
+        (whether the current run is flicker depends on future rows); use it only for offline analysis, never to
+        build training features.
 
     Returns
     -------
@@ -163,7 +197,12 @@ def last_k_distinct_states_with_durations(
     sort_idx, starts, ends = iter_group_segments(group_ids)
     codes_sorted = codes_arr[sort_idx]
 
-    if min_dwell_duration is not None:
+    if min_dwell_duration is not None and causal_dwell:
+        if _NUMBA_AVAILABLE:
+            codes_sorted = _causal_debounce_njit(codes_sorted, starts.astype(np.int64), ends.astype(np.int64), float(min_dwell_duration))
+        else:
+            codes_sorted = _causal_debounce_numpy(codes_sorted, starts, ends, float(min_dwell_duration))
+    elif min_dwell_duration is not None:
         if _NUMBA_AVAILABLE:
             _collapse_short_dwells_njit(codes_sorted, starts.astype(np.int64), ends.astype(np.int64), float(min_dwell_duration))
         else:

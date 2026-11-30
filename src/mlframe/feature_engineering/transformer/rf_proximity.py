@@ -79,6 +79,9 @@ def _leaf_embedding(model, X: np.ndarray, num_leaves: int) -> sp.csr_matrix:
     return S
 
 
+_TOPK_BLOCK_BYTES = 256 * 1024 * 1024  # dense similarity block budget per query chunk
+
+
 def _topk_proximity(S_query: sp.csr_matrix, S_bank: sp.csr_matrix, k: int) -> tuple[np.ndarray, np.ndarray]:
     """Top-k cosine similarity from each query row against the bank rows.
 
@@ -95,24 +98,26 @@ def _topk_proximity(S_query: sp.csr_matrix, S_bank: sp.csr_matrix, k: int) -> tu
     # BLAS variant was ~2x on the matmul but requires materializing the full dense bank
     # (n_bank*n_features) — a larger, unconditional dense allocation, out of CPX38's stated scope.
     # Dot product yields cosine similarity since both inputs are L2-normalised.
-    sim_dense = (S_query @ S_bank.T).toarray()  # (n_query, n_bank) float32
-    # Top-k per row.
-    n_query = sim_dense.shape[0]
-    n_bank = sim_dense.shape[1]
+    n_query = S_query.shape[0]
+    n_bank = S_bank.shape[0]
     if k >= n_bank:
         k = n_bank
-    # argpartition for top-k indices (unsorted).
-    # Largest k directly: partitioning the negated matrix allocated a full second copy of the (n_query, n_bank) block for no benefit.
-    part_idx = np.argpartition(sim_dense, kth=n_bank - k, axis=1)[:, n_bank - k :]  # (n_query, k)
-    # Sort the top-k by similarity for stable downstream softmax. kind="stable" makes the neighbour order
-    # deterministic among tied similarities (RF proximities are quantised co-occurrence ratios, so ties are
-    # common); the softmax aggregate itself is order-invariant, but a stable order keeps the emitted
-    # topk_ids reproducible.
-    row_idx = np.arange(n_query)[:, None]
-    part_sims = sim_dense[row_idx, part_idx]
-    sort_idx = np.argsort(-part_sims, axis=1, kind="stable")
-    topk_ids = part_idx[row_idx, sort_idx]
-    topk_sims = part_sims[row_idx, sort_idx]
+    # Row blocks bound the dense (block, n_bank) float32 similarity to ~_TOPK_BLOCK_BYTES, so memory no longer scales with n_query * n_bank (07-F12).
+    block = max(1, min(n_query, _TOPK_BLOCK_BYTES // max(1, 4 * n_bank))) if n_query else 1
+    S_bank_T = S_bank.T.tocsr()
+    topk_ids = np.empty((n_query, k), dtype=np.int64)
+    topk_sims = np.empty((n_query, k), dtype=np.float32)
+    for lo in range(0, n_query, block):
+        hi = min(n_query, lo + block)
+        sim_dense = (S_query[lo:hi] @ S_bank_T).toarray()  # (block, n_bank) float32
+        # Largest k directly: partitioning the negated matrix allocated a full second copy of the block for no benefit.
+        part_idx = np.argpartition(sim_dense, kth=n_bank - k, axis=1)[:, n_bank - k :]  # (block, k)
+        # kind="stable" keeps the neighbour order deterministic among tied similarities (RF proximities are quantised co-occurrence ratios, so ties are common).
+        row_idx = np.arange(hi - lo)[:, None]
+        part_sims = sim_dense[row_idx, part_idx]
+        sort_idx = np.argsort(-part_sims, axis=1, kind="stable")
+        topk_ids[lo:hi] = part_idx[row_idx, sort_idx]
+        topk_sims[lo:hi] = part_sims[row_idx, sort_idx]
     return topk_ids.astype(np.int64), topk_sims.astype(np.float32)
 
 
@@ -182,8 +187,8 @@ def compute_rf_proximity_attention(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    y_mean_out: np.ndarray = np.zeros(n_train, dtype=dtype)
-    y_std_out: np.ndarray = np.zeros(n_train, dtype=dtype)
+    y_mean_out: np.ndarray = np.full(n_train, np.nan, dtype=dtype)
+    y_std_out: np.ndarray = np.full(n_train, np.nan, dtype=dtype)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         X_tr = X_train_f[train_idx]

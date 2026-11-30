@@ -778,6 +778,7 @@ def _mi_direct_null_mean_path(
 
 def _permutation_test_mi(original_mi, npermutations, max_failed, min_nonzero_confidence, parallelism, classes_x, freqs_x, classes_y_safe, classes_y, freqs_y, base_seed, dtype, _use_su, confidence):
     """Run the permutation test of the original MI."""
+    _full_budget_for_p: Optional[int] = npermutations
     if original_mi > 0 and npermutations > 0:
         _use_mm = use_mi_miller_madow() and not _use_su
         _use_cs = use_mi_chao_shen() and not _use_su
@@ -819,6 +820,11 @@ def _permutation_test_mi(original_mi, npermutations, max_failed, min_nonzero_con
             _rate_floor = float(1.0 - float(min_nonzero_confidence))
             if nfailed >= max_failed or (n_checked > 0 and (nfailed / float(n_checked)) >= _rate_floor):
                 original_mi = 0.0
+            # B-F6: a BC "clearly null" stop (Wilson CI of the exceedance rate above p_high=0.05, so the observed rate is > 0.05) ended the run early on EVIDENCE OF NULL;
+            # the full-budget denominator would report ~99% confidence for it. The significant-side stop has rate < p_low and the max_failed break has nfailed >= max_failed:
+            # both keep the full budget.
+            if 0 < n_checked < npermutations and nfailed < max_failed and (nfailed / float(n_checked)) > 0.05:
+                _full_budget_for_p = None
         elif parallelism == "inner" and npermutations > NMAX_NONPARALLEL_ITERS:
             # Inner parallelism via numba prange. Single function call returns (nfailed, npermutations) - matches outer-pool aggregation contract.
             nfailed, n_checked = _mi_prange_dispatch(
@@ -918,5 +924,5 @@ def _permutation_test_mi(original_mi, npermutations, max_failed, min_nonzero_con
         # Caller-side npermutations==0 guard. P2: the BC and outer-worker paths can early-break with ``n_checked = i + 1 < npermutations``; pass the full budget so the
         # reported confidence is full-budget-consistent (does not depend on where the break fired), and apply the add-one Monte-Carlo p-value estimator (P1).
         if i >= 0:
-            confidence = 1.0 - _perm_pvalue(nfailed, i + 1, full_budget=npermutations)
+            confidence = 1.0 - _perm_pvalue(nfailed, i + 1, full_budget=_full_budget_for_p)
     return confidence, original_mi

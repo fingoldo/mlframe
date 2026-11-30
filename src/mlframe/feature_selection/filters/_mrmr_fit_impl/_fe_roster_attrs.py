@@ -49,6 +49,7 @@ FE_ROSTER_ATTRS: Tuple[str, ...] = (
     "modular_features_",
     "numeric_decompose_features_",
     "ordinal_pattern_features_",
+    "parity_features_",
     "pairwise_log_ratio_features_",
     "pairwise_modular_features_",
     "pairwise_ratio_features_",

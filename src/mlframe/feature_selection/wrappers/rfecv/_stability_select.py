@@ -285,6 +285,10 @@ def _run_stability_bootstraps(
             # Align with feature_names.
             fi_arr = np.array([float(fi_dict.get(n, 0.0)) for n in feature_names])
             fi_arr = np.where(np.isnan(fi_arr), 0.0, fi_arr)  # unmeasured gets no vote: selection needs a strictly positive sum
+            # 32-F12: estimators emit importances on incomparable scales (CB gain ~100s vs LR coef ~0.1); max-normalise each before summing so every estimator votes.
+            _fi_scale = float(np.max(np.abs(fi_arr))) if fi_arr.size else 0.0
+            if _fi_scale > 0.0:
+                fi_arr = fi_arr / _fi_scale
             per_feature_score_sum += fi_arr
 
         # Top-K from this bootstrap (across-estimator mean importance).

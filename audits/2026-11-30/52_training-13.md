@@ -17,3 +17,9 @@ Scope: slice manifest 52_training-13.txt (59 files, ~15880 lines) at master c7cb
 - `_target_temporal_audit_aggregate.py`: the pandas versus polars rate semantics for the binary branch (NaN treated as missing in both). Bin-size filtering in `_audit_from_agg`.
 - `_target_temporal_changepoint.py`: zscore global and rolling branches, and run-to-boundary conversion. The edge handling is correct.
 - Not read in this pass: all other files in the manifest (ranking/, reporting/, slicing/, strategies/ other than pipeline_cache, targets/ other than those named above, training/shared.py).
+
+- 52-F1: FIXED. The polars regression rate expression now applies fill_nan(None) before the mean, and the single-target n_obs count does the same. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 52-F2: FIXED. _evict_until_under_limit uses a per-call local effective limit, min(configured, current budget). The configured _bytes_limit is no longer overwritten, so it recovers after a transient RAM dip. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 52-F3: FIXED. _arg_fingerprint hashes pandas frames and series with pd.util.hash_pandas_object (index and object cells included), plus columns, dtypes and shape. It falls back to the old path if hashing fails. Tests: tests/training/test_w1201_p2_batch_14.py

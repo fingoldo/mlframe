@@ -78,7 +78,7 @@ def test_scored_su_and_null_bit_identical_to_legacy(legacy):
     order_row[major] = np.arange(major.size)
     orders = np.empty((major.size, n), dtype=np.int32)
     new._group_orders(dense, nbins, counts, offs, major, orders)
-    got = new._score_edges(dense, nbins, counts, offs, ent, orders, order_row, ea, eb, 2, 7)
+    got = new._score_edges(dense, nbins, counts, offs, ent, orders, order_row, ea, eb, 2, 7, np.arange(ea.shape[0], dtype=np.int64))
     assert np.array_equal(ref, got)
 
 

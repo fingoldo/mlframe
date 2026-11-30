@@ -34,9 +34,24 @@ def _defines_cached_kernel(source: str) -> bool:
     return "cache=True" in source and "njit" in source
 
 
-def _sibling_modules(source: str, known: set[str]) -> set[str]:
-    """Names of sibling modules of the package imported by relative ``from .x import ...`` or ``from . import x, y`` statements."""
+def _absolute_sibling_imports(source: str, package: str) -> set[str]:
+    """Sibling stems imported absolutely: ``from a.<package>.x import``, ``import a.<package>.x`` and ``from a.<package> import x, y`` (53-F8)."""
+    pkg = re.escape(package)
+    found = set(re.findall(rf"^\s*from\s+(?:\w+\.)*{pkg}\.(\w+)(?:\.\w+)*\s+import", source, re.MULTILINE))
+    found |= set(re.findall(rf"^\s*import\s+(?:\w+\.)*{pkg}\.(\w+)", source, re.MULTILINE))
+    for names in re.findall(rf"^\s*from\s+(?:\w+\.)*{pkg}\s+import\s+([^\n(]+|\([^)]*\))", source, re.MULTILINE):
+        for part in names.strip("()").split(","):
+            token = part.strip().split(" ")[0].strip()
+            if token:
+                found.add(token)
+    return found
+
+
+def _sibling_modules(source: str, known: set[str], package: str = "") -> set[str]:
+    """Names of sibling modules of the package imported by relative ``from .x import ...`` / ``from . import x, y`` or (with ``package``) absolute statements."""
     found = set(_RELATIVE_MODULE_IMPORT.findall(source))
+    if package:
+        found |= _absolute_sibling_imports(source, package)
     for names in _RELATIVE_NAME_IMPORT.findall(source):
         for part in names.strip("()").split(","):
             token = part.strip().split(" ")[0].strip()
@@ -49,7 +64,7 @@ def _stamps(package_dir: Path) -> dict[str, str]:
     """``{module: hash of its source and of its transitive sibling imports}`` for the modules that define cached kernels."""
     sources = {p.stem: p.read_text(encoding="utf-8", errors="ignore") for p in package_dir.glob("*.py")}
     known = set(sources)
-    deps = {name: _sibling_modules(text, known) for name, text in sources.items()}
+    deps = {name: _sibling_modules(text, known, package_dir.name) for name, text in sources.items()}
     out: dict[str, str] = {}
     for name, text in sources.items():
         if not _defines_cached_kernel(text):

@@ -47,6 +47,37 @@ import numpy as np
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
+# Above this many (K_x * K_y * K_z) cells the dense njit CMI histogram is replaced by the stratum-sparse estimator (the dense table is zeroed and
+# filled on every call, observed plus each permutation, so K_z ~ 1e6 meant 80-800 MB per call).
+_DENSE_CMI_MAX_CELLS = 2_000_000
+
+
+def _cmi_plugin_sparse(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> float:
+    """Plug-in I(X; Y | Z) over only the OBSERVED (x, y, z) cells: O(n log n) time and O(n) memory regardless of the conditioning cardinality."""
+    n = int(x.shape[0])
+    if n <= 0:
+        return 0.0
+    k_x = int(x.max()) + 1
+    k_y = int(y.max()) + 1
+    key = (z * k_x + x) * k_y + y
+    uniq, cnt = np.unique(key, return_counts=True)
+    z_u = uniq // (k_x * k_y)
+    x_u = (uniq // k_y) % k_x
+    y_u = uniq % k_y
+
+    def _marginal(k: np.ndarray) -> np.ndarray:
+        """Total count of the marginal cell each observed joint cell falls in."""
+        _, inv = np.unique(k, return_inverse=True)
+        return np.asarray(np.bincount(inv.ravel(), weights=cnt)[inv.ravel()])
+
+    n_f = float(n)
+    p_xyz = cnt / n_f
+    p_z = _marginal(z_u) / n_f
+    p_xz = _marginal(z_u * k_x + x_u) / n_f
+    p_yz = _marginal(z_u * k_y + y_u) / n_f
+    return float(max(0.0, float(np.sum(p_xyz * np.log((p_xyz * p_z) / (p_xz * p_yz))))))
+
+
 # unwired-ok: statistic_fn is a documented caller-supplied statistic override of this public test
 def conditional_permutation_test(
     x: np.ndarray, y: np.ndarray, z: np.ndarray,
@@ -80,6 +111,8 @@ def conditional_permutation_test(
     if statistic_fn is None:
         def _default_stat(_x, _y, _z):
             """Plug-in conditional MI estimator used when the caller doesn't supply a custom statistic."""
+            if int(nbins_x) * int(nbins_y) * int(nbins_z) > _DENSE_CMI_MAX_CELLS:
+                return _cmi_plugin_sparse(_x, _y, _z)
             return float(_cmi_plugin_njit(_x, _y, _z, int(nbins_x), int(nbins_y), int(nbins_z)))
 
         statistic_fn = _default_stat

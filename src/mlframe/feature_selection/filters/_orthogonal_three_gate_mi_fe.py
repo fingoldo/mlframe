@@ -223,7 +223,8 @@ def _bin_with_train_edges_batched(
     # p separate np.quantile calls, while keeping the edges train-row-only.
     with np.errstate(invalid="ignore"):
         edges_all = np.quantile(train, qs, axis=0)  # shape (qs.size, p)
-    all_finite: np.ndarray = np.asarray(np.isfinite(train).all(axis=0))
+    # a column with a NaN in the TEST block goes through the scalar path too: searchsorted would put NaN in the top bin, the scalar path gives it its own bin
+    all_finite: np.ndarray = np.asarray(np.isfinite(train).all(axis=0) & ~np.isnan(test).any(axis=0))
     for j in range(p):
         if not all_finite[j]:
             train_bins[:, j], test_bins[:, j] = _bin_with_train_edges(train[:, j], test[:, j], nbins)

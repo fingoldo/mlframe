@@ -81,31 +81,39 @@ def _bootstrap_ii_cis(
         )
 
     ci_dict: dict = {}
+    idx_cache: dict = {}  # replicate draws depend only on (jj, r): reuse them across consecutive survivors sharing jj, bounded to one jj
     for k in selected_idx:
         i = int(pairs_a[k])
         jj = int(pairs_b[k])
         ii_replicates = np.empty(n_rep, dtype=_crit_np_dtype())
+        if jj not in idx_cache:
+            idx_cache.clear()
+            idx_cache[jj] = {}
+        pair_nbins = np.asarray(nbins)[[i, jj]]
         for r in range(n_rep):
-            rng = np.random.default_rng(seed=int(jj) * 65537 + r)
-            idx = rng.choice(n_samples, size=sub_size, replace=True)
-            sub_data = factors_data[idx]
+            idx = idx_cache[jj].get(r)
+            if idx is None:
+                idx = np.random.default_rng(seed=int(jj) * 65537 + r).choice(n_samples, size=sub_size, replace=True)
+                idx_cache[jj][r] = idx
+            # Gather ONLY the two columns the three merges read (not the whole p-column matrix) and remap them to positions 0/1.
+            sub_data = factors_data[idx[:, None], np.array([i, jj], dtype=np.int64)]
             sub_cls_y = classes_y[idx]
             sub_weights = weights[idx] if weights is not None else None
             # Recompute marginals + joint MI on the subsample.
             cls_a_s, fq_a_s, _ = merge_vars(
                 factors_data=sub_data,
-                vars_indices=np.array([i], dtype=np.int64),
-                var_is_nominal=None, factors_nbins=nbins, dtype=dtype,
+                vars_indices=np.array([0], dtype=np.int64),
+                var_is_nominal=None, factors_nbins=pair_nbins, dtype=dtype,
             )
             cls_b_s, fq_b_s, _ = merge_vars(
                 factors_data=sub_data,
-                vars_indices=np.array([jj], dtype=np.int64),
-                var_is_nominal=None, factors_nbins=nbins, dtype=dtype,
+                vars_indices=np.array([1], dtype=np.int64),
+                var_is_nominal=None, factors_nbins=pair_nbins, dtype=dtype,
             )
             cls_pair_s, fq_pair_s, _ = merge_vars(
                 factors_data=sub_data,
-                vars_indices=np.array([i, jj], dtype=np.int64),
-                var_is_nominal=None, factors_nbins=nbins, dtype=dtype,
+                vars_indices=np.array([0, 1], dtype=np.int64),
+                var_is_nominal=None, factors_nbins=pair_nbins, dtype=dtype,
             )
             if sub_weights is not None:
                 i_a = compute_mi_from_classes_weighted(cls_a_s, sub_cls_y, sub_weights, dtype)
@@ -212,7 +220,8 @@ def _anti_redundancy_rerank(
         # ``mean`` per Peng-Ding-Long 2005; max would also work but mean
         # is the canonical mRMR formulation.
         mean_red = sum(red_terms) / len(red_terms)
-        scored[k] = ii_arr[k] - beta * mean_red
+        # ``redundancy`` mode prefers the MOST NEGATIVE II (ascending sort), so the penalty must push the score UP there.
+        scored[k] = ii_arr[k] + beta * mean_red if cfg.select_on == "redundancy" else ii_arr[k] - beta * mean_red
 
     # Re-sort selected_idx by the corrected scores
     if cfg.select_on == "synergy":

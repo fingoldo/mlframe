@@ -112,7 +112,8 @@ def _polars_rate_expr(target_col: str, target_type: str, alias: str):
         # NaN is missing here: polars evaluates NaN > 0 as True, so a NaN label counted as a positive (audit 41-F3).
         col = pl.col(target_col).cast(pl.Float64).fill_nan(None)
         return ((col.fill_null(0) > 0).cast(pl.Float64).sum() / col.is_not_null().sum().cast(pl.Float64)).alias(alias)
-    return pl.col(target_col).cast(pl.Float64).mean().alias(alias)
+    # NaN is a missing value (polars keeps it distinct from null): one NaN would otherwise make the whole bin mean NaN (52-F1).
+    return pl.col(target_col).cast(pl.Float64).fill_nan(None).mean().alias(alias)
 
 
 def _aggregate_by_time_polars(
@@ -135,7 +136,7 @@ def _aggregate_by_time_polars(
     # the per-bin aggregate -- bin counts grow O(n_obs / bin_width) so the saving
     # scales with input frame size.
     agg = _get_pandas_view(
-        df.select([timestamp_col, target_col]).with_columns(bin_expr.alias("__bin")).group_by("__bin").agg(pl.col(target_col).is_not_null().sum().alias("n_obs"), rate_expr).sort("__bin")
+        df.select([timestamp_col, target_col]).with_columns(bin_expr.alias("__bin")).group_by("__bin").agg(pl.col(target_col).cast(pl.Float64).fill_nan(None).is_not_null().sum().alias("n_obs"), rate_expr).sort("__bin")
     )
     agg = agg.rename(columns={"__bin": "bin_start"})
     agg["bin_start"] = pd.to_datetime(agg["bin_start"])

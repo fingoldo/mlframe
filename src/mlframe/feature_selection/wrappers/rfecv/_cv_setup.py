@@ -287,6 +287,9 @@ def _resolve_cv_and_val_cv(
             cv = _standard_fold_splitter(cv, estimator, groups, cv_shuffle, random_state, _use_group_time_series, verbose)
         if verbose and not _is_time_series and not _ts_hint_unsorted:
             logger.info("Using cv=%s", cv)
+    elif isinstance(fit_params, dict):
+        # 32-F8: an explicit splitter ignores the ``timestamps`` hint, but the key must not leak into every estimator's .fit(**kw).
+        fit_params.pop("timestamps", None)
 
     if early_stopping_val_nsplits:
         val_cv = _derive_val_cv(cv, int(early_stopping_val_nsplits))

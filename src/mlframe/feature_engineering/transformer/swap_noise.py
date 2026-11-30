@@ -52,7 +52,8 @@ def swap_noise_augment(
         Uniform fraction of cells per column selected for corruption (independently per column). Also used
         as the fallback rate for columns not named in ``column_swap_probs`` when that's a dict.
     rng
-        ``np.random.Generator``; a fresh default one is used if None.
+        ``np.random.Generator``. If None, a DETERMINISTIC ``default_rng(0)`` is created per call, so every call without ``rng`` applies the identical
+        corruption (reproducible, but looping per epoch without ``rng`` trains on one fixed corruption). Pass one Generator and reuse it across epochs.
     column_swap_probs
         Opt-in per-column override of ``swap_prob``: either a ``{column_index: prob}`` dict (columns absent
         from the dict fall back to ``swap_prob``) or a dense length-``d`` array-like of per-column rates.

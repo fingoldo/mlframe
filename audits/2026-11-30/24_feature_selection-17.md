@@ -25,3 +25,7 @@ Scope: the 32-file `_orthogonal_*_fe` slice listed in manifests/24_feature_selec
 - The three `_benchmarks` files: they compare against the numpy baselines they claim to mirror. Each is a benchmark with a documented verdict, and none is imported by production code.
 - `_orthogonal_univariate_fe._evaluate_basis_column`: replay applies stored params and does not refit.
 - Not exhaustively read (grep-checked for seeds, RNG, debug swallows only): `_orthogonal_adaptive_arity_fe`, `_orthogonal_adaptive_degree_fe`, `_orthogonal_cluster_basis_fe`, `_orthogonal_cmim_fe`, `_orthogonal_copula_mi_fe`, `_orthogonal_diff_basis_fe`, `_orthogonal_elasticnet_fe`, `_orthogonal_hsic_fe`, `_orthogonal_jmim_fe`, `_orthogonal_ksg_mi_fe`, `_orthogonal_lasso_fe`, `_orthogonal_meta_scorer_fe`, `_orthogonal_routing_fe`, `_orthogonal_scorer_auto_fe`, `_orthogonal_total_correlation_fe`, `_orthogonal_triplet_fe`, and the `_orthogonal_*_recipes` re-export modules. No salted `hash()` and no global-RNG calls were found in any of them.
+
+- 24-F1: FIXED. Batched binner sends columns with NaN in the test block to the scalar path, so test NaN gets bin edges.size+1 as in the scalar path. Tests: test_batched_binning_matches_scalar_on_test_nan
+
+- 24-F2: FIXED. Triplet (3 sites) and quadruplet (3 sites) basis-routing and param-freeze failures now log WARNING through log_throttle. Recipes are still built, without params, rather than skipped. Tests: test_triplet_recipe_warns_when_params_cannot_be_frozen

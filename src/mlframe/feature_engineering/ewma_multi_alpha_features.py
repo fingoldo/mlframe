@@ -26,7 +26,10 @@ from numba import njit
 
 @njit(fastmath=False, cache=True)
 def _grouped_ewma_njit(values_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, alpha: float) -> np.ndarray:
-    """Compute a per-group exponentially weighted moving average with a fixed alpha over sorted values."""
+    """Compute a per-group EWMA with a fixed alpha over sorted values; a non-finite value skips the update (the previous EWMA is carried).
+
+    Rows before an entity's first finite value are NaN (audit 05-F8: zero-filling treated a missing observation as a real zero).
+    """
     n = values_sorted.shape[0]
     out = np.empty(n, dtype=np.float64)
     one_minus = 1.0 - alpha
@@ -34,10 +37,60 @@ def _grouped_ewma_njit(values_sorted: np.ndarray, starts: np.ndarray, ends: np.n
         s, e = starts[g], ends[g]
         if e <= s:
             continue
-        out[s] = values_sorted[s]
-        for i in range(s + 1, e):
-            out[i] = alpha * values_sorted[i] + one_minus * out[i - 1]
+        state = np.nan
+        for i in range(s, e):
+            x = values_sorted[i]
+            if np.isfinite(x):
+                if np.isnan(state):
+                    state = x
+                else:
+                    state = alpha * x + one_minus * state
+            out[i] = state
     return out
+
+
+@njit(fastmath=False, cache=True)
+def _grouped_ewma_adaptive_causal_njit(
+    values_sorted: np.ndarray,
+    starts: np.ndarray,
+    ends: np.ndarray,
+    alphas_grid: np.ndarray,
+    min_val_points: int,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Causal per-row alpha selection: every row uses the grid alpha with the lowest one-step-ahead SSE over the rows up to and including it.
+
+    All grid EWMAs run online from the entity's first finite value, so a row's value never depends on later rows and does not change when more
+    history arrives (audit 05-F7). Until ``min_val_points`` one-step errors exist the grid's first alpha is used.
+    """
+    n = values_sorted.shape[0]
+    out = np.empty(n, dtype=np.float64)
+    chosen = np.empty(n, dtype=np.float64)
+    n_alphas = alphas_grid.shape[0]
+    for g in range(starts.shape[0]):
+        s, e = starts[g], ends[g]
+        states = np.full(n_alphas, np.nan)
+        sse = np.zeros(n_alphas)
+        cnt = 0
+        for i in range(s, e):
+            x = values_sorted[i]
+            if np.isfinite(x):
+                if np.isnan(states[0]):
+                    for a in range(n_alphas):
+                        states[a] = x
+                else:
+                    for a in range(n_alphas):
+                        err = x - states[a]
+                        sse[a] += err * err
+                        states[a] = alphas_grid[a] * x + (1.0 - alphas_grid[a]) * states[a]
+                    cnt += 1
+            best = 0
+            if cnt >= min_val_points:
+                for a in range(1, n_alphas):
+                    if sse[a] < sse[best]:
+                        best = a
+            out[i] = states[best]
+            chosen[i] = alphas_grid[best]
+    return out, chosen
 
 
 @njit(fastmath=False, cache=True)
@@ -101,6 +154,7 @@ def ewma_multi_alpha_features(
     adaptive_alpha_grid: Optional[Sequence[float]] = None,
     adaptive_val_frac: float = 0.3,
     adaptive_min_val_points: int = 3,
+    adaptive_causal: bool = True,
 ) -> Dict[str, np.ndarray]:
     """Per-entity EWMA of ``values`` at each alpha in ``alphas``, reset at every group boundary.
 
@@ -108,11 +162,9 @@ def ewma_multi_alpha_features(
     ----------
     values
         ``(n,)`` value column (e.g. a binary product-presence indicator), in the row order reflecting each
-        entity's true chronological sequence. NaN/inf are zero-filled before the recurrence (matching
-        ``training.targets``/``stationarity.py``'s ``ewma_residual`` convention elsewhere in this codebase)
-        -- without this, a single missing observation anywhere in an entity's history would permanently
-        NaN-poison every subsequent EWMA value for that entity (``alpha*NaN + (1-alpha)*x`` is NaN, and stays
-        NaN forever once introduced).
+        entity's true chronological sequence. A NaN/inf observation skips the update and the previous EWMA is
+        carried forward (audit 05-F8: zero-filling treated a missing value as a real zero and dragged the EWMA
+        toward 0); rows before an entity's first finite value are NaN.
     group_ids
         ``(n,)`` entity/group key aligned to ``values``.
     alphas
@@ -128,7 +180,12 @@ def ewma_multi_alpha_features(
         fixed-alpha-only output bit-for-bit.
     adaptive_val_frac
         Fraction of each entity's history (tail) held out for walk-forward alpha scoring. Only used when
-        ``adaptive_alpha_grid`` is given.
+        ``adaptive_alpha_grid`` is given and ``adaptive_causal=False``.
+    adaptive_causal
+        ``True`` (default): each row picks the grid alpha with the lowest one-step-ahead error over the rows up to
+        itself, so no feature depends on later rows (``ewma_adaptive_alpha`` then varies within an entity). ``False``
+        restores the legacy per-entity alpha chosen on the entity's full-history tail; that LEAKS future rows into
+        early rows (backtests are flattered and values change when rows arrive) and is only for reproducing old runs.
     adaptive_min_val_points
         Minimum number of held-out points required to run validation for an entity; entities shorter than
         ``adaptive_min_val_points + 2`` fall back to the grid's first alpha (too little history to validate
@@ -140,14 +197,14 @@ def ewma_multi_alpha_features(
         ``{"ewma_alpha_{a}": array}`` for each requested alpha, one column per alpha, same row order as the
         input (not the internal group-sorted order). When ``adaptive_alpha_grid`` is given, also includes
         ``"ewma_adaptive"`` (each entity's EWMA at its own validated-best alpha) and
-        ``"ewma_adaptive_alpha"`` (the chosen alpha value, constant within an entity, for interpretability).
+        ``"ewma_adaptive_alpha"`` (the chosen alpha value, for interpretability; per row when ``adaptive_causal``,
+        constant within an entity otherwise).
     """
     from mlframe.feature_engineering.grouped import iter_group_segments
 
     values_arr = np.ascontiguousarray(values, dtype=np.float64)
     sort_idx, starts, ends = iter_group_segments(group_ids)
     values_sorted = values_arr[sort_idx]
-    values_sorted = np.where(np.isfinite(values_sorted), values_sorted, 0.0)
     starts64 = starts.astype(np.int64)
     ends64 = ends.astype(np.int64)
 
@@ -174,9 +231,12 @@ def ewma_multi_alpha_features(
         if adaptive_min_val_points < 1:
             raise ValueError(f"ewma_multi_alpha_features: adaptive_min_val_points must be >= 1; got {adaptive_min_val_points!r}.")
 
-        adaptive_sorted, alpha_sorted = _grouped_ewma_adaptive_njit(
-            values_sorted, starts64, ends64, grid_arr, float(adaptive_val_frac), int(adaptive_min_val_points)
-        )
+        if adaptive_causal:
+            adaptive_sorted, alpha_sorted = _grouped_ewma_adaptive_causal_njit(values_sorted, starts64, ends64, grid_arr, int(adaptive_min_val_points))
+        else:
+            adaptive_sorted, alpha_sorted = _grouped_ewma_adaptive_njit(
+                np.where(np.isfinite(values_sorted), values_sorted, 0.0), starts64, ends64, grid_arr, float(adaptive_val_frac), int(adaptive_min_val_points)
+            )
         adaptive_out = np.empty(n, dtype=np.float64)
         alpha_out = np.empty(n, dtype=np.float64)
         adaptive_out[sort_idx] = adaptive_sorted

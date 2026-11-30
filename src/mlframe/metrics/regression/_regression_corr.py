@@ -141,6 +141,8 @@ def fast_kendall_tau(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     yp = np.asarray(y_pred, dtype=np.float64)
     if yt.shape[0] < 2:
         return np.nan
+    if bool(np.isnan(yt).any() or np.isnan(yp).any()):
+        return np.nan  # a NaN has no rank; the numba kernel would count its pairs as discordant (audit 34-F6)
     if yt.shape[0] <= _KENDALL_NUMBA_MAX_N:
         return float(_kendall_tau_b_kernel(yt, yp))
     from scipy.stats import kendalltau

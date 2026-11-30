@@ -125,6 +125,26 @@ def _report_ts_oos(all_probs: list, all_true_values: Any, show_classification_re
     )
 
 
+def _pipeline_prepared(model_instance: Any, pipeline_cls: Any, X: Any) -> Any:
+    """``X`` run through every step of ``model_instance`` before the final estimator (a frame again), or ``X`` itself when it is not a multi-step Pipeline."""
+    if not isinstance(model_instance, pipeline_cls) or len(model_instance.steps) < 2:
+        return X
+    import pandas as pd
+
+    pre = model_instance[:-1]
+    out = pre.transform(X)
+    if hasattr(out, "to_pandas"):
+        out = out.to_pandas()
+    if isinstance(out, pd.DataFrame):
+        return out
+    arr = np.asarray(out)
+    try:
+        names = list(pre.get_feature_names_out())
+    except Exception:  # best-effort naming: a step without get_feature_names_out leaves positional names
+        names = []
+    return pd.DataFrame(arr, columns=names if len(names) == arr.shape[1] else None, index=getattr(X, "index", None))
+
+
 def compute_shap_on_cv(
     X: Any,
     y: Any,
@@ -215,6 +235,9 @@ def compute_shap_on_cv(
             model_stub = model_instance.steps[-1][1]
         else:
             model_stub = model_instance
+        # 33-F5: the booster was fitted on the output of the earlier steps, so it must be explained on that output, not on the raw X.
+        X_all, X_fold_test = _pipeline_prepared(model_instance, Pipeline, X), None
+        X_fold_test = X_all.iloc[test_ind, :] if hasattr(X_all, "iloc") else X_all[test_ind]
 
         if not catboost_native_feature_importance:
             # tree models: mlframe's own TreeSHAP (margin / log-odds values, the same ones shap.Explainer returns for them); anything else keeps the public shap.Explainer
@@ -225,14 +248,14 @@ def compute_shap_on_cv(
             logger.info("Getting shap values...")
             if shap_oof:
                 assert oof_shap is not None and oof_base is not None
-                shap_values = explainer(X_test)
+                shap_values = explainer(X_fold_test)
                 fold_vals = shap_values.values
                 fold_base = shap_values.base_values
                 for j, ridx in enumerate(test_ind):
                     oof_shap[ridx] = fold_vals[j]
                     oof_base[ridx] = fold_base[j] if np.ndim(fold_base) >= 1 and len(fold_base) == len(test_ind) else fold_base
             else:
-                shap_values = explainer(X)
+                shap_values = explainer(X_all)
                 values.append(shap_values.values)
                 base_values.append(shap_values.base_values)
             logger.info("Got shap values.")
@@ -241,8 +264,9 @@ def compute_shap_on_cv(
 
             from catboost import EFstrType  # pylint: disable=import-outside-toplevel
 
-            shap_values = model_stub.get_feature_importance(_X, type=EFstrType.ShapValues, verbose=0)
-            shap_interaction_values = model_stub.get_feature_importance(_X, type=EFstrType.ShapInteractionValues, verbose=0)
+            _X_fold = _X if X_all is X else Pool(X_all, cat_features=model_params.get("cat_features"))
+            shap_values = model_stub.get_feature_importance(_X_fold, type=EFstrType.ShapValues, verbose=0)
+            shap_interaction_values = model_stub.get_feature_importance(_X_fold, type=EFstrType.ShapInteractionValues, verbose=0)
 
             values.append(shap_values)
             interaction_values.append(shap_interaction_values)

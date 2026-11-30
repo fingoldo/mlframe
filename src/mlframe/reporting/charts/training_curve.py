@@ -72,7 +72,8 @@ def normalize_history(
 
 # Metrics where a HIGHER validation value is the optimum; everything else (loss, error, deviance) is minimised.
 _HIGHER_IS_BETTER_METRICS = frozenset({"auc", "roc_auc", "aucpr", "pr_auc", "average_precision", "ap", "accuracy",
-                                       "f1", "map", "ndcg", "r2", "precision", "recall", "balanced_accuracy"})
+                                       "f1", "map", "ndcg", "r2", "precision", "recall", "balanced_accuracy", "auc_mu", "mcc"})
+
 
 
 def _sampled_positions(length: int, n_iter: int, metric_period: Optional[int]) -> Optional[np.ndarray]:
@@ -187,8 +188,8 @@ def _metric_panel(
             title += "\n" + f"val-train gap {_gap_stop:+.3g} at {_where}, {_gap_last:+.3g} at iter {_last} ({_verdict})"
         # Mark the validation optimum: the iteration the early-stopping rule was trying to find.
         if np.isfinite(_va).any():
-            # Ranking metrics carry a cutoff ('ndcg@10', 'map@5'); the family name decides the direction (audit 21-F16).
-            _family = str(metric).lower().split("@", 1)[0].strip()
+            # Ranking metrics carry a cutoff ('ndcg@10', 'map@5'); the family name decides the direction (audit 21-F16); CatBoost parameters ('AUC:type=Mean') are dropped too (38-F13).
+            _family = str(metric).lower().split("@", 1)[0].split(":", 1)[0].strip()
             _lower_is_better = _family not in _HIGHER_IS_BETTER_METRICS
             _best = int(np.nanargmin(_va) if _lower_is_better else np.nanargmax(_va))
             point_markers = ((float(_best), float(_va[_best]), f"val optimum @ {_best}", "darkorange", "*"),)

@@ -435,6 +435,7 @@ def compute_pdp(
         "ice": ice_curves,
         "ice_centered": ice_centered,
         "is_discrete": bool(is_discrete),
+        "is_categorical": _cat_labels is not None,
         "kind": kind,
         "feature_index": col_idx,
     }
@@ -518,7 +519,10 @@ def compute_pdp_2d(
                     predict(_substitute_column(block, None, i0, outer_val, col_name=name0, categorical_dtype=_cat0_dtype))
                 ).reshape(m, g1).mean(axis=0)
 
-    return {"grid0": grid0, "grid1": grid1, "surface": surface, "kind": kind, "feature_index": (i0, i1)}
+    return {
+        "grid0": grid0, "grid1": grid1, "surface": surface, "kind": kind, "feature_index": (i0, i1),
+        "is_categorical": (_cat0_labels is not None, _cat1_labels is not None),
+    }
 
 
 def _feat_label(feature: Union[int, str], names: Optional[List[str]], idx: int) -> str:
@@ -590,7 +594,8 @@ def pdp_panel(
         _arr = view[0]
         _vals = np.asarray(_arr[:, res["feature_index"]], dtype=np.float64)
         _vals = _vals[np.isfinite(_vals)]
-        if _vals.size and gv.shape[0] > 1:
+        # A categorical grid is positions in the declared category list, not feature values: binning the float matrix against it is meaningless (38-F5).
+        if _vals.size and gv.shape[0] > 1 and not res.get("is_categorical", False):
             _edges = (gv[1:] + gv[:-1]) / 2.0
             _counts = np.bincount(np.searchsorted(_edges, _vals), minlength=gv.shape[0])
             _empty = int(np.sum(_counts == 0))
@@ -661,16 +666,21 @@ def pdp_2d_panel(
         ylabel=lab0,
         colormap="viridis",
         colorbar_label=cbar,
-        cell_hovertext=_pdp_2d_support_text(X, i0, i1, grid0, grid1),
+        cell_hovertext=_pdp_2d_support_text(X, i0, i1, grid0, grid1, categorical=res["is_categorical"]),
     )
 
 
-def pdp_2d_support_counts(X: Any, i0: int, i1: int, grid0: np.ndarray, grid1: np.ndarray) -> Optional[Tuple[np.ndarray, int]]:
+def pdp_2d_support_counts(
+    X: Any, i0: int, i1: int, grid0: np.ndarray, grid1: np.ndarray, categorical: Tuple[bool, bool] = (False, False),
+) -> Optional[Tuple[np.ndarray, int]]:
     """``(counts, n_total)`` of rows falling in each 2-D PDP grid cell, or ``None`` when it cannot be computed.
 
     Each row is assigned to the NEAREST grid value on each axis (midpoints between consecutive grid values are the
-    bin edges), which matches how a reader interprets a cell: the region the cell stands for.
+    bin edges), which matches how a reader interprets a cell: the region the cell stands for. ``None`` when either axis is
+    categorical: its grid is category positions, which the float matrix of ``_as_2d`` does not share (audit 38-F5).
     """
+    if any(categorical):
+        return None
     try:
         arr, _, _ = _as_2d(X)
         v0 = np.asarray(arr[:, i0], dtype=np.float64)
@@ -692,7 +702,9 @@ def pdp_2d_support_counts(X: Any, i0: int, i1: int, grid0: np.ndarray, grid1: np
         return None
 
 
-def _pdp_2d_support_text(X: Any, i0: int, i1: int, grid0: np.ndarray, grid1: np.ndarray) -> Optional[np.ndarray]:
+def _pdp_2d_support_text(
+    X: Any, i0: int, i1: int, grid0: np.ndarray, grid1: np.ndarray, categorical: Tuple[bool, bool] = (False, False),
+) -> Optional[np.ndarray]:
     """Per-cell ``"N rows (P%)"`` support strings for a 2-D PDP surface, or ``None`` if it can't be computed.
 
     A partial-dependence surface is evaluated on a REGULAR grid, so it reports a value for every cell --
@@ -704,7 +716,7 @@ def _pdp_2d_support_text(X: Any, i0: int, i1: int, grid0: np.ndarray, grid1: np.
     evaluated on), which matches how a reader interprets a cell: the region the cell stands for.
     """
     try:
-        got = pdp_2d_support_counts(X, i0, i1, grid0, grid1)
+        got = pdp_2d_support_counts(X, i0, i1, grid0, grid1, categorical)
         if got is None:
             return None
         counts, n_total = got

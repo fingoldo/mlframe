@@ -163,6 +163,9 @@ class UnaryForm:
     grid_scores: tuple = ()
     #: A scaled variant of a base form (``tanh`` at a multiple of the base scale): it competes for the NAME of a credited column but not for the significance of the credit.
     variant: bool = False
+    #: Value that replaces a non-finite output: the median of the form's output on the discovery rows, fixed at fit time so a replay does not depend on the batch it is applied to
+    #: (NaN = not recorded, e.g. a recipe frozen before this field existed: the median of the batch's finite outputs is used instead).
+    fill: float = float("nan")
 
 
 def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0) -> "UnaryForm | None":
@@ -184,8 +187,15 @@ def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0) -> "UnaryForm | 
 
         values, _inverse, counts = np.unique(finite, return_inverse=True, return_counts=True)
         mid = np.cumsum(counts) - 0.5 * counts
-        return UnaryForm(name, median, scale, tuple(values.tolist()), tuple(ndtri(mid / finite.size).tolist()))
-    return UnaryForm(name, median, scale)
+        return _with_fill(UnaryForm(name, median, scale, tuple(values.tolist()), tuple(ndtri(mid / finite.size).tolist())), finite)
+    return _with_fill(UnaryForm(name, median, scale), finite)
+
+
+def _with_fill(form: UnaryForm, finite_x: np.ndarray) -> UnaryForm:
+    """``form`` with ``fill`` set to the median of its finite output on the discovery rows ``finite_x`` (0.0 when none is finite)."""
+    out = _form_values(form, finite_x)
+    out = out[np.isfinite(out)]
+    return dataclasses.replace(form, fill=float(np.median(out)) if out.size else 0.0)
 
 
 #: The forms with a free scale are tried at these multiples of the interquartile range of the column, a factor of the square root of two apart (``tanh(x)`` and ``tanh(x / 4)`` are different shapes on the same column,
@@ -205,8 +215,8 @@ def candidate_forms(x: np.ndarray, names: "tuple[str, ...]" = CANDIDATES) -> "li
     return forms
 
 
-def apply_form(form: UnaryForm, x: np.ndarray) -> np.ndarray:
-    """The transformed column; non-finite results are replaced by the median of the finite ones so a replay on new rows never returns NaN."""
+def _form_values(form: UnaryForm, x: np.ndarray) -> np.ndarray:
+    """The raw form output on ``x`` (non-finite where the form is undefined)."""
     # Intentional float64: regression sums of squares and p-values of the credit test
     x = np.asarray(x, dtype=np.float64)
     name = form.name
@@ -237,9 +247,18 @@ def apply_form(form: UnaryForm, x: np.ndarray) -> np.ndarray:
             out = np.interp(x, np.asarray(form.grid_values), np.asarray(form.grid_scores))
         else:
             raise ValueError(f"unknown unary form {name!r}")
+    return np.asarray(out)
+
+
+def apply_form(form: UnaryForm, x: np.ndarray) -> np.ndarray:
+    """The transformed column; non-finite results are replaced by the form's fixed ``fill`` (the discovery-rows median) so a replay never returns NaN and never depends on the batch.
+
+    A form without a recorded ``fill`` (a legacy recipe) falls back to the median of the batch's finite outputs, or 0.0 when none is finite."""
+    out = _form_values(form, x)
     finite = np.isfinite(out)
     if not finite.all():
-        out = np.where(finite, out, np.median(out[finite]) if finite.any() else 0.0)
+        fill = form.fill if np.isfinite(form.fill) else (float(np.median(out[finite])) if finite.any() else 0.0)
+        out = np.where(finite, out, fill)
     return np.asarray(out)
 
 

@@ -26,3 +26,13 @@ Scope: manifest 33_inference_etc-1.txt (89 files) at master c7cba51dc. Read in f
 - Benchmarks: grep showed their RNGs are seeded (`default_rng(seed)` / `np.random.seed`); not read line by line.
 
 - 33-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Current code already passes link=shap.links.logit at explainability.py:223; no links= remains. Tests: tests/test_w1130_misc_packages.py
+
+- 33-F2: FIXED. _log_loss_and_separation.py: _check_equal_length in fast_log_loss_binary (covers fast_log_loss) and probability_separation_score. Tests: test_33_f2_log_loss_and_separation_reject_length_mismatch
+
+- 33-F3: FIXED. _gpu_metrics.py: compute_batch_rmse output dtype is result_type(yt, yp, float32), so integer inputs keep the fractional RMSE. Tests: test_33_f3_batch_rmse_integer_inputs_keep_fraction
+
+- 33-F4: FIXED. tree_shap.py: _unwrap is recursive; TreeExplainer keeps the Pipeline's steps[:-1] (also under TransformedTargetRegressor) and transforms X through them in shap_values, explain, __call__ and shap_interaction_values. Tests: test_33_f4_tree_shap_pipeline_explains_transformed_input
+
+- 33-F5: FIXED. explainability.py: new _pipeline_prepared helper; compute_shap_on_cv explains the final estimator on X run through the Pipeline's earlier steps (tree, shap.Explainer and CatBoost-native paths). Tests: test_33_f5_compute_shap_on_cv_pipeline_uses_prefit_steps
+
+- 33-F6: FIXED. _bootstrap_auc_resample.py: chunk_size default None, derived from a 256MB byte budget (min(200, budget // (8*n))); docstring corrected (200 x 2e6 x 8 = 3.2GB). Tests: test_33_f6_bootstrap_chunk_is_byte_budgeted

@@ -37,10 +37,15 @@ def top_label_calibration_bins(
     Returns
     -------
     dict with ``bin_confidence`` / ``bin_accuracy`` (NaN for empty bins), ``bin_count``, and the
-    scalar ``ece`` (count-weighted mean ``|confidence - accuracy|``).
+    scalar ``ece`` (count-weighted mean ``|confidence - accuracy|``); rows with non-finite probabilities are dropped first.
     """
     proba_arr = np.asarray(proba, dtype=np.float64)
     y_arr = np.asarray(y_true).reshape(-1)
+    # Rows with any non-finite probability would poison max/argmax/digitize (NaN lands in the top bin): drop them (audit 42-F1).
+    if proba_arr.ndim == 2 and proba_arr.shape[0] == y_arr.shape[0]:
+        _ok = np.isfinite(proba_arr).all(axis=1)
+        if not bool(_ok.all()):
+            proba_arr, y_arr = proba_arr[_ok], y_arr[_ok]
     conf = proba_arr.max(axis=1)
     pred = np.asarray(classes)[np.argmax(proba_arr, axis=1)]
     correct = (pred == y_arr).astype(np.float64)

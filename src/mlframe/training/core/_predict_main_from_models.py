@@ -840,6 +840,18 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
         # predict_proba) -> scipy.stats.mode majority voting. Mirrors
         # the fix in ``predict_mlframe_models_suite`` -- this entry
         # point had the same regression-via-mode bug.
+        from mlframe.training.core._predict_composite_routing import has_single_original_target
+
+        if not has_single_original_target(per_target_preds, metadata):
+            # Several original targets: a suite-wide stack/mean mixes different quantities (and raises on mixed shapes); keep per-target results only.
+            from mlframe.models.ensembling import combine_float_predictions
+            from mlframe.training.core._predict_composite_routing import per_original_target_float_ensembles
+            from mlframe.training.core._predict_main_suite import _resolve_float_ensemble_flavour
+
+            results["per_target_predictions"] = per_original_target_float_ensembles(
+                per_target_preds, metadata, lambda _m: combine_float_predictions(_m, flavour=_resolve_float_ensemble_flavour(metadata)),
+            )
+            return
         _stacked = np.stack(all_preds)
         if np.issubdtype(_stacked.dtype, np.floating):
             from mlframe.models.ensembling import combine_float_predictions

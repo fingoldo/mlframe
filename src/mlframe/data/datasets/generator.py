@@ -163,7 +163,13 @@ def generate(spec: DatasetSpec, target_name: Optional[str] = None) -> GeneratedD
     """
     if not spec.targets:
         raise ValueError(f"spec {spec.name!r} declares no target")
-    target = next((t for t in spec.targets if t.name == target_name), spec.targets[0])
+    if target_name is None:
+        target = spec.targets[0]
+    else:
+        matches = [t for t in spec.targets if t.name == target_name]
+        if not matches:
+            raise ValueError(f"spec {spec.name!r} has no target named {target_name!r}; declared: {[t.name for t in spec.targets]}")
+        target = matches[0]
 
     n = int(spec.n_samples)
     columns, scales = draw_features(spec.features, n, spec.root_seed, spec.name)

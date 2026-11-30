@@ -56,6 +56,7 @@ from ._bootstrap_single_helpers import (
     _stratified_class_book,
 )
 from ._bootstrap_jackknife import (  # noqa: F401
+    _apply_degraded_rule,
     _ci_from_samples,
     _jackknife_auc,
     _jackknife_ece,
@@ -143,7 +144,7 @@ def bootstrap_metric(
     samples = _resample_metric_samples(rng, n_bootstrap, n, strat_book, y_true, y_pred, metric_fn, _pr_resample)
 
     jackknife = _single_metric_jackknife(method, jackknife_per_row, y_true, y_pred, metric_fn)
-    lo, hi = _ci_from_samples(samples, point, alpha, method, jackknife)
+    lo, hi = _ci_from_samples(samples, point, alpha, method, jackknife, n_total=n)
 
     return {"point": point, "lo": lo, "hi": hi, "samples": samples}
 
@@ -504,12 +505,8 @@ def _confidence_intervals_per_metric(_all_active, valid, n_bootstrap, first_err,
             )
         jackknife = None
         jackknife = _bca_confidence_intervals(method, jackknife_fns, name, y_true, y_pred, active, per_row_fns, metric_fns, n, metric_fns_idx, jackknife)
-        lo, hi = _ci_from_samples(s, points[name], alpha, method, jackknife)
-        degraded = failures[name] > n_bootstrap // 4
-        if degraded:
-            # Too few resamples survived for a percentile interval to mean much: the documented answer is the full surviving range, not a
-            # narrow band over the few that happened to succeed.
-            lo, hi = float(np.min(s)), float(np.max(s))
+        lo, hi = _ci_from_samples(s, points[name], alpha, method, jackknife, n_total=n)
+        lo, hi, degraded = _apply_degraded_rule(s, failures[name], n_bootstrap, lo, hi)
         results[name] = {"point": points[name], "lo": lo, "hi": hi, "samples": s, "degraded": degraded}
 
 

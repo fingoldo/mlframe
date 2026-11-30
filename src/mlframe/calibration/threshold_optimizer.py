@@ -259,9 +259,11 @@ def apply_decision_threshold(
         return np.asarray((y_proba >= threshold).astype(np.int64))
 
     groups_arr = np.asarray(groups)
-    preds = np.empty(y_proba.shape[0], dtype=np.int64)
+    preds = np.asarray((y_proba >= threshold).astype(np.int64))  # fallback for NaN/missing groups (NaN != NaN leaves masks empty)
     for g in np.unique(groups_arr):
         mask = groups_arr == g
+        if not mask.any():
+            continue
         t = group_thresholds.get(g, threshold)
         preds[mask] = (y_proba[mask] >= t).astype(np.int64)
     return preds

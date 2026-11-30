@@ -44,6 +44,7 @@ def reject_outliers(
     y: Any,
     model: Optional[Any] = None,
     verbose: bool = True,
+    random_state: Optional[int] = 0,
 ) -> tuple[Any, Any]:
     """Function used to resample the dataset by dropping the outliers. Should be a part of imblearn Pipeline:
 
@@ -57,12 +58,15 @@ def reject_outliers(
     train+val/test-combined array, the outlier model is instead fit using held-out rows, so which points get flagged as
     outliers (and dropped) is influenced by data the caller intends to hold out -- fit it ONLY on the current fold's
     train rows, never on a frame that also contains val/test rows.
+
+    ``random_state`` seeds the default ``IsolationForest`` (default 0, so the kept rows are reproducible run to run; pass ``None`` for a fresh draw);
+    it is ignored when ``model`` is given. The default pipeline's ``SimpleImputer`` drops all-NaN columns internally, which does not affect the returned rows.
     """
 
     if model is None:
         if not _HAS_IMBLEARN:
             raise ImportError("imblearn is required for the default reject_outliers pipeline; install imblearn or pass `model=`.")
-        model = _ImbPipeline([("imp", SimpleImputer()), ("est", IsolationForest())])
+        model = _ImbPipeline([("imp", SimpleImputer()), ("est", IsolationForest(random_state=random_state))])
 
     model.fit(X)
     y_pred = model.predict(X)

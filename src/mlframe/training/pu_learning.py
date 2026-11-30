@@ -69,6 +69,7 @@ import logging
 from typing import Any, Literal
 
 import numpy as np
+import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
 
 logger = logging.getLogger(__name__)
@@ -155,6 +156,10 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
         For ``strategy="auto"``: use ``unbiased_only`` if the unbiased
         subset has at least this many positive AND this many negative
         samples; else fall back to ``prior_shift_correction``.
+    c_holdout_fraction : float, default 0.2
+        For ``elkan_noto``: fraction of the unbiased positives held OUT of the proxy fit and used only to estimate ``c`` (Elkan & Noto
+        2008 call for held-out positives; in-sample ``g(x)`` of a flexible model is pushed to 1 and inflates ``c``). ``0`` disables the
+        holdout (in-sample estimate); the holdout is also skipped when fewer than 2 unbiased positives exist.
 
     Attributes
     ----------
@@ -185,6 +190,7 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
         min_unbiased_positives: int = 50,
         balance_proxy: bool = True,
         auto_strategy_unbiased_count_threshold: int = 1000,
+        c_holdout_fraction: float = 0.2,
     ):
         self.base_estimator = base_estimator
         self.strategy = strategy
@@ -194,6 +200,7 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
         self.min_unbiased_positives = min_unbiased_positives
         self.balance_proxy = balance_proxy
         self.auto_strategy_unbiased_count_threshold = auto_strategy_unbiased_count_threshold
+        self.c_holdout_fraction = c_holdout_fraction
 
     def fit(
         self,
@@ -293,6 +300,12 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
         the simplest strategy, works well when the unbiased subset is large enough on its own."""
         X_ub = self._subset(X, is_unbiased)
         y_ub = y[is_unbiased]
+        n_rows = len(is_unbiased)
+        # Row-aligned per-sample fit params must follow the same subset as X (51-F10); eval_* entries belong to the eval set, not to X.
+        fit_params = {
+            k: (np.asarray(v)[is_unbiased] if (k == "sample_weight" or (not k.startswith("eval") and isinstance(v, (np.ndarray, pd.Series)) and len(v) == n_rows)) else v)
+            for k, v in fit_params.items()
+        }
         self.base_estimator_ = clone(self.base_estimator)
         self.base_estimator_.fit(X_ub, y_ub, **fit_params)
         self.estimated_prior_ = float(y_ub.mean())
@@ -335,6 +348,29 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
         # Construct proxy label: s=1 if biased OR (unbiased AND y=1)
         s = ((y == 1) | (~is_unbiased)).astype(np.int8)
 
+        # Hold a slice of the unbiased positives out of the proxy fit and estimate c on it (51-F9): in-sample g(x) inflates c.
+        ub_pos_mask = is_unbiased & (y == 1)
+        n_rows = len(y)
+        train_mask = np.ones(n_rows, dtype=bool)
+        _frac = float(self.c_holdout_fraction or 0.0)
+        _ub_pos_idx = np.flatnonzero(ub_pos_mask)
+        if _frac > 0 and len(_ub_pos_idx) >= 2:
+            _n_hold = min(len(_ub_pos_idx) - 1, max(1, round(_frac * len(_ub_pos_idx))))
+            _hold = np.random.default_rng(0).choice(_ub_pos_idx, size=_n_hold, replace=False)
+            train_mask[_hold] = False
+            holdout_mask = np.zeros(n_rows, dtype=bool)
+            holdout_mask[_hold] = True
+        else:
+            holdout_mask = ub_pos_mask
+        if not train_mask.all():
+            X_fit, s_fit = self._subset(X, train_mask), s[train_mask]
+        else:
+            X_fit, s_fit = X, s
+        _sw_extra = fit_params.pop("sample_weight", None)
+        if _sw_extra is not None:
+            fit_params["sample_weight"] = np.asarray(_sw_extra)[train_mask]
+        s = s_fit
+
         # Balance proxy training (mandatory in skewed-s regime)
         if self.balance_proxy:
             n0 = int((s == 0).sum())
@@ -361,13 +397,12 @@ class PULearningWrapper(ClassifierMixin, BaseEstimator):
 
         self.base_estimator_ = clone(self.base_estimator)
         if sample_weight is not None:
-            self.base_estimator_.fit(X, s, sample_weight=sample_weight, **fit_params)
+            self.base_estimator_.fit(X_fit, s, sample_weight=sample_weight, **fit_params)
         else:
-            self.base_estimator_.fit(X, s, **fit_params)
+            self.base_estimator_.fit(X_fit, s, **fit_params)
 
-        # Estimate c on truly-positive unbiased rows
-        ub_pos_mask = is_unbiased & (y == 1)
-        X_ub_pos = self._subset(X, ub_pos_mask)
+        # Estimate c on truly-positive unbiased rows the proxy has NOT seen (falls back to all of them when no holdout was possible).
+        X_ub_pos = self._subset(X, holdout_mask)
         proxy_probs_ub_pos = self._predict_proba_pos(self.base_estimator_, X_ub_pos)
         c = estimate_c_from_unbiased_positives(
             proxy_probs_ub_pos, method=self.c_estimation_method,

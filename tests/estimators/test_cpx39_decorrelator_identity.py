@@ -14,8 +14,9 @@ def _reference_double_loop(X: pd.DataFrame, threshold: float) -> set:
     correlated_features = set()
     corr_matrix = pd.DataFrame(X).corr()
     for i in range(len(corr_matrix.columns)):
+        # Greedy rule (audit 03-F7): only a KEPT earlier column can drop column i.
         for j in range(i):
-            if abs(corr_matrix.iloc[i, j]) > threshold:
+            if j not in correlated_features and abs(corr_matrix.iloc[i, j]) > threshold:
                 # POSITIONS, not labels. Production canonicalises ``correlated_features_`` to integer
                 # positions so a fit on a DataFrame and a transform on an ndarray agree; emitting
                 # ``corr_matrix.columns[i]`` here matched only because ``_make`` returns a default

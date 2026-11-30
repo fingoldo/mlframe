@@ -215,7 +215,8 @@ def _prepared_error_inputs(
         from mlframe.reporting.charts.error_analysis import DenseFeatureMatrix
 
         loss = _per_row_error(yt, yp, task=task)
-        loss_finite = np.where(np.isfinite(loss), loss, -np.inf)
+        # Non-finite-error rows score 0 (not -inf): the sampler ranks by |value|, so -inf would become the LARGEST extreme (audit 38-F1).
+        loss_finite = np.where(np.isfinite(loss), loss, 0.0)
         sample_idx = _bounded_sample_idx(n, loss_finite, seed=seed)
         # Cap COLUMNS first, then subset rows. Doing it the other way materialised DIAG_ROW_CAP rows x ALL
         # columns before throwing most of them away -- on a 5,000-row cap against a 500-column frame that is

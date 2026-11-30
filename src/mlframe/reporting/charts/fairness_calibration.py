@@ -244,6 +244,7 @@ def compute_subgroup_ece_disparity(
     yt, ys, grp = yt[finite], ys[finite], grp[finite]
 
     per_group: dict[str, float] = {}
+    group_ns: list[int] = []
     skipped: list[str] = []
     if yt.size == 0:
         return {"per_group_ece": per_group, "gap": float("nan"), "traffic_light": "n/a", "skipped": ["no finite rows"]}
@@ -261,12 +262,16 @@ def compute_subgroup_ece_disparity(
             skipped.append(label)
             continue
         per_group[label] = float(pts[2])
+        group_ns.append(gn)
 
     if len(per_group) < 2:
         return {"per_group_ece": per_group, "gap": float("nan"), "traffic_light": "n/a", "skipped": skipped}
     vals = np.asarray(list(per_group.values()), dtype=np.float64)
     gap = float(vals.max() - vals.min())
-    return {"per_group_ece": per_group, "gap": gap, "traffic_light": _gap_traffic_light(gap), "skipped": skipped}
+    # Same verdict as the figure: grade the gap against the null-ECE noise floor of the smallest kept group (audit 37-F4).
+    prevalence = float(yt.mean())
+    noise_floor = max(null_ece_scale(gn_i, prevalence, n_bins) for gn_i in group_ns)
+    return {"per_group_ece": per_group, "gap": gap, "traffic_light": _gap_traffic_light(gap, noise_floor), "skipped": skipped}
 
 
 __all__ = [

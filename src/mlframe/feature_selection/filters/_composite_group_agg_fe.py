@@ -932,8 +932,8 @@ def hybrid_composite_group_agg_fe(
         return X, [], [], pd.DataFrame(columns=["engineered_col", "source_col", "cmi", "source_mi", "uplift"])
     # The broadcast of every engineered column at once costs keys x rows x 8 bytes per source and stat; beyond the block budget the columns are generated, scored and reduced
     # block by block (see composite_group_agg_top_blockwise), so the peak is one block and the selected set is the same ranking.
-    n_keys_max = max((n_d for n_d in (int(_key_cache[g][3]) if _key_cache and g in _key_cache else 0 for g in group_col_sets)), default=0)
-    if n_keys_max and _composite_full_matrix_bytes(len(X), n_keys_max, len(num_cols), len(stats)) > _composite_block_budget_bytes():
+    # The estimate scales with the NUMBER OF KEY SETS and does not depend on ``_key_cache`` (None for caller-supplied ``group_col_sets``), so it is never gated on it.
+    if _composite_full_matrix_bytes(len(X), len(group_col_sets), len(num_cols), len(stats)) > _composite_block_budget_bytes():
         winners_frame, scores, recipes_of = composite_group_agg_top_blockwise(
             X, y, group_col_sets, num_cols, base_cols=base_cols, top_k=top_k, n_bins=n_bins, min_cmi=min_cmi, min_uplift=min_uplift, heldout_uplift=heldout_uplift,
             eng_to_source={}, stats=stats, max_card_frac=max_card_frac, _precomputed_keys=_key_cache,

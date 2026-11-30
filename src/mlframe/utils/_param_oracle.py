@@ -766,12 +766,12 @@ class ParamOracle:
             return knn_combo
 
         # 3. Global best across all observations for this fn (confident).
-        best = self._best_row(rows, require_confident=True)
+        best = self._cross_bucket_best(rows, require_confident=True)
         if best is not None:
             return _loads(best["param_combo_json"])
 
         # 3b. Global best ignoring confidence (still better than blind default).
-        best = self._best_row(rows, require_confident=False)
+        best = self._cross_bucket_best(rows, require_confident=False)
         if best is not None:
             return _loads(best["param_combo_json"])
 
@@ -802,6 +802,24 @@ class ParamOracle:
                 best_row, best_score, best_tie = r, score, tie
         return best_row
 
+    def _cross_bucket_best(self, rows: Sequence[dict], *, require_confident: bool) -> Optional[dict]:
+        """Best row across fingerprints without comparing raw scores between buckets.
+
+        Raw ``elapsed_s`` of a small-n bucket always beats a big-n one, so the per-bucket winners are taken first and the combo that wins the most
+        buckets is chosen (ties: the better row by ``_best_row``) (53-F6).
+        """
+        per_bucket: dict[str, list[dict]] = {}
+        for r in rows:
+            per_bucket.setdefault(r.get("fp_bucket_json") or "", []).append(r)
+        winners = [w for w in (self._best_row(grp, require_confident=require_confident) for grp in per_bucket.values()) if w is not None]
+        if not winners:
+            return None
+        votes: dict[str, int] = {}
+        for w in winners:
+            votes[w["param_combo_json"]] = votes.get(w["param_combo_json"], 0) + 1
+        top = max(votes.values())
+        return self._best_row([w for w in winners if votes[w["param_combo_json"]] == top], require_confident=False)
+
     def _knn_recommend(self, rows: Sequence[dict], target_bucket: Mapping[str, Any], k: int = 3) -> Optional[dict]:
         """Recommend via nearest buckets in continuous fingerprint space.
 
@@ -825,7 +843,7 @@ class ParamOracle:
                 continue
             dist = _euclidean_buckets(target_bucket, bucket)
             best = self._best_row(grp, require_confident=True)
-            if best is None:
+            if best is None or not math.isfinite(dist):
                 continue
             scored.append((dist, best))
         if not scored:
@@ -981,6 +999,11 @@ def _euclidean_buckets(a: Mapping[str, Any], b: Mapping[str, Any]) -> float:
     for dim in _CONTINUOUS_FP_DIMS:
         av = a.get(dim, 0.0)
         bv = b.get(dim, 0.0)
+        a_nan, b_nan = av == _NAN_BUCKET, bv == _NAN_BUCKET
+        if a_nan or b_nan:
+            # Unmeasurable on one side: fixed penalty (bucket scale); both unmeasurable: no information, no distance (53-F5).
+            acc += 0.0 if a_nan and b_nan else 1.0
+            continue
         try:
             acc += (float(av) - float(bv)) ** 2
         except (TypeError, ValueError):

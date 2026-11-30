@@ -13,3 +13,5 @@ Scope: composite/discovery slice (61 files). Time-limited pass: risk-pattern swe
 - `carve_screening_holdout` checks overlap between the stability-shared holdout and the train subsample before reusing it.
 - The selection/report holdout split (_honest_holdout.py:~205-212) is disjoint and falls back to the whole holdout when too small.
 - _stacked.py:160 swallowed exception is a benign frozen-attribute set.
+
+- 44-F1: FIXED. A domain_check_fitted failure now logs at WARNING and skips the spec (honest-holdout leaves honest_holdout_gain unset; incremental returns NaN) in _honest_holdout.py and _incremental.py, instead of scoring on the wider row set. Tests: test_w1201_p2_batch_12.py::test_44_f1_incremental_*, test_44_f1_honest_holdout_*

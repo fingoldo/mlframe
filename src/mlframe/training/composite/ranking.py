@@ -214,6 +214,24 @@ def ndcg_at_k(y_true: Any, scores: Any, group: Any, k: int = 10) -> float:
     )
 
 
+def _sample_distinct_pairs(rng: np.random.Generator, m: int, k: int) -> tuple[np.ndarray, np.ndarray]:
+    """Draw ``k`` distinct unordered pairs ``i < j`` from ``range(m)`` in O(k) memory (requires ``k <= m(m-1)/2``)."""
+    seen: set[int] = set()
+    flat: list[int] = []
+    while len(flat) < k:
+        a = rng.integers(0, m, size=2 * (k - len(flat)) + 8)
+        b = rng.integers(0, m, size=a.size)
+        lo, hi = np.minimum(a, b), np.maximum(a, b)
+        for key in (lo * m + hi)[lo != hi].tolist():
+            if key not in seen:
+                seen.add(key)
+                flat.append(key)
+                if len(flat) == k:
+                    break
+    arr = np.asarray(flat, dtype=np.int64)
+    return arr // m, arr % m
+
+
 class CompositeRankEstimator(RegressorMixin, BaseEstimator):
     """Composite learning-to-rank estimator: base score + inner residual reranker.
 
@@ -323,11 +341,12 @@ class CompositeRankEstimator(RegressorMixin, BaseEstimator):
             m = idx.size
             if m < 2:
                 continue
-            ii, jj = np.triu_indices(m, k=1)
-            # Subsample pairs on very wide groups to bound memory.
-            if ii.size > _MAX_PAIRS_PER_GROUP:
-                sel = rng.choice(ii.size, size=_MAX_PAIRS_PER_GROUP, replace=False)
-                ii, jj = ii[sel], jj[sel]
+            n_pairs = m * (m - 1) // 2
+            if n_pairs > _MAX_PAIRS_PER_GROUP:
+                # Wide group: draw random distinct i<j pairs directly (never materialise all m(m-1)/2 pairs).
+                ii, jj = _sample_distinct_pairs(rng, m, _MAX_PAIRS_PER_GROUP)
+            else:
+                ii, jj = np.triu_indices(m, k=1)
             gi, gj = idx[ii], idx[jj]
             rd = res[gi] - res[gj]
             keep = rd != 0

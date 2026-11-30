@@ -79,7 +79,7 @@ def spearman_exp(lb: Leaderboard, num_repeats: int, exp_range: Sequence[float], 
 
             for col in clean_ranks.columns:
                 scores = clean_ranks[col].apply(lambda x: float(x.split(":")[0]))
-                methods = clean_ranks[col].apply(lambda x: x.split(":")[1].strip())
+                methods = clean_ranks[col].apply(lambda x: x.partition(":")[2].strip())
 
                 norm_rank = pd.Series(index=methods.values, data=scores.values)
 
@@ -90,7 +90,7 @@ def spearman_exp(lb: Leaderboard, num_repeats: int, exp_range: Sequence[float], 
             for cur_rankings in ranks:
                 for col in cur_rankings.columns:
                     scores = cur_rankings[col].apply(lambda x: float(x.split(":")[0]))
-                    methods = cur_rankings[col].apply(lambda x: x.split(":")[1].strip())
+                    methods = cur_rankings[col].apply(lambda x: x.partition(":")[2].strip())
 
                     topk_methods = methods.values[:top_k]
                     norm_rank = pd.Series(index=methods.values, data=scores.values).reindex(tables[0].index)

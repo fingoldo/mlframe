@@ -387,7 +387,9 @@ def decide_exhaustive_sweep(
     if _CUDA_AVAIL:
         # Opportunistically warm the per-host throughput cache so the prediction is measured, not the cold
         # fallback (no-op if already warm).
-        warm_exhaustive_throughput_cache()
+        # Warm (a 3x3 synthetic sweep on a cold cache) only for the force-mode report: the auto verdict below uses the fixed rate, so measuring cannot change it.
+        if mode == "force":
+            warm_exhaustive_throughput_cache()
         predicted, pps, source = predict_exhaustive_seconds(n_samples, n_raw)
         backend = "CUDA"
     else:
@@ -401,7 +403,8 @@ def decide_exhaustive_sweep(
         # branch above and contrary to this module's own docstring claim. Warm + consult the per-host
         # measured CPU throughput cache instead; _EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC remains only the
         # cold-cache fallback (mirrors the CUDA branch's own fallback discipline).
-        warm_exhaustive_cpu_throughput_cache()
+        if mode == "force":
+            warm_exhaustive_cpu_throughput_cache()
         predicted, pps, source = predict_exhaustive_cpu_seconds(n_samples, n_raw)
         backend = "CPU"
     if mode == "force":

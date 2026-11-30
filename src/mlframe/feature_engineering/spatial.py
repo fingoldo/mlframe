@@ -132,6 +132,7 @@ def _group_filtered_neighbours(
     ref_group_ids: np.ndarray,
     ref_labels: np.ndarray,
     n_ref: int,
+    caller: str = "knn_aggregate",
 ) -> tuple:
     """Keep each query's first ``k`` neighbours from a different group; return their labels, distances and validity mask."""
     q_group_ids = np.asarray(q_group_ids)
@@ -155,9 +156,10 @@ def _group_filtered_neighbours(
     starved = (n_valid < k) & (q_k < n_ref)
     if starved.any():
         logger.warning(
-            "knn_aggregate: %d/%d query row(s) got fewer than k=%d valid (different-group) neighbours "
+            "%s: %d/%d query row(s) got fewer than k=%d valid (different-group) neighbours "
             "because the overquery cap q_k=%d was exhausted by same-group hits, not because the "
             "reference pool ran out; consider increasing k*4+1 for denser groups.",
+            caller,
             int(starved.sum()),
             q_group_ids.shape[0],
             k,
@@ -171,6 +173,25 @@ def _group_filtered_neighbours(
         np.nan,
     )
     return labels_arr, compact_dist, compact_mask
+
+
+def _group_filtered_ring(
+    indices: np.ndarray,
+    distances: np.ndarray,
+    k: int,
+    q_group_ids: np.ndarray,
+    ref_group_ids: np.ndarray,
+    n_ref: int,
+    caller: str,
+) -> tuple:
+    """Different-group ``k``-ring as ``(indices, distances, mask)``; slots without a valid different-group neighbour have ``mask`` False (audit 05-F4).
+
+    Invalid index slots point at row 0 (safe to gather) and their distance is ``inf``; callers must honour ``mask``.
+    """
+    pos = np.arange(n_ref, dtype=np.float64)
+    pos_arr, dist, mask = _group_filtered_neighbours(indices, distances, indices.shape[1], k, q_group_ids, ref_group_ids, pos, n_ref, caller=caller)
+    ring_idx = np.where(mask, pos_arr, 0.0).astype(np.int64)
+    return ring_idx, np.where(mask, dist, np.inf), mask
 
 
 def _self_positions(finite_ref: np.ndarray) -> np.ndarray:
@@ -578,21 +599,21 @@ def local_density_features(
     if q_group_ids is not None and ref_group_ids is not None:
         q_group_ids = np.asarray(q_group_ids)
         ref_group_ids = np.asarray(ref_group_ids)
-        same_group = ref_group_ids[indices] == q_group_ids[:, None]
-        sorted_mask = np.where(same_group, np.iinfo(np.int64).max, np.arange(distances.shape[1]))
-        order = np.argsort(sorted_mask, axis=1)
-        keep_idx = order[:, :k]
-        compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
+        _, compact_dist, ring_mask = _group_filtered_ring(indices, distances, k, q_group_ids, ref_group_ids, ref.shape[0], "local_density_features")
+        compact_dist = np.where(ring_mask, compact_dist, np.nan)
     elif query_is_ref:
         # The self distance 0 is one of the k distances: drop it, so dist_to_kth is the k-th OTHER point (audit 24-F23).
         _, compact_dist = _drop_self_match(indices, distances, k, _self_idx)
     else:
         compact_dist = distances[:, :k]
 
+    # A row whose different-group ring is short has NaN slots: its features are NaN, not a ring silently mixing in same-group points (05-F4).
+    short_ring = np.isnan(compact_dist).any(axis=1)
     dist_to_kth = compact_dist[:, -1]
-    dist_median = np.median(compact_dist, axis=1)
-    q25 = np.quantile(compact_dist, 0.25, axis=1)
-    q75 = np.quantile(compact_dist, 0.75, axis=1)
+    with np.errstate(invalid="ignore"):
+        dist_median = np.where(short_ring, np.nan, np.median(compact_dist, axis=1))
+        q25 = np.where(short_ring, np.nan, np.quantile(compact_dist, 0.25, axis=1))
+        q75 = np.where(short_ring, np.nan, np.quantile(compact_dist, 0.75, axis=1))
     dist_iqr = q75 - q25
     # d-dim ball volume up to constant: density = k / r^d (drop the
     # pi/Gamma constant; it's the same for every row -> meaningless to ML).
@@ -660,28 +681,31 @@ def inverse_distance_weighted_aggregate(
     if q_group_ids is not None and ref_group_ids is not None:
         q_group_ids = np.asarray(q_group_ids)
         ref_group_ids = np.asarray(ref_group_ids)
-        same_group = ref_group_ids[indices] == q_group_ids[:, None]
-        sorted_mask = np.where(same_group, np.iinfo(np.int64).max, np.arange(distances.shape[1]))
-        order = np.argsort(sorted_mask, axis=1)
-        keep_idx = order[:, :k]
-        compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
-        compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
+        compact_indices, compact_dist, ring_mask = _group_filtered_ring(
+            indices, distances, k, q_group_ids, ref_group_ids, ref.shape[0], "inverse_distance_weighted_aggregate"
+        )
     elif query_is_ref:
         compact_indices, compact_dist = _drop_self_match(indices, distances, k, _self_idx)
+        ring_mask = np.ones(compact_dist.shape, dtype=bool)
     else:
         compact_indices = indices[:, :k]
         compact_dist = distances[:, :k]
+        ring_mask = np.ones(compact_dist.shape, dtype=bool)
     # No additive epsilon on the denominator. `d**power` falls off geometrically, so a fixed 1e-12 stops
     # being negligible at entirely ordinary distances -- at power=4 it already dominates by d=1e-3 -- and it
     # does so UNEVENLY across a row, which is what corrupts inverse-distance weighting: near neighbours whose
     # d**power sits below the pad all collapse onto the same weight while farther ones keep theirs.
     # Dividing by the row's own nearest distance first is exact (the common row factor cancels in the
     # normalisation below), lands every weight in (0, 1], and cannot overflow.
-    _dmin = compact_dist.min(axis=1, keepdims=True)
+    # Slots with no valid different-group neighbour (ring_mask False, distance inf) get weight 0; a row with none at all is NaN (audit 05-F4).
+    no_valid = ~ring_mask.any(axis=1)
+    _dmin = np.where(no_valid[:, None], 1.0, compact_dist.min(axis=1, keepdims=True))
     with np.errstate(divide="ignore", invalid="ignore"):
-        weights = np.divide(_dmin, compact_dist, out=np.zeros_like(compact_dist), where=compact_dist > 0.0) ** power
+        weights = np.divide(_dmin, compact_dist, out=np.zeros_like(compact_dist), where=(compact_dist > 0.0) & ring_mask) ** power
     # A row containing a coincident reference point: the limit of 1/d^p puts all the mass on that point.
     weights = np.where(_dmin == 0.0, (compact_dist == 0.0).astype(np.float64), weights)
+    weights = np.where(ring_mask, weights, 0.0)
+    weights = np.where(no_valid[:, None], 1.0, weights)
     # Strictly positive by construction -- every row has at least one weight equal to 1 -- so no pad is needed.
     w_sum = weights.sum(axis=1, keepdims=True)
     weights_norm = weights / w_sum
@@ -695,12 +719,15 @@ def inverse_distance_weighted_aggregate(
         # to a uniform vote there rather than padding, which would otherwise divide by zero.
         loo_sum = loo_w.sum(axis=1, keepdims=True)
         _degenerate = loo_sum <= 0.0
-        loo_w = np.where(_degenerate, 1.0, loo_w)
-        loo_sum = np.where(_degenerate, float(loo_w.shape[1]), loo_sum)
+        _uniform = ring_mask[:, 1:].astype(np.float64)
+        loo_w = np.where(_degenerate, _uniform, loo_w)
+        loo_sum = np.where(_degenerate, np.maximum(_uniform.sum(axis=1, keepdims=True), 1.0), loo_sum)
         loo_pred = (label_arr[:, 1:] * (loo_w / loo_sum)).sum(axis=1)
         loo_residual = label_arr[:, 0] - loo_pred
+        loo_residual = np.where(ring_mask[:, 0] & ring_mask[:, 1:].any(axis=1), loo_residual, np.nan)
     else:
         loo_residual = np.full(q.shape[0], np.nan, dtype=np.float64)
+    idw = np.where(no_valid, np.nan, idw)
     return {"idw": idw, "idw_loo_residual": loo_residual}
 
 
@@ -755,15 +782,14 @@ def knn_label_dispersion_features(
     if q_group_ids is not None and ref_group_ids is not None:
         q_group_ids = np.asarray(q_group_ids)
         ref_group_ids = np.asarray(ref_group_ids)
-        same_group = ref_group_ids[indices] == q_group_ids[:, None]
-        sorted_mask = np.where(same_group, np.iinfo(np.int64).max, np.arange(distances.shape[1]))
-        order = np.argsort(sorted_mask, axis=1)
-        keep_idx = order[:, :k]
-        compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
+        compact_indices, _, ring_mask = _group_filtered_ring(indices, distances, k, q_group_ids, ref_group_ids, ref.shape[0], "knn_label_dispersion_features")
+        short_ring = ~ring_mask.all(axis=1)
     elif query_is_ref:
         compact_indices, _ = _drop_self_match(indices, distances, k, _self_idx)
     else:
         compact_indices = indices[:, :k]
+    if not (q_group_ids is not None and ref_group_ids is not None):
+        short_ring = np.zeros(compact_indices.shape[0], dtype=bool)
     label_arr = labels[compact_indices]
 
     n_q = q.shape[0]
@@ -801,6 +827,10 @@ def knn_label_dispersion_features(
         entropy[:], majority_share[:] = _row_count_entropy_majority(codes, n_codes)
         # Disagreement: fraction NOT equal to nearest neighbour's label.
         disagreement = (label_arr != label_arr[:, :1]).mean(axis=1)
+    # A short different-group ring (same-group points would otherwise fill it) yields NaN, never a silently group-contaminated value (05-F4).
+    entropy = np.where(short_ring, np.nan, entropy)
+    disagreement = np.where(short_ring, np.nan, disagreement)
+    majority_share = np.where(short_ring, np.nan, majority_share)
     return {
         "local_label_entropy": entropy,
         "local_disagreement_ratio": disagreement,
@@ -817,8 +847,12 @@ def radius_aggregate(
     min_count: int = 3,
     q_group_ids: Optional[np.ndarray] = None,
     ref_group_ids: Optional[np.ndarray] = None,
+    query_is_ref: Optional[bool] = None,
 ) -> dict:
     """Fixed-radius (not fixed-k) neighbour aggregator.
+
+    ``query_is_ref`` (default: ``q_coords is ref_coords``) removes each row's own entry from its ball so train-time features match serve-time
+    ones (audit 05-F3).
 
     Returns dict with:
     * ``n_within_r`` — count of ref points inside radius
@@ -833,10 +867,12 @@ def radius_aggregate(
         from sklearn.neighbors import KDTree
     except Exception as e:
         raise ImportError("radius_aggregate requires scikit-learn") from e
+    _query_is_ref = (q_coords is ref_coords) if query_is_ref is None else bool(query_is_ref)  # identity read before any copy
     ref = np.ascontiguousarray(ref_coords, dtype=np.float64)
     q = np.ascontiguousarray(q_coords, dtype=np.float64)
     labels = np.ascontiguousarray(ref_labels, dtype=np.float64)
     finite_ref = np.isfinite(ref).all(axis=1) & np.isfinite(labels)
+    self_pos = _self_positions(finite_ref) if _query_is_ref else None
     ref = ref[finite_ref]
     labels = labels[finite_ref]
     if ref_group_ids is not None:
@@ -851,6 +887,8 @@ def radius_aggregate(
     mean_in = np.full(n_q, np.nan, dtype=np.float64)
     median_in = np.full(n_q, np.nan, dtype=np.float64)
     for i, ids in enumerate(idx_per_row):
+        if self_pos is not None and ids.size:
+            ids = ids[ids != self_pos[i]]
         if ids.size == 0:
             continue
         if q_group_ids is not None and ref_group_ids is not None:
@@ -921,12 +959,11 @@ def knn_gradient_features(
     if q_group_ids is not None and ref_group_ids is not None:
         q_group_ids = np.asarray(q_group_ids)
         ref_group_ids = np.asarray(ref_group_ids)
-        same_group = ref_group_ids[indices] == q_group_ids[:, None]
-        sorted_mask = np.where(same_group, np.iinfo(np.int64).max, np.arange(distances.shape[1]))
-        order = np.argsort(sorted_mask, axis=1)
-        keep_idx = order[:, :k]
-        compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
-        compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
+        compact_indices, compact_dist, ring_mask = _group_filtered_ring(
+            indices, distances, k, q_group_ids, ref_group_ids, ref.shape[0], "knn_gradient_features"
+        )
+        short_ring = ~ring_mask.all(axis=1)
+        compact_dist = np.where(ring_mask, compact_dist, 0.0)
     elif query_is_ref:
         compact_indices, compact_dist = _drop_self_match(indices, distances, k, _self_idx)
     else:
@@ -941,6 +978,9 @@ def knn_gradient_features(
     # Batched weighted normal equations: build (n_q, k, d+1) design tensor,
     # batch-solve all queries at once. ~10-50x vs per-row Python loop.
     valid = np.isfinite(q).all(axis=1)
+    if not (q_group_ids is not None and ref_group_ids is not None):
+        short_ring = np.zeros(q.shape[0], dtype=bool)
+    valid = valid & ~short_ring  # a short different-group ring is not a gradient estimate (audit 05-F4)
     # Non-finite query rows use the zero-filled coordinates, so no NaN reaches the batched SVD/solve (audit 24-F11);
     # those rows are forced onto the singular path below and their outputs stay NaN.
     x_diff_all = ref[compact_indices] - q_clean[:, None, :]

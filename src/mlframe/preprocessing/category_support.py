@@ -66,7 +66,10 @@ def smoothed_target_encode_column(
         Series aligned to ``train_series``/``test_series`` indices.
     """
     global_mean = float(y_train.mean())
-    stats = y_train.groupby(train_series).agg(["mean", "count"])
+    # Positional keys: grouping by the Series would align on index LABELS, wrong for a non-unique index (36-F4).
+    y_pos = pd.Series(np.asarray(y_train), index=pd.RangeIndex(len(y_train)))
+    keys_pos = pd.Series(np.asarray(train_series), index=y_pos.index)
+    stats = y_pos.groupby(keys_pos).agg(["mean", "count"])
     shrunk = (stats["count"] * stats["mean"] + smoothing * global_mean) / (stats["count"] + smoothing)
     test_encoded = test_series.map(shrunk).fillna(global_mean)
 
@@ -76,13 +79,12 @@ def smoothed_target_encode_column(
 
     from sklearn.model_selection import KFold
 
-    train_encoded = pd.Series(np.nan, index=train_series.index, dtype=np.float64)
+    # Fold bookkeeping is positional (iloc / numpy): label-based .loc duplicated rows on a non-unique index and overlapped the folds (36-F4).
+    out = np.full(len(train_series), np.nan, dtype=np.float64)
     kf = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     for fold_train_pos, fold_val_pos in kf.split(np.arange(len(train_series))):
-        fold_train_idx = train_series.index[fold_train_pos]
-        fold_val_idx = train_series.index[fold_val_pos]
-        fold_train_series = train_series.loc[fold_train_idx]
-        fold_y = y_train.loc[fold_train_idx]
+        fold_train_series = keys_pos.iloc[fold_train_pos]
+        fold_y = y_pos.iloc[fold_train_pos]
         # The shrinkage prior and the unseen-category fallback must come from THIS FOLD'S TRAIN rows. Using the
         # full-train mean here let a held-out row's own label inform its own encoded value through both: a
         # singleton category falls through to the fallback and is then 100% own-label contaminated, and every
@@ -92,7 +94,8 @@ def smoothed_target_encode_column(
         fold_mean = float(fold_y.mean())
         fold_stats = fold_y.groupby(fold_train_series).agg(["mean", "count"])
         fold_shrunk = (fold_stats["count"] * fold_stats["mean"] + smoothing * fold_mean) / (fold_stats["count"] + smoothing)
-        train_encoded.loc[fold_val_idx] = train_series.loc[fold_val_idx].map(fold_shrunk).fillna(fold_mean)
+        out[fold_val_pos] = keys_pos.iloc[fold_val_pos].map(fold_shrunk).fillna(fold_mean).to_numpy()
+    train_encoded = pd.Series(out, index=train_series.index, dtype=np.float64)
     return train_encoded, test_encoded
 
 

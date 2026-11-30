@@ -247,8 +247,9 @@ def _split_member_predictions(members: Sequence, split: str, is_regression: bool
         probs_list = _select_split_probs(members, split, use_cal)
         return [p is not None for p in probs_list], [p for p in probs_list if p is not None]
     attr = f"{split}_preds"
-    mask = [getattr(el, attr) is not None for el in members]
-    return mask, [getattr(el, attr) for el in members if getattr(el, attr) is not None]
+    # Level >= 1 members are train_and_evaluate_model tuples: unwrap the entry like the classification path does (35-F2).
+    vals = [getattr(_entry_of(el), attr, None) for el in members]
+    return [v is not None for v in vals], [v for v in vals if v is not None]
 
 
 def _ensemble_one_split(preds: list, is_regression: bool, weights: Optional[np.ndarray], ens_kw: dict) -> tuple:
@@ -542,6 +543,10 @@ def _stack_member_predictions(_test_preds, next_ens_results):
             _a = np.asarray(_p, dtype=np.float64)
             if _a.ndim == 2 and _a.shape[1] == 2:
                 _a = _a[:, 1]
+            elif _a.ndim == 2 and _a.shape[1] > 2:
+                # Multiclass / multi-target members have no single per-row score: ravel() would give N*K rows. Skip stamping (35-F5).
+                logger.info("member test predictions are (N, %d); member_test_preds not stamped.", _a.shape[1])
+                return
             _cols.append(_a.ravel())
         if len(_cols) >= 2:
             _w = min(c.shape[0] for c in _cols)

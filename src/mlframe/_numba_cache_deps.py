@@ -25,8 +25,9 @@ _LOCK = threading.RLock()
 _INSTALLED = False
 
 
-_JIT_DECORATOR_RE = re.compile(r"^@(?:\w+\.)*(?:njit|jit|vectorize|guvectorize|stencil|cfunc)\b", re.MULTILINE)
-_DEF_RE = re.compile(r"^def (\w+)\(", re.MULTILINE)
+# Decorators at any indent (kernels defined under ``if _NUMBA_AVAILABLE:``) and under a leading-underscore alias (``@_njit``).
+_JIT_DECORATOR_RE = re.compile(r"^[ \t]*@(?:\w+\.)*_*(?:njit|jit|vectorize|guvectorize|stencil|cfunc)\b", re.MULTILINE)
+_DEF_RE = re.compile(r"^[ \t]*def (\w+)\(", re.MULTILINE)
 _FROM_IMPORT_RE = re.compile(r"^[ \t]*from[ \t]+([\w.]+)[ \t]+import[ \t]+(\([^)]*\)|[^\n]*)", re.MULTILINE)
 _COMMENT_RE = re.compile(r"#[^\n]*")
 
