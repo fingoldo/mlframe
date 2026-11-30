@@ -170,7 +170,9 @@ def test_pu_unbiased_only_subsets_sample_weight():
 
     X, y, ub = _pu_data()
     w = np.ones(len(y))
-    PULearningWrapper(LogisticRegression(), strategy="unbiased_only").fit(X, y, ub, sample_weight=w)
+    est = PULearningWrapper(LogisticRegression(), strategy="unbiased_only").fit(X, y, ub, sample_weight=w)
+    assert est is not None
+    assert len(w) == len(y) and int(ub.sum()) < len(y)  # the weight vector is longer than the unbiased subset it must be cut to
 
 
 def test_pu_elkan_noto_c_estimated_on_heldout_positives():

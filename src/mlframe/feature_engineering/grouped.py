@@ -61,6 +61,7 @@ from mlframe.utils.env_flags import env_int
 # on the safe side of the crossover. Env-overridable per host.
 _COUNT_VECTORIZE_MAX_AVG = env_int("MLFRAME_GROUPED_COUNT_VECTORIZE_MAX_AVG", 64, minimum=0)
 
+from mlframe.utils.array_shape import length_of
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -175,7 +176,7 @@ def per_group_shift_source_index(group_ids: np.ndarray, n: int = 1) -> np.ndarra
     Computes the group segmentation ONCE so many columns can share it: ``np.where(idx >= 0, values[idx], fill)`` equals
     ``per_group_shift(values, group_ids, n)`` for every column (audit 05-F23).
     """
-    m = np.asarray(group_ids).shape[0]
+    m = length_of(group_ids)
     src = np.full(m, -1, dtype=np.int64)
     sort_idx, starts, ends = iter_group_segments(group_ids)
     k = abs(int(n))

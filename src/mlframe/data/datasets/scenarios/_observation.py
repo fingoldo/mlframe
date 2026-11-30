@@ -52,6 +52,18 @@ def _linear_core(n_informative: int) -> Tuple[Tuple[FeatureSpec, ...], Dict[str,
     return informative, weights
 
 
+def _decoy_missingness(n_noise: int, rate: float) -> Tuple[MissingnessSpec, ...]:
+    """Return MCAR / MNAR holes on a third each of the probes, so masking does not move only the answer-key columns' variance.
+
+    Masking changes a column's variance (MNAR halves it), and with every probe left complete the informative columns
+    stand out by scale alone -- the varsortability tripwire caught that.
+    """
+    third = n_noise // 3
+    holes = [MissingnessSpec(column=f"n{i:03d}", mechanism="mcar", rate=rate) for i in range(third)]
+    holes += [MissingnessSpec(column=f"n{i:03d}", mechanism="mnar", rate=rate) for i in range(third, 2 * third)]
+    return tuple(holes)
+
+
 def missingness_trio_spec(n_noise: int = 25, n_samples: int = 6000, ceiling: float = 0.82, seed: int = 0, rate: float = 0.3) -> DatasetSpec:
     """Return the bed carrying all three missingness mechanisms at once, on sibling informative columns.
 
@@ -78,6 +90,7 @@ def missingness_trio_spec(n_noise: int = 25, n_samples: int = 6000, ceiling: flo
             MissingnessSpec(column="s0", mechanism="mcar", rate=rate),
             MissingnessSpec(column="s1", mechanism="mar", rate=rate, driver="s3"),
             MissingnessSpec(column="s2", mechanism="mnar", rate=rate),
+            *_decoy_missingness(n_noise, rate),
         ),
         edges=tuple(EdgeSpec(source=column, target="y") for column in weights),
         provenance={"family": "observation", "purpose": "three missingness mechanisms on sibling columns of one bed"},

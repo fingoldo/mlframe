@@ -35,7 +35,7 @@ def _densify_dtype(col: "pd.Series") -> Any:
             src_width = int(np.dtype(col.dtype.numpy_dtype).itemsize)
         except (AttributeError, TypeError):
             src_width = 8
-        return np.float64 if src_width >= 8 else dt
+        return np.float64 if src_width >= 8 else dt  # Intentional float64: source column already double width
     if np.dtype(dt).itemsize < 8 and getattr(col.dtype, "kind", "O") in ("i", "u"):
         lo, hi = col.min(), col.max()
         if lo is not pd.NA and hi is not pd.NA and lo == lo and max(abs(int(lo)), abs(int(hi))) > 2**24:

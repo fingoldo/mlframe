@@ -34,9 +34,12 @@ DEFAULT_FI_FIGSIZE = (7.5, 2.5)
 # subsample size and the number of shuffles per feature so the cost stays
 # bounded on a 4M-row TVT regression with 200+ features (worst case
 # ~PERM_N_SAMPLES * len(columns) * PERM_N_REPEATS predict calls).
-_PERM_FI_MAX_SAMPLES: int = 5000
-_PERM_FI_N_REPEATS: int = 3
-_PERM_FI_RANDOM_STATE: int = 0
+from mlframe.training._feature_importances_cuda import (  # carved sibling; re-exported so imports and patches keep working
+    _PERM_FI_MAX_SAMPLES,
+    _PERM_FI_N_REPEATS,
+    _PERM_FI_RANDOM_STATE,
+    _cuda_batched_permutation_importance,
+)
 
 
 def _find_stamped_pre_pipeline(model: Any) -> Any:
@@ -376,139 +379,6 @@ def _permutation_feature_importances(
     return mean
 
 
-def _cuda_batched_permutation_importance(
-    net,
-    X: np.ndarray | pd.DataFrame,
-    y: np.ndarray | pd.Series,
-    *,
-    n_repeats: int = _PERM_FI_N_REPEATS,
-    max_samples: int = _PERM_FI_MAX_SAMPLES,
-    chunk_size: int = 16,
-    random_state: int = _PERM_FI_RANDOM_STATE,
-    return_std: bool = False,
-) -> Optional[np.ndarray] | Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
-    """GPU-batched permutation importance for a torch.nn.Module.
-
-    Strategy: ship X to CUDA once, then for each (feature, repeat)
-    permute column j ON DEVICE, predict on the full chunked batch in
-    one forward pass, decode scores. Bench wins 2-4x over the
-    threading-backend permutation when n_features >= 50 and n_repeats
-    >= 2 (warmup amortisation).
-
-    Constraints / when to skip:
-    - Requires the net to accept the raw feature tensor (skips models
-      with non-torch preprocessing in front).
-    - Loses on tiny n_features / n_repeats (warmup not amortised).
-    - Returns None on any error so callers fall back to the CPU path.
-
-    bench-attempt-rejected (2026-05-26, profiling/bench_cuda_perm_-
-    variants.py on GTX 1050 Ti / 4GB): tried three optimisations on
-    top of this kernel, none reliably beat current. Speedups vs
-    current across 6 scenarios:
-      V2 (torch.randperm on device, no CPU rng + H2D for indices):
-         0.65-1.26x; lost in 4/6. Launching one randperm kernel per
-         (feature, repeat) has more overhead than the ~40 KB H2D
-         the optimisation was meant to avoid.
-      V3 (adaptive chunk_size from torch.cuda.mem_get_info):
-         0.89-1.11x; lost or tied in 5/6. On a 4 GB GPU the adaptive
-         number ends up close to 16 anyway; bigger chunks (capped 64)
-         buy almost nothing.
-      V4 (gather: stack k*n_repeats permutations as one matrix and
-         write columns via fancy indexing): 0.63-1.29x; mixed.
-         Wins biggest on the moderate-n_repeats / moderate-n_features
-         band, regresses elsewhere because the per-slot ``arange``
-         allocation overhead exceeds the gather-vs-write win at
-         high n_repeats.
-      V5 (V2 + V3 + V4 combined): also mixed -- the three
-         optimisations do not stack.
-    Conclusion: current ``chunk_size=16`` + CPU rng + per-(feature,
-    repeat) write is the best simple implementation on the bench
-    GPU. Re-bench on different hardware before re-attempting.
-    """
-    _fail = (lambda: (None, None)) if return_std else (lambda: None)
-    try:
-        import torch
-    except ImportError as e:
-        logger.debug("torch import failed: %s", e)
-        return _fail()
-    if not torch.cuda.is_available():
-        return _fail()
-    try:
-        X_arr = X.to_numpy() if isinstance(X, pd.DataFrame) else np.asarray(X)
-        y_arr = y.to_numpy() if isinstance(y, pd.Series) else np.asarray(y)
-    except Exception as exc:
-        logger.debug("cuda-batched FI: X/y coercion to ndarray failed; falling back: %r", exc, exc_info=True)
-        return _fail()
-    if X_arr.ndim != 2 or X_arr.shape[0] != y_arr.shape[0]:
-        return _fail()
-    n, n_features = X_arr.shape
-    if n > max_samples:
-        rng_sub = np.random.default_rng(random_state)
-        idx_sub = rng_sub.choice(n, size=max_samples, replace=False)
-        X_arr = X_arr[idx_sub]
-        y_arr = y_arr[idx_sub]
-        n = max_samples
-    rng = np.random.default_rng(random_state)
-    device = torch.device("cuda")
-    # Remember the caller's device and train/eval mode so they are restored, not forced to cpu/eval (26-F26 / 27-F26).
-    _orig_device = next(net.parameters()).device
-    _orig_training = net.training
-    try:
-        net = net.to(device)
-        net.eval()
-        X_t = torch.as_tensor(np.ascontiguousarray(X_arr), dtype=torch.float32, device=device)
-        with torch.no_grad():
-            baseline_pred = net(X_t).reshape(-1).cpu().numpy().astype(np.float64)
-    except Exception as exc:
-        logger.warning("cuda-batched FI setup failed (%s); falling back.", exc)
-        # The setup block moved the caller's net to the GPU / eval mode; undo that before the CPU fallback reuses the same object (audit 40-F9).
-        try:
-            net.to(_orig_device)
-            net.train(_orig_training)
-            torch.cuda.empty_cache()
-        except Exception as _restore_exc:  # nosec B110 - non-fatal by design
-            logger.debug("suppressed: %s", _restore_exc)
-        return _fail()
-    from mlframe.metrics.core import fast_r2_score
-    baseline_score = float(fast_r2_score(y_arr, baseline_pred))
-    importances = np.zeros(n_features, dtype=np.float64)
-    importances_std = np.zeros(n_features, dtype=np.float64)
-    try:
-        with torch.no_grad():
-            for chunk_start in range(0, n_features, chunk_size):
-                chunk_end = min(chunk_start + chunk_size, n_features)
-                k = chunk_end - chunk_start
-                batched = X_t.repeat(k * n_repeats, 1)
-                for slot, j in enumerate(range(chunk_start, chunk_end)):
-                    for r in range(n_repeats):
-                        offset = (slot * n_repeats + r) * n
-                        perm = torch.as_tensor(rng.permutation(n), dtype=torch.long, device=device)
-                        batched[offset : offset + n, j] = X_t[perm, j]
-                preds = net(batched).reshape(-1).cpu().numpy().astype(np.float64)
-                for slot, j in enumerate(range(chunk_start, chunk_end)):
-                    scores = np.empty(n_repeats, dtype=np.float64)
-                    for r in range(n_repeats):
-                        offset = (slot * n_repeats + r) * n
-                        scores[r] = fast_r2_score(y_arr, preds[offset : offset + n])
-                    importances[j] = baseline_score - scores.mean()
-                    # baseline_score is constant, so the per-repeat importance dispersion is just std(scores).
-                    importances_std[j] = float(scores.std())
-    except Exception as exc:
-        logger.warning("cuda-batched FI inner loop failed (%s); falling back.", exc)
-        return _fail()
-    finally:
-        try:
-            net.to(_orig_device)
-            net.train(_orig_training)
-            torch.cuda.empty_cache()
-        except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-            logger.debug("suppressed: %s", e)
-            pass
-    if return_std:
-        return importances, importances_std
-    return importances
-
-
 # Captum IntegratedGradients sample cap. Bench (profiling/bench_mlp_fi_methods.py)
 # at n_samples=500 + n_steps=20 matched permutation recall@10=1.00 across the
 # 5k/200, 2k/500, 1k/50 scenarios with ~5x speedup on the 500-feature case
@@ -765,7 +635,8 @@ def _subsample_rows_xy(X: Any, y: Any, max_samples: int, random_state: int) -> t
     """Return ``(X, y)`` restricted to at most ``max_samples`` rows chosen with one shared index (identity when already small or misaligned)."""
     try:
         n = int(X.shape[0])
-    except (AttributeError, IndexError, TypeError):
+    except (AttributeError, IndexError, TypeError) as exc:
+        log_throttle(logger, "fi_subsample_unsized", logging.WARNING, "FI subsample skipped: X has no usable row count (%r); using the full input.", exc)
         return X, y
     if n <= max_samples or (y is not None and len(y) != n):
         return X, y

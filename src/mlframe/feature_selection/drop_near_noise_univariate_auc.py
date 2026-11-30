@@ -37,7 +37,7 @@ def finite_row_aucs(X: np.ndarray, y_arr: np.ndarray) -> np.ndarray:
     """
     if np.isfinite(X).all():
         try:
-            return np.asarray(batch_univariate_auc(X, y_arr), dtype=np.float64)
+            return np.asarray(batch_univariate_auc(X, y_arr), dtype=np.float64)  # Intentional float64: AUC statistic vector at full precision
         except ValueError:
             pass  # single-class target: fall through to the per-column path, which yields NaN per column
     aucs = np.full(X.shape[1], np.nan, dtype=np.float64)  # Intentional float64: univariate AUC statistic vector compared at full precision

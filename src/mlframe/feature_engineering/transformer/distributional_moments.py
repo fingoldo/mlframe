@@ -14,13 +14,16 @@ _QUANTILES = (0.05, 0.15, 0.25, 0.5, 0.75, 0.85, 0.95)
 
 
 def bounded_upper_asymmetry(q05: np.ndarray, q50: np.ndarray, q95: np.ndarray) -> np.ndarray:
-    """Upper-tail asymmetry ``(up - lo) / (up + lo + eps)`` in [-1, 1] with ``up = q95 - q50`` and ``lo = q50 - q05``.
+    """Upper-tail asymmetry ``(up - lo) / (up + lo)`` in [-1, 1] with ``up = q95 - q50`` and ``lo = q50 - q05``.
 
-    The former ratio ``up / max(lo, 1e-9)`` exploded to ~1e8 when quantile boosters tied ``q05 == q50`` (06-F10); this form stays bounded and is 0 for a fully tied row.
+    The former ratio ``up / max(lo, 1e-9)`` exploded to ~1e8 when quantile boosters tied ``q05 == q50`` (06-F10); this form stays bounded and is 0 for a fully tied row (explicit zero-total branch).
     """
     up = np.maximum(np.asarray(q95, dtype=np.float64) - np.asarray(q50, dtype=np.float64), 0.0)
     lo = np.maximum(np.asarray(q50, dtype=np.float64) - np.asarray(q05, dtype=np.float64), 0.0)
-    return np.asarray((up - lo) / (up + lo + 1e-9), dtype=np.float32)
+    total = up + lo
+    nondegenerate = total != 0.0  # NaN totals stay non-degenerate so missing quantiles still propagate NaN
+    ratio = np.divide(up - lo, total, out=np.zeros_like(total), where=nondegenerate)
+    return np.asarray(ratio, dtype=np.float32)
 
 
 def compute_distributional_moments_features(

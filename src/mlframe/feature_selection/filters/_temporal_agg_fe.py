@@ -219,7 +219,7 @@ def _tie_block_first_njit(times_sorted, group_codes, n_groups):
 def _tie_block_first(times_sorted: np.ndarray, codes_sorted: np.ndarray, n_codes: int) -> np.ndarray:
     """:func:`_tie_block_first_njit` over a datetime (as int64 ns) or numeric time axis already in stream order."""
     t = np.asarray(times_sorted)
-    t = t.astype("datetime64[ns]").astype(np.int64) if np.issubdtype(t.dtype, np.datetime64) else np.ascontiguousarray(t, dtype=np.float64)
+    t = t.astype("datetime64[ns]").astype(np.int64) if np.issubdtype(t.dtype, np.datetime64) else np.ascontiguousarray(t, dtype=np.float64)  # Intentional float64: epoch-scale time axis exceeds float32 resolution
     return np.asarray(_tie_block_first_njit(t, np.ascontiguousarray(codes_sorted, dtype=np.int64), max(int(n_codes), 1)))
 
 

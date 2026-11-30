@@ -218,7 +218,8 @@ def _read_lock_text(path: Path) -> str:
     """Raw text of the lock file (``""`` when unreadable); the identity a stale-lock takeover must re-verify (audit 39-F6)."""
     try:
         return path.read_text(encoding="utf-8")
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:  # best-effort: an unreadable lock reads as empty text, and the stale-lock takeover re-verifies that text before acting on it
+        logger.warning("could not read the tuning lock %s (%s); treating it as empty", path, type(exc).__name__)
         return ""
 
 
@@ -235,7 +236,7 @@ def _remove_stale_lock(path: Path, expected_text: str) -> bool:
     except FileNotFoundError:
         return True  # someone else already removed it; the next create attempt decides
     if _read_lock_text(grave) != expected_text:
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError):  # swallow-ok: the put-back is best-effort; whoever created the fresh lock keeps it and the stale copy is unlinked right below
             os.link(grave, path)
         with contextlib.suppress(OSError):
             grave.unlink()

@@ -33,6 +33,7 @@ _KEPT_KERNEL_VERSIONS = {"_pair_mi_best_per_first", "_pair_mi_best_per_first_v1"
 #: Documented public API: users call these, nothing inside the package has to. Each is exported (``__all__`` or a package
 #: re-export) and covered by tests of its own.
 _PUBLIC_API = {
+    "fit_sentinel_map",  # the fit step of the train/serve-safe sentinel path (feature_engineering.sentinel_missing_count __all__): a caller fits it once on train and passes the map as per_column_sentinels; the add_* function names it in its docs and warning
     "apply_group_zero_sum_constraint",  # public prediction post-processing (calibration and inference twins); a caller applies it to its own predictions
     "edges_uniform",  # fixed-nbins uniform-width edges: the single-rule entry of the adaptive-nbins module next to edges_quantile (module __all__; test_discretization_coverage)
     "soft_winsorize",  # public estimators.custom utility (documented example); clip_to_quantiles uses its per-side helpers directly
@@ -703,6 +704,7 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "_as_frame_and_names",  # the float-matrix + names form of the SHAP carrier; production reads the carrier through _carrier_and_names, and test_cluster21_shap_carrier_probes_a_prefix / test_charts_shap_panels check the float form against it
     "_chao_shen_entropy_from_counts",  # the Chao-Shen entropy of a count vector, the reference of the production coverage kernels (AUD23-22 compares values on one table)
     "entropy_chao_shen",  # the exported Chao-Shen entropy (info_theory __all__), the oracle of the coverage-corrected MI tests; production calls the fused kernels
     "_occupied_joint_k_cm_njit",  # the single-phase column-major distinct-code count, the reference of the two-phase kernel the host and device paths call (test_occupied_joint_k_twophase compares them)

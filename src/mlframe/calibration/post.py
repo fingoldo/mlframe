@@ -879,8 +879,8 @@ def _values_overlap_fraction(a: np.ndarray, b: np.ndarray, max_rows: int = 2_000
         if np.unique(inv_s).size <= 0.5 * s2.shape[0]:
             return 0.0
         hits = int(np.isin(inv_s, inv_l).sum())
-    except (TypeError, ValueError) as _exc:
-        logger.debug("_values_overlap_fraction fell back to its default after %s", type(_exc).__name__)
+    except (TypeError, ValueError) as _exc:  # 0.0 reads as "no overlap", the safe side for a leak guard that only raises on a high fraction
+        log_throttle(logger, "values_overlap_fraction_failed", logging.WARNING, "_values_overlap_fraction fell back to 0.0 (no overlap) after %s", type(_exc).__name__)
         return 0.0
     return float(hits / shorter.shape[0])
 

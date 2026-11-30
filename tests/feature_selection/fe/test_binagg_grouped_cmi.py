@@ -1,5 +1,7 @@
 """The grouped CMI of the binned-aggregate gate equals the per-candidate one."""
 
+import importlib.util
+
 import numpy as np
 import pytest
 
@@ -20,8 +22,10 @@ class _Cands:
         return self._cols[nm]
 
 
-def test_grouped_cmi_equals_the_per_candidate_cmi():
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="the device CMI needs cupy")
+def test_grouped_cmi_equals_the_per_candidate_cmi(monkeypatch):
     """Four statistics of one (group, aggregate) pair and one of another: the grouped values equal ``_cmi_from_binned`` candidate by candidate (the singleton is left to the loop)."""
+    monkeypatch.setenv("MLFRAME_CMI_GPU", "1")
     rng = np.random.default_rng(0)
     n = 6000
     g = rng.integers(0, 6, n).astype(np.int64)
@@ -34,8 +38,6 @@ def test_grouped_cmi_equals_the_per_candidate_cmi():
     X = type("F", (), {"columns": ["g", "a"]})()
     bins = {"g": g, "a": a}
     got = B._group_cmis(_Cands(cols), raw, X, lambda c: bins[c], 8, y)
-    if not got:
-        pytest.skip("the device CMI is off on this host")
     assert set(got) == {f"c{k}" for k in range(4)}
     z = _renumber_joint(g, a)[0]
     for nm, v in got.items():

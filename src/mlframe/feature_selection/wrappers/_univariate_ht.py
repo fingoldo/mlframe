@@ -278,7 +278,7 @@ def _mann_whitney_p_numeric_binary(x: np.ndarray, y: np.ndarray) -> float:
     if mask.sum() < 5:
         return 1.0
     # 32-F11: ranks need float64; the relaxed float32 crit dtype collapses distinct large values (epoch seconds) into artificial ties.
-    xm = x[mask].astype(np.float64, copy=False)
+    xm = x[mask].astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
     # Binarise y into {0, 1} by comparison against the unique-sorted values.
     uniq = np.unique(y[mask])
     if uniq.size != 2:
@@ -426,7 +426,7 @@ def _kw_p_numeric_multiclass(x: np.ndarray, y: np.ndarray) -> float:
     mask = ~np.isnan(x) & ~_isnan_mask(y)
     if mask.sum() < 5:
         return 1.0
-    xm = x[mask].astype(np.float64, copy=False)
+    xm = x[mask].astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
     uniq, inv = np.unique(y[mask], return_inverse=True)
     if uniq.size < 2:
         return 1.0
@@ -527,8 +527,8 @@ def _kendall_p_numeric_continuous(
     mask = ~np.isnan(x) & ~np.isnan(y)
     if mask.sum() < 5:
         return 1.0
-    xm = x[mask].astype(np.float64, copy=False)
-    ym = y[mask].astype(np.float64, copy=False)
+    xm = x[mask].astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
+    ym = y[mask].astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
     # Test at FULL n. Subsampling large features to 2000 rows before testing mixed heterogeneous effective-n p-values into a
     # single BY family - a 2000-row p-value and a full-n p-value are NOT exchangeable, which loses power and breaks the
     # BY-FDR validity (the procedure assumes a homogeneous family). scipy.stats.kendalltau runs the tie-corrected tau-b in
@@ -630,13 +630,13 @@ def calculate_relevance_table(
         names.append(col)
         try:
             if _is_numeric_dtype(ser):
-                xv = ser.to_numpy(dtype=np.float64, na_value=np.nan)
+                xv = ser.to_numpy(dtype=np.float64, na_value=np.nan)  # Intentional float64: rank ties need double precision
                 if target_type == "binary":
                     pv = _mann_whitney_p_numeric_binary(xv, y_arr)
                 elif target_type == "multiclass":
                     pv = _kw_p_numeric_multiclass(xv, y_arr)
                 else:
-                    yv = y_arr.astype(np.float64, copy=False)
+                    yv = y_arr.astype(np.float64, copy=False)  # Intentional float64: rank ties need double precision
                     pv = _kendall_p_numeric_continuous(xv, yv, random_state=random_state)
             else:
                 # Categorical / object feature: chi-squared independence.

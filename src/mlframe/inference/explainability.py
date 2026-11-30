@@ -140,7 +140,8 @@ def _pipeline_prepared(model_instance: Any, pipeline_cls: Any, X: Any) -> Any:
     arr = np.asarray(out)
     try:
         names = list(pre.get_feature_names_out())
-    except Exception:  # best-effort naming: a step without get_feature_names_out leaves positional names
+    except Exception as exc:  # best-effort naming: a step without get_feature_names_out leaves positional names
+        logger.debug("get_feature_names_out unavailable (%s); using positional names", type(exc).__name__)
         names = []
     return pd.DataFrame(arr, columns=names if len(names) == arr.shape[1] else None, index=getattr(X, "index", None))
 

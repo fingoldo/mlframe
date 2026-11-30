@@ -45,6 +45,25 @@ def get_ktc_cache() -> Any:
         return None
 
 
+def _synchronize_devices() -> None:
+    """Block until queued GPU work finishes (cupy / torch when already imported and a device exists); no-op on hosts without a GPU."""
+    import sys
+
+    cp = sys.modules.get("cupy")
+    if cp is not None:
+        try:
+            cp.cuda.Device().synchronize()
+        except Exception as exc:  # no usable CUDA runtime: nothing to wait for
+            logger.debug("cupy synchronize skipped: %s", type(exc).__name__)
+    torch = sys.modules.get("torch")
+    if torch is not None:
+        try:
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+        except Exception as exc:  # no usable CUDA runtime: nothing to wait for
+            logger.debug("torch synchronize skipped: %s", type(exc).__name__)
+
+
 def measure_backend(fn: Callable[[], object], n_iters: int = 3, setup: Optional[Callable[[], None]] = None) -> float:
     """Warm ``fn`` once then return its best wall-clock time in milliseconds over ``n_iters`` runs.
 
@@ -62,5 +81,6 @@ def measure_backend(fn: Callable[[], object], n_iters: int = 3, setup: Optional[
             setup()
         t0 = time.perf_counter()
         fn()
+        _synchronize_devices()
         best = min(best, (time.perf_counter() - t0) * 1000.0)
     return best

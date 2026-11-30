@@ -528,7 +528,12 @@ class PlotlyRenderer:
                 _d_lo, _d_hi = (float(_rv.min()), float(_rv.max())) if _rv.size else (0.0, 0.0)
             _tk = asinh_ticks(_d_lo, _d_hi, _hist_lw)
             if _tk is not None:
-                fig.update_xaxes(tickmode="array", tickvals=_tk[0], ticktext=_tk[1], row=row, col=col)
+                _tv, _tt = list(_tk[0]), list(_tk[1])
+                _hgrid = getattr(fig, "_grid_ref", None)
+                _hcols = max(1, len(_hgrid[0])) if _hgrid else 1
+                _hw_in = float(fig.layout.width if fig.layout.width else (_PX_PER_INCH * 8)) / _PX_PER_INCH / _hcols
+                _hkeep = _thin_tick_positions(len(_tt), ticks_that_fit(_hw_in, len(_tt), pitch_in=rotated_tick_pitch_in(8, 0) * 4.0))
+                fig.update_xaxes(tickmode="array", tickvals=[_tv[i] for i in _hkeep], ticktext=[_tt[i] for i in _hkeep], row=row, col=col)
         # Tick DENSITY, not just the scale type. The matplotlib twin installs a LogLocator with the 2/5
         # subdivisions (or a MaxNLocator on a linear axis) because the stock locators label one decade on a
         # histogram spanning a decade and a bit -- an axis carrying a scale name and no readable values.

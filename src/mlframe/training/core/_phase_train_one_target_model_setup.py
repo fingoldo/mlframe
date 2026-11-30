@@ -173,7 +173,8 @@ def _fhc_train_sample_weight(ctx: Any, n_train: int) -> Any:
     if idx is not None:
         try:
             w = w[np.asarray(idx)]
-        except (IndexError, TypeError):
+        except (IndexError, TypeError) as exc:
+            logger.warning("sample weight dropped: its length does not fit the train indices (%r); training unweighted.", exc)
             return None
     return w if w.shape[0] == n_train else None
 

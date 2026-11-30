@@ -102,8 +102,8 @@ def ks_stability_filter(
     rows = []
     for col in feature_cols:
         # float64: KS is rank based, float32 quantisation would create artificial ties and overflow large magnitudes to inf
-        train_vals = train_df[col].to_numpy(dtype=np.float64)
-        test_vals = test_df[col].to_numpy(dtype=np.float64)
+        train_vals = train_df[col].to_numpy(dtype=np.float64)  # Intentional float64: KS is rank based, float32 would tie values
+        test_vals = test_df[col].to_numpy(dtype=np.float64)  # Intentional float64: KS is rank based, float32 would tie values
         train_vals = train_vals[np.isfinite(train_vals)]
         test_vals = test_vals[np.isfinite(test_vals)]
         if train_vals.size == 0 or test_vals.size == 0:

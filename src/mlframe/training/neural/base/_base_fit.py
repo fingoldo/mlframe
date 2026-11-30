@@ -24,6 +24,14 @@ from ._base_fit_helpers import _FitCommonHelpersMixin
 from ._base_fit_steps import _FitStepsMixin
 
 
+def _eval_set_or_empty(fit_params: dict) -> Any:
+    """Return ``fit_params['eval_set']``, or ``(None, None)`` when it is absent, None or an empty tuple/list."""
+    eval_set = fit_params.get("eval_set")
+    if eval_set is None or (isinstance(eval_set, (tuple, list)) and len(eval_set) == 0):
+        return (None, None)
+    return eval_set
+
+
 class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
     """Common fit / partial_fit training run for the estimator.
 
@@ -184,7 +192,7 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
         Returns:
             The result of ``_fit_common``, i.e. the fitted estimator (``self``).
         """
-        eval_set = fit_params.get("eval_set") or (None, None)
+        eval_set = _eval_set_or_empty(fit_params)
         # Support sample_weight both as parameter and in fit_params
         if sample_weight is None:
             sample_weight = fit_params.get("sample_weight")
@@ -192,7 +200,7 @@ class _FitMixin(_FitStepsMixin, _FitCommonHelpersMixin, _FitPrepMixin):
 
     def partial_fit(self, X, y, classes: Optional[np.ndarray] = None, sample_weight=None, **fit_params):
         """Incremental training for online learning."""
-        eval_set = fit_params.get("eval_set") or (None, None)
+        eval_set = _eval_set_or_empty(fit_params)
         if sample_weight is None:
             sample_weight = fit_params.get("sample_weight")
         return self._fit_common(X, y, eval_set=eval_set, is_partial_fit=True, classes=classes, fit_params=fit_params, sample_weight=sample_weight)

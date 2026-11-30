@@ -38,6 +38,7 @@ from mlframe.calibration._policy_pick_helpers import (
     score_candidates,
     warn_same_oof_selection,
 )
+from mlframe.utils.array_shape import length_of
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -554,7 +555,7 @@ def _bootstrap_ece_with_indices(
             jackknife = _jackknife_ece(y_true, y_pred, n_bins=int(n_bins))
         if jackknife is None:
             jackknife = _jackknife_metric(y_true, y_pred, metric_fn)
-    lo, hi = _ci_from_samples(samples, point, alpha, method, jackknife, n_total=int(np.asarray(y_true).shape[0]))
+    lo, hi = _ci_from_samples(samples, point, alpha, method, jackknife, n_total=length_of(y_true))
     return {"point": point, "lo": lo, "hi": hi}
 
 

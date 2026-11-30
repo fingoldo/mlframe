@@ -21,7 +21,8 @@ def test_polars_integer_cat_feature_is_cast_not_crash():
     from mlframe.preprocessing.transforms import prepare_df_for_catboost
 
     out = prepare_df_for_catboost(pl.DataFrame({"i": [1, 2, 3]}), cat_features=["i"])
-    assert out is not None
+    assert out["i"].dtype in (pl.Categorical, pl.String, pl.Enum)
+    assert out["i"].to_list() == ["1", "2", "3"]
 
 
 def test_smoothed_target_encode_oof_handles_duplicate_index():

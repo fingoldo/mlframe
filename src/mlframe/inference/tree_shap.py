@@ -109,7 +109,8 @@ class TreeExplainer:
         names = None
         try:
             names = list(self._pre.get_feature_names_out())
-        except Exception:  # best-effort naming: a step without get_feature_names_out leaves positional names
+        except Exception as exc:  # best-effort naming: a step without get_feature_names_out leaves positional names
+            logger.debug("get_feature_names_out unavailable (%s); using positional names", type(exc).__name__)
             names = None
         arr = np.asarray(out)
         return pd.DataFrame(arr, columns=names if names is not None and len(names) == arr.shape[1] else None, index=frame.index)

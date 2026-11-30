@@ -181,7 +181,7 @@ def veto_chance_edges(
         major = np.unique(ta)
         # The row permutations take ``n`` int32 per distinct "a" column: they are built and scored a chunk of columns at a time (a bounded buffer instead of ``major x n``).
         chunk = max(1, min(int(major.size), _ORDERS_BUDGET_BYTES // max(4 * n, 1)))
-        adj = np.empty(todo.size, dtype=np.float64)
+        adj = np.empty(todo.size, dtype=np.float64)  # Intentional float64: chance-adjusted SU kept at full precision
         for s in range(0, int(major.size), chunk):
             majors = major[s : s + chunk]
             sel = np.flatnonzero(np.isin(ta, majors))

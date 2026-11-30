@@ -63,6 +63,65 @@ def _nnls_one_column(A_k: np.ndarray, b_k: np.ndarray, kk: int, n_surv: int) -> 
         return np.zeros(n_surv, dtype=np.float64)
 
 
+def _fold_oof_stack(components, X_train, y_arr, sw_arr, kfold, random_state):
+    """Refit each component per fold; return ``(oof, excluded)`` with ``oof`` of shape (n_comp, n, k) and ``excluded`` mapping a component to its failure."""
+    from sklearn.base import clone
+
+    from mlframe.training.composite.ensemble.shared import maybe_pass_sample_weight as _maybe_pass_sample_weight
+
+    n, k = y_arr.shape
+    n_comp = len(components)
+    oof = np.full((n_comp, n, k), np.nan, dtype=np.float64)
+    # Per-component health: a component is excluded if ANY fold-refit raises
+    # (recorded in ``excluded``) or it emits a non-finite OOF cell (detected
+    # after the stack is built). Excluded components keep a zero weight-row.
+    excluded: dict[int, str] = {}
+    from mlframe.training.composite.discovery.shared import make_discovery_splitter  # the one place a shuffled discovery KFold is built
+
+    kf = make_discovery_splitter(int(kfold), random_state=int(random_state))[0]
+    for tr_idx, ho_idx in kf.split(np.arange(n)):
+        X_tr = _slice_rows_by_idx(X_train, tr_idx)
+        X_ho = _slice_rows_by_idx(X_train, ho_idx)
+        y_tr = y_arr[tr_idx]
+        sw_tr = None if sw_arr is None else sw_arr[tr_idx]
+        for ci, comp in enumerate(components):
+            if ci in excluded:
+                continue  # already failed in an earlier fold -> skip the refit
+            try:
+                cl = clone(comp)
+                _maybe_pass_sample_weight(cl, X_tr, y_tr, sw_tr, fitted_source=comp)
+                p = np.asarray(cl.predict(X_ho), dtype=np.float64)
+                if p.ndim == 1:
+                    p = p.reshape(-1, 1)
+                oof[ci, ho_idx, :] = p
+            except Exception as exc:
+                logger.debug("component %d fold refit raised: %s", ci, exc)
+                excluded[ci] = f"fold refit raised ({exc})"
+    return oof, excluded
+
+
+def _survivor_nnls_weights(oof, y_arr, sw_arr, survivors, n_comp):
+    """Per-target NNLS over the surviving components; excluded rows stay 0 in the full-width ``(n_comp, k)`` matrix."""
+    n, k = y_arr.shape
+    weights = np.zeros((n_comp, k), dtype=np.float64)
+    surv_idx = np.asarray(survivors, dtype=np.intp)
+    oof_surv = oof[surv_idx]  # (n_surv, n, k); all-finite by construction
+    for kk in range(k):
+        A_k, b_k = oof_surv[:, :, kk].T, y_arr[:, kk]
+        if sw_arr is not None:
+            # Weighted least squares: the blend minimises the SAME weighted objective the components were refit on (audit 47-F1).
+            sqrt_w = np.sqrt(np.clip(np.nan_to_num(np.asarray(sw_arr, dtype=np.float64).reshape(-1)[:n], nan=0.0), 0.0, None))
+            A_k, b_k = A_k * sqrt_w[:, None], b_k * sqrt_w
+        w_k = _nnls_one_column(A_k, b_k, kk, len(survivors))
+        if float(w_k.sum()) > 0:
+            weights[surv_idx, kk] = w_k
+        else:
+            # Degenerate NNLS for this column -> equal-mean across SURVIVORS
+            # only (excluded components stay 0).
+            weights[surv_idx, kk] = 1.0 / len(survivors)
+    return weights
+
+
 def compute_mtr_oof_nnls_weights(
     components: list[Any],
     X_train: Any,
@@ -110,45 +169,16 @@ def compute_mtr_oof_nnls_weights(
     solve, so it cannot regress the ``bench_mtr_nnls_oof.py`` majority-win verdict (that bench has no failing
     component). It strictly salvages cases the old code dropped to equal-mean.
     """
-    from sklearn.base import clone
-
-    from mlframe.training.composite.ensemble.shared import maybe_pass_sample_weight as _maybe_pass_sample_weight
-
     try:
         y_arr = np.asarray(y_train, dtype=np.float64)
         if y_arr.ndim == 1:
             y_arr = y_arr.reshape(-1, 1)
-        n, k = y_arr.shape
+        n = y_arr.shape[0]
         n_comp = len(components)
         if n_comp < 2 or n < max(50, kfold * 2):
             return None
         sw_arr = None if sample_weight is None else np.asarray(sample_weight)
-        oof = np.full((n_comp, n, k), np.nan, dtype=np.float64)
-        # Per-component health: a component is excluded if ANY fold-refit raises
-        # (recorded in ``excluded``) or it emits a non-finite OOF cell (detected
-        # after the stack is built). Excluded components keep a zero weight-row.
-        excluded: dict[int, str] = {}
-        from mlframe.training.composite.discovery.shared import make_discovery_splitter  # the one place a shuffled discovery KFold is built
-
-        kf = make_discovery_splitter(int(kfold), random_state=int(random_state))[0]
-        for tr_idx, ho_idx in kf.split(np.arange(n)):
-            X_tr = _slice_rows_by_idx(X_train, tr_idx)
-            X_ho = _slice_rows_by_idx(X_train, ho_idx)
-            y_tr = y_arr[tr_idx]
-            sw_tr = None if sw_arr is None else sw_arr[tr_idx]
-            for ci, comp in enumerate(components):
-                if ci in excluded:
-                    continue  # already failed in an earlier fold -> skip the refit
-                try:
-                    cl = clone(comp)
-                    _maybe_pass_sample_weight(cl, X_tr, y_tr, sw_tr, fitted_source=comp)
-                    p = np.asarray(cl.predict(X_ho), dtype=np.float64)
-                    if p.ndim == 1:
-                        p = p.reshape(-1, 1)
-                    oof[ci, ho_idx, :] = p
-                except Exception as exc:
-                    logger.debug("component %d fold refit raised: %s", ci, exc)
-                    excluded[ci] = f"fold refit raised ({exc})"
+        oof, excluded = _fold_oof_stack(components, X_train, y_arr, sw_arr, kfold, random_state)
         # Non-finite OOF cells exclude their component (not the whole weighting).
         # Components already excluded for a raise have NaN rows and are skipped here.
         finite_per_comp = np.asarray(np.isfinite(oof).all(axis=(1, 2)))  # (n_comp,)
@@ -176,22 +206,7 @@ def compute_mtr_oof_nnls_weights(
         # NNLS over the survivor sub-matrix only; scatter back into a full-width
         # (n_comp, k) matrix so excluded rows stay 0 and the caller's einsum apply
         # over ALL components is unchanged.
-        weights = np.zeros((n_comp, k), dtype=np.float64)
-        surv_idx = np.asarray(survivors, dtype=np.intp)
-        oof_surv = oof[surv_idx]  # (n_surv, n, k); all-finite by construction
-        for kk in range(k):
-            A_k, b_k = oof_surv[:, :, kk].T, y_arr[:, kk]
-            if sw_arr is not None:
-                # Weighted least squares: the blend minimises the SAME weighted objective the components were refit on (audit 47-F1).
-                sqrt_w = np.sqrt(np.clip(np.nan_to_num(np.asarray(sw_arr, dtype=np.float64).reshape(-1)[:n], nan=0.0), 0.0, None))
-                A_k, b_k = A_k * sqrt_w[:, None], b_k * sqrt_w
-            w_k = _nnls_one_column(A_k, b_k, kk, len(survivors))
-            if float(w_k.sum()) > 0:
-                weights[surv_idx, kk] = w_k
-            else:
-                # Degenerate NNLS for this column -> equal-mean across SURVIVORS
-                # only (excluded components stay 0).
-                weights[surv_idx, kk] = 1.0 / len(survivors)
+        weights = _survivor_nnls_weights(oof, y_arr, sw_arr, survivors, n_comp)
         return weights
     except Exception as exc:
         logger.warning(

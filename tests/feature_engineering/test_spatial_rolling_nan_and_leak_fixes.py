@@ -296,11 +296,10 @@ def test_f19_ta_indicators_keep_caller_nulls() -> None:
             "label": [None if i % 5 == 0 else float(i) for i in range(n)],
         }
     )
-    try:
-        out = financial.add_ohlcv_ta_indicators(df, market_action_prefixes=[""], ta_windows=[5], fss_rolling_windows=[(3, 6, 2)], cast_f64_to_f32=False)
-    except Exception as exc:  # pragma: no cover - environment-specific TA backend failure
-        pytest.skip(f"TA backend unavailable: {exc}")
+    out = financial.add_ohlcv_ta_indicators(df, market_action_prefixes=[""], ta_windows=[5], fss_rolling_windows=[(3, 6, 2)], cast_f64_to_f32=False)
+    assert df["label"].null_count() == 8
     assert out["label"].null_count() == df["label"].null_count()
+    assert out["label"].is_null().to_list() == df["label"].is_null().to_list()
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------

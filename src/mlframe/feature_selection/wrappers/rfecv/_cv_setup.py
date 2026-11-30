@@ -181,6 +181,24 @@ def _fixed_shuffle_seed(cv_shuffle: bool, random_state):
     return random_state
 
 
+def _wants_group_time_series(ts_hint, ts_hint_unsorted, polars_hint, groups, cv_shuffle, X) -> bool:
+    """True when groups plus a temporal signal call for GroupTimeSeriesSplit; warns when an explicit ``cv_shuffle=True`` opts out."""
+    if ts_hint_unsorted or groups is None:
+        return False
+    temporal = ts_hint is not None or bool(polars_hint)
+    if not temporal and isinstance(X, pd.DataFrame):
+        temporal = isinstance(X.index, pd.DatetimeIndex) and not X.index.hasnans and X.index.is_monotonic_increasing
+    if not cv_shuffle:
+        return bool(temporal)
+    if temporal:
+        logger.warning(
+            "RFECV: explicit cv_shuffle=True overrides the groups+temporal auto-detect; GroupTimeSeriesSplit "
+            "will NOT be substituted and fold time-ordering is not guaranteed. Drop cv_shuffle or pass a "
+            "group-time-aware splitter via cv= if temporal ordering matters.",
+        )
+    return False
+
+
 def _resolve_cv_and_val_cv(
     *,
     cv,
@@ -232,24 +250,7 @@ def _resolve_cv_and_val_cv(
         # inflating the CV score on any non-stationary signal. Detect the temporal signal here and route to
         # GroupTimeSeriesSplit, which forward-chains at the group level (entity isolation AND temporal order). Honour
         # an explicit cv_shuffle=True opt-out, mirroring the non-group temporal path.
-        _use_group_time_series = False
-        if _ts_hint_unsorted:
-            pass
-        elif groups is not None and not cv_shuffle:
-            _use_group_time_series = (
-                _ts_hint is not None
-                or _polars_time_series_hint
-                or (isinstance(X, pd.DataFrame) and isinstance(X.index, pd.DatetimeIndex) and not X.index.hasnans and X.index.is_monotonic_increasing)
-            )
-        elif groups is not None and cv_shuffle and (
-            _ts_hint is not None or _polars_time_series_hint
-            or (isinstance(X, pd.DataFrame) and isinstance(X.index, pd.DatetimeIndex) and not X.index.hasnans and X.index.is_monotonic_increasing)
-        ):
-            logger.warning(
-                "RFECV: explicit cv_shuffle=True overrides the groups+temporal auto-detect; GroupTimeSeriesSplit "
-                "will NOT be substituted and fold time-ordering is not guaranteed. Drop cv_shuffle or pass a "
-                "group-time-aware splitter via cv= if temporal ordering matters.",
-            )
+        _use_group_time_series = _wants_group_time_series(_ts_hint, _ts_hint_unsorted, _polars_time_series_hint, groups, cv_shuffle, X)
         # Respect explicit cv_shuffle=True: the auto-swap to TimeSeriesSplit voids the user's explicit shuffle request silently. Treat ``cv_shuffle=True`` as an opt-out from temporal auto-detect and
         # WARN so the caller knows their explicit choice took precedence (and that the temporal-leakage guarantee is consequently their responsibility, not the auto-detector's).
         if _is_time_series and cv_shuffle:

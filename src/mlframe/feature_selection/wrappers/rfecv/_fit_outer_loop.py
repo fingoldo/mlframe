@@ -94,6 +94,14 @@ def _stop_without_progress(self, state, max_noimproving_iters, n_total, max_refi
     return check_futility_stop(self, state, n_total, max_refits, max_runtime_mins, elapsed_s, verbose)
 
 
+def _iteration_description(state: OuterLoopState, prefix: str, n_current: int, ndigits: int) -> str:
+    """Progress-bar caption for the iteration about to run: the subset size plus the previous and best scores once any exist."""
+    desc = f"{prefix} trying {n_current:_}F"
+    if state.nsteps > 0:
+        desc += f", had {state.prev_nfeatures:_}F with score {state.prev_score:.{ndigits}f}, best was {state.best_nfeatures:_}F with score {state.best_score:.{ndigits}f} @iter={state.best_iter:_} "
+    return desc
+
+
 def run_outer_loop_iteration(
     self,
     state: OuterLoopState,
@@ -163,10 +171,7 @@ def run_outer_loop_iteration(
         state.stop_reason = f"stop file {self.stop_file!r} detected"
         return IterationOutcome.BREAK
 
-    desc = f"{progressbar_prefix} trying {len(current_features):_}F"
-    if state.nsteps > 0:
-        desc += f", had {state.prev_nfeatures:_}F with score {state.prev_score:.{ndigits}f}, best was {state.best_nfeatures:_}F with score {state.best_score:.{ndigits}f} @iter={state.best_iter:_} "
-    iters_pbar.set_description(desc, refresh=True)
+    iters_pbar.set_description(_iteration_description(state, progressbar_prefix, len(current_features), ndigits), refresh=True)
 
     # Defer the selected_features_per_nfeatures write until after we know whether this exploration's score beats the existing best at the same N. An unconditional write silently downgrades a winning subset whenever MBH revisits the same N with a worse one.
 

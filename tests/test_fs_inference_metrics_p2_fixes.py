@@ -351,7 +351,8 @@ def test_34_f2_calibration_report_filters_group_ids_with_nan_probs() -> None:
     p[3] = np.nan
     g = np.repeat(np.arange(4), n // 4)
     rep = fast_calibration_report(y_true=y, y_pred=p, group_ids=g, show_plots=False)
-    assert rep is not None
+    assert np.isfinite(rep.brier_loss) and np.isfinite(rep.ece)
+    assert rep.roc_auc > 0.9  # the 119 finite rows still carry the separable signal
 
 
 # ---------------------------------------------------------------- 34-F3 / 34-F4

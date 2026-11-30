@@ -21,6 +21,35 @@ import pandas as pd
 _FAST_AGGS = {"sum", "mean", "count"}
 
 
+def _fill_fast_aggs(out_cols: Dict[str, np.ndarray], col: str, fast_fns: Sequence[str], sorted_col: np.ndarray, n_eligible: np.ndarray, row_positions: np.ndarray) -> None:
+    """Vectorized sum/count/mean over each query's eligible prefix of ``sorted_col`` (NaN history values skipped like pandas)."""
+    values = sorted_col.astype(np.float64)
+    valid = ~np.isnan(values)
+    # NaN history values are skipped like pandas does: one NaN must not poison every later sum / mean of the entity, and count is of non-NaN values
+    cumsum = np.concatenate([[0.0], np.cumsum(np.where(valid, values, 0.0))])
+    cumcount = np.concatenate([[0], np.cumsum(valid)])
+    col_sum = cumsum[n_eligible]
+    col_count = cumcount[n_eligible]
+    has_history = n_eligible > 0
+    if "sum" in fast_fns:
+        out_cols[f"{col}_sum"][row_positions] = np.where(has_history, col_sum, np.nan)
+    if "count" in fast_fns:
+        out_cols[f"{col}_count"][row_positions] = np.where(has_history, col_count, np.nan)
+    if "mean" in fast_fns:
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out_cols[f"{col}_mean"][row_positions] = np.where(col_count > 0, col_sum / np.where(col_count == 0, 1, col_count), np.nan)
+
+
+def _fill_slow_aggs(out_cols: Dict[str, np.ndarray], col: str, slow_fns: Sequence[str], sorted_col: np.ndarray, n_eligible: np.ndarray, row_positions: np.ndarray) -> None:
+    """Per-query pandas Series aggregation over the eligible prefix for non-vectorized agg names."""
+    for pos, n in zip(row_positions, n_eligible):
+        if n == 0:
+            continue
+        eligible_vals = sorted_col[:n]
+        for fn in slow_fns:
+            out_cols[f"{col}_{fn}"][pos] = getattr(pd.Series(eligible_vals), fn)()
+
+
 def leakage_safe_aggregate(
     history_df: pd.DataFrame,
     entity_col: str,
@@ -94,29 +123,9 @@ def leakage_safe_aggregate(
             slow_fns = [fn for fn in fns if fn not in _FAST_AGGS]
 
             if fast_fns:
-                values = sorted_col.astype(np.float64)
-                valid = ~np.isnan(values)
-                # NaN history values are skipped like pandas does: one NaN must not poison every later sum / mean of the entity, and count is of non-NaN values
-                cumsum = np.concatenate([[0.0], np.cumsum(np.where(valid, values, 0.0))])
-                cumcount = np.concatenate([[0], np.cumsum(valid)])
-                col_sum = cumsum[n_eligible]
-                col_count = cumcount[n_eligible]
-                has_history = n_eligible > 0
-                if "sum" in fast_fns:
-                    out_cols[f"{col}_sum"][row_positions] = np.where(has_history, col_sum, np.nan)
-                if "count" in fast_fns:
-                    out_cols[f"{col}_count"][row_positions] = np.where(has_history, col_count, np.nan)
-                if "mean" in fast_fns:
-                    with np.errstate(invalid="ignore", divide="ignore"):
-                        out_cols[f"{col}_mean"][row_positions] = np.where(col_count > 0, col_sum / np.where(col_count == 0, 1, col_count), np.nan)
-
+                _fill_fast_aggs(out_cols, col, fast_fns, sorted_col, n_eligible, row_positions)
             if slow_fns:
-                for _i, (pos, n) in enumerate(zip(row_positions, n_eligible)):
-                    if n == 0:
-                        continue
-                    eligible_vals = sorted_col[:n]
-                    for fn in slow_fns:
-                        out_cols[f"{col}_{fn}"][pos] = getattr(pd.Series(eligible_vals), fn)()
+                _fill_slow_aggs(out_cols, col, slow_fns, sorted_col, n_eligible, row_positions)
 
     result = pd.DataFrame(out_cols)
     result.insert(0, entity_col, query[entity_col].to_numpy())
