@@ -7,7 +7,7 @@ Every candidate is one ``(binning_scheme="quantile", nbins_rule, quantization_nb
 * ``cls``            a binary target of two squared columns and a product among 20 noise columns: held-out AUC of a LightGBM on the selected features;
 * ``reg``            y = sin(3.7*x1)*x2 + x3**2 + noise among noise columns: held-out R^2 of a LightGBM on the selected features.
 
-Usage: ``python -m mlframe.feature_selection._benchmarks.profiling.bench_nbins_rule [rules] [seeds] [n]`` with ``rules`` a comma list of ``rice`` | ``sturges`` | ``fixed<k>`` (default every candidate), ``seeds`` a comma list
+Usage: ``python -m mlframe.feature_selection._benchmarks.profiling.bench_nbins_rule [rules] [seeds] [n]`` with ``rules`` a comma list of ``rice`` | ``sturges`` | ``mdlp`` | ``mdlp_validated`` | ``fixed<k>`` (default every candidate), ``seeds`` a comma list
 (default ``0``) and ``n`` the rows (default 10000). One JSON line per (rule, task, seed) goes to stdout; run it alone on the machine (no other heavy job) after one warm-up fit.
 """
 
@@ -47,6 +47,8 @@ def _rule_kwargs(rule: str) -> dict:
         return {}
     if rule == "sturges":
         return dict(binning_scheme="quantile", nbins_rule="sturges")
+    if rule in ("mdlp", "mdlp_validated"):
+        return dict(binning_scheme=rule)
     m = re.fullmatch(r"fixed(\d+)", rule)
     if m:
         return dict(binning_scheme="quantile", nbins_rule="fixed", quantization_nbins=int(m.group(1)))
