@@ -483,8 +483,7 @@ def _run_boruta_trials(self) -> Any:
                 logger.info("BorutaShap: runtime budget %.1f min exceeded after trial %d/%d; stopping with features decided so far.", _max_runtime_mins, trial + 1, self.n_trials)
             break
         if _stop_file and _stop_file_exists(_stop_file):
-            if True:
-                logger.warning("BorutaShap: stop_file %r found after trial %d/%d; stopping with features decided so far.", _stop_file, trial + 1, self.n_trials)
+            logger.warning("BorutaShap: stop_file %r found after trial %d/%d; stopping with features decided so far.", _stop_file, trial + 1, self.n_trials)
             break
     return pbar
 
