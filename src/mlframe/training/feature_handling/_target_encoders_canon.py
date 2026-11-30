@@ -210,7 +210,7 @@ def _is_all_strings(values: np.ndarray) -> bool:
         return False
     import pandas as pd
 
-    return pd.api.types.infer_dtype(values, skipna=True) == "string"
+    return bool(pd.api.types.infer_dtype(values, skipna=True) == "string")
 
 
 def _ndarray_tokens(values: np.ndarray) -> np.ndarray:
