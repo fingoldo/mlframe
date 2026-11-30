@@ -458,8 +458,8 @@ def _solve_in_place_nb(g: np.ndarray, b_: np.ndarray, coef: np.ndarray) -> bool:
 
 
 @njit(cache=True, nogil=True)
-def _fold_mae_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) -> np.ndarray:
-    """Out-of-fold MAE per fold by the Gram-total method of :func:`fold_coefficients` in one compiled pass; a fold whose solve is not finite gets ``nan`` (the caller falls back)."""
+def _fold_coefs_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) -> np.ndarray:
+    """``(folds, k)`` least-squares coefficients without each fold by the Gram-total method of :func:`fold_coefficients`; a fold whose solve fails is a row of ``nan`` (the caller falls back)."""
     n, k = design.shape
     grams = np.zeros((folds, k, k))
     rhs = np.zeros((folds, k))
@@ -470,7 +470,7 @@ def _fold_mae_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) ->
             rhs[f, a] += da * y[i]
             for b in range(a, k):
                 grams[f, a, b] += da * design[i, b]
-    out = np.empty(folds)
+    out = np.empty((folds, k))
     for f in range(folds):
         g = np.zeros((k, k))
         b_ = np.zeros(k)
@@ -495,19 +495,44 @@ def _fold_mae_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) ->
             b_[a] = b_[a] / sc[a]
         coef = np.empty(k)
         if not _solve_in_place_nb(g, b_, coef):
-            out[f] = np.nan
+            out[f, :] = np.nan
             continue
         for a in range(k):
-            coef[a] = coef[a] / sc[a]
+            out[f, a] = coef[a] / sc[a]
+    return out
+
+
+@njit(cache=True, nogil=True)
+def _fold_mae_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) -> np.ndarray:
+    """Out-of-fold MAE per fold from :func:`_fold_coefs_nb`; ``nan`` for a fold without a solution."""
+    n, k = design.shape
+    coefs = _fold_coefs_nb(design, y, folds, ridge)
+    out = np.empty(folds)
+    for f in range(folds):
         acc_abs = 0.0
         cnt = 0
         for i in range(f, n, folds):
             pred = 0.0
             for a in range(k):
-                pred += design[i, a] * coef[a]
+                pred += design[i, a] * coefs[f, a]
             acc_abs += abs(y[i] - pred)
             cnt += 1
         out[f] = acc_abs / cnt if cnt > 0 else np.nan
+    return out
+
+
+@njit(cache=True, nogil=True)
+def _fold_sqerr_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) -> np.ndarray:
+    """Pointwise out-of-fold squared errors (row ``i`` is predicted by the fit without fold ``i % folds``); all ``nan`` when any fold has no solution."""
+    n, k = design.shape
+    coefs = _fold_coefs_nb(design, y, folds, ridge)
+    out = np.empty(n)
+    for i in range(n):
+        f = i % folds
+        pred = 0.0
+        for a in range(k):
+            pred += design[i, a] * coefs[f, a]
+        out[i] = (y[i] - pred) ** 2
     return out
 
 
@@ -547,6 +572,9 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     y = np.asarray(y, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
     design = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
+    fast = _fold_sqerr_nb(np.ascontiguousarray(design), y, int(folds), _GRAM_RIDGE)
+    if np.isfinite(fast).all():
+        return fast
     err = np.empty(y.size)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
         err[k::folds] = (y[k::folds] - design[k::folds] @ coef) ** 2
