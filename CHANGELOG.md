@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- The serial Fleuret confirm (one worker, or a budget at most `NMAX_NONPARALLEL_ITERS`) reports the add-one p-value once its permutation budget is at least 19; the raw failure rate stays below that, where add-one starved the screen (AUD23-14). A clean null at the default budget of 99 now gives confidence 0.99, not 1.0.
+
 - `mdlp_validated` now pre-discretises a continuous target into 16 pseudo-classes, as `mdlp` does (it used 64), so the two schemes cut the same target the same way; `y_pseudo_classes` on `mdlp_bin_edges_validated` / `mdlp_bin_edges_oos_validated` sets it.
 - The pure-noise tests use the `binning_scheme` API (the removed `nbins_strategy` keyword made them error).
 - The device family gate reads side-by-side column views of one chunk as one part (fewer table entries and launches per family); selection unchanged.
