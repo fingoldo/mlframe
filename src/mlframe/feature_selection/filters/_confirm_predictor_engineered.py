@@ -76,7 +76,7 @@ def _occupied_cells_over(base_classes: np.ndarray, factors_data: np.ndarray, var
     words = (span + 63) >> 6
     # measured: the bit map of about 5 words per row (52735 words at 10000 rows) still beats the hash set, 70 words per row is 16 times slower
     if words > 8 * n:
-        return _occupied_cells_hash(base_classes, factors_data, vars_indices, factors_nbins, span)
+        return int(_occupied_cells_hash(base_classes, factors_data, vars_indices, factors_nbins, span))
     bits = np.zeros(words, dtype=np.uint64)
     for i in range(n):
         key = np.int64(base_classes[i])
