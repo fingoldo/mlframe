@@ -24,11 +24,12 @@ def _entropy_and_cells(cp: Any, codes: Any, by: Any, k_codes: int, k_by: int, in
     return _rows_entropy_and_k(_batched_joint_counts2(codes, by, int(k_codes), int(k_by)), inv_n)
 
 
-def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx: int, ky: int) -> np.ndarray:
+def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx: int, ky: int, return_cards: bool = False) -> Any:
     """``CMI(x; y | z)`` in nats (Miller-Madow plug-in, the value of ``batched_cmi_gpu`` per column) of every column of every group, concatenated in the order of the groups.
 
     ``groups`` is ``[(x_cols (n, m) codes, z (n,) codes, kz), ...]``: the candidate codes of the group, its conditioning code and the level count of ``z``; ``kx`` / ``ky`` are the level counts of the candidate
-    codes and of ``y`` for all groups. The codes must be non-negative and below their level counts (the caller checks them: no range guard runs here). Returns a host float64 vector."""
+    codes and of ``y`` for all groups. The codes must be non-negative and below their level counts (the caller checks them: no range guard runs here). Returns a host float64 vector; with ``return_cards`` a list with one
+    ``(cmi (m,), k_z, k_xz (m,), k_yz, k_xyz (m,))`` per group (the occupied-cell counts of the analytic null, the form of ``batched_cmi_gpu(..., return_cards=True)``) from the same one read."""
     import cupy as cp
 
     from ._fe_batched_mi import _device_code_matrix, _device_label_codes
@@ -53,5 +54,19 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
         h_yz, k_yz = _entropy_and_cells(cp, yz[:, None], zeros, kyz, 1, inv_n)
         # the assembly of ``_cmi_assemble`` with the y/z terms as device scalars: max((h_xz - h_xyz + (h_yz - h_z)) - ((k_xyz - k_xz) + (k_z - k_yz)) / 2n, 0)
         cmi = cp.maximum((h_xz - h_xyz + (h_yz - h_z)) - ((k_xyz - k_xz) + (k_z - k_yz)) * (1.0 / (2.0 * nf)), 0.0)
-        outs.append(cmi.astype(cp.float64).ravel())
-    return np.asarray(cp.asnumpy(cp.concatenate(outs)), dtype=np.float64)  # Intentional float64: CMI statistic vector
+        if return_cards:
+            as_f64 = lambda v: v.astype(cp.float64).ravel()  # noqa: E731 - the counts are exact in double
+            outs.append(cp.concatenate([as_f64(cmi), as_f64(k_z), as_f64(k_xz), as_f64(k_yz), as_f64(k_xyz)]))
+        else:
+            outs.append(cmi.astype(cp.float64).ravel())
+    flat = np.asarray(cp.asnumpy(cp.concatenate(outs)), dtype=np.float64)  # Intentional float64: CMI statistic vector
+    if not return_cards:
+        return flat
+    result = []
+    offset = 0
+    for x_cols, _z, _kz in groups:
+        m = int(x_cols.shape[1]) if getattr(x_cols, "ndim", 1) == 2 else 1
+        part = flat[offset : offset + 3 * m + 2]
+        offset += 3 * m + 2
+        result.append((part[:m], int(part[m]), part[m + 1 : 2 * m + 1].astype(np.int64), int(part[2 * m + 1]), part[2 * m + 2 :].astype(np.int64)))
+    return result
