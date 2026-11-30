@@ -84,6 +84,18 @@ def _composite_mi_with_target(values: pd.Series, y: np.ndarray, random_state: in
     return float(contingency_mi_nats(codes, np.asarray(y).ravel()))
 
 
+def _null_mi_gain_threshold(n_rows: int, extra_levels: int, n_target_levels: int, n_candidates: int) -> float:
+    """Noise floor (nats) of the plug-in MI gain from refining a partition by ``extra_levels`` cells.
+
+    Under independence ``2 * n * MI_gain`` is chi-square with ``extra_levels * (n_target_levels - 1)`` dof; the 1% level is Bonferroni-split over the
+    candidates competing in the round.
+    """
+    from scipy.stats import chi2
+
+    dof = max(int(extra_levels), 1) * max(int(n_target_levels) - 1, 1)
+    return float(chi2.isf(0.01 / max(int(n_candidates), 1), dof) / (2.0 * max(int(n_rows), 1)))
+
+
 def discover_categorical_groups(
     df: pd.DataFrame,
     columns: Sequence[str],
@@ -115,7 +127,7 @@ def discover_categorical_groups(
         Joiner used when building trial composites, forwarded to :func:`concat_categorical_group`.
     min_mi_gain
         Minimum MI improvement over a group's current best MI required to accept another column into that
-        group. ``0.0`` (default) accepts any strictly-positive improvement; raise it to require a more
+        group. ``0.0`` (default) adds no margin beyond the built-in chi-square noise floor (label targets); raise it to require a more
         decisive joint-signal gain before growing a group (guards against accepting noise-level MI wobble).
     max_group_size
         Cap on how many columns a single group may absorb. ``None`` (default) allows a group to absorb the
@@ -147,18 +159,26 @@ def discover_categorical_groups(
         seed = remaining.pop(0)
         group = [seed]
         best_mi = _composite_mi_with_target(df[seed], y_arr, random_state)
+        best_levels = int(df[seed].nunique(dropna=False))
+        label_target = not _is_continuous_target(y_arr)
+        n_y_levels = int(pd.Series(y_arr.ravel()).nunique()) if label_target else 0
         candidates = list(remaining)
 
         while candidates and len(group) < cap:
             trial_mis = {}
+            trial_levels = {}
             for cand in candidates:
                 trial_cols = [*group, cand]
                 composite = df[trial_cols[0]].astype(str).str.cat([df[c].astype(str) for c in trial_cols[1:]], sep=separator)
                 trial_mis[cand] = _composite_mi_with_target(composite, y_arr, random_state)
+                trial_levels[cand] = int(composite.nunique(dropna=False))
             best_cand = max(trial_mis, key=lambda c: trial_mis[c])
-            if trial_mis[best_cand] > best_mi + min_mi_gain:
+            # plug-in MI never decreases under refinement: for label targets demand a gain above the chi-square null floor of the added cells
+            noise_floor = _null_mi_gain_threshold(len(y_arr), trial_levels[best_cand] - best_levels, n_y_levels, len(candidates)) if label_target else 0.0
+            if trial_mis[best_cand] > best_mi + min_mi_gain + noise_floor:
                 group.append(best_cand)
                 best_mi = trial_mis[best_cand]
+                best_levels = trial_levels[best_cand]
                 candidates.remove(best_cand)
                 remaining.remove(best_cand)
             else:

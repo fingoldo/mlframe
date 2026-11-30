@@ -26,7 +26,7 @@ def _column_stats(df: pd.DataFrame, group_cols: Sequence[str], y: np.ndarray, mi
         # a tuple-of-values key so distinct compound combinations don't collide (pandas groupby handles a
         # list of Series natively, but building the key once keeps the single- and multi-column paths identical).
         group_key = pd.MultiIndex.from_frame(df[list(group_cols)])
-    stats = pd.DataFrame({"group": group_key, "y": y}).groupby("group", observed=True)["y"].agg(["var", "size"])
+    stats = pd.DataFrame({"group": group_key, "y": y}).groupby("group", observed=True)["y"].agg(["var", "size", "sum"])
     eligible = stats[stats["size"] >= min_group_size].dropna(subset=["var"])
     return eligible, int(stats.shape[0])
 
@@ -56,13 +56,21 @@ def _scan_one(name: object, group_cols: Sequence[str], df: pd.DataFrame, y: np.n
     # leak. Under the null (the column partitions rows at random) a group of size m has (m-1)*s^2/sigma^2 ~ chi2_{m-1},
     # so each group's ratio carries a p-value; the smallest of them is corrected for how many groups were searched
     # (Sidak over the eligible groups, which is why ``n_groups`` existed in the output but never in the decision).
-    from scipy.stats import chi2
+    from scipy.stats import binom, chi2
 
     _sizes = eligible["size"].to_numpy().astype(np.int64)
     _ratios = (eligible["var"].to_numpy() / overall_var) if overall_var > 0 else np.full(_sizes.shape, np.nan)
     _dof = np.maximum(_sizes - 1, 1)
-    with np.errstate(invalid="ignore"):
-        _p_per_group = chi2.cdf(_ratios * _dof, _dof)
+    if bool(np.isin(y, (0.0, 1.0)).all()):
+        # Binary target: the chi-square-on-variance null assumes a normal target and gives p=0 for any all-zero group, so every rare-class
+        # column flagged. Exact binomial instead: P(minority count <= k or >= m-k) under the overall rate.
+        _rate = float(np.mean(y))
+        _ones = np.rint(eligible["sum"].to_numpy()).astype(np.int64)
+        _k = np.minimum(_ones, _sizes - _ones)
+        _p_per_group = np.minimum(1.0, binom.cdf(_k, _sizes, _rate) + binom.sf(_sizes - _k - 1, _sizes, _rate))
+    else:
+        with np.errstate(invalid="ignore"):
+            _p_per_group = chi2.cdf(_ratios * _dof, _dof)
     _p_min = float(np.nanmin(_p_per_group)) if np.isfinite(_p_per_group).any() else np.nan
     _n_eligible = int(eligible.shape[0])
     _p_adj = float(1.0 - (1.0 - _p_min) ** _n_eligible) if np.isfinite(_p_min) else np.nan

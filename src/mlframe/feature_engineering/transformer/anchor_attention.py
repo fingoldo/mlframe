@@ -51,6 +51,24 @@ def _fit_anchors(X: np.ndarray, n_anchors: int, seed: int) -> np.ndarray:
     return np.asarray(km.cluster_centers_.astype(np.float32, copy=False))
 
 
+def _reference_anchors_raw(X_train_f: np.ndarray, *, n_anchors: int, standardize: bool, seed: int) -> np.ndarray:
+    """Anchors of the full-train fit (the same ones Mode B uses), expressed in raw feature space, as the cross-fold column reference."""
+    from sklearn.preprocessing import RobustScaler
+    if standardize:
+        scaler = RobustScaler().fit(X_train_f)
+        anchors = _fit_anchors(scaler.transform(X_train_f).astype(np.float32), n_anchors=n_anchors, seed=seed)
+        return np.asarray(scaler.inverse_transform(anchors), dtype=np.float32)
+    return _fit_anchors(X_train_f, n_anchors=n_anchors, seed=seed)
+
+
+def _align_to_reference(anchors_raw: np.ndarray, reference_raw: np.ndarray) -> np.ndarray:
+    """Hungarian permutation ``perm`` such that ``anchors_raw[perm[j]]`` is the fold anchor matched to reference anchor ``j``."""
+    from scipy.optimize import linear_sum_assignment
+    cost = _squared_dists(np.asarray(reference_raw, dtype=np.float32), np.asarray(anchors_raw, dtype=np.float32))
+    _, col = linear_sum_assignment(np.nan_to_num(cost, nan=1e18))
+    return np.asarray(col, dtype=np.intp)
+
+
 def _compute_anchor_aggregates(y_train: np.ndarray, assignments: np.ndarray, n_anchors: int, aggregates: tuple[str, ...]) -> dict[str, np.ndarray]:
     """Compute per-anchor target aggregates given hard assignment train_rows->nearest_anchor.
 
@@ -163,8 +181,12 @@ def _score_fold_rows(
     softmax_temp: float,
     standardize: bool,
     seed: int,
+    reference_raw: Optional[np.ndarray] = None,
 ) -> dict[str, np.ndarray]:
-    """Mode A, one fold: fit anchors and aggregates on the fold's train rows only, then score the validation rows."""
+    """Mode A, one fold: fit anchors and aggregates on the fold's train rows only, then score the validation rows.
+
+    With ``reference_raw`` the fold's anchors are permuted (Hungarian match in raw space) so column ``a`` is the same cluster in every fold and in Mode B.
+    """
     from sklearn.preprocessing import RobustScaler
     if standardize:
         scaler = RobustScaler().fit(X_tr)
@@ -174,6 +196,9 @@ def _score_fold_rows(
         X_tr_s = X_tr
         X_va_s = X_va
     anchors = _fit_anchors(X_tr_s, n_anchors=n_anchors, seed=seed)
+    if reference_raw is not None:
+        raw = np.asarray(scaler.inverse_transform(anchors), dtype=np.float32) if standardize else anchors
+        anchors = anchors[_align_to_reference(raw, reference_raw)]
     train_dists = _squared_dists(X_tr_s, anchors)
     # Same NaN-poisoned-row bucket-to-0 bug Mode B's np.nanargmin above already guards against --
     # plain np.argmin returns 0 on an all-NaN row, silently contaminating anchor 0's aggregate.
@@ -244,6 +269,7 @@ def compute_anchor_attention(
     for agg in aggregate:
         out_cols[f"{column_prefix}_{agg}_soft"] = np.full(n_train, np.nan, dtype=dtype)
 
+    reference_raw = _reference_anchors_raw(X_train_f, n_anchors=n_anchors, standardize=standardize, seed=seed)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         scores = _score_fold_rows(
@@ -255,6 +281,7 @@ def compute_anchor_attention(
             softmax_temp=softmax_temp,
             standardize=standardize,
             seed=int(seed) + fold_idx,
+            reference_raw=reference_raw,
         )
         sim = scores["similarity"]
         for a in range(n_anchors):

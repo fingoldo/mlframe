@@ -329,8 +329,9 @@ def _apply_recurrent_to_ensemble(
     # even when the suite was running recency- or fairness-weighted training -> the rebuilt
     # ensemble (which OVERWRITES the prior ensemble at L331) is strictly weaker than the
     # pre-recurrent build on weighted suites.
-    _ctx_sw_dict = getattr(ctx, "sample_weights", None) or {}
-    _sw_for_target = _ctx_sw_dict.get(target_name) if isinstance(_ctx_sw_dict, dict) and _ctx_sw_dict else None
+    from ._ctx_sample_weight import resolve_ctx_sample_weight
+
+    _sw_for_target = resolve_ctx_sample_weight(ctx)
     # ``ctx.model_name or 'mdl'``
     # silently injected the prefix ``mdl`` when the caller's ctx had
     # ``model_name=""``. Empty string is a legitimate "no prefix" intent
@@ -447,8 +448,9 @@ def _build_recurrent_fit_kwargs(
     # try/except per fit-call signature inspection: older wrapper
     # versions may not accept sample_weight; fall back to unweighted
     # fit + WARN so the caller sees the path was taken.
-    _ctx_sw_dict = getattr(ctx, "sample_weights", None) or {}
-    _sw_for_target = _ctx_sw_dict.get(cur_target_name) if isinstance(_ctx_sw_dict, dict) and _ctx_sw_dict else None
+    from ._ctx_sample_weight import resolve_ctx_sample_weight
+
+    _sw_for_target = resolve_ctx_sample_weight(ctx)
     # Slice weights to train_idx so length matches train_target.
     if _sw_for_target is not None and hasattr(ctx, "train_idx") and ctx.train_idx is not None:
         try:

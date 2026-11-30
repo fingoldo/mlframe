@@ -206,12 +206,13 @@ def _exact_mi_independent(column: np.ndarray, true_prob: np.ndarray, n_bins: int
 
     weights = np.bincount(codes, minlength=n_bins).astype(np.float64)
     occupied = weights > 0
-    # H(Y | X in bin) = mean over the bin's rows of H(p(x_i)): entropy is averaged, not taken at the average probability. Taking it at the
-    # average was biased low by concavity whenever a bin mixed rows with different p.
-    row_entropy = binary_entropy(p_finite)
-    entropy_sums = np.bincount(codes, weights=row_entropy, minlength=n_bins)
+    # H(Y | X in bin) is the entropy of the bin-mean probability E[p | bin]; averaging per-row entropies telescopes to mean H(p_i),
+    # which is column-independent (the information of the full feature vector).
+    prob_sums = np.bincount(codes, weights=p_finite, minlength=n_bins)
+    bin_mean = np.zeros(n_bins, dtype=np.float64)
+    bin_mean[occupied] = prob_sums[occupied] / weights[occupied]
     conditional_entropy = np.zeros(n_bins, dtype=np.float64)
-    conditional_entropy[occupied] = entropy_sums[occupied] / weights[occupied]
+    conditional_entropy[occupied] = binary_entropy(bin_mean[occupied])
     share = weights / weights.sum()
     marginal = float(np.mean(p_finite))
     return float(binary_entropy(np.array([marginal]))[0] - np.sum(share[occupied] * conditional_entropy[occupied]))

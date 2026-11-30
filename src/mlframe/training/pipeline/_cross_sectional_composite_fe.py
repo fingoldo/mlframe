@@ -17,7 +17,7 @@ import polars as pl
 
 from mlframe.feature_engineering.cross_sectional_neighbors import compute_cross_sectional_neighbor_features
 from mlframe.utils.log_throttle import log_throttle
-from ._composite_fe_shared import attach_new_columns
+from ._composite_fe_shared import attach_new_columns, row_count
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,10 @@ def apply_cross_sectional_composite_fe(
     for split_name, df in (("train", train_df), ("val", val_df), ("test", test_df)):
         if df is None:
             out[split_name] = None
+            continue
+        if row_count(df) == 0:
+            # An empty split (val_size=0 / test_size=0) carries no schema (``pd.DataFrame()``), so the snapshot-column check below would raise.
+            out[split_name] = df
             continue
         pd_df = _to_pandas(df)
         if pd_df is None or snapshot_col not in pd_df.columns or not all(c in pd_df.columns for c in feature_cols):

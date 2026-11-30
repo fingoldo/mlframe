@@ -34,9 +34,9 @@ def fit_B(XA, ya, cols, yb, seed, m=20.0):
     for i, j in itertools.combinations(cols, 2):
         for K in (6, 10):
             f, rec = oof_fit("cell2d", XA, ya, [i, j], seed=seed, K=K, m=m)
-            m = _train_mi(f, yb)
-            if best is None or m > best[0]:
-                best = (m, f, rec, {"pair": [i, j], "K": K})
+            score = _train_mi(f, yb)
+            if best is None or score > best[0]:
+                best = (score, f, rec, {"pair": [i, j], "K": K})
     return best[1], best[2], best[3]
 
 

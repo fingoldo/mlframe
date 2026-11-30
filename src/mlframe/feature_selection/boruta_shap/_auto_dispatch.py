@@ -63,14 +63,14 @@ def _probe_signals(X, y, classification: bool, random_state: int) -> dict:
     max_rows = env_int("MLFRAME_BORUTA_AUTO_PROBE_ROWS", _PROBE_MAX_ROWS, minimum=2)
     n_trees = env_int("MLFRAME_BORUTA_AUTO_PROBE_TREES", _PROBE_N_ESTIMATORS, minimum=1)
 
+    # n/p is a property of the real frame, so it is taken before the probe's row cap.
+    np_ratio = float(n) / max(1, p)
+
     # Bound rows: the router must be cheap relative to a full BorutaShap fit.
     if n > max_rows:
         rng = np.random.default_rng(random_state)
         idx = rng.choice(n, size=max_rows, replace=False)
         Xv, yv = Xv[idx], yv[idx]
-        n = max_rows
-
-    np_ratio = float(n) / max(1, p)
 
     if classification:
         rf = RandomForestClassifier(

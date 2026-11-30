@@ -76,6 +76,7 @@ def _initial_costs(cnt, size, alive):
     return cost
 
 
+@njit(cache=True, nogil=True)
 def _cheapest_pair(cost, alive):
     """The live pair ``(best cost, i, j)`` with the lowest merge cost, the first in row-major order on a tie (``(inf, -1, -1)`` when no pair is live)."""
     k = cost.shape[0]
@@ -93,6 +94,7 @@ def _cheapest_pair(cost, alive):
     return best, bi, bj
 
 
+@njit(cache=True, nogil=True)
 def _merge_levels(cnt, size, alive, label, cost, bi, bj):
     """Merge level ``bj`` into ``bi`` in place: counts, sizes, labels and the cost row and column of ``bi`` are updated, those of ``bj`` are blanked."""
     k = cnt.shape[0]

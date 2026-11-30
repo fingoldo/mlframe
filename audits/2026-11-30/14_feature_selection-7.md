@@ -34,3 +34,5 @@ Scope: manifest `audits/2026-11-30/manifests/14_feature_selection-7.txt` (74 fil
 - `_cat_target_encoding_and_weighted.py`: fold shuffle seeded, OOF via full-minus-test subtraction, weighted kernel and group-aware shuffle bounds checks.
 - `_cat_pair_fe.py`: `_encode_pair` mapping reconstruction, replay sentinel, OOF TE and II floor logic apart from F6.
 - `bench_nf3_perm_pvalue_calibration.py`: its stated invariant (early break implies reject) is checked in the code it runs; no flaw found.
+
+- 14-F1: FIXED. _stage_select_survivors now stores a plug-in copy of the II array (st.ii_arr_plugin) before the Miller-Madow re-rank. _stage_confirm_pairs passes that copy to the permutation confirmation, so the observation and the plug-in null are on the same scale. The MM and anti-redundancy values are still used for ranking and the floor. Tests: test_14_f1_confirmation_gets_plugin_ii (a stage-level test with patched helpers, not a full run of the cat-FE step)

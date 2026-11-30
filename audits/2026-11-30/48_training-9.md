@@ -34,3 +34,7 @@ Scope: the 43 files listed in manifests/48_training-9.txt (src/mlframe/training/
 - _predict_main_from_models.py: per-model failure aggregation raises only when every model failed; column fallback uses the raw pre-pipeline frame before raising; decision threshold lookup is per member then per target (val-tuned only).
 - _setup_helpers.py / _setup_helpers_metadata.py: `tune_decision_threshold` sweep matches the per-candidate metric (ties keep the first best, default threshold included); the CatBoostEncoder default is seeded; metadata is written atomically and the stale sibling format is removed.
 - Not read in depth (thin re-exports): _phase_runners.py, _predict_main.py, _phase_fit_result.py, _schema_version.py.
+
+- 48-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). resolve_ctx_sample_weight (core/_ctx_sample_weight.py) already selects the first non-uniform schema's weights, and the ensembling and recurrent phases use it. The existing test passes. Tests: tests/training/test_w1130_training_core.py
+
+- 48-F2: FIXED. Fixed in this pass (verified by the fix agents against the working tree). _predict_mlframe_mo_len_all_probs already delegates to _apply_suite_ensemble, which holds the multi-target guard. The existing test passes. Tests: tests/training/test_w1130_training_core.py

@@ -86,7 +86,16 @@ def decision_threshold_block(
             "reason": "no OOF probabilities / target -- set oof_n_splits>=2 to compute them; the threshold must "
             "not be tuned on val (already spent on early stopping) or test (the only honest estimate)",
         }
-    p = np.asarray(oof_probs, dtype=np.float64).ravel()
+    p = np.asarray(oof_probs, dtype=np.float64)
+    if p.ndim == 2:
+        # cross_val_predict(method="predict_proba") is (N, 2) for binary: keep the positive column; ravel would interleave classes.
+        if p.shape[1] == 1:
+            p = p[:, 0]
+        elif p.shape[1] == 2:
+            p = p[:, -1]
+        else:
+            return {"status": "skipped", "reason": "decision-threshold tuning is binary-only (multiclass OOF probabilities)"}
+    p = p.ravel()
     y = np.asarray(oof_target, dtype=np.float64).ravel()
     n = min(p.shape[0], y.shape[0])
     p, y = p[:n], y[:n]

@@ -210,6 +210,13 @@ def _warn_on_mixed_tz(df: Union[pd.DataFrame, pl.DataFrame], cols: List[str]) ->
 _MISSING_DT_FIELD = object()
 
 
+def _cast_dt_field(field: Any, dtype: Any) -> pd.Series:
+    """Cast an extracted ``.dt`` field to ``dtype``; a field holding missing values (NaT) becomes float64 with NaN, as polars keeps nulls."""
+    if bool(pd.isna(field).any()):
+        return field.astype("float64")
+    return field.astype(dtype)
+
+
 def _resolve_pandas_method(series_dt, method: str, dtype) -> pd.Series:
     """Resolve a logical method name against the pandas .dt accessor and cast.
 
@@ -226,9 +233,10 @@ def _resolve_pandas_method(series_dt, method: str, dtype) -> pd.Series:
     cast). Also speeds ``create_date_features``, which shares this helper.
     """
     if method == "is_weekend":
-        return (series_dt.weekday >= 5).astype(dtype)
+        wd = series_dt.weekday
+        return _cast_dt_field((wd >= 5).astype("float64").where(wd.notna()), dtype)
     if method == "week_of_year":
-        return series_dt.isocalendar().week.astype(dtype)
+        return _cast_dt_field(series_dt.isocalendar().week, dtype)
     pd_name = _DATE_METHOD_ALIASES.get(method, (method, None))[0]
     field: Any = _MISSING_DT_FIELD
     if pd_name is not None:
@@ -237,7 +245,7 @@ def _resolve_pandas_method(series_dt, method: str, dtype) -> pd.Series:
         field = getattr(series_dt, method, _MISSING_DT_FIELD)
         if field is _MISSING_DT_FIELD:
             raise ValueError(f"Unknown pandas .dt accessor: {method!r}")
-    return field.astype(dtype)
+    return _cast_dt_field(field, dtype)
 
 
 def _resolve_polars_expr(col: str, method: str, pl_dtype: pl.DataType) -> pl.Expr:

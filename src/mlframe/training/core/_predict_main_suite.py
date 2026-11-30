@@ -651,7 +651,6 @@ def _ensemble_one_target(results, metadata, _tt_k, _tn_k, _probs_list, per_targe
 
 def _predict_mlframe_mo_len_all_probs(all_probs, verbose, results, per_target_probs, metadata, per_target_sample_model, per_target_member_names, per_target_calib_flags, all_calib_flags, all_preds, per_target_preds):
     """Block of predict_mlframe_models_suite starting at ``if len(all_probs) > 1:``."""
-    from mlframe.training.core.predict import _combine_probs, _resolve_chosen_flavour, suite_binary_threshold
 
     if len(all_probs) > 1:
         if verbose:
@@ -666,40 +665,10 @@ def _predict_mlframe_mo_len_all_probs(all_probs, verbose, results, per_target_pr
         for (_tt_k, _tn_k), _probs_list in per_target_probs.items():
             _ensemble_one_target(results, metadata, _tt_k, _tn_k, _probs_list, per_target_sample_model, per_target_member_names, per_target_calib_flags)
 
-        # Suite-wide ensemble: resolve a single flavour when one was chosen across the suite, else arithmetic mean.
-        _suite_flavour = _resolve_chosen_flavour(metadata)
-        # Renorm the suite simplex only when the suite is homogeneously multiclass (mixed / binary / multilabel
-        # suites must not be renormalised -- see the gate rationale in _combine_probs).
-        _suite_tts = {tt for (tt, _tn) in per_target_probs.keys()}
-        _suite_tt = next(iter(_suite_tts)) if len(_suite_tts) == 1 else None
-        avg_probs = _combine_probs(
-            all_probs, _suite_flavour,
-            is_calibrated_per_model=all_calib_flags or None,
-            metadata=metadata,
-            target_label="suite",
-            target_type=_suite_tt,
-        )
-        results["ensemble_probabilities"] = avg_probs
-        # Expose the ensemble inside the per-model probabilities dict under the
-        # canonical "ensemble" key so consumers can iterate one dict.
-        if isinstance(results.get("probabilities"), dict):
-            results["probabilities"]["ensemble"] = avg_probs
+        # Suite-wide ensemble: same multi-target guard and flavour/threshold logic as the in-memory path (audit 48-F2 / 38-F1).
+        from mlframe.training.core._predict_main_from_models import _apply_suite_ensemble
 
-        if avg_probs.ndim == 2:
-            if avg_probs.shape[1] == 2:
-                ensemble_preds = (avg_probs[:, 1] >= suite_binary_threshold(metadata, per_target_probs)).astype(int)
-            else:
-                # NaN-safe argmax for the suite-wide ensemble row: same reasoning as the
-                # per-target site above; plain np.argmax sent NaN rows to class 0.
-                from mlframe.utils.nan_safe import argmax_classes_safe
-                ensemble_preds = argmax_classes_safe(
-                    avg_probs, context="predict_mlframe_models_suite.suite_ensemble",
-                )
-        else:
-            ensemble_preds = (avg_probs > DEFAULT_PROBABILITY_THRESHOLD).astype(int)
-        results["ensemble_predictions"] = ensemble_preds
-        if isinstance(results.get("predictions"), dict):
-            results["predictions"]["ensemble"] = ensemble_preds
+        _apply_suite_ensemble(all_probs, all_calib_flags, metadata, per_target_probs, results)
 
     elif len(all_preds) > 1:
         # Ensemble fallback when no probabilities exist. Dispatch by

@@ -19,3 +19,5 @@ Scope: manifest 28_feature_selection-21.txt (47 files, ~16k lines) at master c7c
 - `_grouped_recipes.py`: builders only normalise keys through `canonical_group_token`; validation of `op` and `group_cols` is correct.
 - `fleuret.py`: `perm_offset` seeding makes draws independent of worker count; the p-value uses the full budget.
 - `_code_dtype.append_code_columns`: widening logic (int8 128 and uint8 -1 cases) is correct.
+
+- 28-F1: FIXED. _cheapest_pair and _merge_levels in _categorical_target_fold.py are now @njit(cache=True, nogil=True). The first-in-row-major tie order is unchanged. _agglomerate itself stays plain Python, but its O(k^3) inner loops now run compiled. I did not time a 500-level column. Tests: test_28_f1_agglomerate_helpers_are_jitted

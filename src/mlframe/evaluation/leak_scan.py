@@ -38,7 +38,7 @@ def _spearman_against(x_mat: np.ndarray, y: np.ndarray) -> np.ndarray:
     out = _spearman_dense(x_mat, y)
     for j in with_gaps:
         rows = finite[:, j]
-        out[j] = _spearman_dense(x_mat[rows][:, [j]], y[rows])[0] if rows.sum() > 2 else 0.0
+        out[j] = _spearman_dense(x_mat[rows, j : j + 1], y[rows])[0] if rows.sum() > 2 else 0.0
     return out
 
 

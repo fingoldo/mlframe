@@ -79,6 +79,7 @@ def _init_fit_state(
     y: Union[pd.DataFrame, pd.Series, np.ndarray, "pl.Series"],
     groups: Union[pd.Series, np.ndarray, None],
     sample_weight: Union[np.ndarray, pd.Series, None],
+    timestamps: Any = None,
 ) -> tuple[Any, Any, tuple, bool, bool]:
     """Validate inputs, convert polars -> pandas, compute the (X, y, selector-params) signature, and decide whether to short-circuit.
 
@@ -146,7 +147,7 @@ def _init_fit_state(
     # 16-byte digest because two semantically-different targets of the same length and shape (e.g. column-A binary vs column-B
     # binary picked off the same frame) used to replay the prior fit's support_; without the y-hash a per-target FS loop reusing
     # one RFECV instance silently selected features for whichever target arrived first.
-    signature = _compute_fit_signature(self, X, y)
+    signature = _compute_fit_signature(self, X, y, groups=groups, timestamps=timestamps)
     # Invalidate stale support_/cache at fit entry so a partial-fit failure cannot leave a previous-fit's selection silently in place.
     # The cache is rebuilt below only on a successful path.
     self._selected_cols_cache = None
@@ -222,7 +223,18 @@ def _validate_target_y(self: Any, y: Any) -> Any:
     return y
 
 
-def _compute_fit_signature(self: Any, X: Any, y: Any) -> tuple:
+def _hash_optional_vector(vec: Any) -> str:
+    """blake2b digest of an optional per-row vector (sample_weight / groups / timestamps); ``'none'`` when absent."""
+    if vec is None:
+        return "none"
+    arr = vec.to_numpy() if hasattr(vec, "to_numpy") else np.asarray(vec)
+    try:
+        return hashlib.blake2b(array_buffer(np.ascontiguousarray(arr)), digest_size=16).hexdigest()
+    except (TypeError, ValueError):
+        return hashlib.blake2b(",".join(map(str, np.asarray(arr).ravel().tolist())).encode("utf-8"), digest_size=16).hexdigest()
+
+
+def _compute_fit_signature(self: Any, X: Any, y: Any, groups: Any = None, timestamps: Any = None) -> tuple:
     """Fingerprint of the fit inputs and the selector's own params, used by ``skip_retraining_on_same_shape``."""
     columns_key: tuple
     if isinstance(X, pd.DataFrame):
@@ -255,7 +267,13 @@ def _compute_fit_signature(self: Any, X: Any, y: Any) -> tuple:
     # the prior fit's ``support_`` computed under the OLD params. Same bug class as MRMR's in-object skip
     # (fixed same day) and the earlier y-content hole fixed above. See ``_current_params_signature`` for the
     # set_params/attribute-assignment capture semantics and the post-fit refresh contract at the store sites.
-    signature = (X.shape, y.shape, columns_key, _y_hash, _x_hash, _current_params_signature(self))
+    # sample_weight / groups / timestamps change the fold fits and the CV folds, so identical X/y with different ones must retrain.
+    _extras = (
+        _hash_optional_vector(getattr(self, "_fit_sample_weight_", None)),
+        _hash_optional_vector(groups),
+        _hash_optional_vector(timestamps),
+    )
+    signature = (X.shape, y.shape, columns_key, _y_hash, _x_hash, _current_params_signature(self), _extras)
     return signature
 
 

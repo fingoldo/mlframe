@@ -99,8 +99,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 01-F27 | 01_root_modules_etc-1.md | AUDITED | P3 |
 | 01-F28 | 01_root_modules_etc-1.md | AUDITED | P3 |
 | 01-F29 | 01_root_modules_etc-1.md | AUDITED | P3 |
-| 02-F1 | 02_competition_etc-1.md | AUDITED | P1 |
-| 02-F2 | 02_competition_etc-1.md | AUDITED | P1 |
+| 02-F1 | 02_competition_etc-1.md | FIXED | _exact_mi_independent now uses H(E[p/bin]) (entropy of bin-mean probability) instead of averaging per-row entropies, so noise columns get ~0 and drivers positive. The old pinning test test_exact_mi_averages_row_entropy.py was rewritten to expect 0 for the 0.1/0.9 and 0.5/0.5 example. Crosscheck now compares like with like for discrete columns. Tests: tests/evaluation/test_w1130_data_evaluation_batch.py::test_02_f1; tests/data/datasets/test_exact_mi_averages_row_entropy.py |
+| 02-F2 | 02_competition_etc-1.md | FIXED | generate_modelling_data now appends rep_<source name> to fnames for each repeated column, fixing the ValueError/IndexError for both shuffle modes. Tests: test_w1130_data_evaluation_batch.py::test_02_f2 |
 | 02-F3 | 02_competition_etc-1.md | AUDITED | P2 |
 | 02-F4 | 02_competition_etc-1.md | AUDITED | P2 |
 | 02-F5 | 02_competition_etc-1.md | AUDITED | P2 |
@@ -116,9 +116,9 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 02-F15 | 02_competition_etc-1.md | AUDITED | P3 |
 | 02-F16 | 02_competition_etc-1.md | AUDITED | P3 |
 | 02-F17 | 02_competition_etc-1.md | AUDITED | P3 |
-| 03-F1 | 03_data_valuation_etc-1.md | AUDITED | P1 |
-| 03-F2 | 03_data_valuation_etc-1.md | AUDITED | P1 |
-| 03-F3 | 03_data_valuation_etc-1.md | AUDITED | P1 |
+| 03-F1 | 03_data_valuation_etc-1.md | FIXED | For 0/1 targets the per-group p-value is an exact binomial two-sided-extreme test (minority count vs overall rate) using the group sum added to the groupby agg; non-binary targets keep chi-square. Rare-binary noise column is no longer flagged. Bench case not added (audits/bench untouched). Tests: test_w1130_data_evaluation_batch.py::test_03_f1 |
+| 03-F2 | 03_data_valuation_etc-1.md | FIXED | _ks_statistic_njit now advances both pointers over the whole tie group before comparing CDFs, matching scipy and the searchsorted path. Tests: test_w1130_data_evaluation_batch.py::test_03_f2 |
+| 03-F3 | 03_data_valuation_etc-1.md | FIXED | leak_scan._spearman_against slices x_mat[rows, j:j+1] instead of x_mat[rows][:, [j]], avoiding a full-matrix copy per NaN column. Tests: test_w1130_data_evaluation_batch.py::test_03_f3 (equivalence check; the memory gain is not asserted) |
 | 03-F4 | 03_data_valuation_etc-1.md | AUDITED | P2 |
 | 03-F5 | 03_data_valuation_etc-1.md | AUDITED | P2 |
 | 03-F6 | 03_data_valuation_etc-1.md | AUDITED | P2 |
@@ -148,8 +148,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 03-F30 | 03_data_valuation_etc-1.md | AUDITED | P3 |
 | 03-F31 | 03_data_valuation_etc-1.md | AUDITED | P3 |
 | 03-F32 | 03_data_valuation_etc-1.md | AUDITED | P3 |
-| 04-F1 | 04_feature_engineering-1.md | AUDITED | P1 |
-| 04-F2 | 04_feature_engineering-1.md | AUDITED | P1 |
+| 04-F1 | 04_feature_engineering-1.md | FIXED | Verified: pandas .dt field .astype(int dtype) raised on NaT. Added _cast_dt_field in basic.py: a field with any missing value becomes float64 with NaN (as polars keeps nulls); otherwise the requested int dtype is kept. Applied to the generic field path, week_of_year (nullable UInt32) and is_weekend (NaN where weekday is NaN). Cyclical pass reuses the NaN-safe field. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py |
+| 04-F2 | 04_feature_engineering-1.md | FIXED | Verified: plug-in MI never decreases under refinement, so noise was merged. discover_categorical_groups now requires, for label targets, the MI gain to exceed a chi-square null floor (new _null_mi_gain_threshold: 2n*gain ~ chi2 with extra_cells*(ky-1) dof, 1% level Bonferroni-split over the round's candidates) on top of min_mi_gain. Continuous (KSG) targets are unchanged. Genuine XOR interaction still merges; 5 noise columns stay singletons. Docstring updated. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py |
 | 04-F3 | 04_feature_engineering-1.md | AUDITED | P2 |
 | 04-F4 | 04_feature_engineering-1.md | AUDITED | P2 |
 | 04-F5 | 04_feature_engineering-1.md | AUDITED | P2 |
@@ -169,8 +169,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 04-F19 | 04_feature_engineering-1.md | AUDITED | P3 |
 | 04-F20 | 04_feature_engineering-1.md | AUDITED | P3 |
 | 04-F21 | 04_feature_engineering-1.md | AUDITED | P3 |
-| 05-F1 | 05_feature_engineering-2.md | AUDITED | P1 |
-| 05-F2 | 05_feature_engineering-2.md | AUDITED | P1 |
+| 05-F1 | 05_feature_engineering-2.md | PARTIAL | Verified. _drop_self_match now takes self_index (the query row's position in the finite-filtered tree) and drops the entry whose index equals it, falling back to the first distance-0 entry only if the row's own entry is absent from the ring. Added _self_positions mapping through the finite-ref mask; wired into knn_aggregate (via _self_excluded_neighbours), local_density_features, inverse_distance_weighted_aggregate, knn_label_dispersion_features and knn_gradient_features. Remaining: knn_within_bucket_aggregate still uses the distance-0 heuristic, since its per-bucket trees need a bucket-local self index. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py |
+| 05-F2 | 05_feature_engineering-2.md | FIXED | Moved the DP forward pass into a new @numba.njit kernel _mps_dp_forward in mps.py (backpointers + best final state, dp dtype follows deltas dtype). find_best_mps_sequence keeps validation, dtype handling, backtrack, backfill, shift and profits. The test checks the kernel is a numba dispatcher and that the result equals the brute-force optimum on a 7-bar series. I did not time the 20k-bar case. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py |
 | 05-F3 | 05_feature_engineering-2.md | AUDITED | P2 |
 | 05-F4 | 05_feature_engineering-2.md | AUDITED | P2 |
 | 05-F5 | 05_feature_engineering-2.md | AUDITED | P2 |
@@ -207,9 +207,9 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 05-F36 | 05_feature_engineering-2.md | AUDITED | P3 |
 | 05-F37 | 05_feature_engineering-2.md | AUDITED | P3 |
 | 05-F38 | 05_feature_engineering-2.md | AUDITED | P3 |
-| 06-F1 | 06_feature_engineering-3.md | AUDITED | P1 |
-| 06-F2 | 06_feature_engineering-3.md | AUDITED | P1 |
-| 06-F3 | 06_feature_engineering-3.md | AUDITED | P1 |
+| 06-F1 | 06_feature_engineering-3.md | FIXED | boosted_attention: the per-layer prediction is now nan_to_num(mean over heads, nan=0), so rows that no fold validates (TimeSeriesSplit first block) get no residual update and the next layer's target stays finite. The output columns keep their NaN (NaN-preserving). Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py |
+| 06-F2 | 06_feature_engineering-3.md | PARTIAL | Fixed for anchor_attention only. Mode A now fits a reference KMeans on the full train (identical to the Mode B anchors, same seed/scaler). Each fold's anchors are Hungarian-matched to it in raw space and reordered before scoring, so sim_a{a} means the same cluster in every fold and in Mode B. Not done: class_conditional_anchor.py (sim_pos/sim_neg per anchor) and band_conditional_anchor.py (weights per anchor) have the same pattern. They need the same alignment applied; aggregates (soft, mass) are already stable. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py |
+| 06-F3 | 06_feature_engineering-3.md | PARTIAL | One-hot encoding in boosting_leaf now builds its column set from the model config (every leaf id 0..min(2**max_depth,63)-1 for every tree), not from the data, so Mode A and Mode B frames have identical names and widths. Not done: the ordinal columns still hold per-fold leaf ids that mean different regions in each fold's model. Fixing that needs an owner decision (a single reference model, or model-independent leaf statistics such as leaf value or count), which changes results for every caller. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py |
 | 06-F4 | 06_feature_engineering-3.md | AUDITED | P2 |
 | 06-F5 | 06_feature_engineering-3.md | AUDITED | P2 |
 | 06-F6 | 06_feature_engineering-3.md | AUDITED | P2 |
@@ -228,7 +228,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 06-F19 | 06_feature_engineering-3.md | AUDITED | P3 |
 | 06-F20 | 06_feature_engineering-3.md | AUDITED | P3 |
 | 06-F21 | 06_feature_engineering-3.md | AUDITED | P3 |
-| 07-F1 | 07_feature_engineering-4.md | AUDITED | P1 |
+| 07-F1 | 07_feature_engineering-4.md | FIXED | stacked_qnn._mode_a_nested allocated the output with np.empty, so rows that no outer fold validates held uninitialised memory. It now uses np.full(..., nan), matching stacked_attention. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py |
 | 07-F2 | 07_feature_engineering-4.md | AUDITED | P2 |
 | 07-F3 | 07_feature_engineering-4.md | AUDITED | P2 |
 | 07-F4 | 07_feature_engineering-4.md | AUDITED | P2 |
@@ -259,8 +259,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 09-F1 | 09_feature_selection-2.md | AUDITED | P3 |
 | 09-F2 | 09_feature_selection-2.md | AUDITED | P3 |
 | 09-F3 | 09_feature_selection-2.md | AUDITED | P3 |
-| 10-F1 | 10_feature_selection-3.md | AUDITED | P1 |
-| 10-F2 | 10_feature_selection-3.md | AUDITED | P1 |
+| 10-F1 | 10_feature_selection-3.md | FIXED | fit_B reused the name m for the shrinkage pseudo-count and the train MI. Renamed the score to `score` in run_ops.py. The claimed defect was verified in the code. Existing rows_B_*.jsonl files were not re-run or flagged. Tests: tests/feature_selection/test_w1130_fs_filters_and_benches.py::test_10_f1_fit_b_keeps_shrinkage_m |
+| 10-F2 | 10_feature_selection-3.md | FIXED | Added _kill_workers(executor) in _runner_pool.py. It terminates, joins and, if needed, kills every worker in executor._processes. _Slot.recycle and the failed-startup path in _spawn call it before shutdown, so a timed-out cell no longer keeps running next to its replacement. The false docstring was corrected. Tests: test_10_f2_kill_workers_terminates_running_task |
 | 10-F3 | 10_feature_selection-3.md | AUDITED | P2 |
 | 10-F4 | 10_feature_selection-3.md | AUDITED | P2 |
 | 10-F5 | 10_feature_selection-3.md | AUDITED | P2 |
@@ -280,7 +280,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 12-F5 | 12_feature_selection-5.md | AUDITED | P3 |
 | 12-F6 | 12_feature_selection-5.md | AUDITED | P3 |
 | 12-F7 | 12_feature_selection-5.md | AUDITED | P3 |
-| 13-F1 | 13_feature_selection-6.md | AUDITED | P1 |
+| 13-F1 | 13_feature_selection-6.md | FIXED | In _probe_signals, np_ratio is now computed from the original n and p before the probe row cap. Only the RF probe uses the capped rows. Tests: test_13_f1_np_ratio_uses_original_rows |
 | 13-F2 | 13_feature_selection-6.md | AUDITED | P2 |
 | 13-F3 | 13_feature_selection-6.md | AUDITED | P2 |
 | 13-F4 | 13_feature_selection-6.md | AUDITED | P2 |
@@ -292,7 +292,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 13-F10 | 13_feature_selection-6.md | AUDITED | P3 |
 | 13-F11 | 13_feature_selection-6.md | AUDITED | P3 |
 | 13-F12 | 13_feature_selection-6.md | AUDITED | P3 |
-| 14-F1 | 14_feature_selection-7.md | AUDITED | P1 |
+| 14-F1 | 14_feature_selection-7.md | FIXED | _stage_select_survivors now stores a plug-in copy of the II array (st.ii_arr_plugin) before the Miller-Madow re-rank. _stage_confirm_pairs passes that copy to the permutation confirmation, so the observation and the plug-in null are on the same scale. The MM and anti-redundancy values are still used for ranking and the floor. Tests: test_14_f1_confirmation_gets_plugin_ii (a stage-level test with patched helpers, not a full run of the cat-FE step) |
 | 14-F2 | 14_feature_selection-7.md | AUDITED | P2 |
 | 14-F3 | 14_feature_selection-7.md | AUDITED | P2 |
 | 14-F4 | 14_feature_selection-7.md | AUDITED | P2 |
@@ -308,7 +308,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 14-F14 | 14_feature_selection-7.md | AUDITED | P3 |
 | 14-F15 | 14_feature_selection-7.md | AUDITED | P3 |
 | 14-F16 | 14_feature_selection-7.md | AUDITED | P3 |
-| 15-F1 | 15_feature_selection-8.md | AUDITED | P1 |
+| 15-F1 | 15_feature_selection-8.md | FIXED | The device branch of column_variances now treats the columns as a contiguous slice only when np.diff(idx)==1 holds, as the sibling _scan_device does. Otherwise it uses m[:, idx]. The test uses a fake cupy module, so it needs no GPU. Tests: test_15_f1_column_variances_device_permuted_order |
 | 15-F2 | 15_feature_selection-8.md | AUDITED | P2 |
 | 15-F3 | 15_feature_selection-8.md | AUDITED | P2 |
 | 15-F4 | 15_feature_selection-8.md | AUDITED | P2 |
@@ -375,7 +375,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 27-F6 | 27_feature_selection-20.md | AUDITED | P3 |
 | 27-F7 | 27_feature_selection-20.md | AUDITED | P3 |
 | 27-F8 | 27_feature_selection-20.md | AUDITED | P3 |
-| 28-F1 | 28_feature_selection-21.md | AUDITED | P1 |
+| 28-F1 | 28_feature_selection-21.md | FIXED | _cheapest_pair and _merge_levels in _categorical_target_fold.py are now @njit(cache=True, nogil=True). The first-in-row-major tie order is unchanged. _agglomerate itself stays plain Python, but its O(k^3) inner loops now run compiled. I did not time a 500-level column. Tests: test_28_f1_agglomerate_helpers_are_jitted |
 | 28-F2 | 28_feature_selection-21.md | AUDITED | P2 |
 | 28-F3 | 28_feature_selection-21.md | AUDITED | P2 |
 | 28-F4 | 28_feature_selection-21.md | AUDITED | P3 |
@@ -386,7 +386,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 30-F2 | 30_feature_selection-23.md | AUDITED | P3 |
 | 30-F3 | 30_feature_selection-23.md | AUDITED | P3 |
 | 30-F4 | 30_feature_selection-23.md | AUDITED | P3 |
-| 31-F1 | 31_feature_selection-24.md | AUDITED | P1 |
+| 31-F1 | 31_feature_selection-24.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _impute_runs in aggregate_importances_dispatched leaves signed tables unimputed (NaN dropped), not 'worst'-filled. Guard test added. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py |
 | 31-F2 | 31_feature_selection-24.md | AUDITED | P2 |
 | 31-F3 | 31_feature_selection-24.md | AUDITED | P2 |
 | 31-F4 | 31_feature_selection-24.md | AUDITED | P2 |
@@ -398,11 +398,11 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 31-F10 | 31_feature_selection-24.md | AUDITED | P3 |
 | 31-F11 | 31_feature_selection-24.md | AUDITED | P3 |
 | 31-F12 | 31_feature_selection-24.md | AUDITED | P3 |
-| 32-F1 | 32_feature_selection-25.md | AUDITED | P1 |
-| 32-F2 | 32_feature_selection-25.md | AUDITED | P1 |
-| 32-F3 | 32_feature_selection-25.md | AUDITED | P1 |
-| 32-F4 | 32_feature_selection-25.md | AUDITED | P1 |
-| 32-F5 | 32_feature_selection-25.md | AUDITED | P1 |
+| 32-F1 | 32_feature_selection-25.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Already fixed: the non-ES branch in _fit_fold.py now runs _filter_fold_fit_params into temp_fit_params, so constructor fit_params reach the estimator without early stopping. Tests: none new (code verified) |
+| 32-F2 | 32_feature_selection-25.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _impute_frame casts non-float columns to float64 before fillna(median), so Int64 and int64[pyarrow] keep 1.5. Test covers both dtypes. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py |
+| 32-F3 | 32_feature_selection-25.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _compute_fit_signature folds blake2b digests of sample_weight, groups and timestamps into the signature. Test checks that differing weights or groups give different signatures. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py |
+| 32-F4 | 32_feature_selection-25.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _split_early_stopping_val builds per_type_fit_params per estimator class, giving ES kwargs only to classes with early-stopping support. _fit_fold.py:347 uses _own_params for each estimator. Code verified; no new test. Tests: none new (code verified) |
+| 32-F5 | 32_feature_selection-25.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _drop_exact_duplicate_columns keys on a 16-byte blake2b digest and confirms candidates with .equals(). Test checks that an exact copy is dropped and a near-copy is kept. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py |
 | 32-F6 | 32_feature_selection-25.md | AUDITED | P2 |
 | 32-F7 | 32_feature_selection-25.md | AUDITED | P2 |
 | 32-F8 | 32_feature_selection-25.md | AUDITED | P2 |
@@ -421,7 +421,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 32-F21 | 32_feature_selection-25.md | AUDITED | P3 |
 | 32-F22 | 32_feature_selection-25.md | AUDITED | P3 |
 | 32-F23 | 32_feature_selection-25.md | AUDITED | P3 |
-| 33-F1 | 33_inference_etc-1.md | AUDITED | P1 |
+| 33-F1 | 33_inference_etc-1.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Current code already passes link=shap.links.logit at explainability.py:223; no links= remains. Tests: tests/test_w1130_misc_packages.py |
 | 33-F2 | 33_inference_etc-1.md | AUDITED | P2 |
 | 33-F3 | 33_inference_etc-1.md | AUDITED | P2 |
 | 33-F4 | 33_inference_etc-1.md | AUDITED | P2 |
@@ -430,7 +430,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 33-F7 | 33_inference_etc-1.md | AUDITED | P3 |
 | 33-F8 | 33_inference_etc-1.md | AUDITED | P3 |
 | 33-F9 | 33_inference_etc-1.md | AUDITED | P3 |
-| 34-F1 | 34_metrics-1.md | AUDITED | P1 |
+| 34-F1 | 34_metrics-1.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). _fast_mae_seq already carries @numba.njit(**NUMBA_NJIT_PARAMS). Tests: tests/test_w1130_misc_packages.py |
 | 34-F2 | 34_metrics-1.md | AUDITED | P2 |
 | 34-F3 | 34_metrics-1.md | AUDITED | P2 |
 | 34-F4 | 34_metrics-1.md | AUDITED | P2 |
@@ -444,7 +444,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 34-F12 | 34_metrics-1.md | AUDITED | P3 |
 | 34-F13 | 34_metrics-1.md | AUDITED | P3 |
 | 34-F14 | 34_metrics-1.md | AUDITED | P3 |
-| 35-F1 | 35_models-1.md | AUDITED | P1 |
+| 35-F1 | 35_models-1.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). _apply_diversity_and_flavour_filters already calls realign_gate_preds(_pre_div_members, gate.members, gate.gate_preds) after apply_diversity_drop. I did not narrow the blanket except in run_stacking_aware_gate (it is marked defensive). Tests: tests/test_w1130_misc_packages.py |
 | 35-F2 | 35_models-1.md | AUDITED | P2 |
 | 35-F3 | 35_models-1.md | AUDITED | P2 |
 | 35-F4 | 35_models-1.md | AUDITED | P2 |
@@ -465,7 +465,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 35-F19 | 35_models-1.md | AUDITED | P3 |
 | 35-F20 | 35_models-1.md | AUDITED | P3 |
 | 35-F21 | 35_models-1.md | AUDITED | P3 |
-| 36-F1 | 36_preprocessing-1.md | AUDITED | P1 |
+| 36-F1 | 36_preprocessing-1.md | FIXED | _analyse_and_clean__m_step2_col_iterable_columns now takes a shallow df copy when update_data is False, so the object->category conversion no longer mutates the caller's frame. With update_data=True the behaviour is unchanged. The test that checks the caller dtype stays object passed after the fix; I did not run it against the pre-fix code. Tests: tests/test_w1130_misc_packages.py |
 | 36-F2 | 36_preprocessing-1.md | AUDITED | P2 |
 | 36-F3 | 36_preprocessing-1.md | AUDITED | P2 |
 | 36-F4 | 36_preprocessing-1.md | AUDITED | P2 |
@@ -484,7 +484,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 36-F17 | 36_preprocessing-1.md | AUDITED | P3 |
 | 36-F18 | 36_preprocessing-1.md | AUDITED | P3 |
 | 36-F19 | 36_preprocessing-1.md | AUDITED | P3 |
-| 37-F1 | 37_reporting-1.md | AUDITED | P1 |
+| 37-F1 | 37_reporting-1.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). join() already runs only hooks whose future is done and keeps the rest registered in self._hooks. Tests: tests/test_w1130_misc_packages.py |
 | 37-F2 | 37_reporting-1.md | AUDITED | P2 |
 | 37-F3 | 37_reporting-1.md | AUDITED | P2 |
 | 37-F4 | 37_reporting-1.md | AUDITED | P2 |
@@ -537,8 +537,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 39-F11 | 39_reporting_etc-1.md | AUDITED | P3 |
 | 39-F12 | 39_reporting_etc-1.md | AUDITED | P3 |
 | 39-F13 | 39_reporting_etc-1.md | AUDITED | P3 |
-| 40-F1 | 40_training-1.md | AUDITED | P1 |
-| 40-F2 | 40_training-1.md | AUDITED | P1 |
+| 40-F1 | 40_training-1.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). decision_threshold_block already reduces a 2-D oof_probs to the positive column (shape[1]==2) and skips multiclass before ravel. Test fixed to pass model_entry=None, the required positional arg it omitted. Tests: tests/training/test_w1130_training_core.py |
+| 40-F2 | 40_training-1.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). Both LGB _signature_of and XGB _signature_of already use compute_signature(exact_numeric=True). The existing test confirms a single edited unsampled cell changes the key. Tests: tests/training/test_w1130_training_core.py |
 | 40-F3 | 40_training-1.md | AUDITED | P2 |
 | 40-F4 | 40_training-1.md | AUDITED | P2 |
 | 40-F5 | 40_training-1.md | AUDITED | P2 |
@@ -586,8 +586,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 47-F9 | 47_training-8.md | AUDITED | P3 |
 | 47-F10 | 47_training-8.md | AUDITED | P3 |
 | 47-F11 | 47_training-8.md | AUDITED | P3 |
-| 48-F1 | 48_training-9.md | AUDITED | P1 |
-| 48-F2 | 48_training-9.md | AUDITED | P1 |
+| 48-F1 | 48_training-9.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). resolve_ctx_sample_weight (core/_ctx_sample_weight.py) already selects the first non-uniform schema's weights, and the ensembling and recurrent phases use it. The existing test passes. Tests: tests/training/test_w1130_training_core.py |
+| 48-F2 | 48_training-9.md | FIXED | Fixed in this pass (verified by the fix agents against the working tree). _predict_mlframe_mo_len_all_probs already delegates to _apply_suite_ensemble, which holds the multi-target guard. The existing test passes. Tests: tests/training/test_w1130_training_core.py |
 | 48-F3 | 48_training-9.md | AUDITED | P2 |
 | 48-F4 | 48_training-9.md | AUDITED | P2 |
 | 48-F5 | 48_training-9.md | AUDITED | P2 |
@@ -602,8 +602,8 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 49-F2 | 49_training-10.md | AUDITED | P3 |
 | 50-F1 | 50_training-11.md | AUDITED | P3 |
 | 50-F2 | 50_training-11.md | AUDITED | P3 |
-| 51-F1 | 51_training-12.md | AUDITED | P1 |
-| 51-F2 | 51_training-12.md | AUDITED | P1 |
+| 51-F1 | 51_training-12.md | FIXED | The polars row-wise-summary fastpath never filled out_row_wise_replay["columns"], and it chose columns by dtype.is_numeric() only. That excluded Boolean columns and kept all-null train columns, unlike the pandas path. It now takes numeric plus Boolean columns, drops columns that are all-null on train, casts bools to Int8 for the stats call, and writes the pinned list into out_row_wise_replay. apply_preprocessing_extensions passes the replay dict through to the fastpath. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_51_f1_polars_fastpath_pins_columns_bool_promoted_allnull_dropped |
+| 51-F2 | 51_training-12.md | FIXED | Reproduced for entity_time. The target-encoding and latent-SVD steps share the same unguarded idx.max() on an empty index, and cross-sectional raises ValueError on the schema-less empty frame, so I fixed all four. An empty split (row_count==0) is now returned unchanged: entity_time loop, target-encoding _lookup_split, latent-SVD _slice and _join_embeddings, and the cross-sectional split loop (which now imports row_count). Train still gets its new columns. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_51_f2_entity_time_empty_val_split, test_51_f2_target_encoding_empty_val_split, test_51_f2_latent_svd_empty_val_split, test_51_f2_cross_sectional_empty_val_split |
 | 51-F3 | 51_training-12.md | AUDITED | P2 |
 | 51-F4 | 51_training-12.md | AUDITED | P2 |
 | 51-F5 | 51_training-12.md | AUDITED | P2 |
@@ -624,7 +624,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | 52-F3 | 52_training-13.md | AUDITED | P2 |
 | 52-F4 | 52_training-13.md | AUDITED | P3 |
 | 52-F5 | 52_training-13.md | AUDITED | P3 |
-| 53-F1 | 53_training_utils-1.md | AUDITED | P1 |
+| 53-F1 | 53_training_utils-1.md | FIXED | _fit_cached dropped a callable eval_metric: get_xgb_params returns it as None and xgb.train got no custom_metric. I added _split_callable_eval_metric. It wraps a callable with xgboost.sklearn._metric_decorator, as XGBModel._configure_fit does, and passes it as custom_metric to xgb.train. String metrics, and lists mixing strings and one callable, go into params. More than one callable raises NotImplementedError. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_53_f1_xgb_shim_calls_callable_eval_metric |
 | 53-F2 | 53_training_utils-1.md | AUDITED | P2 |
 | 53-F3 | 53_training_utils-1.md | AUDITED | P2 |
 | 53-F4 | 53_training_utils-1.md | AUDITED | P2 |
@@ -662,7 +662,7 @@ Status legend: AUDITED = report written, finding not yet re-verified or disposit
 | A-F2 | A_core_correctness.md | AUDITED | P3 |
 | A-F3 | A_core_correctness.md | AUDITED | P3 |
 | A-F4 | A_core_correctness.md | AUDITED | P3 |
-| B-F1 | B_fe_families_recipes.md | AUDITED | P1 |
+| B-F1 | B_fe_families_recipes.md | PARTIAL | Reproduced the 0-cut result and fixed it. supervised_binning._mdlp_recurse now skips _dedupe_xy when x has 64 or fewer distinct values (_DISCRETE_X_MAX_DISTINCT). Tied or integer columns therefore keep their class proportions, and the test column now gets cuts. Continuous columns with duplicated rows are still deduplicated, so the adjacent-twin protection stays. What remains is the 64 threshold, which is a heuristic. Medium-cardinality tied columns above 64 distinct values still lose their within-tie class proportions. Weighting node counts by pair multiplicity would fix that but needs kernel changes. Tests: test_b_f1_mdlp_cuts_informative_tied_column |
 | B-F2 | B_fe_families_recipes.md | AUDITED | P2 |
 | B-F3 | B_fe_families_recipes.md | AUDITED | P2 |
 | B-F4 | B_fe_families_recipes.md | AUDITED | P2 |

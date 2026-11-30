@@ -175,6 +175,9 @@ def _stage_select_survivors(
     """Top-K selection, Miller-Madow re-rank, anti-redundancy re-rank and the K-fold stability filter."""
     from .cat_interactions import _anti_redundancy_rerank, _kfold_stability_filter, _maybe_rerank_with_mm, _select_top_k_pairs, resolve_min_interaction_information
 
+    # Plug-in II kept for the permutation confirmation: its null is plug-in too, so a bias-subtracted observation would be compared to a shifted null.
+    st.ii_arr_plugin = np.array(st.ii_arr, copy=True)
+
     # ---- Top-K selection ----
     st.selected_idx = _select_top_k_pairs(
         ii_arr=st.ii_arr,
@@ -265,7 +268,7 @@ def _stage_confirm_pairs(
     # is active, rather than silently dropping the weighting.
     _warn_weighted_bandit_fallback(cfg, use_weights)
     # Bandit UCB1 budget allocation overrides the fixed path when cfg.perm_budget_strategy='bandit_ucb1' (and full_npermutations>0 AND not using full WY which has its own coordination).
-    st.confidence_dict, st.selected_idx = _run_cat_interactio_bandit_ucb1_budget_allocation(cfg, st.use_full_wy, use_weights, data, pairs_a, pairs_b, st.selected_idx, st.ii_arr, nbins, classes_y, freqs_y, dtype, verbose, weights, marginal_mi_full)
+    st.confidence_dict, st.selected_idx = _run_cat_interactio_bandit_ucb1_budget_allocation(cfg, st.use_full_wy, use_weights, data, pairs_a, pairs_b, st.selected_idx, getattr(st, "ii_arr_plugin", st.ii_arr), nbins, classes_y, freqs_y, dtype, verbose, weights, marginal_mi_full)
     if len(st.selected_idx) == 0:
         return _skipped(st, verbose, "cat-FE: 0 pairs cleared permutation confirmation")
 

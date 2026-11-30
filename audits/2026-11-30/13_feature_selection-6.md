@@ -34,3 +34,5 @@ Scope: the 99 files of manifest `13_feature_selection-6.txt` at master commit `c
 - `_abs_corr_tiled_gpu.py`: the fixed lane and chunk merge order is deterministic, and degenerate columns return -1.
 - `_basis_name_codes.py`, `_agg_stat_helpers.py`, `_binom_test_shim.py`, `_estimator_protocol.py`: no defects found.
 - Not reviewed in depth: the CUDA kernel bodies in `_batch_pair_mi_cuda_*`, `filters/__init__.py`, and the bodies of the remaining `_benchmarks/` files beyond their identity checks.
+
+- 13-F1: FIXED. In _probe_signals, np_ratio is now computed from the original n and p before the probe row cap. Only the RF probe uses the capped rows. Tests: test_13_f1_np_ratio_uses_original_rows

@@ -30,3 +30,7 @@ Slice: 88 files under `src/mlframe/feature_selection/_benchmarks/` (the `fs_hybr
 - `_realdata_cache.py` (checksum, atomic staging rename, read-only cached arrays), `_real_beds.py`, `_scm_beds.py`, `_staleness.py`, `_manifest.py` write path, `_downstream_shared.py` helpers.
 - wave2 `warp_service.py`: cross-fit folds fit inside the fold, NaN fill, replay clip; `run_M.py`, `targets.py`, `harness.py`; `stress.fit_B2` already carries the F1 fix.
 - grep scan of the remaining scripts found no builtin `hash()` use, no unseeded global RNG, and no hard-coded `D:/` paths. `adversarial_scenarios.py` uses blake2b explicitly.
+
+- 10-F1: FIXED. fit_B reused the name m for the shrinkage pseudo-count and the train MI. Renamed the score to `score` in run_ops.py. The claimed defect was verified in the code. Existing rows_B_*.jsonl files were not re-run or flagged. Tests: tests/feature_selection/test_w1130_fs_filters_and_benches.py::test_10_f1_fit_b_keeps_shrinkage_m
+
+- 10-F2: FIXED. Added _kill_workers(executor) in _runner_pool.py. It terminates, joins and, if needed, kills every worker in executor._processes. _Slot.recycle and the failed-startup path in _spawn call it before shutdown, so a timed-out cell no longer keeps running next to its replacement. The false docstring was corrected. Tests: test_10_f2_kill_workers_terminates_running_task

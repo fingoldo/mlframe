@@ -24,3 +24,5 @@ Scope: manifest 33_inference_etc-1.txt (89 files) at master c7cba51dc. Read in f
 - `_core_auc_brier.py`: fused AUC/KS kernels, tie handling, ROC curve collinear filter (matches sklearn `drop_intermediate`), GPU argsort latch; `_core_brier.py` chunked deterministic reduction; `_auc_per_group.py` NaN-group contract; `_auc_labels.py`.
 - `_drift.py` (PSI/KL/JS/W1/KS kernels, non-finite bin handling), `_fairness_metrics.py` (bin partition via factorize, Bessel std, length-key collision warning), `_core_precision_mape.py`, `_core_cb_logits.py` (stable softmax), `_multilabel_*` (validation before njit, popcount packing), `calibration/_calibration_metrics.py` (shared fixed grid, debiasing identities, ICE NaN sentinel), `_gpu_metrics.py` probes and block rank/AP kernels (other than F3).
 - Benchmarks: grep showed their RNGs are seeded (`default_rng(seed)` / `np.random.seed`); not read line by line.
+
+- 33-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Current code already passes link=shap.links.logit at explainability.py:223; no links= remains. Tests: tests/test_w1130_misc_packages.py

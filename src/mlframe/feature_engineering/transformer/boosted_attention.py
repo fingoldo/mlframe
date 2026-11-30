@@ -109,7 +109,8 @@ def compute_boosted_attention(
 
         # Update current target: average across heads (per row, single scalar prediction), subtract from current target.
         # The OOF y_mean averaged over n_heads is a single prediction per row; subtracting it from current target gives the new "what's left to explain" signal.
-        pred_train = out_train.mean(axis=1)  # shape (N,)
+        # Rows no fold validates (first block of a TimeSeriesSplit) are NaN in Mode A; they get no residual update so the next layer's target stays finite.
+        pred_train = np.nan_to_num(out_train.astype(np.float64, copy=False).mean(axis=1), nan=0.0)  # shape (N,)
         current_target_train = (current_target_train - learning_rate * pred_train).astype(np.float32, copy=False)
         residual_stats = (float(current_target_train.std()), float(np.abs(current_target_train).mean()))
         logger.info("boosted_attention: layer %d/%d done, residual std=%.4f abs_mean=%.4f", layer + 1, n_boost_layers, *residual_stats)
