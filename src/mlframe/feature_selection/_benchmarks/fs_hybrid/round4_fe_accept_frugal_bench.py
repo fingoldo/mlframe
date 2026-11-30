@@ -31,6 +31,7 @@ On OOM the outer driver sleeps 90s and retries once.
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
 from typing import Any
+import logging
 import os, sys, time, gc
 os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings; warnings.filterwarnings("ignore", category=FutureWarning); warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -50,6 +51,8 @@ from hard_synth import make_hard_dataset
 import functools
 from _downstream_shared import checkpoint_at, build_products
 from _win_rule import paired_win
+
+logger = logging.getLogger(__name__)
 
 NJ = 2  # n_jobs cap under heavy concurrent load
 PROGRESS = bench_out("fe_accept_progress.txt")
@@ -293,6 +296,7 @@ def main():
             print("\n=== madelon rows ===")
             print(pd.DataFrame(mrows).to_string(index=False))
         except Exception as e:
+            logger.exception("madelon stress skipped")
             print(f"  (madelon stress skipped: {type(e).__name__}: {e})", flush=True)
 
     final_df = pd.DataFrame(allrows)
