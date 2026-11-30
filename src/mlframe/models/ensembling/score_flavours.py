@@ -326,7 +326,7 @@ def run_stacking_aware_gate(
         _saw_preds: dict[str, np.ndarray] = {}
         # Multiclass (N, K>2) members: ONE weight per member is fitted on the pooled one-vs-rest problem (every class column of every member stacked
         # against the one-hot target), so the weights apply unchanged to the (N, K) blend (18-F2). Needs the K class labels to be the sorted unique targets.
-        _mc_cols = {np.asarray(p).shape[1] for p in _gate_preds_for_check if np.asarray(p).ndim == 2 and np.asarray(p).shape[1] > 2 and np.asarray(p).shape[0] == _saw_y.shape[0]}
+        _mc_cols = {shape_of(p)[1] for p in _gate_preds_for_check if ndim_of(p) == 2 and shape_of(p)[1] > 2 and shape_of(p)[0] == _saw_y.shape[0]}
         _mc_k = next(iter(_mc_cols)) if len(_mc_cols) == 1 else 0
         _y_pooled: Optional[np.ndarray] = None
         if _mc_k:

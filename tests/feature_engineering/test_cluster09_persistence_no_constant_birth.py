@@ -4,8 +4,11 @@ Vietoris-Rips H0 births are all zero, so ``mean_birth`` was a constant column. I
 """
 
 import numpy as np
+import pytest
 
 from mlframe.feature_engineering.transformer import persistence_diagram as pdm
+
+pytest.importorskip("gudhi")  # the optional TDA dependency persistence_diagram imports lazily
 
 
 def test_mean_birth_column_is_replaced_by_std_lifespan():

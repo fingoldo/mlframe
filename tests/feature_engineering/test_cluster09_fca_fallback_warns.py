@@ -7,9 +7,12 @@ import logging
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 from sklearn.model_selection import KFold
 
 from mlframe.feature_engineering.transformer import fca_closed_concepts as fca
+
+pytest.importorskip("concepts")  # the optional FCA dependency; the test patches concepts.Context
 
 
 def test_lattice_failure_logs_warning(caplog):

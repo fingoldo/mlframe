@@ -10,5 +10,4 @@ def test_mixed_probabilities_with_equal_bin_means_give_zero_mi():
     column = np.array([0.0, 0.0, 1.0, 1.0])
     true_prob = np.array([0.1, 0.9, 0.5, 0.5])
     got = _exact_mi_independent(column, true_prob, n_bins=2)
-    assert got is not None
-    np.testing.assert_allclose(got, 0.0, atol=1e-12)
+    assert got is not None and abs(got) < 1e-12
