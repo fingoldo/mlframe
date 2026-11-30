@@ -228,7 +228,7 @@ def _credit_products(
     # Intentional float64: target and column statistics of the credit pass
     block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
     skip = tuple(i for i, nm in enumerate(columns) if nm not in candidates)
-    verdicts, _partner_of = credit_interactions(block, y, start=[single_form.get(nm) for nm in columns], skip=skip, seed=seed)
+    verdicts, _partner_of = credit_interactions(block, y, start=[single_form.get(nm) for nm in columns], skip=skip, seed=seed, passes=int(getattr(mrmr, "_credit_passes", 2)))
     found_verdicts = {nm: v for nm, v in zip(columns, verdicts) if v.form is not None}
     found = {nm: v.form for nm, v in found_verdicts.items()}
     form_of = {nm: found.get(nm, single_form.get(nm)) for nm in candidates}
