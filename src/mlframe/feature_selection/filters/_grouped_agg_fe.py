@@ -481,6 +481,29 @@ def _dense_target_codes(y) -> np.ndarray:
     _, codes = np.unique(y_arr, return_inverse=True)
     return np.asarray(codes, dtype=np.int64)
 
+def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_bin) -> "Optional[dict]":
+    """``{column: MI(column; y)}`` of the binned columns in ONE batched device workload, or ``None`` when the device CMI is off or fails (the caller scores them one by one).
+
+    The marginal MI is the CMI given a constant conditioning code: with ``z`` all zeros the four joint entropies of the CMI reduce to ``H(x) + H(y) - H(x, y)`` and its bias term to the Miller-Madow
+    term of the marginal MI, so the values equal the per-column ones (to rounding)."""
+    try:
+        from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
+
+        n = int(np.asarray(y_bin).shape[0])
+        if len(cols) < 2 or not _cmi_gpu_enabled(n=n, p=len(cols), min_p=2):
+            return None
+        from ._fe_batched_mi import batched_cmi_gpu
+
+        mat = np.column_stack([np.asarray(b).ravel() for b in binned])
+        vals = np.asarray(batched_cmi_gpu(mat, np.asarray(y_bin).ravel(), np.zeros(n, dtype=np.int64)), dtype=np.float64)  # Intentional float64: MI statistic vector
+        if vals.shape != (len(cols),) or not np.isfinite(vals).all():
+            return None
+        return {c: float(v) for c, v in zip(cols, vals)}
+    except Exception as exc:
+        logger.debug("batched marginal MI unavailable (%s); scoring the columns one by one", exc)
+        return None
+
+
 def _filter_num_cols_by_relevance(
     X: pd.DataFrame, y, num_cols: Sequence[str], *, n_bins: int = 10,
     rel_ratio: float = 0.10, abs_floor: float = 0.01,
@@ -498,9 +521,10 @@ def _filter_num_cols_by_relevance(
     try:
         from ._mi_greedy_cmi_fe import _cmi_from_binned, quantile_bin_columns
         y_bin = _dense_target_codes(y)
-        mis = {}
-        for c, xb in zip(cols, quantile_bin_columns(X[cols].to_numpy(), n_bins)):
-            mis[c] = float(_cmi_from_binned(xb, y_bin, None))
+        binned = list(quantile_bin_columns(X[cols].to_numpy(), n_bins))
+        mis = _marginal_mis_batched(cols, binned, y_bin)
+        if mis is None:
+            mis = {c: float(_cmi_from_binned(xb, y_bin, None)) for c, xb in zip(cols, binned)}
         m_max = max(mis.values())
         if m_max <= 0.0:
             return cols
