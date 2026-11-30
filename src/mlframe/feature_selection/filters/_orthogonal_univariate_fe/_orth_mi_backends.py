@@ -389,8 +389,9 @@ def _resident_labels(y: Any, cp: Any) -> tuple:
         _ncls = (int(_yi.max()) - _ymin + 1) if _yi.size else 1
     return yd, _ymin, _ncls
 
-def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
-    """GPU-STRICT resident plug-in MI of a candidate batch; None when STRICT is off, cupy / the strict module is absent, or a genuine device fault occurred (caller runs the CPU path)."""
+def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_device: bool = False) -> Any:
+    """GPU-STRICT resident plug-in MI of a candidate batch; None when STRICT is off, cupy / the strict module is absent, or a genuine device fault occurred (caller runs the CPU path). ``return_device``:
+    the ``(K,)`` MI vector stays on the device (float64) for a caller that scores several blocks and reads them together."""
     # bench-attempt-rejected (2026-06-23, GTX 1050 Ti, F2 100k MRMR wall /loop "drive CPU share -> 0"):
     # tried routing this CPU njit batch-MI (the #1 mlframe CPU-compute kernel: cProfile tottime 3.05s of a
     # 34.8s warm F2 100k fit, 157 calls via plugin_mi_classif_batch_dispatch, callers = _conditional_gate_fe
@@ -503,8 +504,10 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optio
                     _rank_mi = plugin_mi_classif_batch_rank_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls)
                     if _rank_mi is not None:
                         # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
-                        return np.asarray(_rank_mi, dtype=np.float64)
+                        return cp.asarray(_rank_mi, dtype=cp.float64) if return_device else np.asarray(_rank_mi, dtype=np.float64)
             # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
+            if return_device:
+                return cp.asarray(_plugin_mi_classif_batch_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls, keep_dtype=_keep_f32, return_device=True), dtype=cp.float64)  # Intentional float64: MI statistic vector
             return np.asarray(_plugin_mi_classif_batch_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls, keep_dtype=_keep_f32), dtype=np.float64)
     except (ImportError, *_DEV_ERRS) as _strict_exc:  # _DEV_ERRS is runtime-filtered to actual BaseException subclasses just above
         if _strict_on:
@@ -559,11 +562,13 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
         return _strict_resident_mi(X, y, nbins, rank_binning)
     parts = []
     for c0 in range(0, k, col_block):
-        part = _strict_resident_mi(X[:, c0 : c0 + col_block], y, nbins, rank_binning)
+        part = _strict_resident_mi(X[:, c0 : c0 + col_block], y, nbins, rank_binning, return_device=True)
         if part is None:
             return None
-        parts.append(np.asarray(part, dtype=np.float64))  # Intentional float64: MI statistic vector, as the single call returns it
-    return np.concatenate(parts)
+        parts.append(part)
+    import cupy as cp
+
+    return np.asarray(cp.asnumpy(cp.concatenate(parts)), dtype=np.float64)  # Intentional float64: MI statistic vector, one read for every block
 
 
 def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
