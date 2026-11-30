@@ -27,13 +27,48 @@ _MAX_CELL_SPAN = 1 << 28
 
 @njit(cache=True, nogil=True)
 def _occupied_cells_over(base_classes: np.ndarray, factors_data: np.ndarray, vars_indices: np.ndarray, factors_nbins: np.ndarray, span: int) -> int:
-    """Number of distinct ``(base class, variables...)`` tuples among the rows, by one pass over the rows and a bit map of the ``span`` possible cells.
+    """Number of distinct ``(base class, variables...)`` tuples among the rows, by one pass over the rows and a table of the keys seen.
 
-    ``merge_vars`` folds the variables one at a time into a dense class array with a table of ``classes x bins`` entries per variable, which at ~15000 base classes costs ~20 ms a call for a result that is only
-    this count. The count of distinct tuples does not depend on how they are encoded, so a bit map gives the same number. Returns ``-1`` when a code falls outside its bins (the caller keeps ``merge_vars``).
+    ``merge_vars`` folds the variables one at a time into a dense class array with a table of ``classes x bins`` entries per variable, which at ~15000 base classes costs ~20 ms a call for a result
+    this count. The count of distinct tuples does not depend on how they are encoded. A bit map of the ``span`` possible cells (zeroed and counted per call: ``span / 64`` words) is used while that is
+    not more than eight words per row; a larger space (the conditioning classes times the bins reach millions) is counted with an open-addressing hash set of about four times the rows, which costs the rows
+    alone. Returns ``-1`` when a code falls outside its bins (the caller keeps ``merge_vars``).
     """
     n = base_classes.shape[0]
     words = (span + 63) >> 6
+    if words > 8 * n:  # measured: the bit map of about 5 words per row (52735 words at 10000 rows) still beats the hash set, 70 words per row is 16 times slower
+        size = 1
+        while size < 4 * n + 4:
+            size <<= 1
+        shift = np.uint64(64)
+        probe = size
+        while probe > 1:
+            probe >>= 1
+            shift -= np.uint64(1)
+        table = np.full(size, -1, dtype=np.int64)
+        mask = np.int64(size - 1)
+        distinct = 0
+        for i in range(n):
+            key = np.int64(base_classes[i])
+            for k in range(vars_indices.shape[0]):
+                v = vars_indices[k]
+                code = np.int64(factors_data[i, v])
+                if code < 0 or code >= factors_nbins[v]:
+                    return -1
+                key = key * factors_nbins[v] + code
+            if key >= span:
+                return -1
+            slot = np.int64((np.uint64(key) * np.uint64(11400714819323198485)) >> shift)
+            while True:
+                held = table[slot]
+                if held == key:
+                    break
+                if held == -1:
+                    table[slot] = key
+                    distinct += 1
+                    break
+                slot = (slot + 1) & mask
+        return distinct
     bits = np.zeros(words, dtype=np.uint64)
     for i in range(n):
         key = np.int64(base_classes[i])
