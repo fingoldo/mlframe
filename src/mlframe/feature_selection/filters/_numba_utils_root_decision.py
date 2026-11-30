@@ -511,7 +511,7 @@ def within_stratum_shuffles(keys: np.ndarray, z_rank: np.ndarray, order: np.ndar
             out[i, order[j]] = x_sorted[within[j]]
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, parallel=True, nogil=True)
 def rows_to_columns(rows: np.ndarray) -> np.ndarray:
     """``(n, k)`` C-ordered copy of the ``(k, n)`` matrix ``rows`` (``out[r, j] = rows[j, r]``), by tiles of rows so that every tile of the output is written while it is cache resident.
 
@@ -520,7 +520,9 @@ def rows_to_columns(rows: np.ndarray) -> np.ndarray:
     k, n = rows.shape
     out = np.empty((n, k), dtype=rows.dtype)
     tile = 64
-    for r0 in range(0, n, tile):
+    n_tiles = (n + tile - 1) // tile
+    for t in prange(n_tiles):  # tiles of rows are disjoint in ``out``: one parallel task each
+        r0 = t * tile
         r1 = min(n, r0 + tile)
         for j in range(k):
             for r in range(r0, r1):
@@ -559,7 +561,7 @@ def column_fingerprints(bits: np.ndarray) -> np.ndarray:
     return out
 
 
-@njit(cache=True, nogil=True)
+@njit(cache=True, parallel=True, nogil=True)
 def rows_to_columns_into(rows: np.ndarray, out: np.ndarray, col0: int) -> None:
     """``out[r, col0 + j] = rows[j, r]``: the ``(k, n)`` block ``rows`` written, tile by tile, into columns ``col0 .. col0 + k`` of the ``(n, K)`` matrix ``out`` (see ``rows_to_columns``)."""
     k, n = rows.shape
