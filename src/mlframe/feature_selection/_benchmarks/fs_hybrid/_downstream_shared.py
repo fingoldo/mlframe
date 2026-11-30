@@ -182,3 +182,21 @@ def products_added(x_in, x_out) -> int:
     rather than report it as a distinct variant.
     """
     return int(x_out.shape[1] - x_in.shape[1])
+
+
+def qbin(col, nbins: int = 10) -> np.ndarray:
+    """Quantile-bin ``col`` into at most ``nbins`` integer codes; the one shared binner of the round-4 MI/CMI benches (12-F103).
+
+    NaN rows get their own extra code (one above the finite bins) instead of poisoning ``np.quantile``; a column with fewer than three distinct finite edges is a single bin.
+    """
+    col = np.asarray(col, dtype=float)
+    finite = np.isfinite(col)
+    out = np.zeros(len(col), dtype=np.int64)
+    if not finite.any():
+        return out
+    edges = np.unique(np.quantile(col[finite], np.linspace(0, 1, nbins + 1)))
+    if len(edges) > 2:
+        out[finite] = np.clip(np.digitize(col[finite], edges[1:-1]), 0, len(edges) - 2)
+    if not finite.all():
+        out[~finite] = out[finite].max() + 1
+    return out

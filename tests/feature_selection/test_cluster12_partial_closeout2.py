@@ -31,3 +31,27 @@ def test_mrmrcap_bench_transforms_each_split_once():
     mod = importlib.import_module("round4_hybrid_mrmrcap_bench")
     src = open(mod.__file__, encoding="utf-8").read()
     assert src.count("h.transform(Xte)") == 1
+
+
+def test_shared_qbin_guards_nan_and_constant_columns():
+    """12-F103: the one shared binner gives NaN its own code, and constant or all-NaN columns one bin."""
+    import numpy as np
+
+    shared = importlib.import_module("_downstream_shared")
+    col = np.array([1.0, 2.0, 3.0, 4.0, np.nan, 5.0, 6.0, 7.0])
+    codes = shared.qbin(col, nbins=4)
+    assert codes[4] == codes[~np.isnan(col)].max() + 1
+    assert shared.qbin(np.ones(5)).tolist() == [0] * 5
+    assert shared.qbin(np.full(3, np.nan)).tolist() == [0] * 3
+    for name in ("round4_su_seeded_interactions_bench", "round4_tentative_to_cmi_bench"):
+        assert importlib.import_module(name)._qbin is shared.qbin
+
+
+def test_three_bench_downstreams_are_the_shared_evaluators():
+    """12-F103: round2_hybrid, round3_realdata and round2_hetero_refine use the one shared evaluator instead of private copies."""
+    shared = importlib.import_module("_downstream_shared")
+    assert importlib.import_module("round2_hybrid_bench").downstream is shared.downstream_on_cols
+    assert importlib.import_module("round3_realdata_bench").downstream is shared.downstream_on_matrix
+    assert importlib.import_module("round2_hetero_refine_bench").downstream is shared.lgb_logit_knn_mean_auc
+    for name in ("round4_broad_realdata_bench", "round4_hybrid_confirm", "round4_hybrid_tree_bench"):
+        assert importlib.import_module(name).downstream is shared.downstream_on_matrix

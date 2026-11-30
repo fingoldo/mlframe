@@ -9,13 +9,8 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings; warnings.filterwarnings("ignore", category=FutureWarning); warnings.filterwarnings("ignore", category=DeprecationWarning)
 import numpy as np, pandas as pd
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
-from sklearn.linear_model import LogisticRegression
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import roc_auc_score
-import lightgbm as lgb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _downstream_shared import downstream_on_cols as downstream  # one shared evaluator (12-F103)
 from synth import make_dataset
 from hybrid_selector import HybridSelector
 
@@ -26,17 +21,6 @@ VARIANTS = {
     "vote1_guard_expand": dict(vote=1, fi_guard=True, expand_clusters=True),
     "vote2": dict(vote=2, fi_guard=True),
 }
-
-
-def downstream(Xtr, Xte, ytr, yte, cols):
-    """Test AUC of LGBM / logistic / kNN on ``cols``; an empty selection gives NaN (12-F38), not a crash that aborts the run."""
-    if not cols:
-        return {"lgbm": float("nan"), "logit": float("nan"), "knn": float("nan")}
-    o = {}
-    o["lgbm"] = roc_auc_score(yte, np.asarray(lgb.LGBMClassifier(n_estimators=300, verbose=-1).fit(Xtr[cols], ytr).predict_proba(Xte[cols]))[:, 1])
-    o["logit"] = roc_auc_score(yte, make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)).fit(Xtr[cols], ytr).predict_proba(Xte[cols])[:, 1])
-    o["knn"] = roc_auc_score(yte, make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=25)).fit(Xtr[cols], ytr).predict_proba(Xte[cols])[:, 1])
-    return {k: round(float(v), 4) for k, v in o.items()}
 
 
 def main():

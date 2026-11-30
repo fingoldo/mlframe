@@ -48,7 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from synth import make_dataset
 from hard_synth import make_hard_dataset
 import fs_selectors as S
-from _downstream_shared import entropy as _entropy
+from _downstream_shared import entropy as _entropy, qbin as _qbin
 
 CK = bench_out("queue_ideas_progress.txt")
 def ck(msg):
@@ -57,18 +57,6 @@ def ck(msg):
 
 
 # ----------------------------------------------------------- discrete MI / SU on quantile bins
-def _qbin(col, nbins=10):
-    col = np.asarray(col, dtype=float)
-    try:
-        edges = np.unique(np.quantile(col, np.linspace(0, 1, nbins + 1)))
-        if len(edges) <= 2:
-            return np.zeros(len(col), dtype=np.int64)
-        return np.clip(np.digitize(col, edges[1:-1]), 0, len(edges) - 2).astype(np.int64)
-    except Exception as exc:
-        logger.debug("quantile binning failed: %r", exc)
-        ck(f"_qbin: quantile binning failed, returning zeros: {exc!r}")
-        return np.zeros(len(col), dtype=np.int64)
-
 def _mi(a, b):
     # joint label via cantor-ish pairing on small-card ints
     j = a.astype(np.int64) * (b.max() + 1) + b
