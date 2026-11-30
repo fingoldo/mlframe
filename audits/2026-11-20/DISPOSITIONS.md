@@ -1493,7 +1493,6 @@
 
 | 12-F8 | FIXED | The three fs_hybrid downstream evaluators share one model definition (_raw_aucs) and rounding; empty input is NaN everywhere. test_cluster12_downstream_evaluators_share_one_definition. |
 
-| 12-F103 | PARTIAL | The shared module is consolidated (12-F8); the per-script downstream copies in the round2-4 bench scripts stay (bench scripts are DEFERRED by project rule unless they hide a real bug). |
 
 | 26-F34 | DOCUMENTED | Both import-time side effects (LOKY_MAX_CPU_COUNT and the CatBoost Pool shim) are now stated in one comment with the reason they stay at import: predict-only callers rely on the shim. |
 
@@ -1875,3 +1874,5 @@
 | 12-F96 | FIXED | Confirm bench guard printed as a one-sided floor and single transform (earlier); round4_hybrid_mrmrcap_bench now transforms train and test once per arm. Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
 
 | 12-F97 | FIXED | Knockoff cut prints SKIPPED below 5 features (earlier); the MDLP collapse diagnostic now computes its verdict in code (hypothesis_verdict: CONFIRMED/REFUTED plus whether the production fallback rescues the operands) and writes it to the results. Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
+
+| 12-F103 | FIXED | One shared quantile binner (_downstream_shared.qbin, NaN rows get their own code, constant/all-NaN columns one bin) replaces the two private _qbin copies; round2_hybrid_bench, round3_realdata_bench and round2_hetero_refine_bench now use the shared downstream evaluators (identical outputs) instead of private copies. Kept different on purpose: round4_gated_recall (n_jobs-capped lgbm), importance_shootout (None on a failed model), prior_protected (lgbm only). Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
