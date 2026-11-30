@@ -131,6 +131,52 @@ def _config_corr(
         return None
 
 
+def _apply_joint_and_operand_gates(
+    st, raw_vars_pair, pair_mi, classes_y, freqs_y, quantization_nbins, discretize_array, quantization_method, quantization_dtype, _operand_discretized,
+    _operand_marginal_mi, _resolve_winner, fe_mm_debias_prevalence, fe_min_engineered_mi_prevalence, num_fs_steps, verbose,
+) -> None:
+    """Set ``st._gate_ratio`` and ``st._passes_joint_gate`` for the pair's best engineered column: the joint-prevalence ratio gate, then the larger-operand uplift bar, and the ledger record of a pair that bar dropped."""
+    st._gate_ratio = _score_one_pair_mi_threshold_ratio_fix(
+        fe_mm_debias_prevalence,
+        pair_mi,
+        st.best_config,
+        classes_y,
+        freqs_y,
+        quantization_nbins,
+        discretize_array,
+        _resolve_winner,
+        quantization_method,
+        quantization_dtype,
+        _operand_discretized,
+        raw_vars_pair,
+        st.best_mi,
+        st._gate_ratio,
+    )
+    st._passes_joint_gate = st._gate_ratio > fe_min_engineered_mi_prevalence * (1.0 if num_fs_steps < 1 else 1.025)
+    # The uplift bar over the larger operand is the null quantile of the uplift a noise partner reaches by chance (its codes permuted), not a bare 1.0: with one strong operand
+    # and one noise operand the engineered MI beats the strong operand's own by plug-in bias alone. Only pairs that already passed the joint gate pay for the permutations.
+    _uplift_bar = 1.0
+    if st._passes_joint_gate:
+        _floor = max(_operand_marginal_mi(raw_vars_pair[0]), _operand_marginal_mi(raw_vars_pair[1]))
+        _uplift_bar = operand_uplift_null_bar_for_pair(raw_vars_pair, _operand_marginal_mi, _operand_discretized, np.asarray(classes_y).ravel(), float(_floor))
+    _engineered_bar = None
+    if st._passes_joint_gate and _uplift_bar > 1.0:
+        _ca4, _cb4 = _operand_discretized(raw_vars_pair[0]), _operand_discretized(raw_vars_pair[1])
+        if _ca4 is not None and _cb4 is not None:
+            _k_joint4 = int(np.unique(np.asarray(_ca4, dtype=np.int64) * (int(np.asarray(_cb4).max()) + 1) + np.asarray(_cb4, dtype=np.int64)).size)
+            _engineered_bar = engineered_uplift_bar(_uplift_bar, int(quantization_nbins), _k_joint4)
+    _cleared_ratio = bool(st._passes_joint_gate)
+    st._passes_joint_gate = st._passes_joint_gate and _beats_the_larger_operand(
+        st.best_mi, _operand_marginal_mi, raw_vars_pair, st.messages if verbose else None, _joint_mi_without_chance(pair_mi, raw_vars_pair, _operand_discretized, classes_y), _uplift_bar, _engineered_bar
+    )
+    # what the ledger records when the larger-operand floor is what dropped the pair: the engineered MI against the MI it had to exceed
+    st._operand_uplift_record = None
+    st._operand_uplift_checked = True
+    if _cleared_ratio and not st._passes_joint_gate:
+        _floor_mi = max(_operand_marginal_mi(raw_vars_pair[0]), _operand_marginal_mi(raw_vars_pair[1]))
+        st._operand_uplift_record = (float(st.best_mi), float(_floor_mi) * (_uplift_bar if _engineered_bar is None else min(float(_engineered_bar), float(_uplift_bar))))
+
+
 def _score_one_pair_step4_iteration_serialization_point(  # audit-exempt: duplicate_function_body_subset -- one-call wrapper; _score_one_pair_part4 passes the same arguments, the match is that delegation
     st,
     times_spent,
@@ -171,45 +217,10 @@ def _score_one_pair_step4_iteration_serialization_point(  # audit-exempt: duplic
     _resolve_winner = _resolve_col if (final_transformed_vals is not None or _this_chunk_deferred or not fe_mm_debias_prevalence) else (
         lambda ci: _winner_column(ci, final_transformed_vals, _this_chunk_deferred, _resolve_col, _config_by_i, transformed_vars, vars_transformations, binary_transformations)
     )
-    st._gate_ratio = _score_one_pair_mi_threshold_ratio_fix(
-        fe_mm_debias_prevalence,
-        pair_mi,
-        st.best_config,
-        classes_y,
-        freqs_y,
-        quantization_nbins,
-        discretize_array,
-        _resolve_winner,
-        quantization_method,
-        quantization_dtype,
-        _operand_discretized,
-        raw_vars_pair,
-        st.best_mi,
-        st._gate_ratio,
+    _apply_joint_and_operand_gates(
+        st, raw_vars_pair, pair_mi, classes_y, freqs_y, quantization_nbins, discretize_array, quantization_method, quantization_dtype, _operand_discretized,
+        _operand_marginal_mi, _resolve_winner, fe_mm_debias_prevalence, fe_min_engineered_mi_prevalence, num_fs_steps, verbose,
     )
-    st._passes_joint_gate = st._gate_ratio > fe_min_engineered_mi_prevalence * (1.0 if num_fs_steps < 1 else 1.025)
-    # The uplift bar over the larger operand is the null quantile of the uplift a noise partner reaches by chance (its codes permuted), not a bare 1.0: with one strong operand
-    # and one noise operand the engineered MI beats the strong operand's own by plug-in bias alone. Only pairs that already passed the joint gate pay for the permutations.
-    _uplift_bar = 1.0
-    if st._passes_joint_gate:
-        _floor = max(_operand_marginal_mi(raw_vars_pair[0]), _operand_marginal_mi(raw_vars_pair[1]))
-        _uplift_bar = operand_uplift_null_bar_for_pair(raw_vars_pair, _operand_marginal_mi, _operand_discretized, np.asarray(classes_y).ravel(), float(_floor))
-    _engineered_bar = None
-    if st._passes_joint_gate and _uplift_bar > 1.0:
-        _ca4, _cb4 = _operand_discretized(raw_vars_pair[0]), _operand_discretized(raw_vars_pair[1])
-        if _ca4 is not None and _cb4 is not None:
-            _k_joint4 = int(np.unique(np.asarray(_ca4, dtype=np.int64) * (int(np.asarray(_cb4).max()) + 1) + np.asarray(_cb4, dtype=np.int64)).size)
-            _engineered_bar = engineered_uplift_bar(_uplift_bar, int(quantization_nbins), _k_joint4)
-    _cleared_ratio = bool(st._passes_joint_gate)
-    st._passes_joint_gate = st._passes_joint_gate and _beats_the_larger_operand(
-        st.best_mi, _operand_marginal_mi, raw_vars_pair, st.messages if verbose else None, _joint_mi_without_chance(pair_mi, raw_vars_pair, _operand_discretized, classes_y), _uplift_bar, _engineered_bar
-    )
-    # what the ledger records when the larger-operand floor is what dropped the pair: the engineered MI against the MI it had to exceed
-    st._operand_uplift_record = None
-    st._operand_uplift_checked = True
-    if _cleared_ratio and not st._passes_joint_gate:
-        _floor_mi = max(_operand_marginal_mi(raw_vars_pair[0]), _operand_marginal_mi(raw_vars_pair[1]))
-        st._operand_uplift_record = (float(st.best_mi), float(_floor_mi) * (_uplift_bar if _engineered_bar is None else min(float(_engineered_bar), float(_uplift_bar))))
 
     if not st._passes_joint_gate and _pair_interaction_gate_on():
         st._passes_joint_gate = _pair_interaction_accept(
