@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 
 
@@ -15,8 +16,8 @@ def test_fallback_explainer_accepts_forest_model() -> None:
     from mlframe.inference.explainability import compute_shap_on_cv
 
     rng = np.random.default_rng(0)
-    X = rng.standard_normal((60, 3))
-    y = (X[:, 0] > 0).astype(int)
+    X = pd.DataFrame(rng.standard_normal((60, 3)), columns=list("abc"))
+    y = pd.Series((X["a"] > 0).astype(int))
     out = compute_shap_on_cv(
         X,
         y,
@@ -26,4 +27,4 @@ def test_fallback_explainer_accepts_forest_model() -> None:
         show_oos_metrics=False,
         plot=False,
     )
-    assert out is not None
+    assert len(out[0]) == 2  # one SHAP block per KFold(2) fold, so the fallback explainer ran on both

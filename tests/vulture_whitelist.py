@@ -180,3 +180,26 @@ euid  # tests/utils/test_private_temp_dir.py -- _is_private monkeypatch signatur
 base_f64  # tests/feature_selection/filters/test_usability_pair_candidates_bounded.py -- ranking-step spy signature parity
 max_pairs  # tests/feature_selection/filters/test_usability_pair_candidates_bounded.py -- ranking-step spy signature parity
 rank_pairs_by_joint_mi  # tests/feature_selection/filters/test_usability_pair_candidates_bounded.py -- ranking-step spy signature parity
+
+# --- unused parameters of monkeypatch/mock replacement functions, kept to match the real signature (2026-11-30 CI vulture run). ---
+X_fold  # tests/feature_selection/filters/test_stability_vote_host_replay_pool_share.py:17
+child_x  # tests/feature_selection/filters/test_prefer_engineered_substitution_ceiling.py:16
+cuda_ok  # tests/training/test_cluster28_mem_probe_fallback_not_cached_as_gpu.py:13
+epsilon  # tests/feature_selection/wrappers/test_helpers_audit52_split_and_step.py:37
+include_ineligible  # tests/feature_selection/test_cluster12_phase0_unknown_arm.py:11
+is_f32  # tests/feature_selection/gpu/test_slow_fallbacks_are_logged_c20.py:97
+max_bases  # tests/feature_selection/fe/test_target_mix_provenance.py:60
+max_input_n  # tests/feature_selection/filters/test_ksg_lnc_seed_intens_and_gpu_jitter.py:17
+max_length  # tests/training/test_cluster39_hf_nan_text_is_empty.py:18
+max_workers  # tests/feature_selection/filters/test_audit26_modular_missingness_neural.py:31
+min_relative_gain  # tests/feature_selection/fe/test_target_mix_provenance.py:60
+min_seg  # tests/feature_selection/filters/test_hinge_gpu_fallbacks_log.py:100
+n_calibration_per_rho  # tests/feature_selection/filters/test_audit26_modular_missingness_neural.py:142
+no_device  # tests/feature_selection/fe/test_stage_concurrency_failed_stage_keeps_earlier_state.py:43 (+2 more)
+override_existing  # tests/training/core/test_cluster37_knob_overrides_no_caller_mutation.py:21
+raw_  # tests/feature_selection/fe/test_binned_numeric_agg_audit_fixes.py:47
+return_std  # tests/training/test_cluster27_weighted_fi_skips_cuda.py:29
+shared_mem_bytes  # tests/feature_selection/gpu/test_joint_hist_sweep_times_skewed_and_uniform.py:19
+sidecar_oldest  # tests/utils/test_cluster29_disk_cache_protect_names.py:43 (+1 more)
+small_pool_allowed  # tests/feature_selection/filters/test_pair_floor_scaled.py:46 (+7 more)
+tile_rows  # tests/feature_selection/discretization/test_categorize_dataset_no_nan_mask.py:30

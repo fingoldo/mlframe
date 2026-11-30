@@ -151,7 +151,7 @@ def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_fl
     # CPU permutation / MI njit kernels the screen already uses. Best-effort: if a kernel call fails (degenerate joint, missing cols-space index) the candidate falls
     # through to the magnitude-only path so the never-empty guarantee still holds.
     from mlframe.feature_selection.filters.info_theory import mi as _mi_pair_fb
-    from mlframe.feature_selection.filters._mrmr_fit_impl._fallback_maxt import FAMILY_ALPHA, fallback_maxt_floor
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fallback_maxt import CONFIRMED_ALPHA, FALLBACK_CONFIRM_PERMUTATIONS, FAMILY_ALPHA, fallback_maxt_floor
     from mlframe.feature_selection.filters._family_maxt_gate import exact_pvalue_pass
     from mlframe.feature_selection.filters.evaluation import mrmr_null_signif_alpha
 
@@ -219,7 +219,16 @@ def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_fl
         except Exception as e:
             logger.warning("MRMR rescue: significance probe raised %s (%s); dropping the candidate(s) it covers.", type(e).__name__, e)
         else:
-            _maxt_obs = dict(zip(_scan_cols, exact_pvalue_pass(_obs, _null_max, FAMILY_ALPHA).tolist()))
+            _first = exact_pvalue_pass(_obs, _null_max, FAMILY_ALPHA)
+            if _first.any():
+                # What clears the first test is tested again on ten times the permutations at a stricter level: 999 of them cannot resolve below 0.001, and a noise column at
+                # that level (one dataset in a thousand) was rescued as significant.
+                _obs2, _null2 = fallback_maxt_floor(
+                    data, nbins, int(target_indices[0]), _scan_cols, FAMILY_ALPHA, n_perm=FALLBACK_CONFIRM_PERMUTATIONS, seed=1,
+                    honest_codes_fn=getattr(self, "_honest_null_codes_fn", None),
+                )
+                _first = _first & exact_pvalue_pass(_obs2, _null2, CONFIRMED_ALPHA)
+            _maxt_obs = dict(zip(_scan_cols, _first.tolist()))
     for _i, _mi, _cols_idx in _above_floor[:_scan_limit]:
         if len(_accepted) >= _rescue_cap:
             break
@@ -264,19 +273,31 @@ def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_fl
     return list(_accepted)
 
 
-def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=None) -> float:
-    """Permutation p-value of one column's marginal MI against the target: ``(1 + R) / (B + 1)``, R = null maxima at or above the observed MI (the same null as the rescue gate).
+def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=None, family_cols=None) -> float:
+    """Permutation p-value of one column's marginal MI against the target, family-wise over ``family_cols`` (the candidates the column was picked from) when given: ``(1 + R) / (B + 1)``, R = null maxima at or above the observed MI (the same null as the rescue gate).
 
     NaN when the test cannot run; a NaN p-value never makes a column look informative (see ``_commit_fallback_support``).
     """
-    from ._fallback_maxt import FAMILY_ALPHA, fallback_maxt_floor
+    from ._fallback_maxt import FALLBACK_CONFIRM_PERMUTATIONS, FAMILY_ALPHA, fallback_maxt_floor
 
     try:
-        obs, null_max = fallback_maxt_floor(data, nbins, int(target_index), [int(cols_index)], FAMILY_ALPHA, honest_codes_fn=honest_codes_fn)
+        pool = [int(cols_index)] + [int(c) for c in (family_cols or ()) if int(c) != int(cols_index)]  # the column first: its observed MI is ``obs[0]``
+        obs, null_max = fallback_maxt_floor(data, nbins, int(target_index), pool, FAMILY_ALPHA, honest_codes_fn=honest_codes_fn)
         # Intentional float64: gain statistics of the finalisation
         null_sorted = np.sort(np.asarray(null_max, dtype=np.float64))
         exceed = null_sorted.shape[0] - np.searchsorted(null_sorted, float(np.asarray(obs).ravel()[0]), side="left")
-        return float((1.0 + exceed) / (null_sorted.shape[0] + 1.0))
+        p_first = float((1.0 + exceed) / (null_sorted.shape[0] + 1.0))
+        if p_first > FAMILY_ALPHA:
+            return p_first
+        # A column that clears the first test is judged again on ten times the permutations: with 999 of them the p-value cannot resolve below 0.001, and a noise column
+        # at that level (one dataset in a thousand) would otherwise be reported as informative.
+        obs2, null2 = fallback_maxt_floor(
+            data, nbins, int(target_index), pool, FAMILY_ALPHA, n_perm=FALLBACK_CONFIRM_PERMUTATIONS, seed=1, honest_codes_fn=honest_codes_fn
+        )
+        # Intentional float64: gain statistics of the finalisation
+        sorted2 = np.sort(np.asarray(null2, dtype=np.float64))
+        exceed2 = sorted2.shape[0] - np.searchsorted(sorted2, float(np.asarray(obs2).ravel()[0]), side="left")
+        return float((1.0 + exceed2) / (sorted2.shape[0] + 1.0))
     except Exception as exc:  # a p-value that cannot be computed is reported as missing, never as significant
         logger.warning("MRMR fallback: the permutation p-value of the kept column could not be computed (%s).", exc)
         return float("nan")
@@ -291,8 +312,8 @@ def _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_
     self.fallback_used_ = True
     _top_mi = float(_raw_mi[0][1]) if _raw_mi else 0.0
     # Informative means the kept column carries signal: a positive MI AND a permutation p-value that passes the significance level. Positive MI alone is not evidence (pure noise keeps a column with MI 0.0032 and reported uninformative=False).
-    from ._fallback_maxt import FAMILY_ALPHA
-    _p_ok = bool(np.isfinite(p_value) and p_value <= FAMILY_ALPHA)
+    from ._fallback_maxt import CONFIRMED_ALPHA
+    _p_ok = bool(np.isfinite(p_value) and p_value <= CONFIRMED_ALPHA)
     _uninformative = (_top_mi <= 0.0) or not _p_ok
     _fallback_msg = (
         f"MRMR: screening returned 0 features; falling "
@@ -405,7 +426,10 @@ def _apply_min_features_fallback(self, _min_fb, cols, data, target_indices, nbin
                 _top_name = self.feature_names_in_[_topk[0]] if _topk[0] < len(self.feature_names_in_) else None
                 _top_cols = _name_to_cols_idx.get(_top_name)
                 if _top_cols is not None:
-                    _p_top = _top_column_pvalue(data, nbins, int(target_indices[0]), _top_cols, honest_codes_fn=getattr(self, "_honest_null_codes_fn", None))
+                    _p_top = _top_column_pvalue(
+                        data, nbins, int(target_indices[0]), _top_cols, honest_codes_fn=getattr(self, "_honest_null_codes_fn", None),
+                        family_cols=[_c for (_, _, _c) in _raw_mi if _c is not None],
+                    )
                 _fallback_msg = _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_value=_p_top)
         except Warning:  # a warning promoted to an error by the caller's filter (simplefilter("error")) is theirs to receive, not a fallback failure
             raise

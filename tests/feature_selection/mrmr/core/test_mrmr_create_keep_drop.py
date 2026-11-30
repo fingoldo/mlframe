@@ -199,11 +199,12 @@ def _operand_tokens(name: str, df_cols: set) -> set:
         if tok in df_cols:
             toks.add(tok)
         elif "__" in tok:
-            head = tok.split("__", 1)[0]
-            for part in head.split("*"):
-                part = part.strip()
-                if part in df_cols:
-                    toks.add(part)
+            # every ``__``-separated part: the warp tag of ``c__T2`` is no column, and a pair name ``(b__div__a)`` / ``(c__min__d)`` carries a column on EACH side of its operator
+            for seg in tok.split("__"):
+                for part in seg.split("*"):
+                    part = part.strip()
+                    if part in df_cols:
+                        toks.add(part)
     return toks
 
 
@@ -719,7 +720,9 @@ def _NT5(seed, n):
 _reg(
     "NT_F5_max_min_extrema_with_anticorrelated_noise",
     _NT5,
-    keep=[_sig({"a", "b"}, exclude={"c", "d"}), _sig({"c", "d"}, exclude={"a", "b"})],
+    # y = max(a, b) - 0.3*min(c, d) is ONE expression of both extrema: the single fused compound sub(max(b, a), min(c, d)) is the ideal answer and covers both operand pairs, so each pair is asked
+    # to be covered by some feature without the exclusion of the other pair (the exclusion demanded two separate extrema columns and failed the exact compound).
+    keep=[{"any_of": [{"a", "b"}]}, {"any_of": [{"c", "d"}]}],
     drop={"e"},
     family="noise-traps",
 )

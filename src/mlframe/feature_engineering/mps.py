@@ -76,20 +76,8 @@ FASTMATH: bool = False
 
 
 @numba.njit(fastmath=FASTMATH, cache=True)
-def _state_index(pos):  # pragma: no cover
-    """Map a position (-1/0/+1) to its DP state array index (0/1/2)."""
-    # map position to state index: -1 -> 0, 0 -> 1, +1 -> 2
-    if pos == -1:
-        return 0
-    elif pos == 0:
-        return 1
-    else:
-        return 2
-
-
-@numba.njit(fastmath=FASTMATH, cache=True)
 def _index_state(idx):  # pragma: no cover
-    """Inverse of :func:`_state_index`: map a DP state array index (0/1/2) back to a position (-1/0/+1)."""
+    """Map a DP state array index (0/1/2) back to a position (-1/0/+1)."""
     # inverse mapping
     if idx == 0:
         return -1

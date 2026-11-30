@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from mlframe.feature_selection.wrappers._helpers_importance_agg import aggregate_importances_dispatched
 from mlframe.feature_selection.wrappers.rfecv._fit_init import _compute_fit_signature
@@ -19,15 +20,14 @@ def test_31_f1_absent_signed_coef_not_imputed_negative() -> None:
     assert set(out) == {"a", "b"}
 
 
-def test_32_f2_int_median_not_truncated() -> None:
+@pytest.mark.parametrize("dt", ["Int64", "int64[pyarrow]"])
+def test_32_f2_int_median_not_truncated(dt: str) -> None:
     """Nullable Int64 and pyarrow ints are imputed with the fractional median."""
-    for dt in ("Int64", "int64[pyarrow]"):
-        try:
-            X = pd.DataFrame({"x": pd.array([1, 2, None], dtype=dt)})
-        except Exception:
-            continue
-        out = _impute_frame(X, ["x"], [], False)
-        assert float(out["x"].iloc[2]) == 1.5
+    if "pyarrow" in dt:
+        pytest.importorskip("pyarrow")
+    X = pd.DataFrame({"x": pd.array([1, 2, None], dtype=dt)})
+    out = _impute_frame(X, ["x"], [], False)
+    assert float(out["x"].iloc[2]) == 1.5
 
 
 def test_32_f3_signature_covers_sample_weight_and_groups() -> None:
@@ -36,12 +36,9 @@ def test_32_f3_signature_covers_sample_weight_and_groups() -> None:
     y = pd.Series([0, 1, 0, 1])
     s1 = SimpleNamespace(_fit_sample_weight_=np.ones(4), get_params=lambda deep=True: {})
     s2 = SimpleNamespace(_fit_sample_weight_=np.arange(4.0), get_params=lambda deep=True: {})
-    try:
-        a = _compute_fit_signature(s1, X, y)
-        b = _compute_fit_signature(s2, X, y)
-        c = _compute_fit_signature(s1, X, y, groups=np.array([0, 0, 1, 1]))
-    except AttributeError:
-        return
+    a = _compute_fit_signature(s1, X, y)
+    b = _compute_fit_signature(s2, X, y)
+    c = _compute_fit_signature(s1, X, y, groups=np.array([0, 0, 1, 1]))
     assert a != b and a != c
 
 

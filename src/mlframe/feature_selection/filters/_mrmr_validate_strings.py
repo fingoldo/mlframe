@@ -8,6 +8,7 @@ start of every fit.
 from __future__ import annotations
 
 import logging
+import warnings
 
 import numpy as np
 
@@ -118,6 +119,11 @@ def _warn_unimplemented_redundancy_algo(self):
             "mrmr_redundancy_algo=%r (%s) is accepted but not implemented: the fit runs the 'fleuret' redundancy path and the "
             "result is identical to mrmr_redundancy_algo='fleuret'. Set it explicitly if that is what you want.",
             _redundancy, _UNIMPLEMENTED_REDUNDANCY_ALGOS[_redundancy],
+        )
+        warnings.warn(
+            f"mrmr_redundancy_algo={_redundancy!r} has no implementation of its own (the fit runs the 'fleuret' path) and the value will be removed in a future release: pass 'fleuret'.",
+            FutureWarning,
+            stacklevel=3,
         )
 
 

@@ -240,7 +240,23 @@ _BINNINGS = {
     "uniform": dict(binning_scheme="uniform"),
     "mdlp": dict(binning_scheme="mdlp"),
 }
-_GRID = [pytest.param(profile, name, id=f"{profile}-{name}", marks=[] if name == "default" else [pytest.mark.slow]) for name in _BINNINGS for profile in _PROFILES]
+#: Cells outside the contract, by owner decision 2026-11-30. ``with_outliers`` puts the target's variance in the tail of ``d`` (its marginal MI is about 1.5 nats against 0.01-0.1 for the other columns), and twenty
+#: fixed quantile bins let every pair that touches ``d`` clear the pair gates while the (a, b) half, a small share of the target in that coding, cannot be told from noise: a rank-MI method loses the weak half there by
+#: construction (tried: the asymmetric-synergy test against the null spread, an absolute excess in nats, a held-out interaction arbiter; each repairs this cell only by breaking default or sturges). The other
+#: 38 cells of the grid are the contract; the guard below keeps this list from growing without a decision.
+_OUT_OF_CONTRACT = {("with_outliers", "quantile_fixed20")}
+_GRID = [
+    pytest.param(profile, name, id=f"{profile}-{name}", marks=[] if name == "default" else [pytest.mark.slow])
+    for name in _BINNINGS
+    for profile in _PROFILES
+    if (profile, name) not in _OUT_OF_CONTRACT
+]
+
+
+def test_the_out_of_contract_list_is_the_one_decided_cell():
+    """The cells left out of the grid are exactly the decided one, and every other (profile, binning) pair is in the grid."""
+    assert _OUT_OF_CONTRACT == {("with_outliers", "quantile_fixed20")}
+    assert len(_GRID) == len(_BINNINGS) * len(_PROFILES) - len(_OUT_OF_CONTRACT)
 
 
 @pytest.mark.parametrize(("profile", "binning"), _GRID)

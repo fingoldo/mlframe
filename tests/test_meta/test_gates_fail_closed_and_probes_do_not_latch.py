@@ -62,9 +62,10 @@ def _rescue(monkeypatch, *, sig_raises=False, pair_raises=False, p_value=0.001, 
         if sig_raises:
             return _boom()
         n = len(cols)
+        perms = int(kwargs.get("n_perm", 256))  # the confirmation test asks for more permutations and needs a null that can resolve its level
         if p_value < 0.5:
-            return np.full(n, 1e6), np.zeros(256)
-        return np.zeros(n), np.full(256, 1.0)
+            return np.full(n, 1e6), np.zeros(perms)
+        return np.zeros(n), np.full(perms, 1.0)
 
     monkeypatch.setattr(fallback_maxt, "fallback_maxt_floor", _maxt)
     monkeypatch.setattr(it, "mi", _boom if pair_raises else (lambda *a, **k: pair_mi))

@@ -230,7 +230,7 @@ def _hash_optional_vector(vec: Any) -> str:
     arr = vec.to_numpy() if hasattr(vec, "to_numpy") else np.asarray(vec)
     try:
         return hashlib.blake2b(array_buffer(np.ascontiguousarray(arr)), digest_size=16).hexdigest()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # best-effort: an object array without a raw buffer hashes its string form instead, which still separates different vectors
         return hashlib.blake2b(",".join(map(str, np.asarray(arr).ravel().tolist())).encode("utf-8"), digest_size=16).hexdigest()
 
 

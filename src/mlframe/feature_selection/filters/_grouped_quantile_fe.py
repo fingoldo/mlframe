@@ -721,16 +721,18 @@ def _p_added_by_column(eng_X: pd.DataFrame, raw_X: pd.DataFrame, y_bin: np.ndarr
     cols = list(eng_X.columns)
     if not cols:
         return {}
-    from ._added_information_gpu import added_information_p_many
-
     coded = dict(zip(cols, _bin_columns_pooled(codes_of, cols)))
     result = {c: float("nan") for c in cols}
     by_source: dict = {}
     for c in cols:
         if coded[c] is not None:
             by_source.setdefault(eng_to_source[c], []).append(c)
-    for src, members in by_source.items():  # the candidates of one source share its table dimension: one batched call each
-        ps = added_information_p_many([coded[c] for c in members], source_codes[src], y_bin, y_dense=y_dense, source_dense=source_dense[src])
+    from ._added_information_gpu import added_information_p_multi
+
+    sources = list(by_source.items())
+    # the candidates of every source go to the device together (one launch per block, one read); each source keeps its own table dimension
+    p_by_source = added_information_p_multi([([coded[c] for c in members], source_codes[src], source_dense[src]) for src, members in sources], y_bin, y_dense=y_dense)
+    for (_src, members), ps in zip(sources, p_by_source):
         result.update(zip(members, ps))
     return result
 

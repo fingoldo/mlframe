@@ -481,6 +481,33 @@ def _dense_target_codes(y) -> np.ndarray:
     _, codes = np.unique(y_arr, return_inverse=True)
     return np.asarray(codes, dtype=np.int64)
 
+def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_bin) -> "Optional[dict]":
+    """``{column: MI(column; y)}`` of the binned columns in ONE batched device workload, or ``None`` when the device CMI is off or fails (the caller scores them one by one).
+
+    The batched CMI without a conditioning code is the marginal MI with the Miller-Madow term, the value of the per-column call (to rounding)."""
+    try:
+        from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
+
+        n = int(np.asarray(y_bin).shape[0])
+        if len(cols) < 2 or not _cmi_gpu_enabled(n=n, p=len(cols), min_p=2):
+            return None
+        from ._fe_batched_mi import batched_cmi_gpu
+
+        mat = np.column_stack([np.asarray(b).ravel() for b in binned])
+        y_host = np.asarray(y_bin).ravel()
+        if y_host.size and int(y_host.min()) >= 0 and int(mat.min()) >= 0:
+            # the marginal path of the batched CMI (no conditioning code) with the widths read from the host arrays: no range guards, no width reads
+            vals = np.asarray(batched_cmi_gpu(mat, y_host, None, kx=int(mat.max()) + 1, ky=int(y_host.max()) + 1, codes_trusted=True), dtype=np.float64)  # Intentional float64: MI statistic vector
+        else:
+            vals = np.asarray(batched_cmi_gpu(mat, y_host, np.zeros(n, dtype=np.int64)), dtype=np.float64)  # Intentional float64: MI statistic vector
+        if vals.shape != (len(cols),) or not np.isfinite(vals).all():
+            return None
+        return {c: float(v) for c, v in zip(cols, vals)}
+    except Exception as exc:
+        logger.debug("batched marginal MI unavailable (%s); scoring the columns one by one", exc)
+        return None
+
+
 def _filter_num_cols_by_relevance(
     X: pd.DataFrame, y, num_cols: Sequence[str], *, n_bins: int = 10,
     rel_ratio: float = 0.10, abs_floor: float = 0.01,
@@ -498,9 +525,10 @@ def _filter_num_cols_by_relevance(
     try:
         from ._mi_greedy_cmi_fe import _cmi_from_binned, quantile_bin_columns
         y_bin = _dense_target_codes(y)
-        mis = {}
-        for c, xb in zip(cols, quantile_bin_columns(X[cols].to_numpy(), n_bins)):
-            mis[c] = float(_cmi_from_binned(xb, y_bin, None))
+        binned = list(quantile_bin_columns(X[cols].to_numpy(), n_bins))
+        mis = _marginal_mis_batched(cols, binned, y_bin)
+        if mis is None:
+            mis = {c: float(_cmi_from_binned(xb, y_bin, None)) for c, xb in zip(cols, binned)}
         m_max = max(mis.values())
         if m_max <= 0.0:
             return cols
