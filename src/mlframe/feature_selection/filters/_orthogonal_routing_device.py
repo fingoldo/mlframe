@@ -65,7 +65,7 @@ def routing_scores_on_device(
         import cupy as cp
 
         from ._basis_cells_ktc import use_device_cells
-        from ._cell_validity_gpu import cell_validity_gpu
+        from ._cell_validity_gpu import cell_validity_device
         from ._fe_gpu_batch._devices import crit_float_dtype
         from ._fe_resident_operands import resident_operand
         from ._gpu_resident_fe import _gpu_k_chunk, fe_gpu_resident_basis_mi_enabled
@@ -93,6 +93,7 @@ def routing_scores_on_device(
         dt = _crit_np_dtype()
         block_sources = max(1, int(_gpu_k_chunk(n)) // _cells_per_source(len(transform_variants), len(candidate_bases), len(degrees)))
         records: list = []  # (entry index, basis index, degree index, source, pre-transform, basis, degree, mi, score)
+        pending: list = []  # (first entry of the block, basis index, cell meta, block entries, device validity, device MI, device score): read once after the loop
         entry_no = 0
         for b0 in range(0, len(cols), block_sources):
             entries: list = []
@@ -114,26 +115,38 @@ def routing_scores_on_device(
                 cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * M.shape[1], list(degrees), robust_axis=robust, heavy_host=heavy)
                 if cand is None:
                     continue
-                usable, col_mean = cell_validity_gpu(cp, cand)
-                keep = np.flatnonzero(usable)
-                if keep.size == 0:
-                    continue
-                # the whole block when every cell is usable (the usual case), else only the usable columns
-                sel = cand if keep.size == cand.shape[1] else cand[:, cp.asarray(keep)]
-                mi = np.asarray(_plugin_mi_classif_batch_cuda_resident(sel, y_gpu, int(nbins), y_min=y_min, n_classes=n_classes, relax_binning=True), dtype=np.float64)  # Intentional float64: MI statistic
-                if use_corr:
-                    ac = cp.asnumpy(_gpu_batched_abs_corr(cp, sel, y_f_gpu, mu=col_mean[keep]))
-                    score = np.where(ac < 0.0, 0.0, ac)  # the kernel marks a degenerate column with -1
-                else:
-                    score = mi
-                deg_index = {int(d): i for i, d in enumerate(degrees)}
-                for pos, j in enumerate(keep):
-                    ci, _basis, d = meta[int(j)]
-                    col, pt, _ = entries[ci]
-                    records.append((entry_no + ci, bi, deg_index[int(d)], col, pt, basis, int(d), float(mi[pos]), float(score[pos])))
+                # every cell of the block is scored on the device and read with the other blocks below; an unusable cell (non-finite or constant) has its values replaced first so that it cannot disturb the
+                # kernels, and its scores are dropped by the validity flags on the host
+                usable_d, col_mean = cell_validity_device(cp, cand)
+                sel = cp.nan_to_num(cand, nan=0.0, posinf=0.0, neginf=0.0)
+                mi_d = _plugin_mi_classif_batch_cuda_resident(sel, y_gpu, int(nbins), y_min=y_min, n_classes=n_classes, relax_binning=True, return_device=True)
+                ac_d = _gpu_batched_abs_corr(cp, sel, y_f_gpu, mu=col_mean) if use_corr else None
+                pending.append((entry_no, bi, meta, entries, usable_d, mi_d, ac_d))
                 del sel, cand
             entry_no += len(entries)
             del M
+        deg_index = {int(d): i for i, d in enumerate(degrees)}
+        if pending:
+            widths = [int(item[4].shape[0]) for item in pending]
+            parts = [cp.concatenate([item[4].astype(cp.float64), cp.asarray(item[5], dtype=cp.float64)] + ([cp.asarray(item[6], dtype=cp.float64)] if use_corr else [])) for item in pending]  # Intentional float64: flags, MI and scores ride one double buffer
+            flat = cp.asnumpy(cp.concatenate(parts))  # ONE read for every block and basis of the call
+            offset = 0
+            stride = 3 if use_corr else 2
+            for (first_entry, bi, meta, block_entries, _u, _m, _a), w in zip(pending, widths):
+                chunk = flat[offset : offset + stride * w]
+                offset += stride * w
+                usable = chunk[:w] > 0.5
+                mi = chunk[w : 2 * w]
+                if use_corr:
+                    ac = chunk[2 * w : 3 * w]
+                    score = np.where(ac < 0.0, 0.0, ac)  # the kernel marks a degenerate column with -1
+                else:
+                    score = mi
+                basis = candidate_bases[bi]
+                for j in np.flatnonzero(usable):
+                    ci, _basis, d = meta[int(j)]
+                    col, pt, _ = block_entries[ci]
+                    records.append((first_entry + ci, bi, deg_index[int(d)], col, pt, basis, int(d), float(mi[j]), float(score[j])))
         records.sort(key=lambda r: r[:3])
         cand_cols = [_routing_col_name(r[3], r[5], r[6], r[4]) for r in records]
         cand_meta = [(r[3], r[4], r[5], r[6]) for r in records]
