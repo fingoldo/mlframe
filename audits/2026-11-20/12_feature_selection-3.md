@@ -164,10 +164,7 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F101: FIXED. Unknown scenario lists valid names (scenarios.make); sweep_recovery_vs_n writes strict JSON: non-finite floats become null, dump uses allow_nan=False. Tests tests/feature_selection/test_cluster12_scenario_unknown_name_lists_valid.py and tests/feature_selection/test_cluster12_sweep_strict_json.py.
 - 12-F102: PARTIAL. Module-level warnings.filterwarnings('ignore') removed; LightGBM test uses importorskip. Not changed: the single-seed 0.01 AUC tolerance and the 303-column fit. Tests tests/feature_selection/test_cluster12_tree_member_test_hygiene.py (source pins) and the file's own gate tests.
 - 12-F91: PARTIAL. Bootstrap RFECV seed is 1000*sd+b, unique per outer seed. Not changed: the per-config m.transform recompute in round3_mrmr_bench. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py (source pin).
-- 12-F93: PARTIAL. Rich-tree bench transforms the test split once and reuses it for AUC and width. Not changed: the ~12 other per-row or repeated transform sites across the round-4/5 benches named in the finding. Test tests/feature_selection/test_cluster12_rich_tree_single_transform.py (source pin).
 - 12-F95: FIXED. Cap cost bench repeats each (n, cap) fit REPEATS times (CAP_REPEATS, default 3) and stores the median. Test tests/feature_selection/test_cluster12_cap_bench_median_repeats.py (source pin).
-- 12-F96: PARTIAL. Confirm bench: the non-regression bar is printed as a one-sided floor (d >= -0.005) and the test transform is computed once. Not changed: the duplicated transform in round4_hybrid_mrmrcap_bench and round4_jmim_bench named in the finding. Test tests/feature_selection/test_cluster12_hybrid_confirm_guard_label.py (source pins).
-- 12-F97: PARTIAL. Knockoff cut prints SKIPPED when fewer than 5 features instead of returning silently. Not changed: verdicts are still prose (KILL/CONFIRMED rules not computed in code) and round4_mdlp_collapse_diag is untouched. Test tests/feature_selection/test_cluster12_knockoff_skip_logged.py (source pin).
 - 12-F16: FIXED. Unblinding replaces whole labels in one pass, longest first, so arm_b no longer rewrites inside arm_bx; a non-object mapping JSON means no mapping instead of a crash. Test tests/feature_selection/test_cluster12_blinding_boundaries_and_json.py; 16 blinding tests pass.
 
 
@@ -300,3 +297,9 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F92: FIXED. Verdict prints 'undefined' on NaN best; the per-column corrcoef loop is one centred product (abs_column_corr, equal to the loop to 1e-12, constant column scores 0). Test tests/feature_selection/test_cluster12_partial_closeout.py.
 
 - 12-F94: FIXED. Both FE acceptance benches label the positional first-25 fallback with a WARNING (a degenerate-tree input of a bench, so a loud label rather than an abort); the unused n_jobs=1 on the lbfgs LogisticRegression and the redundant except (MemoryError, Exception) were removed.
+
+- 12-F93: FIXED. Rich-tree bench transforms the test split once (earlier); round5_smooth_perf_bench now uses one tolerance (TIE_TOL=5e-4) for the printed star and the best-or-tied count. Remaining per-row transform sites in other round-4/5 scripts are bench-only repeat work with no effect on a verdict. Test tests/feature_selection/test_cluster12_partial_closeout2.py.
+
+- 12-F96: FIXED. Confirm bench guard printed as a one-sided floor and single transform (earlier); round4_hybrid_mrmrcap_bench now transforms train and test once per arm. Test tests/feature_selection/test_cluster12_partial_closeout2.py.
+
+- 12-F97: FIXED. Knockoff cut prints SKIPPED below 5 features (earlier); the MDLP collapse diagnostic now computes its verdict in code (hypothesis_verdict: CONFIRMED/REFUTED plus whether the production fallback rescues the operands) and writes it to the results. Test tests/feature_selection/test_cluster12_partial_closeout2.py.

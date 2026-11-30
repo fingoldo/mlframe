@@ -31,8 +31,9 @@ def run(name, X, y, seeds=(0, 1, 2)):
         for tag, cap in ARMS:
             t0 = time.time()
             h = HybridSelector(vote=1, use_fe=True, mrmr_synergy_cap=cap, random_state=sd).fit(Xtr, ytr)
-            a = downstream(h.transform(Xtr), h.transform(Xte), ytr, yte); am = round(float(np.nanmean(list(a.values()))), 4)
-            rows.append(dict(bed=name, seed=sd, variant=tag, n=int(h.transform(Xte).shape[1]), fit_s=round(time.time()-t0,1), auc_mean=am))
+            Ztr, Zte = h.transform(Xtr), h.transform(Xte)  # each split transformed once (12-F96)
+            a = downstream(Ztr, Zte, ytr, yte); am = round(float(np.nanmean(list(a.values()))), 4)
+            rows.append(dict(bed=name, seed=sd, variant=tag, n=int(Zte.shape[1]), fit_s=round(time.time()-t0,1), auc_mean=am))
             print(f"  [{name}] sd{sd} {tag:8s} n={rows[-1]['n']:3d} {rows[-1]['fit_s']:6.1f}s mean={am}", flush=True)
     return rows
 
