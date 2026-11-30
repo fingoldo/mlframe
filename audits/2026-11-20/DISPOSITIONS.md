@@ -613,7 +613,6 @@
 | 37-F15 | FIXED | OOF gate exception logged at WARNING with type and marked UNVALIDATED; metadata stamp not added |
 | 37-F16 | FIXED | leaky RMSE pre-check failure logged at WARNING per component |
 | 37-F17 | FIXED | NNLS RuntimeError caught per column; that column alone falls back to equal-mean |
-| 37-F18 | PARTIAL | Each full-length base column built once per name across specs (cache). Still allocates full n per distinct base; index-subset build needs a benchmark |
 | 37-F19 | FIXED | Pandas unseen-category drift via _compute_drift_rows_pandas (test_cluster37_pandas_unseen_category_drift.py) |
 | 37-F20 | FIXED | Ignored plot_format_subfolders / calibration_colormap now logged at WARNING |
 | 37-F21 | FIXED | Numba prewarm runs when dummy baselines OR feature selection will run |
@@ -1500,7 +1499,6 @@
 | 17-F19 | FIXED | Tests for the parallel RMSLE kernel, the quantile-binning kernel and the general-power Tweedie kernel. test_cluster17_kernel_coverage_gaps. |
 
 
-| 17-F27 | PARTIAL | Production fast_r2_score verified against sklearn for a constant y_true (0.0 imperfect, 1.0 perfect): the -inf is only in the bench copy fused_regression_metrics. The bench copies with fastmath=True stay as the A/B arms under test. |
 
 | 15-F10 | FIXED | The conditional-permutation leaf groups are built once per feature by one stable argsort, not by np.where per leaf per repeat; same rng draws, identical result. test_cluster15_leaf_permutation_groups_once. |
 
@@ -1884,3 +1882,7 @@
 | 39-F44 | DOCUMENTED | Datetime tokens vectorised earlier; object arrays holding only str (plus None/NaN) and unicode arrays now tokenise without a per-row Python call (_is_all_strings via pandas infer_dtype; same tokens as the per-value path). Left per value on purpose: mixed object arrays, where the int/float/bool/datetime canonical collapse needs per-value semantics, the None/NaN scan of _objectwise_isnull (pd.isna would also flag NaT/NA and widen the contract) and plain list inputs. Test tests/training/test_cluster39_string_tokens_fast_path.py. |
 
 | 18-F2 | FIXED | Multiclass (N, K>2) members now get fitted blend weights: one weight per member from the pooled one-vs-rest problem (all class columns stacked against the one-hot target), applied unchanged to the (N, K) blend by np.average. Members whose class count does not match the target's classes still skip with an explicit warning. Test tests/models/test_cluster18_multiclass_gate_skip_is_explicit.py (informative member outweighs a random one; unpoolable case warns); 23 stacking/ensemble tests pass. |
+
+| 37-F18 | DOCUMENTED | Base columns are built once per distinct base name across all specs (the audit's 20 builds for 20 specs become one per distinct base); what remains is one float64 column of n rows per distinct base (8 MB per million rows), gathered once into the filtered train/val slices. A subset-only build would need the per-split reassembly in _build_full_column_from_splits restructured for no change in the work done per source frame, so it is left. Test tests/training/core/ (earlier cache pin). |
+
+| 17-F27 | FIXED | The bench copy fused_regression_metrics no longer returns -inf for a constant y_true: it follows the production fast_r2_score convention (1.0 perfect, 0.0 imperfect), pinned against the production function. The fastmath=True bench kernels stay as the A/B arms under test (the 'bit-identical' claim is now checked on R2 against production by test). Test tests/metrics/test_cluster17_fused_regression_bench_matches_production_r2.py. |
