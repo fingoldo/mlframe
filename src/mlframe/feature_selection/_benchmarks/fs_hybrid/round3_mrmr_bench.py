@@ -49,7 +49,8 @@ def main():
                 t0 = time.time()
                 m = MRMR(verbose=0, fe_max_steps=1, n_jobs=-1, random_seed=0, **kw); m.fit(Xtr, ytr)
                 dt = time.time() - t0
-                out_cols = list(m.transform(Xtr.iloc[:5]).columns)
+                Ztr, Zte = m.transform(Xtr).copy(), m.transform(Xte).copy()  # each split transformed once; the names come from Ztr (12-F91)
+                out_cols = list(Ztr.columns)
                 ren, k = {}, 0
                 for c in out_cols:
                     ren[c] = c if _SAFE.match(str(c)) else f"eng_{k}"; k += (0 if _SAFE.match(str(c)) else 1)
@@ -57,8 +58,8 @@ def main():
                 eng = [c for c in out_cols if c not in X.columns]
                 # spurious engineered = recipe references NO informative column (no 'inf_' token)
                 spurious = sum(1 for c in eng if "inf_" not in str(c))
-                Ztr = m.transform(Xtr).copy(); Ztr.columns = [ren[c] for c in Ztr.columns]
-                Zte = m.transform(Xte).copy(); Zte.columns = [ren[c] for c in Zte.columns]
+                Ztr.columns = [ren[c] for c in Ztr.columns]
+                Zte.columns = [ren[c] for c in Zte.columns]
                 a = downstream_on_matrix(Ztr, Zte, ytr, yte); am = round(float(np.nanmean(list(a.values()))), 4)
                 row: dict[str, Any] = dict(seed=sd, config=name, n=Ztr.shape[1], n_eng=len(eng), spurious_eng=spurious,
                            base=len(set(raw_sel) & base), base_recall=round(len(set(raw_sel) & base) / len(base), 3),

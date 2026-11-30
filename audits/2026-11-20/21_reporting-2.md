@@ -73,7 +73,6 @@ Name-reference counts are a grep of `tests/` for each public or load-bearing nam
 - 21-F24: FIXED. multi_output is optional (default False) in resolve_output_path; the save path no longer computes or passes it. Existing callers that pass it still work. Test tests/reporting/test_cluster21_resolve_output_no_multi.py; 23 existing save and output-path tests pass.
 - 21-F27: FIXED. Split-name canonicalisation raises ValueError when two keys normalise to the same name, instead of silently overwriting. Test tests/reporting/test_cluster21_split_names_collision.py; 31 existing split-comparison tests pass.
 - 21-F28: FIXED. Binary split takes the positive column of a (n, 2) predict_proba and refuses other multi-column shapes instead of raveling them against an n-length label vector. Test tests/reporting/test_cluster21_binary_score_shape.py; 31 existing split-comparison tests pass.
-- 21-F25: PARTIAL. Confusion-margins heatmap truncates its tick labels as _heatmap does. Not changed: the duplicated cell-text loop (the two copies differ in pinned colour bounds, so a shared helper needs that parameter). Test tests/reporting/test_cluster21_confusion_labels_truncated.py; 23 existing heatmap tests pass.
 - 21-F22: FIXED. Unknown-colormap warning throttled per name with max_count=1 (was unthrottled, per trace). Test tests/reporting/test_cluster21_unknown_colormap_once.py.
 - 21-F21: FIXED. Timing chart-type grouper strips a hex disambiguator only when the token contains a digit (lookahead), so decade/accede/facade keep their names. Test tests/reporting/test_cluster21_timings_hex_suffix.py (6 pass).
 
@@ -98,3 +97,5 @@ Name-reference counts are a grep of `tests/` for each public or load-bearing nam
 - 21-F14: FIXED. The SHAP carrier probes only the first 1000 non-null values of each object column (a later non-scalar value ends in a TypeError guard, column stays object) and shap_panels no longer converts the whole frame to a float matrix (want_values=False; only the sampled rows are converted). test_cluster21_shap_carrier_probes_a_prefix.
 
 - 21-F26: FIXED. The shap_per_instance docstring (earlier) and now _render_shap_figures in shap_panels say the returned figures are closed; the n_background field keeps its name (public API) and is documented as the explained-row count. Test tests/reporting/test_cluster21_shap_panels_closed_figures_doc.py.
+
+- 21-F25: FIXED. Both matplotlib heatmap panels draw cell text through one _draw_cell_text helper (the pinned-colour-bounds difference stays at the call site: _heatmap passes the bounds the cells were drawn with, the margins panel the data range); tick labels truncated earlier. Tests tests/reporting/test_cluster21_confusion_labels_truncated.py plus 76 heatmap/confusion tests pass.
