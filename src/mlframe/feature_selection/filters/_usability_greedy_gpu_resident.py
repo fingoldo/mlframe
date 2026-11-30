@@ -267,7 +267,29 @@ def _usability_greedy_gpu_step1_known_output_size(Vdev, cp, P):
         num = Mc.T @ vm
         return np.asarray(cp.asnumpy(_abscorr_tail_kernel(cp)(num, ssc, ssv, col_ok, resid_ok)))
 
+    def _abscorr_many_resident(cols_dev) -> np.ndarray:
+        """``(B, P)`` |corr| of every candidate with each of the ``B`` columns of the resident ``(n, B)`` matrix, over all rows, in one device pass and ONE read: row ``b`` is what
+        ``_abscorr_batch_resident(cols_dev[:, b], None)`` returns (the same arithmetic, the product as one matrix product instead of ``B`` vector products)."""
+        entry = col_stats.get(None)
+        if entry is None:
+            M = Vdev
+            Mc = M - M.mean(axis=0, keepdims=True)
+            ssc = (Mc * Mc).sum(axis=0)
+            col_ok = (M.std(axis=0) >= 1e-12) & (ssc > 0.0)
+            entry = (None, Mc, ssc, col_ok)
+            if int(Mc.nbytes) <= _ABSCORR_CACHE_MAX_BYTES:
+                col_stats[None] = entry
+        _rows, Mc, ssc, col_ok = entry
+        V = cp.asarray(cols_dev)
+        vm = V - V.mean(axis=0, keepdims=True)
+        ssv = (vm * vm).sum(axis=0)
+        resid_ok = (V.std(axis=0) >= 1e-12) & (ssv > 0.0)
+        num = Mc.T @ vm  # (P, B)
+        out = _abscorr_tail_kernel(cp)(num, ssc[:, None], ssv[None, :], col_ok[:, None], resid_ok[None, :])
+        return np.asarray(cp.asnumpy(out)).T
+
     _abscorr_batch_resident.reference = _abscorr_batch_resident_reference  # type: ignore[attr-defined]
+    _abscorr_batch_resident.many = _abscorr_many_resident  # type: ignore[attr-defined]
     return _abscorr_batch_resident
 
 
@@ -316,13 +338,21 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
         # loop, to stay resident. Bounded cost: at most `shortlist` GEMVs per greedy round.
         out_idx: list[int] = []
         corr_vs_kept: list[np.ndarray] = []
-        for i, _s in scored:
+        want = max(1, shortlist)
+        order = [i for i, _s in scored]
+        look: dict = {}  # candidate -> its |corr| row against every candidate, read in blocks (the walk below keeps at most ``want`` of them)
+        for pos, i in enumerate(order):
             if any(float(cvk[i]) > shortlist_diversity_corr for cvk in corr_vs_kept):
                 continue
             out_idx.append(i)
-            if len(out_idx) >= max(1, shortlist):
+            if len(out_idx) >= want:
                 break
-            corr_vs_kept.append(_abscorr_batch_resident(Vdev[:, i], None))
+            if i not in look:
+                # the rows of this candidate and of the next ones that may still be kept: one product and one read for the block
+                block = order[pos : pos + max(1, want - len(out_idx) + 1)]
+                rows = _abscorr_batch_resident.many(Vdev[:, block])  # type: ignore[attr-defined]
+                look.update({c: rows[b] for b, c in enumerate(block)})
+            corr_vs_kept.append(look.pop(i))
         return out_idx
 
     def _fit_selected(sel_idx, tr_mask):
