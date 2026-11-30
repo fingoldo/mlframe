@@ -44,6 +44,7 @@ import re
 from typing import Any, Optional
 
 import numpy as np
+from mlframe.utils.array_shape import size_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
@@ -327,7 +328,7 @@ def _evaluate_fusion_pair_weighted(self: Any, ha: dict, hb: dict, y_dense: np.nd
     # The separability R is the linear usability of the compound, so it is read against the CONTINUOUS target when the fit has one (the class codes are ranks: the Pearson correlation of a heavy-tailed value with a
     # rank code says little about what a linear head gets from it, and the exact sum of the halves of ``a**2/b + log(c)*sin(d)`` was refused as "losing a half's signal" on the heavy-tailed F2 profile).
     _y_linear = getattr(self, "_fe_prewarp_y_continuous_", None)
-    _yc = np.asarray(_y_linear).ravel().astype(_crit_np_dtype()) if _y_linear is not None and np.asarray(_y_linear).size == y_dense.size else y_dense.astype(_crit_np_dtype())
+    _yc = np.asarray(_y_linear).ravel().astype(_crit_np_dtype()) if _y_linear is not None and size_of(_y_linear) == y_dense.size else y_dense.astype(_crit_np_dtype())
     _r_a, _r_b, _r_fused, _r_fused_single = _pair_multiple_r(ha["vals"], hb["vals"], fused_vals, _yc)
     _r_best_single = max(_r_a, _r_b)
     # The 2-half fit must beat the best single half by more than a chance-fluctuation

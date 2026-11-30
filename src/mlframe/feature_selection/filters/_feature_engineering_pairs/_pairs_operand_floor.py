@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections import OrderedDict
 from typing import Any
 
 import numpy as np
 from numba import njit, prange
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["_beats_the_larger_operand", "_joint_mi_without_chance", "engineered_uplift_bar", "operand_uplift_null_bar"]
 
@@ -159,7 +162,8 @@ def _joint_mi_without_chance(pair_mi: float, raw_vars_pair, operand_discretized,
             return float(pair_mi)
         joint = np.asarray(ca, dtype=np.int64) * (int(np.asarray(cb).max()) + 1) + np.asarray(cb, dtype=np.int64)
         return max(float(pair_mi) - float(permutation_mi_bias(joint, y)), 0.0)
-    except Exception:  # best-effort: the raw joint MI stands
+    except Exception as exc:  # best-effort: the raw joint MI stands
+        logger.debug("_joint_mi_without_chance: chance-MI correction failed, using the raw joint MI: %r", exc)
         return float(pair_mi)
 
 

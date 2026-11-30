@@ -319,30 +319,24 @@ def test_profile_wellbore_mrmr_only_100k_prints_on_failure(capsys):
     assert len(reduced) == 2
 
 
-def test_round4_su_seeded_interactions_bench_logs_on_failure(caplog):
-    """`_qbin` must log on a quantile-binning failure and return zeros, and bin a healthy column into quantile classes.
+def test_round4_su_seeded_interactions_bench_uses_the_shared_binner_that_does_not_swallow_failures():
+    """The bench bins through the shared ``qbin`` (which has no ``except``): healthy columns get quantile codes, NaN gets its own code, a bad bin count raises.
 
-    The function is executed without importing the script: it does ``from synth import
-    make_dataset`` / ``import fs_selectors as S`` -- bare sibling-directory module names that only
-    resolve when run as a script from ``fs_hybrid/`` with that directory on ``sys.path``, not as a
-    package import (importing it as
-    ``mlframe.feature_selection._benchmarks.fs_hybrid.round4_su_seeded_interactions_bench`` raises
-    ``ModuleNotFoundError: No module named 'synth'``).
+    The script itself is not importable as a package module (bare sibling-directory imports), so its source is checked for the shared-binner import, and the
+    shared binner is exercised for the behaviour the script relies on.
     """
-    checkpoints: list[str] = []
-    qbin = _load_function(
-        "feature_selection/_benchmarks/fs_hybrid/round4_su_seeded_interactions_bench.py",
-        "_qbin",
-        {"np": np, "logger": logging.getLogger("round4_su_under_test"), "ck": checkpoints.append},
-    )
-    healthy = qbin(np.arange(100), 4)
-    assert sorted(set(healthy.tolist())) == [0, 1, 2, 3]
-    assert checkpoints == []
-    with caplog.at_level(logging.DEBUG, logger="round4_su_under_test"):
-        failed = qbin(np.arange(10), "not-a-bin-count")
-    assert failed.tolist() == [0] * 10
-    assert len(checkpoints) == 1 and checkpoints[0].startswith("_qbin: quantile binning failed, returning zeros: TypeError(")
-    assert caplog.messages[0].startswith("quantile binning failed: TypeError(")
+    from mlframe.feature_selection._benchmarks.fs_hybrid._downstream_shared import qbin
+
+    tree = ast.parse(_read("feature_selection/_benchmarks/fs_hybrid/round4_su_seeded_interactions_bench.py"))
+    imported = {(n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names}
+    assert ("_downstream_shared", "qbin") in imported
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_qbin"]
+
+    assert sorted(set(qbin(np.arange(100), 4).tolist())) == [0, 1, 2, 3]
+    with_nan = qbin(np.array([1.0, 2.0, 3.0, 4.0, np.nan]), 4)
+    assert with_nan[-1] == with_nan[:-1].max() + 1
+    with pytest.raises(TypeError):
+        qbin(np.arange(10), "not-a-bin-count")
 
 
 def test_round4_synergy_combine_bench_logs_on_failure(caplog):

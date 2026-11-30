@@ -42,4 +42,8 @@ def test_thread_count_is_bounded_by_the_items_and_the_switch(monkeypatch):
     monkeypatch.setenv("MLFRAME_CREDIT_THREADS", "0")
     assert design_threads(10) == 1
     monkeypatch.setenv("MLFRAME_CREDIT_THREADS", "many")
-    assert 1 <= design_threads(100) <= 100
+    monkeypatch.setattr("os.cpu_count", lambda: 8)
+    assert design_threads(100) == 4
+    assert design_threads(2) == 2
+    monkeypatch.setattr("os.cpu_count", lambda: None)
+    assert design_threads(100) == 1
