@@ -70,7 +70,32 @@ _SRC_ACC = _SRC.replace("{ACC}", "double")  # Intentional float64: the leg cell 
 _MODULES_BY_REAL = {"double": RawModuleCache(_SRC_ACC.replace("{REAL}", "double")), "float": RawModuleCache(_SRC_ACC.replace("{REAL}", "float"))}
 
 
-def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int) -> Optional[tuple]:
+def launch_leg_supports(cp: Any, z: Any, max_scale: int) -> Any:
+    """Launch the support-count kernel on the ``[0, 1]`` axis ``z``: the device vector of ``2 * (2^(max_scale+1) - 1)`` counts (rows below zero and above zero of every leg), not read."""
+    n = int(z.shape[0])
+    n_legs_all = (1 << (int(max_scale) + 1)) - 1
+    mod = _MODULES_BY_REAL["float" if z.dtype.itemsize == 4 else "double"].get(cp)
+    counts = cp.zeros(2 * n_legs_all, dtype=cp.int32)
+    supports = mod.get_function("leg_supports")
+    support_threads = block_size_for(supports, dyn_smem=2 * n_legs_all * 4, work_items=n)
+    blocks = max(1, min(4096, (n + support_threads - 1) // support_threads))
+    supports((blocks,), (support_threads,), (z, cp.int64(n), cp.int32(max_scale), counts), shared_mem=2 * n_legs_all * 4)
+    return counts
+
+
+def leg_support_counts_many(cp: Any, z_list: list, max_scale: int) -> "list | None":
+    """The support counts of several columns with ONE read: ``[(n_legs, 2) host array, ...]`` in the order of ``z_list`` (float64 device axes of one length), or ``None`` when the fused path does not
+    apply (``max_scale`` outside 0..10)."""
+    if max_scale < 0 or max_scale > 10 or not z_list:
+        return None
+    n_legs_all = (1 << (int(max_scale) + 1)) - 1
+    launched = [launch_leg_supports(cp, cp.ascontiguousarray(z, dtype=cp.float64), int(max_scale)) for z in z_list]  # Intentional float64: the device comparison runs at double
+    flat = cp.asnumpy(cp.concatenate(launched))
+    width = 2 * n_legs_all
+    return [flat[k * width : (k + 1) * width].reshape(n_legs_all, 2) for k in range(len(z_list))]
+
+
+def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int, counts_host: Any = None) -> Optional[tuple]:
     """``(metas, tr_mat, va_mat)`` for the legs with at least ``min_half_rows`` rows on each sign, or ``None`` when the fused path does not apply.
 
     ``metas`` is the list of ``(j, k)`` in the order the per-leg loop produced (level by level, cell by cell); ``tr_mat`` / ``va_mat`` are resident C-contiguous int64 ``(rows, legs)``
@@ -83,12 +108,11 @@ def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int) -> 
     z = cp.ascontiguousarray(z_g, dtype=cp.float64)  # Intentional float64: the device comparison runs at double, selected through this dtype
     n_legs_all = (1 << (int(max_scale) + 1)) - 1
     mod = _MODULES_BY_REAL["float" if z.dtype.itemsize == 4 else "double"].get(cp)  # the kernels read ``z`` at its own dtype and compare in double precision
-    counts = cp.zeros(2 * n_legs_all, dtype=cp.int32)
-    supports = mod.get_function("leg_supports")
-    support_threads = block_size_for(supports, dyn_smem=2 * n_legs_all * 4, work_items=n)
-    blocks = max(1, min(4096, (n + support_threads - 1) // support_threads))
-    supports((blocks,), (support_threads,), (z, cp.int64(n), cp.int32(max_scale), counts), shared_mem=2 * n_legs_all * 4)
-    host = cp.asnumpy(counts).reshape(n_legs_all, 2)
+    if counts_host is not None:
+        host = np.asarray(counts_host).reshape(n_legs_all, 2)  # read by the caller together with the other columns of its group
+    else:
+        counts = launch_leg_supports(cp, z, int(max_scale))
+        host = cp.asnumpy(counts).reshape(n_legs_all, 2)
     elig = np.flatnonzero((host[:, 0] >= min_half_rows) & (host[:, 1] >= min_half_rows))
     if elig.size == 0:
         return [], None, None

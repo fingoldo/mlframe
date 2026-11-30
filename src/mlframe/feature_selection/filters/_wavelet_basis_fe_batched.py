@@ -114,11 +114,11 @@ def _dyadic_haar_leg_gpu(cp, z_g, j: int, k: int):
 _FUSED_ENV = "MLFRAME_FE_WAVELET_FUSED"
 
 
-def _fused_leg_matrices(cp, z_g, max_scale: int, min_half_rows: int):
-    """``(metas, tr_mat, va_mat)`` from the fused kernels (see :mod:`_wavelet_legs_fused_gpu`), or ``None`` when they do not apply."""
+def _fused_leg_matrices(cp, z_g, max_scale: int, min_half_rows: int, counts_host=None):
+    """``(metas, tr_mat, va_mat)`` from the fused kernels (see :mod:`_wavelet_legs_fused_gpu`), or ``None`` when they do not apply; ``counts_host``: the support counts the caller read for this column."""
     from ._wavelet_legs_fused_gpu import leg_code_matrices
 
-    return leg_code_matrices(cp, z_g, max_scale, min_half_rows)
+    return leg_code_matrices(cp, z_g, max_scale, min_half_rows, counts_host=counts_host)
 
 
 def _per_leg_matrices(cp, z_g, max_scale: int, tr_mask, va_mask, min_half_rows: int, subset=None):
@@ -330,21 +330,38 @@ def select_wavelet_legs_columns_device(xs: list, y: np.ndarray, los: list, spans
                 off += w
             pending.clear()
 
-        for pos, (x, lo, span) in enumerate(zip(xs, los, spans)):
-            x = np.asarray(x, dtype=_crit_np_dtype()).ravel()
-            if x.size != n or span <= 1e-12 or fe_std_below(x):
-                continue
-            z_g = resident_operand(np.ascontiguousarray(x), "wavelet_x", dtype=cp.float64)  # Intentional float64: GPU operand upload; kernel contract is float64
-            z_g = cp.clip((z_g - float(lo)) / float(span), 0.0, 1.0)
-            fused = _fused_leg_matrices(cp, z_g, int(max_scale), _WAVELET_MIN_HALF_ROWS)
-            if fused is None:
+        from ._wavelet_legs_fused_gpu import leg_support_counts_many
+
+        group_cols = max(1, min(64, block_cols))  # columns whose support counts are read together (the axes are 8 bytes a row each)
+
+        def axes_of(items: list) -> list:
+            """``[(position, device axis in [0, 1]), ...]`` of the columns of ``items`` that can be scored."""
+            axes = []
+            for pos, (x, lo, span) in items:
+                x = np.asarray(x, dtype=_crit_np_dtype()).ravel()
+                if x.size != n or span <= 1e-12 or fe_std_below(x):
+                    continue
+                z_g = resident_operand(np.ascontiguousarray(x), "wavelet_x", dtype=cp.float64)  # Intentional float64: GPU operand upload; kernel contract is float64
+                axes.append((pos, cp.clip((z_g - float(lo)) / float(span), 0.0, 1.0)))
+            return axes
+
+        indexed = list(enumerate(zip(xs, los, spans)))
+        for g0 in range(0, len(indexed), group_cols):
+            axes = axes_of(indexed[g0 : g0 + group_cols])
+            counts = leg_support_counts_many(cp, [z for _p, z in axes], int(max_scale)) if axes else []
+            if counts is None:
                 return None
-            metas, tr_mat, va_mat = fused
-            if not metas:
-                continue
-            pending.append((pos, metas, tr_mat, va_mat))
-            if len(pending) >= block_cols:
-                flush()
+            for (pos, z_g), host_counts in zip(axes, counts):
+                fused = _fused_leg_matrices(cp, z_g, int(max_scale), _WAVELET_MIN_HALF_ROWS, counts_host=host_counts)
+                if fused is None:
+                    return None
+                metas, tr_mat, va_mat = fused
+                if not metas:
+                    continue
+                pending.append((pos, metas, tr_mat, va_mat))
+                if len(pending) >= block_cols:
+                    flush()
+            del axes
         flush()
     except Exception as e:
         log_throttle(logger, "wavelet_legs_columns.failed", logging.WARNING, "batched wavelet-leg selection failed (%s: %s); the columns are selected one by one", type(e).__name__, e)
