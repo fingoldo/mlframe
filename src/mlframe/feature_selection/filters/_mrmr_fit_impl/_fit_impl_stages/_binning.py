@@ -25,9 +25,9 @@ from mlframe.utils.log_throttle import log_throttle
 _HONEST_NULL_MEMO_BYTES = 128 * 1024 * 1024  # budget of the per-fit memo of re-binned codes under permuted targets
 
 
-def _validated_target_classes(y: np.ndarray, max_y_classes: int = 64) -> "np.ndarray | None":
+def _validated_target_classes(y: np.ndarray, max_y_classes: int = 64, y_pseudo_classes: int = 16) -> "np.ndarray | None":
     """The target as ``mdlp_bin_edges_oos_validated`` sees it: unchanged with at most ``max_y_classes`` distinct values, otherwise the index of its
-    quantile class. ``None`` when the target has non-finite values (the production path drops those rows; the null is then left to the
+    quantile class among ``min(max_y_classes, y_pseudo_classes)`` classes. ``None`` when the target has non-finite values (the production path drops those rows; the null is then left to the
     categorise-per-permutation path)."""
     y = np.asarray(y)
     if y.dtype.kind in "OUS":
@@ -36,7 +36,7 @@ def _validated_target_classes(y: np.ndarray, max_y_classes: int = 64) -> "np.nda
         return None
     if np.unique(y).size <= max_y_classes:
         return y
-    edges = np.unique(np.quantile(y, np.linspace(0.0, 1.0, int(max_y_classes) + 1)[1:-1]))
+    edges = np.unique(np.quantile(y, np.linspace(0.0, 1.0, max(2, min(int(max_y_classes), int(y_pseudo_classes))) + 1)[1:-1]))
     return np.searchsorted(edges, y, side="right")
 
 
