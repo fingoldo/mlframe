@@ -140,6 +140,18 @@ def _build_basis_matrix_loop(cp, basis: str, x, nc: int):
     return B
 
 
+def _normal_equations_min_norm(cp, ata, atb, n_rows: int):
+    """Minimum-norm least-squares solution of ``ata @ x = atb`` from the eigendecomposition of the (d, d) normal matrix, dropping the eigenvalues below ``eps * max(n, d) * lambda_max`` (the default
+    cut-off of ``pinv`` for the symmetric matrix: the rounding noise of an eigenvalue of ``B.T @ B`` is of the order ``eps * lambda_max``, far above the squared singular-value cut-off of ``lstsq(B)``).
+    A d x d problem instead of an SVD of the whole (n, d) design; a singular normal matrix is common for a basis of a column with few distinct values."""
+    w, v = cp.linalg.eigh(ata)
+    eps = float(cp.finfo(ata.dtype).eps)
+    cut = eps * max(int(n_rows), int(ata.shape[0])) * w.max()
+    keep = w > cut
+    coef = (v.T @ atb) / cp.where(keep, w, 1.0)
+    return v @ cp.where(keep, coef, 0.0)
+
+
 def _als_solve_weighted_gpu(cp, B, w, b):
     """Resident normal-equations solve of ``(B * w[:, None], b)`` without materialising the weighted design (``w=None`` solves on ``B`` itself).
 
@@ -151,8 +163,8 @@ def _als_solve_weighted_gpu(cp, B, w, b):
     try:
         return cupy_solve_checked(cp, AtA, Atb)
     except Exception as e:
-        logger.debug("cp.linalg.solve failed (likely singular), falling back to lstsq: %s", e)
-        return cp.linalg.lstsq(B if w is None else B * w[:, None], b, rcond=None)[0]
+        logger.debug("cp.linalg.solve failed (likely singular), solving the normal equations by their pseudo-inverse: %s", e)
+        return _normal_equations_min_norm(cp, AtA, Atb, int(B.shape[0]))
 
 
 def _fused_als_enabled() -> bool:
