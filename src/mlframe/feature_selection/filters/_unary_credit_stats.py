@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
+from numba import njit
 
 #: Candidate unary forms. ``sq`` / ``abs`` / ``tanh`` / ``asinh`` are centred on the median (the fixed-zero forms capture a third of the gain on an off-centre column, B4), ``sq0`` is the plain ``x * x`` (a column centred at zero is better served by it: the median-centred square leaves a small linear component of the column to be corrected, and ties go to the simpler form); ``sin`` / ``cos`` take the raw column.
 CANDIDATES = ("log", "sqrt", "recip", "sq0", "sq", "abs", "tanh", "cbrt", "asinh", "sin", "cos", "rankgauss")
@@ -424,8 +425,97 @@ def fold_coefficients(design: np.ndarray, y: np.ndarray, folds: int = OOF_FOLDS)
     return out
 
 
+@njit(cache=True, nogil=True)
+def _solve_in_place_nb(g: np.ndarray, b_: np.ndarray, coef: np.ndarray) -> bool:
+    """Solve ``g @ coef = b_`` by Gaussian elimination with partial pivoting (``g`` and ``b_`` are overwritten); ``False`` when a pivot is zero."""
+    k = g.shape[0]
+    for c in range(k):
+        piv = c
+        for r in range(c + 1, k):
+            if abs(g[r, c]) > abs(g[piv, c]):
+                piv = r
+        if g[piv, c] == 0.0:
+            return False
+        if piv != c:
+            for q in range(k):
+                tmp = g[c, q]
+                g[c, q] = g[piv, q]
+                g[piv, q] = tmp
+            tmp = b_[c]
+            b_[c] = b_[piv]
+            b_[piv] = tmp
+        for r in range(c + 1, k):
+            m = g[r, c] / g[c, c]
+            for q in range(c, k):
+                g[r, q] -= m * g[c, q]
+            b_[r] -= m * b_[c]
+    for c in range(k - 1, -1, -1):
+        acc = b_[c]
+        for q in range(c + 1, k):
+            acc -= g[c, q] * coef[q]
+        coef[c] = acc / g[c, c]
+    return True
+
+
+@njit(cache=True, nogil=True)
+def _fold_mae_nb(design: np.ndarray, y: np.ndarray, folds: int, ridge: float) -> np.ndarray:
+    """Out-of-fold MAE per fold by the Gram-total method of :func:`fold_coefficients` in one compiled pass; a fold whose solve is not finite gets ``nan`` (the caller falls back)."""
+    n, k = design.shape
+    grams = np.zeros((folds, k, k))
+    rhs = np.zeros((folds, k))
+    for i in range(n):
+        f = i % folds
+        for a in range(k):
+            da = design[i, a]
+            rhs[f, a] += da * y[i]
+            for b in range(a, k):
+                grams[f, a, b] += da * design[i, b]
+    out = np.empty(folds)
+    for f in range(folds):
+        g = np.zeros((k, k))
+        b_ = np.zeros(k)
+        for a in range(k):
+            tot_r = 0.0
+            for q in range(folds):
+                tot_r += rhs[q, a]
+            b_[a] = tot_r - rhs[f, a]
+            for b in range(a, k):
+                tot = 0.0
+                for q in range(folds):
+                    tot += grams[q, a, b]
+                g[a, b] = tot - grams[f, a, b]
+                g[b, a] = g[a, b]
+        sc = np.empty(k)
+        for a in range(k):
+            sc[a] = np.sqrt(max(g[a, a], 1e-300))
+        for a in range(k):
+            for b in range(k):
+                g[a, b] = g[a, b] / (sc[a] * sc[b])
+            g[a, a] += ridge
+            b_[a] = b_[a] / sc[a]
+        coef = np.empty(k)
+        if not _solve_in_place_nb(g, b_, coef):
+            out[f] = np.nan
+            continue
+        for a in range(k):
+            coef[a] = coef[a] / sc[a]
+        acc_abs = 0.0
+        cnt = 0
+        for i in range(f, n, folds):
+            pred = 0.0
+            for a in range(k):
+                pred += design[i, a] * coef[a]
+            acc_abs += abs(y[i] - pred)
+            cnt += 1
+        out[f] = acc_abs / cnt if cnt > 0 else np.nan
+    return out
+
+
 def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.ndarray:
     """Out-of-fold MAE of a least-squares fit on ``design``, one value per fold (the rows ``i`` with ``i % folds == k`` are the test fold ``k``)."""
+    fast = _fold_mae_nb(np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), int(folds), _GRAM_RIDGE)
+    if np.isfinite(fast).all():
+        return fast
     out = np.empty(folds)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
         out[k] = float(np.abs(y[k::folds] - design[k::folds] @ coef).mean())
