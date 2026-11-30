@@ -626,6 +626,7 @@ def mdlp_bin_edges_validated(
     min_split_size: int = 5,
     max_depth: int = 8,
     max_y_classes: int = 64,
+    y_pseudo_classes: int = 16,
     alpha: float = 0.05,
     n_permutations: int = 30,
     bonferroni: bool = False,
@@ -644,6 +645,8 @@ def mdlp_bin_edges_validated(
         min_split_size: minimum samples on either side of a candidate split.
         max_depth: maximum recursive split depth.
         max_y_classes: cardinality cap on ``y`` before it is treated as too wide to bin against.
+        y_pseudo_classes: how many quantile pseudo-classes a ``y`` above that cap is discretised into (16, as in ``mdlp``: held-out MI of the binned column equal or higher and the search 2.5-4x faster than 64
+            classes, ``supervised_binning.mdlp_bin_edges``; on the F2 profiles and the cls / reg benchmark the 64-class variant was not better, 9 of 15 against 13 of 15 compounds recovered).
         alpha: significance threshold for the permutation-null split-acceptance test.
         n_permutations: permutation-null draws used to test each candidate split.
         bonferroni: Depth-decay correction ``alpha / 2**depth`` - assumes a perfectly balanced
@@ -678,7 +681,7 @@ def mdlp_bin_edges_validated(
     else:
         _y_finite = _y_arr[np.isfinite(_y_arr)] if _y_arr.dtype.kind == "f" else _y_arr
         if _y_finite.size and int(np.unique(_y_finite).size) > int(max_y_classes):
-            _q = np.linspace(0.0, 1.0, int(max_y_classes) + 1)[1:-1]
+            _q = np.linspace(0.0, 1.0, max(2, min(int(max_y_classes), int(y_pseudo_classes))) + 1)[1:-1]
             _y_edges = np.unique(np.quantile(_y_finite, _q))
             _y_arr = np.searchsorted(_y_edges, _y_arr, side="right")
     if len(x) != len(_y_arr):
@@ -856,6 +859,7 @@ def mdlp_bin_edges_oos_validated(
     val_min_split_size: "int | None" = None,
     max_depth: int = 8,
     max_y_classes: int = 64,
+    y_pseudo_classes: int = 16,
     oos_tolerance: float = 0.3,
     holdout_frac: float = 0.3,
     seed: int = 0,
@@ -883,6 +887,8 @@ def mdlp_bin_edges_oos_validated(
             the train side comfortably clears its own floor).
         max_depth: maximum recursive split depth.
         max_y_classes: cardinality cap on ``y`` before it is treated as too wide to bin against.
+        y_pseudo_classes: how many quantile pseudo-classes a ``y`` above that cap is discretised into (16, as in ``mdlp``: held-out MI of the binned column equal or higher and the search 2.5-4x faster than 64
+            classes, ``supervised_binning.mdlp_bin_edges``; on the F2 profiles and the cls / reg benchmark the 64-class variant was not better, 9 of 15 against 13 of 15 compounds recovered).
         oos_tolerance: Minimum fraction of the training gain the SAME cut must reproduce on the
             held-out fold to be accepted. ``0.3`` is a forgiving generalization bar (noise alone
             would rarely reproduce even 30% of an in-sample-optimized gain); raise for a stricter
@@ -906,7 +912,7 @@ def mdlp_bin_edges_oos_validated(
     else:
         _y_finite = _y_arr[np.isfinite(_y_arr)] if _y_arr.dtype.kind == "f" else _y_arr
         if _y_finite.size and int(np.unique(_y_finite).size) > int(max_y_classes):
-            _q = np.linspace(0.0, 1.0, int(max_y_classes) + 1)[1:-1]
+            _q = np.linspace(0.0, 1.0, max(2, min(int(max_y_classes), int(y_pseudo_classes))) + 1)[1:-1]
             _y_edges = np.unique(np.quantile(_y_finite, _q))
             _y_arr = np.searchsorted(_y_edges, _y_arr, side="right")
     if len(x) != len(_y_arr):

@@ -38,6 +38,28 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     return out
 
 
+def _merge_adjacent_views(cp: Any, devs: "list") -> "list":
+    """``devs`` with every run of column views that sit side by side in one device buffer (equal row stride and column stride, each starting where the previous one ends) replaced by one view of the run.
+
+    A pair family arrives as one ``(n, 1)`` view per candidate, thousands of them, cut from a few chunk matrices; the family kernels build one table entry per part and the gather launches one
+    pointer per part, so a run of ``w`` views is read as one part of width ``w``. The columns keep their order, so positions in the concatenation are unchanged."""
+    out: list = []
+    for d in devs:
+        if out:
+            a = out[-1]
+            if (
+                a.dtype == d.dtype
+                and a.shape[0] == d.shape[0]
+                and a.strides == d.strides
+                and d.data.ptr == a.data.ptr + a.shape[1] * a.strides[1]
+                and a.strides[1] == a.dtype.itemsize
+            ):
+                out[-1] = cp.ndarray((int(a.shape[0]), int(a.shape[1] + d.shape[1])), dtype=a.dtype, memptr=a.data, strides=a.strides)
+                continue
+        out.append(d)
+    return out
+
+
 def _observed_from_noise_gate(batches: Sequence[Any], y: np.ndarray) -> "Optional[np.ndarray]":
     """The observed MI of every one-column batch as the noise gate already computed it for the chunk the columns come from, or ``None`` (every column must be a lazy column of a chunk whose
     resident codes the noise gate scored against these labels). The same kernel produced the numbers, so they are the values ``_FamilyOnDevice.observed`` would compute and copy.
@@ -308,6 +330,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         n_y = int(y.max()) + 1
         widths = [int(d.shape[1]) for d in devs]
         starts = np.cumsum([0, *widths])
+        devs = _merge_adjacent_views(cp, devs)
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:
