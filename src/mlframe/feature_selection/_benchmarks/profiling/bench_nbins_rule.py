@@ -83,7 +83,7 @@ def _heldout(task: str, sel, Xtr, ytr, Xte, yte) -> float:
         return float("nan")
     if task == "cls":
         mdl = lgb.LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=31, verbose=-1, random_state=0).fit(A, ytr)
-        return float(roc_auc_score(yte, mdl.predict_proba(B)[:, 1]))
+        return float(roc_auc_score(yte, np.asarray(mdl.predict_proba(B))[:, 1]))
     mdl = lgb.LGBMRegressor(n_estimators=300, learning_rate=0.05, num_leaves=31, verbose=-1, random_state=0).fit(A, ytr)
     return float(r2_score(yte, mdl.predict(B)))
 
