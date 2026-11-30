@@ -484,8 +484,7 @@ def _dense_target_codes(y) -> np.ndarray:
 def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_bin) -> "Optional[dict]":
     """``{column: MI(column; y)}`` of the binned columns in ONE batched device workload, or ``None`` when the device CMI is off or fails (the caller scores them one by one).
 
-    The marginal MI is the CMI given a constant conditioning code: with ``z`` all zeros the four joint entropies of the CMI reduce to ``H(x) + H(y) - H(x, y)`` and its bias term to the Miller-Madow
-    term of the marginal MI, so the values equal the per-column ones (to rounding)."""
+    The batched CMI without a conditioning code is the marginal MI with the Miller-Madow term, the value of the per-column call (to rounding)."""
     try:
         from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
 
@@ -495,7 +494,12 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
         from ._fe_batched_mi import batched_cmi_gpu
 
         mat = np.column_stack([np.asarray(b).ravel() for b in binned])
-        vals = np.asarray(batched_cmi_gpu(mat, np.asarray(y_bin).ravel(), np.zeros(n, dtype=np.int64)), dtype=np.float64)  # Intentional float64: MI statistic vector
+        y_host = np.asarray(y_bin).ravel()
+        if y_host.size and int(y_host.min()) >= 0 and int(mat.min()) >= 0:
+            # the marginal path of the batched CMI (no conditioning code) with the widths read from the host arrays: no range guards, no width reads
+            vals = np.asarray(batched_cmi_gpu(mat, y_host, None, kx=int(mat.max()) + 1, ky=int(y_host.max()) + 1, codes_trusted=True), dtype=np.float64)  # Intentional float64: MI statistic vector
+        else:
+            vals = np.asarray(batched_cmi_gpu(mat, y_host, np.zeros(n, dtype=np.int64)), dtype=np.float64)  # Intentional float64: MI statistic vector
         if vals.shape != (len(cols),) or not np.isfinite(vals).all():
             return None
         return {c: float(v) for c, v in zip(cols, vals)}

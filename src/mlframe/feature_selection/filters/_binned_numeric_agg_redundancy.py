@@ -6,6 +6,8 @@ import logging
 import math
 
 from mlframe.utils.log_throttle import log_throttle
+from typing import Any
+
 import numpy as np
 
 from ._binned_agg_linear_usability import linear_usability_keeps
@@ -79,6 +81,27 @@ def _labels_for_pair(cache: dict, key: tuple, y_cls, strata, n_perm: int, seed: 
     return matrix
 
 
+def _known_widths(mat: Any, y_cls: Any, z_joint: Any, z_card: Any) -> "tuple[int, int, int] | None":
+    """``(kx, ky, kz)`` level counts of the stacked candidate codes, the target and the joint conditioning code, with the codes checked non-negative, or ``None`` when they cannot be known cheaply.
+
+    One device read for the candidate block (its minimum and maximum), host reads for the target; ``z_card`` is the level count the renumbering returned."""
+    try:
+        y = np.asarray(y_cls)
+        if y.size == 0 or int(y.min()) < 0 or not isinstance(z_card, (int, np.integer)) or int(z_card) <= 0:
+            return None
+        if hasattr(mat, "get"):
+            import cupy as cp
+
+            lo, hi = (int(v) for v in cp.asnumpy(cp.stack([mat.min(), mat.max()]).astype(cp.int64)))
+        else:
+            lo, hi = int(mat.min()), int(mat.max())
+        if lo < 0:
+            return None
+        return hi + 1, int(y.max()) + 1, int(z_card)
+    except Exception:
+        return None
+
+
 def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
     """``CMI(candidate; y | z)`` of every candidate that shares its conditioning columns with another one (the statistics of one (group, aggregate) pair), one batched device workload per group.
 
@@ -98,7 +121,7 @@ def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
         try:
             from mlframe.feature_selection.filters._fe_batched_mi import batched_cmi_gpu
 
-            z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0]
+            z_joint, z_card = _renumber_joint(*[_src_bins(c) for c in srcs])
             cols = [cands.codes(nm, nbins_base) for nm in names]
             if any(hasattr(c, "get") for c in cols):  # resident codes stay on the card: stack them there, no round trip
                 import cupy as cp
@@ -106,7 +129,12 @@ def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
                 mat = cp.stack([cp.asarray(c).ravel() for c in cols], axis=1)
             else:
                 mat = np.column_stack([np.asarray(c).ravel() for c in cols])
-            vals = np.asarray(batched_cmi_gpu(mat, y_cls, z_joint), dtype=np.float64)  # Intentional float64: CMI statistic vector
+            widths = _known_widths(mat, y_cls, z_joint, z_card)
+            if widths is None:
+                vals = np.asarray(batched_cmi_gpu(mat, y_cls, z_joint), dtype=np.float64)  # Intentional float64: CMI statistic vector
+            else:
+                kx, ky, kz = widths  # dense codes of the stacked columns, the target and the joint: no width reads, no range guards
+                vals = np.asarray(batched_cmi_gpu(mat, y_cls, z_joint, kx=kx, ky=ky, kz=kz, codes_trusted=True), dtype=np.float64)  # Intentional float64: CMI statistic vector
             if vals.shape == (len(names),):
                 out.update({nm: float(v) for nm, v in zip(names, vals)})
         except Exception as exc:

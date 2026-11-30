@@ -701,8 +701,10 @@ def _device_label_codes(cp: Any, y: Any, n: int) -> Any:
 
 
 def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_cards: bool = False, codes_trusted: bool = False,
-                    return_device: bool = False, precomp_yz: Any = None, kx: int = 0, ky: int = 0, precomp_xz: Any = None) -> Any:
+                    return_device: bool = False, precomp_yz: Any = None, kx: int = 0, ky: int = 0, precomp_xz: Any = None, kz: int = 0) -> Any:
     """Miller-Madow plug-in CMI(x_k; y | z) in nats for EVERY column of ``x_cols``, in ONE device workload.
+
+    ``kz``: the caller-known level count of ``z`` (codes in ``[0, kz)``); with ``ky`` it replaces the three ``.max()`` reads of the conditional path (the y, z and joint (y, z) widths) by arithmetic.
 
     ``x_cols`` (n,K) int codes - a host ndarray OR an already-resident cupy array (born-on-device codes
     from ``batched_quantile_bin_gpu``, no code H2D); ``y`` (n,) int codes (host OR resident cupy - the
@@ -776,16 +778,16 @@ def _batched_cmi_gpu_once(x_cols: Any, y: np.ndarray, z: Any = None, return_card
             dz = resident_operand(np.asarray(z).ravel(), "cmi_z", dtype=np.int64)
         if int(dz.size) != n:
             raise ValueError("batched_cmi_gpu: z has %d rows but x_cols has %d" % (int(dz.size), n))
-        Kz = int(dz.max()) + 1 if dz.size else 1
+        Kz = int(kz) if kz and kz > 0 else (int(dz.max()) + 1 if dz.size else 1)
         # Conditional path: y and z both index flat histograms (yz = dy*Kz+dz, then (x*Kyz+yz)); guard both.
-        Ky_cond = int(dy.max()) + 1 if dy.size else 1
+        Ky_cond = int(ky) if ky and ky > 0 else (int(dy.max()) + 1 if dy.size else 1)
         _assert_codes_in_range(dy, Ky_cond, "batched_cmi_gpu y codes", codes_trusted)
         _assert_codes_in_range(dz, Kz, "batched_cmi_gpu z codes", codes_trusted)
         # shared y/z terms (column-invariant): fused hist+entropy in ONE launch each (same 2-launch fallback when
         # the 1D joint won't fit shared) - bit-identical to _ent_nnz_1d(joint_counts_gpu(...)).
         h_z, k_z = joint_entropy_gpu([dz], [Kz], inv_n)
         yz = dy * Kz + dz  # dense (y,z) code (also feeds cnt_xyz below)
-        Kyz = int(yz.max()) + 1
+        Kyz = Ky_cond * Kz if (kz and kz > 0 and ky and ky > 0) else int(yz.max()) + 1  # known widths: the (y, z) code is below Ky * Kz, the empty tail adds no entropy
         h_yz, k_yz = joint_entropy_gpu([yz], [Kyz], inv_n)
 
     # H(x_k, z) for all k. LAUNCH-FUSION: ONE block/column kernel (shared hist + tree-reduce) collapses the
