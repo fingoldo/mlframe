@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- A SIR direction column is kept only when it beats the additive fit of its own source columns (linear plus spline term per source); a blend that restates an additive law no longer takes the greedy's first pick and costs the raw columns that carry the law (`y = a**2 + 0.3*c` selects `c` and `sq0(a)` again at the default 14 bins).
+
 - The serial Fleuret confirm (one worker, or a budget at most `NMAX_NONPARALLEL_ITERS`) reports the add-one p-value once its permutation budget is at least 19; the raw failure rate stays below that, where add-one starved the screen (AUD23-14). A clean null at the default budget of 99 now gives confidence 0.99, not 1.0.
 
 - `mdlp_validated` now pre-discretises a continuous target into 16 pseudo-classes, as `mdlp` does (it used 64), so the two schemes cut the same target the same way; `y_pseudo_classes` on `mdlp_bin_edges_validated` / `mdlp_bin_edges_oos_validated` sets it.
