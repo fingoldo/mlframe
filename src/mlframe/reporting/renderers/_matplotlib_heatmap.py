@@ -12,7 +12,7 @@ functions, and they call back into sibling methods through it.
 from __future__ import annotations
 
 import logging
-from typing import Dict, Literal, Optional
+from typing import Any, Dict, Literal, Optional
 
 import numpy as np
 
@@ -175,28 +175,15 @@ def _heatmap(self, ax, p: HeatmapPanelSpec, fig) -> None:
     rng = _finite_range(p.matrix)
     drew_cell_text = p.cell_text is not None and rng is not None and p.matrix.size <= _HEATMAP_CELL_TEXT_MAX
     if drew_cell_text and p.cell_text is not None and rng is not None:
-        from mlframe.reporting.colors import auto_text_colors_batch
-        # Compute global vmin / vmax so each cell's text color reflects
-        # its position in the actual color range — naive
-        # ``< 0.5`` threshold fails when the matrix range is e.g.
-        # [0.3, 0.85] (all values map to the high-luminance end of
-        # the colormap and white text becomes invisible).
-        mat = p.matrix
         vmin, vmax = rng
-        # The bounds the CELLS were drawn with, when the builder pinned them. The text colour is chosen by
-        # sampling the colormap at the cell's position in the scale, so it has to use the same scale the
-        # image did -- otherwise a pinned range paints pale cells while the text colour still believes the
-        # data range, and white labels land on a near-white fill.
+        # The bounds the CELLS were drawn with, when the builder pinned them. The text colour is chosen by sampling the colormap at the cell's position in the
+        # scale, so it has to use the same scale the image did -- otherwise a pinned range paints pale cells while the text colour still believes the data
+        # range, and white labels land on a near-white fill. (A naive ``< 0.5`` threshold also fails on a range such as [0.3, 0.85].)
         if p.color_vmin is not None:
             vmin = float(p.color_vmin)
         if p.color_vmax is not None:
             vmax = float(p.color_vmax)
-        # One vectorized colormap sample for the whole grid instead of one matplotlib call per cell
-        # (bit-identical to the per-cell auto_text_color -- same pattern PlotlyRenderer._heatmap uses).
-        text_colors = auto_text_colors_batch(np.where(np.isfinite(mat), mat, vmin), cmap_name, vmin=vmin, vmax=vmax)
-        for i in range(mat.shape[0]):
-            for j in range(mat.shape[1]):
-                ax.text(j, i, format(p.cell_text[i, j], p.text_format), ha="center", va="center", fontsize=7, color=text_colors[i, j])
+        _draw_cell_text(ax, p, cmap_name, vmin, vmax)
     # Iso-value contour overlays at named matrix levels (PSI 0.10 / 0.25 triage lines on the drift heatmap).
     # Contour coords are the imshow cell-center grid (0..ncols-1, 0..nrows-1) so lines land between cells.
     if p.threshold_contours:
@@ -210,6 +197,21 @@ def _heatmap(self, ax, p: HeatmapPanelSpec, fig) -> None:
     ax.set_xlabel(p.xlabel)
     ax.set_ylabel(p.ylabel)
     _set_panel_title(ax, p.title)
+
+def _draw_cell_text(ax: Any, p: Any, cmap_name: str, vmin: float, vmax: float) -> None:
+    """Write ``p.cell_text`` into every cell of ``ax``, colouring each label by the colormap fill under it.
+
+    The one cell-text block of ``_heatmap`` and ``_confusion_margins`` (21-F25): one vectorised colormap sample for the whole grid instead of one matplotlib
+    call per cell, bit-identical to the per-cell ``auto_text_color``. ``vmin`` / ``vmax`` are the bounds the cells were drawn with.
+    """
+    from mlframe.reporting.colors import auto_text_colors_batch
+
+    mat = p.matrix
+    text_colors = auto_text_colors_batch(np.where(np.isfinite(mat), mat, vmin), cmap_name, vmin=vmin, vmax=vmax)
+    for i in range(mat.shape[0]):
+        for j in range(mat.shape[1]):
+            ax.text(j, i, format(p.cell_text[i, j], p.text_format), ha="center", va="center", fontsize=7, color=text_colors[i, j])
+
 
 def _confusion_margins(self, ax, p: ConfusionMarginsPanelSpec, fig) -> None:
     """Render a confusion matrix as a 2x2 small-multiple (predicted-volume bar on top, true-support bar on the right) by subdividing the panel's own subplotspec into sub-axes, replacing the placeholder ``ax``."""
@@ -246,13 +248,7 @@ def _confusion_margins(self, ax, p: ConfusionMarginsPanelSpec, fig) -> None:
     ax_hm.set_ylabel(p.ylabel)
     rng = _finite_range(p.matrix)
     if p.cell_text is not None and rng is not None and p.matrix.size <= _HEATMAP_CELL_TEXT_MAX:
-        from mlframe.reporting.colors import auto_text_colors_batch
-        vmin, vmax = rng
-        # One vectorized colormap sample for the whole grid instead of one matplotlib call per cell.
-        text_colors = auto_text_colors_batch(np.where(np.isfinite(p.matrix), p.matrix, vmin), cmap_name, vmin=vmin, vmax=vmax)
-        for i in range(K):
-            for j in range(p.matrix.shape[1]):
-                ax_hm.text(j, i, format(p.cell_text[i, j], p.text_format), ha="center", va="center", fontsize=7, color=text_colors[i, j])
+        _draw_cell_text(ax_hm, p, cmap_name, *rng)
 
     pos = np.arange(K)
     # Top bar: predicted-class volume, aligned to the heatmap columns (shared x, ticks hidden -- the heatmap owns them).
