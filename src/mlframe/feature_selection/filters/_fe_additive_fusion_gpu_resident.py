@@ -61,7 +61,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from ._lazy_host_codes import LazyHostCodes
+from ._lazy_host_codes import LazyHostCodes, size_of
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -221,8 +221,8 @@ def _gpu_least_squares_weights(cp: Any, vals_dev: Any, ha: dict, hb: dict, y_lin
     """The device twin of :func:`_fe_additive_fusion.least_squares_half_weights`: the 3 x 3 normal equations of ``y ~ w_a * a + w_b * b + c`` over the full-n halves, solved on the host; ``None`` for an unusable target or a zero weight."""
     # Intentional float64: a two-column least-squares fit read once per pair
     a = vals_dev[:, ha["col"]].astype(cp.float64, copy=False)
-    b = vals_dev[:, hb["col"]].astype(cp.float64, copy=False)
-    y = y_lin_dev.astype(cp.float64, copy=False)
+    b = vals_dev[:, hb["col"]].astype(cp.float64, copy=False)  # Intentional float64: same two-column fit
+    y = y_lin_dev.astype(cp.float64, copy=False)  # Intentional float64: same two-column fit
     design = cp.stack([a, b, cp.ones_like(a)], axis=1)
     gram, rhs = cp.asnumpy(design.T @ design), cp.asnumpy(design.T @ y)
     if not (np.isfinite(gram).all() and np.isfinite(rhs).all()):
@@ -409,7 +409,7 @@ def propose_additive_fusions_gpu(
 
     H = len(_names)
     _y_linear = getattr(self, "_fe_prewarp_y_continuous_", None)
-    _y_linear = np.asarray(_y_linear, dtype=np.float64).ravel() if _y_linear is not None and np.asarray(_y_linear).size == n_rows else None  # Intentional float64: the continuous target of the linear tests
+    _y_linear = np.asarray(_y_linear, dtype=np.float64).ravel() if _y_linear is not None and size_of(_y_linear) == n_rows else None  # Intentional float64: the continuous target of the linear tests
     vals_dev, _y_dev, vals_sc, y_dense_sc, y_dev_sc, _stride = _upload_and_subsample(cp, _vals_cols, n_rows, y_dense, H, _y_linear)
 
     halves, qs = _gpu_relevant_halves(cp, vals_sc, nbins, y_dense_sc, _names, _recs, _toks, seed)

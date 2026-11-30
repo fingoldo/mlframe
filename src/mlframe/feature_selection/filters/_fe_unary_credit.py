@@ -1,7 +1,7 @@
 """Linear-usability credit of unary transforms of the SELECTED raw columns (a default post-FE pass, the sibling of the pure-form retention of ``_fe_pure_form_retention``).
 
 MRMR selects by mutual information, which cannot credit ``log(x)`` of a lognormal column or ``sin(x1)`` of ``y = sin(x1) + x2``: a function of a selected column has zero conditional MI, and rank-binned MI is the
-same for every monotone transform. A linear or additive head still gains a great deal from the right form (research tt_a2 / tt_b2 / tt_b4, 2026-11-24). This pass asks that question with the statistics of
+same for every monotone transform. A linear or additive head still gains a great deal from the right form (research tt_a2 / tt_b2 / tt_b4). This pass asks that question with the statistics of
 ``_unary_credit_stats`` (partialled Pearson gain against the residual of the other selected columns, a max-over-candidates permutation null, family-wise correction over the selected columns, replication on a
 held-out half) and appends every credited form as a replayable ``unary_credit`` recipe to ``_engineered_recipes_``, exactly like a retained pure form: ``transform()`` replays it, ``get_feature_names_out`` lists it,
 ``support_`` and the screening matrix are not touched. Purely additive; a column the null does not credit adds nothing, so a selection with no transformable column is byte-identical.
@@ -44,8 +44,8 @@ def unary_credit_enabled() -> bool:
     return switch_on_unless_false(_enabled_reader)
 
 
-#: Rows the credit tests run on at most: 10000 by default (owner decision 2026-11-29; ``MLFRAME_FE_CREDIT_MAX_ROWS=0`` runs all rows, another integer sets the cap); at 10000 a faint product keeps 14 of 16 detections (16 at 20000) and single-column forms all 16. With a cap the tests run on the shared FE subsample of the fit when it exists (frames above 30000 rows and
-#: within the cap), else on a deterministic draw of that many rows. Measured 2026-11-29: a cap of 5000 rows takes the 10000 x 5 fit (fe_max_steps=2) from 84-94 s to 57-66 s and 3000 to 47-58 s with the same
+#: Rows the credit tests run on at most: 10000 by default (owner decision; ``MLFRAME_FE_CREDIT_MAX_ROWS=0`` runs all rows, another integer sets the cap); at 10000 a faint product keeps 14 of 16 detections (16 at 20000) and single-column forms all 16. With a cap the tests run on the shared FE subsample of the fit when it exists (frames above 30000 rows and
+#: within the cap), else on a deterministic draw of that many rows. Measured: a cap of 5000 rows takes the 10000 x 5 fit (fe_max_steps=2) from 84-94 s to 57-66 s and 3000 to 47-58 s with the same
 #: selection, and 100000 x 100 (all families) with the 30000-row shared subsample is 39.7 / 43.1 s against 43.4 / 42.2 s without it (inside the host noise); single-column forms keep their power at 3000 rows (16 of 16 faint
 #: forms) and the false-credit rate stays 0, but a product of two columns loses it: effect 0.30 is found 16 / 14 / 4 / 1 times of 16 at 20000 / 10000 / 5000 / 3000 rows, effect 0.45 16 / 16 / 16 / 8.
 CREDIT_MAX_ROWS = 10_000
