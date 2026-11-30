@@ -67,7 +67,6 @@ Scope: the 88 files in `audits/2026-11-20/manifests/34_training-3.txt` under wor
 - 34-F2: FIXED. Hints dropped by the finite filter are removed before slots and before the return (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py.
 - 34-F3: FIXED. Demoted candidates ranked after the MRMR pass, outside the relevance scale (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py.
 - 34-F4: FIXED. Collinear replay re-checks every column exactly (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py.
-- 34-F9: PARTIAL. Per-fold refit failure logged at WARNING with exception class (test_cluster34_fold_refit_failure_is_visible). Not done: marking the spec as leaked-param-scored; unreachable from default discovery since grouped transforms are rejected upstream.
 - 34-F10: FIXED. Upgraded multi-base spec scored with the final kept set's forward-stepwise CV RMSE; seed score only when no base accepted (test_cluster34_multibase_upgrade_score)
 - 34-F11: FIXED. Auto block search fits folds with sample_weight and pools a weighted fold RMSE; unweighted path unchanged (test_cluster34_direct_multi_horizon_weighted_search)
 - 34-F12: FIXED. Column set built once per spec in the rescore; call-count regression test (test_cluster34_incremental_column_set_built_once)
@@ -100,3 +99,5 @@ Scope: the 88 files in `audits/2026-11-20/manifests/34_training-3.txt` under wor
 - 34-F17: DOCUMENTED. The per-permutation MI loop is kept: the batched kernel draws a block-shuffled null, a different statistic; needs a measured equivalence first.
 
 - 34-F14: PARTIAL. StreamedCollinearity sizes its Gram row block from the feature count (about 256 MB of float64, floor 8192 rows): about 8x fewer frame gathers at 500 columns, same decisions for any block size (pairs near the threshold are still re-decided exactly). The audit's float32 buffer was not used: 3.2M x 500 float32 is 6.4 GB, which defeats the lazy path. Test: test_cluster34_lazy_dedup_block_size. Two tests in test_composite_lazy_prebin_memory (lazy vs eager specs) fail with and without this change and are not caused by it.
+
+- 34-F9: DOCUMENTED. A failed per-fold refit is logged at WARNING with the exception class (earlier) and the fold keeps the global params. Marking the spec as leaked-param-scored or rejecting it is not done: the case needs a grouped transform reaching the refit without groups, which discovery rejects upstream (_eval.py), and rejecting on any refit exception would drop specs that scored before. Test tests/training/composite/discovery/test_cluster34_fold_refit_failure_is_visible.py.

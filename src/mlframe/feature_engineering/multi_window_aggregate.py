@@ -72,6 +72,9 @@ def multi_window_aggregate(
     query = as_of.reset_index(drop=True)
     out = pd.DataFrame({entity_col: query[entity_col].to_numpy()})
 
+    # The entity -> history-rows split is the same for every (horizon, col, fn) repair, so it is built on first use and shared (24-F38).
+    history_groups: dict = {}
+
     for horizon in lookback_horizons:
         # history_df is read-only here (passed straight through to leakage_safe_aggregate, never
         # sliced/mutated) -- no need for a full-frame copy per horizon (frames here can be 100+ GB.
@@ -107,7 +110,8 @@ def multi_window_aggregate(
                     upper_vals = upper[colname].fillna(0.0).to_numpy()
                     lower_vals = lower[colname].fillna(0.0).to_numpy()
                     out[windowed_name] = _cancellation_safe_diff(
-                        upper_vals, lower_vals, history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn
+                        upper_vals, lower_vals, history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn,
+                        history_groups=history_groups,
                     )
                 elif fn == "mean":
                     upper_sum = upper.get(f"{col}_sum")
@@ -119,17 +123,19 @@ def multi_window_aggregate(
                     win_sum = _cancellation_safe_diff(
                         upper_sum.fillna(0.0).to_numpy(), lower_sum.fillna(0.0).to_numpy(),
                         history_df, entity_col, time_col, query, query_entity_col, horizon, col, "sum",
+                        history_groups=history_groups,
                     )
                     win_count = _cancellation_safe_diff(
                         upper_count.fillna(0.0).to_numpy(), lower_count.fillna(0.0).to_numpy(),
                         history_df, entity_col, time_col, query, query_entity_col, horizon, col, "count",
+                        history_groups=history_groups,
                     )
                     with np.errstate(invalid="ignore", divide="ignore"):
                         out[windowed_name] = np.where(win_count > 0, win_sum / win_count, np.nan)
                 else:
                     # non-additive aggs (min/max/median/...) can't be derived by subtracting two cumulative
                     # snapshots; fall back to the direct windowed computation for just this (col, fn, horizon).
-                    out[windowed_name] = _direct_window_agg(history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn)
+                    out[windowed_name] = _direct_window_agg(history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn, history_groups=history_groups)
 
     if not auto_select:
         return out
@@ -218,6 +224,7 @@ def _cancellation_safe_diff(
     horizon: float,
     col: str,
     fn: str,
+    history_groups: Optional[dict] = None,
 ) -> np.ndarray:
     """``upper_vals - lower_vals`` (a windowed sum/count derived from two cumulative snapshots), guarded
     against catastrophic cancellation.
@@ -237,7 +244,7 @@ def _cancellation_safe_diff(
         # the whole query made `_direct_window_agg` walk its per-entity / per-query double loop over every row
         # to repair a handful, and a `mean` request pays that twice per horizon (once for sum, once for count),
         # so an H-horizon call spent 2*H full O(n_queries) Python passes on rows whose fast subtraction was fine.
-        direct = _direct_window_agg(history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn, rows=risky)
+        direct = _direct_window_agg(history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn, rows=risky, history_groups=history_groups)
         win_vals = np.where(risky, np.where(np.isnan(direct), 0.0, direct), win_vals)
     return np.asarray(win_vals, dtype=np.float64)
 
@@ -264,15 +271,22 @@ def _direct_window_agg(
     col: str,
     fn: str,
     rows: Optional[np.ndarray] = None,
+    history_groups: Optional[dict] = None,
 ) -> np.ndarray:
     """Directly aggregate col over each query row's trailing horizon window from its entity's history, without caching intermediate windows.
 
     ``rows`` is an optional boolean mask over ``query``; when given, only those rows are computed and the rest
     are left NaN. The sole caller repairs a handful of cancellation-prone rows, so walking the whole frame was
     wasted work.
+
+    ``history_groups`` is an optional caller-owned dict that caches the entity -> history-rows split: empty on the first call it is filled, afterwards reused, so
+    the many repair calls of one ``multi_window_aggregate`` run group the history once (24-F38).
     """
     reduce_fn = _DIRECT_AGG_REDUCTIONS.get(fn)
-    history_groups = {entity: grp for entity, grp in history_df.groupby(entity_col, sort=False)}
+    if history_groups is None:
+        history_groups = {}
+    if not history_groups:
+        history_groups.update({entity: grp for entity, grp in history_df.groupby(entity_col, sort=False)})
     out = np.full(len(query), np.nan)
     # POSITIONS in ``query``, not its index labels: the result is a positional array, and writing it by label raised IndexError for any query whose index
     # was not 0..n-1, and silently mis-placed values when the labels were a permutation of it (found while reading 24-F38).
