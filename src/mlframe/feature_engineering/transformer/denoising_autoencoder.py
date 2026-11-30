@@ -151,7 +151,7 @@ def compute_denoising_autoencoder_features(
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
     n_out_cols = (2 * hidden_size + bottleneck_dim) if extract_layers == "multi" else bottleneck_dim
-    out: np.ndarray = np.zeros((n_train, n_out_cols), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_out_cols), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     out_suffixes: list[str] = []
     splits = list(splitter.split(X_train_f))
     if not splits:

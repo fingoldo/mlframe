@@ -86,6 +86,9 @@ def fleuret_segment_counts(
     # draws are the same for any worker count.
     _worker_loads = list(distribute_permutations(npermutations=npermutations, n_workers=n_workers))
     _offsets = np.concatenate(([0], np.cumsum(_worker_loads)[:-1])) if _worker_loads else np.zeros(0, dtype=np.int64)
+    # Converted once for every segment: each segment rebuilds its own typed dicts from these, so the plain dicts are only read.
+    _entropy_cache_plain = typed_to_dict(entropy_cache) if entropy_cache is not None else {}
+    _cached_cond_plain = typed_to_dict(cached_cond_MIs) if cached_cond_MIs is not None else {}
     _calls = [
         dict(
             data=data_copy,
@@ -102,8 +105,8 @@ def fleuret_segment_counts(
             max_veteranes_interactions_order=max_veteranes_interactions_order,
             extra_knowledge_multipler=extra_knowledge_multipler,
             sink_threshold=sink_threshold,
-            cached_cond_MIs=typed_to_dict(cached_cond_MIs) if cached_cond_MIs is not None else {},
-            entropy_cache=typed_to_dict(entropy_cache) if entropy_cache is not None else {},
+            cached_cond_MIs=_cached_cond_plain,
+            entropy_cache=_entropy_cache_plain,
             extra_x_shuffling=extra_x_shuffling,
             dtype=dtype,
             base_seed=int(base_seed),
@@ -225,7 +228,8 @@ def parallel_fleuret(
     jmim_discount_only: bool = False,  # threaded like use_jmim
 ) -> tuple:
     """Joblib worker: rebuild numba.typed.Dict from pickled Python dicts, run the njit core, return a Python dict for the parent's union."""
-    data_copy = data.copy()
+    # No per-segment copy: the segments run one after the other and the core restores every column it shuffles (mutate-and-restore), so ``data`` is safe to hand over.
+    data_copy = data
 
     entropy_cache_dict = typed_dict_from(entropy_cache)
     cached_cond_MIs_dict = typed_dict_from(cached_cond_MIs)

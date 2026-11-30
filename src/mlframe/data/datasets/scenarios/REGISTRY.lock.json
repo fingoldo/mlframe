@@ -58,7 +58,7 @@
       "family": "reference",
       "primary_target_set": "markov_blanket",
       "purpose": "published bed whose column ranges differ by orders of magnitude, by design rather than by accident",
-      "spec_hash": "8dc4ad2985c7e934c07b078daf9109b9"
+      "spec_hash": "3e11b85dddc0da157e9a4b36bf440e0a"
     },
     "friedman3": {
       "expected_to_break": [
@@ -69,7 +69,7 @@
       "family": "reference",
       "primary_target_set": "markov_blanket",
       "purpose": "published bed where a ratio is the entire signal, so neither operand is informative at a fixed marginal",
-      "spec_hash": "98f000f17511ac7f69de24c039e1dbad"
+      "spec_hash": "c537586f616c7a37063aeb54ae6c1f3f"
     },
     "graded_cardinality": {
       "expected_to_break": [
@@ -85,7 +85,7 @@
       "family": "mixed_types",
       "primary_target_set": "markov_blanket",
       "purpose": "equal signal at four cardinalities: a method ranking them apart is ranking by split opportunities",
-      "spec_hash": "3cdf54a5d10dc46cc222b45577940736"
+      "spec_hash": "354c26802d18e4ea38b6fbc68791496e"
     },
     "grouped_rows_40": {
       "expected_to_break": [
@@ -130,7 +130,7 @@
       "family": "mixed_types",
       "primary_target_set": "markov_blanket",
       "purpose": "a unique-per-row column that maximises impurity importance and generalises to nothing",
-      "spec_hash": "04d6fcd08c8e844c7ea98f9c13bc5b5b"
+      "spec_hash": "b2f6e82f8c97eadeb1c009cf30b6f9f9"
     },
     "instrument_screened_off": {
       "expected_to_break": [
@@ -299,7 +299,7 @@
       "family": "observation",
       "primary_target_set": "markov_blanket",
       "purpose": "three missingness mechanisms on sibling columns, so one run separates recoverable bias from unrecoverable",
-      "spec_hash": "c848f58560b319de6aa1e81fe8135354"
+      "spec_hash": "c6fd3ec5c12ee23a1b3f90fe9086b0b5"
     },
     "multiclass_k3": {
       "expected_to_break": [
@@ -480,7 +480,7 @@
       "family": "observation",
       "primary_target_set": "markov_blanket",
       "purpose": "a one-per-cent positive rate reached by intercept shift, so imbalance is not confounded with sample size",
-      "spec_hash": "cf01b5f96acea7cc666782bad0d49572"
+      "spec_hash": "dae6dff6c03dc2b5d1eb0593d28b1c38"
     },
     "redundancy_graded": {
       "expected_to_break": [
@@ -553,7 +553,7 @@
       "family": "structure",
       "primary_target_set": "markov_blanket",
       "purpose": "a strong column whose marginal association is zero because its sign flips between subgroups",
-      "spec_hash": "915d4315525234165435cabe1634e6fa"
+      "spec_hash": "c6033620bd4bc8f3d8585bd8455ffda2"
     },
     "tail_isolation_clayton_vs_gaussian": {
       "expected_to_break": [

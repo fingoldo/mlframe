@@ -480,6 +480,12 @@ def fast_calibration_report(
     if len(y_true) == 0:
         return _degenerate_calibration_report()
 
+    if group_ids is not None:
+        # 34-F2: group_ids must follow the same finite-probability mask as y_true / y_pred, else the per-group AUC kernel sees mismatched lengths.
+        _keep = np.isfinite(np.asarray(y_pred, dtype=np.float64))
+        _gids = np.asarray(group_ids)
+        if not _keep.all() and len(_gids) == len(_keep):
+            group_ids = _gids[_keep]
     _filtered = _drop_nonfinite_probs(y_true, y_pred)
     if _filtered is None:
         return _degenerate_calibration_report()

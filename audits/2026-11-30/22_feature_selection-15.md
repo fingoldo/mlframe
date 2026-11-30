@@ -30,3 +30,11 @@ Scope: all 55 files of manifest `22_feature_selection-15.txt` under `src/mlframe
 - `_finalise.py` fallback rescue (fail-closed probes, never-empty guarantee, count floor), `_finalise_group_demotion.py` logic, `_final_subsumption_stage.py` (judges exclude dependents, columns without fit values left alone, failure logged with traceback).
 - `_friend_graph_and_redundancy/*`: held-out probe (`build_heldout_incr_probe` fails closed with `-inf`, QR update with conditioning check and lstsq fallback in `_raw_protect_r2.py`), `_readd_protections.py`, monotone-twin drop (unknown relevance keeps both), `_raw_dtype.py`, post-DCD swap bookkeeping.
 - `_helpers.py`: subsample cache (weakref identity + index equality), incremental `_extended_subsample`, replay fallbacks to the full-data decision, `_mrmr_instance_state_size_bytes` snapshot via `dict.copy()`.
+
+- 22-F1: FIXED. parity_features_ added to FE_ROSTER_ATTRS (seeded/pruned); _par_appended filtered against pre-existing columns and parity recipes restricted to appended names in mid_a. Tests: test_parity_roster_is_registered_seeded_and_pruned
+
+- 22-F2: FIXED. _run_fe_stage_cascades calls seed_empty_fe_rosters(self) up front, so the dominant-candidate early return and refits have empty rosters. Per-stage duplicate seeds left in place (harmless). Tests: test_dominant_candidate_early_return_seeds_rosters
+
+- 22-F3: PARTIAL. New shared heldout_third_mask(n, seed, cv_policy) in _heldout_gate.py (also used by build_heldout_incr_probe); _composite_subsumption_readd_pass (group2) and the cat-FE gate (group3) now use it with get_cv_policy(self). Test covers the helper only, not the two passes end to end. Tests: test_heldout_third_follows_the_cv_policy
+
+- 22-F4: FIXED. _densify_dtype keeps float64 for nullable Float64 columns (narrows only Float32 sources); comment corrected. Tests: test_densify_keeps_float64_width

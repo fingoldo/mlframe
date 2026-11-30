@@ -118,7 +118,15 @@ def _drop_column(model: object, data: Any, target: Any, train_data: Any, **_: An
         raise ValueError("importance_getter='drop_column' requires data (X) and target (y) at the call site.")
     from sklearn.base import clone as _clone
     _Xnp = data.to_numpy(copy=False) if hasattr(data, "to_numpy") else np.asarray(data)
-    _baseline = float(model.score(data, target))  # type: ignore[attr-defined]  # model: object at signature (accepts any estimator-like with .score)
+    # The baseline follows the SAME protocol as every dropped fit (refit a clone on ``data`` and score it on ``data``): scoring the already-fitted ``model`` (fit on the train rows) on the
+    # held-out ``data`` would compare an out-of-sample score with in-sample refits and shift every column's importance by the model's overfit gap.
+    try:
+        _base_model = _clone(model)
+        _base_model.fit(data, target)
+        _baseline = float(_base_model.score(data, target))
+    except Exception as e:
+        log_throttle(logger, "importance_methods.drop_column_baseline", logging.WARNING, "drop-column importance baseline refit failed, scoring the fitted model instead: %s", e)
+        _baseline = float(model.score(data, target))  # type: ignore[attr-defined]  # model: object at signature (accepts any estimator-like with .score)
     _scores = np.zeros(_Xnp.shape[1], dtype=float)
     for _j in range(_Xnp.shape[1]):
         _X_drop = np.delete(_Xnp, _j, axis=1)

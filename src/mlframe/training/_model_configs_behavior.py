@@ -557,6 +557,10 @@ class MultilabelDispatchConfig(InertFieldsWarningMixin, BaseConfig):
                 raise ValueError(
                     f"MultilabelDispatchConfig: chain_order_user has {len(self.chain_order_user)} " f"orderings but n_chains={self.n_chains}. Sizes must match."
                 )
+        if self.strategy == "chain" and self.chain_seeds is not None and len(self.chain_seeds) != self.n_chains:
+            raise ValueError(
+                f"MultilabelDispatchConfig: chain_seeds has {len(self.chain_seeds)} seeds but n_chains={self.n_chains}. Sizes must match (audit 40-F7)."
+            )
         return self
 
 

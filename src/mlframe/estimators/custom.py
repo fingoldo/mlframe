@@ -420,15 +420,22 @@ class MyDecorrelator(TransformerMixin, BaseEstimator):
         # the diagonal, so for column index ``c`` the kept rows are ``i < c`` -- the later column of each
         # correlated pair is the one dropped, matching the original ``for j in range(i)`` double loop exactly.
         cols = corr_matrix.columns
-        upper = np.triu(np.abs(corr_matrix.to_numpy()), k=1)
+        abs_corr = np.abs(corr_matrix.to_numpy())
         # Canonical form: always INTEGER POSITIONS, resolved against the fit-time column order, regardless
         # of whether `fit` saw a DataFrame (string names) or an ndarray (already positions). Pre-fix,
         # correlated_features_ was keyed by whatever `fit` happened to see, so calling `transform` with the
         # OTHER container type (e.g. fit on a DataFrame, transform on an ndarray) made `j not in
         # correlated_features_` True for every j (a string set never contains an int) -- every column was
         # silently kept, defeating the transformer with no error.
-        # One reduction over the whole upper triangle instead of a Python loop over columns (audit 06-F4): the same positions.
-        self.correlated_features_ = set(np.flatnonzero((upper > self.threshold).any(axis=0)).tolist())
+        # Greedy pass (audit 03-F7): a column is dropped only when it correlates with a column that was KEPT, so a chain A~B~C does not also drop C.
+        kept: list[int] = []
+        dropped: set[int] = set()
+        for c in range(abs_corr.shape[0]):
+            if kept and bool((abs_corr[kept, c] > self.threshold).any()):
+                dropped.add(c)
+            else:
+                kept.append(c)
+        self.correlated_features_ = dropped
         # sklearn expects the attribute to be absent when fit saw no column names, not present as None.
         if feature_names_in is not None:
             self.feature_names_in_ = np.asarray(feature_names_in, dtype=object)
@@ -637,7 +644,8 @@ def clip_to_quantiles(arr: np.ndarray, quantile: float = 0.01, method: str = "wi
     rel_lower = abs(float(quantile_from)) * winsor_rel_muliplier
     distribution = "linear" if method == "winsor_linear" else "quantile"
     # A side with nothing beyond its quantile (ties at the extreme: binary or count targets) has nothing to winsorize and is skipped.
-    out = np.array(arr, copy=True)
+    # float64 working copy: soft squeezing writes fractional values, which an integer array would silently truncate (audit 03-F8).
+    out = np.array(arr, dtype=np.float64) if np.issubdtype(np.asarray(arr).dtype, np.integer) else np.array(arr, copy=True)
     _winsorize_upper(out, quantile_to, rel_upper, float(np.max(out)) - quantile_to, distribution)
     _winsorize_lower(out, quantile_from, rel_lower, quantile_from - float(np.min(out)), distribution)
     return out

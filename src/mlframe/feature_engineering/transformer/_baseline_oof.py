@@ -108,12 +108,13 @@ def fit_baseline_predict_oof(
     return preds
 
 
-def three_member_predictions(Xa: np.ndarray, ya: np.ndarray, Xb: np.ndarray, task: str, seed: int, owner: str = __name__) -> np.ndarray:
+def three_member_predictions(Xa: np.ndarray, ya: np.ndarray, Xb: np.ndarray, task: str, seed: int, owner: str = __name__, class_weight: Any = None) -> np.ndarray:
     """Fit 3 diverse baselines (shallow LGB, deeper LGB, linear/logistic) on ``(Xa, ya)`` and return their predictions on ``Xb`` as ``(n_b, 3)``.
 
     The one definition of the three-member ensemble that ``disagreement_band``, ``multi_baseline_hard_row``, ``ib_baseline_codes``, ``pairwise_kl_divergence`` and
     ``nn_oof_target_mean`` each carried a copy of (audit 09-F31): a fix to a seed offset or to the failure fallback now lands in all of them. A single-class binary
-    target, or a linear member that fails to fit, falls back to the class prior. ``owner`` is the caller's ``__name__``: the fallback is logged on that module's logger (INFO), as each copy did before the consolidation.
+    target, or a linear member that fails to fit, falls back to the class prior. ``owner`` is the caller's ``__name__``: the fallback is logged on that module's logger at WARNING (06-F11).
+    ``class_weight`` (binary only, e.g. ``"balanced"``) is passed to the two LGB members and the logistic member.
     """
     try:
         import lightgbm as lgb
@@ -128,15 +129,15 @@ def three_member_predictions(Xa: np.ndarray, ya: np.ndarray, Xb: np.ndarray, tas
         if np.unique(ya_i).size < 2:
             out[:] = prior
             return out
-        m1 = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(seed), verbose=-1, n_jobs=-1).fit(Xa, ya_i)
+        m1 = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, class_weight=class_weight, random_state=int(seed), verbose=-1, n_jobs=-1).fit(Xa, ya_i)
         out[:, 0] = np.asarray(m1.predict_proba(Xb))[:, 1]
-        m2 = lgb.LGBMClassifier(n_estimators=50, max_depth=5, learning_rate=0.1, random_state=int(seed) + 1, verbose=-1, n_jobs=-1).fit(Xa, ya_i)
+        m2 = lgb.LGBMClassifier(n_estimators=50, max_depth=5, learning_rate=0.1, class_weight=class_weight, random_state=int(seed) + 1, verbose=-1, n_jobs=-1).fit(Xa, ya_i)
         out[:, 1] = np.asarray(m2.predict_proba(Xb))[:, 1]
         try:
-            m3 = LogisticRegression(max_iter=200, solver="liblinear", random_state=int(seed) + 2).fit(Xa, ya_i)
+            m3 = LogisticRegression(max_iter=200, solver="liblinear", class_weight=class_weight, random_state=int(seed) + 2).fit(Xa, ya_i)
             out[:, 2] = m3.predict_proba(Xb)[:, 1]
         except Exception as e:
-            logging.getLogger(owner).info("%s: LogisticRegression fit failed (%s); falling back to constant class prior.", owner.rsplit(".", 1)[-1], e)
+            logging.getLogger(owner).warning("%s: LogisticRegression fit failed (%s); falling back to constant class prior.", owner.rsplit(".", 1)[-1], e)
             out[:, 2] = prior
     else:
         m1 = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(seed), verbose=-1, n_jobs=-1).fit(Xa, ya)

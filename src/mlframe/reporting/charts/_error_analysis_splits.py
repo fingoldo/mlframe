@@ -15,6 +15,7 @@ import logging
 from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
+import pandas as pd
 
 from mlframe.reporting.charts._layout import figsize_for_grid, pack_panels
 from mlframe.reporting.spec import BarPanelSpec, FigureSpec, LinePanelSpec, PanelSpec
@@ -186,6 +187,15 @@ def _density_overlay_panel(
     )
 
 
+def _drop_missing(a: np.ndarray) -> np.ndarray:
+    """Return ``a`` without NaN/None entries (float and object arrays alike)."""
+    if a.dtype.kind in "fc":
+        return np.asarray(a[np.isfinite(a)])
+    if a.dtype.kind == "O":
+        return np.asarray(a[~pd.isna(a)])
+    return a
+
+
 def _classrate_panel(
     groups: Dict[str, np.ndarray],
     *,
@@ -193,7 +203,9 @@ def _classrate_panel(
     xlabel: str,
 ) -> PanelSpec:
     """Per-split class-rate grouped bars: one bar group per class, one bar per split. Aggregate via bincount."""
-    classes = np.unique(np.concatenate([np.asarray(a).ravel() for a in groups.values() if len(a)])) if any(len(a) for a in groups.values()) else np.array([0])
+    # NaN labels are dropped per split: NaN scalars from two np.unique calls do not hash equal and raised KeyError (audit 37-F5).
+    groups = {lab: _drop_missing(np.asarray(a).ravel()) for lab, a in groups.items()}
+    classes = np.unique(np.concatenate([a for a in groups.values() if len(a)])) if any(len(a) for a in groups.values()) else np.array([0])
     class_index = {c: i for i, c in enumerate(classes)}
     rate_series: List[np.ndarray] = []
     split_labels: List[str] = []

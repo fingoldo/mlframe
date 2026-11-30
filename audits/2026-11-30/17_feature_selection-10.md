@@ -17,3 +17,7 @@ Scope: slice of 59 files under src/mlframe/feature_selection/filters (the `_fe_*
 - `_fe_credit_parsimony.py`: out-of-fold ridge by leave-fold-out normal equations, seeded folds and subsample, row subsampling aligned with the target, exceptions logged at warning.
 - `_fe_family_timing.py`: lock discipline on the global wall map, per-thread lap state, reset and snapshot semantics.
 - `_fe_resident_operands.py`: content hash (xxh3 / njit mix / tobytes fallback) and weakref recycled-id guard. Mixed hash routes only cause cache misses, not aliasing.
+
+- 17-F1: FIXED. Throughput warm-up sweeps now run only in force mode; auto mode uses the cache or fallback for the report. Tests: test_17_f1
+
+- 17-F3: FIXED. Hash memo entry stores a 257-point content probe re-checked on each hit, so in-place refills invalidate. Sampled check; a refill leaving every probed element unchanged is not detected (documented in code). Tests: test_17_f3

@@ -256,6 +256,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "partial_fit_window": None,
     "_partial_fit_X_buffer_": None,
     "_partial_fit_y_buffer_": None,
+    "_partial_fit_w_buffer_": None,  # per-row caller weights aligned with the buffered rows (1.0 where none were given)
     "_partial_fit_pending_": None,  # batches appended since the last consolidation: (X frame, y series) pairs
     "_partial_fit_n_seen_": 0,
     "_partial_fit_n_since_refit_": 0,

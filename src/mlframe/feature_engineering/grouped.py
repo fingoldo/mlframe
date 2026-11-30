@@ -61,6 +61,7 @@ from mlframe.utils.env_flags import env_int
 # on the safe side of the crossover. Env-overridable per host.
 _COUNT_VECTORIZE_MAX_AVG = env_int("MLFRAME_GROUPED_COUNT_VECTORIZE_MAX_AVG", 64, minimum=0)
 
+from mlframe.utils.array_shape import length_of
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -167,6 +168,29 @@ def per_group_apply(
     if n_groups_failed > 5:
         logger.warning("per_group_apply: %d of %d group(s) raised in total (last: %r).", n_groups_failed, n_groups_attempted, last_err)
     return out
+
+
+def per_group_shift_source_index(group_ids: np.ndarray, n: int = 1) -> np.ndarray:
+    """Row index each row reads from under :func:`per_group_shift` (``-1`` where the shift leaves the group).
+
+    Computes the group segmentation ONCE so many columns can share it: ``np.where(idx >= 0, values[idx], fill)`` equals
+    ``per_group_shift(values, group_ids, n)`` for every column (audit 05-F23).
+    """
+    m = length_of(group_ids)
+    src = np.full(m, -1, dtype=np.int64)
+    sort_idx, starts, ends = iter_group_segments(group_ids)
+    k = abs(int(n))
+    for s, e in zip(starts, ends):
+        seg_idx = sort_idx[s:e]
+        seg_len = seg_idx.size
+        if n == 0:
+            src[seg_idx] = seg_idx
+        elif seg_len > k:
+            if n > 0:
+                src[seg_idx[k:]] = seg_idx[:-k]
+            else:
+                src[seg_idx[:-k]] = seg_idx[k:]
+    return src
 
 
 def per_group_shift(
@@ -302,9 +326,14 @@ def _prefix_sum_segment(
 ) -> None:
     """Write trailing sum/mean for one group segment into ``out`` via a prefix-sum (O(n))."""
     seg_len = seg.size
-    seg_f = np.where(np.isfinite(seg), seg, 0.0)
+    finite = np.isfinite(seg)
+    seg_f = np.where(finite, seg, 0.0)
     cs = np.concatenate(([0.0], np.cumsum(seg_f)))
+    # A window holding a non-finite value is NaN, exactly like the std/var/median/min/max reducers (audit 05-F5); zero-filling it
+    # produced a biased sum/mean (the mean divided by the full K) that matched neither NaN nor the mean of the finite values.
+    bad_cs = np.concatenate(([0], np.cumsum(~finite)))
     window_sums = cs[window_K:] - cs[:-window_K]
+    window_sums = np.where(bad_cs[window_K:] - bad_cs[:-window_K] > 0, np.nan, window_sums)
     if op == "mean":
         window_sums = window_sums / window_K
     # Write into out at last-position-anchor of each window.
@@ -314,7 +343,7 @@ def _prefix_sum_segment(
         for k in range(min_periods - 1, window_K - 1):
             if k >= seg_len:
                 break
-            s_partial = float(cs[k + 1])
+            s_partial = float(cs[k + 1]) if bad_cs[k + 1] == 0 else float("nan")
             out[seg_idx[k]] = s_partial / (k + 1) if op == "mean" else s_partial
 
 

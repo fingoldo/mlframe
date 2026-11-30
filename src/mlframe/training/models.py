@@ -169,27 +169,20 @@ def _build_ridge_regressor(config: LinearModelConfig) -> BaseEstimator:
     )
 
 
+def _alpha_iter_tol_kwargs(config: LinearModelConfig) -> Dict[str, Any]:
+    """Constructor kwargs shared by the Lasso / ElasticNet / RidgeClassifier builders (alpha, random_state, max_iter, tol)."""
+    return {"alpha": config.alpha, "random_state": config.random_state, "max_iter": config.max_iter, "tol": config.tol}
+
+
 def _build_lasso_regressor(config: LinearModelConfig) -> BaseEstimator:
     """Build a Lasso regression model with L1 regularization."""
-    return Lasso(
-        alpha=config.alpha,
-        random_state=config.random_state,
-        max_iter=config.max_iter,
-        tol=config.tol,
-    )
+    return Lasso(**_alpha_iter_tol_kwargs(config))
 
 
 def _build_elasticnet_regressor(config: LinearModelConfig) -> BaseEstimator:
     """Build an ElasticNet regression model with combined L1/L2 regularization."""
-    return ElasticNet(
-        alpha=config.alpha,
-        # Route through the shared helper so elasticnet respects the same fallback
-        # behavior as SGD/elasticnet-classifier paths (keeps single source of truth).
-        l1_ratio=config.l1_ratio,  # both branches of the old conditional returned config.l1_ratio (28-F62)
-        random_state=config.random_state,
-        max_iter=config.max_iter,
-        tol=config.tol,
-    )
+    # both branches of the old l1_ratio conditional returned config.l1_ratio (28-F62)
+    return ElasticNet(l1_ratio=config.l1_ratio, **_alpha_iter_tol_kwargs(config))
 
 
 def _build_huber_regressor(config: LinearModelConfig) -> BaseEstimator:
@@ -278,12 +271,7 @@ def _build_linear_classifier(config: LinearModelConfig) -> BaseEstimator:
 
 def _build_ridge_classifier(config: LinearModelConfig) -> BaseEstimator:
     """Build a RidgeClassifier with L2 regularization."""
-    return RidgeClassifier(
-        alpha=config.alpha,
-        random_state=config.random_state,
-        max_iter=config.max_iter,
-        tol=config.tol,
-    )
+    return RidgeClassifier(**_alpha_iter_tol_kwargs(config))
 
 
 def _require_positive_alpha(config: LinearModelConfig, builder: str) -> None:

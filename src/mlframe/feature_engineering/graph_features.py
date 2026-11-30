@@ -48,8 +48,11 @@ GRAPH_STRUCT_FEATURES = ("degree", "strength", "clustering", "triangles")
 NEIGHBOR_AGGS = ("mean", "sum", "max", "min", "count", "wmean")
 
 
-def _build_csr(n_nodes: int, edges: np.ndarray, weights: np.ndarray | None, directed: bool):
-    """Sorted CSR adjacency (indptr, indices, data); neighbours per node are sorted ascending for two-pointer intersection."""
+def _build_csr(n_nodes: int, edges: np.ndarray, weights: np.ndarray | None, directed: bool, dedup: bool = False):
+    """Sorted CSR adjacency (indptr, indices, data); neighbours per node are sorted ascending for two-pointer intersection.
+
+    ``dedup`` keeps one entry per (src, dst) pair (first weight): the symmetrised view of a directed graph otherwise holds a reciprocal pair twice.
+    """
     e = np.ascontiguousarray(edges, dtype=np.int64).reshape(-1, 2)
     w = np.ones(e.shape[0], dtype=np.float64) if weights is None else np.ascontiguousarray(weights, dtype=np.float64).ravel()
     if w.shape[0] != e.shape[0]:
@@ -65,6 +68,9 @@ def _build_csr(n_nodes: int, edges: np.ndarray, weights: np.ndarray | None, dire
     # ``values[-1]``, silently folding the LAST node's value into node 3's neighbour aggregate.
     if src.size and (src.min() < 0 or dst.min() < 0 or src.max() >= n_nodes or dst.max() >= n_nodes):
         raise ValueError("graph features: edge endpoint out of range [0, n_nodes).")
+    if dedup and src.size:
+        _, first = np.unique(src * np.int64(n_nodes) + dst, return_index=True)
+        src, dst, w = src[first], dst[first], w[first]
     order = np.lexsort((dst, src))  # primary src, secondary dst
     src, indices, data = src[order], dst[order], w[order]
     indptr = np.zeros(n_nodes + 1, dtype=np.int64)
@@ -246,15 +252,14 @@ def graph_structural_features(
     """Per-node structural features from the edge list: ``degree``, ``strength`` (weighted degree), ``clustering``
     (local clustering coefficient), ``triangles`` (triangle count). Returns a dict of length-``n_nodes`` arrays,
     each a ready-to-use feature column for a tabular model. Clustering/triangles use the undirected graph."""
-    indptr, indices, data = _build_csr(n_nodes, edges, weights, directed)
+    indptr, _indices, data = _build_csr(n_nodes, edges, weights, directed)
     degree = (indptr[1:] - indptr[:-1]).astype(np.float64)
     strength = np.zeros(n_nodes, dtype=np.float64)
     np.add.at(strength, np.repeat(np.arange(n_nodes), np.diff(indptr)), data)
     # undirected CSR for clustering (symmetric); if directed input, rebuild symmetric view
-    if directed:
-        uindptr, uindices, _ = _build_csr(n_nodes, edges, weights, directed=False)
-    else:
-        uindptr, uindices = indptr, indices
+    # Deduplicated (src, dst) pairs: a reciprocal directed pair (a->b, b->a) symmetrises into two parallel edges, which inflated the degree used
+    # as the clustering denominator and the merge-intersection triangle count (audit 05-F18).
+    uindptr, uindices, _ = _build_csr(n_nodes, edges, weights, directed=False, dedup=True)
     clustering, triangles = _clustering_impl(uindptr, uindices)
     return {"degree": degree, "strength": strength, "clustering": clustering, "triangles": triangles}
 

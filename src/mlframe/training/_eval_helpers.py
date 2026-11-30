@@ -268,10 +268,9 @@ def _decategorise_float_cat_columns(train_df, val_df=None, test_df=None):
                 decat_cols.append(_col)
         if not decat_cols:
             return df
-        if not getattr(df, "_mlframe_filled", False):
-            # Shallow copy: only decat_cols are recast below; deep-copying a 100+ GB frame to decat a few columns OOMs. ``deep=False`` shares untouched buffers, caller frame unmutated.
-            df = df.copy(deep=False)
-            df._mlframe_filled = True
+        # Always copy: the ``_mlframe_filled`` flag is not a trustworthy "private frame" marker (audit 40-F5, see 28-F46) and the CatBoost pool path
+        # sets it on the shared frame. Shallow copy: only decat_cols are recast below; deep-copying a 100+ GB frame OOMs, ``deep=False`` shares untouched buffers.
+        df = df.copy(deep=False)
         for _col in decat_cols:
             # ``.astype(_dt.categories.dtype)`` materialises the
             # underlying floats and drops the CategoricalDtype wrapper.
@@ -390,7 +389,11 @@ def _append_split_rate_suffix(model_name: str, *, split_name: str, target) -> st
         if arr.ndim != 1:
             return model_name
         # Positive class = the larger label, as in _honest_decision_threshold (27-F22); labels {1, 2} no longer read as 0% positive.
-        rate = float((arr == np.nanmax(arr)).sum()) / arr.size
+        # A split holding only {0} (rare target) must read 0%, not 100% (audit 40-F6): 0/1 and bool targets have the fixed positive label 1.
+        _vals = np.unique(arr[~pd.isna(arr)]) if arr.dtype.kind != "b" else np.array([False, True])
+        _is_01 = arr.dtype.kind == "b" or bool(np.all(np.isin(_vals, (0, 1))))
+        _pos = 1 if _is_01 else np.nanmax(arr)
+        rate = float((arr == _pos).sum()) / arr.size
         train_pct = bttr_match.group(1)
         return _BTTR_RE.sub(f"BTTR/BT{short}={train_pct}/{rate*100:.0f}%", model_name, count=1)
     mttr_match = _MTTR_RE.search(model_name)

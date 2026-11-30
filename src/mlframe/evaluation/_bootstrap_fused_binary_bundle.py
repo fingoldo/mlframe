@@ -38,7 +38,7 @@ from mlframe.metrics import NUMBA_NJIT_PARAMS, fast_roc_auc_unstable
 from mlframe.metrics.shared import fast_brier_score_loss_seq as _fast_brier_score_loss_seq
 from mlframe.metrics.shared import fast_log_loss_binary_seq as _fast_log_loss_binary_seq
 
-from ._bootstrap_jackknife import _ci_from_samples, _jackknife_auc, _jackknife_ece, _jackknife_mean_metric, _jackknife_metric
+from ._bootstrap_jackknife import _apply_degraded_rule, _ci_from_samples, _jackknife_auc, _jackknife_ece, _jackknife_mean_metric, _jackknife_metric
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -173,6 +173,19 @@ def _bootstrap_batch_auc_brier_ll_ece_grouped(
     return auc_out, brier_out, ll_out, ece_out
 
 
+def _validated_stratify(stratify: "np.ndarray | None", n: int) -> "np.ndarray | None":
+    """Return ``stratify`` as a flat array of length ``n`` (``None`` passes through); raise ``ValueError`` on a length mismatch (audit 03-F15).
+
+    A short vector left the tail of the preallocated index chunk uninitialised, and the njit kernels read it without bounds checks.
+    """
+    if stratify is None:
+        return None
+    arr = np.asarray(stratify).ravel()
+    if arr.shape[0] != n:
+        raise ValueError(f"bootstrap_auc_brier_ll_ece_batch: stratify length {arr.shape[0]} must match y_true length {n}")
+    return arr
+
+
 def _iter_resample_idx_chunks(
     rng: np.random.Generator,
     n_bootstrap: int,
@@ -190,6 +203,7 @@ def _iter_resample_idx_chunks(
     live working set is one block. Rows are still drawn in ascending order, one full row per iteration, so
     the RNG stream is untouched and this is not an approximation.
     """
+    stratify = _validated_stratify(stratify, n)
     if stratify is None:
         for lo in range(0, n_bootstrap, chunk_size):
             hi = min(lo + chunk_size, n_bootstrap)
@@ -267,6 +281,7 @@ def bootstrap_auc_brier_ll_ece_batch(
     y_f64 = np.ascontiguousarray(y_true, dtype=np.float64)
     p_f64 = np.ascontiguousarray(p_pos, dtype=np.float64)
 
+    stratify = _validated_stratify(stratify, n)
     rng = np.random.default_rng(random_state)
     idx_chunks = _iter_resample_idx_chunks(rng, n_bootstrap, n, stratify, chunk_size)
 
@@ -357,6 +372,7 @@ def bootstrap_auc_brier_ll_ece_batch(
                     jackknife = _jackknife_metric(
                         y_true, p_pos, lambda yy, pp: float(_ece_score_numba_serial(np.ascontiguousarray(yy, dtype=np.float64), np.ascontiguousarray(pp, dtype=np.float64), n_bins))
                     )
-        lo_ci, hi_ci = _ci_from_samples(finite, points[name], alpha, method, jackknife)
-        results[name] = {"point": points[name], "lo": lo_ci, "hi": hi_ci, "samples": finite}
+        lo_ci, hi_ci = _ci_from_samples(finite, points[name], alpha, method, jackknife, n_total=n)
+        lo_ci, hi_ci, degraded = _apply_degraded_rule(finite, n_failed, n_bootstrap, lo_ci, hi_ci)
+        results[name] = {"point": points[name], "lo": lo_ci, "hi": hi_ci, "samples": finite, "degraded": degraded}
     return results

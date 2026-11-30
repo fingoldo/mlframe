@@ -167,9 +167,9 @@ def _rescore_spec_gain(
             vf = np.asarray(_dcf(y, base, spec.fitted_params), dtype=bool)
             if vf.shape == valid.shape:
                 valid = valid & vf
-        except Exception as e:  # -- treat as no refinement
-            logger.debug("swallowed exception in _incremental.py: %s", e)
-            pass
+        except Exception as e:  # -- cannot score on the intended row set: invalid on the new data (audit 44-F1)
+            logger.warning("incremental: domain_check_fitted failed for %s: %s; spec scored as NaN.", spec.name, e)
+            return float("nan")
     if int(valid.sum()) < 50:
         return float("nan")
 

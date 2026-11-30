@@ -62,4 +62,4 @@ def test_switch_zero_keeps_the_host(monkeypatch):
     _q0, res, blocks = design.design_arrays_dispatch(x, y, mains, basis, forms[:4])
     _q0_h, res_h, blocks_h = design.design_arrays_host(x, y, mains, basis, forms[:4])
     np.testing.assert_array_equal(res, res_h)
-    assert len(blocks) == len(blocks_h)
+    assert len(blocks) == len(blocks_h) and len(blocks) > 0

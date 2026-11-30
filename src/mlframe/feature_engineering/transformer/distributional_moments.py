@@ -13,6 +13,19 @@ logger = logging.getLogger(__name__)
 _QUANTILES = (0.05, 0.15, 0.25, 0.5, 0.75, 0.85, 0.95)
 
 
+def bounded_upper_asymmetry(q05: np.ndarray, q50: np.ndarray, q95: np.ndarray) -> np.ndarray:
+    """Upper-tail asymmetry ``(up - lo) / (up + lo)`` in [-1, 1] with ``up = q95 - q50`` and ``lo = q50 - q05``.
+
+    The former ratio ``up / max(lo, 1e-9)`` exploded to ~1e8 when quantile boosters tied ``q05 == q50`` (06-F10); this form stays bounded and is 0 for a fully tied row (explicit zero-total branch).
+    """
+    up = np.maximum(np.asarray(q95, dtype=np.float64) - np.asarray(q50, dtype=np.float64), 0.0)
+    lo = np.maximum(np.asarray(q50, dtype=np.float64) - np.asarray(q05, dtype=np.float64), 0.0)
+    total = up + lo
+    nondegenerate = total != 0.0  # NaN totals stay non-degenerate so missing quantiles still propagate NaN
+    ratio = np.divide(up - lo, total, out=np.zeros_like(total), where=nondegenerate)
+    return np.asarray(ratio, dtype=np.float32)
+
+
 def compute_distributional_moments_features(
     X_train: Any, y_train: Any, X_query: Any=None, splitter: Any=None, *, seed: int, task: str="regression",
     quantiles: Sequence[float] = _QUANTILES, standardize: bool=True, column_prefix: str="distmom", dtype: type=np.float32,
@@ -65,7 +78,7 @@ def compute_distributional_moments_features(
         # Kurtosis proxy (q95 - q05) / (q75 - q25)
         kurt_proxy = ((q95 - q05) / iqr).astype(np.float32)
         # Upper tail asymmetry
-        upper_asym = ((q95 - q50) / np.maximum(q50 - q05, 1e-9)).astype(np.float32)
+        upper_asym = bounded_upper_asymmetry(q05, q50, q95)
         # Tail mass (q95 - q85)
         tail_mass = (q95 - q85).astype(np.float32)
         return np.column_stack([skew_proxy, kurt_proxy, upper_asym, tail_mass, q50])
@@ -86,7 +99,7 @@ def compute_distributional_moments_features(
     if splitter is None:
         raise ValueError("Mode A requires splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features_out), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features_out), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     for fold_idx, (train_idx, val_idx) in enumerate(splitter.split(X_train_f)):
         out[val_idx] = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100).astype(dtype, copy=False)
         logger.info("distributional_moments: fold %d done", fold_idx + 1)

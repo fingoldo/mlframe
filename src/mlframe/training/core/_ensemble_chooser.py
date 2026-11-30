@@ -166,41 +166,55 @@ def _choose_ensemble_flavour_and_surface(ensembles_dict: dict, rank_metric_candi
     if not _candidates:
         return None, None
     _probe_order = _ENSEMBLE_RANK_METRIC_CANDIDATES if rank_metric_candidates is None else rank_metric_candidates
-    for _split, _metric, _direction in _probe_order:
-        _scored = [(k, _read_ensemble_metric(v, _split, _metric)) for k, v in _candidates.items()]
-        _scored = [(k, s) for k, s in _scored if s is not None]
-        if not _scored:
-            continue
-        if _direction == "lower":
-            _scored.sort(key=lambda kv: (kv[1], kv[0]))
-        else:
-            _scored.sort(key=lambda kv: (-kv[1], kv[0]))
-        # The module-top comment promises a "one-time WARN at first use" of the test.* fallback because using the honest test split for model selection biases every subsequent test-set metric optimistic. Surface that WARN so production runs reaching this branch are visible in the suite log.
-        if _split == "val":
-            # Val is the surface every member early-stopped on, so picking the winning flavour there is picking on a
-            # biased number; it is also the DEFAULT path, because OOF is only stamped when oof_n_splits >= 2 (off by
-            # default). compare_ensembles warns in exactly this situation - so does the suite now.
-            log_throttle(
-                logger,
-                "ensemble_chooser_val_split_fallback",
-                logging.WARNING,
-                "[_choose_ensemble_flavour] resolved winner %r via val.%s: no OOF metrics were stamped, and val is the "
-                "early-stopping surface of every member, so the pick is optimistic. Set oof_n_splits>=2 (or a "
-                "calib_size>0 calibration slice) for an honest selection surface.",
-                _scored[0][0], _metric,
-            )
-        if _split == "test":
-            log_throttle(
-                logger,
-                "ensemble_chooser_test_split_fallback",
-                logging.WARNING,
-                "[_choose_ensemble_flavour] resolved winner %r via test.%s (oof.* and val.* "
-                "metrics absent). Using test for selection converts it into a model-selection "
-                "surface and biases downstream test-set metrics; stamp OOF on every candidate "
-                "in production callers.",
-                _scored[0][0], _metric,
-            )
-        return _scored[0][0], _split
+    # Pass 1 ranks only on a metric EVERY candidate exposes (a fair competition). Pass 2 (only when no probe covers all candidates) accepts a partial
+    # probe but names the flavours it excluded, so a missing metric never silently drops a flavour out of the race (audit 47-F5).
+    for _require_full in (True, False):
+        for _split, _metric, _direction in _probe_order:
+            _scored = [(k, _read_ensemble_metric(v, _split, _metric)) for k, v in _candidates.items()]
+            _scored = [(k, s) for k, s in _scored if s is not None]
+            if not _scored:
+                continue
+            if _require_full and len(_scored) < len(_candidates):
+                continue
+            if not _require_full:
+                _excluded = sorted(set(_candidates) - {k for k, _ in _scored})
+                log_throttle(
+                    logger,
+                    "ensemble_chooser_partial_metric_coverage",
+                    logging.WARNING,
+                    "[_choose_ensemble_flavour] no ranking metric is exposed by every candidate; ranking on %s.%s excludes flavour(s) %s.",
+                    _split, _metric, _excluded,
+                )
+            if _direction == "lower":
+                _scored.sort(key=lambda kv: (kv[1], kv[0]))
+            else:
+                _scored.sort(key=lambda kv: (-kv[1], kv[0]))
+            # The module-top comment promises a "one-time WARN at first use" of the test.* fallback because using the honest test split for model selection biases every subsequent test-set metric optimistic. Surface that WARN so production runs reaching this branch are visible in the suite log.
+            if _split == "val":
+                # Val is the surface every member early-stopped on, so picking the winning flavour there is picking on a
+                # biased number; it is also the DEFAULT path, because OOF is only stamped when oof_n_splits >= 2 (off by
+                # default). compare_ensembles warns in exactly this situation - so does the suite now.
+                log_throttle(
+                    logger,
+                    "ensemble_chooser_val_split_fallback",
+                    logging.WARNING,
+                    "[_choose_ensemble_flavour] resolved winner %r via val.%s: no OOF metrics were stamped, and val is the "
+                    "early-stopping surface of every member, so the pick is optimistic. Set oof_n_splits>=2 (or a "
+                    "calib_size>0 calibration slice) for an honest selection surface.",
+                    _scored[0][0], _metric,
+                )
+            if _split == "test":
+                log_throttle(
+                    logger,
+                    "ensemble_chooser_test_split_fallback",
+                    logging.WARNING,
+                    "[_choose_ensemble_flavour] resolved winner %r via test.%s (oof.* and val.* "
+                    "metrics absent). Using test for selection converts it into a model-selection "
+                    "surface and biases downstream test-set metrics; stamp OOF on every candidate "
+                    "in production callers.",
+                    _scored[0][0], _metric,
+                )
+            return _scored[0][0], _split
     _fallback = next(iter(_candidates.keys()))
     _probed_metrics = sorted({m for _, m, _ in _probe_order})
     logger.warning(

@@ -7,6 +7,7 @@ absent from train (XGB/CB val-DMatrix crash hazard). Re-exported from _phase_hel
 from __future__ import annotations
 
 import logging
+import weakref
 from typing import Any
 
 import pandas as pd
@@ -61,14 +62,20 @@ def _compute_drift_rows(
         # not cached because they're cheap relative to train and may rotate per pass.
         _cache_key = (id(train_df), tuple(drift_cols))
         _drift_cache = getattr(ctx, "_cat_drift_implode_cache", None) if ctx is not None else None
-        _tr_sets_cached = _drift_cache.get(_cache_key) if isinstance(_drift_cache, dict) else None
+        _entry = _drift_cache.get(_cache_key) if isinstance(_drift_cache, dict) else None
+        # CPython recycles id() after a frame is freed: the entry holds a weakref to the frame it was built from and is trusted only when
+        # that ref still resolves to THIS frame (audit 47-F3).
+        _tr_sets_cached = _entry[1] if _entry is not None and _entry[0]() is train_df else None
         if _tr_sets_cached is None:
             _tr_uniq = train_df.lazy().select([pl.col(c).drop_nulls().unique().implode().alias(c) for c in drift_cols]).collect()
             # Materialise to per-col sets ONCE; the previous code recomputed the
             # ``set(_tr_uniq[c][0].to_list())`` per column inside the row loop.
             _tr_sets_cached = {c: set(_tr_uniq[c][0].to_list()) for c in drift_cols}
             if isinstance(_drift_cache, dict):
-                _drift_cache[_cache_key] = _tr_sets_cached
+                try:
+                    _drift_cache[_cache_key] = (weakref.ref(train_df), _tr_sets_cached)
+                except TypeError:  # frame type without weakref support: do not cache rather than risk a recycled id
+                    _drift_cache.pop(_cache_key, None)
         _v_uniq = val_df.lazy().select([pl.col(c).drop_nulls().unique().implode().alias(c) for c in drift_cols]).collect()
         _te_uniq = test_df.lazy().select([pl.col(c).drop_nulls().unique().implode().alias(c) for c in drift_cols]).collect()
         _card_by_col = dict(pairs)

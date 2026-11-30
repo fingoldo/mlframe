@@ -95,7 +95,12 @@ def _canonical_predict_proba_shape(probs, classes_=None):
             elif sub.ndim == 2 and sub.shape[1] == 1:
                 # Constant label column: estimator never saw class 1 in training.
                 # Emit zeros (the estimator will always predict 0).
-                cols.append(np.zeros(sub.shape[0], dtype=np.float64))
+                # When classes_ says the single seen class IS 1, the label was positive on every row: emit ones (audit 40-F4).
+                _only_pos = False
+                if classes_ is not None and j < len(classes_):
+                    _cls_j = np.asarray(classes_[j]).reshape(-1)
+                    _only_pos = bool(_cls_j.size == 1 and _cls_j[0] == 1)
+                cols.append(np.full(sub.shape[0], 1.0 if _only_pos else 0.0, dtype=np.float64))
             elif sub.ndim == 1:
                 cols.append(sub.astype(np.float64))
             else:

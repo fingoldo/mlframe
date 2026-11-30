@@ -52,3 +52,49 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 - 05-F1: PARTIAL. Verified. _drop_self_match now takes self_index (the query row's position in the finite-filtered tree) and drops the entry whose index equals it, falling back to the first distance-0 entry only if the row's own entry is absent from the ring. Added _self_positions mapping through the finite-ref mask; wired into knn_aggregate (via _self_excluded_neighbours), local_density_features, inverse_distance_weighted_aggregate, knn_label_dispersion_features and knn_gradient_features. Remaining: knn_within_bucket_aggregate still uses the distance-0 heuristic, since its per-bucket trees need a bucket-local self index. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
 
 - 05-F2: FIXED. Moved the DP forward pass into a new @numba.njit kernel _mps_dp_forward in mps.py (backpointers + best final state, dp dtype follows deltas dtype). find_best_mps_sequence keeps validation, dtype handling, backtrack, backfill, shift and profits. The test checks the kernel is a numba dispatcher and that the result equals the brute-force optimum on a 7-bar series. I did not time the 20k-bar case. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
+
+- 05-F3: FIXED. spatial.radius_aggregate gained query_is_ref (default q_coords is ref_coords) and drops the row's own pool position (via _self_positions) from its ball before count/mean/median. Tests: test_w1201_p2_batch_04.py::test_f3
+
+- 05-F4: FIXED. New _group_filtered_ring reuses _group_filtered_neighbours (mask, warning with caller name) in IDW, label-dispersion, gradient and local-density. Slots without a different-group neighbour are masked: IDW gives partial weights or NaN when no valid slot, the other three give NaN for short rings. Tests: test_w1201_p2_batch_04.py::test_f4
+
+- 05-F5: FIXED. grouped._prefix_sum_segment now returns NaN for any window (and min_periods prefix) holding a non-finite value, matching std/var/min/max, via a second cumsum of the non-finite mask. Tests: test_w1201_p2_batch_04.py::test_f5
+
+- 05-F6: FIXED. rolling_moving_average zero-fills non-finite values before the njit kernels (done outside the fastmath kernel) and NaNs only windows that contain one, using a cumsum of the bad mask. Both compensated and fast variants fixed. Tests: test_w1201_p2_batch_04.py::test_f6
+
+- 05-F7: FIXED. New causal njit kernel _grouped_ewma_adaptive_causal_njit: all grid EWMAs run online and each row picks the alpha with lowest one-step SSE up to itself (warm-up = adaptive_min_val_points). New adaptive_causal=True default; False restores the legacy leaky tail-validation, documented as leaking. ewma_adaptive_alpha now varies per row. Tests: test_w1201_p2_batch_04.py::test_f7 (the existing adaptive biz-val test still passes)
+
+- 05-F8: FIXED. stationarity.ewma_residual and ewma_multi_alpha_features skip non-finite observations and carry the previous EWMA (NaN before the first finite value); adjust=True uses a skip-aware num/den kernel. Removed the now-unused _ewma_recurrence_njit and _ewma_zero_seed_njit. Updated test_ewma_residual_recurrence_njit.py: its NaN reference pinned the old zero-fill, so it now carries the EWMA forward. Tests: test_w1201_p2_batch_04.py::test_f8; updated test_ewma_residual_recurrence_njit.py
+
+- 05-F9: FIXED. state_history gained a causal debounce (_causal_debounce_numpy and njit twin). A new state becomes effective only after min_dwell_duration rows, so each row depends on earlier rows only. New causal_dwell=True default; False keeps the legacy whole-group relabelling, documented as non-causal. Callers who pass min_dwell_duration now get the causal result; the biz-val test still passes. Tests: test_w1201_p2_batch_04.py::test_f9
+
+- 05-F10: PARTIAL. The audit's suggested fix (treat upper == lower as safe) is wrong: test_multi_window_aggregate_guards_against_catastrophic_cancellation shows a 1e18 early row makes upper == lower exactly while the window really holds 8.3. Instead _cancellation_safe_diff takes known_empty, built from the exact integer window count (upper_count == lower_count), and skips those rows. Empty windows no longer enter the Python repair loop whenever a count is available (count and mean always; sum when 'count' is also requested). A sum-only request has no count and keeps the old conservative flagging. Tests: test_w1201_p2_batch_04.py::test_f10 (x2)
+
+- 05-F11: FIXED. _DIRECT_AGG_REDUCTIONS are wrapped with _nan_aware: they reduce only non-NaN values. sum and count give 0 on an empty or all-NaN window, std and var need at least 2 values, and the others give NaN. This now matches leakage_safe_aggregate. Tests: test_w1201_p2_batch_04.py::test_f11
+
+- 05-F12: FIXED. magnitude_sample_weight uses np.nanquantile for the robust caps, with the RuntimeWarning for all-NaN columns suppressed. One NaN no longer poisons the whole column. NaN rows still propagate to their own weight, as in non-robust mode. Tests: test_w1201_p2_batch_04.py::test_f12
+
+- 05-F13: FIXED. compute_splitting_stats emits NaN split features (with matching names) when the minr/maxr position is non-finite, instead of int(nan) raising. Tests: test_w1201_p2_batch_04.py::test_f13
+
+- 05-F14: FIXED. _gaussian_impl normalises in log space: it subtracts the max exponent before exp, so far outliers keep sum mu = 1 with the nearest centre at 1. Inf saturates on the end set, as the triangular kind does. Tests: test_w1201_p2_batch_04.py::test_f14
+
+- 05-F15: FIXED. The gaussian kernel now uses the binary-search windowed path with a +-40h window, which is exact because exp underflows to 0.0 beyond about 38.6h. _nw_serial, _nw_parallel and _nw_per_group always use _nw_at_windowed, and the unused full-scan _nw_at is removed. The test checks equality with a dense full scan at 1e-12. Tests: test_w1201_p2_batch_04.py::test_f15
+
+- 05-F16: FIXED. The fallback_by_chain pre-seed keeps the source dtype for non-numeric and extension dtypes (string, category, datetime, object). Plain int/bool still seed as float64, as the single-tier path does. A string column attaches with no warning, even under -W error. Tests: test_w1201_p2_batch_04.py::test_f16
+
+- 05-F17: FIXED. A shared _event_weights helper now builds the decay once, removing the duplicated block. FittedLatentInteractionSvd stores the fit-time reference_time, and transform_new_entities defaults to it instead of the new batch's max time. Tests: test_w1201_p2_batch_04.py::test_f17
+
+- 05-F18: FIXED. _build_csr gained dedup=True (unique (src, dst) pairs). graph_structural_features always builds its clustering CSR deduplicated, so reciprocal directed pairs no longer double degree or triangles. degree and strength are unchanged. Tests: test_w1201_p2_batch_04.py::test_f18
+
+- 05-F19: FIXED. add_ohlcv_ta_indicators fills null/NaN only on numeric columns it created (columns not present in the input), so caller labels and raw columns keep legitimate nulls. polars_talib is installed here, so the test runs rather than skipping. Tests: test_w1201_p2_batch_04.py::test_f19
+
+- 05-F20: PARTIAL. Added fit_sentinel_map(train_df, ...), which returns one frozen sentinel per column to pass as per_column_sentinels for train, test and serving. auto_detect_sentinels=True now emits a UserWarning that it re-detects per frame and is for exploration; it was not removed, which would break existing callers. Tests: test_w1201_p2_batch_04.py::test_f20
+
+- 05-F21: FIXED. shared_attribute_edges builds each group's edges with one searchsorted over the whole time array plus repeat/offset arithmetic, replacing the per-row Python loop. The test compares output and order against a loop reference for with/without timestamps and max_neighbours None/2. Tests: test_w1201_p2_batch_04.py::test_f21 (x4)
+
+- 05-F22: FIXED. _expanding_stats_njit now takes the median from a Fenwick tree over finite ranks, O(k log k) per group instead of O(k^2). The windowed njit kernels use isfinite like the numpy fallbacks, so inf no longer poisons them. The numpy fallback _expanding uses one pass with bisect.insort and Welford instead of re-reducing every prefix. The test compares against naive prefix recomputation, including NaN and inf. Tests: test_w1201_p2_batch_04.py::test_f22; existing entity_inter_event tests pass
+
+- 05-F23: FIXED. New grouped.per_group_shift_source_index computes the group segmentation once per lag. entity_diff_features reuses it for every column through one gather, so there are no more per-(column, lag) sorts. The test proves equality with per_group_shift for lags, a lead and 0. Tests: test_w1201_p2_batch_04.py::test_f23; test_biz_val_entity_diff_features.py passes
+
+- 05-F24: FIXED. _spec_pow now takes start/stop. The new _spec_chunks processes 50k windows at a time for centroid, bandwidth, rolloff, flatness, flux (with a one-window overlap so chunk boundaries compare correctly) and periodicity, writing to out[write_idx[lo:hi]]. The test shrinks the chunk size to 7 and checks results are unchanged. Tests: test_w1201_p2_batch_04.py::test_f24
+
+- 05-F25: PARTIAL. Added fit_multi_decomposition_bank, which returns (bank, FittedDecompositionBank) with .transform(new_df) projecting new rows in the train basis (train medians for NaN). The old multi_decomposition_feature_bank is now a thin wrapper returning only the frame, with unchanged output. The pruning-on-same-rows part is documented, not changed: the decompositions never see y, so only the keep/drop choice of whole methods uses it. A held-out split for that choice is left to the caller. Tests: test_w1201_p2_batch_04.py::test_f25

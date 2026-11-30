@@ -13,8 +13,11 @@ generate for itself:
 
 Two honest caveats about what the port does and does not preserve:
 
-* **Friedman's functions are regression targets and this suite's protocol is binary.** The formula is
-  reproduced exactly as the latent score, and the binary label is drawn from it through the same calibrated
+* **Friedman-1 is reproduced exactly; Friedman-2 and -3 are APPROXIMATIONS (audit 02-F9).** The link vocabulary
+  has no ``x1*x2 - 1/(x1*x3)`` inner term, so those two beds use ``x1*x2 + x0/x3`` and ``x1/x0 - x1*x2`` and
+  say so in their provenance; do not cite them as the published functions.
+* **Friedman's functions are regression targets and this suite's protocol is binary.** The score
+  is the published one for Friedman-1 only, and the binary label is drawn from it through the same calibrated
   link every other bed uses. So the STRUCTURE is the published one and the recovery task is the published
   one; the achievable AUC is not comparable to a published R-squared, and no table here claims it is.
 * **Friedman-1 canonically carries five irrelevant columns.** That is too few to say anything about false
@@ -96,8 +99,9 @@ def friedman2_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
     scoring sees a different problem from one that does not, and this is the only bed here where that
     difference is built into the published design rather than added by this suite.
 
-    The square root is omitted: it is monotone, so it changes no ranking, no recovery score and no
-    selection -- and reproducing it would need a basis kind that exists for one bed.
+    APPROXIMATION, not the published function (audit 02-F9): the inner term ``x1*x2 - 1/(x1*x3)`` is not
+    expressible in the link vocabulary, so the score is ``x1*x2 + x0/x3`` (``x0`` enters as a ratio, not
+    squared). Do not report results on this bed as "Friedman-2 recovery".
 
     Args:
         n_probes: Irrelevant columns, drawn over the same span as the informative ones.
@@ -141,9 +145,8 @@ def friedman2_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
 def friedman3_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return Friedman's third function, the same four columns in a ratio the arctangent compresses.
 
-    Uses the same column ranges as :func:`friedman2_spec`, with the ratio as the whole signal rather than
-    one term of it. The arctangent is monotone and therefore omitted for the same reason the square root is
-    above: it changes the scale of the score and nothing about which columns matter.
+    Uses the same column ranges as :func:`friedman2_spec`. APPROXIMATION, not the published function
+    (audit 02-F9): the score is ``x1/x0 - x1*x2``, not ``atan((x1 x2 - 1/(x1 x3))/x0)``.
 
     Args:
         n_probes: Irrelevant columns.

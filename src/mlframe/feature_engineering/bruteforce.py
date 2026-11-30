@@ -118,6 +118,33 @@ def sanitize_pysr_column_names(columns: list) -> list:
     return final_names
 
 
+def _pysr_name_map(columns: list, reserved_names: List[str], reserved_prefix: str) -> Dict[str, str]:
+    """Map every original column name to the name it carries after ``_rename_pysr_frame`` (sanitise, de-duplicate, then reserved-prefix)."""
+    final = sanitize_pysr_column_names(list(columns))
+    return {old: (reserved_prefix + new if new in reserved_names else new) for old, new in zip(columns, final)}
+
+
+def _drop_missing_target_rows(df: Union[pd.DataFrame, pl.DataFrame], target_col: str) -> Union[pd.DataFrame, pl.DataFrame]:
+    """Drop rows whose numeric target is null/NaN/inf, so a missing label is never imputed into a fabricated median target."""
+    if isinstance(df, pl.DataFrame):
+        if target_col not in df.columns or not df.schema[target_col].is_numeric():
+            return df
+        keep = df[target_col].is_finite().fill_null(False)
+        n_drop = int(len(df) - keep.sum())
+        out = df.filter(keep) if n_drop else df
+    elif isinstance(df, pd.DataFrame):
+        if target_col not in df.columns or not pd.api.types.is_numeric_dtype(df[target_col]):
+            return df
+        keep_np = np.isfinite(df[target_col].to_numpy(dtype=np.float64, na_value=np.nan))
+        n_drop = int(keep_np.size - keep_np.sum())
+        out = df.loc[keep_np] if n_drop else df
+    else:
+        return df
+    if n_drop:
+        logger.warning("run_pysr_feature_engineering: dropping %d rows with a non-finite target %r (not imputed)", n_drop, target_col)
+    return out
+
+
 def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, random_state: Optional[int], bytes_limit: int) -> pd.DataFrame:
     """Sample ``df`` down to ``sample_size`` rows as a pandas frame, median-imputed and checked against the byte limit."""
     if isinstance(df, pl.DataFrame):
@@ -331,20 +358,27 @@ def run_pysr_feature_engineering(
 
     _bytes_limit = _pysr_bytes_limit()
 
+    if target_col not in df.columns:
+        raise ValueError(f"Target column {target_col!r} not found in dataframe.")
+    # target_col / drop_columns are given in the caller's spelling; translate them through the same sanitise + reserved-prefix mapping as the frame.
+    name_map = _pysr_name_map(list(df.columns), reserved_names, reserved_prefix)
+    missing_drop = [c for c in (drop_columns or []) if c not in name_map]
+    if missing_drop:
+        raise ValueError(f"drop_columns not found in dataframe: {missing_drop!r}")
+    df = _drop_missing_target_rows(df, target_col)
+
     tmp_df = _sample_pysr_frame(df, sample_size, random_state, _bytes_limit)
 
     clean_ram()
 
     tmp_df = _rename_pysr_frame(tmp_df, reserved_names, reserved_prefix)
 
-    if target_col not in tmp_df.columns:
-        raise ValueError(f"Target column {target_col!r} not found in dataframe.")
-
-    target = tmp_df[target_col].copy()
+    target_final = name_map[target_col]
+    target = tmp_df[target_final].copy()
 
     # Work on a local copy so the caller's drop_columns list is not mutated.
-    drop_set = set(drop_columns or [])
-    drop_set.add(target_col)
+    drop_set = {name_map[c] for c in (drop_columns or [])}
+    drop_set.add(target_final)
     cols_to_drop = [c for c in drop_set if c in tmp_df.columns]
     tmp_df = tmp_df.drop(columns=cols_to_drop)
 

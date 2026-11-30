@@ -20,6 +20,29 @@ from mlframe._conformal_constants import DEFAULT_CONFORMAL_ALPHAS
 logger = logging.getLogger(__name__)
 
 
+def local_mad_sigma(Xt_s: np.ndarray, residuals: np.ndarray, X_target: np.ndarray, k: int, exclude_self: bool = False) -> np.ndarray:
+    """kNN-local MAD of residuals: for each row in ``X_target`` find its ``k`` nearest neighbours in ``Xt_s`` and return the median absolute deviation of their residuals (epsilon-floored).
+
+    With ``exclude_self=True`` (``X_target`` is ``Xt_s`` itself) each row's own match is dropped, so a calibration row's residual does not enter its own sigma (06-F6).
+    ``k + 1`` neighbours are queried; the self column is removed per row (a duplicate row at distance 0 may occupy column 0, so the true self index is searched for, falling back to the farthest column).
+    """
+    from sklearn.neighbors import NearestNeighbors
+
+    n = Xt_s.shape[0]
+    drop = bool(exclude_self) and n >= 2
+    k_eff = min(k, n - 1) if drop else min(k, n)
+    nn = NearestNeighbors(n_neighbors=k_eff + (1 if drop else 0), n_jobs=-1).fit(Xt_s)
+    _, idx = nn.kneighbors(X_target)
+    if drop:
+        self_mask = idx == np.arange(idx.shape[0])[:, None]
+        pos = np.where(self_mask.any(axis=1), self_mask.argmax(axis=1), idx.shape[1] - 1)
+        keep = np.arange(idx.shape[1])[None, :] != pos[:, None]
+        idx = idx[keep].reshape(idx.shape[0], k_eff)
+    nbr_resid = residuals[idx]
+    nbr_med = np.median(nbr_resid, axis=1, keepdims=True)
+    return np.asarray(np.median(np.abs(nbr_resid - nbr_med), axis=1), dtype=np.float32) + np.float32(1e-6)
+
+
 def compute_conformal_locally_adaptive_features(
     X_train: Any, y_train: Any, X_query: Any=None, splitter: Any=None, *, seed: int, task: str="regression",
     k_sigma: int=16, alphas: tuple=DEFAULT_CONFORMAL_ALPHAS, standardize: bool=True, column_prefix: str="cla", dtype: type=np.float32,
@@ -29,8 +52,6 @@ def compute_conformal_locally_adaptive_features(
         import lightgbm as lgb
     except ImportError as exc:
         raise ImportError("conformal_locally_adaptive requires lightgbm") from exc
-    from sklearn.neighbors import NearestNeighbors
-
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)
     if X_query is not None:
@@ -41,14 +62,9 @@ def compute_conformal_locally_adaptive_features(
     # width columns (one per alpha) + sigma_hat + pred + width_ratio (first-vs-last alpha).
     n_features_out = n_alphas + 3
 
-    def _local_sigma(Xt_s, residuals, X_target, k):
-        """kNN-local MAD of residuals: for each row in ``X_target``, find its ``k`` nearest neighbours in ``Xt_s`` and return the median absolute deviation of their residuals (epsilon-floored to avoid a zero denominator)."""
-        k_eff = min(k, Xt_s.shape[0])
-        nn = NearestNeighbors(n_neighbors=k_eff, n_jobs=-1).fit(Xt_s)
-        _, idx = nn.kneighbors(X_target)
-        nbr_resid = residuals[idx]
-        nbr_med = np.median(nbr_resid, axis=1, keepdims=True)
-        return np.median(np.abs(nbr_resid - nbr_med), axis=1).astype(np.float32) + 1e-6
+    def _local_sigma(Xt_s, residuals, X_target, k, exclude_self=False):
+        """kNN-local MAD of residuals; see :func:`local_mad_sigma`."""
+        return local_mad_sigma(Xt_s, residuals, X_target, k, exclude_self=exclude_self)
 
     def _process(Xt, Xq, y_t, fold_seed):
         """Split the train fold in half, fit the baseline on h1, compute locally-normalized nonconformity scores on h2, then derive per-query conformal widths at each alpha, sigma_hat, the point prediction, and their ratio. Returns an all-zero block on a tiny (n<4) train fold since an empty half would otherwise fail the fit / quantile opaquely."""
@@ -77,7 +93,7 @@ def compute_conformal_locally_adaptive_features(
             preds_h2 = np.asarray(m.predict(Xt_s[h2])).astype(np.float32)
             preds_q = np.asarray(m.predict(Xq_s)).astype(np.float32)
         abs_resid_h2 = np.abs(y_t[h2] - preds_h2)
-        sigma_h2 = _local_sigma(Xt_s[h2], abs_resid_h2, Xt_s[h2], k_sigma)
+        sigma_h2 = _local_sigma(Xt_s[h2], abs_resid_h2, Xt_s[h2], k_sigma, exclude_self=True)
         nonconf_scores = abs_resid_h2 / sigma_h2
         # Quantile of nonconformity at each alpha
         widths_q = np.zeros((Xq_s.shape[0], len(alphas)), dtype=np.float32)
@@ -109,7 +125,7 @@ def compute_conformal_locally_adaptive_features(
     if splitter is None:
         raise ValueError("Mode A requires splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features_out), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features_out), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     for fold_idx, (train_idx, val_idx) in enumerate(splitter.split(X_train_f)):
         out[val_idx] = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100).astype(dtype, copy=False)
         logger.info("conformal_locally_adaptive: fold %d done", fold_idx + 1)

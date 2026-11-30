@@ -85,9 +85,10 @@ def set_random_seed(seed: int = 42, set_hash_seed: bool = False, set_torch_seed:
     random.seed(seed)
 
     try:
-        np.random.seed(seed)
-    except (TypeError, ValueError):
-        pass
+        # Legacy numpy seeding needs 0 <= seed < 2**32; fold larger / negative seeds instead of leaving the global RNG unseeded (53-F10).
+        np.random.seed(int(seed) & 0xFFFFFFFF)
+    except (TypeError, ValueError) as e:
+        logger.warning("set_random_seed: np.random.seed(%r) failed (%s: %s); the numpy global RNG is UNSEEDED.", seed, type(e).__name__, e)
     try:
         import cupy as cp
 
@@ -119,8 +120,8 @@ def set_random_seed(seed: int = 42, set_hash_seed: bool = False, set_torch_seed:
         # thread: an njit kernel drawing from it inside a numba prange worker, or inside a joblib backend="threading"
         # worker, produced a different stream on every run while the main thread's draws were byte-identical.
         seed_numba_worker_threads(seed)
-    except (TypeError, ValueError, RuntimeError):
-        pass
+    except (TypeError, ValueError, RuntimeError) as e:
+        logger.warning("set_random_seed: numba RNG seeding failed (%s: %s); numba kernels may be UNSEEDED.", type(e).__name__, e)
 
     if set_hash_seed:
         # PYTHONHASHSEED is read once, when the interpreter starts: setting it here does not change string hashing in THIS process. It

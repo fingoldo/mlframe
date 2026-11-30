@@ -109,6 +109,8 @@ class SwapDecision:
     # built to score this candidate; commit_swap reuses it verbatim for the recipe's fit-time bin edges
     # instead of re-deriving M/Z from X_raw + the recipe's stored mean/std/signs. Aggregate branch only.
     rep_continuous: Optional[np.ndarray] = None
+    # Bin count REQUESTED from ``_binarize_aggregate`` at fit time (0 = unknown); the recipe's replay edges are built from it, not from the realised code count.
+    rep_n_bins: int = 0
 
 
 @dataclass

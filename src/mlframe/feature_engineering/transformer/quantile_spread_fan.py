@@ -78,12 +78,13 @@ def compute_quantile_spread_fan_features(
                 for i, gamma in enumerate([0.0, 2.0, 5.0]):
                     if gamma > 0:
                         p_mean = float(y_t.mean())
-                        sw = np.where(y_t > 0.5, (1.0 - p_mean) ** gamma, p_mean**gamma).astype(np.float32)
+                        sw = np.maximum(np.where(y_t > 0.5, (1.0 - p_mean) ** gamma, p_mean**gamma), 1e-3).astype(np.float32)  # floor: rare class gives ~1e-7 weights
                     else:
                         sw = None
                     m = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(fold_seed) + i, verbose=-1, n_jobs=-1)
                     m.fit(Xt_s, y_t_int, sample_weight=sw)
                     preds[:, i] = np.asarray(m.predict_proba(Xq_s))[:, 1].astype(np.float32)
+            preds = np.sort(preds, axis=1)  # the gamma=5 model can predict below the gamma=0 one: keep spread = q90 - q10 >= 0 (07-F5)
             q10, q50, q90 = preds[:, 0], preds[:, 1], preds[:, 2]
         else:
             preds = np.zeros((Xq_s.shape[0], 3), dtype=np.float32)
@@ -116,7 +117,7 @@ def compute_quantile_spread_fan_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features_out), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features_out), np.nan, dtype=dtype)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100)

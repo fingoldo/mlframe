@@ -402,7 +402,7 @@ def _emit_pair_features_step2_read_here_once_part2(
 
 
 def _device_extval_chunk(n_rows: int, n_factors: int, n_ops: int, op_codes: Any, resident_enabled: Any) -> int:
-    """External factors per batch on the resident device path: all of them when the card has the room (about 24 bytes a candidate cell: the double precision candidates, their sorted copy and the codes), else the
+    """External factors per batch on the resident device path: all of them when the card has the room (about 24 bytes a candidate cell: the double-precision candidates, their sorted copy and the codes), else the
     largest power-of-two share that fits; 0 when the device path does not apply (no registry op codes, or the strict-resident path is off), which keeps the host-budget chunk."""
     if op_codes is None or n_factors <= 0:
         return 0

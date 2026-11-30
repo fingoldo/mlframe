@@ -17,11 +17,31 @@ from typing import Callable, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 from numba import njit
+from scipy.spatial.distance import cdist
 
 _ENERGY_DISTANCE_WARN_N = 20_000
 """Above this many rows on either side, _energy_distance's O(n*m) pairwise-distance matrices get large
 enough (400M+ float64 elements) to be worth a heads-up -- fine at the block-subset-scale row counts this
 diagnostic is designed for."""
+
+_ENERGY_DISTANCE_WARN_ELEMENTS = 400_000_000
+"""Warn when ``n * m * d`` exceeds this: the pairwise work scales with the feature count too, not just the row counts."""
+
+_PAIRWISE_CHUNK_ELEMENTS = 4_000_000
+"""Cap on the cdist block (rows x target rows) held at once, so memory is O(chunk) instead of the (n, m, d) broadcast."""
+
+
+def _mean_pairwise_distance(a: np.ndarray, b: np.ndarray) -> float:
+    """Mean Euclidean distance over all (a_i, b_j) pairs, computed in row chunks so no (n, m, d) array is ever built (audit 03-F16)."""
+    n, m = a.shape[0], b.shape[0]
+    if n == 0 or m == 0:
+        return float("nan")
+    step = max(1, _PAIRWISE_CHUNK_ELEMENTS // max(m, 1))
+    total = 0.0
+    for start in range(0, n, step):
+        total += float(cdist(a[start : start + step], b).sum())
+    return float(total / (n * m))
+
 
 # Combined-size threshold below which the njit two-pointer scan beats the numpy-vectorized path.
 # Measured (scratch A/B, best-of-5): n=200/m=500 (combined 700) -> njit ~3.4x faster (0.0087s vs 0.0295s
@@ -110,7 +130,8 @@ def _energy_distance(sample_mat: np.ndarray, target_mat: np.ndarray, target_targ
     distance does not). ``target_target_dist`` (the target-vs-itself term) is passed in precomputed since the
     target point cloud is invariant across trials -- recomputing it every call would be pure wasted O(m^2) work.
     """
-    if sample_mat.shape[0] > _ENERGY_DISTANCE_WARN_N or target_mat.shape[0] > _ENERGY_DISTANCE_WARN_N:
+    n_pairs_work = int(sample_mat.shape[0]) * int(target_mat.shape[0]) * int(max(sample_mat.shape[1:], default=1))
+    if sample_mat.shape[0] > _ENERGY_DISTANCE_WARN_N or target_mat.shape[0] > _ENERGY_DISTANCE_WARN_N or n_pairs_work > _ENERGY_DISTANCE_WARN_ELEMENTS:
         warnings.warn(
             f"_energy_distance: sample_mat has {sample_mat.shape[0]:,} rows, target_mat has "
             f"{target_mat.shape[0]:,}; the O(n*m) pairwise-distance matrices this computes scale "
@@ -119,8 +140,8 @@ def _energy_distance(sample_mat: np.ndarray, target_mat: np.ndarray, target_targ
             UserWarning,
             stacklevel=2,
         )
-    d_xy = float(np.mean(np.linalg.norm(sample_mat[:, None, :] - target_mat[None, :, :], axis=2)))
-    d_xx = float(np.mean(np.linalg.norm(sample_mat[:, None, :] - sample_mat[None, :, :], axis=2)))
+    d_xy = _mean_pairwise_distance(sample_mat, target_mat)
+    d_xx = _mean_pairwise_distance(sample_mat, sample_mat)
     return 2.0 * d_xy - d_xx - target_target_dist
 
 
@@ -135,7 +156,7 @@ def _build_joint_ctx(target_df: pd.DataFrame, cols: List) -> dict:
     target_std = target_mat.std(axis=0)
     target_std = np.where(target_std > 1e-12, target_std, 1.0)
     target_std_mat = (target_mat - target_mean) / target_std
-    target_target_dist = float(np.mean(np.linalg.norm(target_std_mat[:, None, :] - target_std_mat[None, :, :], axis=2)))
+    target_target_dist = _mean_pairwise_distance(target_std_mat, target_std_mat)
     return {
         "mean": target_mean,
         "std": target_std,

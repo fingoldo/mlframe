@@ -211,5 +211,5 @@ def _emit_pairs_above_threshold(
             if abs(corr) > threshold:
                 m1 = member_tags[ii] if ii < len(member_tags) else f"member_{ii}"
                 m2 = member_tags[jj] if jj < len(member_tags) else f"member_{jj}"
-                pairs.append({"m1": m1, "m2": m2, "corr": corr})
+                pairs.append({"m1": m1, "m2": m2, "corr": corr, "i1": int(ii), "i2": int(jj)})
     return pairs, split_used

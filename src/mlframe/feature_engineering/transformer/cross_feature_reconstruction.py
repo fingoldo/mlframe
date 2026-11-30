@@ -101,7 +101,7 @@ def compute_cross_feature_reconstruction_features(
     if splitter is None:
         raise ValueError("Mode A requires splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features_out), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features_out), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     for fold_idx, (train_idx, val_idx) in enumerate(splitter.split(X_train_f)):
         out[val_idx] = _process(X_train_f[train_idx], X_train_f[val_idx], int(seed) + fold_idx * 100, groups_t=fold_train_groups(splitter, train_idx)).astype(dtype, copy=False)
         logger.info("cross_feature_reconstruction: fold %d done", fold_idx + 1)

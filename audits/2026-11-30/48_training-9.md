@@ -38,3 +38,15 @@ Scope: the 43 files listed in manifests/48_training-9.txt (src/mlframe/training/
 - 48-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). resolve_ctx_sample_weight (core/_ctx_sample_weight.py) already selects the first non-uniform schema's weights, and the ensembling and recurrent phases use it. The existing test passes. Tests: tests/training/test_w1130_training_core.py
 
 - 48-F2: FIXED. Fixed in this pass (verified by the fix agents against the working tree). _predict_mlframe_mo_len_all_probs already delegates to _apply_suite_ensemble, which holds the multi-target guard. The existing test passes. Tests: tests/training/test_w1130_training_core.py
+
+- 48-F3: FIXED. New has_single_original_target in _predict_composite_routing.py. In both _predict_main_from_models.py and _predict_main_suite.py the len(all_preds)>1 branch now builds only the per-original-target ensembles and returns (no suite-wide stack or mean) when several original targets are present. Tests: test_48_f3 (shape (5,) vs (5,3) previously raised in np.stack)
+
+- 48-F4: FIXED. _phase_recurrent.py: members for the rerun are only genuine members (_is_ensemble_entry excludes the 'EnsX ...' entries). New _restamp_rebuilt_ensemble replaces the old ensemble entries in ctx.models with the rebuilt ones, clears the stale blend_weights/members and re-runs _stamp_ensemble_metadata, keeping the prior rrf_k. Tests: test_48_f4
+
+- 48-F5: FIXED. _release_ctx_polars_frames now clears the whole _recurrent_numpy_cache on release. The old len(k)==2 scrub never matched the 3-tuple keys, and this also frees the pinned float32 copies. Tests: test_48_f5
+
+- 48-F6: FIXED. _phase_finalize_calibration.py: after a recalibration the entry gets calib_preds_recalibrated (g(calib_preds), held out via 2 interleaved folds, g refit on the other half). _regression_conformal_report centres and scores residuals on it, and the comment is corrected. Added import numpy as np. Tests: test_48_f6 (the new attribute is absent on pre-fix code)
+
+- 48-F7: FIXED. _predict_main_suite.py per-model loop now catches Exception (KeyboardInterrupt still re-raised above), matching predict_from_models. A failing model goes into _predict_errors. Tests: test_48_f7
+
+- 48-F8: FIXED. _phase_train_one_target_model_setup.py: new _fhc_train_sample_weight resolves the first non-uniform schema's weights and slices them to filtered_train_idx (or train_idx). It returns None if absent or misaligned and is passed to _maybe_run_feature_handling_apply instead of the dict. Tests: test_48_f8

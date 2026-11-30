@@ -22,3 +22,7 @@ Scope: slice of 40 files under src/mlframe/feature_selection/filters (GPU-reside
 - `_hermite_fe_mi._radix_edges_in_column_blocks`: OOM halving retries without advancing `start`. The `None` return falls back to the percentile path. The debug-level log there only precedes a same-result fallback.
 - `_gradient_interaction_seeder`: standardisation handles non-finite and constant columns. The analytic, batched and Gram energy kernels are the same formula. Seeds are explicit throughout (the finite-diff sampling uses `default_rng(seed)`).
 - GPU resident / `_gpu_strict_fe` / teardown guard files: only grep-scanned. The debug-level logs found are all around best-effort probes or audit patching, with a documented fallback.
+
+- 19-F1: FIXED. _pct_rank_in_sorted returns 0.5 for NaN queries; inf keep 1.0/0.0. Tests: test_19_f1
+
+- 19-F2: FIXED. _heldout_hinge_r2_uplift takes prev_taus; baseline and candidate both include earlier accepted legs. Host and GPU twin (_heldout_uplift_gpu) updated; GPU path not run here (no CUDA). Tests: test_19_f2

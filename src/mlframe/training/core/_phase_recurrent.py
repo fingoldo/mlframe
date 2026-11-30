@@ -120,6 +120,18 @@ def _coerce_features_to_float32(
     return arr
 
 
+def _is_ensemble_entry(member: Any) -> bool:
+    """True for an entry ``_append_ensemble_entries`` appended (``name`` = flavour, ``model_name`` = ``Ens<FLAVOUR> ...``), not a real member."""
+    mn = getattr(member, "model_name", None)
+    nm = getattr(member, "name", None)
+    return isinstance(mn, str) and isinstance(nm, str) and mn.startswith(f"Ens{nm.upper()}")
+
+
+def _real_members(ctx: Any, target_type: Any, target_name: str) -> list:
+    """The per-target models that are genuine trained members: simple-ensemble entries are excluded so they are never blended as members (audit 48-F4)."""
+    return [m for m in (ctx.models.get(target_type, {}).get(target_name) or []) if not _is_ensemble_entry(m)]
+
+
 def _safe_predict_recurrent(
     *,
     model,
@@ -274,7 +286,7 @@ def _apply_recurrent_to_ensemble(
         Either the rebuilt ``{method_name: ens_result}`` dict or ``ensemble_dict`` unchanged on
         failure / no-op.
     """
-    members = ctx.models.get(target_type, {}).get(target_name) or []
+    members = _real_members(ctx, target_type, target_name)
     if len(members) < 2:
         return ensemble_dict
 
@@ -378,6 +390,26 @@ def _apply_recurrent_to_ensemble(
     return dict(rebuilt)
 
 
+def _restamp_rebuilt_ensemble(ctx: Any, target_type: Any, target_name: str, rebuilt: dict) -> None:
+    """Replace the stale simple-ensemble entries in ``ctx.models`` with the rebuilt ones and re-stamp the chosen flavour / blend weights / members.
+
+    Without this, predict kept reading the pre-recurrent ``members`` / ``blend_weights`` metadata that no longer match the rebuilt blend (audit 48-F4).
+    """
+    from ._phase_train_one_target_ensembling import _append_ensemble_entries, _stamp_ensemble_metadata
+
+    models_for_target = ctx.models.get(target_type, {}).get(target_name)
+    if models_for_target is None:
+        return
+    models_for_target[:] = [m for m in models_for_target if not _is_ensemble_entry(m)]
+    _append_ensemble_entries(rebuilt, ctx.models, target_type, target_name, "recurrent_rerun", "")
+    params = ctx.metadata.get("ensembles_chosen_params", {}).get(str(target_type), {}).get(str(target_name))
+    prior_rrf_k = params.get("rrf_k", 60) if isinstance(params, dict) else 60
+    if isinstance(params, dict):
+        params.pop("blend_weights", None)  # the old weights belong to the old member set
+        params.pop("members", None)
+    _stamp_ensemble_metadata(rebuilt, ctx.metadata, {"rrf_k": prior_rrf_k}, target_type, target_name)
+
+
 def _rerun_ensemble_with_recurrent(
     *,
     ctx,
@@ -392,7 +424,7 @@ def _rerun_ensemble_with_recurrent(
     ensemble, or the per-method rerun failed and the original was kept).
     """
     # Single-member "ensemble" is degenerate; the booster path would not have built one either.
-    members = ctx.models.get(target_type, {}).get(target_name) or []
+    members = _real_members(ctx, target_type, target_name)
     if len(members) < 2:
         return False
 
@@ -419,6 +451,7 @@ def _rerun_ensemble_with_recurrent(
     else:
         logger.info("Recurrent ensemble rerun: built FIRST ensemble for target %s with %d members (recurrent + booster).", target_name, len(members))
     ctx.ensembles.setdefault(target_type, {})[target_name] = rebuilt
+    _restamp_rebuilt_ensemble(ctx, target_type, target_name, rebuilt)
 
     # Bookkeeping so downstream consumers (and the integration test) can confirm the rerun fired and which
     # recurrent members joined. Stored under ctx.metadata since ctx is slots=True (no new top-level attrs).

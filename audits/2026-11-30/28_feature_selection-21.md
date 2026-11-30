@@ -21,3 +21,7 @@ Scope: manifest 28_feature_selection-21.txt (47 files, ~16k lines) at master c7c
 - `_code_dtype.append_code_columns`: widening logic (int8 128 and uint8 -1 cases) is correct.
 
 - 28-F1: FIXED. _cheapest_pair and _merge_levels in _categorical_target_fold.py are now @njit(cache=True, nogil=True). The first-in-row-major tie order is unchanged. _agglomerate itself stays plain Python, but its O(k^3) inner loops now run compiled. I did not time a 500-level column. Tests: test_28_f1_agglomerate_helpers_are_jitted
+
+- 28-F2: FIXED. fold_column_by_target maps levels with zero counted rows into the largest group, so max_cardinality is enforced. Tests: test_target_fold_enforces_max_cardinality_with_empty_levels
+
+- 28-F3: FIXED. parallel_fleuret no longer copies data (the core restores what it shuffles); typed_to_dict conversion hoisted out of the per-segment loop. Tests: test_parallel_fleuret_does_not_copy_the_data

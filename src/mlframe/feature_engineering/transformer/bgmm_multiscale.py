@@ -27,7 +27,7 @@ from typing import Any, Literal, Optional, Tuple
 import numpy as np
 import polars as pl
 
-from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice
+from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice, far_pos_loggap_columns
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,8 @@ def compute_bgmm_multiscale_features(
             Xq_s = Xq
         Xt_pos, Xt_neg = class_or_quantile_slice(Xt_s, y_t, task, q_high)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            return np.zeros((Xq_s.shape[0], 2 * len(_K_SCALES) * len(component_counts)), dtype=np.float32)
+            # 'no positives' sentinel per component count, not a 0 that reads as on-the-manifold (06-F5)
+            return np.tile(far_pos_loggap_columns(Xq_s.shape[0], len(_K_SCALES)), (1, len(component_counts)))
         neg_d = kth_nearest_dists(Xt_neg, Xq_s, max(_K_SCALES), _K_SCALES)
         n_synthetic = max(50, int(Xt_pos.shape[0] * n_synthetic_multiplier))
         all_feats = []
@@ -122,7 +123,7 @@ def compute_bgmm_multiscale_features(
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
     n_features = 2 * len(_K_SCALES) * len(component_counts)
-    out: np.ndarray = np.zeros((n_train, n_features), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100)

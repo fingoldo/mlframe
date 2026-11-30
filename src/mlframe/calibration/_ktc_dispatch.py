@@ -39,6 +39,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -103,7 +104,13 @@ def _make_tuner(n: int, k: int) -> Callable[[], list[dict]]:
         timings: dict[str, float] = {}
         if _NUMBA_AVAILABLE:
             timings["njit_single"] = measure_backend(lambda: _odds_combine_njit(p, 1e-7))
-            timings["njit_parallel"] = measure_backend(lambda: _odds_combine_njit_parallel(p, 1e-7))
+
+            def _par_call() -> object:
+                """Run the parallel kernel inside the process-wide entry guard (the tuner runs on a background thread)."""
+                with parallel_kernel_entry():
+                    return _odds_combine_njit_parallel(p, 1e-7)
+
+            timings["njit_parallel"] = measure_backend(_par_call)
         try:
             import cupy as cp
 

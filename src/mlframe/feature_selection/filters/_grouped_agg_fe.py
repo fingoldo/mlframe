@@ -505,7 +505,7 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
             return None
         return {c: float(v) for c, v in zip(cols, vals)}
     except Exception as exc:
-        log_throttle(logger, "grouped_agg_batched_marginal_mi_failed", logging.WARNING, "grouped_agg: the batched marginal MI failed (%s: %s); scoring the columns one by one", type(exc).__name__, exc)
+        log_throttle(logger, "grouped_agg_batched_marginal_mi_failed", logging.WARNING, "batched marginal MI unavailable (%s); scoring the columns one by one", exc)
         return None
 
 

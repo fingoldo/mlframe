@@ -92,6 +92,13 @@ class SharedArrayPool:
             elif hit is not None and key is not None and hit.desc.shape == a.shape and hit.desc.dtype == a.dtype.str:
                 hit.refs += 1
                 return hit.desc
+            elif hit is not None and key is not None:
+                # Explicit key re-used with another shape/dtype: retire the old entry under its own key so it stays reachable by name (release/close
+                # still unlink it) instead of being orphaned and having its refcount decremented through the new entry (audit 37-F2).
+                self._seq += 1
+                retired = (*ckey, "retired", self._seq)
+                self._entries[retired] = self._entries.pop(ckey)
+                self._by_name[hit.desc.name] = retired
             self._seq += 1
             name = f"{self._token}{self._seq}"
             shm = shared_memory.SharedMemory(create=True, size=max(int(a.nbytes), 1), name=name)

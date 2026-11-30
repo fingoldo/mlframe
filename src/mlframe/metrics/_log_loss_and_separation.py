@@ -25,6 +25,7 @@ import numba
 
 from ._numba_params import (
     NUMBA_NJIT_PARAMS,
+    _check_equal_length,
     _PARALLEL_REDUCTION_THRESHOLD,
     _PARALLEL_MULTILABEL_THRESHOLD,
 )
@@ -142,6 +143,8 @@ def fast_log_loss_binary(y_true: np.ndarray, y_pred: np.ndarray, eps: float = 1e
     ``fast_roc_auc`` and sklearn); the kernels score every label other than 1 as a negative.
     """
     y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+    _check_equal_length(y_true, y_pred)  # 33-F2: the kernels loop on len(y_true) with bounds checking off
     if y_true.dtype.kind == "f" and np.isnan(y_true).any():
         return float("nan")  # a missing label has no loss; scoring it as a negative would charge -log(1 - p)
     if y_true.dtype.kind != "b" and y_true.size and (y_true.min() < 0 or y_true.max() > 1):
@@ -284,6 +287,9 @@ def probability_separation_score(y_true: np.ndarray, y_prob: np.ndarray, class_l
     """Mean predicted probability for the in-class population, optionally
     discounted by std (separation = mean - std * weight). Auto seq/par
     dispatch above N=50k (~5x faster at N=1M)."""
+    y_true = np.asarray(y_true)
+    y_prob = np.asarray(y_prob)
+    _check_equal_length(y_true, y_prob)  # 33-F2: kernels index y_prob[i] for i < len(y_true), bounds checking off
     if len(y_true) >= _PARALLEL_MULTILABEL_THRESHOLD:
         return float(_probability_separation_score_par(y_true, y_prob, class_label, std_weight))
     return float(_probability_separation_score_seq(y_true, y_prob, class_label, std_weight))

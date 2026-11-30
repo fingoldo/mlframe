@@ -17,12 +17,28 @@ degradation callable with the same ``(X_train, X_test, rng) -> X_degraded`` sign
 """
 from __future__ import annotations
 
-from typing import Callable, List, Sequence, Tuple
+from typing import Any, Callable, List, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
 
 DegradationFn = Callable[[pd.DataFrame, pd.DataFrame, np.random.Generator], pd.DataFrame]
+
+
+def _numeric_columns_checked(X_train: pd.DataFrame, X_test: pd.DataFrame) -> list:
+    """Numeric columns of ``X_train``, validated to exist in ``X_test`` (a clear error instead of a bare KeyError)."""
+    numeric_cols = list(X_train.select_dtypes(include=[np.number]).columns)
+    missing = [c for c in numeric_cols if c not in X_test.columns]
+    if missing:
+        raise ValueError(f"X_test lacks numeric column(s) present in X_train: {missing}")
+    return numeric_cols
+
+
+def _write_back_column(out: pd.DataFrame, col: Any, values: np.ndarray, original_dtype: Any) -> None:
+    """Assign a modified float64 column back, restoring a float dtype narrower than float64 (float32 / float16)."""
+    if np.dtype(original_dtype).kind == "f":
+        values = values.astype(original_dtype, copy=False)
+    out[col] = values
 
 
 def match_missingness_rate(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
@@ -37,14 +53,13 @@ def match_missingness_rate(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.
     # (categorical/object/string) column can't round-trip through a float64 numpy array, so
     # X_train.to_numpy(dtype=np.float64) on the WHOLE frame crashed with "could not convert
     # string to float" on any realistic mixed-dtype frame. Non-numeric columns pass through unchanged.
-    numeric_cols = X_train.select_dtypes(include=[np.number]).columns
+    numeric_cols = _numeric_columns_checked(X_train, X_test)
     out = X_train.copy(deep=False)
-    values = out[numeric_cols].to_numpy(dtype=np.float64, copy=True)
-    test_values = X_test[numeric_cols].to_numpy(dtype=np.float64, copy=False)
-    n_rows = values.shape[0]
-    for j in range(values.shape[1]):
-        col_vals = values[:, j]
-        test_missing_rate = float(np.isnan(test_values[:, j]).mean())
+    n_rows = len(out)
+    # Per column: only a column that actually receives NaNs is written back (an untouched int64 id keeps its dtype and exact values; 36-F7).
+    for col in numeric_cols:
+        col_vals = out[col].to_numpy(dtype=np.float64, copy=True)
+        test_missing_rate = float(np.isnan(X_test[col].to_numpy(dtype=np.float64, copy=False)).mean())
         train_missing_rate = float(np.isnan(col_vals).mean())
         additional_rate = test_missing_rate - train_missing_rate
         if additional_rate <= 0:
@@ -55,7 +70,7 @@ def match_missingness_rate(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.
         if n_to_null > 0:
             drop_idx = rng.choice(non_null_idx, size=n_to_null, replace=False)
             col_vals[drop_idx] = np.nan
-    out[numeric_cols] = values
+            _write_back_column(out, col, col_vals, X_train[col].dtype)
     return out
 
 
@@ -66,14 +81,12 @@ def match_noise_level(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.rando
     independent additive noise). Operates on the underlying numpy array, same rationale as
     ``match_missingness_rate``.
     """
-    numeric_cols = X_train.select_dtypes(include=[np.number]).columns
+    numeric_cols = _numeric_columns_checked(X_train, X_test)
     out = X_train.copy(deep=False)
-    values = out[numeric_cols].to_numpy(dtype=np.float64, copy=True)
-    test_values = X_test[numeric_cols].to_numpy(dtype=np.float64, copy=False)
-    for j in range(values.shape[1]):
-        col_vals = values[:, j]
+    for col in numeric_cols:
+        col_vals = out[col].to_numpy(dtype=np.float64, copy=True)
         train_std = float(np.nanstd(col_vals))
-        test_std = float(np.nanstd(test_values[:, j]))
+        test_std = float(np.nanstd(X_test[col].to_numpy(dtype=np.float64, copy=False)))
         if not np.isfinite(train_std) or not np.isfinite(test_std) or test_std <= train_std:
             continue
         additional_std = float(np.sqrt(max(0.0, test_std**2 - train_std**2)))
@@ -81,7 +94,7 @@ def match_noise_level(X_train: pd.DataFrame, X_test: pd.DataFrame, rng: np.rando
             continue
         mask = ~np.isnan(col_vals)
         col_vals[mask] += rng.normal(scale=additional_std, size=int(mask.sum()))
-    out[numeric_cols] = values
+        _write_back_column(out, col, col_vals, X_train[col].dtype)
     return out
 
 

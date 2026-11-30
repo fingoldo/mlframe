@@ -175,6 +175,11 @@ def hash_array_summary(arr: np.ndarray, n_summary_rows: int = _DEFAULT_SUMMARY_R
     if arr.dtype.kind in ("U", "S", "M", "m", "V"):  # "V": structured/void rows have no numeric reduction either (audit 29-F4)
         h.update(array_buffer(np.ascontiguousarray(arr)))
         return str(h.hexdigest())
+    # NaN / inf make the per-column sum/min/max below NaN/inf, so interior rows would go unhashed: hash the whole buffer instead (53-F7).
+    if arr.dtype.kind in ("f", "c") and not bool(np.isfinite(arr).all()):
+        h.update(b"nonfinite")
+        h.update(array_buffer(np.ascontiguousarray(arr)))
+        return str(h.hexdigest())
     if arr.dtype.kind == "b":
         arr = arr.astype(np.uint8)  # bool: sums over the 0/1 values, like any numeric column
     # Per-column statistics. For numeric dtypes use sum/min/max; for non-numeric

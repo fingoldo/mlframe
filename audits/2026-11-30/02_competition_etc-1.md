@@ -34,3 +34,17 @@ Scope: the 99 files in `audits/2026-11-30/manifests/02_competition_etc-1.txt` (m
 - 02-F1: FIXED. _exact_mi_independent now uses H(E[p/bin]) (entropy of bin-mean probability) instead of averaging per-row entropies, so noise columns get ~0 and drivers positive. The old pinning test test_exact_mi_averages_row_entropy.py was rewritten to expect 0 for the 0.1/0.9 and 0.5/0.5 example. Crosscheck now compares like with like for discrete columns. Tests: tests/evaluation/test_w1130_data_evaluation_batch.py::test_02_f1; tests/data/datasets/test_exact_mi_averages_row_entropy.py
 
 - 02-F2: FIXED. generate_modelling_data now appends rep_<source name> to fnames for each repeated column, fixing the ValueError/IndexError for both shuffle modes. Tests: test_w1130_data_evaluation_batch.py::test_02_f2
+
+- 02-F3: FIXED. _oracle._miller_madow now subtracts the (Kx-1)(Ky-1)/(2n) term and clamps at 0. Tests: test_w1201_p2_batch_02.py::test_miller_madow_is_below_plugin_and_non_negative
+
+- 02-F4: FIXED. frames.to_numpy sets categorical codes < 0 to NaN, so masked cells stay NaN. Tests: test_to_numpy_keeps_masked_categorical_cells_nan
+
+- 02-F5: FIXED. The rounded array gets + 0.0 before formatting, so -0.0 and 0.0 land in one level. Tests: test_rounded_interaction_merges_negative_zero
+
+- 02-F6: DOCUMENTED. No code change. The docstring now states that train flags use the row's own label and need an out-of-fold harness (call the encoder per fold). Leave-one-out flags anti-correlate with the own label, so they would not fix it. The 'no-leakage' wording is narrowed to the train/test boundary. The test only checks the docstring text. Tests: test_value_uniqueness_docstring_states_train_label_caveat
+
+- 02-F7: FIXED. generate() raises ValueError when target_name is given and no target matches; None still picks the first target. Tests: test_generate_raises_on_unknown_target_name
+
+- 02-F8: FIXED. apply_heteroscedasticity no longer draws per-row noise. It returns score/sqrt(1+pi*sd^2/8), the probit/logistic-normal marginal. true_prob and the Bayes ceilings are now attainable from the columns. The rng argument is kept but unused. This changes realised labels for beds with variance drivers. No existing test pinned the old noisy values. Tests: test_heteroscedasticity_is_deterministic_marginal_probability
+
+- 02-F9: PARTIAL. No new basis kind was added. The module docstring and the friedman2/friedman3 docstrings now say these are approximations (x1*x2+x0/x3 and x1/x0-x1*x2), not the published functions. The exact inner term x1*x2-1/(x1*x3) still needs a new basis kind, which is the remaining work. The test only checks the docstring text. Tests: test_friedman2_and_3_docs_state_they_are_approximations

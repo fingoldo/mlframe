@@ -83,7 +83,7 @@ _SRC_MULTI = _SRC.replace("added_information_g(", "added_information_g_multi(", 
     1,
 )
 if not ("added_information_g_multi(" in _SRC_MULTI and "s_all + (long long)src * n" in _SRC_MULTI and "const int bs = bsa[src]" in _SRC_MULTI):
-    raise RuntimeError("the multi-source added-information kernel source lost the per-source offsets it is built from; the replacement above did not apply")
+    raise RuntimeError("the multi-source added-information kernel text no longer carries the source-index patch it is built from")
 
 _KERNELS: dict = {}
 _KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)

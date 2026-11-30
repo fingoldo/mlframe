@@ -91,7 +91,7 @@ def _safe_threshold_from(buckets: list) -> float:
     A single bad low-confidence bucket does not disqualify a good high-confidence one, but the safe region must
     be contiguous from the top so a caller can express it as one ``confidence >= threshold`` mask.
     """
-    safe_threshold = 1.0
+    safe_threshold = float("inf")  # sentinel: no bucket is safe, so ``conf >= safe_threshold`` selects no row (1.0 is a legitimate cap confidence)
     for b in reversed(buckets):
         if b.improvement > 0.0:
             safe_threshold = b.conf_lo

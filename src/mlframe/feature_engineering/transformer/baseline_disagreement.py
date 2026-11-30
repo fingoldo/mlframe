@@ -42,6 +42,7 @@ import numpy as np
 import polars as pl
 
 from ._baseline_disagreement_shared import disagreement_feats_to_cols
+from ._baseline_oof import three_member_predictions
 from ._utils import require_seed, validate_numeric_input
 
 logger = logging.getLogger(__name__)
@@ -50,38 +51,9 @@ logger = logging.getLogger(__name__)
 def _fit_3baselines_predict_on_query(
     Xt: np.ndarray, y_t: np.ndarray, Xq: np.ndarray, task: str, seed: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fit 3 baselines on (Xt, y_t), predict on Xq. Return (p1, p2, p3) each shape (n_q,)."""
-    try:
-        import lightgbm as lgb
-    except ImportError as exc:
-        raise ImportError("baseline_disagreement requires lightgbm") from exc
-    from sklearn.linear_model import Ridge, LogisticRegression
-
-    if task == "binary":
-        m1 = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(seed), verbose=-1, n_jobs=-1)
-        m1.fit(Xt, y_t.astype(np.int32))
-        p1 = np.asarray(m1.predict_proba(Xq))[:, 1].astype(np.float32)
-        m2 = lgb.LGBMClassifier(n_estimators=50, max_depth=5, learning_rate=0.1, random_state=int(seed) + 1, verbose=-1, n_jobs=-1)
-        m2.fit(Xt, y_t.astype(np.int32))
-        p2 = np.asarray(m2.predict_proba(Xq))[:, 1].astype(np.float32)
-        try:
-            m3 = LogisticRegression(max_iter=200, solver="liblinear", random_state=int(seed) + 2)
-            m3.fit(Xt, y_t.astype(np.int32))
-            p3 = m3.predict_proba(Xq)[:, 1].astype(np.float32)
-        except Exception as e:
-            logger.debug("baseline_disagreement (binary): logistic baseline fit failed, falling back to mean-target constant: %s", e)
-            p3 = np.full(Xq.shape[0], float(y_t.mean()), dtype=np.float32)
-    else:
-        m1 = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(seed), verbose=-1, n_jobs=-1)
-        m1.fit(Xt, y_t)
-        p1 = np.asarray(m1.predict(Xq)).astype(np.float32)
-        m2 = lgb.LGBMRegressor(n_estimators=50, max_depth=5, learning_rate=0.1, random_state=int(seed) + 1, verbose=-1, n_jobs=-1)
-        m2.fit(Xt, y_t)
-        p2 = np.asarray(m2.predict(Xq)).astype(np.float32)
-        m3 = Ridge(alpha=1.0, random_state=int(seed) + 2)
-        m3.fit(Xt, y_t)
-        p3 = m3.predict(Xq).astype(np.float32)
-    return p1, p2, p3
+    """Fit 3 baselines on (Xt, y_t), predict on Xq via the shared ``three_member_predictions``. Return (p1, p2, p3) each shape (n_q,)."""
+    p = three_member_predictions(Xt, y_t, Xq, task, seed, __name__)
+    return p[:, 0], p[:, 1], p[:, 2]
 
 
 def compute_baseline_disagreement_features(

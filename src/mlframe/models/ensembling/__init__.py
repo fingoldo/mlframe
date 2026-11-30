@@ -137,6 +137,9 @@ def _build_votenrank_leaderboard_from_results(res: dict, *, is_regression: bool)
             continue
         if is_regression and _flavour.lower().startswith("rrf"):
             continue
+        # Real score_ensemble values are train_and_evaluate_model tuples (entry, train_df, val_df, test_df): unwrap the entry first.
+        if isinstance(_result, tuple) and _result:
+            _result = _result[0]
         _metrics = getattr(_result, "metrics", None)
         if not _metrics:
             _metrics = _result.get("metrics") if isinstance(_result, dict) else None

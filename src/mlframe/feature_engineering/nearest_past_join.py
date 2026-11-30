@@ -8,7 +8,7 @@ polars vs pandas call conventions, and defaults to the faster polars path when t
 """
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from typing import Any, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -169,7 +169,15 @@ def nearest_past_join(
         # and polars conversion either raised or silently coerced, and the dtype changed purely by enabling the
         # fallback chain -- the single-tier `merge_asof` path returns proper float columns for the same inputs.
         src_dtype = right_df[src_col].dtype
-        out[new_name] = pd.Series(np.nan, index=out.index, dtype=src_dtype if pd.api.types.is_float_dtype(src_dtype) else np.float64)
+        if pd.api.types.is_float_dtype(src_dtype):
+            seed_dtype: Any = src_dtype
+        elif pd.api.types.is_numeric_dtype(src_dtype) and not isinstance(src_dtype, pd.api.extensions.ExtensionDtype):
+            seed_dtype = np.float64  # plain int/bool columns become float64 with NaN, exactly as the single-tier merge_asof path does
+        else:
+            # string / category / datetime / object / nullable sources keep their dtype with all-NA values; a float64 seed raised or was coerced
+            # (FutureWarning on assignment) the moment a non-numeric match was written into it (audit 05-F16).
+            seed_dtype = src_dtype
+        out[new_name] = pd.Series(np.nan, index=out.index, dtype=seed_dtype)
     matched_tier = pd.Series(-1, index=out.index, dtype="int64")
     # Per-(row, column) outstanding mask -- a row must keep retrying at coarser tiers for whichever of its
     # OWN attached columns are still null, not get dropped from retry entirely the moment ANY ONE column

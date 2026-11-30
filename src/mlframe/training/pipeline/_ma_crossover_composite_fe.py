@@ -70,22 +70,20 @@ def apply_ma_crossover_composite_fe(
         return train_df, val_df, test_df
 
     weight_power = float(getattr(config, "ma_crossover_long_window_weight_power", 0.0) or 0.0)
-    if metadata is not None:
-        metadata["ma_crossover_columns"] = columns
-        metadata["ma_crossover_windows"] = windows
-        metadata["ma_crossover_long_window_weight_power"] = weight_power
 
     ts_arr = np.asarray(timestamps) if timestamps is not None else None
 
     def _slice(idx: Optional[np.ndarray], n_rows: int):
         """Slice group_ids/timestamps down to idx, or return (None, None) if idx doesn't match n_rows."""
-        if idx is None or group_ids is None:
+        if idx is None:
             return None, None
         idx_arr = np.asarray(idx)
-        if len(idx_arr) != n_rows:
+        if len(idx_arr) != n_rows or len(idx_arr) == 0:
             return None, None
-        _g = group_ids[idx_arr] if len(group_ids) > int(idx_arr.max()) else None
-        _t = ts_arr[idx_arr] if ts_arr is not None and len(ts_arr) > int(idx_arr.max()) else None
+        _max = int(idx_arr.max())
+        _g = group_ids[idx_arr] if group_ids is not None and len(group_ids) > _max else None
+        # timestamps are sliced independently of group_ids (51-F4): the global series must be time-ordered when group_ids is None.
+        _t = ts_arr[idx_arr] if ts_arr is not None and len(ts_arr) > _max else None
         return _g, _t
 
     _splits = {"train": (train_df, train_idx), "val": (val_df, val_idx), "test": (test_df, test_idx)}
@@ -106,11 +104,13 @@ def apply_ma_crossover_composite_fe(
             # across entities (40-F18). Refuse, naming the split.
             raise ValueError(f"ma_crossover: the {split_name} split has no row index aligned with group_ids (idx={None if idx is None else len(idx)}, rows={n_rows}); refusing to mix entities")
         order = t if t is not None else np.arange(n_rows, dtype=np.float64)
+        # One global series (no group_ids) with timestamps: the row-over-row delta must follow time, so the features are computed on the time-sorted series and put back (51-F4).
+        perm = np.argsort(np.asarray(t), kind="stable") if (g is None and t is not None) else None
         try:
             new_cols = pd.DataFrame(index=range(n_rows))
             for col in columns:
                 mas = _rolling_means(pd_df[col].to_numpy(dtype=np.float64), g, order, windows)
-                mas_series = {w: pd.Series(v.to_numpy()) for w, v in mas.items()}
+                mas_series = {w: pd.Series(v.to_numpy() if perm is None else v.to_numpy()[perm]) for w, v in mas.items()}
                 # NOTE: this pipeline's own config/metadata attribute keeps its established
                 # "ma_crossover_long_window_weight_power" name (internal wiring, and renaming a persisted
                 # metadata key would silently revert already-fitted/saved pipelines to weight_power=0.0 on
@@ -118,7 +118,12 @@ def apply_ma_crossover_composite_fe(
                 # short_window_weight_power.
                 result = ma_crossover_features(mas_series, column_prefix=f"{col}_ma_crossover", group_ids=g, short_window_weight_power=weight_power)
                 for c in result.columns:
-                    new_cols[c] = result[c].to_numpy()
+                    vals = result[c].to_numpy()
+                    if perm is not None:
+                        restored = np.empty_like(vals)
+                        restored[perm] = vals
+                        vals = restored
+                    new_cols[c] = vals
             out[split_name] = attach_new_columns(df, new_cols)
             if verbose:
                 logger.info("apply_ma_crossover_composite_fe[%s]: added %d column(s)", split_name, new_cols.shape[1])
@@ -126,6 +131,11 @@ def apply_ma_crossover_composite_fe(
             logger.warning("apply_ma_crossover_composite_fe: step failed for split %r; skipping the step for all splits.", split_name, exc_info=True)
             return train_df, val_df, test_df
 
+    # Persist the replay config only after every split succeeded (51-F3): metadata must not claim a step that did not run.
+    if metadata is not None:
+        metadata["ma_crossover_columns"] = columns
+        metadata["ma_crossover_windows"] = windows
+        metadata["ma_crossover_long_window_weight_power"] = weight_power
     return out["train"], out["val"], out["test"]
 
 

@@ -29,6 +29,31 @@ def make_data(n, seed=0):
     return x
 
 
+def _assert_fast_path_runs(vals):
+    """Guard: ``_get_nunique(vals, skip_nan=True)`` must really reach the njit kernel (it silently falls back to np.unique otherwise)."""
+    import mlframe.preprocessing.cleaning as cleaning_mod
+
+    calls = []
+    real_getter = cleaning_mod._get_count_distinct_njit
+
+    def spy():
+        kern = real_getter()
+
+        def wrapped(*a, **kw):
+            calls.append(1)
+            return kern(*a, **kw)
+
+        return wrapped
+
+    cleaning_mod._get_count_distinct_njit = spy
+    try:
+        cleaning_mod._get_nunique(vals, skip_nan=True)
+    finally:
+        cleaning_mod._get_count_distinct_njit = real_getter
+    if not calls:
+        raise AssertionError("CPX18 NEW arm did not run the njit count-distinct kernel: OLD and NEW would be the same code")
+
+
 def cpx18():
     print("=== CPX18: count distinct of values_in_span ===")
     for n in (100_000, 1_000_000):
@@ -36,16 +61,20 @@ def cpx18():
         x = make_data(n)
         q0, q1 = np.nanquantile(x, (0.1, 0.9))
         vis = x[(x >= q0) & (x <= q1)]  # no NaN
-        # also the non-quantile branch where values_in_span == values (has NaN)
+        _assert_fast_path_runs(vis)
+
         def old():
             return len(np.unique(vis))
+
         def new():
-            return _get_nunique(vis, skip_nan=False)
+            # skip_nan=True is the ONLY setting that takes the njit kernel; vis has no NaN so the count equals np.unique's.
+            return _get_nunique(vis, skip_nan=True)
+
         if not (old() == new()):
             raise AssertionError((old(), new()))
-        # NaN-containing case
-        old_n = len(np.unique(x))
-        new_n = _get_nunique(x, skip_nan=False)
+        # NaN-containing case: np.unique counts all NaNs as one distinct value, the kernel skips them
+        old_n = len(np.unique(x[~np.isnan(x)]))
+        new_n = _get_nunique(x, skip_nan=True)
         if not (old_n == new_n):
             raise AssertionError((old_n, new_n))
         to = best_of(old)

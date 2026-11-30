@@ -261,6 +261,8 @@ def audit_target_maturity(
     if ts.shape[0] != yy.shape[0]:
         raise ValueError(f"audit_target_maturity: timestamps has {ts.shape[0]} rows but y has {yy.shape[0]}.")
     finite = np.isfinite(yy)
+    # Non-finite timestamps (NaT / NaN) would sort last and poison every bin age, so drop them with the bad y rows (53-F4).
+    finite &= ~np.isnat(ts) if np.issubdtype(ts.dtype, np.datetime64) or np.issubdtype(ts.dtype, np.timedelta64) else np.isfinite(ts.astype("float64"))
     ts, yy = ts[finite], yy[finite]
     label = f" {target_name!r}" if target_name else ""
     if ts.size < min_bins * 3:

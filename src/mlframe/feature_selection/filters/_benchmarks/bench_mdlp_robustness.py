@@ -68,20 +68,23 @@ def _inject_outliers(x: np.ndarray, seed: int, kind: str) -> np.ndarray:
 
 def run_robustness_one(scenario: str, n: int, perturbation: str, method: str, seed: int) -> RobustnessResult:
     x, y = SCENARIOS[scenario](n, seed)
+    dup_rate = 0.0
     if perturbation.startswith("dup_"):
         dup_rate = float(perturbation.split("_", 1)[1])
-        x, y = _inject_duplicates(x, y, dup_rate, seed)
     elif perturbation.startswith("outlier_"):
         x = _inject_outliers(x, seed, perturbation.split("_", 1)[1])
     elif perturbation != "baseline":
         raise ValueError(perturbation)
 
     x_finite = np.isfinite(x)
-    n_eff = x.shape[0]
-    train_idx, test_idx = _split(np.arange(n_eff)[x_finite], y[x_finite], seed=seed)
     x_all, y_all = x[x_finite], y[x_finite]
+    train_idx, test_idx = _split(np.arange(x_all.shape[0]), y_all, seed=seed)
     x_tr, y_tr = x_all[train_idx], y_all[train_idx]
     x_te, y_te = x_all[test_idx], y_all[test_idx]
+    if dup_rate > 0.0:
+        # Duplicates go into the TRAIN part only, AFTER the split: duplicating before the split puts exact twins on both sides, so held-out
+        # RMSE would be measured partly on memorised training rows and over-splitting would be rewarded.
+        x_tr, y_tr = _inject_duplicates(x_tr, y_tr, dup_rate, seed)
 
     t0 = time.perf_counter()
     if method == "quantile5":

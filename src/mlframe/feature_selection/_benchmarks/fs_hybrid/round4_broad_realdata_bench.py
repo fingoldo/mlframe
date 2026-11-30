@@ -90,7 +90,9 @@ def _clean_xy(d, name, feat_budget):
     X = d.data
     if not isinstance(X, pd.DataFrame):
         X = pd.DataFrame(X)
-    X = X.apply(pd.to_numeric, errors="coerce").fillna(0.0)
+    from _real_beds import _impute_missing  # one preprocessing path with the harness real leg (10-F5): drop mostly-missing columns, median-impute the rest
+
+    X = _impute_missing(X.apply(pd.to_numeric, errors="coerce"))
     # drop zero-variance columns (pure noise / constant) -- cheap and helps the wide beds
     nunique = X.nunique()
     X = X.loc[:, nunique[nunique > 1].index]
@@ -284,8 +286,11 @@ def _is_oom(exc) -> bool:
     return isinstance(exc, MemoryError) or any(m in s for m in _OOM_MARKERS)
 
 
-def run_dataset(name, X, y, note):
-    """Run all strategies on one dataset (honest 60/40 stratified split). Returns list of result rows."""
+def run_dataset(name, X, y, note, reraise_oom=False):
+    """Run all strategies on one dataset (honest 60/40 stratified split). Returns list of result rows.
+
+    With ``reraise_oom`` an OOM-like strategy failure propagates so ``load_with_retry`` can retry the whole dataset at half budget (10-F4).
+    """
     _chk(f"DATASET {name}: shape={X.shape} pos_rate={round(float(y.mean()),3)} note=[{note}]")
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=0, stratify=y)
     rows = []
@@ -297,6 +302,8 @@ def run_dataset(name, X, y, note):
             _chk(f"  {name}/{nm:10s} n={r['n']:4d} {r['fit_s']:6.1f}s mean={r['auc_mean']} prod={r.get('auc_prod')} "
                  f"lgbm={r.get('lgbm')} logit={r.get('logit')} knn={r.get('knn')}")
         except Exception as e:
+            if reraise_oom and _is_oom(e):
+                raise
             logger.debug("strategy %s/%s failed: %s: %s", name, nm, type(e).__name__, e)
             _chk(f"  {name}/{nm:10s} STRATEGY FAILED: {type(e).__name__}: {e}")
             rows.append(dict(dataset=name, strategy=nm, n=-1, fit_s=-1.0, auc_mean=float("nan"),
@@ -313,7 +320,7 @@ def load_with_retry(name, kw):
             X, y, note = load_one(name, kw, rb, fb)
             if attempt == 1:
                 note = note + " | RETRY (reduced budget after OOM)"
-            return run_dataset(name, X, y, note)
+            return run_dataset(name, X, y, note, reraise_oom=(attempt == 0))
         except Exception as e:
             logger.debug("load_with_retry attempt=%s for %s failed: %s: %s", attempt, name, type(e).__name__, e)
             if _is_oom(e) and attempt == 0:

@@ -29,3 +29,11 @@ Scope: slice manifest 37_reporting-1.txt (90 files, ~15.9k lines) at master comm
 - `fairness_calibration.py` composer path (aside from F4): finite masking, group cap and degenerate-group skipping.
 
 - 37-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). join() already runs only hooks whose future is done and keeps the rest registered in self._hooks. Tests: tests/test_w1130_misc_packages.py
+
+- 37-F2: FIXED. _shared_arrays.py share(): explicit-key hit with different shape/dtype now retires the old entry under a ('retired', seq) key and repoints _by_name, so release()/close() still unlink it and the new entry's refcount is untouched. Tests: test_w1201_p2_batch_11.py::test_shared_pool_key_reuse_with_other_shape_keeps_old_segment_reachable
+
+- 37-F3: FIXED. calibration_drift.py: rows with non-finite label or score are dropped before sorting/windowing (empty result if none remain), so NaN labels no longer become INT64_MIN. Tests: test_calibration_drift_ignores_nan_labels_and_scores
+
+- 37-F4: FIXED. fairness_calibration.py compute_subgroup_ece_disparity: records kept group sizes and grades the gap with the same null_ece_scale noise floor as the figure composer. Tests: test_headless_fairness_verdict_uses_noise_floor
+
+- 37-F5: FIXED. _error_analysis_splits.py: new _drop_missing drops NaN/None per split before np.unique in _classrate_panel, removing the KeyError: nan. Tests: test_classrate_panel_survives_nan_labels

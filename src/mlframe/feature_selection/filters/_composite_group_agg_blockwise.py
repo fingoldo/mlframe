@@ -16,8 +16,8 @@ logger = logging.getLogger(__name__)
 
 
 def _composite_full_matrix_bytes(n_rows: int, n_keys: int, n_num: int, n_stats: int) -> int:
-    """Bytes of the full broadcast of composite aggregates: a column per (source, stat) plus the z and ratio residuals, 8 bytes each, n rows."""
-    return int(n_rows) * 8 * int(n_num) * (int(n_stats) + 2) * max(1, min(int(n_keys), 1))
+    """Bytes of the full broadcast of composite aggregates: per key set (``n_keys``) a column per (source, stat) plus the z and ratio residuals, 8 bytes each, n rows."""
+    return int(n_rows) * 8 * int(n_num) * (int(n_stats) + 2) * max(1, int(n_keys))
 
 
 def _composite_block_budget_bytes() -> int:

@@ -395,12 +395,31 @@ def _anchor_features_for_segment_dispatch(label: np.ndarray, is_anchor: np.ndarr
     return _anchor_features_for_segment(label, is_anchor, K_slope)
 
 
+def _anchor_features_strictly_past(label: np.ndarray, is_anchor: np.ndarray, K_slope: int) -> dict:
+    """Anchor features for ONE segment where row ``i`` sees only anchors at rows ``< i`` (its own label never leaks into its own features).
+
+    Implemented by delaying every anchor one row (the OLS slope is translation-invariant in the row index), then correcting ``rows_since`` (+1) and
+    re-projecting ``linear_extrap_pred`` from the true distance to the anchor."""
+    d_label = np.full(label.size, np.nan, dtype=np.float64)
+    d_anchor = np.zeros(label.size, dtype=bool)
+    if label.size > 1:
+        d_label[1:] = label[:-1]
+        d_anchor[1:] = is_anchor[:-1]
+    feats = _anchor_features_for_segment_dispatch(d_label, d_anchor, K_slope)
+    rows_since = feats["rows_since"] + 1.0
+    last_val = feats["last_anchor_value"]
+    slope = feats["local_slope"]
+    extrap = last_val + np.where(np.isfinite(slope), slope, 0.0) * rows_since
+    return {"rows_since": rows_since, "last_anchor_value": last_val, "local_slope": slope, "linear_extrap_pred": extrap}
+
+
 def add_anchor_extrapolation_features(
     label: np.ndarray,
     is_anchor: np.ndarray,
     group_ids: Optional[np.ndarray] = None,
     *,
     K_slope: int = 10,
+    strictly_past: bool = False,
 ) -> dict:
     """Compute four leak-safe anchor-based features per row.
 
@@ -421,6 +440,11 @@ def add_anchor_extrapolation_features(
         Rolling-window length (in anchors, NOT rows) for the local
         slope estimate. Default 10. Smaller = more responsive to
         recent anchors; larger = smoother / more biased estimate.
+    strictly_past
+        Default ``False``: an anchor row sees ITS OWN label (``last_anchor_value == label`` and
+        ``linear_extrap_pred == label`` on anchor rows), so these features must not be fitted on rows whose
+        ``label`` is the training target. ``True`` hides the current row's own anchor (row ``i`` sees only
+        anchors at rows ``< i``); use it for any row whose label is the target.
 
     Returns
     -------
@@ -450,8 +474,10 @@ def add_anchor_extrapolation_features(
         f"linear_extrap_pred_K{K_slope}": np.full(n, np.nan, dtype=np.float64),
     }
 
+    seg_fn = _anchor_features_strictly_past if strictly_past else _anchor_features_for_segment_dispatch
+
     if group_ids is None:
-        feats = _anchor_features_for_segment_dispatch(label, is_anchor, K_slope)
+        feats = seg_fn(label, is_anchor, K_slope)
         out["rows_since_last_anchor"] = feats["rows_since"]
         out["last_anchor_value"] = feats["last_anchor_value"]
         out[f"last_anchor_local_slope_K{K_slope}"] = feats["local_slope"]
@@ -463,7 +489,7 @@ def add_anchor_extrapolation_features(
         idx_seg = sort_idx[s:e]
         seg_label = label[idx_seg]
         seg_anchor = is_anchor[idx_seg]
-        feats = _anchor_features_for_segment_dispatch(seg_label, seg_anchor, K_slope)
+        feats = seg_fn(seg_label, seg_anchor, K_slope)
         out["rows_since_last_anchor"][idx_seg] = feats["rows_since"]
         out["last_anchor_value"][idx_seg] = feats["last_anchor_value"]
         out[f"last_anchor_local_slope_K{K_slope}"][idx_seg] = feats["local_slope"]

@@ -1,5 +1,7 @@
 """The relevance filter of the grouped aggregates scores its columns in one batched workload with the values of the per-column calls."""
 
+import importlib.util
+
 import numpy as np
 import pytest
 
@@ -7,6 +9,7 @@ from mlframe.feature_selection.filters import _grouped_agg_fe as G
 from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, _cmi_gpu_enabled, quantile_bin_columns
 
 
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="the device CMI needs cupy")
 def test_batched_marginal_mi_equals_the_per_column_values(monkeypatch):
     """Thirty binned columns against a binary target: equal to ``_cmi_from_binned(column, y, None)`` to rounding."""
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT", "1")

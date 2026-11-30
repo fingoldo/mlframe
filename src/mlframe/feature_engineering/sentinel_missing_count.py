@@ -18,6 +18,7 @@ spike), the same signature a human eyeballing ``value_counts()`` would use to sp
 """
 from __future__ import annotations
 
+import warnings
 from typing import Any, Mapping, Optional, Sequence, Union
 
 import numpy as np
@@ -103,6 +104,24 @@ def detect_sentinel_values(
     return detected
 
 
+def fit_sentinel_map(
+    df: pd.DataFrame,
+    sentinel: Any = -1,
+    columns: Optional[Sequence[str]] = None,
+    min_ratio: float = 5.0,
+    min_fraction: float = 0.01,
+) -> dict[str, Any]:
+    """Fit step for the train/serve-safe path: resolve ONE sentinel per column on the TRAIN frame (detected spike, else the global ``sentinel``).
+
+    Pass the returned mapping as ``per_column_sentinels`` to :func:`add_sentinel_missing_count_feature` for train, test and every serving frame, so
+    all of them count the same codes. ``auto_detect_sentinels=True`` re-detects on whatever frame it is handed and can disagree across frames
+    (a one-row serving frame never has enough distinct values to detect anything; audit 05-F20).
+    """
+    cols = list(columns) if columns is not None else list(df.columns)
+    detected = detect_sentinel_values(df, cols, min_ratio=min_ratio, min_fraction=min_fraction)
+    return {col: detected.get(col, sentinel) for col in cols}
+
+
 def add_sentinel_missing_count_feature(
     df: pd.DataFrame,
     sentinel: Any = -1,
@@ -139,6 +158,12 @@ def add_sentinel_missing_count_feature(
     auto_detect_min_ratio, auto_detect_min_fraction
         Forwarded to :func:`detect_column_sentinel`.
 
+    Notes
+    -----
+    ``auto_detect_sentinels=True`` detects on the frame passed here, so train / test / a single-row serving frame can resolve different
+    sentinels (train/serve skew). It is for exploration; for production fit once with :func:`fit_sentinel_map` and pass the result as
+    ``per_column_sentinels`` everywhere (a ``UserWarning`` is emitted when a column is auto-detected here).
+
     Returns
     -------
     pd.DataFrame
@@ -155,15 +180,24 @@ def add_sentinel_missing_count_feature(
         counts = np.sum(values == sentinel, axis=1, dtype=np.int64)
     else:
         resolved: dict[str, set] = {}
+        auto_detected_cols: list[str] = []
         for col in cols:
             if per_column_sentinels is not None and col in per_column_sentinels:
                 resolved[col] = _as_sentinel_set(per_column_sentinels[col])
             elif auto_detect_sentinels:
                 detected = detect_column_sentinel(df[col], min_ratio=auto_detect_min_ratio, min_fraction=auto_detect_min_fraction)
                 resolved[col] = {detected} if detected is not None else set()
+                auto_detected_cols.append(col)
             else:
                 resolved[col] = {sentinel}
 
+        if auto_detected_cols:
+            warnings.warn(
+                f"add_sentinel_missing_count_feature: sentinels for {len(auto_detected_cols)} column(s) were auto-detected on THIS frame; train, test and "
+                "serving frames can resolve different sentinels. Fit once with fit_sentinel_map(train_df) and pass it as per_column_sentinels.",
+                UserWarning,
+                stacklevel=2,
+            )
         # Per-column sentinel sets can't share one vectorized array comparison (each column's sentinel set
         # differs), so this path pays one np.isin per column -- still one numpy pass per column, no Python
         # per-cell loop.
@@ -180,4 +214,4 @@ def add_sentinel_missing_count_feature(
     return out
 
 
-__all__ = ["add_sentinel_missing_count_feature", "detect_column_sentinel", "detect_sentinel_values"]
+__all__ = ["add_sentinel_missing_count_feature", "detect_column_sentinel", "detect_sentinel_values", "fit_sentinel_map"]

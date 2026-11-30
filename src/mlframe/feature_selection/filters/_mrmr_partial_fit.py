@@ -222,6 +222,9 @@ def partial_fit(
             )
             min_recompute = window
 
+    # Per-row caller weights are validated on EVERY call (a buffered-only batch too) and kept next to the buffers, so a refit weights each buffered row by its own weight.
+    w_new = _validated_batch_weights(sample_weight, len(X_df))
+
     # First call -> initialise buffer + delegate to fit on the new batch.
     is_first = getattr(self, "_partial_fit_X_buffer_", None) is None or getattr(self, "_partial_fit_y_buffer_", None) is None
     if is_first:
@@ -232,14 +235,15 @@ def partial_fit(
         X_buf, y_buf = X_df.reset_index(drop=True), y_ser.reset_index(drop=True)
         if window is not None and len(X_buf) > window:
             X_buf, y_buf, batch_sizes = _apply_rolling_window(X_buf, y_buf, batch_sizes, window)
+        w_buf = w_new[-len(X_buf) :]  # the rolling window keeps the trailing rows, so the weights follow
         self._partial_fit_X_buffer_ = X_buf
         self._partial_fit_y_buffer_ = y_buf
+        self._partial_fit_w_buffer_ = w_buf
         self._partial_fit_batch_sizes_ = batch_sizes
         self._partial_fit_n_seen_ = len(X_buf)
         self._partial_fit_n_since_refit_ = 0
-        # Run the full fit. Decay on a first call is moot (single batch),
-        # so pass sample_weight straight through (caller-supplied or None).
-        _fit_from_partial_fit(self, X_buf, y_buf, sample_weight=sample_weight, **fit_params)
+        # Run the full fit. Decay on a first call is moot (single batch), so the caller's weights (trimmed with the window) go straight through; None stays None.
+        _fit_from_partial_fit(self, X_buf, y_buf, sample_weight=None if sample_weight is None else w_buf, **fit_params)
         return self
 
     # Subsequent call -> append, roll, possibly recompute.
@@ -260,14 +264,20 @@ def partial_fit(
     pending.append((X_df, y_ser))
     batch_sizes.append(len(X_df))
     n_rows = len(X_buf) + sum(len(x) for x, _ in pending)
+    w_old = getattr(self, "_partial_fit_w_buffer_", None)
+    if w_old is None or len(w_old) != n_rows - len(X_df):
+        w_old = np.ones(n_rows - len(X_df), dtype=np.float64)  # Intentional float64: streaming weight sums need double precision; legacy / out-of-sync state: earlier rows count as unweighted
+    w_all = np.concatenate([w_old, w_new])
 
     if window is not None and n_rows > window:
         X_buf, y_buf = _merge_pending(X_buf, y_buf, pending)
         pending = []
         X_buf, y_buf, batch_sizes = _apply_rolling_window(X_buf, y_buf, batch_sizes, window)
+        w_all = w_all[-len(X_buf) :]
 
     self._partial_fit_X_buffer_ = X_buf
     self._partial_fit_y_buffer_ = y_buf
+    self._partial_fit_w_buffer_ = w_all
     self._partial_fit_pending_ = pending or None
     self._partial_fit_batch_sizes_ = batch_sizes
     self._partial_fit_n_seen_ = int(getattr(self, "_partial_fit_n_seen_", 0)) + len(X_df)
@@ -294,8 +304,8 @@ def partial_fit(
     else:
         weights = np.ones(len(X_buf), dtype=_crit_np_dtype())
 
-    if sample_weight is not None:
-        _weight_trailing_batch(weights, sample_weight, batch_sizes, len(X_df))
+    # Every buffered row keeps the weight its own batch came with (``w_all`` is aligned with the merged buffer).
+    weights = weights * w_all.astype(weights.dtype, copy=False)
 
     self._partial_fit_n_since_refit_ = 0
     _fit_from_partial_fit(self, X_buf, y_buf, sample_weight=weights, **fit_params)
@@ -311,30 +321,14 @@ def _merge_pending(X_buf: pd.DataFrame, y_buf: pd.Series, pending: list) -> tupl
     return X_all, y_all
 
 
-def _weight_trailing_batch(weights, sample_weight, batch_sizes, n_new_rows):
-    """Multiply the newest batch's decay weights by the caller's ``sample_weight``, trimming the caller weights to the rows the rolling window kept."""
-    sw_new = np.asarray(sample_weight, dtype=_crit_np_dtype()).ravel()
-    kept_new = batch_sizes[-1]
-    # The trailing-slice recovery below is only a legitimate
-    # recovery when the CURRENT batch was actually truncated by the rolling window (kept_new < n_new_rows
-    # - fewer rows survived than the caller's sample_weight covers). When no truncation occurred
-    # (kept_new == n_new_rows, the common case with the default partial_fit_window=None), a length
-    # mismatch is a genuine caller error: a too-LONG sample_weight used to be silently sliced
-    # (`sw_new[-kept_new:]`) and misattributed to the wrong rows with zero warning, instead of raising
-    # the same actionable error the too-short branch already gives.
-    _window_truncated = kept_new < n_new_rows
-    if sw_new.shape[0] != n_new_rows:
-        if not _window_truncated:
-            raise ValueError(f"MRMR.partial_fit: sample_weight length {sw_new.shape[0]} " f"does not align with the new batch length {n_new_rows}.")
-        # New batch may have been partially truncated by the rolling
-        # window. Trim sw_new to the surviving suffix of the new batch.
-        if sw_new.shape[0] >= kept_new:
-            sw_new = sw_new[-kept_new:]
-        else:
-            raise ValueError(f"MRMR.partial_fit: sample_weight length {sw_new.shape[0]} " f"does not align with the new batch length {n_new_rows}.")
-    # Apply the caller weights to the trailing block (new batch survivors).
-    n_new_kept = batch_sizes[-1]
-    weights[-n_new_kept:] = weights[-n_new_kept:] * sw_new[-n_new_kept:]
+def _validated_batch_weights(sample_weight: Any, n_rows: int) -> np.ndarray:
+    """The caller's per-row weights of one batch as a double-precision vector of ``n_rows`` (ones when none were given); a wrong length raises."""
+    if sample_weight is None:
+        return np.ones(n_rows, dtype=np.float64)  # Intentional float64: streaming weight sums need double precision
+    w = np.asarray(sample_weight, dtype=np.float64).ravel()  # Intentional float64: streaming weight sums need double precision
+    if w.shape[0] != n_rows:
+        raise ValueError(f"MRMR.partial_fit: sample_weight length {w.shape[0]} does not align with the new batch length {n_rows}.")
+    return w
 
 
 def _fit_from_partial_fit(est, X, y, **kwargs):

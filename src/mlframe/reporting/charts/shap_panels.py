@@ -317,6 +317,18 @@ def _as_frame_and_names(X: Any, feature_names: Optional[Sequence[str]]) -> Tuple
 _SCORE_PROXY_POOL_FACTOR: int = 10
 
 
+def _pooled_score_proxy(model: Any, carrier: Any, n: int, cap: int, seed: int) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+    """``(pool_idx, proxy)``: the score proxy over a random pool of at most ``cap * _SCORE_PROXY_POOL_FACTOR`` rows, never the whole frame.
+
+    ``proxy[k]`` scores row ``pool_idx[k]``; the caller picks its ``cap`` rows from the pool and maps back through ``pool_idx``.
+    """
+    pool_idx = np.arange(n)
+    if n > cap * _SCORE_PROXY_POOL_FACTOR:
+        pool_idx = np.sort(np.random.default_rng(seed).choice(n, size=cap * _SCORE_PROXY_POOL_FACTOR, replace=False))
+    proxy = _score_proxy(model, _row_subset(carrier, pool_idx) if pool_idx.size != n else carrier, pool_idx.size)
+    return pool_idx, proxy
+
+
 def _score_proxy(model: Any, carrier: Any, n: int) -> Optional[np.ndarray]:
     """A per-row magnitude proxy so the subsample keeps the tail rows (large |score| / |residual|).
 
@@ -676,10 +688,7 @@ def shap_summary_and_dependence(
         return _cb_skip
 
     cap = max_rows if tree else min(max_rows, kernel_max_rows)
-    pool_idx = np.arange(n)
-    if n > cap * _SCORE_PROXY_POOL_FACTOR:
-        pool_idx = np.sort(np.random.default_rng(seed).choice(n, size=cap * _SCORE_PROXY_POOL_FACTOR, replace=False))
-    proxy = _score_proxy(model, _row_subset(carrier, pool_idx) if pool_idx.size != n else carrier, pool_idx.size)
+    pool_idx, proxy = _pooled_score_proxy(model, carrier, n, cap, seed)
     idx = pool_idx[subsample_preserving_extremes(
         np.arange(pool_idx.size), sample_size=min(cap, pool_idx.size), extreme_values=proxy,
         k_extremes=_K_EXTREMES, rng=seed,

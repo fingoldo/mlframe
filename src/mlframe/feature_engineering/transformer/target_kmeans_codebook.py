@@ -81,6 +81,9 @@ def compute_target_kmeans_codebook_features(
                 cluster_y_mean[c] = float(y_t[mask].mean())
                 cluster_size[c] = float(mask.mean())  # a share of the train rows: a raw count is fold-sized in Mode A and full-sized in Mode B
         query_labels = km.predict(Xq_aug)
+        # KMeans labels are arbitrary per fit: emit the cluster's rank by ascending y-mean (ties by index) so the id is an ordinal comparable across folds (07-F6).
+        canon = np.empty(n_clusters_eff, dtype=np.int64)
+        canon[np.argsort(cluster_y_mean, kind="stable")] = np.arange(n_clusters_eff)
         agg_y = cluster_y_mean[query_labels].astype(np.float32)
         agg_size = cluster_size[query_labels].astype(np.float32)
         # Distance to nearest 3 centroids
@@ -88,7 +91,7 @@ def compute_target_kmeans_codebook_features(
         d_sort = np.sort(d_all, axis=1)
         nearest_d = d_sort[:, 0].astype(np.float32)
         log_d_3rd = np.log(d_sort[:, min(2, n_clusters_eff - 1)] + 1e-9).astype(np.float32)
-        return np.column_stack([query_labels.astype(np.float32), agg_y, agg_size, nearest_d, log_d_3rd])
+        return np.column_stack([canon[query_labels].astype(np.float32), agg_y, agg_size, nearest_d, log_d_3rd])
 
     def _make_df(feats):
         """Split the flat ``_process`` output into the 5 named output columns, cast to the requested output ``dtype``."""

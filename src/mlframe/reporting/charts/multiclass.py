@@ -527,6 +527,10 @@ def _top_k_acc_panel(y_true, y_proba, classes, *, y_pred=None) -> PanelSpec:
     valid = y_arr >= 0
     y_arr = y_arr[valid]
     proba = y_proba[valid]
+    # A NaN true-class score ranks as "no class outscores it" and counted as correct at every k; drop such rows and demote NaN rivals (audit 38-F2).
+    ok_rows = np.isfinite(np.take_along_axis(proba, y_arr[:, None], axis=1)[:, 0]) if len(y_arr) else np.zeros(0, dtype=bool)
+    y_arr = y_arr[ok_rows]
+    proba = np.where(np.isnan(proba[ok_rows]), -np.inf, proba[ok_rows])
     n = len(y_arr)
     if n == 0:
         # A line of zeros is indistinguishable from a model that gets every row wrong; say WHY instead.

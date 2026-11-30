@@ -10,3 +10,5 @@ Scope: partial read of the 58-file slice at master c7cba51dc. Read in full: core
 ## Checked, no finding
 - core/_target_rows.py: `mask_signature` includes the mask size, so equal-prefix masks of different length do not collide. `build_target_rows` keeps `split_idx[pos] == idx`. `without` rebuilds the signature from the dropped set.
 - feature_handling/fingerprint.py: the `_fp_cache_key` `hash(tuple(cols))` is process-local, and the cache is in-memory only.
+
+- 49-F1: FIXED. feature_handling/apply.py _target_content_token: object-dtype targets are hashed by content via pd.util.hash_pandas_object(index=False) instead of PyObject pointer bytes. Tests: test_49_f1

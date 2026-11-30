@@ -98,7 +98,7 @@ def _naive_accepted_set_stable(accepted_history, patience):
     return all(s == recent[0] for s in recent[1:])
 
 
-def _tentative_near_boundary(hits, tentative_indices, iteration, n_tests, pvalue, margin, null_p=0.5):
+def _tentative_near_boundary(hits, tentative_indices, iteration, n_tests, pvalue, margin, null_p=0.5, reject_p=0.5):
     """Margin gate primitive: is ANY still-tentative feature within ``margin`` of crossing a binomial threshold?
 
     Replays the EXACT prod decision statistic used in ``test_features``: a two-sided-style pair of one-sided exact
@@ -120,13 +120,13 @@ def _tentative_near_boundary(hits, tentative_indices, iteration, n_tests, pvalue
         acc_pc = min(_binom_test_cached(int(h), n=iteration, p=null_p, alternative="greater") * n_tests, 1.0)
         if acc_pc < thr:
             return True
-        rej_pc = min(_binom_test_cached(int(h), n=iteration, p=null_p, alternative="less") * n_tests, 1.0)
+        rej_pc = min(_binom_test_cached(int(h), n=iteration, p=reject_p, alternative="less") * n_tests, 1.0)
         if rej_pc < thr:
             return True
     return False
 
 
-def _should_stop_tentative_tail(accepted_history, hits, tentative_indices, iteration, n_tests, pvalue, patience, margin, null_p=0.5):
+def _should_stop_tentative_tail(accepted_history, hits, tentative_indices, iteration, n_tests, pvalue, patience, margin, null_p=0.5, reject_p=0.5):
     """MARGIN-GATED adaptive trial-stop (the SHIPPED safe rule).
 
     Stop the trial loop ONLY when BOTH hold:
@@ -142,7 +142,7 @@ def _should_stop_tentative_tail(accepted_history, hits, tentative_indices, itera
     if not _naive_accepted_set_stable(accepted_history, patience):
         return False
     # Plateau reached; refuse to stop while any tentative feature is still near a boundary.
-    return not _tentative_near_boundary(hits, tentative_indices, iteration, n_tests, pvalue, margin, null_p=null_p)
+    return not _tentative_near_boundary(hits, tentative_indices, iteration, n_tests, pvalue, margin, null_p=null_p, reject_p=reject_p)
 
 
 def _per_row_stratify_array(stratify, n: int):
@@ -483,8 +483,7 @@ def _run_boruta_trials(self) -> Any:
                 logger.info("BorutaShap: runtime budget %.1f min exceeded after trial %d/%d; stopping with features decided so far.", _max_runtime_mins, trial + 1, self.n_trials)
             break
         if _stop_file and _stop_file_exists(_stop_file):
-            if self.verbose:
-                logger.info("BorutaShap: stop_file %r found after trial %d/%d; stopping with features decided so far.", _stop_file, trial + 1, self.n_trials)
+            logger.warning("BorutaShap: stop_file %r found after trial %d/%d; stopping with features decided so far.", _stop_file, trial + 1, self.n_trials)
             break
     return pbar
 

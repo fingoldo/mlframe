@@ -87,7 +87,8 @@ def fast_binary_confusion_metrics_block(
         row_pos = (tp + fn) / n
         col_pos = (tp + fp) / n
         p_e = row_pos * col_pos + (1.0 - row_pos) * (1.0 - col_pos)
-        cohen_kappa = 0.0 if (1.0 - p_e) == 0 else (p_o - p_e) / (1.0 - p_e)
+        # 34-F4: one class throughout -> chance agreement is 1; perfect observed agreement is kappa 1.0 (as cohen_kappa_binary), not 0.
+        cohen_kappa = (1.0 if p_o >= 1.0 else 0.0) if (1.0 - p_e) == 0 else (p_o - p_e) / (1.0 - p_e)
 
     # F-beta family - precision/recall reused
     def _fb(b: float) -> float:

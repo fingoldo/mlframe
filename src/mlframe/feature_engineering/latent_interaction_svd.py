@@ -39,6 +39,22 @@ def _positions_in(vocab: np.ndarray, values: np.ndarray) -> np.ndarray:
     return np.array([index.get(v, -1) for v in values], dtype=np.int64)
 
 
+def _event_weights(
+    events_df: pd.DataFrame,
+    weight_col: Optional[str],
+    time_col: Optional[str],
+    time_decay_half_life: Optional[float],
+    reference_time: Optional[float],
+) -> Tuple[np.ndarray, Optional[float]]:
+    """Per-event weights (count or ``weight_col``) with the optional time decay applied, and the decay anchor actually used (``None`` without decay)."""
+    weights = events_df[weight_col].to_numpy(dtype=np.float64) if weight_col is not None else np.ones(len(events_df), dtype=np.float64)
+    if time_col is None or time_decay_half_life is None:
+        return weights, None
+    t = events_df[time_col].to_numpy(dtype=np.float64)
+    ref = float(reference_time) if reference_time is not None else float(t.max())
+    return weights * 0.5 ** ((ref - t) / time_decay_half_life), ref
+
+
 def _weighted_matrix(
     events_df: pd.DataFrame,
     row_entity: str,
@@ -56,13 +72,7 @@ def _weighted_matrix(
     fraction of its RAW (pre-TF-IDF) interaction weight mass that landed on column entities absent from
     ``col_uniq`` (always 0 when ``col_uniq`` is None, i.e. the normal fit path with no frozen vocabulary).
     """
-    weights = events_df[weight_col].to_numpy(dtype=np.float64) if weight_col is not None else np.ones(len(events_df), dtype=np.float64)
-
-    if time_col is not None and time_decay_half_life is not None:
-        t = events_df[time_col].to_numpy(dtype=np.float64)
-        ref = float(reference_time) if reference_time is not None else float(t.max())
-        decay = 0.5 ** ((ref - t) / time_decay_half_life)
-        weights = weights * decay
+    weights, _ = _event_weights(events_df, weight_col, time_col, time_decay_half_life, reference_time)
 
     row_vals = events_df[row_entity].to_numpy()
     col_vals = events_df[col_entity].to_numpy()
@@ -109,6 +119,7 @@ class FittedLatentInteractionSvd:
     svd: "TruncatedSVD"
     row_entity: str
     col_entity: str
+    reference_time: Optional[float] = None  # the fit-time decay anchor, reused as transform's default so batches share one time origin
 
     def transform_new_entities(
         self,
@@ -138,6 +149,10 @@ class FittedLatentInteractionSvd:
             empty = pd.DataFrame(columns=[*col_names, "oov_weight_fraction"])
             empty.index.name = self.row_entity
             return empty
+        # Without an explicit anchor the decay would be anchored at THIS batch's latest event, shifting every weight relative to the fitted
+        # basis (audit 05-F17); default to the anchor the basis was fitted with.
+        if reference_time is None:
+            reference_time = self.reference_time
         row_uniq = np.unique(events_df[self.row_entity].to_numpy())
         M, row_uniq, _, row_oov_fraction = _weighted_matrix(
             events_df,
@@ -187,7 +202,8 @@ def latent_interaction_features(
     time_col, time_decay_half_life, reference_time
         When all three are given, each event's weight (count or ``weight_col``) is multiplied by
         ``0.5 ** ((reference_time - time_col) / time_decay_half_life)`` before aggregation -- more recent
-        events contribute more. ``reference_time`` defaults to ``events_df[time_col].max()``.
+        events contribute more. ``reference_time`` defaults to ``events_df[time_col].max()``; that fit-time anchor is stored on the
+        fitted object and reused by ``transform_new_entities`` unless it is given its own ``reference_time``.
     use_tfidf
         Apply TF-IDF reweighting (via ``sklearn.feature_extraction.text.TfidfTransformer``, treating each
         row-entity's interaction-count vector as a "document" over item "terms") to the (possibly time-
@@ -213,13 +229,7 @@ def latent_interaction_features(
     if row_entity not in events_df.columns or col_entity not in events_df.columns:
         raise ValueError(f"latent_interaction_features: {row_entity!r}/{col_entity!r} must both be columns of events_df")
 
-    weights = events_df[weight_col].to_numpy(dtype=np.float64) if weight_col is not None else np.ones(len(events_df), dtype=np.float64)
-
-    if time_col is not None and time_decay_half_life is not None:
-        t = events_df[time_col].to_numpy(dtype=np.float64)
-        ref = float(reference_time) if reference_time is not None else float(t.max())
-        decay = 0.5 ** ((ref - t) / time_decay_half_life)
-        weights = weights * decay
+    weights, fit_reference_time = _event_weights(events_df, weight_col, time_col, time_decay_half_life, reference_time)
 
     row_uniq, row_inv = np.unique(events_df[row_entity].to_numpy(), return_inverse=True)
     col_uniq, col_inv = np.unique(events_df[col_entity].to_numpy(), return_inverse=True)
@@ -258,7 +268,9 @@ def latent_interaction_features(
 
     if not return_fitted:
         return row_df, col_df
-    fitted = FittedLatentInteractionSvd(col_uniq=col_uniq, tfidf=tfidf, svd=svd, row_entity=row_entity, col_entity=col_entity)
+    fitted = FittedLatentInteractionSvd(
+        col_uniq=col_uniq, tfidf=tfidf, svd=svd, row_entity=row_entity, col_entity=col_entity, reference_time=fit_reference_time
+    )
     return row_df, col_df, fitted
 
 

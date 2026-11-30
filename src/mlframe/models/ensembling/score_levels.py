@@ -40,6 +40,9 @@ def run_ensembling_levels(
 
         # Common parameters for all ensemble methods
         common_params = dict(base_params, level_models_and_predictions=level_models_and_predictions, ensembling_level=ensembling_level)
+        if ensembling_level > 0:
+            # precomputed_weights are aligned to the level-0 members; at level >= 1 the members are flavour ensembles (35-F3).
+            common_params["precomputed_weights"] = None
 
         if len(ensembling_methods) > 1 and effective_n_jobs > 1:
             # loky pickles kwargs across worker boundaries; closure-captured metrics/lambdas

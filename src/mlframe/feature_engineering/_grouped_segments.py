@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Tuple, cast
 
 import numpy as np
+import pandas as pd
 
 try:
     from numba import njit
@@ -75,8 +76,14 @@ def iter_group_segments(
     O(n log n) time, O(n) memory. Standalone (callers that need the
     raw indices for custom iteration use this directly without
     paying for the ``per_group_apply`` callback machinery).
+
+    Null group ids (float NaN, ``None``/``pd.NA`` in object keys) form ONE explicit group: NaN != NaN would otherwise
+    split every NaN row into its own singleton group, and ``None`` mixed with strings makes the sort raise TypeError.
     """
     g = np.ascontiguousarray(group_ids)
+    if g.dtype.kind in "fOc" and g.size and bool(pd.isna(g).any()):
+        # codes of non-null keys follow first appearance; the null sentinel -1 sorts first. Only the grouping matters to callers.
+        g = np.ascontiguousarray(pd.factorize(g, use_na_sentinel=True)[0])
     n = g.size
     if n == 0:
         return (

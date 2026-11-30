@@ -94,9 +94,11 @@ def _triplet_recipe_for_name(name: str, X: pd.DataFrame, basis: str) -> Optional
                 basis_a = basis_route_by_moments(x_i)
                 basis_b = basis_route_by_moments(x_j)
                 basis_c = basis_route_by_moments(x_k)
-            except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-                _otf_logger.debug("suppressed: %s", e)
-                pass
+            except Exception as e:
+                log_throttle(
+                    _otf_logger, "triplet_recipe_basis_route_failed", logging.WARNING,
+                    "hybrid_orth_mi_triplet_fe_with_recipes: moment-based basis routing failed for %r (%s: %s); keeping the requested basis.", name, type(e).__name__, e,
+                )
         # REPLAY-FIDELITY FIX: freeze each leg's fit-time basis-preprocess params
         # (z-score mean/std, min-max lo/hi, ...) so ``transform()`` replays the basis axis
         # byte-exactly instead of refitting it from the apply-time rows (slice-replay corruption).
@@ -106,9 +108,12 @@ def _triplet_recipe_for_name(name: str, X: pd.DataFrame, basis: str) -> Optional
             _, _pp_a = _evaluate_basis_column(x_i, basis_a, deg_a, return_params=True)
             _, _pp_b = _evaluate_basis_column(x_j, basis_b, deg_b, return_params=True)
             _, _pp_c = _evaluate_basis_column(x_k, basis_c, deg_c, return_params=True)
-        except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-            _otf_logger.debug("suppressed: %s", e)
-            pass
+        except Exception as e:
+            log_throttle(
+                _otf_logger, "triplet_recipe_freeze_params_failed", logging.WARNING,
+                "hybrid_orth_mi_triplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
+                name, type(e).__name__, e,
+            )
         return build_orth_triplet_cross_recipe(
             name=name,
             src_a_name=col_i,
@@ -145,8 +150,12 @@ def _triplet_recipe_for_name(name: str, X: pd.DataFrame, basis: str) -> Optional
             # Intentional float64: value construction of the triplet product (see above)
             _x_u = X[src].to_numpy(dtype=np.float64)  # value-construction: always float64, see above
             _, _pp_u = _evaluate_basis_column(_x_u, chosen_basis, chosen_degree, return_params=True)
-        except Exception as e:  # nosec B110 - optional dependency import guard
-            _otf_logger.debug("Could not freeze fit-time basis-preprocess params for %r (%s: %s); recipe replays without them", src, type(e).__name__, e)
+        except Exception as e:
+            log_throttle(
+                _otf_logger, "triplet_recipe_freeze_params_failed_univariate", logging.WARNING,
+                "hybrid_orth_mi_triplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
+                src, type(e).__name__, e,
+            )
         return build_orth_univariate_recipe(
             name=name,
             src_name=src,

@@ -134,8 +134,14 @@ def _fast_max_error_par(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """
     n = len(y_true)
     m = 0.0
+    n_nan = 0  # integer sum reduction: ``max(m, nan)`` drops a NaN residual, so count them and propagate NaN as the seq kernel does (audit 34-F5)
     for i in numba.prange(n):
-        m = max(m, abs(y_true[i] - y_pred[i]))
+        d = abs(y_true[i] - y_pred[i])
+        m = max(m, d)
+        if d != d:
+            n_nan += 1
+    if n_nan > 0:
+        return np.nan
     return m
 
 
@@ -656,7 +662,7 @@ def _fused_regression_pass1_par(y_true: np.ndarray, y_pred: np.ndarray, n_thread
             abs_err = err if err >= 0.0 else -err
             s_abs += abs_err
             s_sqr += err * err
-            if abs_err > m:
+            if abs_err > m or abs_err != abs_err:  # propagate a NaN residual
                 m = abs_err
             s_y += y_true[i]
         local_sum_abs[tid] = s_abs
@@ -739,7 +745,7 @@ def _fused_regression_welford_par(y_true: np.ndarray, y_pred: np.ndarray, n_thre
             abs_err = err if err >= 0.0 else -err
             s_abs += abs_err
             s_sqr += err * err
-            if abs_err > m:
+            if abs_err > m or abs_err != abs_err:  # propagate a NaN residual
                 m = abs_err
             v = y_true[i]
             cnt += 1.0

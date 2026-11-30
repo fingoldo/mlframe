@@ -153,7 +153,7 @@ class HistogramPanelSpec:
     overlay_normal: Optional[Tuple[float, float]] = None
     overlay_label: Optional[str] = None
     yscale: Literal["linear", "log"] = "linear"
-    # "asinh" x-axis for pre-binned heavy-tailed values (see LinePanelSpec.xscale); plotly keeps a linear axis.
+    # "asinh" x-axis for pre-binned heavy-tailed values (see LinePanelSpec.xscale).
     xscale: Literal["linear", "asinh"] = "linear"
     xscale_linear_width: float = 1.0
     grid: bool = True
@@ -369,7 +369,7 @@ class LinePanelSpec:
     yscale: Literal["linear", "log", "asinh"] = "linear"
     # "asinh" x-axis for heavy-tailed values: linear within +-``xscale_linear_width`` of zero, logarithmic beyond, so a
     # spike at 0 and a tail to 1e4 are both readable (a linear axis put a whole target distribution in one bin). The
-    # plotly backend has no asinh scale and keeps a linear axis.
+    # plotly backend emulates it by transforming the data and relabelling the ticks.
     xscale: Literal["linear", "asinh"] = "linear"
     xscale_linear_width: float = 1.0
     # Explicit tick labels at the corresponding positions in ``x`` (same length as ``x``, or as the first

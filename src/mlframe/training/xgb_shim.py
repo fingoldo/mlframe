@@ -750,7 +750,10 @@ class _DMatrixReuseMixin:
         # (b) ``eval_metric`` is already in params dict via get_xgb_params.
         early_stopping_rounds = self.get_params().get("early_stopping_rounds")  # type: ignore[attr-defined]  # provided by the XGBModel sklearn base this mixin is combined with
 
-        callbacks = list(fit_kwargs.pop("callbacks", []) or [])
+        # Constructor callbacks (``self.callbacks``) run too, ahead of the fit-time ones (53-F2).
+        callbacks = list(self.get_params().get("callbacks") or []) + list(fit_kwargs.pop("callbacks", []) or [])  # type: ignore[attr-defined]
+        if fit_kwargs:
+            raise TypeError(f"{type(self).__name__}.fit: unsupported fit kwargs {sorted(fit_kwargs)} (the cached-DMatrix path does not honour them).")
         if early_stopping_rounds and evals and not any(isinstance(cb, xgb.callback.EarlyStopping) for cb in callbacks):
             callbacks.append(
                 xgb.callback.EarlyStopping(
@@ -788,6 +791,7 @@ class _DMatrixReuseMixin:
         _custom_metric = self._split_callable_eval_metric(params)
 
         # ---- Native xgb.train() --------------------------------------
+        _evals_result: dict = {}
         booster = xgb.train(
             params=params,
             dtrain=dtrain,
@@ -796,7 +800,9 @@ class _DMatrixReuseMixin:
             callbacks=callbacks or None,
             verbose_eval=verbose,
             custom_metric=_custom_metric,
+            evals_result=_evals_result,
         )
+        self.evals_result_ = _evals_result
 
         # ---- Attach Booster — sklearn-convention metadata derived ----
         # XGBoost's sklearn wrapper exposes ``n_features_in_``,

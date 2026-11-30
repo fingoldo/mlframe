@@ -36,3 +36,13 @@ Scope: manifest `audits/2026-11-30/manifests/14_feature_selection-7.txt` (74 fil
 - `bench_nf3_perm_pvalue_calibration.py`: its stated invariant (early break implies reject) is checked in the code it runs; no flaw found.
 
 - 14-F1: FIXED. _stage_select_survivors now stores a plug-in copy of the II array (st.ii_arr_plugin) before the Miller-Madow re-rank. _stage_confirm_pairs passes that copy to the permutation confirmation, so the observation and the plug-in null are on the same scale. The MM and anti-redundancy values are still used for ranking and the floor. Tests: test_14_f1_confirmation_gets_plugin_ii (a stage-level test with patched helpers, not a full run of the cat-FE step)
+
+- 14-F2: FIXED. select_on='redundancy' adds beta*mean_red (ascending sort) instead of subtracting it (_cat_post_refine.py). Tests: test_14_f2
+
+- 14-F3: FIXED. Stage keeps st.ii_arr as the raw II; the penalised score is used only for ranking and the floor mask. Permutation already used ii_arr_plugin. Tests: test_14_f3
+
+- 14-F4: FIXED. Bootstrap replicate gathers only columns [i,jj] (remapped nbins) via fancy index, and bootstrap row draws are cached per jj for consecutive survivors. Tests: test_14_f4
+
+- 14-F6: FIXED. _bin_target raises ValueError for float y containing NaN/inf. Tests: test_14_f6
+
+- 14-F7: FIXED. bench_mdlp_robustness splits first and injects duplicates into the train part only. Tests: test_14_f7

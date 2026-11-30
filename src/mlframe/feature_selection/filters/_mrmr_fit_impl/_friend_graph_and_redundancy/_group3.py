@@ -246,9 +246,10 @@ def _encoded_feature_gate_pass(self, X, selected_vars, _y_np, data, cols, _eng_c
                 _CF_PROTECT_MIN_INCR_R2 = 0.005  # genuine encoding lifts held-out R^2 >> 0.005; noise ~0 (same bar as raw protection)
                 _cf_n = _cf_y.shape[0]
                 # Seeded shuffle-then-stride (see the hinge-gate sibling comment above).
-                _cf_perm = np.random.default_rng(int(getattr(self, "random_seed", 0) or 0)).permutation(_cf_n)
-                _cf_va = np.zeros(_cf_n, dtype=bool)
-                _cf_va[_cf_perm[: _cf_n // 3]] = True
+                from mlframe.feature_selection.cv_policy import get_cv_policy as _cf_get_cv_policy
+                from ._heldout_gate import heldout_third_mask as _cf_heldout_third_mask
+
+                _cf_va = _cf_heldout_third_mask(_cf_n, int(getattr(self, "random_seed", 0) or 0), _cf_get_cv_policy(self))
                 _cf_tr = ~_cf_va
                 _cf_cols_index = {c: i for i, c in enumerate(cols)}
                 _cf_sv_set = set(selected_vars)

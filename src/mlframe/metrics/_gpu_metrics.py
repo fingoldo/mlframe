@@ -583,7 +583,8 @@ def compute_batch_rmse(
     # a device happened to be available, and the two values sat 1.33e-08 apart on 2M float32 rows.
     # Widening only the ACCUMULATOR costs no copy of the (N, M) operands: `np.mean(dtype=...)` widens the
     # reduction, and the GPU path already upcast internally.
-    _out_dtype = np.result_type(yt.dtype, yp.dtype)
+    # 33-F3: float floor, else two integer inputs would truncate the fractional RMSE to an integer.
+    _out_dtype = np.result_type(yt.dtype, yp.dtype, np.float32)
     use_gpu = _resolve_backend(force_backend, N, yp.shape[1], "batch_rmse")
     if use_gpu:
         import cupy as cp  # lazy

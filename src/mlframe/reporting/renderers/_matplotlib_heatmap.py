@@ -115,7 +115,7 @@ def _draw_trend_line(ax, p):
             _to_idx = heatmap_value_to_index(_lo, _hi, _nb)
             # y=x reference in index space (origin="lower" -> bottom-left to top-right).
             ax.plot([0, _nb - 1], [0, _nb - 1], color="0.4", linestyle=":", linewidth=1.0, label="y=x")
-            ends = robust_fit_endpoints(_xv, _yv, p.trend_line)
+            ends = robust_fit_endpoints(np.asarray(p.trend_xy[0]), np.asarray(p.trend_xy[1]), p.trend_line)  # the spec's own arrays: the memo keys on identity (38-F8)
             if ends is not None:
                 (tx0, ty0), (tx1, ty1) = ends
                 ax.plot(

@@ -141,6 +141,18 @@ def _forget_hash(key: int, ref: Any) -> None:  # called as partial(key)(ref)
             del _HASH_MEMO[key]
 
 
+_PROBE_POINTS = 257
+
+
+def _content_probe(host: Any) -> bytes:
+    """Bytes of ~257 evenly spaced elements (incl. first and last): a cheap O(1) check that catches an in-place refill of a memoized operand."""
+    n = int(host.size)
+    if n == 0:
+        return b""
+    idx = _np.unique(_np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(_np.intp))
+    return bytes(host.flat[idx].tobytes())
+
+
 def _content_hash_memoized(host: Any) -> int:
     """``_content_hash(host)``, memoized on ``id(host)`` with a weakref+shape/dtype recycled-id guard.
     Falls back to a full recompute whenever the object identity, shape, or dtype does not match the
@@ -149,12 +161,14 @@ def _content_hash_memoized(host: Any) -> int:
     with _HASH_MEMO_LOCK:
         ent = _HASH_MEMO.get(key)
         if ent is not None:
-            ref, shape, dtype_str, h = ent
-            if ref() is host and shape == host.shape and dtype_str == host.dtype.str:
+            ref, shape, dtype_str, h, probe = ent
+            # The probe re-reads a sample of the live buffer: an operand refilled IN PLACE (same object, same shape/dtype) must not keep its old hash,
+            # or the resident cache would hand back the stale device buffer. (A sampled check: a refill that leaves every probed element unchanged is not seen.)
+            if ref() is host and shape == host.shape and dtype_str == host.dtype.str and probe == _content_probe(host):
                 _HASH_MEMO.move_to_end(key)  # LRU: this identity is hot
                 return int(h)
         h = _content_hash(host)
-        _HASH_MEMO[key] = (_weakref.ref(host, functools.partial(_forget_hash, key)), host.shape, host.dtype.str, h)
+        _HASH_MEMO[key] = (_weakref.ref(host, functools.partial(_forget_hash, key)), host.shape, host.dtype.str, h, _content_probe(host))
         if len(_HASH_MEMO) > _HASH_MEMO_MAX_ENTRIES:
             # evict-ok: memo; a miss recomputes the value
             _HASH_MEMO.popitem(last=False)  # evict ONLY the coldest entry, never the whole table

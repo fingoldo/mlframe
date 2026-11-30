@@ -31,11 +31,24 @@ def list_cluster_members(labels: Sequence, true_lables: Sequence) -> None:
     for group in range(int(labels_arr.max()) + 1):
         print([true_lables[i] for i in np.where(labels_arr == group)[0]])  # noqa: T201 -- interactive display utility, this IS the function's job
 
+def _log_cluster_metrics(X: Any, labels: Any, true_labels: Optional[Sequence]) -> None:
+    """Log silhouette (noise excluded) and, when ground-truth labels exist, the supervised clustering scores."""
+    from sklearn import metrics
+
+    _sil = _silhouette_without_noise(X, labels)
+    if _sil is not None: logger.info("Silhouette Coefficient: %0.3f", _sil)
+    if true_labels is not None:
+        logger.info("Homogeneity: %0.3f", metrics.homogeneity_score(true_labels, labels))
+        logger.info("Completeness: %0.3f", metrics.completeness_score(true_labels, labels))
+        logger.info("V-measure: %0.3f", metrics.v_measure_score(true_labels, labels))
+        logger.info("Adjusted Rand Index: %0.3f", metrics.adjusted_rand_score(true_labels, labels))
+        logger.info("Adjusted Mutual Information: %0.3f", metrics.adjusted_mutual_info_score(true_labels, labels))
+
+
 def clusterize(X:Optional[Any]=None,true_labels:Optional[Sequence]=None,clusterizer:Optional[Any]=None,dim_reducer:Optional[Any]=None,
                show_plot:Optional[bool]=True,show_metrics:Optional[bool]=True,list_members:Optional[bool]=True,title:Optional[str]=None) -> np.ndarray:
     """Fit a (DBSCAN by default) clusterizer on ``X`` (optionally after ``dim_reducer`` + standardization), log clustering-quality metrics, render a scatter plot of the clusters, and return the cluster labels. Generates a synthetic 3-blob dataset when ``X`` is not given (demo/exploratory use)."""
 
-    from sklearn import metrics
     from sklearn.datasets import make_blobs
     from sklearn.preprocessing import StandardScaler
 
@@ -52,7 +65,12 @@ def clusterize(X:Optional[Any]=None,true_labels:Optional[Sequence]=None,clusteri
     if clusterizer is None: clusterizer=DBSCAN(eps=0.8, min_samples=3)
     db = clusterizer.fit(X)
     core_samples_mask = np.zeros_like(db.labels_, dtype=bool)
-    core_samples_mask[db.core_sample_indices_] = True
+    # Only DBSCAN/OPTICS expose core samples; for other estimators (KMeans, ...) every point is treated as core (36-F5).
+    _core = getattr(db, "core_sample_indices_", None)
+    if _core is None:
+        core_samples_mask[:] = True
+    else:
+        core_samples_mask[_core] = True
     labels = db.labels_
 
     # Number of clusters in labels, ignoring noise if present.
@@ -62,14 +80,7 @@ def clusterize(X:Optional[Any]=None,true_labels:Optional[Sequence]=None,clusteri
     logger.info("Estimated number of clusters: %d", n_clusters_)
     logger.info("Estimated number of noise points: %d", n_noise_)
     if show_metrics:
-        _sil = _silhouette_without_noise(X, labels)
-        if _sil is not None: logger.info("Silhouette Coefficient: %0.3f", _sil)
-        if true_labels is not None:
-            logger.info("Homogeneity: %0.3f", metrics.homogeneity_score(true_labels, labels))
-            logger.info("Completeness: %0.3f", metrics.completeness_score(true_labels, labels))
-            logger.info("V-measure: %0.3f", metrics.v_measure_score(true_labels, labels))
-            logger.info("Adjusted Rand Index: %0.3f", metrics.adjusted_rand_score(true_labels, labels))
-            logger.info("Adjusted Mutual Information: %0.3f", metrics.adjusted_mutual_info_score(true_labels, labels))
+        _log_cluster_metrics(X, labels, true_labels)
 
     # #############################################################################
     # Plot result

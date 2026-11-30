@@ -1,10 +1,12 @@
 """The grouped CMI of the binned-aggregate gate equals the per-candidate one."""
 
+import importlib.util
+
 import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters import _binned_numeric_agg_redundancy as B
-from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, _cmi_gpu_enabled, _renumber_joint
+from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, _renumber_joint
 
 
 class _Cands:
@@ -20,12 +22,12 @@ class _Cands:
         return self._cols[nm]
 
 
-def test_grouped_cmi_equals_the_per_candidate_cmi():
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="the device CMI needs cupy")
+def test_grouped_cmi_equals_the_per_candidate_cmi(monkeypatch):
     """Four statistics of one (group, aggregate) pair and one of another: the grouped values equal ``_cmi_from_binned`` candidate by candidate (the singleton is left to the loop)."""
-    n = 6000
-    if not _cmi_gpu_enabled(n=n, p=4, min_p=2):
-        pytest.skip("the device CMI is off on this host")
+    monkeypatch.setenv("MLFRAME_CMI_GPU", "1")
     rng = np.random.default_rng(0)
+    n = 6000
     g = rng.integers(0, 6, n).astype(np.int64)
     a = rng.integers(0, 6, n).astype(np.int64)
     y = ((g + rng.integers(0, 3, n)) % 4).astype(np.int64)

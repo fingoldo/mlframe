@@ -71,6 +71,8 @@ def detect_regime_changepoints(
         raise ValueError(f"detect_regime_changepoints: min_segment_length must be >= 1, got {min_segment_length}")
 
     y = np.asarray(y, dtype=np.float64)
+    if not bool(np.all(np.isfinite(y))):
+        raise ValueError("detect_regime_changepoints: y contains NaN/inf; drop or impute non-finite rows first")
     n = y.shape[0]
     if n < 2 * min_segment_length:
         result: dict = {"regime_id": np.zeros(n, dtype=np.int64), "breakpoints": [], "n_regimes": 1}
@@ -98,28 +100,24 @@ def detect_regime_changepoints(
     else:
         raise ValueError(f"Unknown backend: {backend!r}, expected 'njit' or 'ruptures'.")
 
-    filtered_breakpoints = []
-    prev_start = 0
-    for i, bp in enumerate(raw_breakpoints):
-        next_start = raw_breakpoints[i + 1] if i + 1 < len(raw_breakpoints) else n
-        if bp - prev_start < min_segment_length or next_start - bp < min_segment_length:
-            continue
-        left_segment = y[prev_start:bp]
-        right_segment = y[bp:next_start]
-        pooled_std = np.sqrt((np.var(left_segment, ddof=1) + np.var(right_segment, ddof=1)) / 2.0)
-        _mean_delta = abs(np.mean(right_segment) - np.mean(left_segment))
-        # Zero pooled variance means BOTH sides are constant, and that splits two ways. If their means are also
-        # equal the segments are literally the same value, so the cut is spurious and the effect size is 0 --
-        # returning inf unconditionally meant a breakpoint inside a constant run ALWAYS survived the
-        # min-effect gate, which is the opposite of the right answer. Only a genuine step between two DIFFERENT
-        # constants is an infinitely clear change.
-        if pooled_std > 0:
-            effect_size = _mean_delta / pooled_std
-        else:
-            effect_size = np.inf if _mean_delta > 0 else 0.0
-        if effect_size >= min_effect_size:
-            filtered_breakpoints.append(bp)
-            prev_start = bp
+    # Fixed-point filter (audit 39-F4): each candidate's effect size is evaluated against the neighbours that SURVIVE, so the
+    # decision matches the final segment_stats. The weakest failing candidate is dropped per pass until none fails.
+    filtered_breakpoints = [int(bp) for bp in raw_breakpoints]
+    _fallback_std = float(np.sqrt(_robust_var))
+    while filtered_breakpoints:
+        _bounds = [0, *filtered_breakpoints, n]
+        _failing = []
+        for i, bp in enumerate(filtered_breakpoints):
+            prev_start, next_start = _bounds[i], _bounds[i + 2]
+            if bp - prev_start < min_segment_length or next_start - bp < min_segment_length:
+                _failing.append((-1.0, i))
+                continue
+            effect_size = _effect_size(y[prev_start:bp], y[bp:next_start], _fallback_std)
+            if effect_size < min_effect_size:
+                _failing.append((effect_size, i))
+        if not _failing:
+            break
+        del filtered_breakpoints[min(_failing)[1]]
 
     regime_id = np.zeros(n, dtype=np.int64)
     for i, bp in enumerate(filtered_breakpoints):
@@ -130,6 +128,21 @@ def detect_regime_changepoints(
         bounds = [0, *filtered_breakpoints, n]
         result["segment_stats"] = [_segment_stats(y, bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
     return result
+
+
+def _effect_size(left: np.ndarray, right: np.ndarray, fallback_std: float) -> float:
+    """Mean-shift effect size between two segments (audit 39-F3).
+
+    The pooled std averages the ddof=1 variances of the segments that have >= 2 rows; when neither does (two single-row segments)
+    ``fallback_std`` (the robust scale of the whole series) is used instead of a NaN that silently became ``inf``.
+    """
+    variances = [float(np.var(seg, ddof=1)) for seg in (left, right) if seg.shape[0] >= 2]
+    pooled_std = float(np.sqrt(sum(variances) / len(variances))) if variances else float(fallback_std)
+    mean_delta = float(abs(np.mean(right) - np.mean(left)))
+    # Zero pooled variance: both sides constant. Equal means -> spurious cut (0); different constants -> a genuine step (inf).
+    if pooled_std > 0:
+        return mean_delta / pooled_std
+    return float("inf") if mean_delta > 0 else 0.0
 
 
 def _segment_stats(y: np.ndarray, start: int, end: int) -> dict:

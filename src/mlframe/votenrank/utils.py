@@ -25,7 +25,7 @@ def kendall_tau(df: pd.DataFrame) -> dict[str, float]:
     """
     res_d = {}
     for method, subset in df.items():
-        res_d[method] = subset.apply(lambda x: x.split(":")[1].strip()).tolist()
+        res_d[method] = subset.apply(lambda x: x.partition(":")[2].strip()).tolist()
 
     am_codes = {label: idx for idx, label in enumerate(res_d["AM"])}
     am_ranks = [am_codes[label] for label in res_d["AM"]]
@@ -48,7 +48,7 @@ def agreement_rate(df: pd.DataFrame, k: int, top_k: bool = True) -> dict[str, fl
     for method, subset in df.items():
         _k_eff = min(_k_eff, len(subset))
         _subset = subset.copy().iloc[:k] if top_k else subset.copy().iloc[-k:]
-        res_d[method] = _subset.apply(lambda x: x.split(":")[1].strip()).tolist()
+        res_d[method] = _subset.apply(lambda x: x.partition(":")[2].strip()).tolist()
 
     _denom = max(1, _k_eff)
     return {method: round(len(set(method_top_k).intersection(set(res_d["AM"]))) / _denom, 2) for method, method_top_k in res_d.items() if method != "AM"}

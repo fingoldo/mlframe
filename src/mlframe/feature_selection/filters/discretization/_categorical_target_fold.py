@@ -159,6 +159,7 @@ def fold_column_by_target(col: np.ndarray, y_codes: np.ndarray, max_cardinality:
     n = float(counts.sum())
     threshold = (n_classes - 1) * float(np.log(n))
     pool_of = np.arange(n_levels)
+    level_rows = counts.sum(axis=1)  # rows of each level that carry a target class (a level seen only on missing-target rows has none)
     if n_levels > _POOL:
         # a column wider than the pool: the most frequent levels and every level that differs from the base rate on its own enter the merge, the rest share one pooled row
         base = counts.sum(axis=0) / n
@@ -173,7 +174,11 @@ def fold_column_by_target(col: np.ndarray, y_codes: np.ndarray, max_cardinality:
         pool_of[rows] = row_of
         counts = pooled
     labels = _agglomerate(counts, threshold, max(1, int(max_cardinality) - 1))
-    level_group = labels[pool_of]
+    level_group = labels[pool_of].copy()
+    # a level with no counted row was never merged and kept its own label: it joins the largest group so it cannot sit beyond ``max_cardinality``
+    empty_levels = level_rows == 0.0
+    if empty_levels.any():
+        level_group[empty_levels] = level_group[int(np.argmax(level_rows))]
     row_group = level_group[levels]
     sizes_by_group = np.bincount(row_group, minlength=int(labels.size))
     present = np.unique(row_group)

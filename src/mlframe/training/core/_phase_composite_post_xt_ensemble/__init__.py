@@ -138,9 +138,14 @@ def _inject_lag_predict(components: list, component_names: list, metadata: dict,
                     orig_tname, _lag_col,
                 )
     except Exception as _lag_inj_err:
-        logger.debug(
-            "[CompositeCrossTargetEnsemble] lag_predict injection " "failed for target='%s' (non-fatal): %s",
+        # WARNING, not DEBUG: a metadata-shape drift here silently drops the best arm on a strong-AR target (audit 47-F4).
+        log_throttle(
+            logger,
+            "xt_lag_predict_injection_failed",
+            logging.WARNING,
+            "[CompositeCrossTargetEnsemble] lag_predict injection failed for target='%s' (component dropped): %s: %s",
             orig_tname,
+            type(_lag_inj_err).__name__,
             _lag_inj_err,
         )
 

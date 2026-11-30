@@ -23,6 +23,14 @@ _INSTALLED: set = set()
 _LOCK = threading.Lock()
 
 
+def _filter_present(action: str, message: str, category: type, module: str) -> bool:
+    """True when ``warnings.filters`` still holds this exact filter (a ``catch_warnings`` exit or ``resetwarnings`` removes it) (53-F9)."""
+    for act, msg_re, cat, mod_re, _lineno in warnings.filters:
+        if act == action and cat is category and (msg_re.pattern if msg_re is not None else "") == message and (mod_re.pattern if mod_re is not None else "") == module:
+            return True
+    return False
+
+
 def install_filter_once(action: Literal["default", "error", "ignore", "always", "all", "module", "once"] = "ignore", *, message: str = "", category: type = Warning, module: str = "") -> bool:
     """Install one narrow warning filter, at most once per process; True when this call installed it.
 
@@ -30,7 +38,7 @@ def install_filter_once(action: Literal["default", "error", "ignore", "always", 
     """
     key = (action, message, category, module)
     with _LOCK:
-        if key in _INSTALLED:
+        if key in _INSTALLED and _filter_present(action, message, category, module):
             return False
         warnings.filterwarnings(action, message=message, category=category, module=module)
         _INSTALLED.add(key)

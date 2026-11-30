@@ -45,6 +45,9 @@ from ._utils import require_seed, validate_numeric_input
 
 logger = logging.getLogger(__name__)
 
+# Byte budget for the per-block (b, k, d) float32 temporaries of the density-gradient step (06-F12).
+_LOCAL_DENSITY_GRADIENT_BLOCK_BYTES: int = 64 * 1024 * 1024
+
 
 def compute_local_density_gradient_features(
     X_train: np.ndarray,
@@ -122,42 +125,42 @@ def compute_local_density_gradient_features(
         log_density_query = (-d * np.log(q_dist_to_kth)).astype(np.float32)
 
         neighbor_idx = q_idx[:, :k_eff]  # (n_q, k_eff)
-        neighbor_X = Xt_s[neighbor_idx]  # (n_q, k_eff, d)
         neighbor_log_density = log_density_train[neighbor_idx]  # (n_q, k_eff)
         neighbor_y = y_t[neighbor_idx]  # (n_q, k_eff)
 
         log_density_neighbors_mean = neighbor_log_density.mean(axis=1).astype(np.float32)
         log_density_neighbors_std = np.maximum(neighbor_log_density.std(axis=1).astype(np.float32), np.float32(1e-9))
 
-        # Density gradient: finite-difference ∇log p̂ from each neighbor back to query.
-        # ∇log p̂ ≈ mean over neighbors of (log_dens_neighbor - log_dens_query) * direction(neighbor - query) / ||neighbor - query||
-        diffs = neighbor_X - Xq_s[:, None, :]  # (n_q, k_eff, d)
-        dists = np.maximum(np.sqrt((diffs**2).sum(axis=-1)), 1e-9)  # (n_q, k_eff)
-        # Unit directions:
-        unit_dirs = diffs / dists[:, :, None]  # (n_q, k_eff, d)
-        # Log-density differences:
         log_dens_diff = (neighbor_log_density - log_density_query[:, None]).astype(np.float32)  # (n_q, k_eff)
-        # Gradient = mean over neighbors of (log_dens_diff / dist) * unit_dir
-        # i.e. weighted average direction of increasing density.
-        # einsum fuses the weight-multiply + neighbour-reduction without materialising the
-        # (n_q, k_eff, d) product temporary that `(weight[:, :, None] * unit_dirs)` would; the
-        # sum order matches the broadcast-then-mean path so the result is bit-identical (bench:
-        # _benchmarks/bench_local_density_gradient_einsum.py, ~1.6x, exact==).
-        weight = (log_dens_diff / dists).astype(np.float32)  # (n_q, k_eff)
-        gradient = (np.einsum("qk,qkd->qd", weight, unit_dirs, optimize=False) / unit_dirs.shape[1]).astype(np.float32)  # (n_q, d)
-        gradient_norm = np.maximum(np.sqrt((gradient**2).sum(axis=-1)).astype(np.float32), np.float32(1e-9))
-
-        # Alignment with y-gradient: compute ŷ-gradient direction via same finite difference
-        # i.e. direction of increasing y averaged over neighbors.
         y_query_pseudo = neighbor_y.mean(axis=1)  # local mean y (smoothed pseudo-target)
         y_diff = (neighbor_y - y_query_pseudo[:, None]).astype(np.float32)  # (n_q, k_eff)
-        y_gradient_weight = (y_diff / dists).astype(np.float32)  # (n_q, k_eff)
-        y_gradient = (np.einsum("qk,qkd->qd", y_gradient_weight, unit_dirs, optimize=False) / unit_dirs.shape[1]).astype(np.float32)  # (n_q, d)
-        y_gradient_norm = np.maximum(np.sqrt((y_gradient**2).sum(axis=-1)), 1e-9)
 
-        # Cosine similarity
-        dot = (gradient * y_gradient).sum(axis=-1)
-        alignment = (dot / (gradient_norm * y_gradient_norm)).astype(np.float32)
+        # The (n_q, k_eff, d) float32 temporaries (neighbour coordinates, diffs, unit directions) are materialised per row block sized by a
+        # byte budget instead of for the whole query set at once (06-F12); every output row depends only on its own block rows, so it is bit-identical.
+        n_q = Xq_s.shape[0]
+        block = max(1, int(_LOCAL_DENSITY_GRADIENT_BLOCK_BYTES // max(1, k_eff * d * 4 * 3)))
+        gradient_norm = np.empty(n_q, dtype=np.float32)
+        alignment = np.empty(n_q, dtype=np.float32)
+        for lo in range(0, n_q, block):
+            hi = min(lo + block, n_q)
+            neighbor_X = Xt_s[neighbor_idx[lo:hi]]  # (b, k_eff, d)
+            # Density gradient: finite-difference grad log p from each neighbor back to the query:
+            # mean over neighbors of (log_dens_neighbor - log_dens_query) * direction(neighbor - query) / ||neighbor - query||
+            diffs = neighbor_X - Xq_s[lo:hi, None, :]
+            dists = np.maximum(np.sqrt((diffs**2).sum(axis=-1)), 1e-9)  # (b, k_eff)
+            unit_dirs = diffs / dists[:, :, None]
+            # einsum fuses the weight-multiply + neighbour-reduction without materialising the (b, k_eff, d) product temporary;
+            # the sum order matches the broadcast-then-mean path so the result is bit-identical.
+            weight = (log_dens_diff[lo:hi] / dists).astype(np.float32)
+            gradient = (np.einsum("qk,qkd->qd", weight, unit_dirs, optimize=False) / unit_dirs.shape[1]).astype(np.float32)
+            g_norm = np.maximum(np.sqrt((gradient**2).sum(axis=-1)).astype(np.float32), np.float32(1e-9))
+            # Alignment with the y-gradient: the same finite difference on the target, averaged over neighbors.
+            y_gradient_weight = (y_diff[lo:hi] / dists).astype(np.float32)
+            y_gradient = (np.einsum("qk,qkd->qd", y_gradient_weight, unit_dirs, optimize=False) / unit_dirs.shape[1]).astype(np.float32)
+            y_gradient_norm = np.maximum(np.sqrt((y_gradient**2).sum(axis=-1)), 1e-9)
+            dot = (gradient * y_gradient).sum(axis=-1)
+            gradient_norm[lo:hi] = g_norm
+            alignment[lo:hi] = (dot / (g_norm * y_gradient_norm)).astype(np.float32)
 
         return np.column_stack([
             log_density_query,
@@ -185,7 +188,7 @@ def compute_local_density_gradient_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx])

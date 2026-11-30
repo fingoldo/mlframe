@@ -16,6 +16,7 @@ import os, sys, time
 os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings
 import numpy as np, pandas as pd
+from scipy.stats import t as student_t
 from sklearn.model_selection import train_test_split
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _downstream_shared import downstream_on_matrix as downstream  # one shared evaluator (12-F103)
@@ -30,7 +31,8 @@ def load_real():
     for name, kw in [("madelon", dict(name="madelon", version=1)), ("gina_agnostic", dict(name="gina_agnostic", version=1))]:
         try:
             d = fetch_openml(as_frame=True, parser="auto", **kw)
-            X = d.data.apply(pd.to_numeric, errors="coerce").fillna(0.0)
+            from _real_beds import _impute_missing  # one preprocessing path with the harness real leg (10-F5)
+            X = _impute_missing(d.data.apply(pd.to_numeric, errors="coerce"))
             X.columns = [f"f{i}" for i in range(X.shape[1])]
             y = pd.Series(pd.factorize(d.target)[0]); y = (y == y.value_counts().idxmax()).astype(int).reset_index(drop=True)
             if X.shape[1] >= 20:
@@ -79,7 +81,10 @@ def flip_verdict(deltas, tol=0.003):
     d = np.asarray(deltas, dtype=np.float64)
     mean = float(d.mean())
     se = float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else float("inf")
-    return bool(mean - 1.96 * se >= -tol), mean, se
+    # n is tiny (5 overlapping resamples of one dataset): the normal 1.96 understates the interval, so use the Student-t critical value for n-1 dof (10-F3).
+    # The splits are NOT independent (same data, overlapping rows), so even this bound is optimistic; treat "holds" as necessary, not sufficient.
+    crit = float(student_t.ppf(0.975, len(d) - 1)) if len(d) > 1 else float("inf")
+    return bool(mean - crit * se >= -tol), mean, se
 
 
 def main():

@@ -171,7 +171,7 @@ def compose_pdp_2d_figure(
 
     metr = interaction_residual(surface)
     support_note = ""
-    got = pdp_2d_support_counts(X, i_x, i_y, gx, gy)
+    got = pdp_2d_support_counts(X, i_x, i_y, gx, gy, res.get("is_categorical", (False, False)))
     if got is not None:
         counts, n_total = got
         floor = max(_SUPPORT_FLOOR_MIN_ROWS, int(_SUPPORT_FLOOR_FRACTION * n_total))

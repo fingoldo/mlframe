@@ -375,6 +375,27 @@ def require_seed(seed: object) -> int:
 FAR_DISTANCE = 1e6
 
 
+NCA_MAX_FIT_ROWS: int = 5000
+
+
+def stratified_fit_subsample(y: np.ndarray, max_rows: int, seed: int) -> np.ndarray:
+    """Sorted row indices of a seeded class-stratified subsample of at most ~``max_rows`` rows (every row when ``len(y) <= max_rows``).
+
+    NCA builds an n x n pairwise structure, so it is fit on a capped subsample (06-F8); each class keeps at least 2 rows (or all of them when it has fewer).
+    """
+    y = np.asarray(y).ravel()
+    n = y.shape[0]
+    if n <= max_rows:
+        return np.arange(n)
+    rng = np.random.default_rng(int(seed))
+    parts = []
+    for cls in np.unique(y):
+        members = np.flatnonzero(y == cls)
+        take = min(members.size, max(2, round(max_rows * members.size / n)))
+        parts.append(rng.choice(members, size=take, replace=False))
+    return np.sort(np.concatenate(parts))
+
+
 def far_pos_loggap_columns(n_query: int, n_scales: int) -> np.ndarray:
     """``(n_query, 2 * n_scales)`` features for a fold whose class bank is too small for a kNN query: the "very far" distance sentinel, then a zero log-gap ("no signal"), never a 0.0 that reads as "on the positive manifold"."""
     return np.asarray(np.concatenate([np.full((n_query, n_scales), FAR_DISTANCE), np.zeros((n_query, n_scales))], axis=1).astype(np.float32))

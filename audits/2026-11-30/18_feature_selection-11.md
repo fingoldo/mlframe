@@ -22,3 +22,5 @@ Scope: manifest 18_feature_selection-11.txt (52 files, ~15.7k lines) at master c
 - `_fleuret_confidence_prange.py`: permutations are seeded independently, the stop rule is applied in permutation order, and each thread uses a private data copy.
 - `_pairs_concurrent.py`: ticket ordering, abort path, buffer pool return in `finally`, and in-order consumption are consistent. No deadlock found.
 - `_gbm_seeder_prefetch.py`: the pending entry is dropped in `_run_fe_step` `finally`, so there is no long-lived leak. F1 covers only the overwrite case.
+
+- 18-F1: FIXED. Replaced pending future is cancel()ed (effective when still queued); _key normalises classes_y to int64 so dtype differences no longer produce different keys. Tests: test_18_f1

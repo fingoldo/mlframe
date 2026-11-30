@@ -185,7 +185,7 @@ def compute_local_linear_attention(
 
     if not out_for_query:
         # Mode A: OOF for X_train.
-        out: np.ndarray = np.zeros((n_train, n_out_cols), dtype=dtype)
+        out: np.ndarray = np.full((n_train, n_out_cols), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
         for fold_idx, (tr_idx, va_idx) in enumerate(splitter.split(X_train)):
             X_pool, X_anchor = _scaled_copies(standardize, dtype, X_train[tr_idx], X_train[tr_idx], X_train[va_idx])
             y_pool = y_train[tr_idx].astype(np.float32, copy=False)

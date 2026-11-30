@@ -32,3 +32,9 @@ Scope: slice 31_feature_selection-24 at master commit c7cba51dc. I read in full 
 - NOT READ in this pass: all other files of the slice listed in the scope paragraph (treeshap*, interactions*, heuristics, prefilter*, preflight, loss, refine*, core_stability, gpu*, faith, subsetrank_ktc, search past line 260, `_state_compat`, `shap_proxied_fs/shared.py`). Absence of findings there means unreviewed, not clean.
 
 - 31-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _impute_runs in aggregate_importances_dispatched leaves signed tables unimputed (NaN dropped), not 'worst'-filled. Guard test added. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py
+
+- 31-F2: PARTIAL. _drop_column baseline is now a clone refit and scored on the same data as the dropped fits (falls back to the fitted model's score if the refit fails). Remaining: a true train-fit/held-out-score protocol needs y_train threaded through the importance dispatcher. Tests: test_drop_column_baseline_uses_the_same_protocol_as_the_drops
+
+- 31-F3: FIXED. StructureReport.summary lists relations then appends a '(scan incomplete: ...)' note; the 'scan skipped' early return is kept only for an empty relation list. Tests: test_structure_summary_lists_relations_of_a_partly_failed_scan
+
+- 31-F4: FIXED. _infer_task_scoring caps the integer multiclass alphabet at 50 labels, keeping the small-n leniency. Shared helper with _auto_tune not done. Tests: test_noise_floor_integer_regression_target_is_not_multiclass

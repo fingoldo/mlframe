@@ -470,6 +470,23 @@ def should_be_pruned(state: DCDState, candidate: int | tuple[int, ...]) -> bool:
             return False
     return True
 
+def _aggregate_fit_edges(values: np.ndarray, *, method: str, n_bins: int) -> np.ndarray:
+    """Bin edges that reproduce ``_binarize_aggregate``'s codes via ``searchsorted(edges[1:-1], v, side="right")`` (same rule, same fallbacks)."""
+    values = np.asarray(values, dtype=_crit_np_dtype()).ravel()
+    n_bins = max(2, int(n_bins))
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        return np.zeros(2, dtype=np.float64)  # Intentional float64: edge vector output contract
+    if method == "quantile":
+        edges = np.unique(np.quantile(finite, np.linspace(0, 1, n_bins + 1)))
+        if edges.size >= 3:
+            return np.asarray(edges, dtype=np.float64)  # Intentional float64: edge vector output contract
+    mn, mx = float(finite.min()), float(finite.max())
+    if mx <= mn:
+        return np.array([mn, mx], dtype=np.float64)  # Intentional float64: edge vector output contract; no inner edges -> constant code 0
+    return np.linspace(mn, mx, n_bins + 1)
+
+
 def _binarize_aggregate(values: np.ndarray, *, method: str, n_bins: int, dtype) -> np.ndarray:
     """Discretise a continuous aggregate to integer bin codes matching the
     MRMR quantization style. Conservative fallback: uniform binning when

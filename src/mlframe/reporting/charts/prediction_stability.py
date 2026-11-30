@@ -59,6 +59,7 @@ class PredictionStabilityResult:
     agreement: float
     n_rows: int
     n_members: int
+    n_excluded: int = 0
 
 
 def _as_member_matrix(member_preds: np.ndarray) -> np.ndarray:
@@ -106,8 +107,14 @@ def compute_prediction_stability(
             q75, q25 = np.percentile(mat, [75.0, 25.0], axis=1)
         spread_iqr = q75 - q25
 
-    spread_std = np.nan_to_num(spread_std, nan=0.0)
-    spread_iqr = np.nan_to_num(spread_iqr, nan=0.0)
+    # A row with fewer than 2 finite members has no disagreement to measure: its spread is NaN and it is excluded from every summary,
+    # instead of entering as a zero-disagreement row (audit 38-F3).
+    n_excluded = 0
+    if has_nan:
+        undefined = np.isfinite(mat).sum(axis=1) < 2
+        n_excluded = int(undefined.sum())
+        spread_std = np.where(undefined, np.nan, spread_std)
+        spread_iqr = np.where(undefined, np.nan, spread_iqr)
 
     finite = spread_std[np.isfinite(spread_std)]
     mean_spread = float(finite.mean()) if finite.size else 0.0
@@ -127,11 +134,11 @@ def compute_prediction_stability(
         thr = _LOW_SPREAD_SCALE_FRACTION * scale
     else:
         thr = float(low_spread_threshold)
-    agreement = float(np.mean(spread_std <= thr)) if spread_std.size else 1.0
+    agreement = float(np.mean(finite <= thr)) if finite.size else 1.0
 
     return PredictionStabilityResult(
         spread_std, spread_iqr, np.asarray(ensemble_mean, dtype=np.float64),
-        mean_spread, agreement, int(n_rows), int(n_members),
+        mean_spread, agreement, int(n_rows), int(n_members), n_excluded,
     )
 
 
@@ -268,7 +275,8 @@ def compose_prediction_stability_figure(
     grid = pack_panels(panels, max_cols=2)
     n_rows = len(grid)
     return FigureSpec(
-        suptitle=suptitle + f"  |  mean spread={res.mean_spread:.3g}, agreement={res.agreement:.2f} (rows whose member spread is under 5% of the prediction IQR)",
+        suptitle=suptitle + f"  |  mean spread={res.mean_spread:.3g}, agreement={res.agreement:.2f} (rows whose member spread is under 5% of the prediction IQR)"
+        + (f"; {res.n_excluded} rows with <2 finite members excluded" if res.n_excluded else ""),
         panels=grid,
         figsize=figsize_for_grid(max(n_rows, 1), 2, cell_width=6.5, cell_height=4.5),
         caption=(

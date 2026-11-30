@@ -304,6 +304,8 @@ class MBHOptimizer:
             max_age_seconds=suggestions_cache_max_age_sec,
         )
         self.evaluated_candidates: list = []
+        # Candidates whose evaluation was non-finite: never re-suggested (they are not in known_candidates, so nothing else excludes them; 35-F6).
+        self.failed_candidates: set = set()
         self.last_retrain_ninputs = 0
         self.additional_info = ""
         self.mode = ""
@@ -436,7 +438,7 @@ class MBHOptimizer:
 
             # ``x not in ndarray`` is an O(K) scan; the candidate loops below run it O(S) times per call.
             # A Python set built once (python scalars, matching ``search_space[i]``) makes each test O(1).
-            known_candidates_set = set(self.known_candidates.tolist())
+            known_candidates_set = set(self.known_candidates.tolist()) | self.failed_candidates
 
             greedy_prob = min(self.greedy_prob * min(self.n_noimproving_iters, self.n_steps_since_greedy + 1), 1.0)
             if self._stdlib_rng.random() < greedy_prob:
@@ -676,6 +678,7 @@ class MBHOptimizer:
                 new_candidates_batch.append(next_candidate)
                 new_evaluations_batch.append(next_evaluation)
             else:
+                self.failed_candidates.add(next_candidate.item() if isinstance(next_candidate, np.generic) else next_candidate)
                 # a failed evaluation (NaN/inf) must not reach the surrogate refit: CatBoost and ExtraTrees raise on a non-finite target
                 log_throttle(logger, "optimization_search.nonfinite_evaluation", logging.WARNING, "Optimizer: candidate %r returned a non-finite evaluation (%s); it is recorded but excluded from the surrogate's training data.", next_candidate, next_evaluation)
 

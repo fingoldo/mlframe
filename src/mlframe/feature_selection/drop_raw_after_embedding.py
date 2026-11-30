@@ -24,14 +24,21 @@ import numpy as np
 from mlframe.feature_selection.filters.shared import crit_np_dtype as _crit_np_dtype
 import pandas as pd
 
-from mlframe.preprocessing.align_feature_direction import batch_univariate_auc
+from .drop_near_noise_univariate_auc import finite_row_aucs
 from ._selection_log import logs_selection
 
 
 def _univariate_signal(values: np.ndarray, y_arr: np.ndarray) -> float:
     """Signal strength in [0, 1] from univariate AUC against ``y_arr`` (0 = chance, 1 = perfect separation)."""
-    auc = float(batch_univariate_auc(values.reshape(-1, 1).astype(_crit_np_dtype()), y_arr)[0])
-    return 2.0 * abs(auc - 0.5)
+    auc = float(finite_row_aucs(values.reshape(-1, 1).astype(_crit_np_dtype()), y_arr)[0])
+    return 2.0 * abs(auc - 0.5) if np.isfinite(auc) else float("nan")
+
+
+def _derived_signal(col: pd.Series, y_arr: np.ndarray) -> float:
+    """Signal of a derived column; non-numeric cells become NaN and a column with no valid AUC counts as no retained signal (0.0)."""
+    values = pd.to_numeric(col, errors="coerce").to_numpy(dtype=_crit_np_dtype())
+    sig = _univariate_signal(values, y_arr)
+    return sig if np.isfinite(sig) else 0.0
 
 
 def _raw_column_signal(df: pd.DataFrame, raw_col: str, y_arr: np.ndarray, n_folds: int = 5, random_state: int = 0) -> float:
@@ -136,13 +143,18 @@ def drop_raw_after_embedding(
     to_drop = []
     for raw_col, present_derived in candidates:
         raw_signal = _raw_column_signal(df, raw_col, y_arr)
+        if not np.isfinite(raw_signal):
+            # No valid AUC for the raw column (no finite rows / single-class): nothing to compare against, keep it and say why.
+            if safety_report is not None:
+                safety_report[raw_col] = "raw column has no defined univariate AUC; kept"
+            continue
         if raw_signal <= 0.0:
             to_drop.append(raw_col)
             continue
         # No derived column present (possible with min_derived_present=0): the embedding retains nothing, so the raw column is kept
         # rather than max() raising on an empty sequence (audit 24-F44).
         derived_signal = max(
-            (_univariate_signal(df[c].to_numpy(dtype=_crit_np_dtype()), y_arr) for c in present_derived),
+            (_derived_signal(df[c], y_arr) for c in present_derived),
             default=0.0,
         )
         retained_fraction = derived_signal / raw_signal

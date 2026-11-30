@@ -749,9 +749,18 @@ def rolling_moving_average(arr: np.ndarray, n: int = 2, compensated: bool = True
     arr = np.asarray(arr)
     if not np.issubdtype(arr.dtype, np.floating):
         arr = arr.astype(np.float64)
-    if compensated:
-        return cast(np.ndarray, _rolling_moving_average_compensated(arr, n))
-    return cast(np.ndarray, _rolling_moving_average_fast(arr, n))
+    # The sliding kernels never recompute the window sum, so one NaN/inf would poison every later window. Feed them a zero-filled
+    # copy and NaN-out only the windows that really contain a non-finite value (audit 05-F6). Done outside the fastmath kernel,
+    # where isfinite checks could be folded away.
+    bad = ~np.isfinite(arr)
+    has_bad = bool(bad.any())
+    if has_bad:
+        arr = np.where(bad, 0, arr).astype(arr.dtype, copy=False)
+    res = _rolling_moving_average_compensated(arr, n) if compensated else _rolling_moving_average_fast(arr, n)
+    if has_bad:
+        bad_cs = np.concatenate(([0], np.cumsum(bad)))
+        res = np.where(bad_cs[n:] - bad_cs[:-n] > 0, np.nan, res).astype(arr.dtype, copy=False)
+    return cast(np.ndarray, res)
 
 
 def _defined_relative_changes(numer: np.ndarray, denom: np.ndarray) -> np.ndarray:

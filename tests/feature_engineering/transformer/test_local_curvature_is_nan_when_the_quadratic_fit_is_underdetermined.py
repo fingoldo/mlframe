@@ -13,8 +13,8 @@ def _fit(d, k):
 
 
 def test_underdetermined_quadratic_fit_gives_nan_curvature_and_keeps_the_linear_value():
-    """d = 8 needs 45 coefficients; 40 neighbours were interpolated exactly (resid_quad ~ 0) and the Hessian columns were arbitrary numbers."""
-    out = _fit(8, 40)
+    """d = 8 needs 45 coefficients and even the diagonal-Hessian fallback needs 19 neighbours; 15 were interpolated exactly and the Hessian columns arbitrary."""
+    out = _fit(8, 15)
     assert np.isnan(out[:, [0, 1, 2, 4]]).all() and np.isfinite(out[:, 3]).all()
 
 

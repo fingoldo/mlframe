@@ -33,21 +33,6 @@ from numba import njit
 
 from .grouped import iter_group_segments
 
-
-@njit(cache=True)
-def _ewma_recurrence_njit(seg_f: np.ndarray, alpha: float) -> np.ndarray:
-    """``ewma[i] = alpha*x[i] + (1-alpha)*ewma[i-1]`` -- bit-identical to the Python loop."""
-    n = seg_f.size
-    ewma = np.empty_like(seg_f)
-    if n == 0:
-        return ewma
-    ewma[0] = seg_f[0]
-    one_minus = 1.0 - alpha
-    for i in range(1, n):
-        ewma[i] = alpha * seg_f[i] + one_minus * ewma[i - 1]
-    return ewma
-
-
 _CUSUM_WARMUP_ROWS: int = 30
 
 
@@ -65,15 +50,40 @@ def _causal_reference_mean(seg: np.ndarray) -> np.ndarray:
 
 
 @njit(cache=True)
-def _ewma_zero_seed_njit(seg_f: np.ndarray, alpha: float) -> np.ndarray:
-    """``r[i] = alpha*x[i] + (1-alpha)*r[i-1]`` with ``r[-1] = 0`` -- the un-normalised numerator of the pandas adjust form."""
-    out = np.empty_like(seg_f)
-    prev = 0.0
+def _ewma_skip_nonfinite_njit(seg: np.ndarray, alpha: float) -> np.ndarray:
+    """EWMA that skips non-finite observations: the previous EWMA is carried through them (NaN before the first finite value; audit 05-F8)."""
+    n = seg.size
+    ewma = np.empty(n, dtype=np.float64)
     one_minus = 1.0 - alpha
-    for i in range(seg_f.size):
-        prev = alpha * seg_f[i] + one_minus * prev
-        out[i] = prev
-    return out
+    state = np.nan
+    for i in range(n):
+        x = seg[i]
+        if np.isfinite(x):
+            if np.isnan(state):
+                state = x
+            else:
+                state = alpha * x + one_minus * state
+        ewma[i] = state
+    return ewma
+
+
+@njit(cache=True)
+def _ewma_adjust_skip_nonfinite_njit(seg: np.ndarray, alpha: float) -> np.ndarray:
+    """Pandas ``adjust=True`` EWMA over the finite observations only; a missing row decays numerator and denominator alike (carries the value)."""
+    n = seg.size
+    ewma = np.empty(n, dtype=np.float64)
+    one_minus = 1.0 - alpha
+    num = 0.0
+    den = 0.0
+    for i in range(n):
+        x = seg[i]
+        num = one_minus * num
+        den = one_minus * den
+        if np.isfinite(x):
+            num += alpha * x
+            den += alpha
+        ewma[i] = num / den if den > 0.0 else np.nan
+    return ewma
 
 
 @njit(cache=True)
@@ -299,19 +309,11 @@ def ewma_residual(
     hl_list, is_scalar = _parse_half_lives(half_life)
 
     def _ewma_single(seg: np.ndarray, hl: float) -> np.ndarray:
-        """Compute the EWMA residual for one contiguous segment and one half-life: NaN/inf are zero-filled before the recurrence, then (optionally) bias-corrected via the pandas ``adjust`` convention before subtracting the EWMA from the raw segment."""
+        """Compute the EWMA residual for one contiguous segment and one half-life: non-finite observations skip the update (the previous EWMA is carried; audit 05-F8), and ``adjust`` follows the pandas bias-corrected convention."""
         alpha = 1.0 - 2.0 ** (-1.0 / hl)
-        seg_f = np.where(np.isfinite(seg), seg, 0.0)
         if adjust:
-            # Pandas adjust=True (audit 24-F5): ewma[t] = sum_{i<=t} (1-alpha)^i x[t-i] / sum_{i<=t} (1-alpha)^i.
-            # With r[t] = alpha * numerator[t] (zero-seed recurrence) the denominator is (1 - (1-alpha)^(t+1)) / alpha,
-            # so the result is r[t] / (1 - (1-alpha)^(t+1)). The divisor depends only on t, counted from the segment start.
-            # The former w[::-1] / cumsum(w[::-1]) indexed the weights from the segment END, so early rows depended on length.
-            numer = _ewma_zero_seed_njit(seg_f, alpha)
-            ewma = numer / (1.0 - (1.0 - alpha) ** np.arange(1, seg_f.size + 1))
-        else:
-            ewma = _ewma_recurrence_njit(seg_f, alpha)
-        return np.asarray(seg - ewma)
+            return np.asarray(seg - _ewma_adjust_skip_nonfinite_njit(seg, alpha))
+        return np.asarray(seg - _ewma_skip_nonfinite_njit(seg, alpha))
 
     if group_ids is None:
         if is_scalar:

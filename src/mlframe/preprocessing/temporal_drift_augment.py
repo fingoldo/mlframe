@@ -172,7 +172,8 @@ def augment_temporal_drift(
         raw = ordered.loc[eligible, feature_cols]
         safe_std = std.where(std > 0, np.nan)
         standardized = (raw - mean) / safe_std
-        synth[feature_cols] = standardized.where(safe_std.notna(), 0.0)
+        # A missing raw value stays missing: only an undefined std on an observed value falls back to 0.0 (36-F2).
+        synth[feature_cols] = standardized.where(safe_std.notna() | raw.isna(), 0.0)
         if weight_by_recency:
             retained = (new_last_rank + 1).loc[eligible].astype(np.float64)
             full = count_within_entity.loc[eligible].astype(np.float64)
@@ -229,7 +230,7 @@ def select_true_last_standardized(
 
     last_mask = entity_groups.cumcount() == (entity_groups[entity_col].transform("size") - 1)
     out = ordered.loc[last_mask].copy()
-    out[feature_cols] = standardized.loc[last_mask].where(safe_std.loc[last_mask].notna(), 0.0)
+    out[feature_cols] = standardized.loc[last_mask].where(safe_std.loc[last_mask].notna() | out[feature_cols].isna(), 0.0)
     return out.reset_index(drop=True)
 
 
