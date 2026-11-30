@@ -14,7 +14,7 @@ import pytest
 from tests.feature_selection.binning_cases import binning_kwargs
 from mlframe.feature_selection.filters.mrmr import MRMR
 
-N = 2000
+N = 3000
 P = 8
 
 
