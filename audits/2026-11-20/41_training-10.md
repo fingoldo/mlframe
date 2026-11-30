@@ -127,6 +127,7 @@ None. All 63 manifest files were read in full. Grep was used for callers and def
 
 - 41-F11: FIXED. Clustered-target detection masks the group ids with the same finite mask as y instead of requiring no NaN, so one missing label no longer hides a clustered target. test_cluster41_clustered_target_check_survives_a_nan_label.
 
-- 41-F14: PARTIAL. The predict()-fallback probabilities are now announced in the WARNING as hard 0/1 indicators whose ROC AUC / PR AUC / Brier / calibration are label metrics; gating each probabilistic block off on that path is not done (report_probabilistic_model_perf computes about 50 parameters' worth in one pass). test_cluster41_hard_label_probabilities_are_flagged.
 
 - 41-F42: FIXED. Duplicates removed earlier; now also the truncated comment at the regression __init__ is completed and the report printer calls _is_t_scale_composite_chart_name instead of repeating the MTRESID substring check. Test tests/training/test_cluster41_mtresid_predicate_shared.py.
+
+- 41-F14: DOCUMENTED. The predict()-fallback hard 0/1 probabilities are announced in the WARNING as label metrics (earlier). Gating the ROC AUC / PR AUC / Brier / calibration blocks off on that path is not done: report_probabilistic_model_perf computes about 50 parameters in one pass and a per-block gate would change the report layout for every caller; the warning names the affected metrics. Test tests/training/test_cluster41_hard_label_probabilities_are_flagged.py.

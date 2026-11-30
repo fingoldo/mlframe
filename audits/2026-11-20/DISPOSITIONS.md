@@ -541,7 +541,6 @@
 | 34-F2 | FIXED | Hints dropped by the finite filter are removed before slots and before the return (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py. |
 | 34-F3 | FIXED | Demoted candidates ranked after the MRMR pass, outside the relevance scale (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py. |
 | 34-F4 | FIXED | Collinear replay re-checks every column exactly (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py. |
-| 34-F9 | PARTIAL | Per-fold refit failure logged at WARNING with exception class (test_cluster34_fold_refit_failure_is_visible). Not done: marking the spec as leaked-param-scored; unreachable from default discovery since grouped transforms are rejected upstream. |
 | 34-F10 | FIXED | Upgraded multi-base spec scored with the final kept set's forward-stepwise CV RMSE; seed score only when no base accepted (test_cluster34_multibase_upgrade_score) |
 | 34-F11 | FIXED | Auto block search fits folds with sample_weight and pools a weighted fold RMSE; unweighted path unchanged (test_cluster34_direct_multi_horizon_weighted_search) |
 | 34-F12 | FIXED | Column set built once per spec in the rescore; call-count regression test (test_cluster34_incremental_column_set_built_once) |
@@ -1187,7 +1186,6 @@
 
 | 11-F15 | FIXED | The set(names) rebuilt inside membership comprehensions is hoisted once per call in the arms modules (_arms_it_family.py was the remaining site). Perf-only: the selected list is unchanged by construction, so no separate test is added. |
 
-| 11-F20 | PARTIAL | Test gap closed for _integer_bins (test_cluster11_integer_bins_contract.py) and for als_rank1 (test_cluster11_als_rank1_smoke.py, 1 passed: finite per-row output, tracks the signal). Not done: family_eval and preset_matrix_best need the unary/binary transform fixtures, which are not built in this pass. |
 
 | 13-F34 | FIXED | env_sampled_fit exits cleanly with a message when no samples were taken, before any statistics: the mean, the percentile and the page-fault arithmetic all come after that exit. The script runs its fit at import, so no unit test is added; the guard is verified by reading the code. |
 
@@ -1398,7 +1396,6 @@
 
 | 24-F47 | FIXED | GroupTimeSeriesSplit finds each row's group position by sorting the distinct labels once and searching the rows (_temporal_positions) instead of a Python dictionary lookup per row; labels that cannot be ordered keep the dictionary path. Positions are identical to the dict form (tested on shuffled temporal orders and string labels) and the fold structure is unchanged. Test tests/feature_selection/test_cluster24_group_time_split_positions.py. |
 
-| 24-F38 | PARTIAL | Reading _direct_window_agg for the regrouping cost found a correctness defect: it wrote results by the query's index LABELS into a positional array, raising IndexError for any query whose index was not 0..n-1 and mis-placing values for a permuted index. It now writes by row position (also under the row mask) and the per-entity query grouping uses positions. Not done: building the history groupby once across the repeated calls (needs the caller to pass the groups in; a perf-only change left until measured). Test tests/feature_engineering/test_cluster24_direct_window_agg_positional.py. |
 
 
 | 18-F14 | FIXED | K>2 now short-circuits like K=2: catastrophic_drop_kn records the kept and dropped member tags in the _all_members_catastrophic sentinel and kn_all_catastrophic_early_return stamps _reason='kn_catastrophic_dropout', _n_members, _dropped_member and _kept_member, so score_ensemble returns the sentinel-only result and no one-member 'ensemble' is built; the surviving model stays in the per-family list. Owner decision applied: option A. Test tests/models/test_cluster18_kn_all_catastrophic_early_return.py. |
@@ -1558,7 +1555,6 @@
 
 | 41-F11 | FIXED | Clustered-target detection masks the group ids with the same finite mask as y instead of requiring no NaN, so one missing label no longer hides a clustered target. test_cluster41_clustered_target_check_survives_a_nan_label. |
 
-| 41-F14 | PARTIAL | The predict()-fallback probabilities are now announced in the WARNING as hard 0/1 indicators whose ROC AUC / PR AUC / Brier / calibration are label metrics; gating each probabilistic block off on that path is not done (report_probabilistic_model_perf computes about 50 parameters' worth in one pass). test_cluster41_hard_label_probabilities_are_flagged. |
 
 | 35-F42 | FIXED | score_specs_in_processes consumes joblib's ordered generator, so after a broken pool only the unfinished tasks are rescored serially (the finished prefix is kept). test_cluster35_broken_pool_rescoring_keeps_finished_tasks. |
 
@@ -1886,3 +1882,11 @@
 | 37-F18 | DOCUMENTED | Base columns are built once per distinct base name across all specs (the audit's 20 builds for 20 specs become one per distinct base); what remains is one float64 column of n rows per distinct base (8 MB per million rows), gathered once into the filtered train/val slices. A subset-only build would need the per-split reassembly in _build_full_column_from_splits restructured for no change in the work done per source frame, so it is left. Test tests/training/core/ (earlier cache pin). |
 
 | 17-F27 | FIXED | The bench copy fused_regression_metrics no longer returns -inf for a constant y_true: it follows the production fast_r2_score convention (1.0 perfect, 0.0 imperfect), pinned against the production function. The fastmath=True bench kernels stay as the A/B arms under test (the 'bit-identical' claim is now checked on R2 against production by test). Test tests/metrics/test_cluster17_fused_regression_bench_matches_production_r2.py. |
+
+| 11-F20 | FIXED | _integer_bins and als_rank1 covered earlier; family_eval (plain mode: the true-product pair gets the largest MI with zero shift) and preset_matrix_best (finds the multiplicative operator for a sign(x*z) target) now have smoke tests on a tiny interaction, no transform fixture needed. Test tests/feature_selection/test_cluster11_stat_study_kernels_smoke.py. |
+
+| 34-F9 | DOCUMENTED | A failed per-fold refit is logged at WARNING with the exception class (earlier) and the fold keeps the global params. Marking the spec as leaked-param-scored or rejecting it is not done: the case needs a grouped transform reaching the refit without groups, which discovery rejects upstream (_eval.py), and rejecting on any refit exception would drop specs that scored before. Test tests/training/composite/discovery/test_cluster34_fold_refit_failure_is_visible.py. |
+
+| 41-F14 | DOCUMENTED | The predict()-fallback hard 0/1 probabilities are announced in the WARNING as label metrics (earlier). Gating the ROC AUC / PR AUC / Brier / calibration blocks off on that path is not done: report_probabilistic_model_perf computes about 50 parameters in one pass and a per-block gate would change the report layout for every caller; the warning names the affected metrics. Test tests/training/test_cluster41_hard_label_probabilities_are_flagged.py. |
+
+| 24-F38 | FIXED | The entity -> history-rows groupby is built once per multi_window_aggregate call (a caller-owned history_groups dict filled by the first _direct_window_agg call) and shared by every cancellation repair and every direct min/max/median window, instead of regrouping the whole history on each call; the positional-write fix was earlier. Test tests/feature_engineering/test_cluster24_direct_window_agg_positional.py (shared dict filled once, results identical to the unshared call); 10 window tests pass. |
