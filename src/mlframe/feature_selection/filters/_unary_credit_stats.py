@@ -540,7 +540,7 @@ def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.nd
     """Out-of-fold MAE of a least-squares fit on ``design``, one value per fold (the rows ``i`` with ``i % folds == k`` are the test fold ``k``)."""
     fast = _fold_mae_nb(np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), int(folds), _GRAM_RIDGE)
     if np.isfinite(fast).all():
-        return fast
+        return np.asarray(fast)
     out = np.empty(folds)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
         out[k] = float(np.abs(y[k::folds] - design[k::folds] @ coef).mean())
@@ -574,7 +574,7 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     design = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others], apply_form(form, x)])
     fast = _fold_sqerr_nb(np.ascontiguousarray(design), y, int(folds), _GRAM_RIDGE)
     if np.isfinite(fast).all():
-        return fast
+        return np.asarray(fast)
     err = np.empty(y.size)
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
         err[k::folds] = (y[k::folds] - design[k::folds] @ coef) ** 2

@@ -351,6 +351,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         if merged is not None:
             devs, widths = merged
         else:
+            assert devs is not None  # ``_device_codes`` answered where ``_merged_device_codes`` did not
             widths = [int(d.shape[1]) for d in devs]
             devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
