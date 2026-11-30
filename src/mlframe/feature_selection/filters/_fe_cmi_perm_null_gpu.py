@@ -59,6 +59,7 @@ import threading
 from typing import Any, Optional
 
 import numpy as np
+from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._strata_shuffle_gpu import MIN_STRATA, MIN_STRATA_NARROW, strata_shuffle
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # thrust aborts the process on a short pool
 
@@ -107,7 +108,7 @@ def perm_null_gpu_resident_enabled() -> bool:
         return bool(fe_gpu_strict_resident_enabled())
     except Exception as e:
         # fallback: the GPU residency gate is an optional probe; any failure keeps the CPU permutation-null path.
-        logger.debug("perm-null GPU gate: fe_gpu_strict_resident_enabled() check failed, defaulting to CPU path: %s", e)
+        log_throttle(logger, "perm_null_gate_probe", logging.WARNING, "perm-null GPU gate: fe_gpu_strict_resident_enabled() check failed, defaulting to CPU path: %s", e)
         return False
 
 
@@ -145,7 +146,7 @@ def _sparse_perm_null(
             cmi = cp.maximum((h_xz + float(h_yz[0]) - float(h_z[0]) - h_xyz) - (k_xyz + float(k_z[0]) - k_xz - float(k_yz[0])) * (0.5 * inv_n), 0.0)
             return _floor_mean_from_nulls_dev(cp, cmi, quantile)  # cmi stays resident
     except Exception:
-        logger.debug("sparse perm-null CMI failed; dense chunked path", exc_info=True)
+        log_throttle(logger, "sparse_perm_null_failed", logging.WARNING, "sparse perm-null CMI failed; dense chunked path", exc_info=True)
     return None
 
 

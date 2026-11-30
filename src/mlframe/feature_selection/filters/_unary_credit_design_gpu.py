@@ -16,7 +16,9 @@ leaves the host path to answer. ``MLFRAME_CREDIT_DESIGN_DEVICE=0|1`` forces a si
 
 from __future__ import annotations
 
+import collections
 import logging
+import threading
 from typing import Any
 
 import numpy as np
@@ -93,6 +95,19 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
     return [np.ascontiguousarray(host[f, :, : int(ranks[f])]) for f in range(forms)]
 
 
+_DESIGN_MEMO: "collections.OrderedDict" = collections.OrderedDict()  # (content key) -> (q0, blocks): the target-free part of a partner design
+_DESIGN_MEMO_LOCK = threading.Lock()
+_DESIGN_MEMO_MAX = 8
+
+
+def _design_key(x: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]", single: bool) -> tuple:
+    """Content key of the target-free part of a partner design: the column, the main columns, the partner basis, the forms and the precision."""
+    from mlframe.utils.disk_cache import hash_array_content
+
+    mains_key = hash_array_content(np.ascontiguousarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]))) if mains else 0
+    return (hash_array_content(np.ascontiguousarray(x)), tuple(x.shape), mains_key, hash_array_content(np.ascontiguousarray(basis)), tuple(str(getattr(f, "name", f)) for f in forms), bool(single))
+
+
 def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]") -> "tuple[np.ndarray, np.ndarray, list[np.ndarray]]":
     """The device version of :func:`design_arrays_host`: ``(q0, residual, blocks)`` as float64 host arrays; the form values are taken on the host (``apply_form`` is per form code) and uploaded once.
 
@@ -106,8 +121,19 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     dt = cp.float32 if single else cp.float64
     tols = _RANK_TOLS_F32 if single else _RANK_TOLS
     n = x.shape[0]
-    xd = cp.asarray(x, dtype=dt)
     yd = cp.asarray(y, dtype=dt)
+    key = _design_key(x, mains, basis, forms, single)
+    with _DESIGN_MEMO_LOCK:
+        hit = _DESIGN_MEMO.get(key)
+        if hit is not None:
+            _DESIGN_MEMO.move_to_end(key)
+    if hit is not None:
+        # the partner design does not depend on the target: the dry runs of the target-link choice (the original and the linked target) and the passes of one fit share it, so only the residual is redone
+        q0_host, blocks = hit
+        q0 = cp.asarray(q0_host, dtype=dt)
+        residual = yd - q0 @ (q0.T @ yd)
+        return q0_host, cp.asnumpy(residual).astype(np.float64), [b.copy() for b in blocks]
+    xd = cp.asarray(x, dtype=dt)
     bd = cp.asarray(basis, dtype=dt)
     extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
     parts = [cp.ones((n, 1), dtype=dt)]
@@ -122,7 +148,12 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     stacked = stacked - stacked.mean(axis=0)
     stacked = stacked - q0 @ (q0.T @ stacked)
     blocks = _orthonormal_blocks(cp, cp.ascontiguousarray(stacked.reshape(n, len(forms), width).transpose(1, 0, 2)), tols)
-    return cp.asnumpy(q0).astype(np.float64), cp.asnumpy(residual).astype(np.float64), blocks
+    q0_host = cp.asnumpy(q0).astype(np.float64)
+    with _DESIGN_MEMO_LOCK:
+        _DESIGN_MEMO[key] = (q0_host, [b.copy() for b in blocks])
+        while len(_DESIGN_MEMO) > _DESIGN_MEMO_MAX:
+            _DESIGN_MEMO.popitem(last=False)
+    return q0_host, cp.asnumpy(residual).astype(np.float64), blocks
 
 
 def _fits_device(n: int, n_forms: int, width: int) -> bool:
