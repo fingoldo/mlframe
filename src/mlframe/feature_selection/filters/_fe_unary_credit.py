@@ -75,6 +75,32 @@ def credit_rows(mrmr: Any, n: int) -> "np.ndarray | None":
     return np.sort(np.random.default_rng(0 if seed is None else int(seed)).choice(n, size=cap, replace=False))
 
 
+#: Out-of-fold R-squared of the target on the raw columns from which the credit stage is skipped: what the linear model leaves unexplained (under 0.1 percent of the variance) is below what a unary form or a
+#: product can add and still be detected, so the tests could only report chance.
+LINEAR_SKIP_R2 = 0.999
+
+
+def linear_explains_target(X: Any, y: np.ndarray, names: "list[str]") -> bool:
+    """Whether a linear fit of the continuous target on ``names`` already explains it out of fold (R-squared at least ``LINEAR_SKIP_R2``), judged BEFORE the credit tests from the raw columns alone.
+
+    Not used with missing values or constant targets (the answer is then False and the stage runs)."""
+    from ._unary_credit_stats import _GRAM_RIDGE, _fold_sqerr_nb
+
+    # Intentional float64: regression sums of squares of the credit gate
+    yy = np.asarray(y, dtype=np.float64)
+    var = float(np.var(yy)) if yy.size else 0.0
+    if not np.isfinite(var) or var <= 0.0 or yy.size < 200:
+        return False
+    cols = [np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in names]
+    if not cols or not all(np.isfinite(c).all() for c in cols):
+        return False
+    design = np.ascontiguousarray(np.column_stack([np.ones(yy.size), *cols]))
+    err = _fold_sqerr_nb(design, np.ascontiguousarray(yy), 5, _GRAM_RIDGE)
+    if not np.isfinite(err).all():
+        return False
+    return 1.0 - float(err.mean()) / var >= LINEAR_SKIP_R2
+
+
 def credit_unary_forms(
     mrmr: Any, X: Any, y_continuous: "np.ndarray | None", selected_names: "list[str]", *, seed: int = 0, verbose: int = 0
 ) -> "list[tuple[Any, str]]":
@@ -110,6 +136,8 @@ def credit_unary_forms(
     rows = credit_rows(mrmr, int(y.shape[0]))
     if rows is not None:
         X, y = X.iloc[rows], y[rows]
+    if not binary and names and linear_explains_target(X, y, names):
+        return []
     taken = {str(n) for n in (getattr(mrmr, "_engineered_features_", None) or [])}
     forms_seen = getattr(mrmr, "unary_forms_", None)
     forms_seen = dict(forms_seen) if isinstance(forms_seen, dict) else {}
