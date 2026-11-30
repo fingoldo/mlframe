@@ -22,7 +22,7 @@ from ._ktc_fallback import host_device_sweep, rows_fallback
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["g_statistics_gpu", "added_information_p_many", "added_device_chosen"]
+__all__ = ["g_statistics_gpu", "g_statistics_multi_gpu", "added_information_p_many", "added_information_p_multi", "added_device_chosen"]
 
 _MAX_CELLS = 4096  # (source, candidate, target) cells that fit the shared count table together with the marginals
 _THREADS = 256
@@ -72,8 +72,29 @@ void added_information_g(const {CT}* __restrict__ cand, const int* __restrict__ 
 """,
 )
 
+# The multi-source twin: block ``k`` reads the source ``sidx[k]`` of the stacked sources ``s_all`` and its level count ``bsa[sidx[k]]``; the table layout and the arithmetic are those of the kernel above.
+_SRC_MULTI = _SRC.replace("added_information_g(", "added_information_g_multi(", 1).replace(
+    "const int* __restrict__ s, const int* __restrict__ t,\n                         const long long n, const int bs, const int by,",
+    "const int* __restrict__ s_all, const int* __restrict__ sidx, const int* __restrict__ bsa, const int* __restrict__ t,\n                         const long long n, const int by,",
+    1,
+).replace(
+    "    const int k = blockIdx.x;\n",
+    "    const int k = blockIdx.x;\n    const int src = sidx[k];\n    const int bs = bsa[src];\n    const int* __restrict__ s = s_all + (long long)src * n;\n",
+    1,
+)
+assert "added_information_g_multi(" in _SRC_MULTI and "s_all + (long long)src * n" in _SRC_MULTI and "const int bs = bsa[src]" in _SRC_MULTI
+
 _KERNELS: dict = {}
 _KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)
+
+
+def _kernel_multi(cp: Any, narrow: bool) -> Any:
+    """The compiled multi-source kernel (one build per code type)."""
+    with _KERNELS_LOCK:
+        key = ("multi", narrow)
+        if key not in _KERNELS:
+            _KERNELS[key] = cp.RawKernel(_SRC_MULTI.replace("{CT}", "signed char" if narrow else "int"), "added_information_g_multi")
+        return _KERNELS[key]
 
 
 def _kernel(cp: Any, narrow: bool) -> Any:
@@ -120,6 +141,51 @@ def g_statistics_gpu(cands: np.ndarray, bcs: np.ndarray, s: np.ndarray, bs: int,
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+def g_statistics_multi_gpu(cands: np.ndarray, bcs: np.ndarray, sidx: np.ndarray, s_mat: np.ndarray, bsa: np.ndarray, t: np.ndarray, by: int) -> np.ndarray:
+    """``G`` per row of ``cands`` (dense candidate codes ``(k, n)``, ``bcs[j]`` levels in row ``j``) against the source ``sidx[j]`` of the stacked dense sources ``s_mat`` (``(n_sources, n)``, ``bsa[i]`` levels
+    in source ``i``) and the target ``t`` (``by`` levels): the candidates of several sources in one launch per block, one read. NaN for a row over the table limit, as :func:`g_statistics_gpu`."""
+    import cupy as cp
+
+    from ._device_blocks import first_block, run_column_blocks
+
+    k, n = cands.shape
+    out = np.full(k, np.nan)  # Intentional float64: the G statistic compared to the host at full precision
+    cells_all = bsa[sidx] * bcs * by
+    fits = np.nonzero(cells_all <= _MAX_CELLS)[0]
+    all_fit = bool(fits.size == k)
+    if k == 0 or n == 0 or fits.size == 0:
+        return out
+    s_d = cp.asarray(np.ascontiguousarray(s_mat, dtype=np.int32))
+    t_d = cp.asarray(np.ascontiguousarray(t, dtype=np.int32))
+    bsa_d = cp.asarray(np.ascontiguousarray(bsa, dtype=np.int32))
+    narrow = bool(bcs.max() <= 127)
+    kernel = _kernel_multi(cp, narrow)
+    pending: list = []  # (candidate rows, device G): every block is launched before the one read below
+
+    def block_work(lo: int, hi: int) -> int:
+        """Launch the candidates ``fits[lo:hi]``."""
+        sel = fits[lo:hi]
+        rows = cands[lo:hi] if all_fit else cands[sel]
+        c_d = cp.asarray(np.ascontiguousarray(rows, dtype=np.int8 if narrow else np.int32))
+        b_d = cp.asarray(np.ascontiguousarray(bcs[sel], dtype=np.int32))
+        i_d = cp.asarray(np.ascontiguousarray(sidx[sel], dtype=np.int32))
+        res = cp.empty(sel.shape[0], dtype=cp.float64)  # Intentional float64: G output
+        bs_sel, bc_sel = bsa[sidx[sel]], bcs[sel]
+        shared = int(((bs_sel * bc_sel * by) + bs_sel * bc_sel + bs_sel * by + bs_sel).max()) * 4
+        kernel((int(sel.shape[0]),), (_THREADS,), (c_d, b_d, s_d, i_d, bsa_d, t_d, np.int64(n), np.int32(by), res), shared_mem=shared)  # launch-ok: one block per candidate is the design
+        pending.append((sel, res))
+        return int(sel.shape[0])
+
+    block = first_block(cp, n, int(fits.size), 1 if narrow else 4, 2)
+    run_column_blocks(cp, int(fits.size), block, block_work)
+    flat = cp.asnumpy(cp.concatenate([r for _s, r in pending]))  # one read for every block
+    offset = 0
+    for sel, _r in pending:
+        out[sel] = flat[offset : offset + sel.shape[0]]
+        offset += sel.shape[0]
+    return out
+
+
 DEVICE_FALLBACK_ROWS = 500_000  # rows x candidates from which the device takes the G statistics before a sweep has run (16 candidates of 30000 rows)
 _SWEEP_N = 30_000
 _SWEEP_ROWS = [_SWEEP_N * k for k in (4, 16, 64, 256)]
@@ -182,6 +248,69 @@ def added_device_chosen(n: int, k: int) -> bool:
     except Exception as exc:
         logger.debug("added_information_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS
+
+
+def added_information_p_multi(groups: "list[tuple[list[np.ndarray], np.ndarray, Any]]", y: np.ndarray, *, y_dense: Any = None) -> "list[list[float]]":
+    """``added_information_p_many`` for several sources at once: ``groups`` is ``[(candidates, source, source_dense), ...]``, the result one list of p-values per group. On the device the candidates of every
+    source go through ONE launch per block and one read (:func:`g_statistics_multi_gpu`); without a usable device, or for a single group, each group is scored as ``added_information_p_many`` does."""
+    from ._added_information_gate import _MIN_EXPECTED_CELL, _dense_codes
+    from ._analytic_mi_null import _chi2_sf
+
+    total = sum(len(c) for c, _s, _d in groups)
+    n = int(length_of(y))
+    if len(groups) > 1 and total > 1 and n > 0 and added_device_chosen(n, total):
+        try:
+            from ._gpu_policy import cuda_available_for_run
+
+            if cuda_available_for_run():
+                t, by = y_dense if y_dense is not None else _dense_codes(y)
+                dense = [[_dense_codes(c) for c in cands] for cands, _s, _d in groups]
+                src = [(_d if _d is not None else _dense_codes(_s)) for _c, _s, _d in groups]
+                bcs = np.array([d[1] for ds in dense for d in ds], dtype=np.int64)
+                code_type = np.int8 if int(bcs.max()) <= 127 else np.int64
+                cand_mat = np.empty((total, n), dtype=code_type)
+                sidx = np.empty(total, dtype=np.int64)
+                j = 0
+                for gi, ds in enumerate(dense):
+                    for d in ds:
+                        cand_mat[j] = d[0]
+                        sidx[j] = gi
+                        j += 1
+                s_mat = np.stack([np.asarray(s_[0]) for s_ in src])
+                bsa = np.array([int(s_[1]) for s_ in src], dtype=np.int64)
+                g = g_statistics_multi_gpu(cand_mat, bcs, sidx, s_mat, bsa, t, by)
+                out: "list[list[float]]" = [[float("nan")] * len(c) for c, _s, _d in groups]
+                host_todo: "list[tuple[int, int]]" = []
+                j = 0
+                for gi, (cands, _s, _d) in enumerate(groups):
+                    bs = int(bsa[gi])
+                    for ci in range(len(cands)):
+                        bc = int(bcs[j])
+                        df = bs * (bc - 1) * (by - 1)
+                        if np.isnan(g[j]):
+                            if not (n > 0 and df > 0 and n / float(bs * bc * by) < _MIN_EXPECTED_CELL):
+                                host_todo.append((gi, ci))
+                        elif n <= 0 or df <= 0:
+                            out[gi][ci] = 1.0
+                        elif n / float(bs * bc * by) < _MIN_EXPECTED_CELL:
+                            out[gi][ci] = float("nan")
+                        elif g[j] <= 0.0:
+                            out[gi][ci] = 1.0
+                        else:
+                            out[gi][ci] = float(min(1.0, max(0.0, _chi2_sf(float(g[j]), df))))
+                        j += 1
+                if host_todo:
+                    from ._added_information_gate import added_information_p
+
+                    for gi, ci in host_todo:
+                        cands, source, sd = groups[gi]
+                        out[gi][ci] = added_information_p(cands[ci], source, y, y_dense=(t, by), source_dense=sd)
+                return out
+        except Exception as exc:  # a device fault must not lose the gate
+            from mlframe.utils.log_throttle import log_throttle
+
+            log_throttle(logger, "added_information.multi_failed", logging.WARNING, "added-information multi-source device path failed (%s: %s); per-source path", type(exc).__name__, exc)
+    return [added_information_p_many(cands, source, y, y_dense=y_dense, source_dense=sd) for cands, source, sd in groups]
 
 
 def added_information_p_many(candidates: "list[np.ndarray]", source: "np.ndarray | None", y: np.ndarray, *, y_dense: Any = None, source_dense: Any = None) -> "list[float]":
