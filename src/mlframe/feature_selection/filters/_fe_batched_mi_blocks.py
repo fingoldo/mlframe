@@ -24,6 +24,7 @@ def batched_cmi_gpu(
     kx: int = 0,
     ky: int = 0,
     precomp_xz: Any = None,
+    kz: int = 0,
 ) -> Any:
     """Miller-Madow plug-in CMI(x_k; y | z) in nats for EVERY column of ``x_cols`` (the arguments and the returns are those of ``_fe_batched_mi._batched_cmi_gpu_once``), in column blocks.
 
@@ -39,14 +40,14 @@ def batched_cmi_gpu(
     n_cols = int(shape[1]) if shape is not None and len(shape) == 2 else 1
     n_rows = int(shape[0]) if shape is not None else 0
     if n_cols <= 1:
-        return batched_mi._batched_cmi_gpu_once(x_cols, y, z, return_cards, codes_trusted, return_device, precomp_yz, kx, ky, precomp_xz)
+        return batched_mi._batched_cmi_gpu_once(x_cols, y, z, return_cards, codes_trusted, return_device, precomp_yz, kx, ky, precomp_xz, kz)
     block = first_block(cp, n_rows, n_cols, 8, _CMI_BLOCK_COPIES)
     if block >= n_cols:
-        return batched_mi._batched_cmi_gpu_once(x_cols, y, z, return_cards, codes_trusted, return_device, precomp_yz, kx, ky, precomp_xz)
+        return batched_mi._batched_cmi_gpu_once(x_cols, y, z, return_cards, codes_trusted, return_device, precomp_yz, kx, ky, precomp_xz, kz)
 
     def _piece(lo: int, hi: int) -> Any:
         """One block of columns, resident."""
-        return batched_mi._batched_cmi_gpu_once(x_cols[:, lo:hi], y, z, return_cards, codes_trusted, True, precomp_yz, kx, ky, precomp_xz)
+        return batched_mi._batched_cmi_gpu_once(x_cols[:, lo:hi], y, z, return_cards, codes_trusted, True, precomp_yz, kx, ky, precomp_xz, kz)
 
     pieces = run_column_blocks(cp, n_cols, block, _piece)
     if return_cards:

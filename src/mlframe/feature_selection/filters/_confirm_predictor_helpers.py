@@ -19,6 +19,9 @@ from .permutation import _addone_pvalue_enabled, _perm_pvalue
 logger = logging.getLogger("mlframe.feature_selection.filters._confirm_predictor")
 
 
+#: Smallest permutation budget at which the serial confirm reports the add-one p-value (1 / alpha - 1 draws for alpha 0.05); below it the raw failure rate is kept (see the comment at the use).
+SERIAL_ADDONE_MIN_BUDGET = 19
+
 def marginal_confirm_use_gpu(use_gpu: bool, factors_data: np.ndarray) -> bool:
     """Whether the marginal permutation confirmation should run on GPU: ``use_gpu`` unless the GPU is globally off or the analytic null engages."""
     _confirm_use_gpu = use_gpu
@@ -112,12 +115,14 @@ def fleuret_conditional_recheck(ctx: Any, X: tuple, next_best_gain: float, boots
             bootstrapped_gain = next_best_gain
             confidence = 1.0 - _perm_pvalue(nfailed, nchecked, full_budget=int(full_npermutations))
         else:
-            # The SERIAL confirm runs at the screen's tiny default budget (full_npermutations=3, below NMAX_NONPARALLEL_ITERS) - so there is no serial-vs-
-            # parallel comparison to reconcile here. The add-one estimator's ceiling at budget 3 is 1-1/4=0.75,
-            # which lowers gain*confidence ~25% below min_relevance_gain and STARVES the screen (a prior C4
-            # attempt to add-one this path regressed cluster-aggregate / FE recovery). Keep the raw rate: a clean
-            # null (nfailed=0) correctly yields confidence 1.0 so genuine signals clear the small-budget screen.
-            confidence = 1 - nfailed / nchecked
+            # The SERIAL confirm runs on one worker or at a budget at most NMAX_NONPARALLEL_ITERS. A budget that cannot resolve the p-value level (fewer than SERIAL_ADDONE_MIN_BUDGET
+            # draws, at budget 3 the add-one ceiling is 1 - 1/4 = 0.75, which lowers gain*confidence about 25% below min_relevance_gain and STARVED the screen when it was tried: cluster-
+            # aggregate and FE recovery regressed) keeps the raw rate, where a clean null yields confidence 1.0 so genuine signals clear the small-budget screen. A budget that can
+            # resolve it (a single worker at the default budget of 99) reports the add-one p-value of the full budget: p is never 0 and the confidence never 1.0 from a finite draw.
+            if int(full_npermutations) >= SERIAL_ADDONE_MIN_BUDGET:
+                confidence = 1.0 - _perm_pvalue(nfailed, nchecked, full_budget=int(full_npermutations))
+            else:
+                confidence = 1 - nfailed / nchecked
         if nfailed >= max_failed:
             bootstrapped_gain = 0.0
 

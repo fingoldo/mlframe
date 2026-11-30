@@ -247,24 +247,34 @@ def _emit_pair_features_step2_read_here_once(
             _ev_all_param_bs = _ev_param_bs
             _ev_chunk_codes: list = []
             _ev_all_scored = True
-            for _ev_c0 in range(0, len(_ev_all_param_bs), _ev_chunk):
-                _ev_param_bs = _ev_all_param_bs[_ev_c0 : _ev_c0 + _ev_chunk]
-                _ev_col, _ev_disc, param_a, _ev_mi = _emit_pair_features_step2_read_here_once_part1(
-                    binary_transformations, _ev_param_bs, _narrow_code_dtype, quantization_nbins, quantization_dtype, _ev_op_codes, param_a, _pa_dev,
-                    _resolve_col, i, X, _materialise_extval_njit, discretize_2d_quantile_batch, _fe_use_parallel_kernels, serial_main_thread, _family_exact,
-                    _dispatch_batch_mi_with_noise_gate, classes_y, classes_y_safe, freqs_y, fe_npermutations, fe_min_nonzero_confidence, use_su_normalization,
-                    batch_mi_with_noise_gate, _fe_env_gate,
-                )
-                if _ev_mi is None or not len(_ev_mi) or _ev_disc is None:
-                    _ev_all_scored = False
-                if _ev_mi is not None and len(_ev_mi) and _ev_disc is not None:
-                    _k_seen += int(_ev_col)
-                if _family_exact and _ev_mi is not None and len(_ev_mi) and _ev_disc is not None:
-                    _host_codes = _ev_disc[:, : int(_ev_col)]
-                    # resident codes stay lazy device views (the family gate scores them on the device); anything else is copied to the host as before
-                    _ev_chunk_codes.append(_host_codes if hasattr(_host_codes, "dev") else (_host_codes.get() if hasattr(_host_codes, "get") else np.asarray(_host_codes)))
-                if _ev_mi is not None and len(_ev_mi):
-                    best_valid_mi = max(best_valid_mi, float(np.max(_ev_mi)))
+            # The chunk the host budget allows (``_ev_chunk``) sizes the HOST buffers; the resident device path builds its candidates on the card, so it takes the chunk its own VRAM allows (the whole
+            # factor set when it fits): a 106-factor pair then costs one gate dispatch and one read instead of 9-18. A device refusal re-runs that slice in host-sized chunks.
+            _ev_dev_chunk = _device_extval_chunk(len(X), len(_ev_all_param_bs), len(binary_transformations), _ev_op_codes, _ev_resident_enabled)
+            _ev_step = max(int(_ev_chunk), int(_ev_dev_chunk))
+            for _ev_c0 in range(0, len(_ev_all_param_bs), _ev_step):
+                _ev_slice = _ev_all_param_bs[_ev_c0 : _ev_c0 + _ev_step]
+                _ev_pieces = [(_ev_slice, _ev_step > int(_ev_chunk))]
+                while _ev_pieces:
+                    _ev_param_bs, _ev_dev_only = _ev_pieces.pop(0)
+                    _ev_col, _ev_disc, param_a, _ev_mi = _emit_pair_features_step2_read_here_once_part1(
+                        binary_transformations, _ev_param_bs, _narrow_code_dtype, quantization_nbins, quantization_dtype, _ev_op_codes, param_a, _pa_dev,
+                        _resolve_col, i, X, _materialise_extval_njit, discretize_2d_quantile_batch, _fe_use_parallel_kernels, serial_main_thread, _family_exact,
+                        _dispatch_batch_mi_with_noise_gate, classes_y, classes_y_safe, freqs_y, fe_npermutations, fe_min_nonzero_confidence, use_su_normalization,
+                        batch_mi_with_noise_gate, _fe_env_gate, device_only=_ev_dev_only,
+                    )
+                    if _ev_dev_only and _ev_disc is None:
+                        _ev_pieces[:0] = [(_ev_param_bs[h0 : h0 + int(_ev_chunk)], False) for h0 in range(0, len(_ev_param_bs), int(_ev_chunk))]
+                        continue
+                    if _ev_mi is None or not len(_ev_mi) or _ev_disc is None:
+                        _ev_all_scored = False
+                    if _ev_mi is not None and len(_ev_mi) and _ev_disc is not None:
+                        _k_seen += int(_ev_col)
+                    if _family_exact and _ev_mi is not None and len(_ev_mi) and _ev_disc is not None:
+                        _host_codes = _ev_disc[:, : int(_ev_col)]
+                        # resident codes stay lazy device views (the family gate scores them on the device); anything else is copied to the host as before
+                        _ev_chunk_codes.append(_host_codes if hasattr(_host_codes, "dev") else (_host_codes.get() if hasattr(_host_codes, "get") else np.asarray(_host_codes)))
+                    if _ev_mi is not None and len(_ev_mi):
+                        best_valid_mi = max(best_valid_mi, float(np.max(_ev_mi)))
             _ev_param_bs = _ev_all_param_bs
             # The family gate needs every candidate of the pair; a chunk without scores leaves the pair out of it, as the one-batch path did.
             if _family_exact and _ev_chunk_codes and _ev_all_scored:
@@ -391,13 +401,34 @@ def _emit_pair_features_step2_read_here_once_part2(
     return _pa_dev, param_a, best_valid_mi, config, _else_cols, _ev_param_bs, _pb_vals, _ev_can_batch, _ev_chunk
 
 
+def _device_extval_chunk(n_rows: int, n_factors: int, n_ops: int, op_codes: Any, resident_enabled: Any) -> int:
+    """External factors per batch on the resident device path: all of them when the card has the room (about 24 bytes a candidate cell: the float64 candidates, their sorted copy and the codes), else the
+    largest power-of-two share that fits; 0 when the device path does not apply (no registry op codes, or the strict-resident path is off), which keeps the host-budget chunk."""
+    if op_codes is None or n_factors <= 0:
+        return 0
+    try:
+        if not bool(resident_enabled()):
+            return 0
+        from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
+
+        chunk = int(n_factors)
+        while chunk > 1 and not fe_gpu_has_vram_cushion(int(n_rows) * chunk * max(1, int(n_ops)) * 24):
+            chunk = max(1, chunk // 2)
+        return chunk
+    except Exception as exc:
+        log_throttle(logger, "pairs_extval_device_chunk", logging.WARNING, "external validation: the device chunk could not be sized (%s); the host-budget chunk is used", exc)
+        return 0
+
+
 def _emit_pair_features_step2_read_here_once_part1(
     binary_transformations: Any, _ev_param_bs: Any, _narrow_code_dtype: Any, quantization_nbins: Any, quantization_dtype: Any, _ev_op_codes: Any,
     param_a: Any, _pa_dev: Any, _resolve_col: Any, i: Any, X: Any, _materialise_extval_njit: Any, discretize_2d_quantile_batch: Any,
     _fe_use_parallel_kernels: Any, serial_main_thread: Any, _family_exact: Any, _dispatch_batch_mi_with_noise_gate: Any, classes_y: Any, classes_y_safe: Any,
     freqs_y: Any, fe_npermutations: Any, fe_min_nonzero_confidence: Any, use_su_normalization: Any, batch_mi_with_noise_gate: Any, _fe_env_gate: Any,
+    device_only: bool = False,
 ) -> tuple[Any, ...]:
-    """Extracted block of ``_emit_pair_features_step2_read_here_once`` (part 1); returns the names the caller still uses."""
+    """Extracted block of ``_emit_pair_features_step2_read_here_once`` (part 1); returns the names the caller still uses. ``device_only``: the batch is larger than the host budget allows, so a refusal of the
+    device materialisation returns ``(0, None, param_a, None)`` for the caller to redo the batch in host-sized pieces instead of building the host buffer."""
     _ev_bin_funcs = list(binary_transformations.values())
     _ev_K = len(_ev_param_bs) * len(_ev_bin_funcs)
     # float64 buffer: the per-candidate path discretises the RAW
@@ -446,6 +477,8 @@ def _emit_pair_features_step2_read_here_once_part1(
                 defer_host_fill=True,
                 param_a_dev=_pa_dev,
             )
+    if _ev_disc is None and device_only:
+        return 0, None, param_a, None
     if _ev_disc is None:
         # HOST PATH (unchanged): materialise the (n, K) float64 buffer then discretise.
         if param_a is None:

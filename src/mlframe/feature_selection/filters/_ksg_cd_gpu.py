@@ -199,6 +199,7 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
         partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # one reusable kernel-output buffer for every chunk, not one per chunk  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
         # Intentional float64: the resident accumulator of the statistic, kept in double precision; one D2H after the loop instead of one per chunk
         sum_m_dev = cp.empty(n_cols, dtype=cp.float64)
+        pending_redo: list = []  # (first column, width, device flags of the columns float32 cannot hold): read once after the loop, not once per block
         for c0 in range(0, n_cols, block):
             host_block = X_kept[:, c0 : c0 + block]
             width = host_block.shape[1]
@@ -206,10 +207,16 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
             sums, redo = _block_sums(cp, host_block, np.float32 if f32 else np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
             sum_m_dev[c0 : c0 + width] = sums
             if redo is not None:
-                redo_idx = np.flatnonzero(cp.asnumpy(redo))  # one small read per block: the columns float32 cannot hold are scored again in double precision
+                pending_redo.append((c0, width, redo))
+        if pending_redo:
+            flags = cp.asnumpy(cp.concatenate([r for _c, _w, r in pending_redo]))  # one small read for every block: the columns float32 cannot hold are scored again in double precision
+            offset = 0
+            for c0, width, _redo in pending_redo:
+                redo_idx = np.flatnonzero(flags[offset : offset + width])
+                offset += width
                 if redo_idx.size:
                     # Intentional float64: the redo of the columns float32 cannot hold, in double precision
-                    sums64, _ = _block_sums(cp, host_block[:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
+                    sums64, _ = _block_sums(cp, X_kept[:, c0 : c0 + width][:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
                     sum_m_dev[c0 + cp.asarray(redo_idx)] = sums64
         sum_m = cp.asnumpy(sum_m_dev)
         return np.asarray(np.maximum(psi[n_kept] + (sum_k - sum_cnt - sum_m) / n_kept, 0.0), dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)

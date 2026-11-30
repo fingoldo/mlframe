@@ -14,6 +14,7 @@ from __future__ import annotations
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 import numpy as np
@@ -155,6 +156,7 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
         _fe_shared_subsample_idx=getattr(mrmr, "_fe_shared_subsample_idx", None),  # the dry runs cut the frame to the rows the real pass will use
         random_seed=getattr(mrmr, "random_seed", None),
         _credit_rows_cap=_MAX_ROWS,  # the verdict is read on at most this many rows below, so the dry run does not need more
+        _credit_passes=1,  # one pass of the interaction credit: the second one only revisits the columns once their partners are credited
     )
     extra = credit_unary_forms(scratch, X, y_fit, names, seed=seed)
     n = len(y_fit)
@@ -183,6 +185,17 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
     return err / len(idx)
 
 
+def _both_forms_mae(plain: Any, linked: Any) -> "tuple[float, float]":
+    """The two dry runs of the choice (original and linked target) share no state: on two threads when ``MLFRAME_CREDIT_THREADS`` allows more than one (the default is half the cores), else one after the other."""
+    from ._unary_credit_interaction import design_threads
+
+    if design_threads(2) < 2:
+        return plain(), linked()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.submit(plain), pool.submit(linked)
+        return first.result(), second.result()
+
+
 def choose_credit_target(mrmr: Any, X: Any, y: Any, verdict: "Optional[dict]", names: "list[str]", seed: int = 0) -> Any:
     """The target the unary credit should run on: ``g(y)`` when the credited forms of the linked target predict ``y`` at least ``LINK_CREDIT_MIN_GAIN`` better than the forms of ``y`` itself, else ``y``.
 
@@ -197,9 +210,9 @@ def choose_credit_target(mrmr: Any, X: Any, y: Any, verdict: "Optional[dict]", n
         y_arr = np.asarray(y, dtype=np.float64).ravel()
         transform = verdict["transform"]
         numeric = [c for c in names if c in getattr(X, "columns", []) and np.asarray(X[c]).dtype.kind in "fiu"][:_MAX_COLUMNS]
-        mae_plain = _forms_mae(mrmr, X, y_arr, y_arr, numeric, None, seed)
         # Intentional float64: held-out error statistics of the link verdict
-        mae_link = _forms_mae(mrmr, X, y_arr, np.asarray(linked, dtype=np.float64).ravel(), numeric, transform.inverse, seed)
+        y_link = np.asarray(linked, dtype=np.float64).ravel()
+        mae_plain, mae_link = _both_forms_mae(lambda: _forms_mae(mrmr, X, y_arr, y_arr, numeric, None, seed), lambda: _forms_mae(mrmr, X, y_arr, y_link, numeric, transform.inverse, seed))
         use = bool(np.isfinite(mae_link) and mae_link <= (1.0 - LINK_CREDIT_MIN_GAIN) * mae_plain)
         verdict["credit_on_link"] = use
         verdict["credit_mae_original_target"] = float(mae_plain)

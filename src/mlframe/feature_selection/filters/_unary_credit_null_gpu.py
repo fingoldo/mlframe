@@ -12,6 +12,7 @@ host path to answer. ``MLFRAME_CREDIT_NULL_DEVICE=0|1`` forces a side.
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any
 
 import numpy as np
@@ -68,16 +69,18 @@ def _state(design: Any) -> tuple:
 
 
 #: the last sign matrix handed to the device: ``(host array, device copy)`` (the draw call gives the same array to every partner, so it is uploaded once).
-_LAST_SIGNS: "list[Any]" = [None, None]
+_LAST_SIGNS = threading.local()  # one cache per thread: the dry runs of the target-link choice and the partner designs run on threads
 
 
 def _signs_on_device(signs: np.ndarray) -> Any:
     """The sign matrix as a float32 device array, uploaded once per draw call (the partners of one call share the array object)."""
     import cupy as cp
 
-    if _LAST_SIGNS[0] is not signs:
-        _LAST_SIGNS[0], _LAST_SIGNS[1] = signs, cp.asarray(signs, dtype=cp.float32)
-    return _LAST_SIGNS[1]
+    last = getattr(_LAST_SIGNS, "pair", None)
+    if last is None or last[0] is not signs:
+        last = (signs, cp.asarray(signs, dtype=cp.float32))
+        _LAST_SIGNS.pair = last
+    return last[1]
 
 
 def _fits_device(design: Any, draws: int) -> bool:

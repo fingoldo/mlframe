@@ -237,6 +237,48 @@ def _apply_sir_direction_recipe(recipe, X) -> np.ndarray:
     return _dot_columns(Xc, np.asarray(recipe.extra["v"]))
 
 
+def _beats_additive_fit(X: "pd.DataFrame", y: np.ndarray, enc_df: "pd.DataFrame", payload: dict, winners: "list[str]", reject_sink: Optional[Callable[..., None]]) -> "list[str]":
+    """The ``winners`` whose MI with ``y`` exceeds the MI of the ADDITIVE fit of the direction's own source columns (a linear term and a natural cubic spline of each source, one least-squares fit).
+
+    A direction is worth a column only when it expresses structure no sum of per-column terms of its sources can: a blend that merely re-states an additive law (``a**2 + 0.3*c`` seen through ``a`` and ``c``)
+    takes the greedy's first pick on its marginal MI and leaves its own sources without conditional gain, so the raw columns that carry the law are lost. The two columns are scored by the same estimator on the
+    same rows, both fitted in sample (the direction is fitted on y by SIR, the additive model by least squares), so no extra threshold is involved. A fit that cannot be formed keeps the direction."""
+    from ._orthogonal_univariate_fe import _mi_classif_batch
+    from ._target_transform_ll import _design
+    from ._unified_fe_gate import _coerce_y_classes
+
+    try:
+        sources = X[list(payload["cols"])].to_numpy(dtype=np.float64)  # Intentional float64: least-squares design of the additive baseline
+        y_num = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: least-squares target of the additive baseline
+        if not (np.isfinite(sources).all() and np.isfinite(y_num).all()):
+            return winners
+        design = _design(sources, "spline")
+        if design.shape[1] == 0:
+            return winners
+        coef = np.linalg.lstsq(np.column_stack([np.ones(design.shape[0]), design]), y_num, rcond=None)[0]
+        fitted = np.column_stack([np.ones(design.shape[0]), design]) @ coef
+        y_bin = _coerce_y_classes(y)
+        block = np.column_stack([enc_df[winners].to_numpy(dtype=np.float64), fitted])  # Intentional float64: MI input block
+        mi = np.asarray(_mi_classif_batch(block, y_bin, nbins=10), dtype=np.float64)  # Intentional float64: MI statistic vector
+    except Exception as exc:  # an unusable baseline keeps the direction, as before the check
+        logger.debug("SIR additive baseline unavailable (%s); keeping the directions", exc)
+        return winners
+    baseline = float(mi[-1])
+    kept = []
+    for j, name in enumerate(winners):
+        if float(mi[j]) > baseline:
+            kept.append(name)
+        elif reject_sink is not None:
+            try:
+                reject_sink(
+                    gate="sir_additive_baseline", candidate=str(name), operands=None, operator="sir_direction", observed=float(mi[j]), threshold=baseline,
+                    reason="SIR direction does not beat the additive fit of its own source columns",
+                )
+            except Exception as exc:
+                logger.debug("suppressed: %s", exc)
+    return kept
+
+
 def hybrid_sir_direction_fe(
     X: "pd.DataFrame",
     y: np.ndarray,
@@ -291,6 +333,8 @@ def hybrid_sir_direction_fe(
         winners = local_mi_gate(enc_df, y, raw_X=X, top_k=_gate_top_k, reject_sink=reject_sink)
     else:
         winners = winners[: int(top_k)]
+    if winners:
+        winners = _beats_additive_fit(X, y, enc_df, payload, winners, reject_sink)
     if not winners:
         return X, [], [], pd.DataFrame()
 

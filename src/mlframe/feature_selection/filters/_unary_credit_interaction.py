@@ -35,7 +35,6 @@ from ._unary_credit_stats import (
     robust_scaled,
     fold_coefficients,
     fold_mae,
-    orthonormal_block,
     indistinguishable,
     simplest_tied,
 )
@@ -108,14 +107,9 @@ class _PartnerDesign:
     """The null design of one partner (intercept, the other columns, the partner's basis as a main effect, the identity block of the column), the residual of ``y`` on it and the orthonormal candidate blocks of every form partialled on it. Built from the column ``x``, the target ``y``, the other columns ``mains``, the partner's ``basis`` and the candidate ``forms``."""
 
     def __init__(self, x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[UnaryForm]") -> None:
-        n = x.shape[0]
-        self.q0 = _orthonormal_design([*mains, *basis.T, *_block(x, basis).T], n)
-        self.residual = y - self.q0 @ (self.q0.T @ y)
-        width = 1 + basis.shape[1]
-        stacked = np.concatenate([_block(apply_form(form, x), basis) for form in forms], axis=1)  # every form's block side by side: one projection off q0 for all of them
-        stacked = stacked - stacked.mean(axis=0)
-        stacked = stacked - self.q0 @ (self.q0.T @ stacked)
-        self.blocks = [orthonormal_block(stacked[:, i * width : (i + 1) * width]) for i in range(len(forms))]
+        from ._unary_credit_design_gpu import design_arrays_dispatch
+
+        self.q0, self.residual, self.blocks = design_arrays_dispatch(x, y, mains, basis, forms)
 
     def scores(self, residuals: np.ndarray) -> np.ndarray:
         """Share of every residual vector (columns) that each form's block explains: (forms, vectors)."""
