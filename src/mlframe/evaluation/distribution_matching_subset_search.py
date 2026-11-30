@@ -40,7 +40,7 @@ def _mean_pairwise_distance(a: np.ndarray, b: np.ndarray) -> float:
     total = 0.0
     for start in range(0, n, step):
         total += float(cdist(a[start : start + step], b).sum())
-    return total / (n * m)
+    return float(total / (n * m))
 
 
 # Combined-size threshold below which the njit two-pointer scan beats the numpy-vectorized path.

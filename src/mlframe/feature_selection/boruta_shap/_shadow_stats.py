@@ -380,7 +380,7 @@ def find_sample(self) -> pd.DataFrame:
     if train_slice is not None and _uses_held_out_split(self):
         # 'test' mode: the surrogate was fitted on the train slice only, so sample (and score anomalies) from that slice, never the held-out rows.
         frame = train_slice
-        preds = isolation_forest(train_slice[[c for c in self.X_.columns if c in train_slice.columns]], random_state=self.random_state if isinstance(self.random_state, (int, np.integer)) else None)
+        preds = isolation_forest(train_slice[[c for c in self.X_.columns if c in train_slice.columns]], random_state=int(self.random_state) if isinstance(self.random_state, (int, np.integer)) else None)
     iteration = 0
     size = self.get_5_percent_splits(frame.shape[0])
     if size.size == 0:

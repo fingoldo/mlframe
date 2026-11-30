@@ -78,7 +78,7 @@ def _causal_debounce_numpy(codes_sorted: np.ndarray, starts: np.ndarray, ends: n
                 if cand != confirmed and run >= min_dwell_duration:
                     confirmed = cand
             out[i] = confirmed
-    return out
+    return np.asarray(out)
 
 
 def _state_history_numpy(codes_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, k: int) -> Tuple[np.ndarray, np.ndarray]:

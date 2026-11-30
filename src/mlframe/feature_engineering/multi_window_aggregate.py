@@ -267,7 +267,7 @@ def _cancellation_safe_diff(
 def _non_nan(window: np.ndarray) -> np.ndarray:
     """The window's non-NaN values as float64 (the additive path and ``leakage_safe_aggregate`` skip NaN the same way; audit 05-F11)."""
     arr = np.asarray(window, dtype=np.float64)
-    return arr[~np.isnan(arr)]
+    return np.asarray(arr[~np.isnan(arr)])
 
 
 def _nan_aware(reduce: Callable[[np.ndarray], Any], empty: float = float("nan"), min_size: int = 1) -> Callable[[np.ndarray], Any]:

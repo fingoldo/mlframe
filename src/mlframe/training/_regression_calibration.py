@@ -81,7 +81,7 @@ class PointRecalibrator:
             finite = np.isfinite(yp)
             if finite.any():
                 out[finite] = np.asarray(self._model.predict(yp[finite]), dtype=np.float64)
-            return out
+            return np.asarray(out)
         return self._slope * yp + self._intercept
 
 

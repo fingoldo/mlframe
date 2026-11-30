@@ -166,4 +166,4 @@ def _cuda_batched_permutation_importance(
         _restore_net(net, _orig_device, _orig_training, torch)
     if return_std:
         return importances, importances_std
-    return importances
+    return np.asarray(importances)

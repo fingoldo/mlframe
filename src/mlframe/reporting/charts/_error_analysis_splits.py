@@ -190,9 +190,9 @@ def _density_overlay_panel(
 def _drop_missing(a: np.ndarray) -> np.ndarray:
     """Return ``a`` without NaN/None entries (float and object arrays alike)."""
     if a.dtype.kind in "fc":
-        return a[np.isfinite(a)]
+        return np.asarray(a[np.isfinite(a)])
     if a.dtype.kind == "O":
-        return a[~pd.isna(a)]
+        return np.asarray(a[~pd.isna(a)])
     return a
 
 

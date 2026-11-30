@@ -122,7 +122,7 @@ def compute_stacked_row_attention(
         # then a no-op identity. Without dtype= the inner default is float32 -- callers using float64 paid a full-buffer float32->float64 copy per layer.
         # In Mode B the last layer's train OOF is never emitted nor fed forward (only X_query's output is), so skip that OOF pass (07-F13).
         if X_query is not None and layer + 1 == n_layers:
-            out_train = np.empty((0, 0), dtype=dtype)
+            out_train: np.ndarray = np.empty((0, 0), dtype=dtype)
         else:
             out_train = compute_row_attention(
                 X_train=current_X_train, y_train=y_train, X_query=None, splitter=splitter,

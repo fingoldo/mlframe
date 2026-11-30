@@ -207,7 +207,7 @@ def compute_mtr_oof_nnls_weights(
         # (n_comp, k) matrix so excluded rows stay 0 and the caller's einsum apply
         # over ALL components is unchanged.
         weights = _survivor_nnls_weights(oof, y_arr, sw_arr, survivors, n_comp)
-        return weights
+        return np.asarray(weights)
     except Exception as exc:
         logger.warning(
             "[MTR CT_ENSEMBLE] honest-OOF NNLS weighting failed (%s); forfeiting the benched ~9%% NNLS win "

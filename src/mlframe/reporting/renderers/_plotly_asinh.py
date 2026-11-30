@@ -45,7 +45,7 @@ def _flat_finite(arrs: Any) -> np.ndarray:
     seq = arrs if isinstance(arrs, tuple) else (arrs,)
     parts = [np.asarray(a, dtype=np.float64).ravel() for a in seq]
     cat = np.concatenate(parts) if parts else np.empty(0)
-    return cat[np.isfinite(cat)]
+    return np.asarray(cat[np.isfinite(cat)])
 
 
 def asinh_line_spec(p: LinePanelSpec) -> Tuple[LinePanelSpec, TickKw, TickKw]:
