@@ -1558,7 +1558,6 @@
 
 | 25-F50 | FIXED | The class indicator of the ICE metric is built in one helper (_class_indicator_raw) for the three call sites. test_cluster25_class_indicator_single_helper. |
 
-| 25-F52 | PARTIAL | The standalone multilabel F1 functions and the fused block are pinned to each other by a parity test (including a zero-support label) instead of being merged. test_cluster25_multilabel_f1_helper_agrees_with_the_block. |
 
 | 40-F25 | FIXED | The fit-time val/test entity lookup uses the same normalised key as the replay (a stored lookup keyed by _normalize_entity_key), so 3 and 3.0 meet the same entity at fit and predict. test_cluster40_te_fit_lookup_uses_the_normalised_key. |
 
@@ -1882,3 +1881,5 @@
 | 12-F91 | FIXED | Bootstrap RFECV seed is 1000*sd+b (earlier); round3_mrmr_bench now transforms each split once and takes the output names from the train frame instead of a separate 5-row probe. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py. |
 
 | 13-F27 | FIXED | Both refresh paths (_refresh_generic and _refresh_via_new_registry) now return 1 when a tune yields zero regions, so refresh-all and refresh-unary-elementwise no longer report success on a host that cannot tune; the return-code convention is the same in both. Test tests/feature_selection/test_cluster13_refresh_zero_regions_fails.py. |
+
+| 25-F52 | FIXED | The standalone multilabel F1 helper and fast_multilabel_classification_metrics_block now take macro / micro / weighted F1 from one function (_f1_averages_from_counts), so a zero-support or empty-input convention change cannot land in one only; the parity test stays as a guard. Test tests/metrics/test_cluster25_multilabel_f1_helper_agrees_with_the_block.py (49 multilabel tests pass). |
