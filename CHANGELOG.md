@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- External validation of a pair on the resident GPU path takes its batch of external factors from the free VRAM, not from the host RAM budget: a 106-factor pair is one gate dispatch and one read instead of 9-18 (2729 analytic-gate dispatches of a 100000 x 100 fit became 100; the selection is unchanged). A device refusal re-runs the batch in host-sized pieces.
+
 - A SIR direction column is kept only when it beats the additive fit of its own source columns (linear plus spline term per source); a blend that restates an additive law no longer takes the greedy's first pick and costs the raw columns that carry the law (`y = a**2 + 0.3*c` selects `c` and `sq0(a)` again at the default 14 bins).
 
 - The serial Fleuret confirm (one worker, or a budget at most `NMAX_NONPARALLEL_ITERS`) reports the add-one p-value once its permutation budget is at least 19; the raw failure rate stays below that, where add-one starved the screen (AUD23-14). A clean null at the default budget of 99 now gives confidence 0.99, not 1.0.
