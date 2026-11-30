@@ -6,7 +6,6 @@ import logging
 import math
 
 from mlframe.utils.log_throttle import log_throttle
-from typing import Any
 
 import numpy as np
 
@@ -81,65 +80,48 @@ def _labels_for_pair(cache: dict, key: tuple, y_cls, strata, n_perm: int, seed: 
     return matrix
 
 
-def _known_widths(mat: Any, y_cls: Any, z_joint: Any, z_card: Any) -> "tuple[int, int, int] | None":
-    """``(kx, ky, kz)`` level counts of the stacked candidate codes, the target and the joint conditioning code, with the codes checked non-negative, or ``None`` when they cannot be known cheaply.
-
-    One device read for the candidate block (its minimum and maximum), host reads for the target; ``z_card`` is the level count the renumbering returned."""
-    try:
-        y = np.asarray(y_cls)
-        if y.size == 0 or int(y.min()) < 0 or not isinstance(z_card, (int, np.integer)) or int(z_card) <= 0:
-            return None
-        if hasattr(mat, "get"):
-            import cupy as cp
-
-            lo, hi = (int(v) for v in cp.asnumpy(cp.stack([mat.min(), mat.max()]).astype(cp.int64)))
-        else:
-            lo, hi = int(mat.min()), int(mat.max())
-        if lo < 0:
-            return None
-        return hi + 1, int(y.max()) + 1, int(z_card)
-    except Exception:
-        return None
-
-
 def _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls) -> dict:
-    """``CMI(candidate; y | z)`` of every candidate that shares its conditioning columns with another one (the statistics of one (group, aggregate) pair), one batched device workload per group.
+    """``CMI(candidate; y | z)`` of every candidate, the statistics of one (group, aggregate) pair sharing their conditioning code, for ALL pairs in one device workload and two reads.
 
-    The plug-in CMI is symmetric in its two variables, so the candidates stack as the columns of one matrix against the fixed ``y_cls`` and ``z`` (the layout the permutation null below already uses); the
-    per-candidate call costs four joint entropies and a blocking read each. Empty when the device CMI is off or a group fails: the loop then scores every candidate as before."""
+    The plug-in CMI is symmetric in its two variables, so the candidates of a pair stack as the columns of one matrix against the fixed ``y_cls`` and the pair's ``z`` (the layout the permutation null below
+    already uses); the entropies and cell counts of every pair stay on the device (``batched_cmi_groups_gpu``), one read gives the code bounds of all the stacked matrices and one the values. Empty when the
+    device CMI is off, a code is negative or a group fails: the loop then scores every candidate as before."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_gpu_enabled, _renumber_joint
 
-    groups: dict = {}
+    pairs: dict = {}
     for nm in cands.names:
         srcs = tuple(c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns)
         if srcs:
-            groups.setdefault(srcs, []).append(nm)
-    out: dict = {}
-    for srcs, names in groups.items():
-        if len(names) < 2 or not _cmi_gpu_enabled(n=int(y_cls.shape[0]), p=len(names), min_p=2):
-            continue
-        try:
-            from mlframe.feature_selection.filters._fe_batched_mi import batched_cmi_gpu
+            pairs.setdefault(srcs, []).append(nm)
+    y = np.asarray(y_cls).ravel()
+    if not pairs or y.size == 0 or int(y.min()) < 0 or not _cmi_gpu_enabled(n=int(y.shape[0]), p=max(len(v) for v in pairs.values()), min_p=1):
+        return {}
+    try:
+        import cupy as cp
 
+        from mlframe.feature_selection.filters._fe_batched_cmi_groups import batched_cmi_groups_gpu
+
+        names_of: list = []
+        groups: list = []
+        for srcs, names in pairs.items():
             z_joint, z_card = _renumber_joint(*[_src_bins(c) for c in srcs])
-            cols = [cands.codes(nm, nbins_base) for nm in names]
-            if any(hasattr(c, "get") for c in cols):  # resident codes stay on the card: stack them there, no round trip
-                import cupy as cp
-
-                mat = cp.stack([cp.asarray(c).ravel() for c in cols], axis=1)
-            else:
-                mat = np.column_stack([np.asarray(c).ravel() for c in cols])
-            widths = _known_widths(mat, y_cls, z_joint, z_card)
-            if widths is None:
-                vals = np.asarray(batched_cmi_gpu(mat, y_cls, z_joint), dtype=np.float64)  # Intentional float64: CMI statistic vector
-            else:
-                kx, ky, kz = widths  # dense codes of the stacked columns, the target and the joint: no width reads, no range guards
-                vals = np.asarray(batched_cmi_gpu(mat, y_cls, z_joint, kx=kx, ky=ky, kz=kz, codes_trusted=True), dtype=np.float64)  # Intentional float64: CMI statistic vector
-            if vals.shape == (len(names),):
-                out.update({nm: float(v) for nm, v in zip(names, vals)})
-        except Exception as exc:
-            log_throttle(logger, "binagg_group_cmi_fallback", logging.WARNING, "grouped binned-aggregate CMI failed (%s: %s); scoring the candidates one by one", type(exc).__name__, exc)
-    return out
+            if not isinstance(z_card, (int, np.integer)) or int(z_card) <= 0:
+                return {}
+            cols = [cp.asarray(cands.codes(nm, nbins_base)).ravel() for nm in names]  # resident codes stay on the card; host ones go up once
+            groups.append((cp.stack(cols, axis=1), z_joint, int(z_card)))
+            names_of.append(names)
+        bounds = cp.asnumpy(cp.stack([f(g[0]) for g in groups for f in (cp.min, cp.max)]).astype(cp.int64))  # one read for the code bounds of every stacked matrix
+        if int(bounds[0::2].min()) < 0:
+            return {}
+        kx, ky = int(bounds[1::2].max()) + 1, int(y.max()) + 1
+        vals = batched_cmi_groups_gpu(groups, y, kx, ky)
+        flat = [nm for names in names_of for nm in names]
+        if vals.shape != (len(flat),) or not np.isfinite(vals).all():
+            return {}
+        return {nm: float(v) for nm, v in zip(flat, vals)}
+    except Exception as exc:
+        log_throttle(logger, "binagg_group_cmi_fallback", logging.WARNING, "grouped binned-aggregate CMI failed (%s: %s); scoring the candidates one by one", type(exc).__name__, exc)
+        return {}
 
 
 def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_cmi_gain, _rng, _n_perm, _NULL_Z, kept_cols, reject_sink, linear_usability=True):

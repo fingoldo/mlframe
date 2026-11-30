@@ -21,7 +21,7 @@ class _Cands:
 
 
 def test_grouped_cmi_equals_the_per_candidate_cmi():
-    """Four statistics of one (group, aggregate) pair and one of another: the grouped values equal ``_cmi_from_binned`` candidate by candidate (the singleton is left to the loop)."""
+    """Four statistics of one (group, aggregate) pair and one of another: the values of all groups equal ``_cmi_from_binned`` candidate by candidate."""
     rng = np.random.default_rng(0)
     n = 6000
     g = rng.integers(0, 6, n).astype(np.int64)
@@ -36,7 +36,9 @@ def test_grouped_cmi_equals_the_per_candidate_cmi():
     got = B._group_cmis(_Cands(cols), raw, X, lambda c: bins[c], 8, y)
     if not got:
         pytest.skip("the device CMI is off on this host")
-    assert set(got) == {f"c{k}" for k in range(4)}
-    z = _renumber_joint(g, a)[0]
+    assert set(got) == set(cols)
+    z_pair = _renumber_joint(g, a)[0]
+    z_solo = _renumber_joint(a)[0]
     for nm, v in got.items():
+        z = z_solo if nm == "solo" else z_pair
         assert v == pytest.approx(float(_cmi_from_binned(cols[nm], y, z)), abs=1e-9)
