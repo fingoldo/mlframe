@@ -173,14 +173,24 @@ def _group_filtered_neighbours(
     return labels_arr, compact_dist, compact_mask
 
 
-def _drop_self_match(indices: np.ndarray, distances: np.ndarray, k: int) -> tuple:
-    """Keep each query's ``k`` nearest neighbours after removing one distance-0 self-match (audit 24-F9/24-F10).
+def _self_positions(finite_ref: np.ndarray) -> np.ndarray:
+    """Position of each original row inside the finite-filtered reference pool (-1 for a row the filter dropped)."""
+    mask = np.asarray(finite_ref, dtype=bool)
+    return np.where(mask, np.cumsum(mask) - 1, -1)
 
-    Used only when the query pool IS the reference pool; the KDTree lists the query point itself at rank 0, so the
-    plain ``[:, :k]`` truncation of a ``k + 1`` query otherwise keeps the point as its own neighbour.
+
+def _drop_self_match(indices: np.ndarray, distances: np.ndarray, k: int, self_index: Optional[np.ndarray] = None) -> tuple:
+    """Keep each query's ``k`` nearest neighbours after removing the query's own entry (audit 24-F9/24-F10, 05-F1).
+
+    Used only when the query pool IS the reference pool. With ``self_index`` (the query row's position in the tree) the entry whose
+    index equals it is dropped, so a coincident duplicate -- which KDTree may rank before the row itself -- keeps its place and the row's own
+    label never stays in its ring. Without it, or when the row's own entry is absent from the ring, the first distance-0 entry is dropped.
     """
     is_zero = distances <= 0.0
     first_zero = is_zero & (np.cumsum(is_zero, axis=1) == 1)
+    if self_index is not None:
+        is_self = indices == np.asarray(self_index)[:, None]
+        first_zero = np.where(is_self.any(axis=1)[:, None], is_self, first_zero)
     sorted_mask = np.where(first_zero, np.iinfo(np.int64).max, np.arange(distances.shape[1]))
     keep_idx = np.argsort(sorted_mask, axis=1)[:, :k]
     return np.take_along_axis(indices, keep_idx, axis=1), np.take_along_axis(distances, keep_idx, axis=1)
@@ -193,26 +203,13 @@ def _self_excluded_neighbours(
     k: int,
     query_is_ref: bool,
     ref_labels: np.ndarray,
+    self_index: Optional[np.ndarray] = None,
 ) -> tuple:
-    """Return each query's ``k`` nearest labels and distances, skipping one distance-0 self-match when the query pool is the reference pool."""
-    # Exclude at most one distance-0 self-match per query row (the
-    # `query is ref` case the docstring promises is leak-safe): the
-    # KDTree returns neighbours sorted by distance ascending, so a
-    # self-match always lands at rank 0 and would otherwise always
-    # survive the naive `indices[:, :k]` truncation, silently
-    # replacing the true k-th neighbour with the query point itself.
-    # ...but ONLY when the query pool really is the reference pool. Keying on distance alone dropped a
-    # genuine coincident neighbour whenever two different reference entities shared a location, which
-    # geocoded data produces constantly (one address, several entities): the k-ring then shifted outward by
-    # one and the aggregate was computed over a farther set than the k nearest, with nothing to show for it.
-    is_zero_dist = (distances <= 0.0) if query_is_ref else np.zeros(distances.shape, dtype=bool)
-    first_zero = is_zero_dist & (np.cumsum(is_zero_dist, axis=1) == 1)
-    if first_zero.any():
-        sorted_mask = np.where(first_zero, np.iinfo(np.int64).max, np.arange(q_k))
-        order = np.argsort(sorted_mask, axis=1)
-        keep_idx = order[:, :k]
-        compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
-        compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
+    """Return each query's ``k`` nearest labels and distances, dropping the query's own entry when the query pool is the reference pool."""
+    # Removal applies ONLY when the query pool really is the reference pool: a distance-0 hit is otherwise a genuine coincident neighbour
+    # (one address, several entities) and dropping it would shift the k-ring outward.
+    if query_is_ref:
+        compact_indices, compact_dist = _drop_self_match(indices, distances, k, self_index)
     else:
         compact_indices = indices[:, :k]
         compact_dist = distances[:, :k]
@@ -334,6 +331,7 @@ def knn_aggregate(
     if ref_coords.shape[0] != ref_labels.shape[0]:
         raise ValueError(f"ref_coords rows {ref_coords.shape[0]} != ref_labels " f"len {ref_labels.shape[0]}")
     # Drop non-finite ref rows so KDTree gets a clean pool.
+    self_index = _self_positions(np.isfinite(ref_coords).all(axis=1) & np.isfinite(ref_labels)) if _query_is_ref else None
     ref_coords, ref_labels, ref_group_ids = _finite_reference_pool(ref_coords, ref_labels, ref_group_ids)
 
     if ref_coords.shape[0] < k + 1:
@@ -361,7 +359,7 @@ def knn_aggregate(
             indices, distances, q_k, k, q_group_ids, ref_group_ids, ref_labels, ref_coords.shape[0]
         )
     else:
-        labels_arr, compact_dist = _self_excluded_neighbours(indices, distances, q_k, k, _query_is_ref, ref_labels)
+        labels_arr, compact_dist = _self_excluded_neighbours(indices, distances, q_k, k, _query_is_ref, ref_labels, self_index)
 
     # Aggregate. Use nan-aware variants if same-group filter introduced NaN.
     if q_group_ids is not None:
@@ -563,12 +561,13 @@ def local_density_features(
     if q.ndim != 2 or ref.ndim != 2 or q.shape[1] != ref.shape[1]:
         raise ValueError("q_coords / ref_coords must both be 2-D with matching d")
     d = ref.shape[1]
-    finite_ref = np.isfinite(ref).all(axis=1)
+    finite_ref = np.asarray(np.isfinite(ref).all(axis=1))
     ref = ref[finite_ref]
     if ref_group_ids is not None:
         ref_group_ids = np.asarray(ref_group_ids)[finite_ref]
     if ref.shape[0] < k + 1:
         raise ValueError(f"need >= k+1 ({k+1}) finite refs; got {ref.shape[0]}")
+    _self_idx = _self_positions(finite_ref)
     tree = KDTree(ref, leaf_size=leaf_size)
     q_clean = np.where(np.isfinite(q), q, 0.0)
     q_k = k + 1  # overwritten below (overquery to k*4+1) when group filtering is active
@@ -586,7 +585,7 @@ def local_density_features(
         compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
     elif query_is_ref:
         # The self distance 0 is one of the k distances: drop it, so dist_to_kth is the k-th OTHER point (audit 24-F23).
-        _, compact_dist = _drop_self_match(indices, distances, k)
+        _, compact_dist = _drop_self_match(indices, distances, k, _self_idx)
     else:
         compact_dist = distances[:, :k]
 
@@ -653,6 +652,7 @@ def inverse_distance_weighted_aggregate(
         ref_group_ids = np.asarray(ref_group_ids)[finite_ref]
     if ref.shape[0] < k + 1:
         raise ValueError(f"need >= k+1 finite refs; got {ref.shape[0]}")
+    _self_idx = _self_positions(finite_ref)
     tree = KDTree(ref)
     q_clean = np.where(np.isfinite(q), q, 0.0)
     q_k = (k * 4 + 1) if (q_group_ids is not None and ref_group_ids is not None) else (k + 1)
@@ -667,7 +667,7 @@ def inverse_distance_weighted_aggregate(
         compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
         compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
     elif query_is_ref:
-        compact_indices, compact_dist = _drop_self_match(indices, distances, k)
+        compact_indices, compact_dist = _drop_self_match(indices, distances, k, _self_idx)
     else:
         compact_indices = indices[:, :k]
         compact_dist = distances[:, :k]
@@ -747,6 +747,7 @@ def knn_label_dispersion_features(
     labels = labels[finite_ref]
     if ref_group_ids is not None:
         ref_group_ids = np.asarray(ref_group_ids)[finite_ref]
+    _self_idx = _self_positions(finite_ref)
     tree = KDTree(ref)
     q_clean = np.where(np.isfinite(q), q, 0.0)
     q_k = (k * 4 + 1) if (q_group_ids is not None and ref_group_ids is not None) else (k + 1)
@@ -760,7 +761,7 @@ def knn_label_dispersion_features(
         keep_idx = order[:, :k]
         compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
     elif query_is_ref:
-        compact_indices, _ = _drop_self_match(indices, distances, k)
+        compact_indices, _ = _drop_self_match(indices, distances, k, _self_idx)
     else:
         compact_indices = indices[:, :k]
     label_arr = labels[compact_indices]
@@ -912,6 +913,7 @@ def knn_gradient_features(
         ref_group_ids = np.asarray(ref_group_ids)[finite_ref]
     if ref.shape[0] < k + 1:
         raise ValueError(f"need >= k+1 refs; got {ref.shape[0]}")
+    _self_idx = _self_positions(finite_ref)
     tree = KDTree(ref)
     q_clean = np.where(np.isfinite(q), q, 0.0)
     q_k = (k * 4 + 1) if (q_group_ids is not None and ref_group_ids is not None) else (k + 1)
@@ -926,7 +928,7 @@ def knn_gradient_features(
         compact_indices = np.take_along_axis(indices, keep_idx, axis=1)
         compact_dist = np.take_along_axis(distances, keep_idx, axis=1)
     elif query_is_ref:
-        compact_indices, compact_dist = _drop_self_match(indices, distances, k)
+        compact_indices, compact_dist = _drop_self_match(indices, distances, k, _self_idx)
     else:
         compact_indices = indices[:, :k]
         compact_dist = distances[:, :k]

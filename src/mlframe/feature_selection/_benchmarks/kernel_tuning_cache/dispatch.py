@@ -241,13 +241,12 @@ def lookup_mi_classif_backend(n_samples: int, k: int, *, run_auto_tune: bool = F
     Hits the pyutilz ``KernelTuningCache`` for ``plugin_mi_classif_dispatch``.
     On cache miss + ``run_auto_tune=True`` triggers a one-time sweep
     via :func:`auto_tune.ensure_mi_classif_dispatch_tuning`. Returns
-    the measurement-backed hardcoded fallback (75k single / 10k batch
-    on GTX 1050 Ti cc 6.1, 2026-05-20) if pyutilz is unavailable or
-    the kernel hasn't been tuned yet.
+    ``"njit"`` (see :func:`_fallback_mi_backend`, which always returns it) if
+    pyutilz is unavailable or the kernel hasn't been tuned yet. The earlier
+    75k single / 10k batch CUDA crossover constants were retired (13-F30).
 
-    The fallback values are conservative per-HW measurements; the
-    auto-tune sweep refines per-host (e.g. A100 / H100 will have lower
-    crossovers due to faster atomics + bus). Sweep runs in ~10-30s
+    Only the auto-tune sweep can select ``"cuda"``: it measures the crossover
+    per host (e.g. A100 / H100 differ from a GTX 1050 Ti). Sweep runs in ~10-30s
     once per host and persists via the same JSON file used by
     ``joint_hist_batched``.
     """

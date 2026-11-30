@@ -251,6 +251,7 @@ def generate_modelling_data(
         # column n-1 (each had half the weight of interior columns).
         indices = generator.randint(0, n, size=n_repeated)
         X[:, n : n + n_repeated] = X[:, indices]
+        fnames.extend(f"rep_{fnames[int(i)]}" for i in indices)
 
     # ----------------------------------------------------------------------------------------------------------------------------
     # Randomly replace labels

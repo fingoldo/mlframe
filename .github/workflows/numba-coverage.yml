@@ -214,7 +214,7 @@ jobs:
           retention-days: 14
 
       - name: Upload coverage to Codecov (numba-disabled flag)
-        uses: fingoldo/py-ci-shared/.github/actions/upload-codecov@74a89df331e3c8b5efba17dd2e31ca78dc855e2d  # v1.23.19  # pragma: allowlist secret
+        uses: fingoldo/py-ci-shared/.github/actions/upload-codecov@5a0291c6b1679080dd94a8bcc3c2fd5d2350d55e  # v1.23.20  # pragma: allowlist secret
         # (success() || failure()): a failure in one shard must not hide the other shards'
         # coverage from Codecov -- mirrors ci.yml's identical fix for the same reason.
         if: success() || failure()

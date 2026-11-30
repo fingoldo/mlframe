@@ -128,7 +128,6 @@ Coverage and method:
 - 35-F35: PARTIAL. Spec with fewer than 50 in-domain fit rows is now rejected with a ledger entry instead of passing unchecked. No direct test: that branch needs a full gate fixture (a transform whose domain keeps under 50 rows). 142 existing y-scale tests pass.
 - 35-F36: PARTIAL. Multi-base specs still pass the structural fragility gate unjudged; the bypass is now logged at WARNING. Gating on the primary base changes which specs ship, so it is left as an owner decision. Test test_cluster35_structural_gate_multibase_logged.py; existing y-scale gate tests pass.
 - 35-F37: FIXED. WAIC scoring failures (transform lookup and forward) logged at WARNING with the spec name and exception (test_cluster35_waic_failure_logged; existing WAIC tests pass)
-- 35-F38: FIXED. _mi_to_target's kNN branch calls _mi_per_feature_knn, one copy of the pair mask; aggregate equals the per-feature vector (test_cluster35_knn_mi_single_loop; existing kNN MI tests pass)
 - 35-F39: FIXED. Both stacking passes share one ranking helper (_rank_pass1_specs) and one group-id derivation (_train_group_ids); the pass-specific cap, warnings and aggregation stay in each caller (test_cluster35_stacked_shared_helpers; existing stacking tests pass)
 - 35-F40: FIXED. Group path and default path use one helper (_polars_default_cat_candidates), so the two candidate sets cannot drift; temporal columns are excluded on both (test_cluster35_polars_candidates_one_helper; 67 existing auto-detect tests pass)
 - 35-F41: FIXED. Non-finite (y, base) pairs dropped before the posterior, counted in n_dropped_nonfinite, logged at WARNING (test_cluster35_bayesian_nonfinite_dropped; 27 existing bayesian tests pass)
@@ -159,3 +158,5 @@ Coverage and method:
 - 35-F19: DOCUMENTED. The three composite-refit copies (ensemble/__init__.py plain fold, ensemble/__init__.py oof holdout, ensemble/_oof_external.py) each state their group semantics at the function. Behaviour is unchanged; the copies still differ, and a fix to one must be checked in the others. Consolidating them needs the owner's group semantics. Test tests/training/composite/test_cluster35_refit_copies_documented.py (2 passed).
 
 - 35-F42: FIXED. score_specs_in_processes consumes joblib's ordered generator, so after a broken pool only the unfinished tasks are rescored serially (the finished prefix is kept). test_cluster35_broken_pool_rescoring_keeps_finished_tasks.
+
+- 35-F38: FIXED. The kNN MI loop has one definition: _mi_to_target's knn branch calls _mi_per_feature_knn (screening.py), so a pair-mask fix cannot miss either path. Test tests/training/composite/discovery/test_cluster35_knn_mi_single_loop.py.

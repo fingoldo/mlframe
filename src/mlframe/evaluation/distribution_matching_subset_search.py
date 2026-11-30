@@ -41,9 +41,11 @@ def _ks_statistic_njit(sample_sorted: np.ndarray, target_sorted: np.ndarray) -> 
     i = j = 0
     d = 0.0
     while i < na and j < nb:
-        if sample_sorted[i] <= target_sorted[j]:
+        # consume the whole tie group on both sides before comparing CDFs (matches scipy / the searchsorted path).
+        v = min(sample_sorted[i], target_sorted[j])
+        while i < na and sample_sorted[i] <= v:
             i += 1
-        else:
+        while j < nb and target_sorted[j] <= v:
             j += 1
         diff = abs(i / na - j / nb)
         if diff > d:

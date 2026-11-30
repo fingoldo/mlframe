@@ -74,8 +74,9 @@ Coverage: read in full: `fs_hybrid/_arms.py`, `_arms_wrappers.py`, `_arms_baseli
 
 - 11-F15: FIXED. The set(names) rebuilt inside membership comprehensions is hoisted once per call in the arms modules (_arms_it_family.py was the remaining site). Perf-only: the selected list is unchanged by construction, so no separate test is added.
 
-- 11-F20: PARTIAL. Test gap closed for _integer_bins (test_cluster11_integer_bins_contract.py) and for als_rank1 (test_cluster11_als_rank1_smoke.py, 1 passed: finite per-row output, tracks the signal). Not done: family_eval and preset_matrix_best need the unary/binary transform fixtures, which are not built in this pass.
 
 - 11-F17: FIXED. greedy_backward_elimination(return_score=True) appends the survivors' CV score, also for an empty trace; the fs_hybrid wrapper uses it. test_cluster11_greedy_backward_returns_final_score.
 
 - 11-F10: FIXED. CMIM keeps each candidate's running minimum and extends it with the newest chosen column only: O(p*k) kernel calls instead of O(p*k^2), same order on a test frame, fewer kernel calls counted. Test: test_incremental_cmim_gives_the_same_order_and_far_fewer_kernel_calls.
+
+- 11-F20: FIXED. _integer_bins and als_rank1 covered earlier; family_eval (plain mode: the true-product pair gets the largest MI with zero shift) and preset_matrix_best (finds the multiplicative operator for a sign(x*z) target) now have smoke tests on a tiny interaction, no transform fixture needed. Test tests/feature_selection/test_cluster11_stat_study_kernels_smoke.py.

@@ -637,7 +637,11 @@ class ReportRenderQueue:
                 if remaining is not None and remaining <= 0:
                     break
                 self._idle.wait(timeout=remaining if remaining is not None else 1.0)
-            hooks, self._hooks = self._hooks, []
+            # Only hooks whose future has resolved run now; a hook on a still-pending future (timed-out join) would block on
+            # ``fut.exception()`` forever, so it stays registered for a later join.
+            _done_flags = [fh[0].done() for fh in self._hooks]
+            hooks = [fh for fh, d in zip(self._hooks, _done_flags) if d]
+            self._hooks = [fh for fh, d in zip(self._hooks, _done_flags) if not d]
             self._summary.blocked_seconds += time.perf_counter() - t0
             if self._t_first is not None:
                 self._summary.wall_seconds = time.perf_counter() - self._t_first

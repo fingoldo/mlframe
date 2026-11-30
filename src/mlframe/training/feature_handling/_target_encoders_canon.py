@@ -202,6 +202,17 @@ def _series_tokens_polars(values) -> Optional[np.ndarray]:
     return out
 
 
+def _is_all_strings(values: np.ndarray) -> bool:
+    """Whether ``values`` holds only ``str`` (plus None / NaN): a ``U`` array, or an object array pandas infers as ``string`` (a Cython scan, not a Python loop)."""
+    if values.dtype.kind == "U":
+        return True
+    if values.dtype.kind != "O":
+        return False
+    import pandas as pd
+
+    return bool(pd.api.types.infer_dtype(values, skipna=True) == "string")
+
+
 def _ndarray_tokens(values: np.ndarray) -> np.ndarray:
     """Tokens of a numpy array, whatever its dtype."""
     if values.dtype.kind == "f":
@@ -216,6 +227,9 @@ def _ndarray_tokens(values: np.ndarray) -> np.ndarray:
         # per value so an int 1 and a float 1.0 in the SAME logical category
         # collapse to one key.
         null_mask = _objectwise_isnull(values)
+        if _is_all_strings(values):
+            # An array of str (None / NaN allowed) tokenises to itself: _canonical_cat_token(str) is str(value). No per-row Python call (39-F44).
+            return np.where(null_mask, _NULL_SENTINEL, values.astype(object)).astype(object)
         toks = np.array([_canonical_cat_token(v) for v in values], dtype=object)
         return np.where(null_mask, _NULL_SENTINEL, toks).astype(object)
     if values.dtype.kind in ("M", "m"):

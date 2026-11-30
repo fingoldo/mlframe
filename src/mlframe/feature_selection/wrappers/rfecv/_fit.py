@@ -126,6 +126,7 @@ def fit(self, X: Union[pd.DataFrame, np.ndarray], y: Union[pd.DataFrame, pd.Seri
 
     X, y, signature, _polars_time_series_hint, _init_skip = _init_fit_state(
         self, X, y, groups, sample_weight,
+        timestamps=fit_params.get("timestamps") if isinstance(fit_params, dict) else None,
     )
     if _init_skip:
         return self

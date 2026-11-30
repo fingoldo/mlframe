@@ -166,7 +166,7 @@ def _signature_of(X) -> tuple:
     Pool cache, and CB val Pool cache; consolidating to one helper makes
     sklearn.clone() + .iloc-slicing safe across all four cache sites."""
     from ._dataset_cache_fingerprint import compute_signature
-    return compute_signature(X)
+    return compute_signature(X, exact_numeric=True)
 
 
 # Module-level DMatrix cache keyed by content fingerprint. Survives
@@ -638,6 +638,29 @@ class _DMatrixReuseMixin:
         finally:
             self._release_claims()
 
+    def _split_callable_eval_metric(self, params: dict) -> Any:
+        """Return the sklearn-signature callable in ``self.eval_metric`` wrapped for ``xgb.train``, and move string metrics into ``params``."""
+        _em = getattr(self, "eval_metric", None)
+        if _em is None:
+            return None
+        from xgboost.sklearn import _metric_decorator
+
+        if callable(_em):
+            params.pop("eval_metric", None)
+            return _metric_decorator(_em)
+        if isinstance(_em, str):
+            params["eval_metric"] = _em
+            return None
+        _builtin = [m for m in _em if isinstance(m, str)]
+        _callables = [m for m in _em if callable(m)]
+        if len(_callables) > 1:
+            raise NotImplementedError("Using multiple custom metrics is not yet supported.")
+        if _builtin:
+            params["eval_metric"] = _builtin
+        else:
+            params.pop("eval_metric", None)
+        return _metric_decorator(_callables[0]) if _callables else None
+
     def _fit_cached(
         self,
         X,
@@ -758,6 +781,10 @@ class _DMatrixReuseMixin:
         # this to set binary:logistic / multi:softprob.
         params = self._finalize_native_params(params, y)
 
+        # A callable ``eval_metric`` is None in ``get_xgb_params`` and must travel as ``custom_metric`` (as ``XGBModel._configure_fit`` does), else it is
+        # silently dropped and early stopping tracks the default metric instead of the configured one.
+        _custom_metric = self._split_callable_eval_metric(params)
+
         # ---- Native xgb.train() --------------------------------------
         booster = xgb.train(
             params=params,
@@ -766,6 +793,7 @@ class _DMatrixReuseMixin:
             evals=evals or None,
             callbacks=callbacks or None,
             verbose_eval=verbose,
+            custom_metric=_custom_metric,
         )
 
         # ---- Attach Booster — sklearn-convention metadata derived ----

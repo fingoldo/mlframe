@@ -71,6 +71,7 @@ def _check_weights_length(w: np.ndarray, y_true) -> None:
         raise ValueError(f"sample_weight has {w.shape[0]} entries for {n} rows")
 
 
+@numba.njit(**NUMBA_NJIT_PARAMS)
 def _fast_mae_seq(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Sequential (single-thread) MAE kernel: mean of ``|y_true - y_pred|``. Wins over the parallel variant below ``_PARALLEL_REDUCTION_THRESHOLD``, where prange spawn overhead dominates."""
     n = len(y_true)

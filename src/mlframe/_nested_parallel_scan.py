@@ -46,7 +46,7 @@ MAX_DEPTH = 6
 MAX_DEFINITIONS = 2  # same-named definitions in other modules followed from one call (a call to a function defined in the caller's own module follows only that one)
 
 
-def _is_parallel_kernel(node: ast.AST) -> bool:
+def is_parallel_kernel(node: ast.AST) -> bool:
     """True for a function decorated ``@njit(..., parallel=True)``."""
     return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
         isinstance(d, ast.Call) and any(k.arg == "parallel" and isinstance(k.value, ast.Constant) and k.value.value is True for k in d.keywords)
@@ -149,7 +149,7 @@ class Package:
                 # guards anything at all is taken to guard the dispatch too, an over-approximation that avoids four false paths per table.
                 edges, starts_pool = _function_facts(node, tables)
                 self.calls[(path, node.name)] = edges
-                if _is_parallel_kernel(node):
+                if is_parallel_kernel(node):
                     self.kernels.add(node.name)
                 if starts_pool:
                     self.pools.append((path, node.name))

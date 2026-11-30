@@ -324,12 +324,22 @@ def run_stacking_aware_gate(
         _ordered_tags: list[str] = []
         _seen_tags: set[str] = set()
         _saw_preds: dict[str, np.ndarray] = {}
+        # Multiclass (N, K>2) members: ONE weight per member is fitted on the pooled one-vs-rest problem (every class column of every member stacked
+        # against the one-hot target), so the weights apply unchanged to the (N, K) blend (18-F2). Needs the K class labels to be the sorted unique targets.
+        _mc_cols = {np.asarray(p).shape[1] for p in _gate_preds_for_check if np.asarray(p).ndim == 2 and np.asarray(p).shape[1] > 2 and np.asarray(p).shape[0] == _saw_y.shape[0]}
+        _mc_k = next(iter(_mc_cols)) if len(_mc_cols) == 1 else 0
+        _y_pooled: Optional[np.ndarray] = None
+        if _mc_k:
+            _classes = np.unique(_saw_y)
+            if _classes.shape[0] == _mc_k:
+                _y_pooled = (_saw_y[:, None] == _classes[None, :]).astype(np.float64).reshape(-1)
         for i, p in enumerate(_gate_preds_for_check):
             _p_raw = np.asarray(p)
             if _p_raw.ndim == 2 and _p_raw.shape[1] == 2 and _p_raw.shape[0] == _saw_y.shape[0]:
                 _p_raw = _p_raw[:, 1]  # binary (N, 2) probabilities: the positive-class column, flattening would give 2N values and skip every member
             _p_arr = _p_raw.reshape(-1)
-            if _p_arr.shape[0] != _saw_y.shape[0]:
+            _target_len = _y_pooled.shape[0] if _y_pooled is not None and _p_raw.ndim == 2 and _p_raw.shape[1] == _mc_k else _saw_y.shape[0]
+            if _p_arr.shape[0] != _target_len:
                 _ordered_tags.append("")  # placeholder: this member was skipped in the gate
                 continue
             _tag = _ensemble_member_tags[i]
@@ -340,11 +350,11 @@ def run_stacking_aware_gate(
             _saw_preds[_tag] = _p_arr.astype(np.float64)
         if not _saw_preds:
             _multiclass_members = any(ndim_of(p) == 2 and shape_of(p)[1] > 2 for p in _gate_preds_for_check)
-            if _multiclass_members:
-                # (N, K>2) member probabilities are not weighted here: the gate fit is 1-D on the positive class. Say so
+            if _multiclass_members and _y_pooled is None:
+                # (N, K>2) members whose class count does not match the target's classes cannot be pooled one-vs-rest; say so
                 # explicitly instead of blaming the row count (audit 18-F2).
                 logger.warning(
-                    "[ensemble] blend-weight fit skipped: multiclass (N, K>2) member probabilities are not supported by the "
+                    "[ensemble] blend-weight fit skipped: multiclass (N, K>2) member probabilities whose class count differs from the target's classes are not supported by the "
                     "NNLS/Caruana weight fit (%s rows). The blend falls back to an unweighted mean.",
                     _saw_y.shape[0],
                 )
@@ -355,6 +365,7 @@ def run_stacking_aware_gate(
                     len(_gate_preds_for_check), _saw_y.shape[0],
                 )
         if _saw_preds:
+            _y_fit = _y_pooled if _y_pooled is not None and any(a.shape[0] == _y_pooled.shape[0] for a in _saw_preds.values()) else _saw_y
             if use_caruana_weights:
                 # Caruana greedy: metric-direct (AUC) convex weights over the OOF member preds -- an alternative to the
                 # NNLS squared-error fit. Emits the SAME survivor/weight-dict shape so the alignment-and-apply path below
@@ -362,12 +373,12 @@ def run_stacking_aware_gate(
                 from .selection import caruana_greedy_selection
                 _car_tags = list(_saw_preds.keys())
                 _car_stacked = np.asarray([_saw_preds[t] for t in _car_tags], dtype=np.float64)
-                _car_res = caruana_greedy_selection(_car_stacked, _saw_y)
+                _car_res = caruana_greedy_selection(_car_stacked, _y_fit)
                 _saw_weights = {t: float(w) for t, w in zip(_car_tags, np.asarray(_car_res.weights, dtype=np.float64))}
                 _saw_survivors = [t for t in _car_tags if _saw_weights.get(t, 0.0) > stacking_gate_min_weight]
                 _weight_method = "caruana"
             else:
-                _saw_survivors, _saw_weights = _saw_gate(_saw_preds, _saw_y, min_weight=stacking_gate_min_weight)
+                _saw_survivors, _saw_weights = _saw_gate(_saw_preds, _y_fit, min_weight=stacking_gate_min_weight)
                 _weight_method = "nnls"
             res["_stacking_gate"] = {
                 "survivors": list(_saw_survivors),

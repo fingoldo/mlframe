@@ -191,7 +191,13 @@ def _mdlp_sorted_splits(
         # see ``_dedupe_xy``'s docstring for the measured over-splitting artifact this prevents
         # (duplicated rows sit x-adjacent with an identical y, which a permutation null built by
         # shuffling y never reproduces, so the observed gain spuriously clears the test).
-        x_dedup, y_dedup = _dedupe_xy(x_sorted, y_sorted)
+        # A genuinely discrete / tied column (few distinct x) has no spurious adjacent-twin boundary to remove, and collapsing its (x, y) pairs would
+        # delete the class proportions inside each tied x value (an informative integer column then gets no cut), so only continuous-like x is deduplicated.
+        n_distinct_x = int((x_sorted[1:] != x_sorted[:-1]).sum()) + 1 if x_sorted.size else 0
+        if n_distinct_x <= _DISCRETE_X_MAX_DISTINCT:
+            x_dedup, y_dedup = x_sorted, y_sorted
+        else:
+            x_dedup, y_dedup = _dedupe_xy(x_sorted, y_sorted)
         # Level-order (BFS) recursion, batching every tree level's permutation-null significance
         # tests into one chunk-parallel njit call instead of one Python dispatch per node -- this
         # call site was found still on the previous DFS recursion via a fresh 2M-row cProfile
@@ -209,6 +215,9 @@ def _mdlp_sorted_splits(
             None,
         )
     return splits
+
+
+_DISCRETE_X_MAX_DISTINCT = 64  # at or below this many distinct x values the MDLP duplicate-pair collapse is skipped
 
 
 def _sorted_by_x(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":

@@ -78,6 +78,16 @@ def quantile10_bins(x):
     return int(inner + 1)
 
 
+def hypothesis_verdict(operand_cols, raw_b, prodmdlp_b, q10_b) -> str:
+    """Computed verdict for the module hypothesis (12-F97): CONFIRMED when every operand collapses to one bin under RAW MDLP while the quantile layer keeps more than one; the PRODUCTION layer's rescue is reported alongside."""
+    cols = list(operand_cols)
+    raw_collapsed = all(raw_b[c] <= 1 for c in cols)
+    q_keeps = all(q10_b[c] > 1 for c in cols)
+    prod_rescued = all(prodmdlp_b[c] > 1 for c in cols)
+    head = "CONFIRMED" if raw_collapsed and q_keeps else "REFUTED"
+    return f"{head} (raw MDLP collapses operands: {raw_collapsed}; quantile keeps them: {q_keeps}; production fallback already rescues them: {prod_rescued})"
+
+
 def summarize_group(name, cols, raw_b, prodmdlp_b, prodfd_b, q10_b, lines):
     """Emit a per-group min/median/max/n_collapsed line for each layer."""
     def stat(d):
@@ -162,7 +172,10 @@ def main():
         "marginal feature marg (real marginal MI)": ["marg"],
         "noise_*": [f"noise_{i}" for i in range(10)],
     }
-    run_named_bed("designed_pure_interaction", Xab, pd.Series(yab), groups_ab, lines)
+    raw_ab, prod_ab, _fd_ab, q10_ab = run_named_bed("designed_pure_interaction", Xab, pd.Series(yab), groups_ab, lines)
+    lines.append("")
+    lines.append("VERDICT (designed pure-interaction operands a,b): " + hypothesis_verdict(["a", "b"], raw_ab, prod_ab, q10_ab))
+    print(lines[-1], flush=True)
 
     # ----- BED 3: madelon -----
     ckpt("loading madelon")

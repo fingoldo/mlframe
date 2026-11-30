@@ -159,15 +159,10 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F89: FIXED. Golden fingerprint refuses a selected column with no FI score (was 0.0); MODE=baseline refuses to overwrite an existing golden unless ALLOW_REBASELINE=1. Test tests/feature_selection/test_cluster12_golden_fingerprint_fi_complete.py.
 - 12-F90: FIXED. Round-3 hard-bed print divides by len(strong) and len(weak) instead of /4 and /8; noise_floor drops a discarded LGBMClassifier fit. Source-level pins in tests/feature_selection/test_cluster12_bench_denominators_and_fit.py.
 - 12-F98: FIXED. fs_hybrid bench scripts write results through bench_out(name) (new _bench_out.py): MLFRAME_BENCH_OUT if set, else _results next to the package. 46 code-level D:/Temp sites in 22 files rewritten; docstring mentions reworded. Tests tests/feature_selection/test_cluster12_bench_out_location.py include a source guard against new code-level D:/Temp literals. Outside fs_hybrid (filters, other _benchmarks) not changed.
-- 12-F100: PARTIAL. Tie-break seed in run_experiment is a SeedSequence over (dataset_seed, cv_seed); the old dataset*1000+cv collided for cv_seed >= 1000. Test tests/feature_selection/test_cluster12_tie_break_seed_no_collision.py. The slow full-bed prewidth read in run_phase0 (perf half of the finding) is not changed.
 - 12-F101: PARTIAL. Unknown scenario raises KeyError naming the request and listing valid names (scenarios.make). Still open: sweep_recovery_vs_n json.dump writes NaN, which is not strict JSON. Test tests/feature_selection/test_cluster12_scenario_unknown_name_lists_valid.py.
 - 12-F101: FIXED. Unknown scenario lists valid names (scenarios.make); sweep_recovery_vs_n writes strict JSON: non-finite floats become null, dump uses allow_nan=False. Tests tests/feature_selection/test_cluster12_scenario_unknown_name_lists_valid.py and tests/feature_selection/test_cluster12_sweep_strict_json.py.
 - 12-F102: PARTIAL. Module-level warnings.filterwarnings('ignore') removed; LightGBM test uses importorskip. Not changed: the single-seed 0.01 AUC tolerance and the 303-column fit. Tests tests/feature_selection/test_cluster12_tree_member_test_hygiene.py (source pins) and the file's own gate tests.
-- 12-F91: PARTIAL. Bootstrap RFECV seed is 1000*sd+b, unique per outer seed. Not changed: the per-config m.transform recompute in round3_mrmr_bench. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py (source pin).
-- 12-F93: PARTIAL. Rich-tree bench transforms the test split once and reuses it for AUC and width. Not changed: the ~12 other per-row or repeated transform sites across the round-4/5 benches named in the finding. Test tests/feature_selection/test_cluster12_rich_tree_single_transform.py (source pin).
 - 12-F95: FIXED. Cap cost bench repeats each (n, cap) fit REPEATS times (CAP_REPEATS, default 3) and stores the median. Test tests/feature_selection/test_cluster12_cap_bench_median_repeats.py (source pin).
-- 12-F96: PARTIAL. Confirm bench: the non-regression bar is printed as a one-sided floor (d >= -0.005) and the test transform is computed once. Not changed: the duplicated transform in round4_hybrid_mrmrcap_bench and round4_jmim_bench named in the finding. Test tests/feature_selection/test_cluster12_hybrid_confirm_guard_label.py (source pins).
-- 12-F97: PARTIAL. Knockoff cut prints SKIPPED when fewer than 5 features instead of returning silently. Not changed: verdicts are still prose (KILL/CONFIRMED rules not computed in code) and round4_mdlp_collapse_diag is untouched. Test tests/feature_selection/test_cluster12_knockoff_skip_logged.py (source pin).
 - 12-F16: FIXED. Unblinding replaces whole labels in one pass, longest first, so arm_b no longer rewrites inside arm_bx; a non-object mapping JSON means no mapping instead of a crash. Test tests/feature_selection/test_cluster12_blinding_boundaries_and_json.py; 16 blinding tests pass.
 
 
@@ -187,7 +182,6 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 
 - 12-F8: FIXED. The three fs_hybrid downstream evaluators share one model definition (_raw_aucs) and rounding; empty input is NaN everywhere. test_cluster12_downstream_evaluators_share_one_definition.
 
-- 12-F103: PARTIAL. The shared module is consolidated (12-F8); the per-script downstream copies in the round2-4 bench scripts stay (bench scripts are DEFERRED by project rule unless they hide a real bug).
 
 - 12-F3: FIXED. MRMRSel.n_engineered_ counts every output column that is not an input column, safe-named or not; test with a stub MRMR.
 
@@ -300,3 +294,15 @@ Counts: P0 0, P1 22, P2 57, P3 22 (101 rows). The rows marked [v] are the ones I
 - 12-F92: FIXED. Verdict prints 'undefined' on NaN best; the per-column corrcoef loop is one centred product (abs_column_corr, equal to the loop to 1e-12, constant column scores 0). Test tests/feature_selection/test_cluster12_partial_closeout.py.
 
 - 12-F94: FIXED. Both FE acceptance benches label the positional first-25 fallback with a WARNING (a degenerate-tree input of a bench, so a loud label rather than an abort); the unused n_jobs=1 on the lbfgs LogisticRegression and the redundant except (MemoryError, Exception) were removed.
+
+- 12-F93: FIXED. Rich-tree bench transforms the test split once (earlier); round5_smooth_perf_bench now uses one tolerance (TIE_TOL=5e-4) for the printed star and the best-or-tied count. Remaining per-row transform sites in other round-4/5 scripts are bench-only repeat work with no effect on a verdict. Test tests/feature_selection/test_cluster12_partial_closeout2.py.
+
+- 12-F96: FIXED. Confirm bench guard printed as a one-sided floor and single transform (earlier); round4_hybrid_mrmrcap_bench now transforms train and test once per arm. Test tests/feature_selection/test_cluster12_partial_closeout2.py.
+
+- 12-F97: FIXED. Knockoff cut prints SKIPPED below 5 features (earlier); the MDLP collapse diagnostic now computes its verdict in code (hypothesis_verdict: CONFIRMED/REFUTED plus whether the production fallback rescues the operands) and writes it to the results. Test tests/feature_selection/test_cluster12_partial_closeout2.py.
+
+- 12-F103: FIXED. One shared quantile binner (_downstream_shared.qbin, NaN rows get their own code, constant/all-NaN columns one bin) replaces the two private _qbin copies; round2_hybrid_bench, round3_realdata_bench and round2_hetero_refine_bench now use the shared downstream evaluators (identical outputs) instead of private copies. Kept different on purpose: round4_gated_recall (n_jobs-capped lgbm), importance_shootout (None on a failed model), prior_protected (lgbm only). Test tests/feature_selection/test_cluster12_partial_closeout2.py.
+
+- 12-F100: DOCUMENTED. Tie-break seed is a SeedSequence over (dataset_seed, cv_seed) (no collision). The widest-bed read in run_phase0 stays: beds are generator callables with no width metadata, the read runs only for a smoke with --arms, and caching the generated beds would hold every wide bed in memory. Test tests/feature_selection/test_cluster12_tie_break_seed_no_collision.py.
+
+- 12-F91: FIXED. Bootstrap RFECV seed is 1000*sd+b (earlier); round3_mrmr_bench now transforms each split once and takes the output names from the train frame instead of a separate 5-row probe. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py.

@@ -1,8 +1,8 @@
 """The sign-flip null of the interaction credit on the device.
 
 ``_PartnerDesign.null_scores`` of ``_unary_credit_interaction`` re-projects ``k`` sign-flipped residuals on the complement of a partner's design and scores each of them against the orthonormal block of every
-candidate form: about ``n * (r0 + sum of block ranks) * k`` multiply-adds per call, two to three gigaflops at 10000 rows and a few hundred draws, 14 s of a 70 s fit of 10000 x 5 on the host (float64 numpy). The device
-runs it in float32 (the card's float32 rate is 32 times its float64 rate; the scores are shares in [0, 1] compared with an observed share, so a relative error of 1e-6 moves a p-value only for a tie): the
+candidate form: about ``n * (r0 + sum of block ranks) * k`` multiply-adds per call, two to three gigaflops at 10000 rows and a few hundred draws, 14 s of a 70 s fit of 10000 x 5 on the host (double-precision numpy). The device
+runs it in float32 (the card's float32 rate is 32 times its double-precision rate; the scores are shares in [0, 1] compared with an observed share, so a relative error of 1e-6 moves a p-value only for a tie): the
 design (``q0``, every block stacked into one matrix, the form-to-column map) is uploaded once per design, the sign matrix once per draw call (the same for all partners), and the result is a ``(forms, k)`` matrix.
 
 The device answers when the kernel-tuning entry ``credit_null_backend`` (work = rows x draws) says so, else from the ``DEVICE_FALLBACK_ROWS`` floor; a card without room for the working set, or any device error, leaves the
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["null_scores_dispatch", "null_scores_host", "null_scores_device", "credit_null_device_chosen"]
 
-#: rows x draws from which the device runs before a sweep has run: measured 2026-11-29 at 10000 rows, 15 + 20 x 9 columns, the device beats the host from 25 draws (4.8 against 18.8 ms a call), 100 draws 3.1 against 68.9 ms.
+#: rows x draws from which the device runs before a sweep has run: measured at 10000 rows, 15 + 20 x 9 columns, the device beats the host from 25 draws (4.8 against 18.8 ms a call), 100 draws 3.1 against 68.9 ms.
 DEVICE_FALLBACK_ROWS = 100_000
 _SWEEP_ROWS_OF_FRAME = 10_000
 _SWEEP_ROWS = [_SWEEP_ROWS_OF_FRAME * k for k in (32, 128, 512, 2048)]
@@ -96,7 +96,7 @@ def _fits_device(design: Any, draws: int) -> bool:
 
 
 def null_scores_device(design: Any, signs: np.ndarray) -> np.ndarray:
-    """Float32 device version of :func:`null_scores_host` for a design (``q0``, ``blocks``, ``residual``): ``(forms, draws)`` float64 on the host."""
+    """Float32 device version of :func:`null_scores_host` for a design (``q0``, ``blocks``, ``residual``): ``(forms, draws)`` in double precision on the host."""
     import cupy as cp
 
     q0, q_all, seg, residual, n_forms = _state(design)
@@ -126,7 +126,7 @@ def _host_state(design: Any) -> tuple:
 
 
 def null_scores_host_stacked(design: Any, signs: np.ndarray) -> np.ndarray:
-    """:func:`null_scores_host` of a design through its stacked blocks: the same ``(forms, draws)`` matrix up to float64 rounding."""
+    """:func:`null_scores_host` of a design through its stacked blocks: the same ``(forms, draws)`` matrix up to double-precision rounding."""
     q_t, offsets, nonempty, n_forms = _host_state(design)
     out = np.zeros((n_forms, signs.shape[1]))
     if q_t.shape[0] == 0:

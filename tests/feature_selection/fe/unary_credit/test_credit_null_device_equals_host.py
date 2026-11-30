@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters import _unary_credit_null_gpu as G
+from tests._cuda_require import require_cuda_device
 
 cp = pytest.importorskip("cupy")
 
@@ -25,10 +26,7 @@ class _Design:
 @pytest.mark.parametrize("empty_form", [False, True])
 def test_device_null_scores_equal_the_host_scores(empty_form):
     """Same ``(forms, draws)`` matrix to 1e-4 absolute (float32), also with a form whose block has no column."""
-    try:
-        cp.cuda.runtime.getDeviceCount()
-    except Exception:
-        pytest.skip("no CUDA device")
+    require_cuda_device()
     rng = np.random.default_rng(0)
     d = _Design(4000, rng, empty_form)
     signs = rng.choice([-1.0, 1.0], size=(4000, 64))

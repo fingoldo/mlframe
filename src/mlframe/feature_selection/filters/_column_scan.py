@@ -309,7 +309,7 @@ def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None
             if use_device:
                 import cupy as cp
 
-                dev = cp.asarray(np.ascontiguousarray(m[:, idx] if not (idx.size and int(idx[-1]) - int(idx[0]) + 1 == idx.size) else m[:, int(idx[0]) : int(idx[-1]) + 1]))
+                dev = cp.asarray(np.ascontiguousarray(m[:, idx] if not (idx.size and int(idx[-1]) - int(idx[0]) + 1 == idx.size and bool((np.diff(idx) == 1).all())) else m[:, int(idx[0]) : int(idx[-1]) + 1]))
                 out[positions] = variance_matrix_device(dev)
             else:
                 v = np.empty(m.shape[1], dtype=np.float64)  # Intentional float64: variances

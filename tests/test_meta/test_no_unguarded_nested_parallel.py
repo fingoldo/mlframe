@@ -118,3 +118,38 @@ def test_the_guard_serialises_entry(monkeypatch, request):
 
     assert other_thread_done.is_set(), "the other thread never finished its attempt"
     assert not other_thread_acquired.is_set(), "a second thread could enter while the first was inside"
+
+
+#: Plain functions that already share a name with a kernel defined elsewhere; the list may shrink, a new entry is a rename waiting to happen.
+_KNOWN_NAME_CLASHES = frozenset(
+    {
+        "feature_selection/filters/_family_maxt_counts_device.py::family_null_max_counts",
+        "feature_selection/filters/_internals.py::_probe",
+        "feature_selection/filters/_mrmr_fit_impl/_assign_support.py::_probe",
+        "feature_selection/filters/composition.py::_score_pairs",
+        "feature_selection/general.py::_occupied_bins",
+        "metrics/_gpu_metrics.py::_probe",
+        "models/rf_proximity.py::_proximity_kernel",
+        "training/_polars_native_support.py::_probe",
+        "utils/cublas_probe.py::_probe",
+    }
+)
+
+
+def test_a_plain_function_does_not_take_the_name_of_a_kernel(package):
+    """The scanner resolves calls by name, so a pure-Python function sharing a kernel's name is reported as that kernel.
+
+    A helper named like a kernel in a module on a pool's call path produces a finding for a kernel it never calls, and hides the real paths behind it.
+    """
+    import ast
+
+    from mlframe._nested_parallel_scan import is_parallel_kernel
+
+    assert package.kernels, "no parallel kernel found; the scan itself is broken"
+    clashes = set()
+    for path in sorted({p for paths in package.where.values() for p in paths}):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.FunctionDef) and node.name in package.kernels and not is_parallel_kernel(node):
+                clashes.add(f"{path.relative_to(SRC).as_posix()}::{node.name}")
+    new = sorted(clashes - _KNOWN_NAME_CLASHES)
+    assert not new, "rename these plain functions, a parallel=True kernel of the same name exists elsewhere:\n  " + "\n  ".join(new)

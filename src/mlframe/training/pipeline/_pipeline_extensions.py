@@ -119,7 +119,7 @@ def _only_row_wise_summary_requested(config) -> bool:
     )
 
 
-def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1):
+def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1, out_row_wise_replay: Optional[dict] = None):
     """``(train, val, test, True)`` with the summary columns joined on, or ``(train, val, test, False)``.
 
     Skips the polars->pandas bridge entirely: measured 5.6x faster than converting and reducing with numpy at
@@ -144,9 +144,14 @@ def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1
     stats = getattr(config, "row_wise_summary_stats_list", None)
     # The column list is pinned from TRAIN, exactly as the pandas path does: a column present only in val/test
     # would otherwise widen that split's output and schema-drift the fitted pipeline against it.
-    cols = [c for c, dtype in zip(train.columns, train.dtypes) if dtype.is_numeric()]
+    # Same column rule as the pandas path: Boolean is promoted to int8 (numeric), all-null train columns are dropped.
+    cols = [c for c, dtype in zip(train.columns, train.dtypes) if dtype.is_numeric() or dtype == pl.Boolean]
+    if cols:
+        _null_counts = train.select(cols).null_count().row(0)
+        cols = [c for c, _nc in zip(cols, _null_counts) if _nc < train.height]
     if not cols:
         return train, val, test, False
+    _bool_cols = {c for c in cols if train.schema[c] == pl.Boolean}
 
     def _apply(_df):
         """Join the summary columns onto one split, over the pinned column list it actually carries."""
@@ -157,9 +162,10 @@ def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1
             return _df
         # Passed positionally rather than through a **kwargs dict: the dict's inferred value type is a
         # union that mypy cannot match against the distinct parameter types.
+        _src = _df.with_columns([pl.col(c).cast(pl.Int8) for c in _use if c in _bool_cols])
         if stats:
-            return _df.hstack(row_wise_summary_stats_polars(_df, _use, stats))
-        return _df.hstack(row_wise_summary_stats_polars(_df, _use))
+            return _df.hstack(row_wise_summary_stats_polars(_src, _use, stats))
+        return _df.hstack(row_wise_summary_stats_polars(_src, _use))
 
     try:
         # ATOMIC across the three splits, for the same reason the pandas path is: a partial application
@@ -171,6 +177,8 @@ def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1
             exc_info=True,
         )
         return train, val, test, False
+    if out_row_wise_replay is not None:
+        out_row_wise_replay["columns"] = [str(_c) for _c in cols]
     if verbose:
         logger.info("    apply_preprocessing_extensions: row_wise_summary_stats computed natively in polars (no pandas bridge)")
     return _t, _v, _s, True
@@ -343,7 +351,7 @@ def apply_preprocessing_extensions(
         return train_df, val_df, test_df, None
     # Second fastpath: the row-wise SUMMARY alone needs no sklearn estimator, so on polars input it can be computed natively and the whole pandas bridge
     # skipped. Measured 5.6x faster at 400k x 85 and 6.0x at 2M rows, with every order statistic bit-identical to the numpy reference.
-    st._t_fast, st._v_fast, st._s_fast, st._handled = _row_wise_summary_polars_fastpath(train_df, val_df, test_df, config, verbose)
+    st._t_fast, st._v_fast, st._s_fast, st._handled = _row_wise_summary_polars_fastpath(train_df, val_df, test_df, config, verbose, out_row_wise_replay)
     if st._handled:
         return st._t_fast, st._v_fast, st._s_fast, None
     # Polars input -> convert to pandas (extensions use sklearn; mixing with the polars-native fastpath would defeat the point if user opted in). Bare

@@ -41,6 +41,8 @@ def _join_embeddings(df: Any, group_ids_split: Optional[np.ndarray], row_emb: "p
     """Attach each row's SVD embedding vector (looked up by group id) onto df as new prefixed columns."""
     if df is None:
         return df
+    if hasattr(df, "shape") and df.shape[0] == 0:
+        return df  # empty split (val_size=0 / test_size=0): no rows to embed
     if group_ids_split is None:
         # A split with rows and no aligned group ids would keep no embedding columns while the others gain them: a schema drift (40-F15). Refuse.
         raise ValueError(f"latent-interaction SVD: the {split_name or 'given'} split has no row index aligned with group_ids; refusing an inconsistent schema across splits")
@@ -121,6 +123,8 @@ def apply_latent_interaction_svd_composite_fe(
         if idx is None:
             return None
         idx_arr = np.asarray(idx)
+        if n_rows == 0 and len(idx_arr) == 0:
+            return idx_arr  # empty split: nothing to slice; ``.max()`` would raise on the empty index
         if len(idx_arr) != n_rows or len(group_ids) <= int(idx_arr.max()):
             return None
         return np.asarray(group_ids[idx_arr])

@@ -93,6 +93,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CQR_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py](../src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py#L25) |
 | `MLFRAME_CRASH_HEARTBEAT_S` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L352) |
 | `MLFRAME_CRASH_LOG_DIR` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L113) |
+| `MLFRAME_CREDIT_SHORTLIST` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L87) |
+| `MLFRAME_CREDIT_THREADS` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L63) |
 | `MLFRAME_CTX_STRICT` | — | [src/mlframe/training/core/_misc_helpers.py](../src/mlframe/training/core/_misc_helpers.py#L680) |
 | `MLFRAME_CUDA_GRAPH_PREDICT` | `'0'` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L280) |
 | `MLFRAME_CUDA_GRAPH_PREDICT_CACHE_MAX` | `16` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L33) |
@@ -148,7 +150,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_FAMILY_RSS` | `''` | [src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py](../src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py#L351) |
 | `MLFRAME_FE_FUSION_AB` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_materialise.py](../src/mlframe/feature_selection/filters/_gpu_resident_materialise.py#L768) |
 | `MLFRAME_FE_FUSION_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_fe_additive_fusion_ktc.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion_ktc.py#L96) |
-| `MLFRAME_FE_FUSION_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py#L162) |
+| `MLFRAME_FE_FUSION_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py#L165) |
 | `MLFRAME_FE_GATE_AUTO_EDGE` | `'1'` | [src/mlframe/feature_selection/filters/_conditional_gate_fe.py](../src/mlframe/feature_selection/filters/_conditional_gate_fe.py#L749) |
 | `MLFRAME_FE_GATE_GRID_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_resident_candidate_mi_ktc.py](../src/mlframe/feature_selection/filters/_resident_candidate_mi_ktc.py#L219) |
 | `MLFRAME_FE_GATE_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score.py#L277) |
@@ -170,7 +172,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_GPU_DISCRETIZE` | `''` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_gpu_gates.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_gpu_gates.py#L43) |
 | `MLFRAME_FE_GPU_DISCRETIZE_MIN_NK` | `'2000000'` | [src/mlframe/feature_selection/filters/_gpu_resident_pair_mi.py](../src/mlframe/feature_selection/filters/_gpu_resident_pair_mi.py#L151) |
 | `MLFRAME_FE_GPU_FUSED_GATE` | `'0'` | [src/mlframe/feature_selection/filters/_batch_mi_noise_gate_fused.py](../src/mlframe/feature_selection/filters/_batch_mi_noise_gate_fused.py#L21) |
-| `MLFRAME_FE_GPU_FUSE_CMI_ENTROPY` | `'auto'` | [src/mlframe/feature_selection/filters/_fe_batched_mi_cmi.py](../src/mlframe/feature_selection/filters/_fe_batched_mi_cmi.py#L356) |
+| `MLFRAME_FE_GPU_FUSE_CMI_ENTROPY` | `'auto'` | [src/mlframe/feature_selection/filters/_fe_batched_mi_cmi.py](../src/mlframe/feature_selection/filters/_fe_batched_mi_cmi.py#L359) |
 | `MLFRAME_FE_GPU_GATE_AUTO` | `'1'` | [src/mlframe/feature_selection/filters/_conditional_gate_fe.py](../src/mlframe/feature_selection/filters/_conditional_gate_fe.py#L729) |
 | `MLFRAME_FE_GPU_GRAND_FUSION` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_shared.py](../src/mlframe/feature_selection/filters/_gpu_resident_shared.py#L682) |
 | `MLFRAME_FE_GPU_HISTGATE_CM` | `'1'` | [src/mlframe/feature_selection/filters/_batch_mi_noise_gate_gpu_helpers.py](../src/mlframe/feature_selection/filters/_batch_mi_noise_gate_gpu_helpers.py#L136) |
@@ -466,7 +468,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `PYTHON_JULIACALL_THREADS` | `'?'` | [src/mlframe/training/_benchmarks/bench_pysr_fe.py](../src/mlframe/training/_benchmarks/bench_pysr_fe.py#L191) |
 | `PYUTILZ_KERNEL_CACHE_DIR` | `''` | [src/mlframe/system/kernel_tuning_cache/_ensure.py](../src/mlframe/system/kernel_tuning_cache/_ensure.py#L103) |
 | `PYUTILZ_KERNEL_DISABLE_SWEEP` | — | [src/mlframe/system/kernel_tuning_cache/_policy.py](../src/mlframe/system/kernel_tuning_cache/_policy.py#L117) |
-| `RICHOPS_SEEDS` | `'0,1,2'` | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/fe_richops_bench.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/fe_richops_bench.py#L143) |
+| `RICHOPS_SEEDS` | `'0,1,2'` | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/fe_richops_bench.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/fe_richops_bench.py#L147) |
 | `RSS_CAPTURE_FE_STEP` | `''` | [src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py](../src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py#L254) |
 | `RSS_CAPTURE_PAIRS` | `''` | [src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py](../src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py#L237) |
 | `RSS_CENSUS_AFTER_FIT` | `''` | [src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py](../src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py#L425) |

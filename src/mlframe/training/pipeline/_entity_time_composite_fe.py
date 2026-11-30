@@ -90,6 +90,10 @@ def apply_entity_time_composite_fe(
         if df is None:
             out[split_name] = None
             continue
+        if row_count(df) == 0:
+            # A split with no rows (val_size=0 / test_size=0) has nothing to add columns to; its idx is empty so ``.max()`` below would raise.
+            out[split_name] = df
+            continue
         sliced = _slice(idx, row_count(df))
         if sliced is None:
             # An unusable index for a split that has rows would leave that split without the new columns while the others gain them, a

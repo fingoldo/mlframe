@@ -25,6 +25,9 @@ import numpy as np
 from mlframe.feature_selection.wrappers.rfecv._stability_select import select_optimal_nfeatures_
 
 
+TIE_TOL = 5e-4  # one tolerance for the printed star and the best-or-tied win count, so the two cannot disagree on near-ties (12-F93)
+
+
 class _Mock:
     """Minimal carrier exposing the attributes select_optimal_nfeatures_ reads."""
 
@@ -97,12 +100,12 @@ def run(seeds=range(40), noise=0.04, ngrid=None, rule="auto"):
         best = max(means.values())
         row = f"{kind:<11}"
         for s in smooths:
-            mark = "*" if abs(means[s] - best) < 1e-9 else " "
+            mark = "*" if abs(means[s] - best) < TIE_TOL else " "
             row += f"  {means[s]:.4f}{mark}"
         print(row)
         # majority-win accounting: best smooth for this curve (ties -> all best share)
         for s in smooths:
-            if abs(means[s] - best) < 5e-4:
+            if abs(means[s] - best) < TIE_TOL:
                 wins[s] += 1
     print("\nper-curve best-or-tied counts (5 curves):", {f"sp={s}": wins[s] for s in smooths})
     overall = {s: float(np.mean([np.mean(acc[(k, s)]) for k in kinds])) for s in smooths}

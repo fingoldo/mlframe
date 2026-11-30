@@ -11,32 +11,16 @@ from typing import Any
 import os, sys, time
 os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings; warnings.filterwarnings("ignore", category=FutureWarning); warnings.filterwarnings("ignore", category=DeprecationWarning)
-import numpy as np, pandas as pd
+import pandas as pd
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
-from sklearn.linear_model import LogisticRegression
-from sklearn.neighbors import KNeighborsClassifier
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import roc_auc_score
-import lightgbm as lgb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _downstream_shared import lgb_logit_knn_mean_auc as downstream  # one shared evaluator (12-F103)
 from scenarios import SCENARIOS, make
 from mlframe.feature_selection.hetero_vote import heterogeneous_relevance_vote
 from mlframe.feature_selection.boruta_shap import BorutaShap
 
 SEEDS = [0, 1]
-
-
-def downstream(Xtr, Xte, ytr, yte, cols):
-    if not cols:
-        return float("nan")
-    aucs = []
-    for mk in (lambda: lgb.LGBMClassifier(n_estimators=300, verbose=-1),
-               lambda: make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)),
-               lambda: make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=25))):
-        aucs.append(roc_auc_score(yte, np.asarray(mk().fit(Xtr[cols], ytr).predict_proba(Xte[cols]))[:, 1]))
-    return round(float(np.mean(aucs)), 4)
 
 
 def boruta(X, y):

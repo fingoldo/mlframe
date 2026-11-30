@@ -99,11 +99,11 @@ def compute_boosting_leaf_features(
         if task == "binary":
             return lgb.LGBMClassifier(
                 n_estimators=n_estimators, max_depth=max_depth, learning_rate=learning_rate,
-                random_state=seed, verbose=-1, n_jobs=-1, num_leaves=min(2 ** max_depth, 63),
+                random_state=seed, verbose=-1, n_jobs=-1, num_leaves=min(2**max_depth, 63),
             )
         return lgb.LGBMRegressor(
             n_estimators=n_estimators, max_depth=max_depth, learning_rate=learning_rate,
-            random_state=seed, verbose=-1, n_jobs=-1, num_leaves=min(2 ** max_depth, 63),
+            random_state=seed, verbose=-1, n_jobs=-1, num_leaves=min(2**max_depth, 63),
         )
 
     if X_query is None:
@@ -127,17 +127,14 @@ def compute_boosting_leaf_features(
         col_names = [f"{column_prefix}_t{i}" for i in range(n_trees)]
         return pl.DataFrame({name: leaf_out[:, idx].astype(dtype, copy=False) for idx, name in enumerate(col_names)})
 
-    # one-hot encoding: per tree, create binary indicators. Total feature count is the sum of unique leaves observed across trees (capped at 2^max_depth per tree).
+    # one-hot encoding: the column set is fixed by the model (every leaf id 0..num_leaves-1 of every tree), not by the data, so Mode A and Mode B frames
+    # have identical names and widths regardless of which leaves a given row set happens to reach.
+    n_leaf_ids = min(2**max_depth, 63)
     onehot_cols = []
     onehot_names = []
     for t in range(n_trees):
-        unique_leaves = np.unique(leaf_out[:, t])
-        # Skip degenerate trees that have only one leaf observed (would produce a constant column).
-        if len(unique_leaves) < 2:
-            continue
-        for leaf in unique_leaves:
-            indicator = (leaf_out[:, t] == leaf).astype(dtype, copy=False)
-            onehot_cols.append(indicator)
+        for leaf in range(n_leaf_ids):
+            onehot_cols.append((leaf_out[:, t] == leaf).astype(dtype, copy=False))
             onehot_names.append(f"{column_prefix}_t{t}_l{leaf}")
     if not onehot_cols:
         # All trees degenerate; return a single zero column rather than an empty frame so downstream concat doesn't break.

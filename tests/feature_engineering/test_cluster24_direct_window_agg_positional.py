@@ -34,3 +34,23 @@ def test_row_mask_selects_positions_and_leaves_the_rest_nan():
     q = pd.DataFrame({"e": [1, 2, 1], "t": [3.5, 2.5, 2.5]}, index=[7, 8, 9])
     out = _agg(q, rows=np.array([False, True, False]))
     assert np.isnan(out[0]) and np.isnan(out[2]) and out[1] == 12.0
+
+
+def test_history_groups_are_built_once_and_shared():
+    """24-F38: a caller-owned groups dict is filled by the first call and reused by the second, with identical results."""
+    import numpy as np
+    import pandas as pd
+
+    from mlframe.feature_engineering.multi_window_aggregate import _direct_window_agg
+
+    history = pd.DataFrame({"e": [1, 1, 2, 2, 2], "t": [1.0, 2.0, 1.0, 2.0, 3.0], "v": [1.0, 2.0, 3.0, 4.0, 5.0]})
+    query = pd.DataFrame({"e": [1, 2], "cut": [3.0, 4.0]})
+    shared: dict = {}
+    first = _direct_window_agg(history, "e", "t", query, "cut", 10.0, "v", "sum", history_groups=shared)
+    assert set(shared) == {1, 2}
+    cached = dict(shared)
+    second = _direct_window_agg(history, "e", "t", query, "cut", 10.0, "v", "sum", history_groups=shared)
+    assert all(shared[k] is cached[k] for k in cached)
+    np.testing.assert_array_equal(first, second)
+    np.testing.assert_array_equal(first, _direct_window_agg(history, "e", "t", query, "cut", 10.0, "v", "sum"))
+    assert first.tolist() == [3.0, 12.0]

@@ -78,7 +78,7 @@ def _signature_of(X, categorical_feature=None) -> tuple:
         cat_key = tuple(categorical_feature)
     else:
         cat_key = categorical_feature  # 'auto' or None passes through
-    return compute_signature(X, extra=(cat_key,))
+    return compute_signature(X, extra=(cat_key,), exact_numeric=True)
 
 
 def _reset_weight_to_uniform(dataset: "lgb.Dataset") -> None:

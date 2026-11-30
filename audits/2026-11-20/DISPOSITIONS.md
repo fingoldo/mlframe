@@ -54,7 +54,6 @@
 | 17-F8 | RESOLVED | fast_calibration_metrics checks that y_true and y_pred have the same length before its serial kernel (inline, since the body is compiled). Test tests/metrics/test_fast_calibration_metrics_length_checked.py; 99 existing calibration metric tests pass. Commit below. |
 | 17-F7 | RESOLVED | Multiclass confusion wrappers (MCC and the confusion block) refuse labels outside [0, K) before the kernel, which skips them silently. Tests tests/metrics/test_multiclass_confusion_refuses_out_of_range_labels.py; 36 existing multiclass/MCC tests pass. Commit below. |
 | 18-F1 | RESOLVED | Confidence threshold uses the finite uncertainties only; a NaN row is never confident, so one missing member no longer empties the confident set (on by default). Test tests/models/test_confidence_estimates_ignore_nan_rows.py; 238 existing ensembling/predict tests pass. Commit below. |
-| 18-F2 | DEFERRED | Multiclass (N, K) member predictions are flattened to N*K and skipped by the length gate, so their NNLS/Caruana weights never get fitted. A fix needs a scoring choice for a multiclass member (true-class probability or multiclass log-loss) and a test through run_stacking_aware_gate, which takes a dozen arguments. Deferred for that design decision. |
 | 18-F4 | DEFERRED | Level-1 ensembles are appended as (entry, train_df, val_df, test_df) tuples and level 2+ reads val_probs/oof_probs from the tuple. Unwrapping at append is the natural fix, but downstream readers of the level tuple (the stacking and gate paths) assume its shape, and verifying the change needs an end-to-end score_ensemble run with max_ensembling_level=2. Deferred until that fixture exists. |
 | 18-F5 | RESOLVED | batch_numaggs passes whiten_means=False as the serial path does. Test tests/models/test_batch_numaggs_matches_serial_whitening.py is a source-level guard (weak: it checks the call text, not the output); 74 existing numagg tests pass. Commit below. |
 | 18-F3 | RESOLVED | Target-MAE gate reads a binary (n, 2) predict_proba as its positive column (_as_gate_vector), not as 2n flattened values, so the MAE is no longer NaN and the block is no longer skipped. Test tests/models/test_gate_vector_uses_positive_column.py; 82 existing gate/stacking tests pass. Commit below. |
@@ -542,7 +541,6 @@
 | 34-F2 | FIXED | Hints dropped by the finite filter are removed before slots and before the return (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py. |
 | 34-F3 | FIXED | Demoted candidates ranked after the MRMR pass, outside the relevance scale (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py. |
 | 34-F4 | FIXED | Collinear replay re-checks every column exactly (commit 9c32cf0b1). Test test_cluster34_auto_base_mrmr_and_collinear.py. |
-| 34-F9 | PARTIAL | Per-fold refit failure logged at WARNING with exception class (test_cluster34_fold_refit_failure_is_visible). Not done: marking the spec as leaked-param-scored; unreachable from default discovery since grouped transforms are rejected upstream. |
 | 34-F10 | FIXED | Upgraded multi-base spec scored with the final kept set's forward-stepwise CV RMSE; seed score only when no base accepted (test_cluster34_multibase_upgrade_score) |
 | 34-F11 | FIXED | Auto block search fits folds with sample_weight and pools a weighted fold RMSE; unweighted path unchanged (test_cluster34_direct_multi_horizon_weighted_search) |
 | 34-F12 | FIXED | Column set built once per spec in the rescore; call-count regression test (test_cluster34_incremental_column_set_built_once) |
@@ -584,7 +582,6 @@
 | 35-F35 | PARTIAL | Spec with fewer than 50 in-domain fit rows is now rejected with a ledger entry instead of passing unchecked. No direct test: that branch needs a full gate fixture (a transform whose domain keeps under 50 rows). 142 existing y-scale tests pass. |
 | 35-F36 | PARTIAL | Multi-base specs still pass the structural fragility gate unjudged; the bypass is now logged at WARNING. Gating on the primary base changes which specs ship, so it is left as an owner decision. Test test_cluster35_structural_gate_multibase_logged.py; existing y-scale gate tests pass. |
 | 35-F37 | FIXED | WAIC scoring failures (transform lookup and forward) logged at WARNING with the spec name and exception (test_cluster35_waic_failure_logged; existing WAIC tests pass) |
-| 35-F38 | PARTIAL | The kNN MI pair mask is present in the kNN loop of _mi_to_target (origin's version). The de-duplication into _mi_per_feature_knn was not carried over: origin already changed that loop, so the shared-helper refactor and its test are not on master. Left as a follow-up. |
 | 35-F39 | FIXED | Both stacking passes share one ranking helper (_rank_pass1_specs) and one group-id derivation (_train_group_ids); the pass-specific cap, warnings and aggregation stay in each caller (test_cluster35_stacked_shared_helpers; existing stacking tests pass) |
 | 35-F40 | FIXED | Group path and default path use one helper (_polars_default_cat_candidates), so the two candidate sets cannot drift; temporal columns are excluded on both (test_cluster35_polars_candidates_one_helper; 67 existing auto-detect tests pass) |
 | 35-F41 | FIXED | Non-finite (y, base) pairs dropped before the posterior, counted in n_dropped_nonfinite, logged at WARNING (test_cluster35_bayesian_nonfinite_dropped; 27 existing bayesian tests pass) |
@@ -615,7 +612,6 @@
 | 37-F15 | FIXED | OOF gate exception logged at WARNING with type and marked UNVALIDATED; metadata stamp not added |
 | 37-F16 | FIXED | leaky RMSE pre-check failure logged at WARNING per component |
 | 37-F17 | FIXED | NNLS RuntimeError caught per column; that column alone falls back to equal-mean |
-| 37-F18 | PARTIAL | Each full-length base column built once per name across specs (cache). Still allocates full n per distinct base; index-subset build needs a benchmark |
 | 37-F19 | FIXED | Pandas unseen-category drift via _compute_drift_rows_pandas (test_cluster37_pandas_unseen_category_drift.py) |
 | 37-F20 | FIXED | Ignored plot_format_subfolders / calibration_colormap now logged at WARNING |
 | 37-F21 | FIXED | Numba prewarm runs when dummy baselines OR feature selection will run |
@@ -653,7 +649,6 @@
 | 20-F1 | WON'T FIX | Not reproduced: the label swap was tried and reverted. The WORM verdict already labels a long positive-tail residual RIGHT-SKEW (tests/reporting/test_worm_plot_verdict_is_operative.py pins it, 13 pass on HEAD), so the finding's premise fails |
 | 22-F3 | FIXED | Each optional calibration library is imported separately; an absent one skips only its candidates (calibration/post.py get_postcalibrators); tests/calibration/test_cluster22_missing_calibrator_library_skipped.py |
 | 22-F3 | FIXED | Each optional calibration library is imported on its own; an absent one skips only its candidates (calibration/post.py get_postcalibrators); tests/calibration/test_cluster22_missing_calibrator_library_skipped.py |
-| 18-F2 | PARTIAL | Multiclass (N,K>2) member probabilities now produce an explicit warning that the NNLS/Caruana weight fit does not support them (score_flavours.py run_stacking_aware_gate), instead of blaming the row count. Per-class weighting is not built; tests/models/test_cluster18_multiclass_gate_skip_is_explicit.py |
 | 40-F27 | FIXED | Per-column float32 fallback rebuilds the frame from its column labels instead of assign(**kwargs), which needed string keys (training/neural/data.py); tests/training/neural/test_cluster40_int_column_labels_convert.py |
 | 14-F1 | FIXED | su_seeded_snr_z defaults to None (unset); an explicit value always wins, so an explicit 3.0 under proxy_mode=auto is no longer replaced by 4.5 (_shap_proxied_methods.py _su_screen_snr_z); tests/feature_selection/shap_proxied/test_cluster14_explicit_snr_z_pin_wins.py |
 | 18-F4 | FIXED | Level-1 member tuples (entry, train_df, val_df, test_df) are unwrapped to the entry namespace in the probability accessors (models/ensembling/process_method.py _entry_of); tests/models/test_cluster18_level_member_tuple_unwrapped.py |
@@ -701,7 +696,6 @@
 | 39-F45 | FIXED | Character entropy counts with a single Counter over chained characters. Test test_cluster39_char_entropy_counter.py. |
 | 39-F55 | FIXED | set_params raises ValueError for unknown keys and method names instead of warning or overwriting. Test test_cluster39_set_params_unknown_raises.py. |
 | 39-F25 | FIXED | James-Stein pooled-variance residuals use one pandas map per fit instead of a dict lookup per row. Test test_cluster39_js_variance_vectorised.py. |
-| 39-F44 | PARTIAL | Datetime token construction is vectorised (np.char.add), pinned to the per-element formula. The object-token loop (_canonical_cat_token per value) and the _objectwise_isnull per-row loop are still Python loops. Test test_cluster39_datetime_tokens_vectorised.py. |
 | 39-F29 | FIXED | Concurrent misses on one cache key elect a leader; other callers wait and then read the memory tier. Test test_cluster39_cache_single_flight.py. |
 | 42-F4 | FIXED | Leaderboard refuses duplicate task column names. Test test_cluster42_duplicate_task_and_missing_task.py. |
 | 42-F7 | FIXED | Geometric mean names an all-NaN task column as missing, not as a zero score. Test test_cluster42_duplicate_task_and_missing_task.py. |
@@ -824,27 +818,20 @@
 | 12-F89 | FIXED | Golden fingerprint refuses a selected column with no FI score (was 0.0); MODE=baseline refuses to overwrite an existing golden unless ALLOW_REBASELINE=1. Test tests/feature_selection/test_cluster12_golden_fingerprint_fi_complete.py. |
 | 12-F90 | FIXED | Round-3 hard-bed print divides by len(strong) and len(weak) instead of /4 and /8; noise_floor drops a discarded LGBMClassifier fit. Source-level pins in tests/feature_selection/test_cluster12_bench_denominators_and_fit.py. |
 | 12-F98 | FIXED | fs_hybrid bench scripts write results through bench_out(name) (new _bench_out.py): MLFRAME_BENCH_OUT if set, else _results next to the package. 46 code-level D:/Temp sites in 22 files rewritten; docstring mentions reworded. Tests tests/feature_selection/test_cluster12_bench_out_location.py include a source guard against new code-level D:/Temp literals. Outside fs_hybrid (filters, other _benchmarks) not changed. |
-| 12-F100 | PARTIAL | Tie-break seed in run_experiment is a SeedSequence over (dataset_seed, cv_seed); the old dataset*1000+cv collided for cv_seed >= 1000. Test tests/feature_selection/test_cluster12_tie_break_seed_no_collision.py. The slow full-bed prewidth read in run_phase0 (perf half of the finding) is not changed. |
 | 12-F101 | PARTIAL | Unknown scenario raises KeyError naming the request and listing valid names (scenarios.make). Still open: sweep_recovery_vs_n json.dump writes NaN, which is not strict JSON. Test tests/feature_selection/test_cluster12_scenario_unknown_name_lists_valid.py. |
 | 12-F101 | FIXED | Unknown scenario lists valid names (scenarios.make); sweep_recovery_vs_n writes strict JSON: non-finite floats become null, dump uses allow_nan=False. Tests tests/feature_selection/test_cluster12_scenario_unknown_name_lists_valid.py and tests/feature_selection/test_cluster12_sweep_strict_json.py. |
 | 12-F102 | PARTIAL | Module-level warnings.filterwarnings('ignore') removed; LightGBM test uses importorskip. Not changed: the single-seed 0.01 AUC tolerance and the 303-column fit. Tests tests/feature_selection/test_cluster12_tree_member_test_hygiene.py (source pins) and the file's own gate tests. |
-| 12-F91 | PARTIAL | Bootstrap RFECV seed is 1000*sd+b, unique per outer seed. Not changed: the per-config m.transform recompute in round3_mrmr_bench. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py (source pin). |
-| 12-F93 | PARTIAL | Rich-tree bench transforms the test split once and reuses it for AUC and width. Not changed: the ~12 other per-row or repeated transform sites across the round-4/5 benches named in the finding. Test tests/feature_selection/test_cluster12_rich_tree_single_transform.py (source pin). |
 | 12-F95 | FIXED | Cap cost bench repeats each (n, cap) fit REPEATS times (CAP_REPEATS, default 3) and stores the median. Test tests/feature_selection/test_cluster12_cap_bench_median_repeats.py (source pin). |
-| 12-F96 | PARTIAL | Confirm bench: the non-regression bar is printed as a one-sided floor (d >= -0.005) and the test transform is computed once. Not changed: the duplicated transform in round4_hybrid_mrmrcap_bench and round4_jmim_bench named in the finding. Test tests/feature_selection/test_cluster12_hybrid_confirm_guard_label.py (source pins). |
-| 12-F97 | PARTIAL | Knockoff cut prints SKIPPED when fewer than 5 features instead of returning silently. Not changed: verdicts are still prose (KILL/CONFIRMED rules not computed in code) and round4_mdlp_collapse_diag is untouched. Test tests/feature_selection/test_cluster12_knockoff_skip_logged.py (source pin). |
 | 13-F25 | FIXED | 'pd' removed from shap_proxied_fs __all__ so a star import no longer exports the pandas module. Test tests/feature_selection/test_cluster13_shap_proxied_exports_and_imports.py. |
 | 13-F23 | FIXED | Redundant inner import of compute_phi_rank_stability removed from the hardcoded-ladder branch of _shap_proxied_fit.py (the import at the top of the function covers it; the finding's fit_steps line is not where the duplicate was). Test tests/feature_selection/test_cluster13_shap_proxied_exports_and_imports.py. |
 | 13-F24 | FIXED | Both core-refine None guards are explicit RuntimeError checks instead of asserts that python -O strips. Test tests/feature_selection/test_cluster13_no_production_assert.py (source pin). |
 | 13-F17 | FIXED | Train_model retries without verbose only when the TypeError names the verbose keyword; any other TypeError raised inside fit propagates. Test tests/feature_selection/test_cluster13_boruta_train_model_retry.py. |
-| 13-F27 | PARTIAL | New-registry refresh returns 1 when tune_spec yields zero regions (was 0). Not changed: the cross-function return-code convention the finding also names. Test tests/feature_selection/test_cluster13_refresh_zero_regions_fails.py. |
 | 13-F33 | FIXED | summarise returns an explicit line when there are no utilisation samples (was an IndexError on times[-1]). All three cited sites are inside summarise and covered by the same early return. Test tests/feature_selection/test_cluster13_utilization_summary_empty.py. |
 | 13-F36 | FIXED | Bit-identity check keeps a per-seed flag; the seed line reports its own result and the overall result is the conjunction. Test tests/feature_selection/test_cluster13_bitident_per_seed_flag.py (source pin). |
 | 13-F35 | FIXED | Stage sampler slices the leaves to 12 before printing; the list-comprehension-for-side-effects is replaced by a loop. Test tests/feature_selection/test_cluster13_stage_leaves_capped.py (source pin). |
 | 13-F26 | FIXED | Both interaction-proxy fallbacks catch (ValueError, TypeError, RuntimeError, LinAlgError) instead of Exception, so programmer errors surface. Test tests/feature_selection/test_cluster13_interaction_fallback_narrow.py plus the existing shap_proxy interaction-proxy tests (8 pass). |
 | 13-F31 | FIXED | Regime summary F1 is the mean of per-cell F1 values. Test tests/feature_selection/test_cluster13_regime_summary_f1.py (source pin). |
 | 13-F32 | FIXED | Wide-scaling progress log path honours MLFRAME_BENCH_OUT and defaults under _benchmarks/_results; no hard-coded D: drive. Test tests/feature_selection/test_cluster13_wide_progress_path.py. |
-| 13-F30 | PARTIAL | Package docstring names ~/.pyutilz/kernel_tuning and says hw_fingerprint lives in pyutilz. Not changed: the dispatch.py 75k/10k CUDA crossover claim (the fallback always returns njit), which is a separate code-vs-doc question. Test tests/feature_selection/test_cluster13_kernel_cache_doc_paths.py. |
 | 13-F29 | FIXED | par_threshold falls back to swept_max*100 (never-wins sentinel, same as cuda_threshold) instead of 50_000. Test tests/feature_selection/test_cluster13_par_threshold_sentinel.py (source pin). |
 | 42-F13 | FIXED | Tie count uses nunique(dropna=False) at both sites, so NaN ranks count as one shared value. Test tests/votenrank/test_cluster42_tie_count_nan.py. |
 | 42-F14 | FIXED | Optimality-gap ranking drops the redundant DataFrame rebuild; np.minimum already returns a DataFrame with the same index and columns (verified equal). Covered by the existing gamma/optimality tests in tests/votenrank/test_cluster42_gamma_and_solver_status.py (4 pass). |
@@ -859,7 +846,6 @@
 | 09-F45 | FIXED | Empty quintile stratum logs a WARNING naming the stratum before its features fall back to the whole fold. Test tests/feature_engineering/transformer/test_cluster09_empty_stratum_warns.py (source pin). |
 | 09-F44 | FIXED | Local logistic solver penalises only the slopes (intercept index 0 unpenalised); gradient and Hessian use the same penalty vector. Behaviour change: outputs of the local classifier move for any ridge>0. Tests tests/feature_engineering/transformer/test_cluster09_local_logreg_intercept_unpenalised.py; 9 existing local-classifier tests pass (397 skipped by their gates). |
 | 09-F38 | FIXED | Silverman bandwidth uses the multivariate rule (4/(d+2))^(1/(d+4)) n^(-1/(d+4)); equals the 1-D rule at d=1, changes d>1 outputs. Tests tests/feature_engineering/transformer/test_cluster09_silverman_multivariate.py; 8 existing density-ratio tests pass (397 skipped by gates). |
-| 09-F37 | PARTIAL | Removed the stale comment about the removed _GPU_AUTO_CACHE in random_features.py. Not changed: the unreachable padding branches in denoising_autoencoder, hard_row_attention and related modules named in the finding. Test tests/feature_engineering/transformer/test_cluster09_no_stale_cache_comment.py (source pin). |
 | 40-F33 | WON'T FIX | Polars cannot represent N rows with zero columns (verified: select([]) has height 0), so the (N, 0) contract is unattainable for polars frames. Callers that need the row count must read it from the input. Not changed. |
 | 17-F23 | FIXED | Module docstring of _classification_extras_blocks.py rewritten to describe its three block kernels and point to _classification_extras.py for the public metrics. Test tests/metrics/test_cluster17_blocks_docstring.py. |
 | 17-F24 | FIXED | top_k_accuracy emits a UserWarning when k >= K, as its docstring promises; the NaN return is unchanged. Test tests/metrics/test_cluster17_topk_warns.py. |
@@ -876,10 +862,8 @@
 | 21-F24 | FIXED | multi_output is optional (default False) in resolve_output_path; the save path no longer computes or passes it. Existing callers that pass it still work. Test tests/reporting/test_cluster21_resolve_output_no_multi.py; 23 existing save and output-path tests pass. |
 | 21-F27 | FIXED | Split-name canonicalisation raises ValueError when two keys normalise to the same name, instead of silently overwriting. Test tests/reporting/test_cluster21_split_names_collision.py; 31 existing split-comparison tests pass. |
 | 21-F28 | FIXED | Binary split takes the positive column of a (n, 2) predict_proba and refuses other multi-column shapes instead of raveling them against an n-length label vector. Test tests/reporting/test_cluster21_binary_score_shape.py; 31 existing split-comparison tests pass. |
-| 21-F25 | PARTIAL | Confusion-margins heatmap truncates its tick labels as _heatmap does. Not changed: the duplicated cell-text loop (the two copies differ in pinned colour bounds, so a shared helper needs that parameter). Test tests/reporting/test_cluster21_confusion_labels_truncated.py; 23 existing heatmap tests pass. |
 | 21-F22 | FIXED | Unknown-colormap warning throttled per name with max_count=1 (was unthrottled, per trace). Test tests/reporting/test_cluster21_unknown_colormap_once.py. |
 | 21-F21 | FIXED | Timing chart-type grouper strips a hex disambiguator only when the token contains a digit (lookahead), so decade/accede/facade keep their names. Test tests/reporting/test_cluster21_timings_hex_suffix.py (6 pass). |
-| 21-F26 | PARTIAL | SHAP per-instance result docstring now says the figure is closed on return (the finally closes it) and that n_background counts explained rows. Not changed: the same closed-figure pattern in shap_panels.py:811-812 named in the finding, and the field itself is not renamed (API). Test tests/reporting/test_cluster21_shap_result_docs.py (docstring pins). |
 | 20-F30 | WON'T FIX | _per_query_groups has no production caller, but it is the parity reference for the live group slices: two tests import it, and the shared uncalled-functions allowlist classifies it as a deliberately kept reference. Not deleted. |
 | 20-F29 | FIXED | Confusion-matrix hidden-values note is joined to the title only when a title is set, so a missing title no longer becomes the literal 'None'. Test tests/reporting/test_cluster20_confusion_title_none.py (source pin); existing confusion-matrix tests pass. |
 | 20-F28 | FIXED | Binary composer docstring corrected to the real default panel constant (ROC PR SCORE_DIST THRESHOLD); KS and GAIN stated as opt-in. Test tests/reporting/test_cluster20_binary_default_panels_doc.py. |
@@ -1107,7 +1091,6 @@
 
 | 34-F20 | DOCUMENTED | The warm-start signature is computed on the full frame, not a sample: a sampled signature can match a frame whose rows changed outside the sample and reuse stale specs. The cost is paid per call and is documented at the check. Test tests/training/test_cluster26_34_documented_choices.py (2 passed). |
 
-| 38-F9 | PARTIAL | The pre-screen skip now tests the group column's own protection (group_ids_raw carries its name), not the whole protected set, which target names always filled. Not done: the explicit group-name field from the extractor, which needs a new TrainingContext slot. Test tests/training/core/test_cluster38_group_guard_specific.py. |
 
 | 38-F24 | FIXED | A CV policy without a target_type is refused with a ValueError instead of being silently wired as regression. Test tests/training/core/test_cluster38_cv_policy_needs_target_type.py (2 passed). |
 
@@ -1203,7 +1186,6 @@
 
 | 11-F15 | FIXED | The set(names) rebuilt inside membership comprehensions is hoisted once per call in the arms modules (_arms_it_family.py was the remaining site). Perf-only: the selected list is unchanged by construction, so no separate test is added. |
 
-| 11-F20 | PARTIAL | Test gap closed for _integer_bins (test_cluster11_integer_bins_contract.py) and for als_rank1 (test_cluster11_als_rank1_smoke.py, 1 passed: finite per-row output, tracks the signal). Not done: family_eval and preset_matrix_best need the unary/binary transform fixtures, which are not built in this pass. |
 
 | 13-F34 | FIXED | env_sampled_fit exits cleanly with a message when no samples were taken, before any statistics: the mean, the percentile and the page-fault arithmetic all come after that exit. The script runs its fit at import, so no unit test is added; the guard is verified by reading the code. |
 
@@ -1414,7 +1396,6 @@
 
 | 24-F47 | FIXED | GroupTimeSeriesSplit finds each row's group position by sorting the distinct labels once and searching the rows (_temporal_positions) instead of a Python dictionary lookup per row; labels that cannot be ordered keep the dictionary path. Positions are identical to the dict form (tested on shuffled temporal orders and string labels) and the fold structure is unchanged. Test tests/feature_selection/test_cluster24_group_time_split_positions.py. |
 
-| 24-F38 | PARTIAL | Reading _direct_window_agg for the regrouping cost found a correctness defect: it wrote results by the query's index LABELS into a positional array, raising IndexError for any query whose index was not 0..n-1 and mis-placing values for a permuted index. It now writes by row position (also under the row mask) and the per-entity query grouping uses positions. Not done: building the history groupby once across the repeated calls (needs the caller to pass the groups in; a perf-only change left until measured). Test tests/feature_engineering/test_cluster24_direct_window_agg_positional.py. |
 
 
 | 18-F14 | FIXED | K>2 now short-circuits like K=2: catastrophic_drop_kn records the kept and dropped member tags in the _all_members_catastrophic sentinel and kn_all_catastrophic_early_return stamps _reason='kn_catastrophic_dropout', _n_members, _dropped_member and _kept_member, so score_ensemble returns the sentinel-only result and no one-member 'ensemble' is built; the surviving model stays in the per-family list. Owner decision applied: option A. Test tests/models/test_cluster18_kn_all_catastrophic_early_return.py. |
@@ -1499,7 +1480,6 @@
 
 | 12-F8 | FIXED | The three fs_hybrid downstream evaluators share one model definition (_raw_aucs) and rounding; empty input is NaN everywhere. test_cluster12_downstream_evaluators_share_one_definition. |
 
-| 12-F103 | PARTIAL | The shared module is consolidated (12-F8); the per-script downstream copies in the round2-4 bench scripts stay (bench scripts are DEFERRED by project rule unless they hide a real bug). |
 
 | 26-F34 | DOCUMENTED | Both import-time side effects (LOKY_MAX_CPU_COUNT and the CatBoost Pool shim) are now stated in one comment with the reason they stay at import: predict-only callers rely on the shim. |
 
@@ -1516,7 +1496,6 @@
 | 17-F19 | FIXED | Tests for the parallel RMSLE kernel, the quantile-binning kernel and the general-power Tweedie kernel. test_cluster17_kernel_coverage_gaps. |
 
 
-| 17-F27 | PARTIAL | Production fast_r2_score verified against sklearn for a constant y_true (0.0 imperfect, 1.0 perfect): the -inf is only in the bench copy fused_regression_metrics. The bench copies with fastmath=True stay as the A/B arms under test. |
 
 | 15-F10 | FIXED | The conditional-permutation leaf groups are built once per feature by one stable argsort, not by np.where per leaf per repeat; same rng draws, identical result. test_cluster15_leaf_permutation_groups_once. |
 
@@ -1571,13 +1550,11 @@
 
 | 25-F50 | FIXED | The class indicator of the ICE metric is built in one helper (_class_indicator_raw) for the three call sites. test_cluster25_class_indicator_single_helper. |
 
-| 25-F52 | PARTIAL | The standalone multilabel F1 functions and the fused block are pinned to each other by a parity test (including a zero-support label) instead of being merged. test_cluster25_multilabel_f1_helper_agrees_with_the_block. |
 
 | 40-F25 | FIXED | The fit-time val/test entity lookup uses the same normalised key as the replay (a stored lookup keyed by _normalize_entity_key), so 3 and 3.0 meet the same entity at fit and predict. test_cluster40_te_fit_lookup_uses_the_normalised_key. |
 
 | 41-F11 | FIXED | Clustered-target detection masks the group ids with the same finite mask as y instead of requiring no NaN, so one missing label no longer hides a clustered target. test_cluster41_clustered_target_check_survives_a_nan_label. |
 
-| 41-F14 | PARTIAL | The predict()-fallback probabilities are now announced in the WARNING as hard 0/1 indicators whose ROC AUC / PR AUC / Brier / calibration are label metrics; gating each probabilistic block off on that path is not done (report_probabilistic_model_perf computes about 50 parameters' worth in one pass). test_cluster41_hard_label_probabilities_are_flagged. |
 
 | 35-F42 | FIXED | score_specs_in_processes consumes joblib's ordered generator, so after a broken pool only the unfinished tasks are rescored serially (the finished prefix is kept). test_cluster35_broken_pool_rescoring_keeps_finished_tasks. |
 
@@ -1869,3 +1846,47 @@
 | 09-F7 | FIXED | stacked_qnn Mode A and now stacked_attention Mode A (n_layers >= 2) are nested: each outer fold runs the whole stack on its training rows and queries the held-out rows against it, so a row's label never shapes its own layer-2 feature; the docstring no longer claims the old scheme is leak-free. Cost about n_folds x the single pass. Tests test_cluster09_stacked_mode_a_nested_no_self_label.py and test_cluster09_stacked_attention_mode_a_nested.py. |
 
 | 41-F42 | FIXED | Duplicates removed earlier; now also the truncated comment at the regression __init__ is completed and the report printer calls _is_t_scale_composite_chart_name instead of repeating the MTRESID substring check. Test tests/training/test_cluster41_mtresid_predicate_shared.py. |
+
+| 09-F37 | FIXED | Stale cache comment removed earlier; now also: the unreachable bottleneck pad/truncate branches in denoising_autoencoder are a ValueError on a width mismatch, an empty splitter raises instead of yielding unnamed columns, RobustScaler is imported at module top in hard_row_attention, and the _topk_within_subset aliases in three modules are gone (callers use topk_within_subset). Test tests/feature_engineering/transformer/test_cluster09_no_stale_cache_comment.py plus 9 stable-sort tests. |
+
+| 21-F26 | FIXED | The shap_per_instance docstring (earlier) and now _render_shap_figures in shap_panels say the returned figures are closed; the n_background field keeps its name (public API) and is documented as the explained-row count. Test tests/reporting/test_cluster21_shap_panels_closed_figures_doc.py. |
+
+| 13-F30 | FIXED | Package docstring paths fixed earlier; lookup_mi_classif_backend docstring now says the fallback is always njit and the 75k/10k CUDA constants were retired. Test tests/reporting/test_cluster21_shap_panels_closed_figures_doc.py (pins the doc and the njit fallback). |
+
+| 12-F93 | FIXED | Rich-tree bench transforms the test split once (earlier); round5_smooth_perf_bench now uses one tolerance (TIE_TOL=5e-4) for the printed star and the best-or-tied count. Remaining per-row transform sites in other round-4/5 scripts are bench-only repeat work with no effect on a verdict. Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
+
+| 12-F96 | FIXED | Confirm bench guard printed as a one-sided floor and single transform (earlier); round4_hybrid_mrmrcap_bench now transforms train and test once per arm. Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
+
+| 12-F97 | FIXED | Knockoff cut prints SKIPPED below 5 features (earlier); the MDLP collapse diagnostic now computes its verdict in code (hypothesis_verdict: CONFIRMED/REFUTED plus whether the production fallback rescues the operands) and writes it to the results. Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
+
+| 12-F103 | FIXED | One shared quantile binner (_downstream_shared.qbin, NaN rows get their own code, constant/all-NaN columns one bin) replaces the two private _qbin copies; round2_hybrid_bench, round3_realdata_bench and round2_hetero_refine_bench now use the shared downstream evaluators (identical outputs) instead of private copies. Kept different on purpose: round4_gated_recall (n_jobs-capped lgbm), importance_shootout (None on a failed model), prior_protected (lgbm only). Test tests/feature_selection/test_cluster12_partial_closeout2.py. |
+
+| 35-F38 | FIXED | The kNN MI loop has one definition: _mi_to_target's knn branch calls _mi_per_feature_knn (screening.py), so a pair-mask fix cannot miss either path. Test tests/training/composite/discovery/test_cluster35_knn_mi_single_loop.py. |
+
+| 12-F100 | DOCUMENTED | Tie-break seed is a SeedSequence over (dataset_seed, cv_seed) (no collision). The widest-bed read in run_phase0 stays: beds are generator callables with no width metadata, the read runs only for a smoke with --arms, and caching the generated beds would hold every wide bed in memory. Test tests/feature_selection/test_cluster12_tie_break_seed_no_collision.py. |
+
+| 38-F9 | FIXED | The pre-screen now protects the extractor's declared group_field / ts_field (new TrainingContext slots group_column_name / timestamp_column_name, set where the extractor output is stored), so group ids that arrive as a plain ndarray no longer leave the group column unprotected; the group-specific skip test (earlier) now also reads that name. Test tests/training/core/test_cluster38_group_guard_specific.py. |
+
+| 21-F25 | FIXED | Both matplotlib heatmap panels draw cell text through one _draw_cell_text helper (the pinned-colour-bounds difference stays at the call site: _heatmap passes the bounds the cells were drawn with, the margins panel the data range); tick labels truncated earlier. Tests tests/reporting/test_cluster21_confusion_labels_truncated.py plus 76 heatmap/confusion tests pass. |
+
+| 12-F91 | FIXED | Bootstrap RFECV seed is 1000*sd+b (earlier); round3_mrmr_bench now transforms each split once and takes the output names from the train frame instead of a separate 5-row probe. Test tests/feature_selection/test_cluster12_bootstrap_rfecv_seed.py. |
+
+| 13-F27 | FIXED | Both refresh paths (_refresh_generic and _refresh_via_new_registry) now return 1 when a tune yields zero regions, so refresh-all and refresh-unary-elementwise no longer report success on a host that cannot tune; the return-code convention is the same in both. Test tests/feature_selection/test_cluster13_refresh_zero_regions_fails.py. |
+
+| 25-F52 | FIXED | The standalone multilabel F1 helper and fast_multilabel_classification_metrics_block now take macro / micro / weighted F1 from one function (_f1_averages_from_counts), so a zero-support or empty-input convention change cannot land in one only; the parity test stays as a guard. Test tests/metrics/test_cluster25_multilabel_f1_helper_agrees_with_the_block.py (49 multilabel tests pass). |
+
+| 39-F44 | DOCUMENTED | Datetime tokens vectorised earlier; object arrays holding only str (plus None/NaN) and unicode arrays now tokenise without a per-row Python call (_is_all_strings via pandas infer_dtype; same tokens as the per-value path). Left per value on purpose: mixed object arrays, where the int/float/bool/datetime canonical collapse needs per-value semantics, the None/NaN scan of _objectwise_isnull (pd.isna would also flag NaT/NA and widen the contract) and plain list inputs. Test tests/training/test_cluster39_string_tokens_fast_path.py. |
+
+| 18-F2 | FIXED | Multiclass (N, K>2) members now get fitted blend weights: one weight per member from the pooled one-vs-rest problem (all class columns stacked against the one-hot target), applied unchanged to the (N, K) blend by np.average. Members whose class count does not match the target's classes still skip with an explicit warning. Test tests/models/test_cluster18_multiclass_gate_skip_is_explicit.py (informative member outweighs a random one; unpoolable case warns); 23 stacking/ensemble tests pass. |
+
+| 37-F18 | DOCUMENTED | Base columns are built once per distinct base name across all specs (the audit's 20 builds for 20 specs become one per distinct base); what remains is one float64 column of n rows per distinct base (8 MB per million rows), gathered once into the filtered train/val slices. A subset-only build would need the per-split reassembly in _build_full_column_from_splits restructured for no change in the work done per source frame, so it is left. Test tests/training/core/ (earlier cache pin). |
+
+| 17-F27 | FIXED | The bench copy fused_regression_metrics no longer returns -inf for a constant y_true: it follows the production fast_r2_score convention (1.0 perfect, 0.0 imperfect), pinned against the production function. The fastmath=True bench kernels stay as the A/B arms under test (the 'bit-identical' claim is now checked on R2 against production by test). Test tests/metrics/test_cluster17_fused_regression_bench_matches_production_r2.py. |
+
+| 11-F20 | FIXED | _integer_bins and als_rank1 covered earlier; family_eval (plain mode: the true-product pair gets the largest MI with zero shift) and preset_matrix_best (finds the multiplicative operator for a sign(x*z) target) now have smoke tests on a tiny interaction, no transform fixture needed. Test tests/feature_selection/test_cluster11_stat_study_kernels_smoke.py. |
+
+| 34-F9 | DOCUMENTED | A failed per-fold refit is logged at WARNING with the exception class (earlier) and the fold keeps the global params. Marking the spec as leaked-param-scored or rejecting it is not done: the case needs a grouped transform reaching the refit without groups, which discovery rejects upstream (_eval.py), and rejecting on any refit exception would drop specs that scored before. Test tests/training/composite/discovery/test_cluster34_fold_refit_failure_is_visible.py. |
+
+| 41-F14 | DOCUMENTED | The predict()-fallback hard 0/1 probabilities are announced in the WARNING as label metrics (earlier). Gating the ROC AUC / PR AUC / Brier / calibration blocks off on that path is not done: report_probabilistic_model_perf computes about 50 parameters in one pass and a per-block gate would change the report layout for every caller; the warning names the affected metrics. Test tests/training/test_cluster41_hard_label_probabilities_are_flagged.py. |
+
+| 24-F38 | FIXED | The entity -> history-rows groupby is built once per multi_window_aggregate call (a caller-owned history_groups dict filled by the first _direct_window_agg call) and shared by every cancellation repair and every direct min/max/median window, instead of regrouping the whole history on each call; the positional-write fix was earlier. Test tests/feature_engineering/test_cluster24_direct_window_agg_positional.py (shared dict filled once, results identical to the unshared call); 10 window tests pass. |

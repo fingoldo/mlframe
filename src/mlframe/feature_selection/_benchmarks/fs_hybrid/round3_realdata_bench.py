@@ -17,13 +17,8 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 import warnings
 import numpy as np, pandas as pd
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
-from sklearn.linear_model import LogisticRegression
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import roc_auc_score
-import lightgbm as lgb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _downstream_shared import downstream_on_matrix as downstream  # one shared evaluator (12-F103)
 from hybrid_selector import HybridSelector
 import fs_selectors as S
 from _downstream_shared import mrmr_sel_transform
@@ -55,14 +50,6 @@ def load_real():
         d = load_breast_cancer(as_frame=True)
         X = d.data.copy(); X.columns = [f"f{i}" for i in range(X.shape[1])]
         return X.reset_index(drop=True), d.target.reset_index(drop=True), "breast_cancer"
-
-
-def downstream(Xtr, Xte, ytr, yte):
-    o = {}
-    o["lgbm"] = roc_auc_score(yte, np.asarray(lgb.LGBMClassifier(n_estimators=300, verbose=-1).fit(Xtr, ytr).predict_proba(Xte))[:, 1])
-    o["logit"] = roc_auc_score(yte, make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)).fit(Xtr, ytr).predict_proba(Xte)[:, 1])
-    o["knn"] = roc_auc_score(yte, make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=25)).fit(Xtr, ytr).predict_proba(Xte)[:, 1])
-    return {k: round(float(v), 4) for k, v in o.items()}
 
 
 def mrmr_fe_variant(fe_strict):

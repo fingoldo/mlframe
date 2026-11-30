@@ -1,0 +1,380 @@
+[
+ {
+  "id": 1,
+  "name": "01_root_modules_etc-1",
+  "files": 73,
+  "loc": 10158,
+  "manifest": "audits/2026-11-30/manifests/01_root_modules_etc-1.txt"
+ },
+ {
+  "id": 2,
+  "name": "02_competition_etc-1",
+  "files": 99,
+  "loc": 15026,
+  "manifest": "audits/2026-11-30/manifests/02_competition_etc-1.txt"
+ },
+ {
+  "id": 3,
+  "name": "03_data_valuation_etc-1",
+  "files": 73,
+  "loc": 11876,
+  "manifest": "audits/2026-11-30/manifests/03_data_valuation_etc-1.txt"
+ },
+ {
+  "id": 4,
+  "name": "04_feature_engineering-1",
+  "files": 135,
+  "loc": 15843,
+  "manifest": "audits/2026-11-30/manifests/04_feature_engineering-1.txt"
+ },
+ {
+  "id": 5,
+  "name": "05_feature_engineering-2",
+  "files": 53,
+  "loc": 15642,
+  "manifest": "audits/2026-11-30/manifests/05_feature_engineering-2.txt"
+ },
+ {
+  "id": 6,
+  "name": "06_feature_engineering-3",
+  "files": 93,
+  "loc": 15956,
+  "manifest": "audits/2026-11-30/manifests/06_feature_engineering-3.txt"
+ },
+ {
+  "id": 7,
+  "name": "07_feature_engineering-4",
+  "files": 40,
+  "loc": 7559,
+  "manifest": "audits/2026-11-30/manifests/07_feature_engineering-4.txt"
+ },
+ {
+  "id": 8,
+  "name": "08_feature_selection-1",
+  "files": 126,
+  "loc": 15943,
+  "manifest": "audits/2026-11-30/manifests/08_feature_selection-1.txt"
+ },
+ {
+  "id": 9,
+  "name": "09_feature_selection-2",
+  "files": 135,
+  "loc": 15917,
+  "manifest": "audits/2026-11-30/manifests/09_feature_selection-2.txt"
+ },
+ {
+  "id": 10,
+  "name": "10_feature_selection-3",
+  "files": 88,
+  "loc": 15983,
+  "manifest": "audits/2026-11-30/manifests/10_feature_selection-3.txt"
+ },
+ {
+  "id": 11,
+  "name": "11_feature_selection-4",
+  "files": 87,
+  "loc": 15987,
+  "manifest": "audits/2026-11-30/manifests/11_feature_selection-4.txt"
+ },
+ {
+  "id": 12,
+  "name": "12_feature_selection-5",
+  "files": 184,
+  "loc": 15787,
+  "manifest": "audits/2026-11-30/manifests/12_feature_selection-5.txt"
+ },
+ {
+  "id": 13,
+  "name": "13_feature_selection-6",
+  "files": 99,
+  "loc": 15739,
+  "manifest": "audits/2026-11-30/manifests/13_feature_selection-6.txt"
+ },
+ {
+  "id": 14,
+  "name": "14_feature_selection-7",
+  "files": 74,
+  "loc": 15931,
+  "manifest": "audits/2026-11-30/manifests/14_feature_selection-7.txt"
+ },
+ {
+  "id": 15,
+  "name": "15_feature_selection-8",
+  "files": 65,
+  "loc": 15987,
+  "manifest": "audits/2026-11-30/manifests/15_feature_selection-8.txt"
+ },
+ {
+  "id": 16,
+  "name": "16_feature_selection-9",
+  "files": 44,
+  "loc": 15993,
+  "manifest": "audits/2026-11-30/manifests/16_feature_selection-9.txt"
+ },
+ {
+  "id": 17,
+  "name": "17_feature_selection-10",
+  "files": 59,
+  "loc": 15863,
+  "manifest": "audits/2026-11-30/manifests/17_feature_selection-10.txt"
+ },
+ {
+  "id": 18,
+  "name": "18_feature_selection-11",
+  "files": 52,
+  "loc": 15715,
+  "manifest": "audits/2026-11-30/manifests/18_feature_selection-11.txt"
+ },
+ {
+  "id": 19,
+  "name": "19_feature_selection-12",
+  "files": 40,
+  "loc": 15923,
+  "manifest": "audits/2026-11-30/manifests/19_feature_selection-12.txt"
+ },
+ {
+  "id": 20,
+  "name": "20_feature_selection-13",
+  "files": 55,
+  "loc": 15649,
+  "manifest": "audits/2026-11-30/manifests/20_feature_selection-13.txt"
+ },
+ {
+  "id": 21,
+  "name": "21_feature_selection-14",
+  "files": 45,
+  "loc": 15850,
+  "manifest": "audits/2026-11-30/manifests/21_feature_selection-14.txt"
+ },
+ {
+  "id": 22,
+  "name": "22_feature_selection-15",
+  "files": 55,
+  "loc": 16000,
+  "manifest": "audits/2026-11-30/manifests/22_feature_selection-15.txt"
+ },
+ {
+  "id": 23,
+  "name": "23_feature_selection-16",
+  "files": 51,
+  "loc": 15748,
+  "manifest": "audits/2026-11-30/manifests/23_feature_selection-16.txt"
+ },
+ {
+  "id": 24,
+  "name": "24_feature_selection-17",
+  "files": 32,
+  "loc": 15866,
+  "manifest": "audits/2026-11-30/manifests/24_feature_selection-17.txt"
+ },
+ {
+  "id": 25,
+  "name": "25_feature_selection-18",
+  "files": 50,
+  "loc": 15962,
+  "manifest": "audits/2026-11-30/manifests/25_feature_selection-18.txt"
+ },
+ {
+  "id": 26,
+  "name": "26_feature_selection-19",
+  "files": 68,
+  "loc": 15746,
+  "manifest": "audits/2026-11-30/manifests/26_feature_selection-19.txt"
+ },
+ {
+  "id": 27,
+  "name": "27_feature_selection-20",
+  "files": 56,
+  "loc": 15882,
+  "manifest": "audits/2026-11-30/manifests/27_feature_selection-20.txt"
+ },
+ {
+  "id": 28,
+  "name": "28_feature_selection-21",
+  "files": 47,
+  "loc": 15994,
+  "manifest": "audits/2026-11-30/manifests/28_feature_selection-21.txt"
+ },
+ {
+  "id": 29,
+  "name": "29_feature_selection-22",
+  "files": 54,
+  "loc": 15908,
+  "manifest": "audits/2026-11-30/manifests/29_feature_selection-22.txt"
+ },
+ {
+  "id": 30,
+  "name": "30_feature_selection-23",
+  "files": 55,
+  "loc": 15886,
+  "manifest": "audits/2026-11-30/manifests/30_feature_selection-23.txt"
+ },
+ {
+  "id": 31,
+  "name": "31_feature_selection-24",
+  "files": 60,
+  "loc": 15849,
+  "manifest": "audits/2026-11-30/manifests/31_feature_selection-24.txt"
+ },
+ {
+  "id": 32,
+  "name": "32_feature_selection-25",
+  "files": 44,
+  "loc": 9548,
+  "manifest": "audits/2026-11-30/manifests/32_feature_selection-25.txt"
+ },
+ {
+  "id": 33,
+  "name": "33_inference_etc-1",
+  "files": 89,
+  "loc": 15365,
+  "manifest": "audits/2026-11-30/manifests/33_inference_etc-1.txt"
+ },
+ {
+  "id": 34,
+  "name": "34_metrics-1",
+  "files": 30,
+  "loc": 9282,
+  "manifest": "audits/2026-11-30/manifests/34_metrics-1.txt"
+ },
+ {
+  "id": 35,
+  "name": "35_models-1",
+  "files": 49,
+  "loc": 10695,
+  "manifest": "audits/2026-11-30/manifests/35_models-1.txt"
+ },
+ {
+  "id": 36,
+  "name": "36_preprocessing-1",
+  "files": 55,
+  "loc": 7487,
+  "manifest": "audits/2026-11-30/manifests/36_preprocessing-1.txt"
+ },
+ {
+  "id": 37,
+  "name": "37_reporting-1",
+  "files": 90,
+  "loc": 15866,
+  "manifest": "audits/2026-11-30/manifests/37_reporting-1.txt"
+ },
+ {
+  "id": 38,
+  "name": "38_reporting-2",
+  "files": 41,
+  "loc": 15582,
+  "manifest": "audits/2026-11-30/manifests/38_reporting-2.txt"
+ },
+ {
+  "id": 39,
+  "name": "39_reporting_etc-1",
+  "files": 96,
+  "loc": 15572,
+  "manifest": "audits/2026-11-30/manifests/39_reporting_etc-1.txt"
+ },
+ {
+  "id": 40,
+  "name": "40_training-1",
+  "files": 54,
+  "loc": 15621,
+  "manifest": "audits/2026-11-30/manifests/40_training-1.txt"
+ },
+ {
+  "id": 41,
+  "name": "41_training-2",
+  "files": 54,
+  "loc": 15985,
+  "manifest": "audits/2026-11-30/manifests/41_training-2.txt"
+ },
+ {
+  "id": 42,
+  "name": "42_training-3",
+  "files": 104,
+  "loc": 15717,
+  "manifest": "audits/2026-11-30/manifests/42_training-3.txt"
+ },
+ {
+  "id": 43,
+  "name": "43_training-4",
+  "files": 67,
+  "loc": 15563,
+  "manifest": "audits/2026-11-30/manifests/43_training-4.txt"
+ },
+ {
+  "id": 44,
+  "name": "44_training-5",
+  "files": 61,
+  "loc": 15963,
+  "manifest": "audits/2026-11-30/manifests/44_training-5.txt"
+ },
+ {
+  "id": 45,
+  "name": "45_training-6",
+  "files": 65,
+  "loc": 15761,
+  "manifest": "audits/2026-11-30/manifests/45_training-6.txt"
+ },
+ {
+  "id": 46,
+  "name": "46_training-7",
+  "files": 57,
+  "loc": 15574,
+  "manifest": "audits/2026-11-30/manifests/46_training-7.txt"
+ },
+ {
+  "id": 47,
+  "name": "47_training-8",
+  "files": 57,
+  "loc": 15718,
+  "manifest": "audits/2026-11-30/manifests/47_training-8.txt"
+ },
+ {
+  "id": 48,
+  "name": "48_training-9",
+  "files": 43,
+  "loc": 15867,
+  "manifest": "audits/2026-11-30/manifests/48_training-9.txt"
+ },
+ {
+  "id": 49,
+  "name": "49_training-10",
+  "files": 58,
+  "loc": 15847,
+  "manifest": "audits/2026-11-30/manifests/49_training-10.txt"
+ },
+ {
+  "id": 50,
+  "name": "50_training-11",
+  "files": 67,
+  "loc": 15741,
+  "manifest": "audits/2026-11-30/manifests/50_training-11.txt"
+ },
+ {
+  "id": 51,
+  "name": "51_training-12",
+  "files": 63,
+  "loc": 15732,
+  "manifest": "audits/2026-11-30/manifests/51_training-12.txt"
+ },
+ {
+  "id": 52,
+  "name": "52_training-13",
+  "files": 59,
+  "loc": 15880,
+  "manifest": "audits/2026-11-30/manifests/52_training-13.txt"
+ },
+ {
+  "id": 53,
+  "name": "53_training_utils-1",
+  "files": 44,
+  "loc": 9604,
+  "manifest": "audits/2026-11-30/manifests/53_training_utils-1.txt"
+ },
+ {
+  "id": 54,
+  "name": "54_root_modules_votenrank-1",
+  "files": 39,
+  "loc": 4551,
+  "manifest": "audits/2026-11-30/manifests/54_root_modules_votenrank-1.txt"
+ }
+]

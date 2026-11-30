@@ -212,9 +212,11 @@ def _finalize_per_target_ensembling(
     # both silently absent here -- score_ensemble's docstring at models/ensembling.py
     # says "ctx auto-passes when available" but the suite never auto-passed; LTR /
     # weighted suites got member selection + RRF blend computed on i.i.d. rows.
+    from ._ctx_sample_weight import resolve_ctx_sample_weight
+
     _ctx_sw_dict = getattr(ctx, "sample_weights", None) or {}
     _ens_sample_weight = (
-        _ctx_sw_dict.get(cur_target_name)
+        resolve_ctx_sample_weight(ctx)
         if isinstance(_ctx_sw_dict, dict) and _ctx_sw_dict
         else (current_common_params.get("sample_weight") if isinstance(current_common_params, dict) else None)
     )
