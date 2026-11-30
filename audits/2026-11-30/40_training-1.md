@@ -45,3 +45,7 @@ Scope: all 54 files of `manifests/40_training-1.txt` (`src/mlframe/training/_cal
 - `_model_factories.py`: shim toggles, lazy neural imports and constructor logging wrappers are idempotent; the logging `finally` does not swallow exceptions.
 - `_classif_helpers.py` apart from F4/F7: geometric/arithmetic aggregation, NaN-aware argmax and multilabel thresholds are correct.
 - `_calibration_models.py` apart from F8: per-class Platt/isotonic fits, identity skip for near-constant columns and row renormalisation are correct.
+
+- 40-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). decision_threshold_block already reduces a 2-D oof_probs to the positive column (shape[1]==2) and skips multiclass before ravel. Test fixed to pass model_entry=None, the required positional arg it omitted. Tests: tests/training/test_w1130_training_core.py
+
+- 40-F2: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Both LGB _signature_of and XGB _signature_of already use compute_signature(exact_numeric=True). The existing test confirms a single edited unsampled cell changes the key. Tests: tests/training/test_w1130_training_core.py

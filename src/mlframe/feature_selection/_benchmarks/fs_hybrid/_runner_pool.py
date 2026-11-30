@@ -152,6 +152,24 @@ class PoolOutcome:
     error: str = ""
 
 
+def _kill_workers(executor: ProcessPoolExecutor) -> None:
+    """Terminate (then kill) every worker process of ``executor``; ``shutdown`` alone never stops a running task."""
+    procs = list((getattr(executor, "_processes", None) or {}).values())
+    for proc in procs:
+        try:
+            proc.terminate()
+        except Exception as exc:
+            logger.warning("could not terminate worker %s: %s", getattr(proc, "pid", "?"), exc)
+    for proc in procs:
+        try:
+            proc.join(timeout=5.0)
+            if proc.is_alive():
+                proc.kill()
+                proc.join(timeout=5.0)
+        except Exception as exc:
+            logger.warning("could not reap worker %s: %s", getattr(proc, "pid", "?"), exc)
+
+
 class _Slot:
     """One worker slot: a single-process executor that can be replaced when its process has to be killed."""
 
@@ -180,6 +198,7 @@ class _Slot:
         except Exception as exc:
             # A worker that cannot start is fatal for this slot; the pool would otherwise dispatch into it
             # forever and charge each cell a timeout for a process that was never alive.
+            _kill_workers(executor)
             executor.shutdown(wait=False, cancel_futures=True)
             raise RuntimeError(f"a benchmark worker did not finish starting within {WORKER_STARTUP_TIMEOUT_S:.0f}s: {type(exc).__name__}: {exc}") from exc
         return executor
@@ -197,10 +216,10 @@ class _Slot:
     def recycle(self) -> None:
         """Kill this slot's process and put a fresh one in its place.
 
-        ``cancel_futures`` plus a non-waiting shutdown is what actually stops a running task: the executor
-        tears its process down rather than waiting for work that, by the time this is called, has already
-        proven it will not finish.
+        The worker processes are terminated explicitly first: ``shutdown`` alone never stops a task that is
+        already running, so the hung cell would keep burning CPU next to its replacement.
         """
+        _kill_workers(self.executor)
         try:
             self.executor.shutdown(wait=False, cancel_futures=True)
         except Exception as exc:

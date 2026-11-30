@@ -225,6 +225,7 @@ def _apply_diversity_and_flavour_filters(
         gate.member_tags,
         threshold=diversity_corr_warn_threshold,
     )
+    _pre_div_members = list(gate.members)
     (
         gate.members,
         gate.member_tags,
@@ -241,6 +242,7 @@ def _apply_diversity_and_flavour_filters(
         _div_split_used=_div_split_used,
         res=res,
     )
+    gate.gate_preds = realign_gate_preds(_pre_div_members, gate.members, gate.gate_preds)
 
     flavours = filter_sign_sensitive_flavours(
         ensembling_methods=list(ensembling_methods),

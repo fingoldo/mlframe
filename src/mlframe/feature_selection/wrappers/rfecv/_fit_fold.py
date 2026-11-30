@@ -183,6 +183,8 @@ def _split_early_stopping_val(
     early_stopping_rounds: Any,
     current_features: Any,
     fit_params: dict,
+    estimators_list: Any = None,
+    per_type_fit_params: Optional[dict] = None,
 ) -> tuple[Any, Any, Any, Any, dict, dict]:
     """Carve the early-stopping validation split out of the fold's train rows and build the matching fit params.
 
@@ -226,6 +228,25 @@ def _split_early_stopping_val(
     _current_set = set(current_features) if not _features_are_integer else None
     _filter_fold_fit_params(fit_params, temp_fit_params, _current_set, _filtered_fit_params)
     temp_fit_params.update(_filtered_fit_params)
+    if per_type_fit_params is not None:
+        # Multi-estimator: each estimator class gets early-stopping kwargs built for ITS fit signature (or none when it has no
+        # early-stopping support), not the first estimator's.
+        for _proto in estimators_list or ():
+            _tname = type(_proto.steps[-1][1] if hasattr(_proto, "steps") else _proto).__name__
+            if _tname in per_type_fit_params:
+                continue
+            if has_early_stopping_support(_tname):
+                _own = pack_val_set_into_fit_params(
+                    model=_proto, X_val=X_val, y_val=y_val, early_stopping_rounds=early_stopping_rounds, cat_features=temp_cat_features,
+                )
+                _own_filtered: dict = {}
+                _filter_fold_fit_params(fit_params, _own, _current_set, _own_filtered)
+                _own.update(_own_filtered)
+                per_type_fit_params[_tname] = _own
+            else:
+                _plain: dict = {}
+                _filter_fold_fit_params(fit_params, {}, _current_set, _plain)
+                per_type_fit_params[_tname] = _plain
     return X_train, y_train, X_val, true_train_index, temp_fit_params, _filtered_fit_params
 
 
@@ -296,6 +317,7 @@ def _fit_score_one_estimator(
     X_val: Any,
     temp_fit_params: dict,
     filtered_fit_params: dict,
+    per_type_fit_params: Optional[dict] = None,
     fold_train_sw: Any,
     fold_test_sw: Any,
     frac: Any,
@@ -321,7 +343,8 @@ def _fit_score_one_estimator(
     _model_type_name = type(_fitted).__name__
     _ctx = suppress_stdout_stderr() if _model_type_name in CATBOOST_MODEL_TYPES else nullcontext()
     # Build per-call fit kwargs: only attach sample_weight when the estimator's fit signature accepts it. CatBoost / LGBM / sklearn estimators all accept it; some custom shims may not, so introspect.
-    _per_est_fit_params = dict(temp_fit_params)
+    _own_params = (per_type_fit_params or {}).get(_model_type_name) if est_idx > 0 else None
+    _per_est_fit_params = dict(temp_fit_params if _own_params is None else _own_params)
     if fold_train_sw is not None and "sample_weight" not in _per_est_fit_params:
         # Key the cached signature lookup on the UNBOUND fit function (same per estimator class); the bound
         # method object differs per fold instance and would never cache-hit. Fall back to introspecting the
@@ -501,6 +524,7 @@ def _eval_fold_body(
         logger.debug("Train set size=%d, train idx sum=%d", len(y_train), train_index.sum())
 
     _filtered_fit_params: dict = {}
+    _per_type_fit_params: Optional[dict] = {} if len(estimators_list) > 1 else None
     # Records the early-stopping val re-split (assigned inside the block below).
     # Stays None when no re-split runs, so the per-fold sample_weight slicing
     # knows whether X_train was narrowed to true_train_index.
@@ -510,11 +534,15 @@ def _eval_fold_body(
             val_cv=val_cv, groups=groups, train_index=train_index, X_train=X_train, y_train=y_train, verbose=verbose,
             fit_features=fit_features, cat_features=cat_features, estimator=estimator, early_stopping_rounds=early_stopping_rounds,
             current_features=current_features, fit_params=fit_params,
+            estimators_list=estimators_list, per_type_fit_params=_per_type_fit_params,
         )
 
     else:
-
+        # No early-stopping split, but the constructor fit_params (cat/text features, estimator kwargs) must still reach the fit.
+        _features_are_integer = len(current_features) > 0 and isinstance(current_features[0], (int, np.integer))
         temp_fit_params = {}
+        _filter_fold_fit_params(fit_params, {}, None if _features_are_integer else set(current_features), temp_fit_params)
+        _filtered_fit_params = dict(temp_fit_params)
         X_val = None
 
     # Per-fold sample_weight slicing. Estimator-side: pass via temp_fit_params only when the estimator's fit signature accepts sample_weight (sklearn convention). Scorer-side: detected at score-call time below (sklearn's _BaseScorer.__call__ accepts sample_weight=).
@@ -548,7 +576,7 @@ def _eval_fold_body(
             self, est_idx=_est_idx, est_proto=_est_proto, first_fitted=fitted_estimator, nfold=nfold, fold_seed=fold_seed,
             train_index=train_index, true_train_index=true_train_index, fit_features=fit_features, current_features=current_features,
             X=X, X_estimator=X_estimator, X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test, X_val=X_val,
-            temp_fit_params=temp_fit_params, filtered_fit_params=_filtered_fit_params, fold_train_sw=_fold_train_sw,
+            temp_fit_params=temp_fit_params, filtered_fit_params=_filtered_fit_params, per_type_fit_params=_per_type_fit_params, fold_train_sw=_fold_train_sw,
             fold_test_sw=_fold_test_sw, frac=frac, val_cv=val_cv, estimator_type=estimator_type, scoring=scoring,
             importance_getter=importance_getter, must_include_resolved=must_include_resolved, n_estimators=len(estimators_list),
             keep_estimators=keep_estimators, fitted_estimators=fitted_estimators,

@@ -35,3 +35,5 @@ Scope: all 30 files in manifests/34_metrics-1.txt (calibration plot and dispatch
 - `iteration_metrics.py`: finite-row masking is applied once per call for all metrics, and multiclass label validation is shared.
 - `scoring.py` (other than F8): `rmsle_loss` clips and warns, and `LogUniform` and `ProbaScoreProxy` are sound.
 - `core.py`, `shared.py` (metrics, calibration, classification, regression) and the two `__init__.py` files were read and are re-export facades with no logic to report.
+
+- 34-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). _fast_mae_seq already carries @numba.njit(**NUMBA_NJIT_PARAMS). Tests: tests/test_w1130_misc_packages.py

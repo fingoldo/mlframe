@@ -27,3 +27,5 @@ Scope: slice manifest 37_reporting-1.txt (90 files, ~15.9k lines) at master comm
 - `calibration_drift.py` (aside from F3): equal-population windows, median centres and the noise band.
 - `_group_codes.py`, `_rank_stats.py` (average-rank Spearman and OvR AUC), `_error_bias.py` (aside from F6), `_error_analysis_splits.py` (aside from F5): sound.
 - `fairness_calibration.py` composer path (aside from F4): finite masking, group cap and degenerate-group skipping.
+
+- 37-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). join() already runs only hooks whose future is done and keeps the rest registered in self._hooks. Tests: tests/test_w1130_misc_packages.py

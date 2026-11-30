@@ -192,6 +192,47 @@ def _backtrack_positions(back: np.ndarray, best_final_idx: int, m: int) -> np.nd
     return positions
 
 
+@numba.njit(fastmath=FASTMATH, cache=True)
+def _mps_dp_forward(prices: np.ndarray, deltas: np.ndarray, tc: float, tc_mode_is_fraction: bool) -> tuple:  # pragma: no cover
+    """Forward pass of the 3-state (short/flat/long) position DP; returns the ``(m, 3)`` backpointers and the best final state index."""
+    m = deltas.shape[0]
+    # 3 states: idx 0 -> pos -1, 1 -> pos 0, 2 -> pos 1
+    dp = np.full(3, -1e300, dtype=deltas.dtype)  # best cumulative profit up to the previous interval
+    dp_next = np.full(3, -1e300, dtype=deltas.dtype)
+    back = np.empty((m, 3), dtype=np.int8)
+    # first interval: the previous position is implicitly flat, with no cost for the initial flat
+    for new_idx in range(3):
+        new_pos = _index_state(new_idx)
+        trades = _trade_count(0, new_pos)
+        cost = _trade_cost(prices[0], trades, tc, tc_mode_is_fraction)
+        dp[new_idx] = new_pos * deltas[0] - cost
+        back[0, new_idx] = 1  # all point to the initial flat state
+    for t in range(1, m):
+        price_t = prices[t]  # trades executed at price[t]
+        for new_idx in range(3):
+            new_pos = _index_state(new_idx)
+            best_val = -1e300
+            best_prev = 0
+            for prev_idx in range(3):
+                trades = _trade_count(_index_state(prev_idx), new_pos)
+                cost = _trade_cost(price_t, trades, tc, tc_mode_is_fraction)
+                cand = dp[prev_idx] + new_pos * deltas[t] - cost
+                if cand > best_val:
+                    best_val = cand
+                    best_prev = prev_idx
+            dp_next[new_idx] = best_val
+            back[t, new_idx] = best_prev
+        for k in range(3):
+            dp[k] = dp_next[k]
+    best_final_idx = 0
+    best_final_val = dp[0]
+    for k in range(1, 3):
+        if dp[k] > best_final_val:
+            best_final_val = dp[k]
+            best_final_idx = k
+    return back, best_final_idx
+
+
 def _left_shift_positions(positions: np.ndarray, shift: int) -> np.ndarray:  # pragma: no cover
     """Shift positions ``shift`` steps left; the vacated tail takes the last shifted position (audit 24-F15), then backfills zeros."""
     positions[:-shift] = positions[shift:]
@@ -242,54 +283,7 @@ def find_best_mps_sequence(
     for i in range(m):
         deltas[i] = prices[i + 1] - prices[i]
 
-    # 3 states: idx 0 -> pos -1, 1 -> pos 0, 2 -> pos 1
-    dp: np.ndarray = np.full(3, -1e300, dtype=dtype)  # current best cumul. profit up to previous interval
-    dp_next: np.ndarray = np.full(3, -1e300, dtype=dtype)
-    # backpointers: for each time and state, store prev_state index
-    back = np.empty((m, 3), dtype=np.int8)
-
-    # initialize for first interval t = 0 (we consider prev_pos implicitly as 0 at time -1)
-    # We'll assume starting prev_pos = 0 (flat) and no cost for initial flat.
-    prev_pos = 0
-    # compute dp for t=0 (after first interval)
-    price_t = prices[0]
-    for new_idx in range(3):
-        new_pos = _index_state(new_idx)
-        trades = _trade_count(prev_pos, new_pos)
-        cost = _trade_cost(price_t, trades, tc, tc_mode_is_fraction)
-        reward = new_pos * deltas[0] - cost
-        dp[new_idx] = reward
-        back[0, new_idx] = _state_index(prev_pos)  # all point to initial flat (state idx 1)
-
-    # iterate intervals 1..m-1
-    for t in range(1, m):
-        price_t = prices[t]  # trades executed at price[t]
-        for new_idx in range(3):
-            new_pos = _index_state(new_idx)
-            best_val = -1e300
-            best_prev = 0
-            for prev_idx in range(3):
-                prev_val = dp[prev_idx]
-                prev_pos_local = _index_state(prev_idx)
-                trades = _trade_count(prev_pos_local, new_pos)
-                cost = _trade_cost(price_t, trades, tc, tc_mode_is_fraction)
-                cand = prev_val + new_pos * deltas[t] - cost
-                if cand > best_val:
-                    best_val = cand
-                    best_prev = prev_idx
-            dp_next[new_idx] = best_val
-            back[t, new_idx] = best_prev
-        # swap
-        for k in range(3):
-            dp[k] = dp_next[k]
-
-    # find best final state
-    best_final_idx = 0
-    best_final_val = dp[0]
-    for k in range(1, 3):
-        if dp[k] > best_final_val:
-            best_final_val = dp[k]
-            best_final_idx = k
+    back, best_final_idx = _mps_dp_forward(prices, deltas, tc, tc_mode_is_fraction)
 
     # reconstruct positions per interval
     positions = _backtrack_positions(back, best_final_idx, m)

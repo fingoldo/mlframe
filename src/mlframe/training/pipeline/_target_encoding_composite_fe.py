@@ -116,6 +116,8 @@ def apply_target_encoding_composite_fe(
         """Attach the train-fitted per-entity target encoding onto a val/test split by group id."""
         if df is None:
             return None
+        if row_count(df) == 0:
+            return df  # empty split (val_size=0 / test_size=0): nothing to encode; ``idx.max()`` would raise on the empty index
         if idx is None or length_of(idx) != row_count(df) or len(group_ids) <= int(np.asarray(idx).max()):
             return df
         g = group_ids[np.asarray(idx)]

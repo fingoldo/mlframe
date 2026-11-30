@@ -153,6 +153,10 @@ def _resolve_quantile_cutoffs(calculated_quantiles, use_quantile, values, tukey_
 
 def _analyse_and_clean__manyvalued_features_set(df, exclude_mask, update_data, cat_vars_clean_fcn, obj_vars_clean_fcn, cat_vars_replace, obj_vars_replace, verbose, analyse_mask, cont_use_quantile, cont_max_scarceness, cont_max_fract_digits, cont_min_fract_level_increase_perecent, cont_max_allowed_outliers_percent, potentially_outlying_features, min_fewlyvalued_rows_per_value, fewlyvalued_features, potentially_categorical_features, exclude_columns, clean_nonnumeric_rarevals, clean_numeric_continuous_rarevals, max_cont_col_nuniques_for_rarevals_cleaning, clean_numeric_discrete_rarevals, max_discrete_col_nuniques_for_rarevals_cleaning, max_rarevals_imbalance, default_na_val, features_transforms, default_float_type, features_dtypes, features_unique_values, features_ranges):
     """Block of _analyse_and_clean__manyvalued_features_set starting at ``manyvalued_features = set()``."""
+    if not update_data:
+        # Non-mutating contract: the analysis converts fewly-valued object columns to category via ``df[col] = ...``; do that on a shallow
+        # copy so the caller's frame keeps its dtypes (column setitem on the copy replaces the column there only).
+        df = df.copy(deep=False)
     iterable_columns, st = _analyse_and_clean__m_step1_st_simplenamespace_long(df, exclude_mask, update_data, cat_vars_clean_fcn, obj_vars_clean_fcn, cat_vars_replace, obj_vars_replace, verbose, analyse_mask)
 
     _analyse_and_clean__m_step2_col_iterable_columns(iterable_columns, df, st, verbose, cont_use_quantile, cont_max_scarceness, cont_max_fract_digits, cont_min_fract_level_increase_perecent, cont_max_allowed_outliers_percent, potentially_outlying_features, min_fewlyvalued_rows_per_value, fewlyvalued_features, analyse_mask, potentially_categorical_features, exclude_columns, clean_nonnumeric_rarevals, clean_numeric_continuous_rarevals, max_cont_col_nuniques_for_rarevals_cleaning, clean_numeric_discrete_rarevals, max_discrete_col_nuniques_for_rarevals_cleaning, max_rarevals_imbalance, default_na_val, features_transforms, default_float_type, features_dtypes, update_data, features_unique_values, features_ranges)
@@ -313,6 +317,10 @@ def _binary_column_fill(nunique, col_is_datetime, col_unique_values, col_is_obje
 def _analyse_and_clean__m_step2_col_iterable_columns(iterable_columns, df, st, verbose, cont_use_quantile, cont_max_scarceness, cont_max_fract_digits, cont_min_fract_level_increase_perecent, cont_max_allowed_outliers_percent, potentially_outlying_features, min_fewlyvalued_rows_per_value, fewlyvalued_features, analyse_mask, potentially_categorical_features, exclude_columns, clean_nonnumeric_rarevals, clean_numeric_continuous_rarevals, max_cont_col_nuniques_for_rarevals_cleaning, clean_numeric_discrete_rarevals, max_discrete_col_nuniques_for_rarevals_cleaning, max_rarevals_imbalance, default_na_val, features_transforms, default_float_type, features_dtypes, update_data, features_unique_values, features_ranges):
     """Step 2 of _analyse_and_clean__manyvalued_features_set: lines starting at ``for col in iterable_columns: # head.select_dtypes(include=["category",``."""
     from mlframe.preprocessing.cleaning import _update_sub_df_col
+
+    if not update_data:
+        # step 3 converts object columns to category by assigning into ``df``; a shallow copy keeps the caller's frame untouched (audit 36-F1).
+        df = df.copy(deep=False)
 
     for col in iterable_columns:  # head.select_dtypes(include=["category", "object", "number", "boolean"])
 

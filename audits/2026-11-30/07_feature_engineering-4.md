@@ -50,3 +50,5 @@ Scope: all 40 files of manifest `07_feature_engineering-4.txt` (transformer/ nn_
 - windowed_shape.py: the njit kernels (quantile spread, entropy, total variation, longest run) match their numpy references in structure; the NaN fallbacks in `rolling_total_variation` and `rolling_quantile_spread` are correct.
 - windowed_edge_diff.py: the factorize-based grouping, NaN entity handling and the ratio guard are correct.
 - per_column_rff.py, persistence_diagram.py, tree_path_boolean.py (apart from F15), target_quantile.py (apart from F21): no correctness defect found.
+
+- 07-F1: FIXED. stacked_qnn._mode_a_nested allocated the output with np.empty, so rows that no outer fold validates held uninitialised memory. It now uses np.full(..., nan), matching stacked_attention. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py

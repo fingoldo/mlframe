@@ -49,3 +49,13 @@ Scope: all 44 files of manifest `32_feature_selection-25.txt` (RFECV package und
 - `_configs.py` defaults match `RFECV.__init__` (checked programmatically: no field mismatches).
 - `__init__.py` `_save_checkpoint` (atomic replace plus fd-adoption flag) and `_load_checkpoint` (sidecar-gated, fails closed); `transform` and `get_support` index handling.
 - Benchmarks `bench_cb_border_cache_fold.py`, `bench_cb_border_cache_identity.py`, `bench_cb_fold_pool_reuse.py`, `bench_cpx32_hash_streaming.py`, `bench_fit_sig_cache.py`, `bench_rfecv_one_se_rule.py` (apart from the minor items above): they call the code they claim to measure and gate identity where stated.
+
+- 32-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: the non-ES branch in _fit_fold.py now runs _filter_fold_fit_params into temp_fit_params, so constructor fit_params reach the estimator without early stopping. Tests: none new (code verified)
+
+- 32-F2: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _impute_frame casts non-float columns to float64 before fillna(median), so Int64 and int64[pyarrow] keep 1.5. Test covers both dtypes. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py
+
+- 32-F3: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _compute_fit_signature folds blake2b digests of sample_weight, groups and timestamps into the signature. Test checks that differing weights or groups give different signatures. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py
+
+- 32-F4: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _split_early_stopping_val builds per_type_fit_params per estimator class, giving ES kwargs only to classes with early-stopping support. _fit_fold.py:347 uses _own_params for each estimator. Code verified; no new test. Tests: none new (code verified)
+
+- 32-F5: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _drop_exact_duplicate_columns keys on a 16-byte blake2b digest and confirms candidates with .equals(). Test checks that an exact copy is dropped and a near-copy is kept. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py

@@ -27,6 +27,7 @@ transparently.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 
 import numpy as np
@@ -140,10 +141,12 @@ def _drop_exact_duplicate_columns(self, X, _group_protected):
                     _kind = "obj"
                 else:
                     continue
-                _key = (_kind, bytes(_hash_array(_arr)))
-                if _key in _hashes:
+                # Fixed-size digest key: bytes(hash_array) was an n x 8-byte copy per kept column (p x n x 8 total).
+                _key = (_kind, len(_arr), hashlib.blake2b(np.ascontiguousarray(_hash_array(_arr)).data, digest_size=16).digest())
+                _kept = _hashes.get(_key)
+                if _kept is not None and X[_kept].equals(_ser):
                     _to_drop.append(_col)
-                else:
+                elif _kept is None:
                     _hashes[_key] = _col
             if _to_drop:
                 if getattr(self, "verbose", 0):

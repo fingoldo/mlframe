@@ -39,3 +39,5 @@ Scope: all 44 files of manifest `53_training_utils-1.txt` (targets/*, targets_pe
 - `utils.py` polars-to-pandas bridge: memo key, finalizer and lock use were traced; the single-entry memo is read-only by contract.
 - `xgb_shim.py`: claim/release of shared DMatrices, `max_bin` in the key, and pickling of the cache were traced; defects limited to F1-F3.
 - `disk_cache.py`: key-path traversal guard, atomic put, sidecar-protected eviction and per-key locks are sound apart from F7.
+
+- 53-F1: FIXED. _fit_cached dropped a callable eval_metric: get_xgb_params returns it as None and xgb.train got no custom_metric. I added _split_callable_eval_metric. It wraps a callable with xgboost.sklearn._metric_decorator, as XGBModel._configure_fit does, and passes it as custom_metric to xgb.train. String metrics, and lists mixing strings and one callable, go into params. More than one callable raises NotImplementedError. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_53_f1_xgb_shim_calls_callable_eval_metric
