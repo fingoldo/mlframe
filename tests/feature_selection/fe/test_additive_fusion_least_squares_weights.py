@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from mlframe.feature_selection.filters._fe_additive_fusion import least_squares_half_weights
+from tests._cuda_require import require_cuda_device
 
 
 def _heavy_halves(n: int = 5000, seed: int = 0):
@@ -47,10 +48,7 @@ def test_a_half_the_target_does_not_depend_on_gives_none():
 def test_the_device_twin_gives_the_same_weights():
     """``_gpu_least_squares_weights`` equals the host fit on the same halves (skipped without a card)."""
     cp = pytest.importorskip("cupy")
-    try:
-        cp.cuda.runtime.getDeviceCount()
-    except Exception:
-        pytest.skip("no CUDA device")
+    require_cuda_device()
     from mlframe.feature_selection.filters._fe_additive_fusion_gpu_resident import _gpu_least_squares_weights
 
     a, b, y = _heavy_halves(seed=3)

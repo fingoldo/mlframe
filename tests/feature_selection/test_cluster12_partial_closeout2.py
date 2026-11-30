@@ -1,6 +1,9 @@
 """Cluster 12 close-out of PARTIAL rows 12-F93, 12-F96, 12-F97 (audit 2026-11-20)."""
 
+import ast
+import contextlib
 import importlib
+import io
 import os
 import sys
 
@@ -22,15 +25,51 @@ def test_smooth_perf_star_and_win_count_share_one_tolerance():
     """12-F93: the printed star and the best-or-tied count use the same module-level tolerance."""
     mod = importlib.import_module("round5_smooth_perf_bench")
     assert mod.TIE_TOL == 5e-4
-    src = open(mod.__file__, encoding="utf-8").read()
-    assert "1e-9" not in src
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        mod.run(seeds=range(2), ngrid=list(range(2, 12, 2)))
+    lines = buf.getvalue().splitlines()
+    counts_line = next(ln for ln in lines if ln.startswith("per-curve best-or-tied counts"))
+    counts = ast.literal_eval(counts_line.split(":", 1)[1].strip())
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("curve")) + 1
+    curve_rows = lines[start : start + 5]
+    stars = [sum(cell.endswith("*") for cell in row.split()[1:]) for row in curve_rows]
+    assert len(stars) == 5
+    assert min(stars) >= 1
+    assert sum(stars) == sum(counts.values())
 
 
-def test_mrmrcap_bench_transforms_each_split_once():
+def test_mrmrcap_bench_transforms_each_split_once(monkeypatch):
     """12-F96: the mrmr-cap bench no longer calls h.transform(Xte) twice per arm."""
     mod = importlib.import_module("round4_hybrid_mrmrcap_bench")
-    src = open(mod.__file__, encoding="utf-8").read()
-    assert src.count("h.transform(Xte)") == 1
+    import numpy as np
+    import pandas as pd
+
+    transformed: list[int] = []
+
+    class _Selector:
+        """Records the row count of every ``transform`` call."""
+
+        def __init__(self, **kwargs):
+            """Accept and ignore the selector settings."""
+
+        def fit(self, X, y):
+            """Fit nothing."""
+            return self
+
+        def transform(self, X):
+            """Record the row count and pass the frame through."""
+            transformed.append(len(X))
+            return np.asarray(X)
+
+    monkeypatch.setattr(mod, "HybridSelector", _Selector)
+    monkeypatch.setattr(mod, "downstream", lambda *a: {"lgbm": 0.5})
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.random((100, 3)))
+    y = np.array([0, 1] * 50)
+    mod.run("stub", X, y, seeds=(0,))
+    n_test, n_train = 40, 60
+    assert sorted(transformed) == [n_test] * len(mod.ARMS) + [n_train] * len(mod.ARMS)
 
 
 def test_shared_qbin_guards_nan_and_constant_columns():
