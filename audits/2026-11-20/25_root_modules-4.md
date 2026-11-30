@@ -181,7 +181,6 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 
 - 25-F50: FIXED. The class indicator of the ICE metric is built in one helper (_class_indicator_raw) for the three call sites. test_cluster25_class_indicator_single_helper.
 
-- 25-F52: PARTIAL. The standalone multilabel F1 functions and the fused block are pinned to each other by a parity test (including a zero-support label) instead of being merged. test_cluster25_multilabel_f1_helper_agrees_with_the_block.
 
 - 25-F53: FIXED. apply_logical_constraints chooses the hard-pass backend (and its tuned-cache lookup) once per call; a cupy failure downgrades for the remaining passes. test_cluster25_logical_constraints_backend_chosen_once.
 
@@ -192,3 +191,5 @@ Method: four parallel sub-audits read every listed file fully and grepped caller
 - 25-F66: FIXED. Measured seq vs par on 22 threads: par is 5.5x faster at 100k rows and slower only at 50k, so the private 500_000 was not a crossover. maximum_absolute_percentage_error dispatches on the shared _PARALLEL_REDUCTION_THRESHOLD (100k); dispatch test added.
 
 - 25-F35: FIXED. _gpu_binary_labels returns a cupy label array already in [0,1] as is (only min and max are read back) instead of a device-host-device round trip per call; other label sets are still mapped on the host. Test: test_zero_one_cupy_labels_are_returned_as_is_and_other_sets_are_mapped.
+
+- 25-F52: FIXED. The standalone multilabel F1 helper and fast_multilabel_classification_metrics_block now take macro / micro / weighted F1 from one function (_f1_averages_from_counts), so a zero-support or empty-input convention change cannot land in one only; the parity test stays as a guard. Test tests/metrics/test_cluster25_multilabel_f1_helper_agrees_with_the_block.py (49 multilabel tests pass).

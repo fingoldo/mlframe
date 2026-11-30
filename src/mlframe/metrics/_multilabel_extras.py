@@ -350,6 +350,24 @@ def _multilabel_per_label_counts(
     return tp, fp, fn
 
 
+def _f1_averages_from_counts(tp: np.ndarray, fp: np.ndarray, fn: np.ndarray) -> tuple[np.ndarray, float, float, float]:
+    """Per-label F1 plus its macro, micro and support-weighted averages from per-label (TP, FP, FN) counts.
+
+    The one definition of the three F1 averages, shared by ``_multilabel_f1_helper`` and ``fast_multilabel_classification_metrics_block`` (25-F52), so a
+    convention change (zero-support label, empty input) cannot land in one and miss the other. A label with no positives anywhere scores 0.0.
+    """
+    denom = 2 * tp + fp + fn
+    f1 = np.zeros(tp.shape[0], dtype=np.float64)
+    np.divide(2 * tp, denom, out=f1, where=denom > 0)
+    TP, FP, FN = float(tp.sum()), float(fp.sum()), float(fn.sum())
+    micro_denom = 2 * TP + FP + FN
+    micro = 2 * TP / micro_denom if micro_denom > 0 else 0.0
+    supports = tp + fn  # true positives per label
+    total_support = supports.sum()
+    weighted = float((f1 * supports).sum() / total_support) if total_support > 0 else 0.0
+    return f1, float(f1.mean()), micro, weighted
+
+
 def _multilabel_f1_helper(
     y_true: np.ndarray, y_pred: np.ndarray, average: str,
 ) -> float:
@@ -362,25 +380,13 @@ def _multilabel_f1_helper(
             f"shape mismatch / non-2D: y_true={yt.shape}, y_pred={yp.shape}",
         )
     tp, fp, fn = _multilabel_per_label_counts(yt, yp)
+    _, macro, micro, weighted = _f1_averages_from_counts(tp, fp, fn)
     if average == "micro":
-        TP = float(tp.sum()); FP = float(fp.sum()); FN = float(fn.sum())
-        if 2 * TP + FP + FN == 0:
-            return 0.0
-        return 2 * TP / (2 * TP + FP + FN)
-    # per-label F1
-    f1 = np.zeros_like(tp, dtype=np.float64)
-    for k in range(tp.shape[0]):
-        d = 2 * tp[k] + fp[k] + fn[k]
-        if d > 0:
-            f1[k] = 2 * tp[k] / d
+        return micro
     if average == "macro":
-        return float(f1.mean())
+        return macro
     if average == "weighted":
-        supports = tp + fn  # true positives per label
-        total_support = supports.sum()
-        if total_support == 0:
-            return 0.0
-        return float((f1 * supports).sum() / total_support)
+        return weighted
     raise ValueError(
         f"unknown average={average!r}; must be 'macro' / 'micro' / 'weighted'",
     )
@@ -546,15 +552,13 @@ def fast_multilabel_classification_metrics_block(
     K = tp.shape[0]
     precision = np.zeros(K, dtype=np.float64)
     recall = np.zeros(K, dtype=np.float64)
-    f1 = np.zeros(K, dtype=np.float64)
+    f1, _, micro_f1, weighted_f1 = _f1_averages_from_counts(tp, fp, fn)
     jaccard = np.zeros(K, dtype=np.float64)
     for k in range(K):
         dp = tp[k] + fp[k]
         dr = tp[k] + fn[k]
         precision[k] = tp[k] / dp if dp > 0 else 0.0
         recall[k] = tp[k] / dr if dr > 0 else 0.0
-        f1_denom = 2 * tp[k] + fp[k] + fn[k]
-        f1[k] = 2 * tp[k] / f1_denom if f1_denom > 0 else 0.0
         j_denom = tp[k] + fp[k] + fn[k]
         # 0.0 for a zero-support label (tp+fp+fn==0), matching sklearn's average='macro' zero_division=0 default.
         # Not the same axis or convention as _multilabel_metrics.jaccard_score_multilabel, which averages
@@ -566,14 +570,11 @@ def fast_multilabel_classification_metrics_block(
     TP = float(tp.sum()); FP = float(fp.sum()); FN = float(fn.sum())
     micro_p = TP / (TP + FP) if (TP + FP) > 0 else 0.0
     micro_r = TP / (TP + FN) if (TP + FN) > 0 else 0.0
-    micro_denom = 2 * TP + FP + FN
-    micro_f1 = 2 * TP / micro_denom if micro_denom > 0 else 0.0
     if total_support == 0:
-        weighted_p = weighted_r = weighted_f1 = 0.0
+        weighted_p = weighted_r = 0.0
     else:
         weighted_p = float((precision * supports).sum() / total_support)
         weighted_r = float((recall * supports).sum() / total_support)
-        weighted_f1 = float((f1 * supports).sum() / total_support)
     return {
         "hamming_loss": float(hamming_loss_val),
         "subset_accuracy": float(subset_acc),
