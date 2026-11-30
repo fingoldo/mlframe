@@ -38,6 +38,47 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     return out
 
 
+def _merged_device_codes(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
+    """``(parts, widths)`` of a family made only of lazy columns of resident chunks: every run of consecutive columns of one chunk is ONE slice of its device matrix, cut by index arithmetic (no per-column
+    view is made or inspected). ``None`` when a batch is not such a column or a chunk has no device copy."""
+    from ._feature_engineering_pairs._pairs_chunk_codes import LazyCodeColumn
+
+    runs: list = []
+    for b in batches:
+        if not isinstance(b, LazyCodeColumn):
+            return None
+        dev = b.chunk._dev
+        if dev is None or type(dev).__module__.split(".", 1)[0] != "cupy" or getattr(dev, "ndim", 0) != 2:
+            return None
+        if runs and runs[-1][0] is dev and runs[-1][2] == b.j:
+            runs[-1][2] += 1
+        else:
+            runs.append([dev, b.j, b.j + 1])
+    return [d[:, j0:j1] for d, j0, j1 in runs], [1] * len(batches)
+
+
+def _merge_adjacent_views(cp: Any, devs: "list") -> "list":
+    """``devs`` with every run of column views that sit side by side in one device buffer (equal row stride and column stride, each starting where the previous one ends) replaced by one view of the run.
+
+    A pair family arrives as one ``(n, 1)`` view per candidate, thousands of them, cut from a few chunk matrices; the family kernels build one table entry per part and the gather launches one
+    pointer per part, so a run of ``w`` views is read as one part of width ``w``. The columns keep their order, so positions in the concatenation are unchanged."""
+    out: list = []
+    for d in devs:
+        if out:
+            a = out[-1]
+            if (
+                a.dtype == d.dtype
+                and a.shape[0] == d.shape[0]
+                and a.strides == d.strides
+                and d.data.ptr == a.data.ptr + a.shape[1] * a.strides[1]
+                and a.strides[1] == a.dtype.itemsize
+            ):
+                out[-1] = cp.ndarray((int(a.shape[0]), int(a.shape[1] + d.shape[1])), dtype=a.dtype, memptr=a.data, strides=a.strides)
+                continue
+        out.append(d)
+    return out
+
+
 def _observed_from_noise_gate(batches: Sequence[Any], y: np.ndarray) -> "Optional[np.ndarray]":
     """The observed MI of every one-column batch as the noise gate already computed it for the chunk the columns come from, or ``None`` (every column must be a lazy column of a chunk whose
     resident codes the noise gate scored against these labels). The same kernel produced the numbers, so they are the values ``_FamilyOnDevice.observed`` would compute and copy.
@@ -296,8 +337,9 @@ class _FamilyOnDevice:
 
 def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alpha: float, n_perm: int, seed: int, decide: "Optional[Sequence[bool]]" = None) -> "Optional[list]":
     """Family-wise pass flags of resident device batches (see ``family_pass_batches``), or ``None`` when the device path does not apply. ``decide`` limits the exact test to the batches whose flag is read."""
-    devs = _device_codes(batches)
-    if devs is None:
+    merged = _merged_device_codes(batches)
+    devs = None if merged is not None else _device_codes(batches)
+    if merged is None and devs is None:
         return None
     try:
         import cupy as cp
@@ -306,7 +348,12 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
 
         y = np.ascontiguousarray(np.asarray(y_codes, dtype=np.int64).ravel())
         n_y = int(y.max()) + 1
-        widths = [int(d.shape[1]) for d in devs]
+        if merged is not None:
+            devs, widths = merged
+        else:
+            assert devs is not None  # ``_device_codes`` answered where ``_merged_device_codes`` did not
+            widths = [int(d.shape[1]) for d in devs]
+            devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None

@@ -86,8 +86,10 @@ def cell_validity_gpu(cp: Any, cand: Any, min_std: float = 1e-12) -> "tuple[np.n
     bad = cp.zeros((chunks, m), dtype=cp.int32)
     module = _MODULES_BY_REAL["float" if block.dtype.itemsize == 4 else "double"].get(cp)
     module.get_function("cell_moments")(((m + 31) // 32, chunks), (32, 8), (block, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part, bad))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
-    host_part = cp.asnumpy(part)
-    host_bad = cp.asnumpy(bad).any(axis=0)
+    # one device-to-host copy for the moments and the non-finite flags (the flags are small integers, exact in double)
+    both = cp.asnumpy(cp.concatenate([part.ravel(), bad.ravel().astype(cp.float64)]))  # Intentional float64: the integer flags ride the double buffer, exact
+    host_part = both[: part.size].reshape(part.shape)
+    host_bad = both[part.size :].reshape(bad.shape).astype(bool).any(axis=0)
     cnt = host_part[0, :, 0].copy()
     mean = host_part[0, :, 1].copy()
     m2 = host_part[0, :, 2].copy()

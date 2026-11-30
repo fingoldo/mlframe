@@ -8,14 +8,14 @@ from tests.feature_selection.binning_cases import binning_spec
 
 
 def test_target_classes_follow_the_production_rebucketing():
-    """Up to 64 distinct values the target is untouched; above that it becomes its quantile class, the same rule as ``mdlp_bin_edges_oos_validated``."""
+    """Up to 64 distinct values the target is untouched; above that it becomes its class among 16 quantile classes, the same rule as ``mdlp_bin_edges_oos_validated``."""
     rng = np.random.default_rng(0)
     few = rng.integers(0, 5, 500)
     assert np.array_equal(_validated_target_classes(few), few)
     cont = rng.normal(size=2000)
     got = _validated_target_classes(cont)
-    edges = np.unique(np.quantile(cont, np.linspace(0.0, 1.0, 65)[1:-1]))
-    assert np.array_equal(got, np.searchsorted(edges, cont, side="right")) and np.unique(got).size == 64
+    edges = np.unique(np.quantile(cont, np.linspace(0.0, 1.0, 17)[1:-1]))
+    assert np.array_equal(got, np.searchsorted(edges, cont, side="right")) and np.unique(got).size == 16
     assert _validated_target_classes(np.append(cont, np.nan)) is None
 
 

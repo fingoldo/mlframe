@@ -104,7 +104,7 @@ def unique_columns_device(cp: Any, columns_first: Any) -> "tuple[np.ndarray, np.
             return None
         if columns_first.dtype not in _C_TYPES or not columns_first.flags.c_contiguous or n >= (1 << 31):
             return False
-        lo, hi = int(columns_first.min()), int(columns_first.max())
+        lo, hi = (int(v) for v in cp.asnumpy(cp.stack([columns_first.min(), columns_first.max()]).astype(cp.int64)))  # one read for both bounds
         if lo < 0 or hi >= MAX_CODES:
             return False
         n_codes = hi + 1

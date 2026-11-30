@@ -59,14 +59,10 @@ def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float) -> Any:
     part = cp.zeros((chunks, m, 2), dtype=cp.float64)
     module = _MODULES_BY_REAL["float" if cand.dtype.itemsize == 4 else "double"].get(cp)
     module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
-    host = cp.asnumpy(part)
-    scc = host[0, :, 0].copy()
-    scy = host[0, :, 1].copy()
-    for c in range(1, chunks):  # chunk order: deterministic
-        scc += host[c, :, 0]
-        scy += host[c, :, 1]
-    den = np.sqrt(scc * syy)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        corr = np.where(den > 1e-300, np.abs(scy / den), 0.0)
-    ok = np.isfinite(corr) & (np.sqrt(scc) > 1e-12)
-    return cp.asarray(np.where(ok, corr, -1.0))
+    # finished on the device (no read, no re-upload): the chunk sums in one reduction, then the same |corr| and degenerate rule as the host form; ``syy`` is a float or a 0-d device scalar
+    total = part.sum(axis=0)
+    scc, scy = total[:, 0], total[:, 1]
+    den = cp.sqrt(scc * syy)
+    corr = cp.where(den > 1e-300, cp.abs(scy / cp.where(den > 1e-300, den, 1.0)), 0.0)
+    ok = cp.isfinite(corr) & (cp.sqrt(scc) > 1e-12)
+    return cp.where(ok, corr, -1.0)
