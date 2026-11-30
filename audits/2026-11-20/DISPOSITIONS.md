@@ -700,7 +700,6 @@
 | 39-F45 | FIXED | Character entropy counts with a single Counter over chained characters. Test test_cluster39_char_entropy_counter.py. |
 | 39-F55 | FIXED | set_params raises ValueError for unknown keys and method names instead of warning or overwriting. Test test_cluster39_set_params_unknown_raises.py. |
 | 39-F25 | FIXED | James-Stein pooled-variance residuals use one pandas map per fit instead of a dict lookup per row. Test test_cluster39_js_variance_vectorised.py. |
-| 39-F44 | PARTIAL | Datetime token construction is vectorised (np.char.add), pinned to the per-element formula. The object-token loop (_canonical_cat_token per value) and the _objectwise_isnull per-row loop are still Python loops. Test test_cluster39_datetime_tokens_vectorised.py. |
 | 39-F29 | FIXED | Concurrent misses on one cache key elect a leader; other callers wait and then read the memory tier. Test test_cluster39_cache_single_flight.py. |
 | 42-F4 | FIXED | Leaderboard refuses duplicate task column names. Test test_cluster42_duplicate_task_and_missing_task.py. |
 | 42-F7 | FIXED | Geometric mean names an all-NaN task column as missing, not as a zero score. Test test_cluster42_duplicate_task_and_missing_task.py. |
@@ -1883,3 +1882,5 @@
 | 13-F27 | FIXED | Both refresh paths (_refresh_generic and _refresh_via_new_registry) now return 1 when a tune yields zero regions, so refresh-all and refresh-unary-elementwise no longer report success on a host that cannot tune; the return-code convention is the same in both. Test tests/feature_selection/test_cluster13_refresh_zero_regions_fails.py. |
 
 | 25-F52 | FIXED | The standalone multilabel F1 helper and fast_multilabel_classification_metrics_block now take macro / micro / weighted F1 from one function (_f1_averages_from_counts), so a zero-support or empty-input convention change cannot land in one only; the parity test stays as a guard. Test tests/metrics/test_cluster25_multilabel_f1_helper_agrees_with_the_block.py (49 multilabel tests pass). |
+
+| 39-F44 | DOCUMENTED | Datetime tokens vectorised earlier; object arrays holding only str (plus None/NaN) and unicode arrays now tokenise without a per-row Python call (_is_all_strings via pandas infer_dtype; same tokens as the per-value path). Left per value on purpose: mixed object arrays, where the int/float/bool/datetime canonical collapse needs per-value semantics, the None/NaN scan of _objectwise_isnull (pd.isna would also flag NaT/NA and widen the contract) and plain list inputs. Test tests/training/test_cluster39_string_tokens_fast_path.py. |
