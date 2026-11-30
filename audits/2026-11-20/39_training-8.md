@@ -155,7 +155,6 @@ Totals: 72 findings. P0: 0. P1: 20. P2: 26. P3: 26.
 - 39-F45: FIXED. Character entropy counts with a single Counter over chained characters. Test test_cluster39_char_entropy_counter.py.
 - 39-F55: FIXED. set_params raises ValueError for unknown keys and method names instead of warning or overwriting. Test test_cluster39_set_params_unknown_raises.py.
 - 39-F25: FIXED. James-Stein pooled-variance residuals use one pandas map per fit instead of a dict lookup per row. Test test_cluster39_js_variance_vectorised.py.
-- 39-F44: PARTIAL. Datetime token construction is vectorised (np.char.add), pinned to the per-element formula. The object-token loop (_canonical_cat_token per value) and the _objectwise_isnull per-row loop are still Python loops. Test test_cluster39_datetime_tokens_vectorised.py.
 - 39-F29: FIXED. Concurrent misses on one cache key elect a leader; other callers wait and then read the memory tier. Test test_cluster39_cache_single_flight.py.
 - 39-F9: FIXED. Persisted datetime dtype names resolve via np.dtype; unknown or non-numeric names raise ValueError instead of int8. Test tests/training/core/test_cluster39_persisted_dtype_strict.py.
 - 39-F23: FIXED. _extract_column refuses ndarray input with TypeError instead of passing the whole matrix; polars and pandas selection unchanged. Test tests/training/feature_handling/test_cluster39_custom_extract_column_refuses_ndarray.py.
@@ -203,3 +202,5 @@ Totals: 72 findings. P0: 0. P1: 20. P2: 26. P3: 26.
 - 39-F24: DOCUMENTED. The global-prior constant for rows no forward-chaining fold holds out is documented (about 1/N own-label share); excluding them would use later labels.
 
 - 39-F72: FIXED. The phantom 'smart conditional' strategy (ascontiguousarray returns the same read-only array, so from_numpy still warned) is removed from code and docstring figures, the warning filter is scoped with catch_warnings inside bench(), and the path now names _base_tensor_helpers.py. Test: test_bench_runs_without_the_phantom_strategy_and_keeps_warnings_scoped.
+
+- 39-F44: DOCUMENTED. Datetime tokens vectorised earlier; object arrays holding only str (plus None/NaN) and unicode arrays now tokenise without a per-row Python call (_is_all_strings via pandas infer_dtype; same tokens as the per-value path). Left per value on purpose: mixed object arrays, where the int/float/bool/datetime canonical collapse needs per-value semantics, the None/NaN scan of _objectwise_isnull (pd.isna would also flag NaT/NA and widen the contract) and plain list inputs. Test tests/training/test_cluster39_string_tokens_fast_path.py.
