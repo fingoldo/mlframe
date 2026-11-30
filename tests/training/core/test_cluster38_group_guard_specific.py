@@ -71,3 +71,18 @@ def test_group_column_that_is_protected_lets_the_pre_screen_run(caplog):
     with caplog.at_level(logging.WARNING):
         ps._maybe_run_unsupervised_pre_screen(ctx, [])
     assert not any("skipping the unsupervised pre-screen" in r.getMessage() for r in caplog.records)
+
+
+def test_declared_group_column_name_protects_an_unnamed_group_array(caplog):
+    """38-F9: group ids that reached the context as a plain ndarray are still protected through the extractor's declared group_field."""
+    df = _frame()
+    ctx = _ctx(df, group_name=None, cat_features=["c"])
+    ctx.group_ids_raw = np.arange(len(df)) % 5
+    ctx.group_column_name = "g"
+    df["g"] = ctx.group_ids_raw
+    ctx.filtered_train_df = df
+    ctx.train_df_pd = df
+    assert "g" in ps._pre_screen_protected_columns(ctx, {})
+    with caplog.at_level(logging.WARNING):
+        ps._maybe_run_unsupervised_pre_screen(ctx, [])
+    assert not any("skipping the unsupervised pre-screen" in r.getMessage() for r in caplog.records)

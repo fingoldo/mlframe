@@ -57,6 +57,9 @@ def _pre_screen_protected_columns(ctx, targets) -> set[str]:
     # (`group_ids_raw`, `group_ids`, `timestamps`), not by column name, so a pandas Series' own `.name` is
     # the only real source available here; the `use_groups and not _protected` skip below remains the
     # backstop for everything else.
+    for _declared in (getattr(ctx, "group_column_name", None), getattr(ctx, "timestamp_column_name", None)):
+        if isinstance(_declared, str) and _declared:
+            _protected.add(_declared)
     for _series in (getattr(ctx, "group_ids_raw", None), getattr(ctx, "group_ids", None), getattr(ctx, "timestamps", None)):
         _name = getattr(_series, "name", None)
         if isinstance(_name, str) and _name:
@@ -124,7 +127,7 @@ def _maybe_run_unsupervised_pre_screen(ctx, targets):
         _split_cfg_use_groups = bool(getattr(_split_cfg, "use_groups", False)) if _split_cfg is not None else False
         # Guard the GROUP column specifically (audit 38-F9): target names always fill ``_protected``, so the old ``not _protected`` test never
         # fired once any target existed. A group column is protected only when group_ids_raw carries its name.
-        _group_name = getattr(getattr(ctx, "group_ids_raw", None), "name", None)
+        _group_name = getattr(ctx, "group_column_name", None) or getattr(getattr(ctx, "group_ids_raw", None), "name", None)
         _group_protected = isinstance(_group_name, str) and bool(_group_name) and _group_name in _protected
         if _split_cfg_use_groups and not _group_protected:
             # SKIP the pre-screen entirely: with a group-aware split and an empty protected set we cannot

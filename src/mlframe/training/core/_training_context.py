@@ -114,6 +114,9 @@ class TrainingContext:
     group_ids_raw: np.ndarray | pd.Series | None = None
     group_ids: np.ndarray | pd.Series | None = None
     timestamps: np.ndarray | None = None
+    # Column names the extractor read the group ids / timestamps from (its group_field / ts_field): the arrays above carry no name once they are ndarrays (38-F9).
+    group_column_name: str | None = None
+    timestamp_column_name: str | None = None
     artifacts: dict = field(default_factory=dict)
     additional_columns_to_drop: list[str] = field(default_factory=list)
     sample_weights: dict | None = None
