@@ -561,7 +561,7 @@ def local_density_features(
     if q.ndim != 2 or ref.ndim != 2 or q.shape[1] != ref.shape[1]:
         raise ValueError("q_coords / ref_coords must both be 2-D with matching d")
     d = ref.shape[1]
-    finite_ref = np.isfinite(ref).all(axis=1)
+    finite_ref = np.asarray(np.isfinite(ref).all(axis=1))
     ref = ref[finite_ref]
     if ref_group_ids is not None:
         ref_group_ids = np.asarray(ref_group_ids)[finite_ref]
