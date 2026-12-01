@@ -18,6 +18,8 @@ statistic on the same rows and folds needs no fixed threshold on the ratio of tw
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 #: Hat functions per 1-D smooth, and per axis of the tensor smooth.
@@ -55,6 +57,45 @@ def _hats(u: np.ndarray, k: int) -> np.ndarray:
     return np.asarray(np.maximum(0.0, 1.0 - np.abs(u[:, None] - knots[None, :]) / width))
 
 
+def _hat_cells(u: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarray]":
+    """The two knots of the ``k``-knot hat basis that a point of [0, 1] touches, as ``(first knot (n,), weight of the first (n,))``; the second knot is the next one with weight ``1 - w``. The values of :func:`_hats` row by row."""
+    position = np.asarray(u, dtype=np.float32) * np.float32(k - 1)
+    first = np.minimum(np.floor(position).astype(np.int64), k - 2)
+    return first, np.float32(1.0) - (position - first.astype(np.float32))
+
+
+def _sparse_basis(n: int, columns: "list[np.ndarray]", weights: "list[np.ndarray]", width: int) -> Any:
+    """CSR matrix of ``n`` rows with one entry per ``(columns[i], weights[i])`` pair of each row (every row has exactly ``len(columns)`` stored entries)."""
+    from scipy import sparse
+
+    per_row = len(columns)
+    indices = np.stack(columns, axis=1).reshape(-1)
+    data = np.stack(weights, axis=1).reshape(-1).astype(np.float32)
+    return sparse.csr_matrix((data, indices, np.arange(0, n * per_row + 1, per_row)), shape=(n, width))
+
+
+def _bases(u_win: np.ndarray, u_a: np.ndarray, u_b: np.ndarray) -> dict:
+    """The three design matrices of the test as sparse matrices: the 1-D smooth of the winner, the additive smooth of the two operands and their tensor smooth (the values of ``_hats`` stacked as before, without
+    ever materialising the dense ``n x 100`` tensor)."""
+    n = u_win.size
+    one = np.ones(n, dtype=np.float32)
+    zero = np.zeros(n, dtype=np.int64)
+    fw, ww = _hat_cells(u_win, HATS_1D)
+    fa, wa = _hat_cells(u_a, HATS_1D)
+    fb, wb = _hat_cells(u_b, HATS_1D)
+    ga, va = _hat_cells(u_a, HATS_2D)
+    gb, vb = _hat_cells(u_b, HATS_2D)
+    cells_a = [(ga, va), (ga + 1, np.float32(1.0) - va)]
+    cells_b = [(gb, vb), (gb + 1, np.float32(1.0) - vb)]
+    tensor_cols = [ca * HATS_2D + cb for ca, _ in cells_a for cb, _ in cells_b]
+    tensor_w = [wa_ * wb_ for _, wa_ in cells_a for _, wb_ in cells_b]
+    return {
+        "g": _sparse_basis(n, [zero, 1 + fw, 2 + fw], [one, ww, np.float32(1.0) - ww], 1 + HATS_1D),
+        "add": _sparse_basis(n, [zero, 1 + fa, 2 + fa, 1 + HATS_1D + fb, 2 + HATS_1D + fb], [one, wa, np.float32(1.0) - wa, wb, np.float32(1.0) - wb], 1 + 2 * HATS_1D),
+        "ten": _sparse_basis(n, tensor_cols, tensor_w, HATS_2D * HATS_2D),
+    }
+
+
 def _solve_spd(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
     """Solve ``matrix @ w = rhs`` for the symmetric positive definite normal-equation matrix (a Gram matrix plus the ridge). The Cholesky route takes 0.11 ms for a 100 x 100 system; ``np.linalg.solve`` (LU) took 3 ms on
     an idle 8-thread OpenBLAS and 13 ms inside a fit, where its threads contend with the other stages (15 solves of a pair's test were 0.19 of its 0.34 s). A matrix that is not numerically positive definite falls back to LU."""
@@ -67,20 +108,28 @@ def _solve_spd(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
 
 
 def _oof_errors(basis: np.ndarray, y: np.ndarray, folds: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
-    """Per-row out-of-fold ``(absolute error, squared error)`` of a ridge fit of ``y`` on ``basis`` (normal equations per fold, the Gram matrix built once)."""
+    """Per-row out-of-fold ``(absolute error, squared error)`` of a ridge fit of ``y`` on ``basis`` (normal equations per fold; the Gram matrix is the sum of the fold Gram matrices).
+
+    The hat bases have two non-zeros per row and factor (four in the tensor basis of 100 columns), so the fold Gram matrices and moments are sparse products: 12 ms of dense products per basis at 10000 rows
+    became about 3 ms, and only the ``width x width`` Cholesky solves stay dense."""
+    from scipy import sparse
+
     n, width = basis.shape
+    sp = basis if sparse.issparse(basis) else sparse.csr_matrix(basis)
+    fold_rows = [np.flatnonzero(folds == fold) for fold in range(FOLDS)]
+    helds = [sp[rows] for rows in fold_rows]
+    fold_grams = [(held.T @ held).toarray() for held in helds]
+    fold_moments = [held.T @ y[rows] for held, rows in zip(helds, fold_rows)]
     # Intentional float64: R^2 and t statistics of the sufficiency test
-    gram = (basis.T @ basis).astype(np.float64)
+    gram = np.sum(fold_grams, axis=0).astype(np.float64)
     # Intentional float64: R^2 and t statistics of the sufficiency test
-    moment = (basis.T @ y).astype(np.float64)
+    moment = np.sum(fold_moments, axis=0).astype(np.float64)
     penalty = RIDGE * n / width * np.eye(width)
     # Intentional float64: R^2 and t statistics of the sufficiency test
     residual = np.empty(n, dtype=np.float64)
-    for fold in range(FOLDS):
-        test = folds == fold
-        held = basis[test]
-        weights = _solve_spd(gram - (held.T @ held) + penalty, moment - held.T @ y[test])
-        residual[test] = y[test] - held @ weights
+    for rows, held, fold_gram, fold_moment in zip(fold_rows, helds, fold_grams, fold_moments):
+        weights = _solve_spd(gram - fold_gram + penalty, moment - fold_moment)
+        residual[rows] = y[rows] - held @ weights
     return np.abs(residual), residual**2
 
 
@@ -108,13 +157,7 @@ def pair_regression_stats(winner: np.ndarray, operand_a: np.ndarray, operand_b: 
     y = ((y - np.median(y)) / y.std()).astype(np.float32)
     folds = rng.permutation(y.size) % FOLDS
     u_win, u_a, u_b = (_rank01(np.asarray(v)[rows]) for v in (winner, operand_a, operand_b))
-    one = np.ones((y.size, 1), dtype=np.float32)
-    hats_a, hats_b = _hats(u_a, HATS_2D), _hats(u_b, HATS_2D)
-    bases = {
-        "g": np.hstack([one, _hats(u_win, HATS_1D)]),
-        "add": np.hstack([one, _hats(u_a, HATS_1D), _hats(u_b, HATS_1D)]),
-        "ten": np.einsum("ni,nj->nij", hats_a, hats_b).reshape(y.size, -1),
-    }
+    bases = _bases(u_win, u_a, u_b)
     errors = {name: _oof_errors(basis, y, folds) for name, basis in bases.items()}
     # Intentional float64: R^2 and t statistics of the sufficiency test
     mae_null = float(np.abs(y.astype(np.float64)).mean())
