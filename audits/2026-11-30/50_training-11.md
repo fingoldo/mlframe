@@ -11,3 +11,7 @@ Partial read of the 67-file slice at master c7cba51dc. Fully read: neural/_mixup
 - _mixup.py: shape checks, alpha validation, clamp of lam, categorical-prefix handling (taken whole from the dominant row) and the sequence variant are consistent.
 - _finite_input.py: NaN/inf refusal is correct.
 - _ranker_sampler.py: group slicing via stable argsort, per-epoch seeding via seed+epoch, and the partition cache are consistent.
+
+- 50-F1: FIXED. _mixup.py now draws lam on the CPU without the .to(device), so there is no host sync, and the comment is corrected. Tests: existing tests/training/neural/test_mixup.py
+
+- 50-F2: FIXED. _ranker_sampler.py now skips a query only when no relevance label differs between its rows, so mixed-sign labels no longer cancel. Behaviour for 1-D relevance is unchanged. Tests: tests/training/neural/test_ranker_sampler_multilabel_relevance.py

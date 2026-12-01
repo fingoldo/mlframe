@@ -15,7 +15,7 @@ pairwise SU exceeds ``super_tau`` into level-(N+1) super-clusters via
 connected-components. The recursion repeats up to ``max_levels``.
 
 The output is a level-keyed dict mapping each super-anchor (the
-lexicographically-smallest level-N anchor in its component) to the
+SU medoid of its component: the anchor with the highest mean within-component SU) to the
 list of level-N anchors that merged into it:
 
     {1: {"temp_sensor_1": ["temp_sensor_2", "humidity_sensor_1"]},
@@ -464,7 +464,7 @@ def build_cluster_hierarchy(
     hierarchy: dict = {}
     # count SU-dispatch failures so a
     # systematic error stops masquerading as "clusters stabilised". A pair that
-    # errors defaults to SU=0 (treated as non-redundant -> never merges), so a
+    # errors is left out of ``pair_sus`` (no edge, no vote -> never merges), so a
     # silent failure would hide genuine super-structure.
     n_failed_pairs = 0
     max_levels_eff = max(1, int(max_levels))

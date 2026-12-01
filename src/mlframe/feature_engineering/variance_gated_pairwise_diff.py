@@ -80,6 +80,8 @@ def variance_gated_pairwise_diff(
     pd.DataFrame
         One column per surviving pair, named ``"{col_a}__diff__{col_b}"``.
     """
+    if len(columns) < 2:
+        return pd.DataFrame(index=df.index)
     col_index = {col: i for i, col in enumerate(columns)}
     values = {col: df[col].to_numpy(dtype=np.float64) for col in columns}
 
@@ -90,7 +92,7 @@ def variance_gated_pairwise_diff(
     # plus O(n_cols^2) elementwise math. Crucially, PRUNED pairs' diff arrays are never materialized at all
     # (the survival decision is made from the covariance matrix alone, before any subtraction happens).
     X = df[columns].to_numpy(dtype=np.float64)
-    cov = np.cov(X, rowvar=False)
+    cov = np.atleast_2d(np.cov(X, rowvar=False))
     var_diag = np.diag(cov)
     _nan_cols = [c for c, i in col_index.items() if not np.isfinite(var_diag[i])]
     if _nan_cols:

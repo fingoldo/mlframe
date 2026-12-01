@@ -38,3 +38,19 @@ Scope: slice 31_feature_selection-24 at master commit c7cba51dc. I read in full 
 - 31-F3: FIXED. StructureReport.summary lists relations then appends a '(scan incomplete: ...)' note; the 'scan skipped' early return is kept only for an empty relation list. Tests: test_structure_summary_lists_relations_of_a_partly_failed_scan
 
 - 31-F4: FIXED. _infer_task_scoring caps the integer multiclass alphabet at 50 labels, keeping the small-n leniency. Shared helper with _auto_tune not done. Tests: test_noise_floor_integer_regression_target_is_not_multiclass
+
+- 31-F5: FIXED. _noise_floor.py: select_features_noise_floor now raises a clear ValueError up front when n_grid has no entry in [1,len(ranking)], and the n_perm warning moved before the CV sweeps. noise_floor_band uses nanargmax/nanmax/nanpercentile and raises when the real curve has no finite score. noise_floor_plateau ranks NaN excess last and a NaN grid point is never taken as the stop. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
+
+- 31-F6: FIXED. _auto_tune.py: the 0.05*n multiclass rule has a floor of 5 labels, so a 3-class 40-row target is multiclass. A non-numeric target is never typed regression, which removes the nanstd TypeError on a 100-label string target. New _array_fraction_signals fills frac_numeric/frac_high_card/frac_constant for ndarray X, wired into _column_signals. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
+
+- 31-F7: FIXED. stochastic_bandit_selection.py: docstring now says KFold(..., random_state=random_state), matching the code at line 60. Tests: textual fix, none needed
+
+- 31-F8: FIXED. varying_size_top_k_subsets.py: negative sizes raise ValueError; an empty ranked_features returns [[] ...] per size, before diversify reaches max() on an empty sequence. Docstring updated. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
+
+- 31-F9: FIXED. _shap_proxy_explain_cache.py content_digest: object columns hash each element as '<len>:<str>', so re-split values (['ab','c'] vs ['a','bc']) no longer collide. Cache keys for object columns change once. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
+
+- 31-F10: PARTIAL. _knockoffs.py: an unknown w_statistic now raises ValueError (validated against auto/shap/gain/coef). The dead fall-through branch is removed, so importance_getter is now unused and documented as API-compat only. The all-NaN column part was already handled: nanmean falls back to 0.0 via np.isfinite, so the real slot was not left NaN. I only silenced the RuntimeWarning from nanmean/nanstd on all-NaN columns. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
+
+- 31-F11: FIXED. bench_auto_rule_noise_fp.py main(): the PRE-FIX/POST-FIX labels are replaced with 'IDENTITY CHECK reference' and 'IDENTITY CHECK auto == one_se_max', since the prod fix was reverted.
+
+- 31-F12: FIXED. _shap_proxy_sampling.py: _softmax_weights and _zipf_card_probs docstrings now say 'criterion dtype (float32 by default)'. _shap_proxy_subsetrank.py:198 now says the fallback log is rate-limited to once per 300 s. Tests: textual fix, none needed

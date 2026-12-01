@@ -102,6 +102,18 @@ def compute_net_benefit(
     of rows at or above it -- vectorised, O(n log n + P log n), never P full scans.
     """
     yt, ys = _finite_binary(y_true, y_score)
+    return _net_benefit_from_pairs(yt, ys, pt_grid=pt_grid, pt_range=pt_range, n_thresholds=n_thresholds)
+
+
+def _net_benefit_from_pairs(
+    yt: np.ndarray,
+    ys: np.ndarray,
+    *,
+    pt_grid: Optional[np.ndarray] = None,
+    pt_range: Tuple[float, float] = DEFAULT_PT_RANGE,
+    n_thresholds: int = DEFAULT_N_THRESHOLDS,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``compute_net_benefit`` on rows already filtered by ``_finite_binary`` (so callers filter, and warn about dropped rows, once)."""
     n = ys.size
     if pt_grid is None:
         pt = np.linspace(pt_range[0], pt_range[1], n_thresholds)
@@ -179,8 +191,9 @@ def build_decision_curve_spec(
     (a sample-size-scaled bar, not a flat constant -- see that function), and
     ``best_pt_advantage`` quantifies the largest net-benefit gain over the better reference.
     """
-    pt, nb_model, nb_all, nb_none = compute_net_benefit(y_true, y_score, pt_range=pt_range, n_thresholds=n_thresholds)
-    n_eff = effective_binary_n(y_true, y_score)
+    yt_f, ys_f = _finite_binary(y_true, y_score)  # filtered once: one dropped-rows warning, one float64 conversion
+    pt, nb_model, nb_all, nb_none = _net_benefit_from_pairs(yt_f, ys_f, pt_range=pt_range, n_thresholds=n_thresholds)
+    n_eff = int(yt_f.size)
     n_raw = int(np.size(np.asarray(y_true).ravel()))
     n_dropped = max(0, n_raw - n_eff)
     if n_eff == 0:

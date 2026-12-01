@@ -19,18 +19,26 @@ _KEY_PREP: "dict[int, tuple]" = {}  # id(key array) -> (weak reference to the ar
 _KEY_PREP_MAX = 8
 
 
-def _prepared_keys(g_keys: np.ndarray) -> tuple:
-    """``(missing, present, codes, uniq)`` of a key array; the families call ``broadcast_lookup`` with the SAME array for every (column, statistic) of a group, so the mask and the hash pass are done once per array."""
-    with _KEY_PREP_LOCK:
-        hit = _KEY_PREP.get(id(g_keys))
-        if hit is not None and hit[0]() is g_keys:
-            return hit[1:]
+def _prepare_keys(g_keys: np.ndarray) -> tuple:
+    """``(missing, present, codes, uniq)`` of a key array, computed without the cache."""
     missing = np.asarray(pd.isna(g_keys), dtype=bool)
     present = ~missing
     codes: np.ndarray = np.empty(0, dtype=np.intp)
     uniq: Any = np.empty(0, dtype=object)
     if present.any():
         codes, uniq = pd.factorize(g_keys[present])
+    return missing, present, codes, uniq
+
+
+def _prepared_keys(g_keys: np.ndarray) -> tuple:
+    """``(missing, present, codes, uniq)`` of a key array; the families call ``broadcast_lookup`` with the SAME array for every (column, statistic) of a group, so the mask and the hash pass are done once per array.
+
+    The cache is keyed by array identity, so the key array must not be mutated in place between a fit's calls (``clear_key_prep_cache`` drops it when a fit ends)."""
+    with _KEY_PREP_LOCK:
+        hit = _KEY_PREP.get(id(g_keys))
+        if hit is not None and hit[0]() is g_keys:
+            return hit[1:]
+    missing, present, codes, uniq = _prepare_keys(g_keys)
     with _KEY_PREP_LOCK:
         hit = _KEY_PREP.get(id(g_keys))  # another thread may have prepared this array while this one did
         if hit is not None and hit[0]() is g_keys:
@@ -56,9 +64,10 @@ def broadcast_lookup(g_keys: np.ndarray, lookup: dict, glob: float, dtype: Any =
     form was a Layer-88 hotspot); output element for element equal to the per-row mapping. The distinct keys come from a hash-based ``pd.factorize``: the sort-based ``np.unique``
     sorted all n string keys on every one of the (group, column, stat) calls (7.6 ms each at n=20000) and refuses unorderable mixed-type keys. NaN and None factorize into one
     category but ``str()`` tells them apart ('nan' vs 'None'), so missing rows are mapped one by one; there are few. Shared by grouped_agg_fe, grouped_quantile_fe and group_distance_fe."""
+    cacheable = isinstance(g_keys, np.ndarray)  # a list / Series is converted to a fresh array per call, which the identity-keyed cache can never hit
     g_keys = np.asarray(g_keys)
     dtype = _crit_np_dtype() if dtype is None else dtype  # a caller subtracting the broadcast from a double-precision column asks for double precision (a float32 group mean of a large-offset column is off by an ulp of the offset)
-    missing, present, codes, uniq = _prepared_keys(g_keys)
+    missing, present, codes, uniq = _prepared_keys(g_keys) if cacheable else _prepare_keys(g_keys)
     # the non-finite replacement is elementwise, so it is applied to the few distinct values and the gather carries it to every row (no full-length pass)
     uniq_vals = np.nan_to_num(np.array([lookup.get(str(_k), glob) for _k in uniq], dtype=dtype), nan=glob, posinf=glob, neginf=glob) if present.any() else None
     if not missing.any() and uniq_vals is not None:

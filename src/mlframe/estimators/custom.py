@@ -470,6 +470,8 @@ def create_dummy_lagged_predictions(y_true: np.ndarray, strategy: str = "constan
     # Only "constant_lag" is implemented; accepting "adaptive_lag" would leave ``y_pred`` unassigned -> UnboundLocalError at return.
     if strategy != "constant_lag":
         raise ValueError(f"strategy must be 'constant_lag'; got {strategy!r}.")
+    if lag < 1:
+        raise ValueError(f"lag must be at least 1 (a lag <= 0 would shift future values into the prediction); got {lag}.")
     if y_true.size == 0:
         raise ValueError("y_true is empty; cannot compute a median-imputed lagged prediction.")
     if strategy == "constant_lag":
@@ -481,13 +483,7 @@ def create_dummy_lagged_predictions(y_true: np.ndarray, strategy: str = "constan
         else:
             raise ValueError("Not supported target dimensionality")
 
-        if lag > 0:
-            if y_true.ndim == 1:
-                cval = np.median(y_true, axis=0)
-            elif y_true.ndim == 2:
-                cval = np.median(y_true.flatten(), axis=0)
-        else:
-            cval = np.nan
+        cval = np.median(y_true, axis=0) if y_true.ndim == 1 else np.median(y_true.flatten(), axis=0)
 
         y_pred = shift(y_true, shift=shift_params, cval=cval)
 

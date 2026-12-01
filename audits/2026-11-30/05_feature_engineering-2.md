@@ -98,3 +98,29 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 - 05-F24: FIXED. _spec_pow now takes start/stop. The new _spec_chunks processes 50k windows at a time for centroid, bandwidth, rolloff, flatness, flux (with a one-window overlap so chunk boundaries compare correctly) and periodicity, writing to out[write_idx[lo:hi]]. The test shrinks the chunk size to 7 and checks results are unchanged. Tests: test_w1201_p2_batch_04.py::test_f24
 
 - 05-F25: PARTIAL. Added fit_multi_decomposition_bank, which returns (bank, FittedDecompositionBank) with .transform(new_df) projecting new rows in the train basis (train medians for NaN). The old multi_decomposition_feature_bank is now a thin wrapper returning only the frame, with unchanged output. The pruning-on-same-rows part is documented, not changed: the decompositions never see y, so only the keep/drop choice of whole methods uses it. A held-out split for that choice is left to the caller. Tests: test_w1201_p2_batch_04.py::test_f25
+
+- 05-F26: FIXED. spatial.py knn_aggregate: aggregation branch now tests q_group_ids AND ref_group_ids (same condition as the filtering branch); q-only groups are ignored instead of UnboundLocalError. Tests: test_feature_engineering_input_guards.py::test_knn_aggregate_q_groups_without_ref_groups_is_ignored
+
+- 05-F27: FIXED. holiday_calendar_features: tz-aware dates are tz_localize(None) before normalize/compare. Tests: test_holiday_calendar_tz_aware_input
+
+- 05-F28: PARTIAL. Docstring headline now states leakage-safe only with causal_prior=True and that default uses the full-y mean. Default not flipped (would change results for every caller).
+
+- 05-F29: FIXED. random_lag_augmentation: new _validate_lag_bounds rejects min_lag<0 and max_lag<min_lag; histogram edges must be >=0. Tests: test_randomize_as_of_lag_rejects_bad_bounds
+
+- 05-F30: FIXED. recency_weighted_rolling module docstring now states the real NaN contract (skipped; all-NaN window gives NaN).
+
+- 05-F31: FIXED. Removed the stale None snapshot astropy_histogram from feature_engineering/shared.py, _mrmr_fingerprints.py and mrmr/__init__.py (no other users); resolve_astropy_histogram stays. Tests: test_histogram_fallback.py still passes
+
+- 05-F32: PARTIAL. Fixed the false 'parallel njit' comment, documented the reference parameter and batch-relative default in row_wise_extremality_index. Default not changed to required (API break).
+
+- 05-F33: FIXED. mps.py docs corrected: profits are gross; shift vacates the right tail which repeats the last position then is left-backfilled. Removed finding id from a docstring.
+
+- 05-F34: PARTIAL. Docstrings fixed (warm-up rows use the 30-row threshold; ties share average rank). CUSUM algorithm not changed (explicit threshold gives strict causality); would change results.
+
+- 05-F35: FIXED. graph_spectral_features: n_edges counts nonzero upper-triangle entries; weighted n_triangles uses the unweighted adjacency; duplicate-edge overwrite and count semantics documented. Tests: test_graph_spectral_weighted_counts_are_unweighted
+
+- 05-F36: FIXED. spectral.py: band default doc now says equal thirds via _bands_for; flatness comment says zero-power returns 0.0.
+
+- 05-F37: FIXED. numerical.py: cont_entropy filters non-finite values first; cont_entropy and fit_distribution log at WARNING via log_throttle. Tests: test_cont_entropy_ignores_nan
+
+- 05-F38: FIXED. ensemble_features._bin_counts (shared by all three entry points) raises ValueError when n_bins<2. Tests: test_ensemble_n_bins_one_raises_value_error

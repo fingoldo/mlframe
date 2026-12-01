@@ -1,4 +1,8 @@
-"""Bench: hot-path levers for ``_ranker_fs.group_aware_relevance`` / ``_binned_mi``.
+"""ARCHIVAL bench: hot-path levers measured on the former ``_binned_mi`` per-group loop of ``_ranker_fs.group_aware_relevance``.
+
+``_ranker_fs._binned_mi`` no longer exists: production now runs ``_ranker_fs._group_aware_relevance_fused_njit`` (one fused, chunk-parallel
+njit call). The ``_binned_mi_*`` functions below are PRIVATE COPIES of the removed kernel, kept only to document why the two levers below
+were rejected; this script does not measure production code.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training.ranking._benchmarks.bench_binned_mi_group_relevance

@@ -57,7 +57,7 @@ def null_mi_threshold(n_rows: int, n_bins: int, entropy: float, n_candidates: in
         return None
     threshold = float(best["threshold"])
     max_candidates = max(e["candidates"] for e in entries)
-    if n_candidates > max_candidates and best["candidates"] == max_candidates:
+    if max_candidates >= 2 and n_candidates > max_candidates and best["candidates"] == max_candidates:  # ln(1) = 0 would divide by zero: a one-candidate table has no ln N trend
         # Beyond the grid the nearest entry is the largest pool, whose floor is too low for a bigger one: the maximum of N null statistics grows with ln N
         # (the plug-in MI is a chi-square statistic over 2n), so the floor is rescaled by ln N / ln N_entry rather than held flat.
         threshold *= math.log(int(n_candidates)) / math.log(max_candidates)

@@ -131,10 +131,8 @@ def carve_calib_conformal_grouped(
         raise ValueError(f"calib+conformal groups ({n_g_calib}+{n_g_conf}) leave no fit groups out of {g}")
     rng = np.random.default_rng(seed)
     perm = uniq[rng.permutation(g)]
-    conf_groups = set(perm[:n_g_conf].tolist())
-    calib_groups = set(perm[n_g_conf : n_g_conf + n_g_calib].tolist())
-    is_conf = np.array([gv in conf_groups for gv in groups])
-    is_calib = np.array([gv in calib_groups for gv in groups])
+    is_conf = np.isin(groups, perm[:n_g_conf])
+    is_calib = np.isin(groups, perm[n_g_conf : n_g_conf + n_g_calib])
     is_fit = ~(is_conf | is_calib)
     return np.sort(idx[is_fit]), np.sort(idx[is_calib]), np.sort(idx[is_conf])
 

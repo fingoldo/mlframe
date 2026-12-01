@@ -93,7 +93,7 @@ def _catboost_default_params(GPU_ENABLED: bool, groups: bool) -> dict:
             "Ordered",
         ],  # ,  It is set to Ordered by default for datasets with less then 50 thousand objects. TheOrdered scheme requires a lot of memory.
         "sampling_frequency": ["PerTree", "PerTreeLevel"],  # Frequency to sample weights and objects when building trees.
-        "leaf_estimation_method": ["Newton", "Gradient", "Exact"],  # The method used to calculate the values in leaves.
+        "leaf_estimation_method": ["Newton", "Gradient"],  # Leaf method; "Exact" is omitted: its rule needs a loss_function this space never sets, so it was always rejected.
         "nan_mode": ["Min", "Max"],
         "counter_calc_method": ["SkipTest", "Full"],
         "feature_border_type": "Median Uniform UniformAndQuantiles MaxLogSum MinEntropy GreedyLogSum".split(),  # The quantization mode for numerical features.

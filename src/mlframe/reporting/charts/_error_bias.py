@@ -52,8 +52,8 @@ def _tag_error_groups(
 ) -> Dict[str, np.ndarray]:
     """Split rows into OVER / UNDER / MAJORITY by signed-error quantile.
 
-    The top ``tail_fraction`` of signed errors (most positive) are OVER-estimates, the bottom ``tail_fraction``
-    (most negative) UNDER-estimates, the middle is MAJORITY. Quantile cut via ``np.quantile`` (k-way partition,
+    ``signed_err`` is ``y_true - y_pred``: the bottom ``tail_fraction`` (most negative) are OVER-estimates, the top
+    ``tail_fraction`` (most positive) UNDER-estimates, the middle is MAJORITY. Quantile cut via ``np.quantile`` (k-way partition,
     O(n)); no full sort.
     """
     finite = np.isfinite(signed_err)

@@ -94,8 +94,8 @@ def _default_total() -> int:
     if raw:
         try:
             return int(float(raw) * 1024 * 1024)
-        except ValueError:
-            logger.warning("MLFRAME_HOST_BLOCK_BUDGET_MB=%r is not a number; using the default", raw)
+        except (ValueError, OverflowError):
+            logger.warning("MLFRAME_HOST_BLOCK_BUDGET_MB=%r is not a finite number; using the default", raw)
     try:
         import psutil
 

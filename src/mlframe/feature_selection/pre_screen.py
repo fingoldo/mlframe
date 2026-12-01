@@ -124,12 +124,16 @@ def compute_unsupervised_drops(
                 is_numeric = False
             if not is_numeric:
                 continue
+            var_failed = False
             try:
                 # Polars propagates a float NaN through var() (nulls are skipped, NaNs are not); pandas skips both, so drop the NaNs to agree with the pandas branch.
                 var_val = col.drop_nans().var() if col.dtype.is_float() else col.var()
             except Exception as e:
                 log_throttle(logger, "pre_screen.hot_loop_warning", logging.WARNING, "var() failed for column %r: %s", col_name, e)
                 var_val = None
+                var_failed = True
+            if var_failed:
+                continue  # var() could not be computed: keep the column rather than dropping it as constant
             if var_val is None:
                 # All-null after the null check would have been caught above; treat as constant.
                 drops.add(col_name)

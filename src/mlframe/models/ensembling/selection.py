@@ -680,6 +680,11 @@ def stepwise_ensemble_selection(
     bag_size = 1
     n_picks = 1
     best_score = _score_blend(running_sum / bag_size, yv, metric)
+    if not np.isfinite(best_score):
+        raise ValueError(
+            f"stepwise_ensemble_selection: the metric returned {best_score!r} on the best single model, so no candidate "
+            "can ever beat it and the walk would silently reduce to that model. Check the metric and the label encoding."
+        )
 
     for _round in range(max_rounds):
         if n_picks >= max_picks:

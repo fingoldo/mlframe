@@ -22,6 +22,7 @@ ON per the corrective-mechanism convention. Re-run: ``python -m mlframe.feature_
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -49,36 +50,51 @@ def _discrete_frame(seed: int, n: int = 2000):
     return data, np.array(nbins, dtype=np.int64), np.array(truth, dtype=np.int64), len(cols)
 
 
+@contextlib.contextmanager
+def _addone_env(addone: bool):
+    """Set MLFRAME_MRMR_ADDONE_PVALUE for the duration of the block and restore the previous value (or absence) afterwards."""
+    key = "MLFRAME_MRMR_ADDONE_PVALUE"
+    prev = os.environ.get(key)
+    os.environ[key] = "1" if addone else "0"
+    try:
+        yield
+    finally:
+        if prev is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = prev
+
+
 def _run_mode(addone: bool, data, nbins, ncols, npermutations: int, seed: int):
     # ``_addone_pvalue_enabled`` reads os.environ at call time, so toggling the var is enough -- no module reload needed.
-    os.environ["MLFRAME_MRMR_ADDONE_PVALUE"] = "1" if addone else "0"
     from mlframe.feature_selection.filters import permutation as pm
     target = (ncols,)
     mis = []
     confs = []
-    for j in range(ncols):
-        mi_v, conf = pm.mi_direct(
-            factors_data=data, x=(j,), y=target, factors_nbins=nbins,
-            npermutations=npermutations, min_nonzero_confidence=0.95,
-            parallelism="inner", base_seed=seed, prefer_gpu=False,
-        )
-        mis.append(mi_v); confs.append(conf)
+    with _addone_env(addone):
+        for j in range(ncols):
+            mi_v, conf = pm.mi_direct(
+                factors_data=data, x=(j,), y=target, factors_nbins=nbins,
+                npermutations=npermutations, min_nonzero_confidence=0.95,
+                parallelism="inner", base_seed=seed, prefer_gpu=False,
+            )
+            mis.append(mi_v); confs.append(conf)
     return np.array(mis), np.array(confs)
 
 
 def _run_mode_pvalue(addone: bool, data, nbins, ncols, npermutations: int, seed: int):
     """Drive the MRMR significance-gate p-value (evaluation.py:850 ``p_value >= alpha`` -> demote). Returns the per-column (p_value, keep-under-gate) under the chosen mode."""
-    os.environ["MLFRAME_MRMR_ADDONE_PVALUE"] = "1" if addone else "0"
     from mlframe.feature_selection.filters import permutation as pm
     target = (ncols,)
     pvals = []
-    for j in range(ncols):
-        _, _, _, p = pm.mi_direct(
-            factors_data=data, x=(j,), y=target, factors_nbins=nbins,
-            npermutations=npermutations, min_nonzero_confidence=0.0,
-            base_seed=seed, prefer_gpu=False, return_null_mean=True,
-        )
-        pvals.append(p)
+    with _addone_env(addone):
+        for j in range(ncols):
+            _, _, _, p = pm.mi_direct(
+                factors_data=data, x=(j,), y=target, factors_nbins=nbins,
+                npermutations=npermutations, min_nonzero_confidence=0.0,
+                base_seed=seed, prefer_gpu=False, return_null_mean=True,
+            )
+            pvals.append(p)
     return np.array(pvals)
 
 

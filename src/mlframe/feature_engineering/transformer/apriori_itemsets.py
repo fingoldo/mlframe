@@ -7,19 +7,29 @@ rank by lift against target; emit top-K itemsets as boolean features per query.
 """
 from __future__ import annotations
 import logging
-from typing import Any, Literal, Optional
+from contextlib import contextmanager
+from typing import Any, Iterator, Literal, Optional
 import numpy as np
 import polars as pl
 from ._utils import require_seed, validate_numeric_input
 
 logger = logging.getLogger(__name__)
 
-# numpy>=2.0 removed in1d; mlxtend still uses it. Monkey-patch once at import time (not inside the
-# feature-computation function, which would mutate the process-global numpy module as a repeated side
-# effect of every call) so the compat shim is applied exactly once, the same way a real compat package
-# would install it.
-if not hasattr(np, "in1d"):
-    np.in1d = np.isin  # type: ignore[attr-defined, assignment]  # noqa: NPY201 -- this IS the removed-API compat shim, not a use of the removed API
+
+@contextmanager
+def _numpy_in1d_shim() -> Iterator[None]:
+    """numpy>=2.0 removed ``in1d`` while mlxtend still calls it: provide ``np.in1d`` only for the duration of the mlxtend calls, then restore numpy.
+
+    The numpy module is never left patched, so unrelated libraries probing ``hasattr(np, "in1d")`` see the real numpy outside this block.
+    """
+    installed = not hasattr(np, "in1d")
+    if installed:
+        np.in1d = np.isin  # type: ignore[attr-defined, assignment]  # noqa: NPY201 -- this IS the removed-API compat shim, not a use of the removed API
+    try:
+        yield
+    finally:
+        if installed:
+            delattr(np, "in1d")
 
 
 def _discretize(X_ref: np.ndarray, X_target: np.ndarray, n_bins: int) -> np.ndarray:
@@ -99,8 +109,9 @@ def compute_apriori_itemsets_features(
     if not standardize:
         raise NotImplementedError("compute_apriori_itemsets_features: standardize=False is not implemented")
     try:
-        import mlxtend  # noqa: F401 -- probe import to fail fast with a clear error if mlxtend is missing
-        from mlxtend.frequent_patterns import fpgrowth
+        with _numpy_in1d_shim():
+            import mlxtend  # noqa: F401 -- probe import to fail fast with a clear error if mlxtend is missing
+            from mlxtend.frequent_patterns import fpgrowth
     except ImportError as exc:
         raise ImportError("apriori_itemsets requires mlxtend") from exc
     import pandas as pd
@@ -127,7 +138,8 @@ def compute_apriori_itemsets_features(
         # Build pandas DataFrame for mlxtend
         df_train = pd.DataFrame(bin_matrix_train, columns=col_names)
         try:
-            frequent = fpgrowth(df_train, min_support=min_support, use_colnames=True, max_len=max_len)
+            with _numpy_in1d_shim():
+                frequent = fpgrowth(df_train, min_support=min_support, use_colnames=True, max_len=max_len)
         except Exception as exc:
             # Logged so a genuine fpgrowth crash (mlxtend version mismatch, malformed input) is
             # distinguishable from the legitimate "no frequent itemsets found" case -- both

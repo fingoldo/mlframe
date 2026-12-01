@@ -218,7 +218,7 @@ def interaction_score(
     """Return the contribution of the interaction terms under one link kind.
 
     Under ``parity`` the term is the sign parity of its operands; under ``tail_gate`` it fires only where
-    every operand is in its own upper tail; under every other kind it is their product. The distinctions are
+    every operand is in the same tail (with the default ``tail_direction="both"``: all upper or all lower; see :func:`tail_gate_term`); under every other kind it is their product. The distinctions are
     deliberate and are the difference between a bed that tests synergy blindness, one that tests tail
     blindness, and one that only looks like it does either.
     """

@@ -443,6 +443,9 @@ class SuiteArtefactCache:
             self._lru[key] = os.path.getmtime(path) if os.path.exists(path) else 0.0
             self._lru.move_to_end(key)
             self._evict_lru_locked()
+            # Eviction counts the .sha256 sidecar too, so it can drop the entry just written: report that honestly.
+            if not os.path.exists(path):
+                return False
         return True
 
     def evict_lru(self) -> int:

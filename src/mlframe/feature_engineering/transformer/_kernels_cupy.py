@@ -123,7 +123,7 @@ void row_attention_stage4_fused(
     s_y[t] = (double)y_train[nid];
     __syncthreads();
 
-    // Stage 2: max-subtract softmax. Sequential reduction is fine for K<=128; warp-shuffle reduction is overkill.
+    // Stage 2: max-subtract softmax. Thread 0 reduces serially (O(K), K up to _MAX_STAGE4_K=1024); a warp-shuffle reduction would be faster for large K but is not needed at typical K<=128.
     if (t == 0) {
         double m = s_logits[0];
         for (int i = 1; i < K; ++i) {
@@ -150,7 +150,7 @@ void row_attention_stage4_fused(
     }
     __syncthreads();
 
-    // Stage 3: weighted mean of y_train neighbours. Thread 0 does the sequential reduction (K<=128 so single-thread is fine,
+    // Stage 3: weighted mean of y_train neighbours. Thread 0 does the sequential reduction (O(K) serial work, acceptable at typical K<=128 and still correct up to 1024;
     // saves the headache of a warp-shuffle reduction that needs careful boundary handling).
     if (t == 0) {
         double mean = 0.0;
@@ -334,6 +334,9 @@ def row_attention_stage4_cupy(
     if topk_ids.shape[1] > _MAX_STAGE4_K:
         # One block of K threads per query: a launch above the hardware block limit fails, so refuse it up front with the cause.
         raise ValueError(f"row_attention_stage4_cupy: K={topk_ids.shape[1]} exceeds the {_MAX_STAGE4_K}-thread block limit; use the njit path or a smaller top-k.")
+    if topk_ids.size and (int(topk_ids.min()) < 0 or int(topk_ids.max()) >= k_proj.shape[0]):
+        # An ANN backend may return -1 for a missing neighbour; the kernel would read k_proj out of bounds on the device.
+        raise ValueError(f"row_attention_stage4_cupy: topk_ids must lie in [0, {k_proj.shape[0]}); got range [{int(topk_ids.min())}, {int(topk_ids.max())}]")
     if not is_gpu_available():
         raise RuntimeError("row_attention_stage4_cupy called but GPU is not available; caller must dispatch via is_gpu_available().")
     _ensure_kernels_inited()

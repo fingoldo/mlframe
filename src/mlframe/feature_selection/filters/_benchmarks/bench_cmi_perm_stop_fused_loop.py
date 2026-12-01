@@ -146,6 +146,8 @@ def bench():
         b = new_null_dist(x, y, z, K_x, K_y, K_z, B, 7)
         max_abs = float(np.max(np.abs(a - b)))
         bit_id = bool(np.array_equal(a, b))
+        if not bit_id:
+            raise AssertionError(f"fused null distribution differs from the old loop at n={n} (max_abs={max_abs:.2e})")
         # timing best-of-5
         args = (x, y, z, K_x, K_y, K_z, B, 1)
         to = _best_of5(old_null_dist, args)

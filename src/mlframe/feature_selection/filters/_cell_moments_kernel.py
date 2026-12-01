@@ -300,20 +300,24 @@ extern "C" __global__ void det_cell_centred(const long long* codes, const double
 """
 
 _DET_KERNELS: Optional[tuple] = None
+_DET_UNAVAILABLE = False
 _DET_TARGET_THREADS = 32768
 _DET_MAX_SEGMENTS = 512
 
 
 def _det_kernels(cp) -> Optional[tuple]:
     """Compile (once) the deterministic kernels; ``None`` when the device cannot build them."""
-    global _DET_KERNELS
-    if _DET_KERNELS is not None:
+    global _DET_KERNELS, _DET_UNAVAILABLE
+    if _DET_KERNELS is not None or _DET_UNAVAILABLE:
         return _DET_KERNELS
     try:
         k = (cp.RawKernel(_DET_PASS1_SRC, "det_cell_sums"), cp.RawKernel(_DET_PASS2_SRC, "det_cell_centred"))
         k[0].compile()
         k[1].compile()
         _DET_KERNELS = k
+    except ImportError as exc:
+        _DET_UNAVAILABLE = True  # a missing toolkit stays missing for the process
+        logger.warning("deterministic cell-moment kernels unavailable (%s: %s); the atomic form is used for this process", type(exc).__name__, exc)
     except Exception as exc:
         log_throttle(logger, "cell_moments.det_kernels", logging.WARNING, "deterministic cell-moment kernels failed to build (%s: %s); the atomic form is used for this call", type(exc).__name__, exc)
     return _DET_KERNELS

@@ -9,7 +9,7 @@ Four tiers, each with a job the others cannot do:
 
 * **smoke** -- seconds. Two arms, two beds, one seed. It answers "does the harness still run", which is
   the question a pull request needs answered and the only one it can afford.
-* **nightly** -- hours. Every arm, a third of the beds, three seeds. Enough to notice a regression in an
+* **nightly** -- hours. Every arm, every bed, three seeds. Enough to notice a regression in an
   arm, not enough to publish.
 * **weekly** -- a day or two. Every arm, every bed, twenty seeds, which is the pre-registered floor for
   the paired test to resolve the effects this suite cares about.

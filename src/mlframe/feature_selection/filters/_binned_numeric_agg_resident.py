@@ -38,7 +38,8 @@ fold-id / code / fallback-mask structure is identical.
 GATE: engages ONLY under ``fe_gpu_device_born_binagg_enabled`` (DEFAULT ON under
 ``fe_gpu_strict_resident_enabled``, opt-out ``MLFRAME_FE_GPU_DEVICE_BORN_BINAGG=0``). On ANY cupy error / no
 cupy / non-strict it returns ``None`` and the caller takes the EXACT host ``local_mi_gate`` (byte-identical
-default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
+default path untouched). This module itself NEVER calls ``free_all_blocks`` (mempool teardown owns that); the only
+sibling exceptions are ``_binned_numeric_agg_cands._release_device_caches`` and ``_bootstrap_rank_mi_gpu.distinct_walk_gpu``, which drop pool blocks around their own big scratch.
 """
 
 from __future__ import annotations

@@ -25,8 +25,8 @@ logger = logging.getLogger("mlframe.feature_selection.filters._dynamic_cluster_d
 def _run_member_null(state: Any, anchor: int, target: Any, S_minus_anchor: list, member_idx: int, member_rel: float, B_: int) -> float:
     """Delegate to ``_dcd_swap_null.run_member_null`` for a p-value on the member candidate's relevance."""
     # The B-permutation null is parallelized across cores in ``_dcd_swap_null.run_member_null``:
-    # it pre-generates all B shuffles of ONLY the member column (SAME rng sequence -> bit-identical
-    # permutation multiset / p-value), then ``prange``s the per-draw conditional MI over a thread-local
+    # it pre-generates all B shuffles of ONLY the member column (per-draw seeds from the same rng: the same
+    # null distribution as the serial path, not the same draws), then ``prange``s the per-draw conditional MI over a thread-local
     # shuffled column against the precomputed (Z)/(Y,Z) class labelings - NO frame copy, NO mutate-restore
     # on the parallel path (Z and Y are read read-only from state.factors_data, the shuffled X is passed
     # directly). Tiny B falls back to the exact serial mutate-and-restore path. H(Z)/H(Y,Z) are hoisted once

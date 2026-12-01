@@ -73,3 +73,25 @@ Scope: all 44 files of manifest `32_feature_selection-25.txt` (RFECV package und
 - 32-F11: FIXED. _univariate_ht.py: Mann-Whitney, Kruskal-Wallis, Kendall and to_numpy paths use np.float64 instead of the relaxed crit dtype; the chi2 count table keeps the crit dtype. Tests: test_32_f11_rank_test_keeps_float64_resolution
 
 - 32-F12: FIXED. _stability_select.py: each estimator's FI vector is max-abs normalised before summing into the bootstrap vote. Tests: test_32_f12_stability_votes_are_scale_normalised
+
+- 32-F13: FIXED. rfecv/_finalize.py: removed the unused, scale-inconsistent best_nfeatures/best_score refresh in _run_sffs_swap_stage. It now returns None and the caller no longer assigns the result. tests/feature_selection/test_cluster15_swap_rollback.py updated: it pinned the old return value, so it now asserts the result is None. Tests: tests/feature_selection/test_cluster15_swap_rollback.py (updated)
+
+- 32-F14: FIXED. rfecv/_fit_fold.py _apply_fold_prescreen now calls _prescreen._fold_universe_key(train_index) instead of re-implementing the hash inline. Tests: tests/feature_selection/wrappers/rfecv/test_prescreen_nested_honest.py (existing, passes)
+
+- 32-F15: FIXED. _fit_outer_loop.py: the dummy-submission comment now matches the True default (submit_dummy_to_optimizer=False is the opt-out). _fit.py: the multioutput_strategy comment now says the default is 'union' and only None falls through to NotImplementedError. Tests: textual fix, none needed
+
+- 32-F16: FIXED. bench_cb_border_cache_e2e.py: the identity check now compares cv_mean_perf and cv_std_perf explicitly and raises if those columns are missing, instead of an empty all(...).
+
+- 32-F17: FIXED. bench_cpx31_outer_loop.py now times the real _fit_outer_loop._select_candidate_features with get_next_features_subset stubbed, comparing fi_decay_rate 0 against 0.5. Removing the fi_run_order guard would erase the gap. Ran it: 2.4x to 6.4x. Tests: ran the script
+
+- 32-F18: FIXED. profile_futility_stop.py: _trace uses N=p-i with p>n_iters (p=max(88,n_iters+1)), so all traced sizes are positive and distinct. full_n follows p, and _trace raises if p<=n_iters. Tests: ran the script
+
+- 32-F19: FIXED. bench_rfecv_futility_stop.py pick_one_se_max now uses production band_half_width from _one_se_band (std/sqrt(k-1)). bench_rfecv_one_se_seeds.py now imports _replay from the src module bench_rfecv_one_se_rule instead of the tests package. Tests: import and smoke check
+
+- 32-F20: FIXED. rfecv/__init__.py docstring now lists the real cv_results_ keys (nfeatures, cv_mean_perf, cv_std_perf, split{k}_test_score) and drops the never-set estimator_. _configs.py: the 'validator at the bottom' remark now points at a new parity test, and must_include/must_exclude are typed Optional[List[Union[str,int]]]. Tests: tests/feature_selection/wrappers/rfecv/test_rfecv_config_default_parity.py
+
+- 32-F21: FIXED. rfecv/_prescreen.py callable branch now uses falsy-means-no-cap (`_topk and ...`). _fit.py _stash_prescreen_universe logs a throttled WARNING when a prescreen keeps no features and the full universe is searched instead. Tests: tests/feature_selection/test_cluster15_prescreen_topk_zero.py (existing, passes)
+
+- 32-F22: PARTIAL. rfecv/_fit.py _apply_auto_tune: each fit first restores the knobs the previous fit auto-tuned (unless the caller changed them since), then re-derives the suggestion from the new data. Remaining: tuned values are still public attributes after fit, so clone()/get_params() see them. Moving them to private attributes means changing every reader of those knobs, which is an owner decision. I added no dedicated refit regression test. Tests: no dedicated test; existing auto_tune tests not rerun
+
+- 32-F23: RESOLVED. The claim is unreachable in practice: Python max() over a slice returns NaN only when the NaN is first, and then that NaN index fails its own >= test, so valid N are never skipped (_stability_select.py plateau loop). I still made it explicit: _order is built from _finite_nz_idx only. The test is a pin and passes on the pre-fix code too. Tests: tests/feature_selection/wrappers/rfecv/test_rfecv_plateau_rule_ignores_nan_means.py

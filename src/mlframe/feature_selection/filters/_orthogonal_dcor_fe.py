@@ -90,14 +90,14 @@ __all__ = [
 ]
 
 def _u_centered_distance_matrix(z: np.ndarray) -> np.ndarray:
-    """Build the double-centred Euclidean distance matrix used by the
+    """Build the V-centred (double-centred, biased V-statistic) Euclidean distance matrix used by the
     Szekely-Rizzo dCor estimator.
 
     Given a 1-D array ``z`` of length ``n``, returns the ``n x n`` matrix
     ``A`` with entries ``a_ij - a_i. - a_.j + a_..`` where
     ``a_ij = |z_i - z_j|``. The double centring is what makes ``mean(A * B)``
-    a valid covariance-like measure: independent ``z`` and ``w`` give
-    ``mean(A * B) = 0``.
+    a covariance-like measure: for independent ``z`` and ``w``
+    ``mean(A * B)`` tends to 0 as n grows but is not exactly 0 at finite n (V-statistic bias; no U-centring).
     """
     # Intentional float64: the double-centred m x m sums lose precision in float32 (the batch kernel builds its x side in double too); a float32 matrix here made the
     # per-column dCor differ from the batched one in the 5th-6th digit (test_auto_scorer_bootstrap_batch_equivalence)
@@ -163,13 +163,14 @@ def distance_correlation(
 
     ``dCor(X, Y) = sqrt( dCov^2(X, Y) / sqrt(dVar^2(X) * dVar^2(Y)) )``
     where ``dCov^2 = mean(A * B)``, ``dVar^2(X) = mean(A * A)``,
-    ``dVar^2(Y) = mean(B * B)``, and ``A`` / ``B`` are the U-centred
-    Euclidean distance matrices of ``x`` / ``y``.
+    ``dVar^2(Y) = mean(B * B)``, and ``A`` / ``B`` are the V-centred
+    (biased, ``a_ij - a_i. - a_.j + a_..``) Euclidean distance matrices of ``x`` / ``y``.
 
     Key properties (Szekely-Rizzo 2007):
 
-    * ``dCor(X, Y) == 0`` iff ``X`` and ``Y`` are INDEPENDENT (this is the
-      headline property - Pearson lacks this iff guarantee).
+    * Population ``dCor(X, Y) == 0`` iff ``X`` and ``Y`` are INDEPENDENT (this is the
+      headline property - Pearson lacks this iff guarantee). The finite-sample V-statistic value is
+      NOT exactly 0 under independence, so do not use 0 as a null.
     * ``0 <= dCor(X, Y) <= 1``.
     * Symmetric: ``dCor(X, Y) == dCor(Y, X)``.
     * Detects ANY relationship (monotone, non-monotone, non-functional),

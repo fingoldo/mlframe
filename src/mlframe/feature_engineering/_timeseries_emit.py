@@ -110,7 +110,7 @@ def _emit_ratios(
         raw_vals[1:],
         raw_vals[:-1],
         span_correction=span_corrections.get(var, span_corrections.get("", _DEFAULT_SPAN_CORRECTION)),
-        na_fill=na_fills.get(var, na_fills.get("")),
+        na_fill=na_fills.get(var, na_fills.get("", _DEFAULT_NA_FILL)),
     )
     custom_numaggs_kwds_ratios = numaggs_kwds.copy()
     custom_numaggs_kwds_ratios["return_profit_factor"] = True
@@ -151,7 +151,7 @@ def _emit_weighted(
     pads with 0.0 to preserve the per-row feature-width contract (P0 fix: previously divided by
     zero, producing inf/NaN columns)."""
     for weighting_var in weighting_vars:
-        if weighting_var not in var and weighting_var in window_df:
+        if weighting_var != var and weighting_var in window_df:
             weighting_values = window_df.loc[idx, weighting_var].values
             w_sum = weighting_values.sum()
             if w_sum == 0 or len(weighting_values) != len(raw_vals):

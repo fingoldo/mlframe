@@ -8,9 +8,10 @@ The B-loop is the bottleneck at production ``B`` (default ``swap_npermutations=1
 
 This module parallelizes the B-loop across cores WITHOUT copying the frame:
 
-  1. **Serial, cheap:** pre-generate all ``B`` shuffles of ONLY the member column into a ``(B, n)`` int64
-     array using the SAME ``rng_m`` sequence the serial path used - so the permutation multiset (and thus
-     the p-value) is bit-identical. ``B * n * 8`` bytes (e.g. 199 x 30k x 8 = 47 MB), NOT a frame copy.
+  1. **Serial, cheap:** draw one per-row seed per shuffle from ``rng_m`` and shuffle ONLY the member column with numba
+     ``np.random`` into a ``(B, n)`` int64 array. The null distribution is the same as the serial path's (each draw is a
+     uniform permutation) but the individual draws differ; only the ``B < 8`` serial path keeps the legacy ``rng_m``
+     draws. ``B * n * 8`` bytes (e.g. 199 x 30k x 8 = 47 MB), NOT a frame copy.
   2. **Parallel, expensive:** ``prange`` over the ``B`` shuffles, each iteration computing the per-draw
      conditional MI from a THREAD-LOCAL shuffled column against the precomputed ``(Z)`` and ``(Y,Z)`` class
      labelings. No iteration touches ``state.factors_data`` (Z and Y are read from it read-only, the shuffled
@@ -24,8 +25,8 @@ sum the SAME nonzero-frequency multiset in a different order -> a ~1e-15 FP redu
 move the ``null_rel >= member_rel`` count (the p-value is unchanged; validated in the regression test).
 
 Selection contract (CLAUDE.md FE/MRMR bar): the member-null p-value ``(n_exceed + 1) / (B + 1)`` and hence the
-swap accept/reject decision at ``swap_alpha`` are unchanged. Because the shuffles are pre-generated with the
-same rng, the p-value is bit-identical in practice, exceeding the (looser) selection-equivalence requirement.
+swap accept/reject decision at ``swap_alpha`` are statistically unchanged. The parallel path draws different (still uniform)
+permutations than the serial path, so p-values agree in distribution, not bit for bit.
 """
 from __future__ import annotations
 

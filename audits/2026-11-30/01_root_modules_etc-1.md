@@ -79,3 +79,31 @@ Scope: all 73 files of `audits/2026-11-30/manifests/01_root_modules_etc-1.txt` (
 - 01-F14: FIXED. _numba_cache_deps.py: the decorator regex allows leading indent and underscore aliases (@_njit), and the def regex allows any indent. policy.py and ensembling.py now report 3 and 4 jit names (previously 0). Tests: test_f14
 
 - 01-F15: PARTIAL. _ktc_dispatch_shared.py get_ktc_cache narrows the debug path to ImportError and WARNs (throttled) on any other exception. The calibration _get_cache duplicate is kept, because existing tests patch and assert on it (tests/calibration/test_calibration_fixes.py and tests/inference/test_ktc_dispatch_functions.py); deleting it is a separate refactor. Tests: test_f15
+
+- 01-F16: FIXED. apply_group_zero_sum_constraint_multi raises ValueError when len(target_sums) != len(groups). Tests: tests/calibration/test_calibration_input_guards_and_binning.py
+
+- 01-F17: FIXED. quality.make_custom_calibration_plot: plt.close only when fig is not None; skip_plotting forwarded to competing-probs calls. Tests: tests/calibration/test_calibration_input_guards_and_binning.py
+
+- 01-F18: FIXED. estimate_calibration_quality_binned drops non-finite y_pred/y_true rows before argsort when indices is None. Tests: tests/calibration/test_calibration_input_guards_and_binning.py
+
+- 01-F19: FIXED. mutual_information_score uses np.asarray(y).reshape(-1,1). Tests: tests/calibration/test_calibration_input_guards_and_binning.py
+
+- 01-F20: FIXED. _single_oof_confidence treats positives as label == 1 (documented semantics). Tests: tests/calibration/test_calibration_input_guards_and_binning.py
+
+- 01-F21: FIXED. pick_best_calibrator docstring: removed 'refit for deployment' claims (caller refits), moved selection/inner_cv_splits docs into Parameters.
+
+- 01-F22: FIXED. optimize_persistence_floor docstring states actual keys threshold/score and the difference from optimize_decision_threshold.
+
+- 01-F23: FIXED. generate_similar_probs_by_ranking and module header now say bin-membership-preserving, not rank-preserving.
+
+- 01-F24: FIXED. _patch_colorama_reinit_storm also rebinds colorama.init (package-level name). Tests: tests/test_colorama_init_patch_covers_package_binding.py
+
+- 01-F25: FIXED. odds_ratio_combine validates on_correlation_violation in (warn, fallback) and weights shape up front; docstring says supplied weights are pooled in fallback. Tests: tests/calibration/test_calibration_input_guards_and_binning.py
+
+- 01-F26: RESOLVED. Already renamed to _guard_calib_test_overlap in _post_train_calibrators.py:362 (audit row 01-F6 FIXED); no remaining references to the old name. Tests: existing test_cluster22_throttle_key_stable.py passes
+
+- 01-F27: FIXED. bench passes selection='same_oof' in every call and raises if the patched legacy function was never invoked.
+
+- 01-F28: FIXED. bench_ece_nbins imports DEFAULT_ECE_NBINS and uses it as the head-to-head baseline and in text.
+
+- 01-F29: FIXED. bench uses production bin formula (ranks-1)*n_bins//n; docstring describes argsort variants as rejected alternatives.

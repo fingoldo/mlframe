@@ -9,7 +9,8 @@ Mechanism (binary):
    - vanilla XGBoost (different histogram, different regularization)
 2. Compute OOF predicted probability from each model.
 3. Expose 6 features per row:
-   - ``proba_lgb``, ``proba_focal``, ``proba_xgb`` — raw OOF predictions
+   - ``proba_lgb``, ``proba_focal``, ``proba_xgb`` — raw OOF predictions. The ``proba_`` prefix is kept for schema stability under
+     ``task="regression"``, where these are regression predictions and ``proba_focal`` is the median (quantile alpha=0.5) LightGBM, not a focal model
    - ``proba_mean`` = mean of 3 predictions
    - ``proba_std`` = std of 3 predictions (DISAGREEMENT signal)
    - ``proba_range`` = max - min (worst-case disagreement)
@@ -154,7 +155,7 @@ def compute_multi_aux_features(
         m_xgb = _fit_aux_xgb(Xt, y_t, task=task, seed=fold_seed + 2, n_estimators=n_estimators, max_depth=max_depth)
         # Predictions on query.
         p1 = _predict_proba(m_lgb, Xq, task=task, focal=False)
-        p2 = _predict_proba(m_focal, Xq, task=task, focal=True if task == "binary" else False)
+        p2 = _predict_proba(m_focal, Xq, task=task, focal=task == "binary")
         p3 = _predict_proba(m_xgb, Xq, task=task, focal=False)
         preds = np.stack([p1, p2, p3], axis=1)  # (n_q, 3)
         mean = preds.mean(axis=1)

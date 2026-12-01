@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # Refuse PySR runs whose sampled frame would exceed this many bytes after polars-side imputation. PySR routes the full ndarray through sklearn ``check_array``, which densifies once on the Python side and once again inside Julia -- on 100+ GB frames the doubled materialisation is the actual OOM trigger. Override via ``MLFRAME_PYSR_INPUT_BYTES_LIMIT``.
 _DEFAULT_PYSR_INPUT_BYTES_LIMIT = 2_000_000_000
 
-# Module-level lock serialises Julia access across concurrent joblib workers. PySR spawns Julia subprocesses that contend for the same .julia/ precompile cache and shared memory; the lock keeps them sequential per-process.
+# Module-level lock serialises Julia access across threads of ONE process (it is not shared with process-based joblib workers). PySR spawns Julia subprocesses that contend for the same .julia/ precompile cache and shared memory; the lock keeps them sequential per-process.
 #
 # CONTRACT: callers MUST set ``n_jobs=1`` at the joblib level when ``pysr_enabled=True``. The lock is held across the entire ``model.fit()`` call (potentially hours on tabular FE search), so any sibling worker waiting on PySR FE blocks for the same duration. Throughput-oriented FE parallelism is incompatible with PySR; pick one.
 _PYSR_LOCK = threading.Lock()

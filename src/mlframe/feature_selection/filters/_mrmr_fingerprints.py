@@ -49,7 +49,6 @@ from mlframe.feature_selection.wrappers import RFECV  # noqa: F401
 
 from mlframe.feature_engineering.numerical import histogram  # noqa: F401 -- re-exported for mrmr/__init__.py
 from mlframe.feature_engineering.shared import (  # noqa: F401 -- re-exported for mrmr/__init__.py
-    astropy_histogram as _astropy_histogram,
     resolve_astropy_histogram as _resolve_astropy_histogram,
 )
 

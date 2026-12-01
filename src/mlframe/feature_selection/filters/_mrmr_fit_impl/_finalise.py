@@ -145,6 +145,12 @@ def _rank_raw_candidates(self, _name_to_cols_idx, _cached):
 _FALLBACK_FAMILY_MIN = 64
 
 
+def _rescue_seed(self) -> int:
+    """The permutation seed of the rescue gates: the estimator's integer ``random_seed``, 0 when it is unset or not an integer."""
+    seed = getattr(self, "random_seed", None)
+    return int(seed) if isinstance(seed, (int, np.integer)) and not isinstance(seed, bool) else 0
+
+
 def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_floor, _rescue_cap, _family=None):
     """Run the permutation-significance gate and the redundancy dedup over the above-floor candidates; returns the accepted input-space indices."""
     # (1) Permutation-significance gate + (2) redundancy dedup, computed on the screen's own ``data`` / ``nbins`` so the binning matches ``cached_MIs``. Both reuse the
@@ -214,7 +220,7 @@ def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_fl
         # FAIL CLOSED: a significance probe that cannot answer must read as "not significant", so the candidates it covers are dropped.
         try:
             _obs, _null_max = fallback_maxt_floor(
-                data, nbins, int(target_indices[0]), _scan_cols, FAMILY_ALPHA, honest_codes_fn=getattr(self, "_honest_null_codes_fn", None)
+                data, nbins, int(target_indices[0]), _scan_cols, FAMILY_ALPHA, seed=_rescue_seed(self), honest_codes_fn=getattr(self, "_honest_null_codes_fn", None)
             )
         except Exception as e:
             logger.warning("MRMR rescue: significance probe raised %s (%s); dropping the candidate(s) it covers.", type(e).__name__, e)
@@ -224,7 +230,7 @@ def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_fl
                 # What clears the first test is tested again on ten times the permutations at a stricter level: 999 of them cannot resolve below 0.001, and a noise column at
                 # that level (one dataset in a thousand) was rescued as significant.
                 _obs2, _null2 = fallback_maxt_floor(
-                    data, nbins, int(target_indices[0]), _scan_cols, FAMILY_ALPHA, n_perm=FALLBACK_CONFIRM_PERMUTATIONS, seed=1,
+                    data, nbins, int(target_indices[0]), _scan_cols, FAMILY_ALPHA, n_perm=FALLBACK_CONFIRM_PERMUTATIONS, seed=_rescue_seed(self) + 1,
                     honest_codes_fn=getattr(self, "_honest_null_codes_fn", None),
                 )
                 _first = _first & exact_pvalue_pass(_obs2, _null2, CONFIRMED_ALPHA)
@@ -273,7 +279,7 @@ def _accept_rescue_candidates(self, data, nbins, target_indices, cols, _above_fl
     return list(_accepted)
 
 
-def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=None, family_cols=None) -> float:
+def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=None, family_cols=None, seed: int = 0) -> float:
     """Permutation p-value of one column's marginal MI against the target, family-wise over ``family_cols`` (the candidates the column was picked from) when given: ``(1 + R) / (B + 1)``, R = null maxima at or above the observed MI (the same null as the rescue gate).
 
     NaN when the test cannot run; a NaN p-value never makes a column look informative (see ``_commit_fallback_support``).
@@ -282,7 +288,7 @@ def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=No
 
     try:
         pool = [int(cols_index)] + [int(c) for c in (family_cols or ()) if int(c) != int(cols_index)]  # the column first: its observed MI is ``obs[0]``
-        obs, null_max = fallback_maxt_floor(data, nbins, int(target_index), pool, FAMILY_ALPHA, honest_codes_fn=honest_codes_fn)
+        obs, null_max = fallback_maxt_floor(data, nbins, int(target_index), pool, FAMILY_ALPHA, seed=seed, honest_codes_fn=honest_codes_fn)
         # Intentional float64: gain statistics of the finalisation
         null_sorted = np.sort(np.asarray(null_max, dtype=np.float64))
         exceed = null_sorted.shape[0] - np.searchsorted(null_sorted, float(np.asarray(obs).ravel()[0]), side="left")
@@ -292,7 +298,7 @@ def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=No
         # A column that clears the first test is judged again on ten times the permutations: with 999 of them the p-value cannot resolve below 0.001, and a noise column
         # at that level (one dataset in a thousand) would otherwise be reported as informative.
         obs2, null2 = fallback_maxt_floor(
-            data, nbins, int(target_index), pool, FAMILY_ALPHA, n_perm=FALLBACK_CONFIRM_PERMUTATIONS, seed=1, honest_codes_fn=honest_codes_fn
+            data, nbins, int(target_index), pool, FAMILY_ALPHA, n_perm=FALLBACK_CONFIRM_PERMUTATIONS, seed=seed + 1, honest_codes_fn=honest_codes_fn
         )
         # Intentional float64: gain statistics of the finalisation
         sorted2 = np.sort(np.asarray(null2, dtype=np.float64))
@@ -303,14 +309,16 @@ def _top_column_pvalue(data, nbins, target_index, cols_index, honest_codes_fn=No
         return float("nan")
 
 
-def _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_value=float("nan")):
-    """Install the rescued support and its metadata on ``self``; returns the user-facing fallback message."""
+def _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_value=float("nan"), top_mi=None):
+    """Install the rescued support and its metadata on ``self``; returns the user-facing fallback message.
+
+    ``top_mi`` is the MI of the kept column ``_topk[0]`` (the column ``p_value`` belongs to); without it the best-ranked candidate of ``_raw_mi`` stands in."""
     # int64 to match every other support_ assignment in the fit body; a bare np.array(list[int]) is
     # int32 on Windows, an inconsistency that can bite dtype-sensitive downstream concatenation.
     self.support_ = np.array(_topk, dtype=np.int64)
     self.n_features_ = len(_topk) + n_engineered_out
     self.fallback_used_ = True
-    _top_mi = float(_raw_mi[0][1]) if _raw_mi else 0.0
+    _top_mi = float(top_mi) if top_mi is not None else (float(_raw_mi[0][1]) if _raw_mi else 0.0)
     # Informative means the kept column carries signal: a positive MI AND a permutation p-value that passes the significance level. Positive MI alone is not evidence (pure noise keeps a column with MI 0.0032 and reported uninformative=False).
     from ._fallback_maxt import CONFIRMED_ALPHA
     _p_ok = bool(np.isfinite(p_value) and p_value <= CONFIRMED_ALPHA)
@@ -425,12 +433,16 @@ def _apply_min_features_fallback(self, _min_fb, cols, data, target_indices, nbin
                 _p_top = float("nan")
                 _top_name = self.feature_names_in_[_topk[0]] if _topk[0] < len(self.feature_names_in_) else None
                 _top_cols = _name_to_cols_idx.get(_top_name)
+                # The kept column's own MI (it may not be the global top-MI candidate: the gates skip insignificant / redundant ones).
+                _top_mi_kept = next((_m for (_i, _m, _c) in _raw_mi if _i == _topk[0]), None)
+                if _top_mi_kept is None and _top_cols is not None:
+                    _top_mi_kept = float(_cached.get((_top_cols,), 0.0))
                 if _top_cols is not None:
                     _p_top = _top_column_pvalue(
                         data, nbins, int(target_indices[0]), _top_cols, honest_codes_fn=getattr(self, "_honest_null_codes_fn", None),
-                        family_cols=[_c for (_, _, _c) in _raw_mi if _c is not None],
+                        family_cols=[_c for (_, _, _c) in _raw_mi if _c is not None], seed=_rescue_seed(self),
                     )
-                _fallback_msg = _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_value=_p_top)
+                _fallback_msg = _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_value=_p_top, top_mi=_top_mi_kept)
         except Warning:  # a warning promoted to an error by the caller's filter (simplefilter("error")) is theirs to receive, not a fallback failure
             raise
         except Exception as _exc:
@@ -570,19 +582,17 @@ def _finalise_fs_results(
     fresh top-level import here would reintroduce the same cycle, and ``signature``/``ran_out_of_time``
     are plain fit-body locals with no ``self`` attribute to read them back from before this tail runs.
     Returns ``self`` (the direct return value of ``_fit_impl`` itself)."""
-    _ret_finalise_fs_results_part1 = _finalise_fs_results_part1(
+    return _finalise_fs_results_part1(
         align_mrmr_gains, hashable_params_signature, mrmr_cache_bytes_total, cache_key, fit_cache_lock, verbose, predictors, self, signature, start_time,
         ran_out_of_time, cols, classes_y, data, nbins, X, MRMR,
     )
-    if _ret_finalise_fs_results_part1[0]:
-        return _ret_finalise_fs_results_part1[1]
 
 
 def _finalise_fs_results_part1(
     align_mrmr_gains: Any, hashable_params_signature: Any, mrmr_cache_bytes_total: Any, cache_key: Any, fit_cache_lock: Any, verbose: Any, predictors: Any,
     self: Any, signature: Any, start_time: Any, ran_out_of_time: Any, cols: Any, classes_y: Any, data: Any, nbins: Any, X: Any, MRMR: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_finalise_fs_results`` (part 1); returns the names the caller still uses."""
+) -> Any:
+    """Extracted block of ``_finalise_fs_results`` (part 1); returns ``self`` (the fitted estimator)."""
     _align_mrmr_gains = align_mrmr_gains
     _hashable_params_signature = hashable_params_signature
     _mrmr_cache_bytes_total = mrmr_cache_bytes_total
@@ -703,7 +713,7 @@ def _finalise_fs_results_part1(
     # thread's instance by ANOTHER thread's eviction walk).
     _store_fit_cache(self, _cache_key, _MRMR_FIT_CACHE_LOCK, MRMR, _mrmr_cache_bytes_total)
 
-    return True, (self)
+    return self
 
 
 def _store_fit_cache(self, _cache_key, _MRMR_FIT_CACHE_LOCK, MRMR, _mrmr_cache_bytes_total):

@@ -64,7 +64,8 @@ def leak_ablation(sets_ab: dict, ya: np.ndarray, yb_: np.ndarray, models: dict |
 
 
 def replay_proof(recipe: dict, replay_fn, XB: np.ndarray, ref: np.ndarray, rng) -> dict:
-    """Prove ``replay_fn(recipe, X)`` is a pure function of X: (1) equals the fit-time column ``ref`` computed by the fitting code path, (2) survives a JSON round trip,
+    """Prove ``replay_fn(recipe, X)`` is a pure function of X: (1) equals the reference column ``ref`` supplied by the caller (it is only as independent as the caller makes it: ``run_ops`` passes a second replay call,
+    because the fit-time column lives on the fit half and is out-of-fold, so it is not comparable on the held-out half), (2) survives a JSON round trip,
     (3) identical through a DataFrame addressed by column name, (4) row-permutation equivariant, (5) single-row batches agree with the full batch. Returns booleans.
     """
     base = replay_fn(recipe, XB)

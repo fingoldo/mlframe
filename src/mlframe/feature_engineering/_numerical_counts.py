@@ -93,7 +93,10 @@ def _fused_nunique_modes_quantiles_kernel(s: np.ndarray, q: np.ndarray, max_mode
         if hi > n - 1:
             hi = n - 1
         g = h - fl
-        quantiles[k] = s[lo] * (1.0 - g) + s[hi] * g
+        if g == 0.0:
+            quantiles[k] = s[lo]  # avoids inf * 0 = NaN when s[hi] is inf
+        else:
+            quantiles[k] = s[lo] * (1.0 - g) + s[hi] * g
 
     return float(nuniques), modes_min, modes_max, modes_mean, modes_qty, quantiles
 

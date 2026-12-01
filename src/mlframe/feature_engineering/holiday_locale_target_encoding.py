@@ -30,7 +30,10 @@ def holiday_name_target_encode_cross_locale(
     cross_locale_shrinkage: Optional[float] = None,
     causal_prior: bool = False,
 ) -> np.ndarray:
-    """Ordered (causal, leakage-safe) target encoding of a per-(country, holiday-name) key.
+    """Ordered (causal) target encoding of a per-(country, holiday-name) key; leakage-safe only with ``causal_prior=True``.
+
+    With the default ``causal_prior=False`` the scalar prior is the mean of ALL ``y`` (including later rows), a mild
+    look-ahead that fades with n; see ``causal_prior`` below.
 
     Same causal-expanding-mean contract as ``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode``,
     specialized to a two-level (country, holiday-name) hierarchy. Default behavior (``cross_locale_shrinkage=None``)

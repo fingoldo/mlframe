@@ -64,7 +64,10 @@ def _snapshot_stats_for_k(
             reducer = getattr(np, f"nan{stat}", None)
             if reducer is None:
                 reducer = getattr(np, stat)
-            out[f"{column_prefix}_{col}_{stat}"] = reducer(neighbor_vals, axis=1)
+            agg = reducer(neighbor_vals, axis=1)
+            if stat == "sum":
+                agg = np.where(np.isnan(neighbor_vals).all(axis=1), np.nan, agg)
+            out[f"{column_prefix}_{col}_{stat}"] = agg
 
     k_eff = dists_k.shape[1]
     first_nn = dists_k[:, 0]
@@ -102,8 +105,8 @@ def compute_cross_sectional_neighbor_features(
         Number of nearest OTHER snapshots. Ignored (as the base radius) when ``k_values`` is given --
         use ``k_values`` instead in that case.
     agg_stats
-        Aggregate stats computed over the neighbor snapshots' own vectors, per feature column: any pandas
-        reduction name (``"mean"``, ``"std"``, ``"min"``, ``"max"``, ``"median"``, ...).
+        Aggregate stats computed over the neighbor snapshots' own vectors, per feature column: one of
+        ``"mean"``, ``"median"``, ``"min"``, ``"max"``, ``"sum"``, ``"std"``, ``"var"`` (anything else raises ``ValueError``).
     column_prefix
         Output column-name prefix.
     k_values

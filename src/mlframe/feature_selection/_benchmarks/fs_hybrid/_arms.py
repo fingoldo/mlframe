@@ -213,7 +213,8 @@ def _integer_bins(values: np.ndarray, n_bins: int) -> np.ndarray:
     if uniq.size <= 1:
         return np.zeros(v.shape[0], dtype=np.int64)
     if uniq.size <= n_bins:
-        return np.searchsorted(uniq, v).astype(np.int64)
+        # Non-finite rows take bin 0, as in the rank branch below, so codes stay inside 0..n_bins-1.
+        return np.where(np.isfinite(v), np.searchsorted(uniq, v), 0).astype(np.int64)
     # Ranks over the finite values only: argsort puts NaN last, so missing rows used to land in the top bin. Missing rows take bin 0.
     finite = np.isfinite(v)
     n_finite = int(finite.sum())

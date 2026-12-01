@@ -456,13 +456,10 @@ def _store_dummy_baseline_scores(self, state, verbose, ndigits, top_predictors_s
                 "Baseline with 0 features, score=%s +/- %s ~ %s",
                 f"{scores_mean:.{ndigits}f}", f"{scores_std:.{ndigits}f}", f"{final_score:.{ndigits}f}",
             )
-        # C2: NEW default does NOT submit the N=0 dummy
-        # to the MBH surrogate. On imbalanced accuracy/F1 the prior-strategy
-        # DummyClassifier scores close to the model and the surrogate's
-        # score-vs-N curve gets anchored at the steep (0, dummy) point,
-        # steering the optimizer toward small N. The dummy stays in
-        # cv_results_ for reporting but does NOT influence acquisition.
-        # Opt-in old behaviour via self.submit_dummy_to_optimizer=True.
+        # The N=0 dummy is submitted to the MBH surrogate by default (``submit_dummy_to_optimizer=True``). On imbalanced accuracy/F1 the
+        # prior-strategy DummyClassifier scores close to the model and anchors the surrogate's score-vs-N curve at the steep (0, dummy)
+        # point, steering the optimizer toward small N. Set ``submit_dummy_to_optimizer=False`` to keep the dummy in cv_results_ for
+        # reporting only, without influencing acquisition.
         if top_predictors_search_method == OptimumSearch.ModelBasedHeuristic and getattr(self, "submit_dummy_to_optimizer", False):
             state.Optimizer.submit_evaluations(candidates=[0], evaluations=[final_score], durations=[None])
 

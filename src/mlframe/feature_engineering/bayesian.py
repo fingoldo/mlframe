@@ -31,6 +31,8 @@ from typing import Optional
 import numpy as np
 from scipy.special import gammaln as _gammaln
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+
 try:
     import numba as _numba
     _NUMBA_AVAILABLE = True
@@ -203,7 +205,8 @@ if _NUMBA_AVAILABLE:
         take a predict-only branch (state carries forward with no correction). ``fastmath=False`` keeps exact IEEE op
         order so results are bit-identical to the pure-Python reference in ``_kf_single_segment`` -- the explicit
         ``isfinite`` NaN-gate branch also requires ``nnan`` to stay off. Returns a ``(T, 5)`` array of
-        (mean, var, innovation, innovation_var, log_lik) per timestep.
+        (mean, var, innovation, innovation_var, log_lik) per timestep. The state is seeded with the first finite
+        observation and the t=0 update runs against it, so row 0 carries a zero innovation (known degenerate row).
         """
         T = observations.size
         out = np.full((T, 5), np.nan, dtype=np.float64)
@@ -714,11 +717,11 @@ def _bocpd_numpy_segment(
             kappa = np.concatenate(([kappa0], kappa))
             alpha = np.concatenate(([alpha0], alpha))
             beta = np.concatenate(([beta0], beta))
-            if max_run_length > 0 and rl_probs.size > max_run_length:
-                rl_probs = rl_probs[:max_run_length]
+            if max_run_length > 0 and rl_probs.size > max_run_length + 1:
+                rl_probs = rl_probs[: max_run_length + 1]
                 rl_probs = rl_probs / max(rl_probs.sum(), 1e-300)
-                mu = mu[:max_run_length]; kappa = kappa[:max_run_length]
-                alpha = alpha[:max_run_length]; beta = beta[:max_run_length]
+                mu = mu[:max_run_length + 1]; kappa = kappa[:max_run_length + 1]
+                alpha = alpha[:max_run_length + 1]; beta = beta[:max_run_length + 1]
             out_p_change[idx_seg[t]] = rl_probs[0]
             rl_idx = np.arange(rl_probs.size, dtype=np.float64)
             out_expected_rl[idx_seg[t]] = float((rl_idx * rl_probs).sum())
@@ -744,11 +747,11 @@ def _bocpd_numpy_segment(
         mu = mu_new; kappa = kappa_new
         alpha = alpha_new; beta = beta_new
         rl_probs = rl_probs_new
-        if max_run_length > 0 and rl_probs.size > max_run_length:
-            rl_probs = rl_probs[:max_run_length]
+        if max_run_length > 0 and rl_probs.size > max_run_length + 1:
+            rl_probs = rl_probs[: max_run_length + 1]
             rl_probs = rl_probs / max(rl_probs.sum(), 1e-300)
-            mu = mu[:max_run_length]; kappa = kappa[:max_run_length]
-            alpha = alpha[:max_run_length]; beta = beta[:max_run_length]
+            mu = mu[:max_run_length + 1]; kappa = kappa[:max_run_length + 1]
+            alpha = alpha[:max_run_length + 1]; beta = beta[:max_run_length + 1]
         out_p_change[idx_seg[t]] = float(rl_probs[0])
         rl_idx = np.arange(rl_probs.size, dtype=np.float64)
         out_expected_rl[idx_seg[t]] = float((rl_idx * rl_probs).sum())
@@ -841,7 +844,8 @@ def bocpd_features(
         # MLFRAME_FE_RECURSION_BACKEND env, so the sweep cannot flip a concurrently-running caller's backend.
         backend = _force_backend if _force_backend in ("serial", "parallel") else dispatch_recursion_backend("fe_bocpd", n, int(starts.size))
         if backend == "parallel":
-            _bocpd_groups_parallel(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, p_s, ex_s, max_s, max_run_length)
+            with parallel_kernel_entry():
+                _bocpd_groups_parallel(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, p_s, ex_s, max_s, max_run_length)
         else:
             _bocpd_groups_serial(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, p_s, ex_s, max_s, max_run_length)
         out_p_change[sort_idx] = p_s

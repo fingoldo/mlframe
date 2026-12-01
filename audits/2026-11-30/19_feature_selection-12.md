@@ -26,3 +26,11 @@ Scope: slice of 40 files under src/mlframe/feature_selection/filters (GPU-reside
 - 19-F1: FIXED. _pct_rank_in_sorted returns 0.5 for NaN queries; inf keep 1.0/0.0. Tests: test_19_f1
 
 - 19-F2: FIXED. _heldout_hinge_r2_uplift takes prev_taus; baseline and candidate both include earlier accepted legs. Host and GPU twin (_heldout_uplift_gpu) updated; GPU path not run here (no CUDA). Tests: test_19_f2
+
+- 19-F3: FIXED. A NaN x is now mapped explicitly to position 0.0 at fit (oof_bin) and in apply_target_aware_group_bin, instead of landing in the top cell. Tests: tests/feature_selection/filters/test_grouped_fe_missing_values.py
+
+- 19-F4: FIXED. Broadcast lookup in _grouped_agg_fe omits non-finite group stats (except std, which keeps 0.0 like lookup_std), so the global fallback applies. Tests: tests/feature_selection/filters/test_grouped_fe_missing_values.py
+
+- 19-F5: FIXED. Removed the no-op kernel_tuning_cache branch and its debug-swallowing except from _resolve_grad_threshold; docstrings and module header now say env override then measured default. Tests: tests/feature_selection/fe/gates/test_gradient_seeder_input_checks.py (existing, passes)
+
+- 19-F6: FIXED. broadcast_lookup skips the identity-keyed prep cache for non-ndarray keys (new _prepare_keys helper); _prepared_keys docstring states the no-in-place-mutation contract. Tests: tests/feature_selection/filters/test_grouped_fe_missing_values.py

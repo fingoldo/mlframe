@@ -57,7 +57,8 @@ def compute_multi_temperature_attention(
     Per-temperature ``column_prefix`` is suffixed with ``_T{temp}`` so columns are uniquely named across temperatures.
 
     Note: this internally calls ``compute_row_attention`` once per temperature, so it runs the projection / OOF loop ``len(temperatures)`` times. For
-    ``temperatures=(0.3, 1.0, 3.0)`` that's a 3x cost over single-temperature attention. Use a smaller k if budget-constrained.
+    ``temperatures=(0.3, 1.0, 3.0)`` that's a 3x cost over single-temperature attention (the ANN index and projections are rebuilt per temperature:
+    sharing them needs a multi-temperature entry point in ``compute_row_attention``, not done here). Use a smaller k if budget-constrained.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=True)

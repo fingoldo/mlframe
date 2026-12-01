@@ -143,7 +143,7 @@ def _fe_stage_cascade_early_b(
     # mean/std/skew/kurt of numeric columns grouped by quantile-binned cells of other numerics. Runs in the
     # pre-FE region (before categorize_dataset) so the appended columns enter screening like any numeric, and
     # routes recipes through hybrid_orth_features_ so a selected binagg column lands in _engineered_recipes_.
-    X_acc = _fe_merge_new_columns(X_acc, _stage_binned_numeric_agg(self, _fe_family_on, X, y, _binned_agg_pre_recipes, verbose), X)
+    X_acc = _fe_merge_new_columns(X_acc, _stage_binned_numeric_agg(self, _fe_family_on, X, _y_np, _binned_agg_pre_recipes, verbose), X)
 
     # Layer 34 — COUNT + FREQUENCY ENCODING + CAT x NUM
     # INTERACTION (target-mean residual). Three independent master switches;
@@ -207,7 +207,7 @@ def _fe_stage_cascade_early_b_part1(
                     if _cnt_cfg:
                         _cnt_cols = [c for c in _cnt_cfg if c in X.columns and c not in _engineered_seen_l34]
                     else:
-                        # X is already augmented here: the auto branch must drop engineered columns exactly as the explicit branch does
+                        # X is not augmented within this cascade (the engineered names above live in X_acc), so this exclusion is defence in depth; the auto branch drops them exactly as the explicit branch does
                         # (and as ``_resolve_missing_cols`` below does for both), or a count recipe is built on a source transform() cannot replay.
                         _cnt_cols = [c for c in auto_detect_te_cols(X, min_card=5, max_card=500) if c not in _engineered_seen_l34]
                     _X_before_cnt_cols = list(X.columns)
@@ -736,7 +736,7 @@ def _lagged_diff_block(self, _fe_family_on, X, _l38_mi_gate, _l38_mi_gate_top_k,
     return X
 
 
-def _stage_binned_numeric_agg(self, _fe_family_on, X, y, _binned_agg_pre_recipes, verbose):
+def _stage_binned_numeric_agg(self, _fe_family_on, X, _y_np, _binned_agg_pre_recipes, verbose):
     """Run the binned numeric aggregate family when it is enabled."""
     if _fe_family_on("fe_binned_numeric_agg_enable", False):
         try:
@@ -746,7 +746,8 @@ def _stage_binned_numeric_agg(self, _fe_family_on, X, y, _binned_agg_pre_recipes
             _ba_large = fe_polars_exceeds(X)
             if _ba_large:
                 logger.info("MRMR.fit binned_numeric_agg: X is a large polars frame; the family reads a float32 copy of its numeric columns.")
-            _ba_y = np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=_crit_np_dtype()).ravel()
+            # ``_y_np`` is the target every other family scores: the joint class code for a 2-D merged target, the plain target otherwise.
+            _ba_y = np.asarray(_y_np, dtype=_crit_np_dtype()).ravel()
             _X_before_ba = list(X.columns)
             _bas_raw = getattr(self, "fe_binned_numeric_agg_stats", None)
             X_ba, _ba_appended, _ba_recipes = fe_decide_on_subsample(

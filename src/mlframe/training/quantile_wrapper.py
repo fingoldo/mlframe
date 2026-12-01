@@ -55,6 +55,17 @@ this list -- XGB's native multi-quantile path skips this wrapper.
 """
 
 
+def _accepts_sample_weight(est: BaseEstimator) -> bool:
+    """True when ``est.fit`` declares a ``sample_weight`` parameter or a ``**kwargs`` catch-all."""
+    import inspect
+
+    try:
+        params = inspect.signature(est.fit).parameters
+    except (TypeError, ValueError):
+        return True  # signature unavailable (C-extension): attempt the weighted fit and let real errors propagate
+    return "sample_weight" in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
 def _probe_alpha_param_name(base_estimator: BaseEstimator) -> str:
     """Identify which kwarg name the base estimator uses for the quantile.
 
@@ -151,6 +162,8 @@ class _QuantileMultiOutputWrapper(RegressorMixin, BaseEstimator):
             raise ValueError(f"_QuantileMultiOutputWrapper expects 1-D y; got shape {y_raw.shape}")
         y_arr = y_raw
         alphas = tuple(self.alphas)
+        if any(b < a for a, b in zip(alphas, alphas[1:])):
+            raise ValueError(f"_QuantileMultiOutputWrapper requires alphas sorted ascending; got {alphas}")
         alpha_param = _probe_alpha_param_name(self.base_estimator)
         n_jobs = _resolve_n_jobs(self.n_jobs, len(alphas))
 
@@ -160,18 +173,15 @@ class _QuantileMultiOutputWrapper(RegressorMixin, BaseEstimator):
             """Clone the base estimator, set its alpha-quantile param, and fit it on ``(X, y_arr)``, falling back to unweighted fit if ``sample_weight`` is unsupported."""
             est = clone(self.base_estimator)
             est.set_params(**{alpha_param: float(alpha)})
-            if sample_weight is not None:
-                try:
-                    est.fit(X, y_arr, sample_weight=sample_weight)
-                except TypeError:
-                    # Estimator doesn't accept sample_weight -> warn + fit unweighted.
+            if sample_weight is not None and _accepts_sample_weight(est):
+                est.fit(X, y_arr, sample_weight=sample_weight)
+            else:
+                if sample_weight is not None:
                     logger.warning(
-                        "_QuantileMultiOutputWrapper: %s does not accept " "sample_weight; fitting alpha=%g unweighted.",
+                        "_QuantileMultiOutputWrapper: %s does not accept sample_weight; fitting alpha=%g unweighted.",
                         type(est).__name__,
                         alpha,
                     )
-                    est.fit(X, y_arr)
-            else:
                 est.fit(X, y_arr)
             return est
 

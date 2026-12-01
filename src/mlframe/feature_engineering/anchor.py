@@ -639,7 +639,7 @@ def anchor_quadratic_extrapolation_features(
     * ``anchor_acceleration_K{N}`` — 2nd-order coefficient ``c``
     * ``quadratic_extrap_pred_K{N}`` — predicted ``y`` at current row
 
-    Falls back to linear (c=0) when fewer than 3 anchors are available.
+    Rows with fewer than 3 usable anchors stay NaN (there is no linear fallback).
     Use case: signals with curvature where linear extrap systematically
     lags inflections (vitals deceleration, geosteering layers with
     curvature, deceleration of a process). Leak-safe.
@@ -741,16 +741,16 @@ def anchor_ewm_features(
                 if den > 1e-12 * (den_scale if den_scale > 0.0 else 1.0):
                     ewm_slope_out[i] = float(num / den)
         return {
-            f"ewm_anchor_value_H{int(half_life_rows)}": ewm_val_out,
-            f"ewm_anchor_slope_H{int(half_life_rows)}": ewm_slope_out,
+            f"ewm_anchor_value_H{half_life_rows:g}": ewm_val_out,
+            f"ewm_anchor_slope_H{half_life_rows:g}": ewm_slope_out,
         }
 
     if _NUMBA_AVAILABLE:
         return _run_anchor_numba_2out(
             label, is_anchor, group_ids,
             lambda lab, anc, o1, o2: _anchor_ewm_core(lab, anc, float(half_life_rows), o1, o2),
-            f"ewm_anchor_value_H{int(half_life_rows)}",
-            f"ewm_anchor_slope_H{int(half_life_rows)}",
+            f"ewm_anchor_value_H{half_life_rows:g}",
+            f"ewm_anchor_slope_H{half_life_rows:g}",
         )
     return _per_group_anchor_loop(label, is_anchor, group_ids, _seg)
 

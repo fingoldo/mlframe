@@ -195,7 +195,7 @@ def brute_force_top_n_dispatch(
     Routes to the cupy GPU kernel ONLY when all hold: ``prefer_gpu`` (or ``force_backend='gpu'``),
     cupy + a device are present, and the subset count is past the kernel_tuning_cache crossover
     (``_gpu_min_subsets``). On any cupy import / device / OOM / kernel error it auto-falls back to the
-    CPU incremental kernel and logs ONCE. ``force_backend in {'cpu','cpu_ref','gpu'}`` overrides the
+    CPU incremental kernel and logs it (rate-limited to once per 300 s). ``force_backend in {'cpu','cpu_ref','gpu'}`` overrides the
     route for tests / A/B (``cpu_ref`` = the naive per-subset scan that mirrors the GPU numerics).
 
     The CPU default is deliberate: this kernel is the cheapest pipeline stage and the local GPU host

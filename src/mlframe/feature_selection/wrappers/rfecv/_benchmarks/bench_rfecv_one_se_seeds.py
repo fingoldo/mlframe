@@ -19,7 +19,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
 
 from mlframe.feature_selection.wrappers import RFECV
-from tests.feature_selection.wrappers.rfecv.test_biz_val_rfecv_one_se_band import _replay
+from mlframe.feature_selection.wrappers.rfecv._benchmarks.bench_rfecv_one_se_rule import _replay
 
 SEEDS = tuple(range(10))
 

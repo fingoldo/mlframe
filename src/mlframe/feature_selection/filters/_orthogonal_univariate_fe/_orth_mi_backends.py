@@ -238,13 +238,12 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
                         mis_dense = plugin_mi_classif_batch_dispatch(X_dense, y_i64, nbins)
                         mis[dense_cols] = mis_dense
                 except Exception as e:
-                    logger.debug("_orth_mi_backends.py: suppressed %r", e)
                     # If the batch path fails for any reason (cupy import error,
                     # kernel tuning miss, etc.), fall back to sklearn for the
                     # affected slice rather than poisoning the whole call.
                     #
                     # BUG FOUND AND FIXED (incidental to a profiling cycle): this except was previously
-                    # silent -- no logging at all -- so when the numba/GPU dispatch call fails, the ~53x-slower
+                    # silent -- no logging at all (the WARN now comes from _retry_mi_column_blocks below) -- so when the numba/GPU dispatch call fails, the ~53x-slower
                     # sklearn loop kicks in for that slice with zero diagnostic trail. Confirmed live via a 2M-row
                     # cProfile (combo `c0056_f76bf491`) that caught `_mi_classif_batch_sklearn` costing 149.3s
                     # cumtime across 23 calls (~12% of a 1271s run) with no indication of WHY the fast path was

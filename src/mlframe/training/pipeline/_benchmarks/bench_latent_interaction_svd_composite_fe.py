@@ -13,6 +13,7 @@ import pandas as pd
 
 from mlframe.training._preprocessing_configs import PreprocessingExtensionsConfig
 from mlframe.training.pipeline._latent_interaction_svd_composite_fe import apply_latent_interaction_svd_composite_fe
+from mlframe.training.pipeline._benchmarks._bench_checks import assert_columns_added
 
 
 def _run(n_customers: int, n_items: int, n_events: int, n_rows: int):
@@ -30,7 +31,9 @@ def _run(n_customers: int, n_items: int, n_events: int, n_rows: int):
         latent_interaction_svd_row_entity="customer_id", latent_interaction_svd_col_entity="item_id",
         latent_interaction_svd_weight_col="qty", latent_interaction_svd_n_components=10,
     )
-    apply_latent_interaction_svd_composite_fe(df, None, None, cfg, events, group_ids, np.arange(n_rows), None, None, metadata={}, verbose=0)
+    n_cols_before = df.shape[1]
+    result = apply_latent_interaction_svd_composite_fe(df, None, None, cfg, events, group_ids, np.arange(n_rows), None, None, metadata={}, verbose=0)
+    assert_columns_added(result, n_cols_before, "latent_interaction_svd")
 
 
 if __name__ == "__main__":

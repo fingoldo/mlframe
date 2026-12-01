@@ -316,6 +316,7 @@ def hybrid_rare_category_fe(
     mi_gate_top_k: Optional[int] = None,
     reject_sink: Optional[Callable[..., None]] = None,
     raw_floor_X: Optional[pd.DataFrame] = None,
+    raw_floor_columns: Optional[Sequence[str]] = None,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
     """End-to-end rare-category FE: materialise is_rare / freq_band columns,
     MI-gate against the raw-baseline noise floor (Layer 91), keep top ``top_k``.
@@ -327,6 +328,7 @@ def hybrid_rare_category_fe(
     floor; it MUST contain only RAW inputs (never engineered intermediates) per the
     Layer-90 lesson, else earlier FE families' engineered columns inflate the floor
     and suppress this family. Defaults to ``X`` for standalone callers whose X is raw.
+    ``raw_floor_columns`` names the columns of the floor frame (``raw_floor_X`` or ``X``) that form the floor, so a caller need not copy a sub-frame.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_rare_category_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")
@@ -347,7 +349,7 @@ def hybrid_rare_category_fe(
     if mi_gate and y is not None:
         from ._unified_fe_gate import local_mi_gate
         winners = local_mi_gate(
-            enc_df, y, raw_X=(raw_floor_X if raw_floor_X is not None else X),
+            enc_df, y, raw_X=(raw_floor_X if raw_floor_X is not None else X), raw_columns=raw_floor_columns,
             top_k=int(mi_gate_top_k) if mi_gate_top_k is not None and mi_gate_top_k > 0 else int(top_k),
             reject_sink=reject_sink,
         )
@@ -649,6 +651,7 @@ def hybrid_conditional_residual_fe(
     mi_gate_top_k: Optional[int] = None,
     reject_sink: Optional[Callable[..., None]] = None,
     raw_floor_X: Optional[pd.DataFrame] = None,
+    raw_floor_columns: Optional[Sequence[str]] = None,
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
     """End-to-end conditional-residual FE: bound the column set by top raw-MI
     (cardinality bound on the O(p^2) pair pool), materialise residuals, MI-gate
@@ -661,6 +664,7 @@ def hybrid_conditional_residual_fe(
     floor; it MUST contain only RAW inputs (never engineered intermediates) per the
     Layer-90 lesson, else earlier FE families' engineered columns inflate the floor
     and suppress this family. Defaults to ``X`` for standalone callers whose X is raw.
+    ``raw_floor_columns`` names the columns of the floor frame (``raw_floor_X`` or ``X``) that form the floor, so a caller need not copy a sub-frame.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_conditional_residual_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")
@@ -688,7 +692,7 @@ def hybrid_conditional_residual_fe(
     if mi_gate and y is not None:
         from ._unified_fe_gate import local_mi_gate
         winners = local_mi_gate(
-            enc_df, y, raw_X=(raw_floor_X if raw_floor_X is not None else X),
+            enc_df, y, raw_X=(raw_floor_X if raw_floor_X is not None else X), raw_columns=raw_floor_columns,
             top_k=int(mi_gate_top_k) if mi_gate_top_k is not None and mi_gate_top_k > 0 else int(top_k),
             reject_sink=reject_sink,
         )

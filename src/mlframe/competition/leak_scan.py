@@ -105,9 +105,10 @@ def sort_by_density_leak_scan(
 
     Returns:
         dict with keys ``row_order`` (original row indices in density-sorted order),
-        ``col_order`` (original column indices in density-sorted order), ``row_density``,
+        ``col_order`` (column indices in density-sorted order; when ``target`` is given the indices address ``[target, *df.columns]``, so
+        index 0 is the target and ``df.columns[i - 1]`` is column ``i``), ``row_density``,
         ``col_density`` (density of each row/column, indexed by *original* row/column
-        position -- to read them in sorted order index with ``row_order``/``col_order``),
+        position (same ``[target, *df.columns]`` offset when ``target`` is given) -- to read them in sorted order index with ``row_order``/``col_order``),
         ``overlap_scores`` (overlap of each density-sorted row with its successor, last
         entry NaN), and ``candidate_pairs`` (list of ``(row_idx_a, row_idx_b, overlap)``
         tuples in *original* row-index space, sorted by descending overlap).

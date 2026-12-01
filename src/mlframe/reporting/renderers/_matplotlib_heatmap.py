@@ -210,6 +210,8 @@ def _draw_cell_text(ax: Any, p: Any, cmap_name: str, vmin: float, vmax: float) -
     text_colors = auto_text_colors_batch(np.where(np.isfinite(mat), mat, vmin), cmap_name, vmin=vmin, vmax=vmax)
     for i in range(mat.shape[0]):
         for j in range(mat.shape[1]):
+            if not np.isfinite(mat[i, j]):
+                continue  # a non-finite cell is drawn blank (no "nan" literal)
             ax.text(j, i, format(p.cell_text[i, j], p.text_format), ha="center", va="center", fontsize=7, color=text_colors[i, j])
 
 

@@ -19,6 +19,8 @@ _LOCK = threading.Lock()
 _BACKEND: Optional[str] = None  # "nvml" | "smi" | "none"; resolved lazily on first probe
 _NVML: Any = None
 _SMI_TIMEOUT_S = 5.0
+_MAX_CONSECUTIVE_FAILURES = 3  # a transient NVML / nvidia-smi timeout must not disable GPU checks for the rest of the process
+_CONSECUTIVE_FAILURES = 0
 
 
 def _resolve_backend() -> str:
@@ -127,16 +129,23 @@ def _probe_smi() -> Dict[str, Any]:
 
 def gpu_snapshot() -> Optional[Dict[str, Any]]:
     """``{"gpus": [...], "processes": [...]}`` or ``None`` when no probe works. Never raises."""
-    global _BACKEND
+    global _BACKEND, _CONSECUTIVE_FAILURES
     try:
         backend = _resolve_backend()
+        snap = None
         if backend == "nvml":
-            return _probe_nvml()
-        if backend == "smi":
-            return _probe_smi()
+            snap = _probe_nvml()
+        elif backend == "smi":
+            snap = _probe_smi()
+        _CONSECUTIVE_FAILURES = 0
+        return snap
     except Exception as e:
-        logger.warning("GPU probe failed (%s); disabling it for this process: %s", _BACKEND, e)
-        _BACKEND = "none"
+        _CONSECUTIVE_FAILURES += 1
+        if _CONSECUTIVE_FAILURES >= _MAX_CONSECUTIVE_FAILURES:
+            logger.warning("GPU probe failed %d times in a row (%s); disabling it for this process: %s", _CONSECUTIVE_FAILURES, _BACKEND, e)
+            _BACKEND = "none"
+        else:
+            logger.warning("GPU probe failed (%s), attempt %d of %d before it is disabled: %s", _BACKEND, _CONSECUTIVE_FAILURES, _MAX_CONSECUTIVE_FAILURES, e)
     return None
 
 

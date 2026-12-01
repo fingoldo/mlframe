@@ -98,7 +98,7 @@ def _apply_prescreen(self, *, X, y, candidate_features):
         # Keep only names the outer search offered: a stray name or an index would enter the fold universe (audit 15-F8).
         _offered = set(candidate_features)
         _kept = [f for f in _kept if f in _offered]
-        if _topk is not None and len(_kept) > _topk:
+        if _topk and len(_kept) > int(_topk):
             _kept = _kept[: int(_topk)]
         return _kept
     if isinstance(_p, str) and _p.lower() == "mrmr":

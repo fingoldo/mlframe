@@ -74,6 +74,7 @@ from scipy.stats import kstest, rv_continuous
 from mlframe.feature_engineering.hurst import compute_hurst_exponent
 from pyutilz.parallel import parallel_run
 
+from mlframe.utils.log_throttle import log_throttle
 from mlframe.utils.warning_filters import install_filter_once
 
 logger = logging.getLogger(__name__)
@@ -124,6 +125,9 @@ def cont_entropy(arr: np.ndarray, bins: str = "scott") -> float:
     ``0 * log(0) = 0`` convention; we filter them to avoid log(0)
     instead of adding an epsilon that biases the result).
     """
+    arr = np.asarray(arr)
+    if arr.dtype.kind == "f":
+        arr = arr[np.isfinite(arr)]  # np.histogram rejects NaN/inf; they are not samples
     try:
         hist, _bin_edges = histogram(arr, bins=bins)
         total = float(hist.sum())
@@ -135,9 +139,9 @@ def cont_entropy(arr: np.ndarray, bins: str = "scott") -> float:
             return 0.0
         ent = -float(np.sum(p[nonzero] * np.log(p[nonzero])))
     except Exception:
-        # NaN sentinel is the documented degenerate result; log at DEBUG so a genuine histogram/log-coding
+        # NaN sentinel is the documented degenerate result; warn (throttled) so a genuine histogram/log-coding
         # bug is diagnosable rather than silently returned as a NaN feature value.
-        logger.debug("cont_entropy: returning NaN after an unexpected error", exc_info=True)
+        log_throttle(logger, "feature_engineering.numerical.cont_entropy", logging.WARNING, "cont_entropy: returning NaN after an unexpected error", exc_info=True)
         return float("nan")
     return ent
 
@@ -436,9 +440,9 @@ def fit_distribution(dist: rv_continuous, data: np.ndarray, method: str = "mle")
     try:
         params = dist.fit(data, method=method)
     except Exception:
-        # Documented fallback for a failed scipy fit; log at DEBUG so a genuine bug (vs an unfittable sample)
+        # Documented fallback for a failed scipy fit; warn (throttled) so a genuine bug (vs an unfittable sample)
         # is diagnosable rather than silently returned as the NaN fallback.
-        logger.debug("fit_distribution: %s fit failed; returning fallback", getattr(dist, "name", "?"), exc_info=True)
+        log_throttle(logger, "feature_engineering.numerical.fit_distribution", logging.WARNING, "fit_distribution: %s fit failed; returning fallback", getattr(dist, "name", "?"), exc_info=True)
         return default_dist_responses[dist.name] + (np.nan, np.nan)
     else:
         dist_fitted = dist(*params)

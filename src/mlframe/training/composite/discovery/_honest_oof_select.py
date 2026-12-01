@@ -34,6 +34,7 @@ from pyutilz.parallel import cpu_count_physical
 from ..transforms import UnknownTransformError, get_transform
 from ._causal_lag import causal_lag_predict_rmse, detect_causal_lag_column
 from .screening import _extract_column_array, base_arg as _base_arg
+from ._row_digest import rows_digest
 from ._screening_tiny import _build_tiny_model
 from ._yscale_scoring import median_filled_with_std
 from mlframe.training.composite.transforms.shared import call_transform
@@ -41,9 +42,9 @@ from mlframe.training.composite.transforms.shared import call_transform
 logger = logging.getLogger(__name__)
 
 
-def prediction_key(valid: np.ndarray) -> int:
+def prediction_key(valid: np.ndarray) -> bytes:
     """A fingerprint of the fit-row mask a prediction was made under; two measurements match only on equal masks."""
-    return hash(np.packbits(np.asarray(valid, dtype=bool)).tobytes())
+    return rows_digest(np.packbits(np.asarray(valid, dtype=bool)))
 
 
 def cached_honest_prediction(self, fit_idx: np.ndarray, eval_idx: np.ndarray, spec_name: str | None = None, valid: np.ndarray | None = None) -> np.ndarray | None:

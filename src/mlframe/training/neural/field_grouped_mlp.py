@@ -22,7 +22,7 @@ from sklearn.base import BaseEstimator, RegressorMixin
 from torch import nn
 
 from ._mlp_predict_shared import mlp_predict
-from ._finite_input import _refuse_nonfinite
+from ._finite_input import _preserve_torch_rng, _refuse_nonfinite, _refuse_nonfinite_y
 
 
 def _validate_field_groups_partition(field_groups: Dict[str, Sequence[int]], n_features: int) -> None:
@@ -104,10 +104,11 @@ class FieldGroupedMLPRegressor(RegressorMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "FieldGroupedMLPRegressor":
         """Train the field-grouped MLP module with full-batch Adam."""
         X_arr = _refuse_nonfinite(X, "FieldGroupedMLPRegressor")
-        y_arr = np.asarray(y, dtype=np.float32).reshape(-1)
+        y_arr = _refuse_nonfinite_y(y, "FieldGroupedMLPRegressor")
         _validate_field_groups_partition(self.field_groups, X_arr.shape[1])
 
         torch.manual_seed(self.random_state)

@@ -91,11 +91,9 @@ def mixup_batch(
     if x.shape[0] != y.shape[0]:
         raise ValueError(f"x batch dim {x.shape[0]} != y batch dim {y.shape[0]}")
 
-    # Sample lam ~ Beta(alpha, alpha) on the same device for zero CPU sync.
-    # torch.distributions.Beta is OK but allocates a Distribution object
-    # per call; the raw .beta_ kernel is cheaper. Fallback to torch.empty
-    # + uniform-rejection isn't worth the complexity here.
-    lam_t = torch.distributions.Beta(alpha, alpha).sample().to(x.device)
+    # Sample lam ~ Beta(alpha, alpha) on the CPU: lam is consumed as a Python float, so drawing it on the
+    # device would only add a host sync at ``.item()``.
+    lam_t = torch.distributions.Beta(alpha, alpha).sample()
     # Clamp to [eps, 1-eps] to avoid degenerate "no mix at all" / "fully
     # swapped" which would not contribute regularisation but would
     # introduce sample-weight bias.

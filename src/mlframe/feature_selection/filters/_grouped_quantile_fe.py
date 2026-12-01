@@ -491,7 +491,8 @@ def generate_target_aware_group_bins(
                         edges = fold_global_edges
                     # Position inside the group's own cells (0..1), not the raw cell index: MDLP cuts a different number of times in different groups (extra cuts inside a mode
                     # on noisy labels), so index k means "high mode" in a one-cut group and "middle of the low mode" in a four-cut one.
-                    oof_bin[te] = np.searchsorted(edges, x[te], side="right") / max(1, int(edges.size))
+                    # A missing x gets position 0.0 explicitly (searchsorted would place NaN above every cut, i.e. in the top cell).
+                    oof_bin[te] = np.where(np.isnan(x[te]), 0.0, np.searchsorted(edges, x[te], side="right") / max(1, int(edges.size)))
 
             # ---- All-rows refit edges for the persisted recipe ----
             group_edges: dict[str, list] = {}
@@ -544,7 +545,7 @@ def apply_target_aware_group_bin(X_test: pd.DataFrame, recipe: dict) -> np.ndarr
             else:
                 edges = global_edges
             cache[key] = edges
-        out[rows] = np.searchsorted(edges, x[rows], side="right") / max(1, int(edges.size))
+        out[rows] = np.where(np.isnan(x[rows]), 0.0, np.searchsorted(edges, x[rows], side="right") / max(1, int(edges.size)))
     return np.nan_to_num(out, nan=0.0)
 
 # ---------------------------------------------------------------------------

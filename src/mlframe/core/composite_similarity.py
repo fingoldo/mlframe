@@ -75,8 +75,34 @@ def _knn_loo_predict_impl(S, y, k, classification):
     return out
 
 
+def _knn_loo_predict_numpy(S: np.ndarray, y: np.ndarray, k: int, classification: bool) -> np.ndarray:
+    """Vectorised twin of :func:`_knn_loo_predict_impl` for installs without numba (O(n^2 log n) in numpy instead of a Python triple loop).
+
+    Same selection rule as the loop: the ``k`` largest similarities among ``j != i`` (which of several EQUAL similarities straddling the k-th place
+    is kept is arbitrary in both implementations), ``-inf``/NaN similarities never selected, non-positive weights clamped to ``1e-12``.
+    """
+    sims = np.array(S, dtype=np.float64)
+    n = sims.shape[0]
+    np.fill_diagonal(sims, -np.inf)
+    kk = min(int(k), n - 1)
+    out = np.zeros(n, dtype=np.float64)
+    if kk > 0:
+        order = np.argsort(-sims, axis=1, kind="stable")[:, :kk]
+        vals = np.take_along_axis(sims, order, axis=1)
+        valid = vals > -np.inf
+        w = np.where(valid, np.where(vals <= 0.0, 1e-12, vals), 0.0)
+        wsum = w.sum(axis=1)
+        acc = (w * np.asarray(y, dtype=np.float64)[order]).sum(axis=1)
+        out = np.where(wsum > 0.0, acc / np.where(wsum > 0.0, wsum, 1.0), 0.0)
+    if classification:
+        out = np.where(out >= 0.5, 1.0, 0.0)
+    return np.asarray(out, dtype=np.float64)
+
+
 if _HAS_NUMBA:
     _knn_loo_predict_impl = numba.njit(cache=True, nogil=True)(_knn_loo_predict_impl)
+else:
+    _knn_loo_predict_impl = _knn_loo_predict_numpy
 
 
 def _loo_class_vote(S: np.ndarray, y: np.ndarray, k: int) -> np.ndarray:

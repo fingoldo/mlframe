@@ -66,10 +66,9 @@ class GroupBatchSampler(Sampler):
             if len(indices) < 2:
                 continue
             rel_slice = self.relevance[indices]
-            if rel_slice.ndim > 1:
-                # Multilabel relevance: coerce to 1-D by summing labels (any non-zero = relevant).
-                rel_slice = rel_slice.sum(axis=1)
-            if len(np.unique(rel_slice)) < 2:
+            # Informative query: at least one relevance label (column, for multilabel) differs between its rows.
+            # Summing labels would let mixed-sign labels cancel, so compare rows directly.
+            if not (rel_slice != rel_slice[0]).any():
                 continue
             self._query_slices.append(indices)
 

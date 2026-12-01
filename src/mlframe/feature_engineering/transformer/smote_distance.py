@@ -86,7 +86,7 @@ def compute_smote_distance_features(
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
 
     def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
-        """Fit on training fold ``Xt``/``y_t`` and score query rows ``Xq``: optionally standardize, build a SMOTE-synthesized virtual-positive cloud, then return per-query distances to that cloud plus the signed log-gap against real-negative distances. Returns an all-zero feature block when either class has fewer than 2 rows (too sparse to fit neighbors)."""
+        """Fit on training fold ``Xt``/``y_t`` and score query rows ``Xq``: optionally standardize, build a SMOTE-synthesized virtual-positive cloud, then return per-query distances to that cloud plus the signed log-gap against real-negative distances. Returns the far-sentinel distance block with zero log-gap (``far_pos_loggap_columns``) when either class has fewer than 2 rows (too sparse to fit neighbors)."""
         if standardize:
             from sklearn.preprocessing import RobustScaler
             scaler = RobustScaler().fit(Xt)

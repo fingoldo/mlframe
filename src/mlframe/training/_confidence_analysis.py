@@ -8,6 +8,7 @@ mismatch, constant targets, zero features) skips with a log line rather than cra
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import logging
 from typing import Any
@@ -384,20 +385,42 @@ def _set_confidence_cat_features(cat_features, fit_params_copy, test_df):
         fit_params_copy["cat_features"] = get_categorical_columns(test_df, include_string=False)
 
 
+@contextlib.contextmanager
+def _shap_transformer_detection_disabled(active):
+    """Disable ``shap.utils.transformers.is_transformers_lm`` for the duration of the block, restoring the original on exit (no process-global leak)."""
+    patched = None
+    original = None
+    if active:
+        try:
+            import shap.utils.transformers as _shap_tf
+
+            original = _shap_tf.is_transformers_lm
+            _shap_tf.is_transformers_lm = lambda model: False
+            patched = _shap_tf
+        except (ImportError, AttributeError):
+            patched = None
+    try:
+        yield
+    finally:
+        if patched is not None:
+            patched.is_transformers_lm = original
+
+
 def _shap_confidence_plot(use_shap, test_df, confidence_model, max_features, cmap, alpha, ylabel, title, plot_file, figsize):
     """Plot the SHAP summary of the confidence model."""
+    with _shap_transformer_detection_disabled(use_shap):
+        _shap_confidence_plot_impl(use_shap, test_df, confidence_model, max_features, cmap, alpha, ylabel, title, plot_file, figsize)
+
+
+def _shap_confidence_plot_impl(use_shap, test_df, confidence_model, max_features, cmap, alpha, ylabel, title, plot_file, figsize):
+    """Body of ``_shap_confidence_plot``, run with the transformers-LM detection patch active."""
     if plt is None:
         # The import guard leaves plt None when matplotlib is absent; skip the plot visibly instead of raising on plt.get_fignums (26-F36).
         logger.warning("SHAP confidence plot skipped: matplotlib is not installed.")
         return
     if use_shap:
-        try:
-            import shap
-            import shap.utils.transformers
+        import shap
 
-            shap.utils.transformers.is_transformers_lm = lambda model: False
-        except (ImportError, AttributeError):
-            pass
         # shap.plots.beeswarm internals do ``features[:, i]``
         # with ``i`` typed as numpy.int64. Polars 1.x rejects numpy
         # integer indices on DataFrame ``__getitem__`` with

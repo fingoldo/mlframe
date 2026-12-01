@@ -21,8 +21,8 @@ class EnsemblingConfig(InertFieldsWarningMixin, BaseConfig):
 
     The ``force_legacy`` field was REMOVED: the pre-streaming materialised-aggregation path it named no longer
     exists, so nothing in ``src`` ever read it, and the fuzz harness varied it as a combo axis -- making that
-    axis a guaranteed no-op that reported coverage of a path it never exercised. ``BaseConfig`` allows extras,
-    so a caller still passing it gets a warning rather than a failure.
+    axis a guaranteed no-op that reported coverage of a path it never exercised. ``BaseConfig`` forbids extras,
+    so a caller still passing it gets a ``ValidationError``.
     """
 
     # Accepted for back-compat, read by nothing: a non-default value warns instead of silently doing nothing.

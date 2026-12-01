@@ -13,13 +13,27 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from types import MappingProxyType
 
+import logging
 import threading
 import weakref
 from collections import OrderedDict
 
 import numpy as np
 from numba import njit, prange
+from mlframe.utils.log_throttle import log_throttle
 from mlframe.utils.numeric_floors import SD_FLOOR
+
+logger = logging.getLogger(__name__)
+
+
+def _batch_nan_fill(vals: np.ndarray, finite: np.ndarray, kind: str) -> float:
+    """Mean of the finite entries of the REPLAYED batch, the legacy fallback for a recipe stored without ``nan_fill``; warns because it is batch-dependent."""
+    log_throttle(
+        logger, "orth_basis_recipes.legacy_nan_fill." + kind, logging.WARNING,
+        "%s recipe has no stored nan_fill (legacy pickle): NaN rows are filled with the mean of the batch being replayed, so the same row can encode "
+        "differently depending on the other rows; re-fit or call freeze_orth_fit_stats to store the fit-time fill.", kind, max_count=1,
+    )
+    return float(np.nanmean(vals[finite])) if finite.any() else 0.0
 
 
 @njit(cache=True, parallel=True, nogil=True)
@@ -186,7 +200,7 @@ def _eval_orth_basis_column(
     x = _as_float64(x)
     finite_mask = np.isfinite(x)
     if not finite_mask.all():
-        fill = nan_fill if nan_fill is not None else (float(np.nanmean(x[finite_mask])) if finite_mask.any() else 0.0)
+        fill = nan_fill if nan_fill is not None else _batch_nan_fill(x, finite_mask, "orth_univariate")
         x = np.where(finite_mask, x, fill)
     # Layer 58: optional pre-transform before basis preprocess. Identity
     # when ``pre_transform='raw'`` (default) - legacy bit-exact path.
@@ -669,7 +683,7 @@ def _apply_orth_spline(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, n
     if not finite.all():
         fill = recipe.extra.get("nan_fill")
         if fill is None:
-            fill = float(np.nanmean(vals[finite])) if finite.any() else 0.0
+            fill = _batch_nan_fill(vals, finite, "orth_spline_fourier")
         vals = np.where(finite, vals, fill)
     span = max(hi - lo, 1e-12)
     z = np.clip((vals - lo) / span, 0.0, 1.0)
@@ -705,7 +719,7 @@ def _apply_orth_fourier(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, 
     if not finite.all():
         fill = recipe.extra.get("nan_fill")
         if fill is None:
-            fill = float(np.nanmean(vals[finite])) if finite.any() else 0.0
+            fill = _batch_nan_fill(vals, finite, "orth_spline_fourier")
         vals = np.where(finite, vals, fill)
     # A replay row's magnitude can exceed anything the fit-time optimiser screened (fit-time only rejects
     # a whole column when the FIT sample overflows); ``power`` != 1 or an extreme z-score can overflow to

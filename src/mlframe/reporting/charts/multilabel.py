@@ -3,7 +3,7 @@
 Each panel builder takes ``(y_true, y_pred_proba, label_names)`` and
 returns one ``PanelSpec``. Inputs are 2-D ``(N, K)`` arrays.
 
-Token catalogue (all 7):
+Token catalogue (all 8):
 - ``PR_F1``        — per-label precision/recall/F1 grouped bar
 - ``ROC``          — per-label ROC curves overlaid
 - ``CALIB_GRID``   — per-label reliability curves overlaid

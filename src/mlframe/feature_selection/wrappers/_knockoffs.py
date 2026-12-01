@@ -7,6 +7,7 @@ keep resolving exactly as before.
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any, Callable
 
 import numpy as np
@@ -216,11 +217,18 @@ def _knockoffs_and_swap_seed(X_arr: np.ndarray, random_state: int | None) -> tup
         # Impute the real slot with a random draw (column mean + std * N(0,1)) like the knockoff slot, which is mean + noise on NaN rows;
         # a constant mean would be a perfect marker of the real slot (B-F2).
         nan_mask = np.isnan(X_f)
-        col_mean = np.where(np.isfinite(np.nanmean(X_f, axis=0)), np.nanmean(X_f, axis=0), 0.0)
-        col_std = np.where(np.isfinite(np.nanstd(X_f, axis=0)), np.nanstd(X_f, axis=0), 0.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN columns: nanmean/nanstd warn and return NaN, replaced by 0.0 just below
+            col_mean = np.nanmean(X_f, axis=0)
+            col_std = np.nanstd(X_f, axis=0)
+        col_mean = np.where(np.isfinite(col_mean), col_mean, 0.0)
+        col_std = np.where(np.isfinite(col_std), col_std, 0.0)
         draws = col_mean + col_std * np.random.default_rng(impute_seed).standard_normal(X_f.shape)
         X_arr = np.where(nan_mask, draws, X_arr)
     return X_arr, X_tilde, swap_seed
+
+
+_W_STATISTICS = ("auto", "shap", "gain", "coef")
 
 
 def knockoff_importance(
@@ -257,13 +265,15 @@ def knockoff_importance(
     current_features : list of feature names (optional)
         If None, defaults to X.columns or range(p).
     random_state : int or None
-    importance_getter : same semantics as get_feature_importances
+    importance_getter : kept for API compatibility; the importance source is chosen by ``w_statistic`` (it is not consulted)
     w_statistic : 'auto' / 'shap' / 'gain' / 'coef'
 
     Returns
     -------
     Dict mapping feature_name -> W_j (knockoff statistic).
     """
+    if w_statistic not in _W_STATISTICS:
+        raise ValueError(f"knockoff_importance: w_statistic must be one of {_W_STATISTICS}, got {w_statistic!r}")
     is_df = hasattr(X, "columns")
     X_arr = X.values if is_df else np.asarray(X)
     _n, p = X_arr.shape
@@ -332,15 +342,10 @@ def knockoff_importance(
             model=model, current_features=joint_names,
             data=X_joint_df, target=y, importance_getter="feature_importances_",
         )
-    elif _w == "coef":
+    else:  # "coef" - the only remaining validated value
         fi = _get_feature_importances(
             model=model, current_features=joint_names,
             data=X_joint_df, target=y, importance_getter="coef_",
-        )
-    else:
-        fi = _get_feature_importances(
-            model=model, current_features=joint_names,
-            data=X_joint_df, target=y, importance_getter=importance_getter,
         )
     W = {}
     for i, fname in enumerate(current_features):

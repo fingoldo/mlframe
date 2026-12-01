@@ -171,8 +171,10 @@ def load_existing_defaults(path: str) -> dict:
             data = json.load(f)
         if isinstance(data, dict) and isinstance(data.get("kernels"), dict):
             return data
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        pass
+    except FileNotFoundError:
+        pass  # best-effort: no committed file yet means a fresh skeleton, which is the expected first run
+    except (OSError, ValueError) as exc:  # ValueError covers JSONDecodeError and UnicodeDecodeError
+        logger.warning("unreadable defaults file %s (%s); regenerating from scratch", path, exc)
     return {"schema_version": DEFAULTS_SCHEMA_VERSION, "kernels": {}}
 
 

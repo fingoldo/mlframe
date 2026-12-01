@@ -62,7 +62,7 @@ def _finalize_fit_results(
     signature,
 ):
     """Run the SFFS swap pass + write the public RFECV result slots."""
-    best_nfeatures, best_score = _run_sffs_swap_stage(
+    _run_sffs_swap_stage(
         self,
         X=X, y=y, X_estimator=X_estimator, col_pos=col_pos, estimator=estimator, cv=cv, scoring=scoring,
         best_nfeatures=best_nfeatures, best_score=best_score,
@@ -158,8 +158,8 @@ def _run_sffs_swap_stage(
     evaluated_scores_std: dict,
     verbose: Any,
     ndigits: int,
-) -> tuple[int, float]:
-    """Run the optional SFFS swap pass and return the (possibly refreshed) ``(best_nfeatures, best_score)``."""
+) -> None:
+    """Run the optional SFFS swap pass in place; the final subset is chosen later by ``select_optimal_nfeatures_`` from the updated score dicts."""
     # SFFS swap pass: greedy 1-in / 1-out tweak around the current best.
     # ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping.
     # E2: when val_cv is set AND the estimator actually
@@ -198,15 +198,6 @@ def _run_sffs_swap_stage(
                 evaluated_scores_std=evaluated_scores_std,
                 verbose=verbose, ndigits=ndigits,
             )
-            # After the swap pass best_nfeatures may have changed. Pick the argmax over FINITE means only:
-            # ``max(d, key=d.get)`` with a NaN entry returns an arbitrary key (NaN comparisons are all False), which
-            # could mask a genuinely-better swapped subset and silently discard the swap improvement.
-            _finite_means = {n: v for n, v in evaluated_scores_mean.items() if v is not None and not np.isnan(v)}
-            if _finite_means:
-                new_best_nf = max(_finite_means, key=lambda k: _finite_means[k])
-                if _finite_means[new_best_nf] > best_score:
-                    best_nfeatures = new_best_nf
-                    best_score = _finite_means[new_best_nf]
         except Exception as _swap_exc:
             _restore_in_place(selected_features_per_nfeatures, _snap_sel)
             _restore_in_place(evaluated_scores_mean, _snap_mean)
@@ -221,7 +212,6 @@ def _run_sffs_swap_stage(
                 "Set swap_top_k_allow_no_es=True to override.",
                 self.swap_top_k,
             )
-    return best_nfeatures, best_score
 
 
 def _add_per_fold_cv_results(self: Any, checked_nfeatures: list) -> None:

@@ -181,9 +181,9 @@ class AdversarialValidator:
             history.append({"auc": auc, "dropped": list(drop_now)})
             pruned.extend(drop_now)
             remaining = [n for n in remaining if n not in drop_now]
-        else:
-            # max_iterations exhausted without crossing target_auc: record the last-seen AUC for the survivors.
-            pass
+        if history and history[-1]["dropped"] and remaining:
+            # The last measured AUC predates the final drop; re-measure on the survivors so the attribute describes them.
+            auc = float(adversarial_auc(X_train, X_test, feature_names=remaining, **kwargs)[0])
 
         self.pruned_features_: Tuple[str, ...] = tuple(pruned)
         self.remaining_features_: Tuple[str, ...] = tuple(remaining)

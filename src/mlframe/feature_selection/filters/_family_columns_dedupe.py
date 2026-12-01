@@ -61,11 +61,13 @@ def _same_partition_as_representative(cols: np.ndarray, rep: np.ndarray, n_codes
 def unique_columns(cols: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(keep, inverse)``: ``keep`` holds the first row of each group of rows inducing the same partition (in order of first appearance), ``inverse[j]`` is the position in ``keep`` of row ``j``'s group.
 
-    ``None`` when every row has its own partition (or a hash collision makes the grouping unsafe)."""
+    ``None`` when every row has its own partition, a hash collision makes the grouping unsafe, or ``cols`` holds a negative code (codes must be non-negative)."""
     k = int(cols.shape[0])
     if k < 2:
         return None
     cols = np.ascontiguousarray(cols)
+    if cols.size == 0 or int(cols.min()) < 0:
+        return None  # numba does no bounds check: a negative (missing-sentinel) code would alias the last code slot, so no grouping is attempted
     n_codes = int(cols.max()) + 1
     with parallel_kernel_entry():
         hv = _partition_hashes(cols, n_codes)

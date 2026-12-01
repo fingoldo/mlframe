@@ -101,15 +101,13 @@ def _hybrid_orth_family_variants_group2(
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_diff_basis", _df_exc)
-    _ret_hybrid_orth_family_variants_group2_part1 = _hybrid_orth_family_variants_group2_part1(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose, phase, skip)
-    if _ret_hybrid_orth_family_variants_group2_part1[0]:
-        return _ret_hybrid_orth_family_variants_group2_part1[1]
+    return _hybrid_orth_family_variants_group2_part1(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose, phase, skip)
 
 
 def _hybrid_orth_family_variants_group2_part1(
     self: Any, _fe_family_on: Any, _y_np: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any, phase: str = "all", skip: Any = (),
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group2`` (part 1); returns the names the caller still uses."""
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group2`` (part 1); returns the (possibly column-augmented) ``X``."""
     # Layer 61 — PER-CLUSTER SHARED-BASIS FE. Independent opt-in
     # (does NOT require fe_hybrid_orth_enable). When active, an internal
     # correlation-based cluster detector finds connected components of the
@@ -123,7 +121,7 @@ def _hybrid_orth_family_variants_group2_part1(
     if phase != "post":
         X = _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
     if phase == "pre":
-        return True, (X)
+        return X
     # Layer 62 — BOOTSTRAP-STABLE MI ranking for the hybrid
     # orth-poly FE (independent opt-in; does NOT require
     # fe_hybrid_orth_enable). Replaces the Layer 21 point-estimate MI gate
@@ -246,7 +244,7 @@ def _hybrid_orth_family_variants_group2_part1(
     # one bin and hides genuine dependence. Engineered VALUES bit-equal to
     # Layer 21 -> recipes reuse the ``orth_univariate`` kind.
 
-    return True, (X)
+    return X
 
 
 def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):

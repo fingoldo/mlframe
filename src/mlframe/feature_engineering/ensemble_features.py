@@ -145,6 +145,8 @@ def _bin_counts(arr: np.ndarray, n_bins: int) -> np.ndarray:
     Non-finite cells are excluded from the counts, so a row's counts sum to its number of valid predictors (0 for an all-missing row).
     Shared by ``predictor_consensus_entropy`` and ``predictor_top2_mode_gap`` so the binning + scatter runs once.
     """
+    if n_bins < 2:
+        raise ValueError(f"n_bins must be >= 2 (top-2 bin gap needs two bins), got {n_bins}")
     arr = np.asarray(arr, dtype=np.float64)
     valid = np.isfinite(arr)
     lo = np.where(valid, arr, np.inf).min(axis=1, keepdims=True)

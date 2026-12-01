@@ -163,7 +163,7 @@ def _fe_stage_cascade_early_a(
     # Deferred hinge-leg buffer: the hinge stage detects + held-out-validates the
     # legs early (it needs the raw source columns before pair-FE rewrites them) but
     # DEFERS materialising them into the candidate matrix until support finalisation,
-    # so the legs never perturb pair-composite recovery. {name: float64 values} and
+    # so the legs never perturb pair-composite recovery. {name: values at the criterion dtype} and
     # {name: EngineeredRecipe}. Empty when the operator is off / detects nothing.
     _hinge_deferred_values: dict = {}
     _hinge_deferred_recipes: dict = {}
@@ -461,6 +461,9 @@ def _fe_stage_cascade_early_a_part1(
                 type(_h_exc).__name__,
                 _h_exc,
             )
+            from .._fe_rejection_ledger import record_family_failure
+
+            record_family_failure(self, "hinge", _h_exc)
     # Layer 56 — TRI-PRODUCT cross-basis FE stage.
     # Independent opt-in (does NOT require fe_hybrid_orth_enable): captures
     # genuine 3-way interactions like 3-way XOR and price*quantity*count
@@ -620,6 +623,9 @@ def _stage_extra_orthogonal_bases(self, _eff_extra_bases, X, _y_for_extra, _top_
                 type(_e_exc).__name__,
                 _e_exc,
             )
+            from .._fe_rejection_ledger import record_family_failure
+
+            record_family_failure(self, "hybrid_orth_extra_basis", _e_exc)
     return X
 
 

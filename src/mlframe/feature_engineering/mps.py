@@ -222,7 +222,7 @@ def _mps_dp_forward(prices: np.ndarray, deltas: np.ndarray, tc: float, tc_mode_i
 
 
 def _left_shift_positions(positions: np.ndarray, shift: int) -> np.ndarray:  # pragma: no cover
-    """Shift positions ``shift`` steps left; the vacated tail takes the last shifted position (audit 24-F15), then backfills zeros."""
+    """Shift positions ``shift`` steps left; the vacated (right) tail takes the last shifted position, then zeros are backfilled leftwards."""
     positions[:-shift] = positions[shift:]
     # The vacated tail takes the last shifted position explicitly; it used to keep the stale pre-shift values (audit 24-F15).
     if shift < positions.size:
@@ -248,7 +248,7 @@ def find_best_mps_sequence(
         tc_mode_is_fraction: True for fraction-of-price costs, False for fixed costs.
         optimize_consecutive_regions: If True, zero (flat) positions are backfilled from the neighbouring non-zero positions, right then left.
         shift: Shift the reconstructed positions this many steps to the LEFT (positions[:-shift] = positions[shift:]),
-            backfilling the vacated left tail from the first remaining value -- use to compensate for a known
+            the vacated RIGHT tail takes the last shifted position and zeros are then backfilled leftwards -- use to compensate for a known
             signal-availability lag (e.g. positions decided from data only available `shift` steps after the
             interval they'd apply to). 0 (default) leaves positions unshifted.
         dtype: Floating dtype of the internal profit arrays.
@@ -256,7 +256,7 @@ def find_best_mps_sequence(
     Returns:
         Tuple of ``(positions, profits)``: ``positions`` is an int8 array of length n-1 with values -1, 0, 1 for the position held on
         interval t->t+1, and ``profits`` is a float array of length n (sized to ``raw_prices``, as ``compute_area_profits`` returns it; the final element is 0 and callers
-        that want one value per interval use ``profits[:-1]``) with per-interval profit (after transaction costs).
+        that want one value per interval use ``profits[:-1]``) with the GROSS per-interval profit (price move / price; transaction costs shape the chosen positions but are not subtracted here).
     """
     if shift < 0:
         # numba njit exception messages must be compile-time constants -- no f-string/dynamic value here.
@@ -344,7 +344,7 @@ def find_maximum_profit_system(
     prices: 1D array-like of closing prices
     tc: transaction cost (fraction-of-price if tc_mode='fraction', else fixed currency)
     tc_mode: 'fraction' or 'fixed'
-    shift: shift the reconstructed positions this many steps to the LEFT (backfilling the vacated left tail),
+    shift: shift the reconstructed positions this many steps to the LEFT (the vacated right tail repeats the last position),
         forwarded to find_best_mps_sequence -- use to compensate for a known signal-availability lag. 0
         (default) leaves positions unshifted.
     returns: dict with keys 'positions', 'profits'

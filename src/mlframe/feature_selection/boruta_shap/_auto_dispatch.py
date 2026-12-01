@@ -96,7 +96,7 @@ def _probe_signals(X, y, classification: bool, random_state: int) -> dict:
         oob = float(getattr(rf, "oob_score_", np.nan))
         train = float(rf.score(Xext, yv))
     except Exception as exc:  # degenerate probe (e.g. single-class subsample) -> neutral signals
-        logger.debug("BorutaShap auto-probe RF fit failed (%s); routing to gini default.", exc)
+        logger.warning("BorutaShap auto-probe RF fit failed (%s); the OOB-gap signal is unavailable, so routing decides on n/p alone.", exc)
         return {"np_ratio": np_ratio, "oob_gap": 0.0, "shadow_gap": 0.0, "probe_ok": False}
 
     oob_gap = train - oob if np.isfinite(oob) else 0.0

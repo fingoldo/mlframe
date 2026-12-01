@@ -233,9 +233,10 @@ def _fused_applicable(y_true: np.ndarray, p_pos: np.ndarray) -> bool:
     """Whether the fused bundle can score these inputs: at least two rows and labels that are exactly 0/1.
 
     The fused AUC counts y as 0/1 (``ones += y``), so any other encoding ({-1, +1}, {1, 2}, NaN, ...) would give a meaningless value with no error.
+    NaN scores are also not applicable: the fallback's AUC resampler returns NaN for them (the fast_roc_auc convention), which the fused kernel does not.
     Not applicable means the caller falls back to ``bootstrap_metrics`` (audit 22-F25).
     """
-    return p_pos.shape[0] >= 2 and bool(np.all((y_true == 0) | (y_true == 1)))
+    return p_pos.shape[0] >= 2 and bool(np.all((y_true == 0) | (y_true == 1))) and not bool(np.isnan(p_pos).any())
 
 
 def bootstrap_auc_brier_ll_ece_batch(
@@ -266,7 +267,8 @@ def bootstrap_auc_brier_ll_ece_batch(
     identical per-resample metric values (same underlying njit kernels -- the grouped AUC counting is
     bit-identical to the exact/tie-free resampler on ANY base scores, tied or not, per
     ``_fused_resample_auc_grouped``'s docstring), identical CI reduction (the same ``_ci_from_samples``
-    / jackknife helpers, called unchanged).
+    / jackknife helpers, called unchanged). One documented divergence: the fused kernel clips log-loss at the float64 eps whatever the input dtype,
+    while the fallback's ``fast_log_loss`` clips at the eps of the prediction dtype, so float32 probabilities holding exact 0/1 differ in log-loss.
     """
     y_true = np.ascontiguousarray(y_true)
     p_pos = np.ascontiguousarray(p_pos)

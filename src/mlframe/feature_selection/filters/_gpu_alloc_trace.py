@@ -113,8 +113,9 @@ class _TracingAllocator:
     def __call__(self, size: int) -> Any:
         """Allocate ``size`` bytes from the pool, recording the allocation (and, for a large one or a failure, its call site)."""
         state = self._state
-        state.n_allocations += 1
-        state.total_bytes += int(size)
+        with state.lock:  # stage threads allocate concurrently: an unlocked += loses updates
+            state.n_allocations += 1
+            state.total_bytes += int(size)
         try:
             mem = self._pool.malloc(size)
         except Exception as exc:

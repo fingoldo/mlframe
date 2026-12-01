@@ -77,8 +77,8 @@ def rolling_spectral_band_energies(
     (default 3 = lo/mid/hi after dropping DC).
 
     Energy = ``|rfft(window)|^2`` summed inside the band's bin range.
-    Bands default to a 1/6, 1/2, n-split of the non-DC spectrum, which
-    matches the convention in `mlframe.training` composite-target FE.
+    Bands default to ``_bands_for(window_K)``: the non-DC bins split into
+    equal thirds (lo/mid/hi).
     Pass explicit ``bands=((1, 8), (8, 32), ...)`` for custom splits.
 
     NaN-safe: non-finite input values are replaced with the per-window
@@ -394,7 +394,7 @@ def rolling_spectral_flatness(
             # Drop DC bin (always 0 after detrend; would give log(0) noise).
             s = spec[:, 1:]
             a = s.mean(axis=1)
-            # eps is relative to each window's own mean power, so the ratio is scale-free; a zero-power window is undefined (NaN).
+            # eps is relative to each window's own mean power, so the ratio is scale-free; a zero-power window reports 0.0.
             floor = a[:, None] * eps
             with np.errstate(divide="ignore", invalid="ignore"):
                 log_g = np.log(np.maximum(s, floor)).mean(axis=1)

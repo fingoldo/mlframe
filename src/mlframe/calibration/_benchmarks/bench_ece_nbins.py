@@ -2,7 +2,7 @@
 # 'src/mlframe/calibration/...') passes this file explicitly, which bypasses that exclude;
 # the directive below restores the intended exemption for this one-off script.
 # mypy: ignore-errors
-"""Isolated bench: ECE n_bins default (DEFAULT_ECE_NBINS=15) bias+variance vs ground truth.
+"""Isolated bench: ECE n_bins default (production ``DEFAULT_ECE_NBINS``, imported below) bias+variance vs ground truth.
 
 Honest metric. Each scenario fixes a TRUE calibration map g(p)=P(y=1|score=p) on a
 known score distribution, so the population calibration error
@@ -32,7 +32,7 @@ import zlib
 
 import numpy as np
 
-from mlframe.calibration.policy import _ece_score
+from mlframe.calibration.policy import DEFAULT_ECE_NBINS, _ece_score
 
 # score distribution: scores ~ Beta(a,b) clipped to (eps,1-eps); calibration map g(p).
 EPS = 1e-6
@@ -137,13 +137,13 @@ def run(seeds=12, ns=(1000, 5000, 20000), nbins_grid=(5, 10, 15, 20, 30, 50), ve
         print("\nMean RMSE across all cells per fixed nbins (lower=better):")
         for nb in nbins_grid:
             print(f"  nbins={nb:3d}: mean_rmse={np.mean(per_nb_rmse[nb]):.4f}")
-        # head-to-head: candidate vs current default 15
+        # head-to-head: candidate vs current default {DEFAULT_ECE_NBINS}
         print("\nHead-to-head cell RMSE win-rate vs default nbins=15:")
         for nb in nbins_grid:
-            if nb == 15:
+            if nb == DEFAULT_ECE_NBINS:
                 continue
-            wins = sum(1 for (name, n) in cell_winner if rl[(name, n, nb)] < rl[(name, n, 15)])
-            print(f"  nbins={nb:3d}: beats 15 in {wins}/{len(cell_winner)} cells")
+            wins = sum(1 for (name, n) in cell_winner if rl[(name, n, nb)] < rl[(name, n, DEFAULT_ECE_NBINS)])
+            print(f"  nbins={nb:3d}: beats {DEFAULT_ECE_NBINS} in {wins}/{len(cell_winner)} cells")
     return cell_winner, rows
 
 

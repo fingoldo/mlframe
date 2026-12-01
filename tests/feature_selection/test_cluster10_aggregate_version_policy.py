@@ -41,7 +41,8 @@ def test_missing_capture_is_reported_as_skipped(fake_manifest, caplog):
     after = {"tag": "after", "git_sha": "a1"}
     with caplog.at_level("WARNING"):
         out = agg._check_versions(before, after, now=now)
-    assert out == []
+    assert len(out) == 1
+    assert "version check skipped" in out[0]
     assert any("version check skipped" in r.getMessage() and "no before capture" in r.getMessage() for r in caplog.records)
 
 

@@ -17,6 +17,8 @@ from typing import Callable
 
 import numpy as np
 
+from mlframe.utils.log_throttle import log_throttle
+
 logger = logging.getLogger(__name__)
 
 
@@ -169,8 +171,11 @@ def propagate_subsample_values(X_full: np.ndarray, X_subsample: np.ndarray, subs
 
             if propagate_use_resident(n_full, n_sub):
                 return nearest_neighbor_value_resident(X_full, X_subsample, subsample_values)
-        except Exception as e:  # nosec B110 - GPU path is opportunistic; any failure falls through to the host path below
-            logger.debug("GPU-resident nearest-neighbor value propagation failed, falling back to host path: %s", e)
+        except Exception as e:  # GPU path is opportunistic; any failure falls through to the (much slower) host path below
+            log_throttle(
+                logger, "mc_sampling.nn_value_resident", logging.WARNING,
+                "GPU-resident nearest-neighbor value propagation failed (%s: %s); falling back to the slow host path", type(e).__name__, e,
+            )
 
     out = np.empty(n_full, dtype=np.float64)
     for start in range(0, n_full, batch_full):

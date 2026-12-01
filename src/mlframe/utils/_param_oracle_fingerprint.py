@@ -166,8 +166,8 @@ def _as_2d_numeric(obj: Any):
             except Exception as exc:
                 logger.warning("_param_oracle: np.asarray(obj) failed, cannot compute stats for %r: %s", type(obj).__name__, exc)
                 return None
-    if arr.dtype == object:
-        # object arrays: treat as categorical-ish, don't try numeric stats.
+    if arr.dtype == object or arr.dtype.kind in "USV":
+        # object / string / bytes / void arrays: treat as categorical-ish, don't try numeric stats (astype(float64) would raise).
         dtype_kind = "O"
     else:
         dtype_kind = arr.dtype.kind
@@ -229,11 +229,19 @@ def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
     import numpy as np
 
     candidate = None
+    flat_categorical = None  # first 1-D non-numeric argument (a string array, a ``columns=[...]`` list): used only when nothing better exists
     for a in list(args) + list(kwargs.values()):
         info = _as_2d_numeric(a)
-        if info is not None and info[1] > 0:
-            candidate = info
-            break
+        if info is None or info[1] <= 0:
+            continue
+        if info[3] == "O" and info[2] == 1:
+            if flat_categorical is None:
+                flat_categorical = info
+            continue
+        candidate = info
+        break
+    if candidate is None:
+        candidate = flat_categorical
 
     if candidate is None:
         return {

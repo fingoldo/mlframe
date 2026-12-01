@@ -201,9 +201,15 @@ def discovery_inputs_digest(*, group_ids: Any = None, hint_strengths: Any = None
         h.update(b"val_df<none>")
     else:
         h.update(str((tuple(getattr(val_df, "columns", ())), getattr(val_df, "shape", None))).encode())
-        head = val_df.head(2000)
-        _rows = head.hash_rows().to_numpy() if hasattr(head, "hash_rows") else _frame_row_hashes(head)
-        h.update(np.ascontiguousarray(_rows).view(np.uint8).data)
+        # The first 2000 rows plus a stride over the whole frame, so a val frame that differs only beyond row 2000 still changes the key.
+        _n_val = int(val_df.shape[0])
+        _stride = max(1, _n_val // 2000)
+        _heads = [val_df.head(2000)]
+        if _stride > 1:
+            _heads.append(val_df.gather_every(_stride) if hasattr(val_df, "gather_every") else val_df.iloc[::_stride])
+        for head in _heads:
+            _rows = head.hash_rows().to_numpy() if hasattr(head, "hash_rows") else _frame_row_hashes(head)
+            h.update(np.ascontiguousarray(_rows).view(np.uint8).data)
     return h.hexdigest()
 
 

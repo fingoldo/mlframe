@@ -48,12 +48,13 @@ logger = logging.getLogger(__name__)
 #                       (last term cancels across pairs since H(Y) is fit-wide)
 #
 # Plug-in entropy is biased downward by ``(k-1)/(2n)`` per entropy term, where k is the number of NON-EMPTY bins. Under the independence null, the SIGNED sum
-# of these biases reduces to ``-(a-1)(b-1)(c-1)/(2n)`` - i.e. plug-in II is biased UPWARD; Miller-Madow correction pulls it back down.
+# of these biases reduces to ``-(a-1)(b-1)(c-1)/(2n)`` - i.e. plug-in II is biased UPWARD. The code computes the six entropies plug-in and subtracts that ONE
+# telescoped bias term (NOT a per-entropy MM correction, whose occupied counts do not telescope).
 #
 # Cost: 5+ ``merge_vars`` calls per pair (X1, X2, X1Y, X2Y, X1X2Y) vs the plug-in path's 1 call. To stay fast on the search loop, we apply MM ONLY to the top-K
 # survivors as a re-rank step. This catches the high-cardinality false positives where bias dominates without paying the cost on every pair.
 #
-# References: Paninski 2003 В§4, Treves & Panzeri 1995, Roulston 1999.
+# References: Paninski 2003 sec. 4, Treves & Panzeri 1995, Roulston 1999.
 # ============================================================================
 
 
@@ -103,7 +104,8 @@ def _compute_pair_ii_mm(
     use_mm: bool,
     dtype,
 ) -> float:
-    """Compute Jakulin II for a single pair with optional Miller-Madow correction applied uniformly to all six entropies.
+    """Compute Jakulin II for a single pair with an optional Miller-Madow correction: the six entropies are plug-in
+    and ONE closed-form telescoped II bias term is subtracted.
 
     Returns the II value. Cost: 5 ``merge_vars`` calls (X1, X2, X1+Y, X2+Y, X1+X2+Y) per call - much heavier than the search-loop's plug-in MI, so callers MUST gate by top-K.
     """
@@ -256,7 +258,8 @@ def _maybe_rerank_with_mm(
     single_merge_cache_out: dict | None = None,
     weights: Optional[np.ndarray] = None,
 ) -> tuple:
-    """If MM is enabled (cfg flag True or auto-gate fires for at least one survivor), recompute II for selected pairs with MM correction applied to all six entropies.
+    """If MM is enabled (cfg flag True or auto-gate fires for at least one survivor), recompute II for selected pairs with the telescoped
+    Miller-Madow II bias subtracted from the plug-in II (six plug-in entropies, one bias term).
     Returns ``(ii_mm_arr, selected_idx_resorted)``. Hoists constant / per-column entropies (H(Y), H(X_i), H(X_i, Y)) out of the per-pair loop - cached entropies cut MM
     cost from 5 merge_vars + 6 entropy per pair down to 2 merge_vars + 2 entropy per pair (joint terms only).
 

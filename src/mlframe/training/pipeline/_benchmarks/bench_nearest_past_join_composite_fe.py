@@ -13,6 +13,7 @@ import pandas as pd
 
 from mlframe.training._preprocessing_configs import PreprocessingExtensionsConfig
 from mlframe.training.pipeline._nearest_past_join_composite_fe import apply_nearest_past_join_composite_fe
+from mlframe.training.pipeline._benchmarks._bench_checks import assert_columns_added
 
 
 def _run(n_entities: int, right_rows_per_entity: int, n_left: int):
@@ -31,7 +32,9 @@ def _run(n_entities: int, right_rows_per_entity: int, n_left: int):
         }
     )
     cfg = PreprocessingExtensionsConfig(nearest_past_join_on="t", nearest_past_join_by=["entity"], nearest_past_join_value_cols=["known_value"])
-    apply_nearest_past_join_composite_fe(left, None, None, cfg, right, metadata={}, verbose=0)
+    n_cols_before = left.shape[1]
+    result = apply_nearest_past_join_composite_fe(left, None, None, cfg, right, metadata={}, verbose=0)
+    assert_columns_added(result, n_cols_before, "nearest_past_join")
 
 
 if __name__ == "__main__":

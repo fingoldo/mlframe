@@ -79,7 +79,7 @@ def windowed_edge_aggregate_diff(
 
     for i in range(len(entities)):
         positions = by_code[bounds[i] : bounds[i + 1]]
-        order = np.argsort(time_arr[positions])
+        order = np.argsort(time_arr[positions], kind="stable")
         sorted_vals = value_arr[positions][order]
         k = min(n, len(sorted_vals))
         first_vals[i] = reducer(sorted_vals[:k])

@@ -70,6 +70,8 @@ def two_step_recency_weighted_target_encode(
         entity). With ``causal=True`` (default): each row gets the expanding-window recency-weighted aggregate of only
         that entity's events up to and including its own time (no future leakage).
     """
+    if not decay_half_life > 0:
+        raise ValueError(f"decay_half_life must be > 0, got {decay_half_life!r}")
     # vectorized str.cat chain instead of .agg("|".join, axis=1) -- the latter is a per-row Python callback
     # (profiled: 630ms of 680ms at n=50k), the same "many small groups + Python callback" cost class found
     # elsewhere; str.cat concatenates each column pairwise in one C-level pass, ~13x faster at n=500k.
@@ -96,12 +98,12 @@ def two_step_recency_weighted_target_encode(
     entity_vals = events_df[entity_col].to_numpy()
 
     df = pd.DataFrame({"entity": entity_vals, "time": time_vals, "enc": step1_encoding})
-    entity_max_time = df.groupby("entity")["time"].transform("max")
+    entity_max_time = df.groupby("entity", dropna=False)["time"].transform("max")
 
     if not causal:
         weight = 0.5 ** ((entity_max_time - df["time"]) / decay_half_life)
-        weighted_sum = (df["enc"] * weight).groupby(df["entity"]).transform("sum")
-        weight_sum = weight.groupby(df["entity"]).transform("sum")
+        weighted_sum = (df["enc"] * weight).groupby(df["entity"], dropna=False).transform("sum")
+        weight_sum = weight.groupby(df["entity"], dropna=False).transform("sum")
         return np.asarray((weighted_sum / weight_sum).to_numpy(), dtype=np.float64)
 
     # Expanding-window (causal) step 2: row i's aggregate must only see events of its own entity with time <= its own time. The decayed sums
@@ -129,7 +131,7 @@ def _causal_decayed_means(codes: np.ndarray, times: np.ndarray, enc: np.ndarray,
     for i in range(n):
         c = codes[i]
         if seen[c]:
-            decay = 0.5 ** ((times[i] - last_t[c]) / half_life)
+            decay = 0.5 ** (max(times[i] - last_t[c], 0.0) / half_life)  # an out-of-order time never up-weights
             s[c] = s[c] * decay + enc[i]
             w[c] = w[c] * decay + 1.0
         else:

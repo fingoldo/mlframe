@@ -10,6 +10,7 @@ This module provides:
 from __future__ import annotations
 
 
+import copy
 import logging
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,8 @@ try:
             if cached is None:
                 cached = _orig_load_external_callbacks(group)
                 _external_callback_cache[group] = cached
-            return list(cached)  # defensive copy so callers can't mutate cache
+            # Shallow-copy each callback too: a stateful plugin callback must not be shared between fits/threads.
+            return [copy.copy(cb) for cb in cached]
 
         _lf_registry._load_external_callbacks = _load_external_callbacks_cached
         # Modern Lightning ships two distinct package namespaces:
@@ -231,7 +233,7 @@ class PytorchLightningEstimator(_FitMixin, _PredictMixin, BaseEstimator):
         # Don't modify swa_params here (e.g., `swa_params or {}`) because sklearn's clone() requires constructor parameters not be
         # modified. Handle None later.
         store_params_in_object(obj=self, params=get_parent_func_args(), postfix="")
-        # Runtime (non-param) attribute, mirrored in __getstate__/__setstate__. F-67 prediction-trainer caching was reverted (Lightning Trainer reuse broke multi-predict fits), so this stays empty -- predict builds a fresh Trainer per call -- but the attribute must exist so introspection and the pickle-state symmetry don't hit AttributeError on a freshly-constructed (never-pickled) estimator.
+        # Runtime (non-param) attribute, mirrored in __getstate__/__setstate__. Prediction-trainer cache used by ``_base_predict._get_prediction_trainer`` (popped in __getstate__, reset in __setstate__); it starts empty and must exist so introspection and the pickle-state symmetry don't hit AttributeError on a freshly-constructed (never-pickled) estimator.
         self._prediction_trainer_cache = {}
 
     # sklearn protocol methods carved to ``_base_sklearn_params`` (monolith

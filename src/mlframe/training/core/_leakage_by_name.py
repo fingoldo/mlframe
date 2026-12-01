@@ -32,7 +32,9 @@ def _common_prefix(names: Sequence[str]) -> str:
         if not prefix:
             return ""
     cut = max((prefix.rfind(sep) for sep in _SEPARATORS), default=-1)
-    prefix = prefix[: cut + 1] if cut >= 0 else prefix
+    if cut < 0:
+        return ""
+    prefix = prefix[: cut + 1]
     return prefix if len(prefix) >= _MIN_PREFIX_LEN else ""
 
 

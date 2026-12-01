@@ -62,8 +62,9 @@ def _compute_target_encoding(
     seed: int = 0,
     allow_naive_leak: bool = False,
 ) -> tuple:
-    """Compute target-encoded values per cell of (X[idx_tuple]). Returns (te_values, cell_means_oof_combined) - a 1-D array of ``n_samples`` floats where each row is
-    ``E[Y | merged_class]`` computed out-of-fold (to prevent leakage).
+    """Compute target-encoded values per cell of (X[idx_tuple]). Returns (te_values, cell_means_global): ``te_values`` is a 1-D array of ``n_samples`` floats where each row is
+    ``E[Y | merged_class]`` computed out-of-fold (to prevent leakage); ``cell_means_global`` is the full-data smoothed per-cell lookup table
+    kept for ``transform()``-time replay (NOT an OOF table; in the naive branch it is the naive cell means).
 
     Strategy:
     - Build per-cell mean of Y, with shrinkage: ``te = (n_c * te_raw + alpha * te_global) / (n_c + alpha)`` (Micci-Barreca 2001).

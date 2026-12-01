@@ -95,6 +95,11 @@ def compute_sign_residual_baseline_features(
         else:
             m_mu = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(fold_seed), verbose=-1, n_jobs=-1).fit(Xt_s, y_t)
             mu_query = np.asarray(m_mu.predict(Xq_s)).astype(np.float32)
+        if task == "binary":
+            # For y in {0, 1} and a probability mu_hat in (0, 1), 'y > mu_hat' is exactly the label, so the sign target carries no residual
+            # information and the second model would just re-learn y. Emit NaN bias columns instead (09-F19); mu_query is kept.
+            nan_q = np.full(Xq_s.shape[0], np.nan, dtype=np.float32)
+            return np.column_stack([mu_query, nan_q, nan_q, nan_q, nan_q])
         # mu_train drives BOTH sign_target (the second model's classification target) and residual_scale
         # below -- an IN-SAMPLE mu_train is close to y_t almost by construction, making sign_target close
         # to a coin flip on near-zero in-sample residuals (rather than the genuine over/under-prediction
@@ -102,30 +107,15 @@ def compute_sign_residual_baseline_features(
         # itself (fit on the full Xt_s) stays the model used for mu_query, genuinely held-out regardless.
         n_t = Xt_s.shape[0]
         if n_t < 3:
-            if task == "binary":
-                mu_train = np.asarray(m_mu.predict_proba(Xt_s))[:, 1].astype(np.float32)
-            else:
-                mu_train = np.asarray(m_mu.predict(Xt_s)).astype(np.float32)
+            mu_train = np.asarray(m_mu.predict(Xt_s)).astype(np.float32)
         else:
             mu_train = np.zeros(n_t, dtype=np.float32)
             for inner_idx, (in_tr, in_val) in enumerate(_bo.kfold_splits(Xt_s, 3, int(fold_seed) + 11, groups_t)):
-                if task == "binary":
-                    m_inner = lgb.LGBMClassifier(
-                        n_estimators=50, max_depth=3, learning_rate=0.1,
-                        random_state=int(fold_seed) + 21 + inner_idx, verbose=-1, n_jobs=-1,
-                    ).fit(Xt_s[in_tr], y_t[in_tr].astype(np.int32))
-                    mu_train[in_val] = np.asarray(m_inner.predict_proba(Xt_s[in_val]))[:, 1].astype(np.float32)
-                else:
-                    m_inner = lgb.LGBMRegressor(
-                        n_estimators=50, max_depth=3, learning_rate=0.1,
-                        random_state=int(fold_seed) + 21 + inner_idx, verbose=-1, n_jobs=-1,
-                    ).fit(Xt_s[in_tr], y_t[in_tr])
-                    mu_train[in_val] = np.asarray(m_inner.predict(Xt_s[in_val])).astype(np.float32)
-        if task == "binary":
-            # For y in {0, 1} and a probability mu_hat in (0, 1), 'y > mu_hat' is exactly the label, so the sign target carries no residual
-            # information and the second model would just re-learn y. Emit NaN bias columns instead (09-F19); mu_query is kept.
-            nan_q = np.full(Xq_s.shape[0], np.nan, dtype=np.float32)
-            return np.column_stack([mu_query, nan_q, nan_q, nan_q, nan_q])
+                m_inner = lgb.LGBMRegressor(
+                    n_estimators=50, max_depth=3, learning_rate=0.1,
+                    random_state=int(fold_seed) + 21 + inner_idx, verbose=-1, n_jobs=-1,
+                ).fit(Xt_s[in_tr], y_t[in_tr])
+                mu_train[in_val] = np.asarray(m_inner.predict(Xt_s[in_val])).astype(np.float32)
         return _regression_sign_columns(Xt_s, y_t, mu_train, Xq_s, mu_query, fold_seed)
 
     def _make_df(feats):

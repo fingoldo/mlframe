@@ -13,6 +13,7 @@ import pandas as pd
 
 from mlframe.training._preprocessing_configs import PreprocessingExtensionsConfig
 from mlframe.training.pipeline._categorical_composite_fe import apply_categorical_composite_fe
+from mlframe.training.pipeline._benchmarks._bench_checks import assert_columns_added
 
 
 def _make_frame(n_rows: int, n_cat_cols: int, seed: int = 0) -> pd.DataFrame:
@@ -30,7 +31,9 @@ def _run(n_rows: int, n_cat_cols: int, max_order: int):
         categorical_powerset_concat_max_order=max_order, categorical_composite_max_source_columns=n_cat_cols,
     )
     n_train = int(n_rows * 0.7)
-    apply_categorical_composite_fe(df.iloc[:n_train], df.iloc[n_train:], None, cfg, y[:n_train], {}, verbose=0)
+    n_cols_before = df.iloc[:n_train].shape[1]
+    result = apply_categorical_composite_fe(df.iloc[:n_train], df.iloc[n_train:], None, cfg, y[:n_train], {}, verbose=0)
+    assert_columns_added(result, n_cols_before, "categorical")
 
 
 if __name__ == "__main__":

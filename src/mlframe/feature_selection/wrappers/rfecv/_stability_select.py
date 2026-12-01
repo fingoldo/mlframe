@@ -594,7 +594,7 @@ def _pick_best_idx_by_rule(
             # between one_se_max (keeps ~all on flat tails) and one_se_min/knee (over-prunes a flat curve to a
             # tiny N): it stops where the curve flattened, capturing the full achievable score parsimoniously.
             _se = band_half_width(std_arr, fold_counts(self, checked_nfeatures), band_kind)[best_mean_idx]
-            _order = sorted(nz_idx, key=lambda i: nfeatures_arr[i])
+            _order = sorted(_finite_nz_idx, key=lambda i: nfeatures_arr[i])  # finite means only: a NaN mean makes max() order-dependent
             best_idx = _order[-1]
             for _pos, _i in enumerate(_order):
                 _future_best = max(mean_arr[j] for j in _order[_pos:])

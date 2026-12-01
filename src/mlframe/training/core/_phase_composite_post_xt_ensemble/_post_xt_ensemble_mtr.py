@@ -140,7 +140,7 @@ class MTRPerColumnEqualMeanEnsemble:
         """
         if self._strategy == "equal_mean":
             return self  # no-op
-        from scipy.optimize import nnls as _nnls
+        from ._phase_composite_post_xt_mtr_oof import _nnls_one_column
 
         # Gather (n_components, N, K) prediction stack on the held-out X.
         comp_preds = []
@@ -162,7 +162,12 @@ class MTRPerColumnEqualMeanEnsemble:
         for k in range(self._n_targets):
             A_k = stacked[:, :, k].T  # (N, n_comp)
             b_k = y_arr[:, k]
-            w_k, _residual = _nnls(A_k, b_k, maxiter=200)
+            # Non-finite rows (a component emitting NaN) are dropped per column; a non-convergent solve zeroes only this column.
+            _finite = np.isfinite(A_k).all(axis=1) & np.isfinite(b_k)
+            if _finite.any():
+                w_k = _nnls_one_column(A_k[_finite], b_k[_finite], k, n_comp)
+            else:
+                w_k = np.zeros(n_comp, dtype=np.float64)
             w_sum = float(w_k.sum())
             if w_sum > 0:
                 # Keep RAW NNLS weights (not normalised to sum to 1).

@@ -98,7 +98,7 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # min-redundancy-max-relevance so a top-K of near-duplicate strong bases is diversified (score = MI(base,y) -
     # beta * mean redundancy vs already-picked). Default "mi" keeps discovery byte-identical; "mrmr" is opt-in pending
     # a broad benchmark before flipping the default.
-    base_ranking_criterion: str = "mi"
+    base_ranking_criterion: Literal["mi", "mrmr"] = "mi"
     base_ranking_mrmr_beta: float = 1.0  # MRMR redundancy weight (only used when base_ranking_criterion="mrmr")
 
     # AR(1) lag-failsafe val cross-check. The ensemble deploys zero-param lag_predict when its group-K-fold OOF RMSE ties
@@ -306,7 +306,7 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # ``"mean"`` averages OOF predictions across pass-1 specs (robust to a
     # single overfit spec); ``"first"`` uses the best pass-1 spec only.
     # Forwarded to ``fit_stacked_on_residual(residual_aggregation=...)``.
-    stacked_residual_aggregation: str = "mean"
+    stacked_residual_aggregation: Literal["mean", "first"] = "mean"
 
     # Cap on how many top-ranked pass-1 specs (best tiny
     # CV-RMSE first) contribute their OOF predictions to the residual-target
@@ -452,7 +452,7 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # Set to "knn" explicitly for non-monotone transforms or when
     # n < 5*nbins (bin floor needs ~80 rows at default nbins=16).
     mi_estimator: str = "bin"
-    mi_nbins: int = 16  # Bin count when ``mi_estimator == "bin"``.
+    mi_nbins: int = Field(default=16, ge=2)  # Bin count when ``mi_estimator == "bin"``.
 
     # Aggregation across feature columns when
     # comparing MI(T, X_no_base) against MI(y, X_no_base). Legacy
@@ -461,7 +461,7 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # denominator). Mean is invariant to feature count and is the
     # cleaner default; users on existing benchmarks can pin
     # ``"sum"`` for reproducibility.
-    mi_aggregation: str = "mean"
+    mi_aggregation: Literal["mean", "sum"] = "mean"
 
     # MI sampling strategy. "stratified_quantile" (default) bins y into
     # ``mi_n_strata`` quantile bins and samples equally from each, guaranteeing
@@ -559,7 +559,7 @@ class CompositeTargetDiscoveryConfigBase(BaseConfig):
     # heap corruption while 16 threads trained LightGBM in one process, and serialising LightGBM's dataset construction
     # did not stop it. A worker that faults dies alone and the remaining specs are rescored serially in the kernel.
     # "threads" keeps the old in-process pool, which starts instantly and shares the matrices without a memory map.
-    tiny_rerank_backend: str = "auto"
+    tiny_rerank_backend: Literal["auto", "processes", "threads"] = "auto"
 
     # Force deterministic mode on the tiny models built INSIDE Phase B
     # (``_build_tiny_model``). When True, injects the well-known

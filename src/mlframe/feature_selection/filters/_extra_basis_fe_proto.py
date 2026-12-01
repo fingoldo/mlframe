@@ -11,7 +11,7 @@ Sigmoid / Pade) or ``hermite_fe`` (Hermite / Legendre / Chebyshev / Laguerre) or
   the prototype is the HONEST redundancy check: does a tuned alpha/beta recover anything Legendre/Chebyshev cannot? If not, it is
   REDUNDANT (the catalog already spans the same polynomial space - different weighting, same span).
 
-Each family fits via least-squares to y on the train fold (the prototype scores the fitted column's MI vs y, mirroring how the
+Each family fits via least-squares to y on the rows it scores (in-sample: fit and MI share the same rows; the prototype scores the fitted column's MI vs y, mirroring how the
 existing extra-basis families are evaluated).
 """
 from __future__ import annotations
@@ -64,8 +64,12 @@ def gegenbauer_design(x: np.ndarray, degree: int, lam: float) -> np.ndarray:
 
 
 def fit_basis_mi(design: np.ndarray, y: np.ndarray, nbins: int = 12) -> float:
-    """Least-squares fit of the design matrix to y, return MI of the fitted column vs y."""
+    """Least-squares fit of the design matrix to y, return MI of the fitted column vs y (fit and score use the SAME rows, i.e. in-sample).
+
+    ``y`` is encoded through ``encode_y_for_classif_mi`` so a continuous target is quantile-binned instead of int-truncated.
+    """
     from ._pairwise_modular_fe import _mi
+    from ._y_encoding import encode_y_for_classif_mi
 
     coef, *_ = np.linalg.lstsq(design, np.asarray(y, dtype=_crit_np_dtype()), rcond=None)
-    return _mi(design @ coef, np.asarray(y).astype(np.int64), nbins=nbins)
+    return _mi(design @ coef, encode_y_for_classif_mi(np.asarray(y)), nbins=nbins)

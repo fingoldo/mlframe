@@ -143,12 +143,12 @@ def tail_dependence_score(
         ``1 - q`` (Longin-Solnik ``lambda_U``). ``"lower"``: co-exceedance rate of BOTH series
         below their ``1-q``-quantile, divided by ``1 - q`` (``lambda_L``).
     n_perm : int
-        Number of independent shuffles of the rank-uniformized ``v`` used to estimate the
-        chance co-exceedance floor. The permutation-null MEAN is subtracted from the raw rate
-        (clamped at 0) so a genuinely independent pair reads ~0, not a spurious positive value
-        from the raw rate's own finite-sample bias.
+        Switch for the chance co-exceedance floor: ``n_perm <= 0`` turns the floor off, any positive value turns it on.
+        No shuffle is drawn; the floor is the closed-form expectation of the shuffled co-exceedance rate. It is
+        subtracted from the raw rate (clamped at 0) so a genuinely independent pair reads ~0, not a spurious
+        positive value from the raw rate's own finite-sample bias.
     random_state : int
-        Seed for the permutation draws (deterministic).
+        Unused (kept for call-site compatibility): the floor is deterministic.
 
     Returns
     -------

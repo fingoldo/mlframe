@@ -37,8 +37,9 @@ correct as a guardrail, but it is an arbitrary ratio tied to one dataset's cardi
 touch the root cause: the accept-test itself has no mechanism to detect a split whose gain is only
 noise.
 
-This module is a RESEARCH PROTOTYPE (not wired into the production ``mdlp_bin_edges`` path) that
-replaces the in-sample MDL threshold with a statistical-significance gate on the SAME candidate gain,
+This module is the production default: ``supervised_binning._mdlp_sorted_splits`` calls
+``_mdlp_recurse_validated_bfs`` unless ``fast_mode`` is set. It replaces the in-sample MDL threshold with a statistical-significance gate
+on the SAME candidate gain,
 reusing existing project infrastructure rather than inventing a new one:
 
   * Each MDLP candidate split partitions a node's rows into a BINARY left/right indicator ``S``. The
@@ -325,7 +326,8 @@ def _split_significant(
     threshold_gain = float(null_gains[q_idx])
     # Empirical p-value: fraction of null draws >= observed (add-one-smoothed, standard permutation-test estimator).
     p_value = float((np.sum(null_gains >= gain) + 1.0) / (n_permutations + 1.0))
-    return (gain > threshold_gain), p_value, "permutation"
+    # Accept only when BOTH the quantile rule and the reported p-value agree, so ``accept`` is always consistent with ``p_value < alpha``.
+    return bool(gain > threshold_gain and p_value < alpha), p_value, "permutation"
 
 
 _PERM_CHUNK = 16  # permutations per round of the early-stopping null: one round of a one-node level still fills the cores

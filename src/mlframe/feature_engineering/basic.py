@@ -592,6 +592,9 @@ def run_pysr_fe(
     and targets (columns starting with that prefix). Duplicate sanitised names are disambiguated
     with a numeric suffix so PySR sees a unique feature set.
 
+    ``fill_nans`` only applies to the multi-target in-place path; the single-target delegation always imputes
+    (median) and samples randomly rather than with ``head()``.
+
     When exactly one ``target_<...>`` column is detected the body delegates to
     ``bruteforce.run_pysr_feature_engineering`` so callers get the leakage-free OOF + Julia-lock
     plumbing automatically. Multi-target frames (``targets_df.shape[1] > 1``) still take the

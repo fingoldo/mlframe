@@ -110,27 +110,36 @@ def _fourier_canonical_seeds(degree: int) -> list:
 # RBF basis (radial basis functions, Gaussian kernel)
 # ---------------------------------------------------------------------------
 
+def _scrub_and_finite(x: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+    """``(x with non-finite entries set to 0, the finite entries only)``: the first is what the basis is evaluated on, the second is what centres / thresholds / bandwidth are fitted on
+    (an all-non-finite column falls back to ``[0.0]``), so no fabricated zero enters a quantile."""
+    arr = np.asarray(x)
+    finite = np.isfinite(arr)
+    fit_values = arr[finite] if bool(finite.any()) else np.zeros(1, dtype=arr.dtype)
+    return np.where(finite, arr, 0.0), fit_values
+
+
 def _rbf_fit(x: np.ndarray):
     """Fit RBF centres at quantiles 0.1..0.9 and Silverman bandwidth. 9 fixed centres -> 9 weight coefficients during search."""
     # Unlike _fourier_fit/_pade_fit's degenerate-scale guard,
     # nothing here stopped a NaN/Inf-containing column from silently propagating NaN through
     # np.quantile/np.std into centres/bandwidth. Scrub to finite first (same convention as
     # _usability_aware_selection.py's _scrub).
-    x = np.where(np.isfinite(x), x, 0.0)
+    x, fit_x = _scrub_and_finite(x)
     quantiles = np.linspace(0.1, 0.9, 9)
-    centres = np.quantile(x, quantiles).astype(_crit_np_dtype())
+    centres = np.quantile(fit_x, quantiles).astype(_crit_np_dtype())
 
     # A column with no usable spread has no density to estimate; fall back to its own magnitude rather than an absolute 1e-12, which
     # would make every RBF response a delta at the centres.
-    bandwidth = silverman_bandwidth(x)
+    bandwidth = silverman_bandwidth(fit_x)
     if bandwidth is None:
-        bandwidth = max(float(np.abs(x).max()), 1.0)
+        bandwidth = max(float(np.abs(fit_x).max()), 1.0)
     return x.astype(_crit_np_dtype()), dict(centres=centres, bandwidth=float(bandwidth))
 
 
 def _rbf_apply(x: np.ndarray, params: dict) -> np.ndarray:
-    """RBF doesn't transform x for eval - centres + bandwidth come from params. Just ensure double precision contiguous."""
-    return np.ascontiguousarray(x, dtype=_crit_np_dtype())
+    """RBF doesn't transform x for eval - centres + bandwidth come from params. Non-finite entries are set to 0.0 exactly as ``_rbf_fit`` returns them; contiguous in the crit dtype."""
+    return np.ascontiguousarray(np.where(np.isfinite(x), x, 0.0), dtype=_crit_np_dtype())
 
 
 @njit(fastmath=True, cache=True, nogil=True)
@@ -192,10 +201,10 @@ def _sigmoid_fit(x: np.ndarray):
     """Fit thresholds at quantiles 0.1..0.9 and slope to span the 10%-90% interquantile range with sharpness 4."""
     # See _rbf_fit's matching fix above - scrub NaN/Inf before
     # np.quantile/np.std rather than silently propagating NaN into thresholds/slope.
-    x = np.where(np.isfinite(x), x, 0.0)
+    x, fit_x = _scrub_and_finite(x)
     quantiles = np.linspace(0.1, 0.9, 9)
-    thresholds = np.quantile(x, quantiles).astype(_crit_np_dtype())
-    iqr = max(float(np.quantile(x, 0.9) - np.quantile(x, 0.1)), 1e-12)
+    thresholds = np.quantile(fit_x, quantiles).astype(_crit_np_dtype())
+    iqr = max(float(np.quantile(fit_x, 0.9) - np.quantile(fit_x, 0.1)), 1e-12)
     slope = 4.0 / (iqr / 9.0)  # 4 -> ~95% of sigmoid in iqr/9 width
     return x.astype(_crit_np_dtype()), dict(thresholds=thresholds, slope=slope)
 

@@ -71,8 +71,8 @@ def _count_unique_fractional_parts(n_unique_fracts, fract_part, max_fract_digits
         # Sort the fractional part ONCE; the per-precision distinct-count below rounds inline over this single sorted array
         # (round is monotone, so sort-then-round == round-then-sort), avoiding an O(n log n) re-sort + a rounded-copy alloc per precision.
         # bench-attempt-rejected (2026-07): fusing all precisions into one kernel pass (running per-precision prev/count) was SLOWER at every
-        # max_fract_digits {5,8,12,16}: -6% .. -14% (n=100k continuous). The per-precision kernel wins via its simpler inner loop + early break on
-        # distinct-saturation; the fused pass recomputes np.rint for all precisions per element even after a precision saturates. See _benchmarks/bench_fused_precision_scan.py.
+        # max_fract_digits {5,8,12,16}: -6% .. -14% (n=100k continuous). The per-precision kernel wins via its simpler inner loop (the bench is a plain k-pass vs
+        # 1-pass sweep and does not model the caller's early break); the fused pass recomputes np.rint for all precisions per element even after a precision saturates. See _benchmarks/bench_fused_precision_scan.py.
         if fract_part.dtype.kind == "f":
             _sorted_fract = np.sort(fract_part)
             _count_rounded = _get_count_distinct_rounded_njit()

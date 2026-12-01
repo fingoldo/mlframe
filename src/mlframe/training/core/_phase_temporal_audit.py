@@ -86,8 +86,6 @@ def run_temporal_audit_batch(
         _audit_keys_by_pair: dict[tuple[Any, str], str] = {}
         for _tt_outer, _named in target_by_type.items():
             for _tname, _tvals in _named.items():
-                _audit_key = f"{slugify(str(_tt_outer).lower())}__{slugify(_tname)}"
-                _audit_col = f"__audit_target_{_audit_key}"
                 _arr = np.asarray(_tvals)
                 if _arr.ndim != 1:
                     continue  # multilabel unsupported; needs per-label decomposition
@@ -95,6 +93,13 @@ def run_temporal_audit_batch(
                 # previously handed over as binary, which is a wrong specification (audit 38-F16).
                 if str(_tt_outer) not in ("regression", "binary_classification"):
                     continue
+                _audit_key = f"{slugify(str(_tt_outer).lower())}__{slugify(_tname)}"
+                # Distinct names can slugify equal ("rate a" / "rate_a"): suffix an index so no target overwrites another's column.
+                _base_key, _dup = _audit_key, 1
+                while _audit_key in _audit_targets_spec:
+                    _dup += 1
+                    _audit_key = f"{_base_key}__{_dup}"
+                _audit_col = f"__audit_target_{_audit_key}"
                 _audit_input_cols[_audit_col] = _arr
                 _audit_targets_spec[_audit_key] = (_audit_col, str(_tt_outer))
                 _audit_keys_by_pair[(_tt_outer, _tname)] = _audit_key

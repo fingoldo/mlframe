@@ -463,7 +463,7 @@ def _integer_labels_or_raise(y_true) -> np.ndarray:
     """Labels as int64, refusing non-integer values: a soft or probability label was truncated to 0/1 by a plain cast (audit 17-F13)."""
     arr = np.asarray(y_true)
     if arr.dtype.kind == "f" and not np.all(np.isfinite(arr) & (np.mod(arr, 1.0) == 0.0)):
-        raise ValueError("calibration_binning: the quantile branch needs integer class labels; got non-integer values")
+        raise ValueError("calibration_binning: needs integer class labels (both strategies); got non-integer values")
     return arr.astype(np.int64, copy=False)
 
 
@@ -494,6 +494,8 @@ def calibration_binning(
         empty = np.array((), dtype=np.float64)
         return empty, empty, np.array((), dtype=np.int64)
 
+    # Validated before the dispatch so "uniform" (int64 accumulation would truncate soft labels) and "quantile" agree.
+    y_true = _integer_labels_or_raise(y_true)
     resolved = resolve_binning_strategy(y_true, strategy)
 
     if resolved == "uniform":
@@ -509,7 +511,7 @@ def calibration_binning(
     return cast(
         tuple[np.ndarray, np.ndarray, np.ndarray],
         _quantile_binning_kernel(
-            _integer_labels_or_raise(y_true),
+            y_true,
             np.asarray(y_pred, dtype=np.float64),
             edges.astype(np.float64),
         ),

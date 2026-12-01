@@ -104,15 +104,13 @@ def _hybrid_orth_family_variants_group3(
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_copula_MI", _copula_exc)
-    _ret_hybrid_orth_family_variants_group3_part3 = _hybrid_orth_family_variants_group3_part3(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
-    if _ret_hybrid_orth_family_variants_group3_part3[0]:
-        return _ret_hybrid_orth_family_variants_group3_part3[1]
+    return _hybrid_orth_family_variants_group3_part3(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
 
 
 def _hybrid_orth_family_variants_group3_part3(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 3); returns the names the caller still uses."""
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 3); returns the (possibly column-augmented) ``X``."""
     # Layer 67 — DISTANCE-CORRELATION ranking for the hybrid
     # orth-poly FE (independent opt-in; does NOT require
     # fe_hybrid_orth_enable). Szekely-Rizzo dCor is the only non-MI
@@ -199,16 +197,13 @@ def _hybrid_orth_family_variants_group3_part3(
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_dCor", _dcor_exc)
-    _ret_hybrid_orth_family_variants_group3_part2 = _hybrid_orth_family_variants_group3_part2(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
-    if _ret_hybrid_orth_family_variants_group3_part2[0]:
-        return True, (_ret_hybrid_orth_family_variants_group3_part2[1])
-    return False, None
+    return _hybrid_orth_family_variants_group3_part2(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
 
 
 def _hybrid_orth_family_variants_group3_part2(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 2); returns the names the caller still uses."""
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 2); returns the (possibly column-augmented) ``X``."""
     # Layer 71 — HSIC ranking for hybrid orth-poly FE
     # (independent opt-in; does NOT require fe_hybrid_orth_enable).
     # Kernel-based dependence measure with the universal HSIC == 0 iff
@@ -301,16 +296,13 @@ def _hybrid_orth_family_variants_group3_part2(
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_HSIC", _hsic_exc)
-    _ret_hybrid_orth_family_variants_group3_part1 = _hybrid_orth_family_variants_group3_part1(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
-    if _ret_hybrid_orth_family_variants_group3_part1[0]:
-        return True, (_ret_hybrid_orth_family_variants_group3_part1[1])
-    return False, None
+    return _hybrid_orth_family_variants_group3_part1(_fe_family_on, _y_np, self, X, _hybrid_orth_pre_recipes, verbose)
 
 
 def _hybrid_orth_family_variants_group3_part1(
     _fe_family_on: Any, _y_np: Any, self: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any,
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 1); returns the names the caller still uses."""
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group3`` (part 1); returns the (possibly column-augmented) ``X``."""
     # Layer 72 — JMIM (Bennasar 2015) redundancy-aware ranking
     # for hybrid orth-poly FE (independent opt-in; does NOT require
     # fe_hybrid_orth_enable). Each engineered candidate is scored by
@@ -411,7 +403,7 @@ def _hybrid_orth_family_variants_group3_part1(
     # 73. Engineered VALUES bit-equal to Layer 21 -> recipes reuse the
     # ``orth_univariate`` kind.
 
-    return True, (X)
+    return X
 
 
 def _stage_tc(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):

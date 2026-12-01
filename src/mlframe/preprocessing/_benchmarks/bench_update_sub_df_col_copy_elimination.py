@@ -92,7 +92,9 @@ def bench_end_to_end():
             original = cleaning_module._update_sub_df_col
             cleaning_module._update_sub_df_col = update_sub_df_col_fn
             try:
-                analyse_and_clean_features(work, update_data=True, clean_nonnumeric_rarevals=True, verbose=False)
+                analyse_and_clean_features(
+                    work, analyse_mask=np.ones(len(work), dtype=bool), update_data=True, clean_nonnumeric_rarevals=True, verbose=False
+                )
             finally:
                 cleaning_module._update_sub_df_col = original
 

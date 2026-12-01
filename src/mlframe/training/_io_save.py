@@ -393,10 +393,11 @@ def save_mlframe_model(
             "re-train" (recoverable), so the default favours speed.
             Pass ``durable=True`` explicitly when writing irreplaceable
             state.
-        auto_lean_retry: When True (default) and ``lean=False``, a first save attempt that fails
-            AND whose payload is a SimpleNamespace is retried once with ``lean=True`` (the retry
-            call passes ``auto_lean_retry=False`` to avoid recursing). Pass ``False`` to fail hard
-            on the first attempt instead.
+        auto_lean_retry: When True (default) and ``lean=False``, a first save that SUCCEEDS but
+            whose dump exceeds the 50 MB size sensor, with a SimpleNamespace payload, is rewritten once with
+            ``lean=True`` (prediction fields dropped; the retry call passes ``auto_lean_retry=False`` to avoid
+            recursing). A save that raises is NOT retried: it logs and returns ``False``. Pass ``False`` to
+            keep the fat dump.
         auto_lean_pre_check_mb: When ``lean=False`` and ``auto_lean_retry=True``, a SimpleNamespace
             payload whose estimated size exceeds this threshold (MB) is proactively flipped to
             ``lean=True`` before the first save attempt, rather than waiting for a failure to

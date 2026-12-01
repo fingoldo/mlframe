@@ -88,8 +88,8 @@ def imputation_sensitivity_check(
         variants the same way ``fold_std`` is, adding ``shift_score``, ``shift_gap`` and ``is_shift_risky``
         columns. Omitted by default -- output is then bit-identical to the fold-only check.
     shift_risk_z_threshold
-        A variant's ``shift_gap`` is flagged ``is_shift_risky=True`` when its z-score (relative to the OTHER
-        variants' ``shift_gap``) exceeds this threshold. Only used when ``shift_split`` is given.
+        A variant's ``shift_gap`` is flagged ``is_shift_risky=True`` when its z-score (mean/std over ALL variants'
+        ``shift_gap``, including its own; with two variants the z is always +/-0.707) exceeds this threshold. Only used when ``shift_split`` is given.
 
     Returns
     -------

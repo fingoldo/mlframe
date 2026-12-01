@@ -61,3 +61,25 @@ Scope: all 49 files of manifest `35_models-1.txt` under `src/mlframe/models/` (c
 - 35-F9: FIXED. compute_high_correlation_pairs now adds i1/i2 positions to each pair; apply_diversity_drop drops by position (tag-resolving fallback for pairs without positions), so duplicate tags lose only one member. Tests: tests/models/test_w1201_p2_batch_10_models.py
 
 - 35-F10: FIXED. Streaming path accumulates finite-masked sum/count and passes the finite-member mean to _streaming_nonfinite_fallback (new optional finite_mean arg). Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F11: FIXED. prepare_trials_dataset exempts the 'target' column from the constant-column drop, so get_model's trials['target'] no longer raises KeyError. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F12: FIXED. Removed 'Exact' from the default leaf_estimation_method space in tuning_catboost.py. Its allow_if rule needs a loss_function the space never sets, so it was always rejected. The auto_class_weights and boost_from_average gates stay inert because those params are not in the space either. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F13: FIXED. _estimate_feature_redundancy now uses pairwise-complete pandas corr, with to_numeric coercion so object dtype works. A NaN in one column no longer zeroes the score. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F14: FIXED. additive_interaction_diagnostic docstring now describes the ratio (any nonzero full_score, inverts for negative scores) and the real flag (relative deficit > 10% of abs(full_score)). Tests: textual
+
+- 35-F15: PARTIAL. Added MBHOptimizer.plot_final() and _render_plot(). The shared plot call was extracted into _render_plot, and optimize_finite_onedimensional_search_space calls plot_final() at the end when plotting is Final. Remaining: RFECV drives the ask/tell API directly and has no end-of-search hook, so optimizer_plotting='Final' there still draws nothing until RFECV calls plot_final(). Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F16: FIXED. _validate_streaming_method checks 'rrf' before the membership test, so the intended NotImplementedError is raised instead of the unknown-method ValueError. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F17: FIXED. stepwise_ensemble_selection raises ValueError on a non-finite starting best_score, the same guard as caruana_greedy_selection. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F18: FIXED. Dropped .astype(int) from run_concat and fixed the stale module path in the docstring. Re-measured: about 2-2.5x (23ms vs 9ms at 2000 submits). Updated the FUTURE comment figures in _optimization_search.py. Tests: bench re-run
+
+- 35-F19: FIXED. The bench docstring and labels now say AUC-first is production and ICE-first is the legacy challenger. The probe orders are built from the real _ensemble_chooser._CLASSIFICATION_METRICS instead of a literal. Tests: bench import
+
+- 35-F20: FIXED. Split the bench into _run_cheap (preset logic, no probe) and _run_probe (probe path) and cut the call counts from about 2.1M iterations to a few hundred thousand cheap calls plus under 100 probe calls. The two paths are timed and profiled separately. Tests: not run (benchmark script)
+
+- 35-F21: DOCUMENTED. Restricted the bench docstring to the greedy path (greedy_prob=1.0) and dropped the stale line numbers. It states that the exploitation and exploration scans are not timed. Adding an exploitation case needs a fitted surrogate and remains open. Tests: textual

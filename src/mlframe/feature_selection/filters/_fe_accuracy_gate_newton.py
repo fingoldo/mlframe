@@ -195,7 +195,7 @@ def fit_logistic_ridge_newton_numpy(X: np.ndarray, y01: np.ndarray, C: float = 1
             w_new = w - t * step
             z_new: np.ndarray = A @ w_new
             f_new = _objective(z_new, y, w_new, lam)
-            if f_new <= f:
+            if f_new <= f + 1e-11 * abs(f):  # the same acceptance rule as the numba kernel and the BLAS path
                 break
             t *= 0.5
         else:

@@ -62,3 +62,21 @@ Scope: the 93 files of manifest 06_feature_engineering-3.txt (src/mlframe/featur
 - 06-F11: PARTIAL. three_member_predictions gained a class_weight argument, and its logistic-failure fallback now logs at WARNING. baseline_disagreement, _balanced, _smote (augment first) and _v2 (shared three plus ExtraTrees) now call it. gradient_direction_agreement and fisher_weighted_residual._oof_train_predictions still carry their own copies. The WARNING is not throttled to once. Tests: test_w1201_p2_batch_05.py::test_f11 (single-class guard)
 
 - 06-F12: PARTIAL. local_density_gradient now processes the (n_q,k,d) temporaries in row blocks sized by _LOCAL_DENSITY_GRADIENT_BLOCK_BYTES (bit-identical). Not done: local_intrinsic_dim blocking, batched solves in local_classifier and local_curvature, and vectorising the cutmix and smote_interpolate row loops. Tests: test_w1201_p2_batch_05.py::test_f12 (blocked == unblocked)
+
+- 06-F13: FIXED. adaptive_bandwidth and local_linear clamp k to the pool size in query_topk. Tests: existing suites only
+
+- 06-F14: FIXED. _kernels_cupy: comments aligned with _MAX_STAGE4_K=1024; host-side check refuses topk_ids outside [0, n_keys) before any launch (before the GPU check, so testable without CUDA). Tests: test_stage4_cupy_rejects_out_of_range_neighbour_ids
+
+- 06-F15: FIXED. autoencoder._extract_bottleneck now raises ValueError on width mismatch, matching the denoising variant; pad branch deleted. Tests: test_autoencoder_bottleneck_width_mismatch_raises
+
+- 06-F16: FIXED. bgmm_virtual, cluster_smote, cutmix, diffusion_noise use far_pos_loggap_columns; bgmm_quantile_bands uses FAR_DISTANCE; unused cast import removed from cutmix. Tests: test_far_block_helper_used_by_degenerate_folds
+
+- 06-F17: FIXED. apriori_itemsets: import-time np.in1d patch replaced by a context manager _numpy_in1d_shim applied only around the mlxtend import and fpgrowth call, restoring numpy afterwards. Tests: test_apriori_in1d_shim_does_not_leak_into_numpy
+
+- 06-F18: DOCUMENTED. mdl_binning_pairwise docstring now states the combo uses only the first two columns and top_k_pairs is reserved (non-default raises NotImplementedError). Ranked pair selection is a feature, not built.
+
+- 06-F19: FIXED. gradient_direction_agreement._gradient finite-difference fallback now perturbs one private copy of X instead of the caller's buffer. Tests: test_gradient_fallback_does_not_mutate_caller_array
+
+- 06-F20: DOCUMENTED. Module docstring says proba_ prefix is kept for schema stability and proba_focal is the median quantile LightGBM under regression; simplified focal=task=='binary'. Column not renamed (schema break).
+
+- 06-F21: DOCUMENTED. Sharing the ANN index across temperatures needs a multi-temperature entry in compute_row_attention (separate module); docstring now states the rebuild cost and the remedy.

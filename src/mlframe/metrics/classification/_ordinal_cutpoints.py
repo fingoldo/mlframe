@@ -119,6 +119,8 @@ def optimal_ordinal_cutpoints(
 
     if init is not None:
         thr = np.sort(np.ascontiguousarray(init, dtype=np.float64))
+        if thr.shape != (n_classes - 1,):
+            raise ValueError(f"optimal_ordinal_cutpoints: init must have shape ({n_classes - 1},), got {thr.shape}.")
     else:
         # cumulative label prevalence -> matching prediction quantiles as a strong warm start
         counts = np.bincount(yt, minlength=n_classes).astype(np.float64)

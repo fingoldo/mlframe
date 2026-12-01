@@ -4,6 +4,9 @@ Mirrors the honest-diagnostics binary-classification bootstrap-CI call:
 stratified resample, metric_fns={brier, log_loss} (slice-based), metric_fns_idx=
 {roc_auc} (index-aware), per_row_fns + jackknife_fns for the fast BCa jackknife.
 
+Times the 3-metric ``bootstrap_metrics`` fallback AND the fused ``bootstrap_auc_brier_ll_ece_batch`` path (4 metrics incl. ECE)
+that production tries first.
+
 Measures the FULL bootstrap_metrics wall (best-of-N median) at n in {200k, 1M}.
 Run:  python -m mlframe.evaluation._benchmarks.bench_bootstrap_metrics_driver
 """
@@ -23,6 +26,7 @@ from mlframe.evaluation._bootstrap_metric_adapters import (
     ll_per_row as _ll_per_row,
     brier_per_row as _brier_per_row,
 )
+from mlframe.evaluation._bootstrap_fused_binary_bundle import bootstrap_auc_brier_ll_ece_batch
 from mlframe.evaluation.bootstrap import bootstrap_metrics, _jackknife_auc
 from mlframe.metrics.core import make_bootstrap_auc_resampler
 
@@ -72,12 +76,26 @@ def bench(n, reps=5, n_bootstrap=1000):
     return median(times), res
 
 
+def bench_fused(n, reps=5, n_bootstrap=1000, seed=12345):
+    """Median wall of the fused auc/brier/log_loss/ece path on the same inputs as :func:`bench`."""
+    y_true, _y_f64, p_f64 = build_inputs(n)
+    bootstrap_auc_brier_ll_ece_batch(y_true, p_f64, n_bootstrap=min(50, n_bootstrap), stratify=y_true, random_state=seed)  # warm numba
+    times = []
+    for _ in range(reps):
+        t0 = time.perf_counter()
+        res = bootstrap_auc_brier_ll_ece_batch(y_true, p_f64, n_bootstrap=n_bootstrap, stratify=y_true, random_state=seed)
+        times.append(time.perf_counter() - t0)
+    return median(times), res
+
+
 if __name__ == "__main__":
     do_profile = "--profile" in sys.argv
     for n in (200_000, 1_000_000):
         med, res = bench(n, reps=5)
         keys = {k: (round(v.get("point", float("nan")), 6), round(v.get("lo", float("nan")), 6), round(v.get("hi", float("nan")), 6)) for k, v in res.items()}
         print(f"n={n:>9}  median wall={med:.3f}s  {keys}")
+        fused_med, fused_res = bench_fused(n, reps=5)
+        print(f"n={n:>9}  fused (incl. ECE) median wall={fused_med:.3f}s  fallback/fused={med / fused_med:.2f}x  metrics={sorted(fused_res or {})}")
     if do_profile:
         y_true, y_f64, p_f64 = build_inputs(1_000_000)
         run_once(y_true, y_f64, p_f64, n_bootstrap=50)

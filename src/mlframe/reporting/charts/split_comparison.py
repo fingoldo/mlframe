@@ -339,7 +339,7 @@ def _delta_table_panel(
     # wrong answer from the green one: both assert a finding where none was measured.
     dot = {"green": "[GREEN]", "amber": "[AMBER]", "red": "[RED]", "unknown": "[NOT MEASURED]"}.get(verdict.color, "[NOT MEASURED]")
     lines: List[str] = [f"{dot} {verdict.label}", verdict.reason, ""]
-    header = f"{'metric':<9s}" + "".join(f"{a[:2]}->{b[:2]:<6s}" for a, b in transitions)
+    header = f"{'metric':<9s}" + "".join(f"{a[:2]}->{b[:2]}".ljust(8) for a, b in transitions)
     lines.append(header)
     for disp, key, _ in headline:
         cells: List[str] = []

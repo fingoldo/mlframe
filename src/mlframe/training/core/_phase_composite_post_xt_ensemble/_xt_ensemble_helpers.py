@@ -21,12 +21,6 @@ logger = logging.getLogger("mlframe.training.core._phase_composite_post")
 _DEFAULT_OOF_RANDOM_STATE = 42
 
 
-logger = logging.getLogger("mlframe.training.core._phase_composite_post")
-
-
-_DEFAULT_OOF_RANDOM_STATE = 42
-
-
 def note_stack_without_oof(metadata: Any, target_type: Any, target_name: Any, strategy: str) -> None:
     """Warn and stamp ``metadata["xt_ensemble_stack_source"]`` when a stacking strategy has no honest OOF matrix and is replaced by a uniform mean.
 

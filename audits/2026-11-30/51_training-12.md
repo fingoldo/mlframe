@@ -56,3 +56,15 @@ Scope: the 63 files of manifest `51_training-12.txt` (neural/ estimators, datamo
 - 51-F10: FIXED. _fit_unbiased_only now subsets sample_weight, and any row-aligned ndarray or Series fit param whose key does not start with 'eval', by is_unbiased. Tests: tests/training/test_w1201_p2_batch_14.py
 
 - 51-F11: FIXED. In MLPRanker.fit the try/finally now starts right after the RNG state is saved. It covers the loaders, generate_mlp and trainer.fit, and the RNG is restored on any exception. The edit parsed cleanly with ast. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 51-F12: FIXED. neural/base/__init__.py: cached wrapper now returns [copy.copy(cb) for cb in cached] so stateful plugin callbacks are not shared between fits/threads (added import copy). No dedicated test: the cache is a closure over Lightning's registry. Tests: none (existing neural tests untouched)
+
+- 51-F13: FIXED. Replaced the false comment ('caching reverted, fresh Trainer per call') with a description of the real _prediction_trainer_cache used by _base_predict._get_prediction_trainer. Tests: n/a (text)
+
+- 51-F14: FIXED. quantile_wrapper.py: fit raises ValueError for unsorted alphas; _fit_one inspects the fit signature (new _accepts_sample_weight: sample_weight param or **kwargs) instead of catching TypeError, so a real TypeError propagates and unsupported estimators get an unweighted fit with a warning. Tests: tests/training/test_quantile_wrapper_alphas_and_weights.py
+
+- 51-F15: FIXED. preprocessing.py save_split_artifacts: removed the dead _existing set / try-except and all always-true 'not in _existing' guards and the stale listdir comment. Tests: n/a (dead code removal)
+
+- 51-F16: FIXED. Added pipeline/_benchmarks/_bench_checks.py assert_columns_added and wired it into all 8 bench_*_composite_fe.py _run functions (they raise if the train frame gained no columns); verified every _run passes on small inputs. ranking bench docstring now states it is ARCHIVAL, its _binned_mi_* are private copies of the removed kernel, and names the production _group_aware_relevance_fused_njit. Tests: manual run of all 8 _run functions
+
+- 51-F17: FIXED. neural/_finite_input.py: added _refuse_nonfinite_y and _preserve_torch_rng (save/restore CPU+CUDA torch RNG). Trunk/FieldGrouped/Tabular1DCNN regressors refuse non-finite y; those three plus Tabular1DCNNClassifier fit are decorated so the caller's global torch RNG state is restored. Tests: tests/training/neural/test_neural_regressor_fit_guards.py

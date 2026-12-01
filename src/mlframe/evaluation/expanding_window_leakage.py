@@ -38,7 +38,6 @@ logger = logging.getLogger(__name__)
 # (a 30 000-unit inflation reported no leak) and unclearable on a 0.001-scale loss (every clean feature reported one).
 _LEAK_TOLERANCE = 0.02  # last resort only: the honest mean AND the fold spread are both zero, so there is no scale
 _LEAK_RELATIVE_TOLERANCE = 0.02  # 2% of the honest score's own magnitude
-_LEAK_BAND_ALPHA = 0.05
 
 
 def _score_expanding_folds(
@@ -98,9 +97,8 @@ def _score_expanding_folds(
 
 def _leak_verdict(leaky_scores, honest_scores, honest_mean: float, inflation: float, leak_tolerance):
     """``(tolerance, leak_pvalue, leak_detected)`` for one detection pass; see the comments below for the rule."""
-    # Tolerance in the metric's own units: the fold-to-fold noise band of the difference of the two means, or the
-    # caller's explicit ``leak_tolerance``. With one fold there is no spread to estimate and the historical constant
-    # is the only thing left.
+    # Tolerance in the metric's own units: the caller's explicit ``leak_tolerance``, else a relative threshold on the honest score
+    # (see below); the historical constant is the last resort when the score scale is zero.
     _diffs = np.asarray(leaky_scores, dtype=float) - np.asarray(honest_scores, dtype=float)
     leak_pvalue = np.nan
     if leak_tolerance is not None:
@@ -201,8 +199,8 @@ def detect_expanding_window_feature_leakage(
         were flagged as leaking.
     leak_tolerance
         How much higher the leaky mean must be before the verdict fires, IN THE UNITS OF ``scoring``. ``None``
-        (the default) derives it from the fold scores themselves - the two-sample noise band of the difference of
-        the two means at alpha=0.05 - so the verdict travels across scorers of any scale. A fixed number was
+        (the default) derives it from the honest score - 2 percent of its magnitude (the fold-score spread when the
+        honest mean is zero, 0.02 when both vanish) - so the verdict travels across scorers of any scale. A fixed number was
         unreachable on a large-scale loss and unclearable on a small-scale one. Reported back as ``leak_tolerance``.
 
     Returns

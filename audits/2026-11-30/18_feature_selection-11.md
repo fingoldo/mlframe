@@ -24,3 +24,9 @@ Scope: manifest 18_feature_selection-11.txt (52 files, ~15.7k lines) at master c
 - `_gbm_seeder_prefetch.py`: the pending entry is dropped in `_run_fe_step` `finally`, so there is no long-lived leak. F1 covers only the overwrite case.
 
 - 18-F1: FIXED. Replaced pending future is cancel()ed (effective when still queued); _key normalises classes_y to int64 so dtype differences no longer produce different keys. Tests: test_18_f1
+
+- 18-F2: FIXED. SUFFICIENCY_LOSS_MAX comment now says out-of-fold MAE skill. Tests: text only
+
+- 18-F3: FIXED. _rank01 uses scipy rankdata(method='average') so ties share one position; docstring corrected. Tests: tests/feature_selection/filters/test_pairs_sufficiency_rank_ties.py
+
+- 18-F4: PARTIAL. Counter increments in _TracingAllocator.__call__ now happen under state.lock. Keying the trace state per fit instead of the process-global _STATE is left; it needs an owner decision on the thread-local/per-estimator design. Tests: tests/feature_selection/filters/test_raw_floor_columns_and_alloc_trace.py

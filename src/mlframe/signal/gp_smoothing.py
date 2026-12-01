@@ -113,8 +113,8 @@ def gp_smooth_irregular_series(
     ensemble_mode
         ``"cv_best"`` (default when ``length_scales`` is given): fit the final GP on ALL observations using
         the single candidate with lowest LOO MSE. ``"cv_blend"``: fit the final GP at every candidate and
-        blend their ``(mean, std)`` predictions, weighted by each candidate's inverse LOO MSE (softmin over
-        the LOO errors) -- smoother than a hard pick when two candidates are near-tied.
+        blend their ``(mean, std)`` predictions with weights ``exp(-err / mean(err))`` over the LOO errors (a
+        soft, deliberately gentle preference for low-error candidates, not a sharp softmin) -- smoother than a hard pick when two candidates are near-tied.
 
     Returns
     -------

@@ -384,7 +384,7 @@ def knn_aggregate(
         labels_arr, compact_dist = _self_excluded_neighbours(indices, distances, q_k, k, _query_is_ref, ref_labels, self_index)
 
     # Aggregate. Use nan-aware variants if same-group filter introduced NaN.
-    if q_group_ids is not None:
+    if q_group_ids is not None and ref_group_ids is not None:
         out_aggs = _group_aware_aggregates(labels_arr, agg_fns, distance_weighted, compact_dist, weight_eps)
         # Consistent with the aggregates above. A query row whose own group exhausts the whole q_k window has
         # correctly-NaN aggregates but was still handed `compact_dist[:, 0]` -- a SAME-group distance, i.e. a

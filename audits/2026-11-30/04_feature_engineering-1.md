@@ -61,3 +61,25 @@ Scope: slice 04_feature_engineering-1 at master commit c7cba51dc. All 26 non-ben
 - 04-F9: PARTIAL. cat_cooccurrence_svd_fit gained max_cells (default 50M) and raises a clear ValueError before any allocation when card_src*card_other exceeds it, so with_recipes callers fail loudly. The sparse svds fallback for huge cardinality is not implemented. Tests: test_cooccurrence_svd_dense_guard
 
 - 04-F13: FIXED. _linear_trend_stats now uses scale-free tests: slope_under <= 1e-24*size*xvals_mean^2 and std <= 1e-12*/mean/ instead of np.isclose with atol=1e-8. Tests: test_linear_trend_stats_scale_free
+
+- 04-F10: FIXED. anchor.py docstring now says rows with fewer than 3 usable anchors stay NaN, with no linear fallback. Tests: textual
+
+- 04-F11: FIXED. bayesian.py numpy fallback now keeps max_run_length+1 elements (condition and slices), matching the njit kernel's cap. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
+
+- 04-F12: FIXED. The _bocpd_groups_parallel call in bayesian.py is wrapped in parallel_kernel_entry(). Tests: existing bocpd tests pass
+
+- 04-F14: FIXED. The _numerical_counts.py fused kernel takes s[lo] directly when g==0, so inf*0 no longer gives NaN. With inf in the data the median is 2.0 and the upper quantiles are inf. The 0.1 and 0.25 quantiles were never NaN here; the report's NaN claim for them did not reproduce. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
+
+- 04-F15: FIXED. cross_sectional_neighbors.py docstring lists the 7 allowed agg_stats. An all-NaN neighbour row now gives NaN for the sum instead of 0.0. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
+
+- 04-F16: PARTIAL. as_of is now typed pd.DataFrame and the unused Union import is removed. The parameter name query_entity_col is kept because it is public API; its docstring already says it names the cutoff column. Tests: existing tests
+
+- 04-F17: FIXED. _timeseries_emit.py _emit_ratios now defaults na_fill to _DEFAULT_NA_FILL when the dict has neither the column nor a '' key. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
+
+- 04-F18: FIXED. Output names in anchor.py use H{half_life_rows:g} (4 places), so fractional half-lives give distinct keys. Integer-valued floats keep the old name (30.0 gives H30). Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
+
+- 04-F19: DOCUMENTED. The _kf_inner docstring now states that row 0 carries a zero innovation. Changing the seeding would alter results for every caller and break bit-identity with the Python reference. An owner decision on a diffuse prior or NaN row 0 remains. Tests: n/a
+
+- 04-F20: FIXED. _emit_weighted now compares with weighting_var != var instead of a substring test. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
+
+- 04-F21: PARTIAL. The _PYSR_LOCK comment in bruteforce.py now says it is thread-level within one process only. The basic.run_pysr_fe docstring now documents that fill_nans is ignored in the single-target delegation (it always median-imputes) and that it samples randomly instead of using head(). Honouring fill_nans=False is not implemented; that remains. Tests: textual

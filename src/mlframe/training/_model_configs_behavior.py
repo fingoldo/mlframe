@@ -341,8 +341,7 @@ class TrainingBehaviorConfig(BaseConfig):
 
     ``None`` (default) auto-detects by trying each unit and taking the coarsest that lands the whole column
     inside [1970, 2200]. The audit phase already read and documented this knob, but it was declared nowhere --
-    so setting it worked only through ``BaseConfig``'s ``extra="allow"`` escape hatch, which also logged a
-    warning telling the user it looked like a typo, and it was invisible to anyone reading this class alongside
+    so setting it was rejected by ``BaseConfig``'s ``extra="forbid"`` validation, and it was invisible to anyone reading this class alongside
     its three declared siblings."""
 
     # mini-HPT feature_distribution_analyzer auto-drop knobs. Both flags
@@ -748,7 +747,8 @@ class QuantileRegressionConfig(InertFieldsWarningMixin, BaseConfig):
                 self.point_estimate_alpha, list(alphas), closest,
             )
             object.__setattr__(self, "point_estimate_alpha", closest)
-        for lo, hi in self.coverage_pairs:
+        # The field is inert (reporting derives pairs from alphas): validate only pairs the caller set explicitly, never the default.
+        for lo, hi in self.coverage_pairs if "coverage_pairs" in self.model_fields_set else ():
             if lo not in alphas or hi not in alphas:
                 raise ValueError(f"coverage_pair ({lo}, {hi}) not in alphas {list(alphas)}")
             if lo >= hi:

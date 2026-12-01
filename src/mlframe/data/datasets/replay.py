@@ -132,7 +132,19 @@ def replay_report(records: List[Dict[str, Any]]) -> List[str]:
     for record in records:
         scenario = str(record.get("scenario", ""))
         if scenario and scenario not in seen:
-            seen[scenario] = replay(scenario, int(record.get("dataset_seed", 0)), record.get("spec_hash"), with_data=False)
+            if "dataset_seed" not in record:
+                # replay_from_record refuses such a record; defaulting to seed 0 would certify a different bed than the one the result ran on
+                seen[scenario] = ReplayResult(
+                    scenario=scenario,
+                    seed=-1,
+                    status="unverified",
+                    expected_hash=record.get("spec_hash"),
+                    actual_hash=None,
+                    dataset=None,
+                    reason="the record carries no dataset_seed, so the bed it was run on cannot be rebuilt",
+                )
+                continue
+            seen[scenario] = replay(scenario, int(record["dataset_seed"]), record.get("spec_hash"), with_data=False)
 
     lines = ["", "=" * 100, "CAN THESE RESULTS' BEDS STILL BE REBUILT?", "=" * 100, ""]
     if not seen:

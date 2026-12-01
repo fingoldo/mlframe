@@ -133,12 +133,15 @@ def subsample_preserving_extremes(
         # NaN would sort to the top of argpartition; demote it below every real value (inf stays a legit extreme).
         ev[np.isnan(ev)] = -np.inf
         k = min(int(k_extremes), n)
-        forced.extend(np.argpartition(ev, n - k)[n - k :].tolist())
+        top = np.argpartition(ev, n - k)[n - k :]
+        forced.extend(top[np.argsort(-ev[top], kind="stable")].tolist())  # largest |residual| first
 
-    forced_idx = np.unique(np.asarray(forced, dtype=np.int64)) if forced else np.empty(0, dtype=np.int64)
+    # Priority order: argmin/argmax of each array, then residual extremes by size; dedupe keeping the first (highest-priority) occurrence.
+    prioritized = np.asarray(list(dict.fromkeys(forced)), dtype=np.int64)
+    forced_idx = np.sort(prioritized)
     budget = sample_size - len(forced_idx)
     if budget <= 0:
-        return forced_idx[:sample_size]
+        return np.sort(prioritized[:sample_size])
     random_idx = rng.choice(n, size=budget, replace=False)
     return np.union1d(forced_idx, random_idx.astype(np.int64))
 

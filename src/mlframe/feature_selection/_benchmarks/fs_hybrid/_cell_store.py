@@ -12,6 +12,7 @@ that one truncated trailing line.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from mlframe.utils.log_throttle import log_throttle
@@ -64,7 +65,7 @@ class JsonlCellStore:
     def schema_versions(self) -> Set[int]:
         """Return every schema version present in the file, unversioned records counting as version 1."""
         seen: Set[int] = set()
-        for rec in self.iter_records():
+        for rec in self._records():  # read-only: no per-record deep copy
             raw = rec.get("schema_version", _UNVERSIONED_IS)
             try:
                 seen.add(int(raw))
@@ -96,7 +97,7 @@ class JsonlCellStore:
     def iter_records(self) -> Iterator[Dict[str, Any]]:
         """Yield every well-formed record in the file, skipping a truncated trailing line."""
         for obj in self._records():
-            yield dict(obj)
+            yield copy.deepcopy(obj)
 
     def _records(self) -> List[Dict[str, Any]]:
         """Every well-formed record of the file, parsed once per file state."""
@@ -150,7 +151,7 @@ class JsonlCellStore:
         deterministically crashes only re-pays its cost. Pass `statuses={"ok"}` to retry failures.
         """
         out: Set[str] = set()
-        for rec in self.iter_records():
+        for rec in self._records():  # read-only: no per-record deep copy
             key = rec.get("cell_key")
             if not isinstance(key, str):
                 continue

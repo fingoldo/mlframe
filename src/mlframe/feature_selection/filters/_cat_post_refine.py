@@ -81,20 +81,14 @@ def _bootstrap_ii_cis(
         )
 
     ci_dict: dict = {}
-    idx_cache: dict = {}  # replicate draws depend only on (jj, r): reuse them across consecutive survivors sharing jj, bounded to one jj
     for k in selected_idx:
         i = int(pairs_a[k])
         jj = int(pairs_b[k])
         ii_replicates = np.empty(n_rep, dtype=_crit_np_dtype())
-        if jj not in idx_cache:
-            idx_cache.clear()
-            idx_cache[jj] = {}
         pair_nbins = np.asarray(nbins)[[i, jj]]
         for r in range(n_rep):
-            idx = idx_cache[jj].get(r)
-            if idx is None:
-                idx = np.random.default_rng(seed=int(jj) * 65537 + r).choice(n_samples, size=sub_size, replace=True)
-                idx_cache[jj][r] = idx
+            # Seed from the full (i, jj, r) triple so pairs sharing a column draw independent replicate sets.
+            idx = np.random.default_rng([i, jj, r]).choice(n_samples, size=sub_size, replace=True)
             # Gather ONLY the two columns the three merges read (not the whole p-column matrix) and remap them to positions 0/1.
             sub_data = factors_data[idx[:, None], np.array([i, jj], dtype=np.int64)]
             sub_cls_y = classes_y[idx]
@@ -141,7 +135,7 @@ def _bootstrap_ii_cis(
 # Anti-redundancy with selected features
 #
 # Pure-II ranking treats a pair (X1, X2) as relevant if it has high synergy with Y. But MRMR's overall objective is `relevance - β*redundancy`: a pair whose merged
-# column is HIGHLY CORRELATED with an already-selected feature Z adds little new information regardless of its II. We down-weight II by `β * max_z I(merged; Z)`
+# column is HIGHLY CORRELATED with an already-selected feature Z adds little new information regardless of its II. We down-weight II by `β * mean_z I(merged; Z)`
 # over already-selected Z.
 #
 # Two-stage decoupled design:

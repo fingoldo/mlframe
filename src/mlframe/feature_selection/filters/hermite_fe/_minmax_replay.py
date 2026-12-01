@@ -8,6 +8,7 @@ from typing import cast
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._safe_scale import guarded_scale
+from mlframe.utils.log_throttle import log_throttle
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 
 try:
@@ -140,7 +141,7 @@ def _apply_minmax(x, params):
         try:
             choice = _MINMAX_PARALLELISM_SPEC.choose(n=int(xf.shape[0]))
         except Exception as e:
-            logger.warning("hermite_minmax_kernel_parallelism choose() failed, using the size-based fallback: %s", e)
+            log_throttle(logger, "hermite_minmax_parallelism_choose_failed", logging.WARNING, "hermite_minmax_kernel_parallelism choose() failed, using the size-based fallback: %s", e)
             choice = _minmax_fallback_choice(int(xf.shape[0]))
         fn = _apply_minmax_njit if choice == "parallel" else _apply_minmax_njit_serial
         return fn(xf, float(params["lo"]), float(span), clip is not None, float(clip) if clip is not None else 0.0)

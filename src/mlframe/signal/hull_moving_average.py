@@ -14,12 +14,15 @@ from typing import Sequence
 import numpy as np
 
 
-def _cumsum_with_prefix(x: np.ndarray) -> tuple[np.ndarray, int, int]:
+def _cumsum_with_prefix(x: np.ndarray) -> tuple[np.ndarray, int, int, float]:
     """Skip the leading-NaN run of ``x`` and cumsum the valid suffix (prefixed with a 0.0 anchor).
 
     Factored out of ``_sma`` so ``hull_moving_average_multi`` can compute this ONCE per input series and
     reuse it across every requested window's fast/slow SMA pass, instead of recomputing an identical cumsum
     once per window (the dominant per-call cost, per cProfile).
+
+    The valid suffix is centred on its mean before the cumsum (the mean is returned as the 4th element and
+    added back by ``_sma_from_cumsum``), so a large price offset does not inflate the running sum and lose precision.
     """
     n = x.shape[0]
     first_valid = 0
@@ -42,11 +45,12 @@ def _cumsum_with_prefix(x: np.ndarray) -> tuple[np.ndarray, int, int]:
             f"index/indices {_bad.tolist()}). A cumulative-sum moving average cannot skip them -- one NaN would "
             "make every later output NaN. Forward-fill, interpolate or drop them first, as suits the series."
         )
-    cumsum = np.concatenate([[0.0], np.cumsum(valid)])
-    return cumsum, first_valid, n_valid
+    centre = float(valid.mean()) if n_valid else 0.0
+    cumsum = np.concatenate([[0.0], np.cumsum(valid - centre)])
+    return cumsum, first_valid, n_valid, centre
 
 
-def _sma_from_cumsum(cumsum: np.ndarray, first_valid: int, n_valid: int, n: int, window: int) -> np.ndarray:
+def _sma_from_cumsum(cumsum: np.ndarray, first_valid: int, n_valid: int, n: int, window: int, centre: float = 0.0) -> np.ndarray:
     """Windowed-mean reduction over a precomputed ``_cumsum_with_prefix`` result -- see ``_sma`` for the
     single-call entry point and the NaN-prefix rationale."""
     if window <= 0:
@@ -57,7 +61,7 @@ def _sma_from_cumsum(cumsum: np.ndarray, first_valid: int, n_valid: int, n: int,
     if window > n_valid:
         return np.full(n, np.nan)
     cumsum_valid = cumsum[window:] - cumsum[:-window]
-    sma_valid = cumsum_valid / window
+    sma_valid = cumsum_valid / window + centre
     return np.concatenate([np.full(first_valid + window - 1, np.nan), sma_valid])
 
 
@@ -74,8 +78,8 @@ def _sma(x: np.ndarray, window: int) -> np.ndarray:
     the valid suffix, then re-pad.
     """
     n = x.shape[0]
-    cumsum, first_valid, n_valid = _cumsum_with_prefix(x)
-    return _sma_from_cumsum(cumsum, first_valid, n_valid, n, window)
+    cumsum, first_valid, n_valid, centre = _cumsum_with_prefix(x)
+    return _sma_from_cumsum(cumsum, first_valid, n_valid, n, window, centre)
 
 
 def hull_moving_average(values: np.ndarray, window: int) -> np.ndarray:
@@ -139,15 +143,15 @@ def hull_moving_average_multi(values: np.ndarray, windows: Sequence[int]) -> dic
     """
     x = np.asarray(values, dtype=np.float64)
     n = x.shape[0]
-    cumsum, first_valid, n_valid = _cumsum_with_prefix(x)
+    cumsum, first_valid, n_valid, centre = _cumsum_with_prefix(x)
 
     results: dict[int, np.ndarray] = {}
     for window in windows:
         half_window = max(1, window // 2)
         sqrt_window = max(1, round(np.sqrt(window)))
 
-        sma_half = _sma_from_cumsum(cumsum, first_valid, n_valid, n, half_window)
-        sma_full = _sma_from_cumsum(cumsum, first_valid, n_valid, n, window)
+        sma_half = _sma_from_cumsum(cumsum, first_valid, n_valid, n, half_window, centre)
+        sma_full = _sma_from_cumsum(cumsum, first_valid, n_valid, n, window, centre)
         raw_hma_input = 2.0 * sma_half - sma_full
         hma = _sma(raw_hma_input, sqrt_window)
         results[window] = hma

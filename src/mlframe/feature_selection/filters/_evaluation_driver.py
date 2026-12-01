@@ -232,6 +232,7 @@ def evaluate_candidates(
     random_seed: Optional[int] = None,
 ) -> tuple:
     """Thread-worker entry point: re-publish the ``threading.local`` toggles (SU/JMIM/Bur-lambda/relax-mrmr/PID/CMI-perm/CPT/Miller-Madow/group-MI) into this worker thread, run ``_evaluate_candidates_inner`` over the workload, then restore the prior thread-local values in ``finally`` so a reused worker doesn't leak this call's settings into the next dispatch."""
+    # ``best_gain`` is accepted only for signature compatibility with older callers: the per-workload best always starts from ``-LARGE_CONST``.
     # Worker-thread re-publish of the SU/JMIM/BUR toggles. The
     # try/finally guarantees we don't pollute the worker thread's locals
     # if the same worker is re-used for a subsequent dispatch with
@@ -259,7 +260,7 @@ def evaluate_candidates(
     set_mi_miller_madow(bool(mi_miller_madow))
     try:
         return _evaluate_candidates_inner(
-            workload=workload, y=y, best_gain=best_gain,
+            workload=workload, y=y,
             factors_data=factors_data, factors_nbins=factors_nbins,
             factors_names=factors_names, partial_gains=partial_gains,
             selected_vars=selected_vars,
@@ -361,7 +362,7 @@ def _seed_numba_caches(entropy_cache: Any, cached_cond_MIs: Any, cached_jmim_MIs
 
 
 def _evaluate_candidates_inner(
-    workload, y, best_gain, factors_data, factors_nbins, factors_names,
+    workload, y, factors_data, factors_nbins, factors_names,
     partial_gains, selected_vars, baseline_npermutations,
     classes_y=None, freqs_y=None, freqs_y_safe=None, use_gpu=True,
     cached_MIs=None, cached_confident_MIs=None, cached_cond_MIs=None,

@@ -126,7 +126,7 @@ def audit_target_over_time(
     2. Pick granularity (or use the supplied one) to land in [30, 50] bins.
     3. Aggregate ``target_col`` by time bin.
     4. Filter out sparse bins (< `min_bin_fraction` × median(n_obs)).
-    5. Run z-score change-point detection.
+    5. Run the selected change-point method (``method``; PELT by default, z-score as the alternative).
     6. Split into segments, compute per-segment mean_rate.
     7. Build warnings + actionable summary.
 

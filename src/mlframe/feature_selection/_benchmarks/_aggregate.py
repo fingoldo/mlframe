@@ -1,7 +1,7 @@
 """Diff two benchmark JSON captures (before/after).
 
 Output: markdown table to stdout + structured diff to ``--out diff.json``.
-Exit code 1 if median speedup < 1.0 on any scenario (regression). Warns when
+Exit code 1 if median speedup < the regression threshold (default 0.9) on any scenario (regression). Warns when
 captures span mismatched library versions per ``MANIFEST.json`` rotation policy.
 
 Usage
@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-REGRESSION_THRESHOLD = 1.0  # speedup factor; <1 = regression
+REGRESSION_THRESHOLD = 0.9  # speedup factor; below this = regression (a 10% margin absorbs wall-time jitter)
 MAX_VERSION_AGE_DAYS = 90
 
 
@@ -63,18 +63,18 @@ def _check_versions(before: dict[str, Any], after: dict[str, Any], now: datetime
         # A capture missing one side used to return no verdict and no message; say that the comparison was skipped (audit 10-F5).
         import logging as _logging
 
-        _logging.getLogger(__name__).warning("version check skipped: manifest has %s", "no before capture" if not bef else "no after capture")
-        return []
-    if bef and aft:
-        for lib in ("numpy", "numba", "cupy", "sklearn"):
-            if bef["versions"].get(lib) != aft["versions"].get(lib):
-                warnings.append(f"version mismatch on '{lib}': before={bef['versions'].get(lib)} " f"after={aft['versions'].get(lib)}")
-        if bef.get("cpu_model") != aft.get("cpu_model"):
-            warnings.append(f"CPU model differs: {bef['cpu_model']} vs {aft['cpu_model']}")
-        for label, cap in (("before", bef), ("after", aft)):
-            age = _capture_age_days(cap, now)
-            if age is not None and age > MAX_VERSION_AGE_DAYS:
-                warnings.append(f"{label} capture is {age:.0f} days old (limit {MAX_VERSION_AGE_DAYS})")
+        skip_msg = "version check skipped: manifest has " + ("no before capture" if not bef else "no after capture")
+        _logging.getLogger(__name__).warning(skip_msg)
+        return [skip_msg]
+    for lib in ("numpy", "numba", "cupy", "sklearn"):
+        if bef["versions"].get(lib) != aft["versions"].get(lib):
+            warnings.append(f"version mismatch on '{lib}': before={bef['versions'].get(lib)} " f"after={aft['versions'].get(lib)}")
+    if bef.get("cpu_model") != aft.get("cpu_model"):
+        warnings.append(f"CPU model differs: {bef['cpu_model']} vs {aft['cpu_model']}")
+    for label, cap in (("before", bef), ("after", aft)):
+        age = _capture_age_days(cap, now)
+        if age is not None and age > MAX_VERSION_AGE_DAYS:
+            warnings.append(f"{label} capture is {age:.0f} days old (limit {MAX_VERSION_AGE_DAYS})")
     return warnings
 
 

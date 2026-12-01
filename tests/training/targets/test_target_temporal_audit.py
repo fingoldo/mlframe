@@ -493,8 +493,7 @@ def test_pelt_detects_single_dip():
     inner change points: dip start and dip end."""
     rates = np.array([0.98] * 30 + [0.40] * 5 + [0.98] * 30, dtype=float)
     boundaries = find_change_points_pelt(rates)
-    # boundaries are [c, c, d, d] (each inner change point is doubled
-    # so _segments_from_change_points sees both seg-end and seg-start)
+    # boundaries are the inner change points, each once, ascending
     inner_unique = sorted(set(boundaries))
     assert inner_unique == [30, 35]
 

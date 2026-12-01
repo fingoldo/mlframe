@@ -39,14 +39,15 @@ def main(n: int = 2000, n_bootstrap: int = 500, reps: int = 20) -> None:
     raw, y = _make(n)
     strat = y if np.unique(y).size == 2 else None
 
-    pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=200, random_state=11)
+    pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=200, random_state=11, selection="same_oof")
 
     t = time.perf_counter()
     for _ in range(reps):
-        out_new = pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=n_bootstrap, random_state=11)
+        out_new = pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=n_bootstrap, random_state=11, selection="same_oof")
     new_ms = (time.perf_counter() - t) / reps * 1000
 
     orig = policy._bootstrap_ece_with_indices
+    legacy_calls = [0]
 
     def legacy(
         yt: np.ndarray,
@@ -57,16 +58,20 @@ def main(n: int = 2000, n_bootstrap: int = 500, reps: int = 20) -> None:
         n_bins: "int | None" = None,
         method: str = "bca",
     ) -> "dict[str, Any]":
+        legacy_calls[0] += 1
         ci = bootstrap_metric(yt, yp, metric_fn=mf, n_bootstrap=n_bootstrap, alpha=alpha, stratify=strat, random_state=11)
         return {"point": ci["point"], "lo": ci["lo"], "hi": ci["hi"]}
 
     policy._bootstrap_ece_with_indices = cast(Any, legacy)
-    pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=200, random_state=11)
+    pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=200, random_state=11, selection="same_oof")
     t = time.perf_counter()
     for _ in range(reps):
-        out_old = pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=n_bootstrap, random_state=11)
+        out_old = pick_best_calibrator(probs=None, y=None, oof_probs=raw, oof_y=y, n_bootstrap=n_bootstrap, random_state=11, selection="same_oof")
     old_ms = (time.perf_counter() - t) / reps * 1000
     policy._bootstrap_ece_with_indices = orig
+    # the patched path must really be reached (only ``selection="same_oof"`` goes through ``_bootstrap_ece_with_indices``), else old==new is vacuous
+    if legacy_calls[0] == 0:
+        raise RuntimeError("bench invalid: the legacy bootstrap replacement was never invoked")
 
     identical = out_new["chosen"] == out_old["chosen"] and all(
         out_new["alternatives"][k]["ece_ci"] == out_old["alternatives"][k]["ece_ci"] for k in out_new["alternatives"]

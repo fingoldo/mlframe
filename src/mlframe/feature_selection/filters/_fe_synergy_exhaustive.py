@@ -294,8 +294,8 @@ def _normalise_mode(raw) -> str:
 
     * False / "never"/"off"/"prerank" -> "never": always the O(p) pre-rank + capped sweep (guaranteed fast,
       never pays for the GPU sweep - the legacy behaviour).
-    * "auto" (default; also None) -> "auto": run the exhaustive C(p,2) sweep WHEN it is affordable (a CUDA GPU
-      is available AND the predicted wall-time <= fe_synergy_exhaustive_max_seconds), else fall back to the
+    * "auto" (default; also None) -> "auto": run the exhaustive C(p,2) sweep WHEN it is affordable (the fixed-rate
+      predicted wall-time <= fe_synergy_exhaustive_max_seconds, on CUDA or the CPU backend), else fall back to the
       pre-rank. So at small / moderate p the default gets the COMPLETE result - including the balanced (L=0)
       interactions the O(p) pre-rank provably cannot reach - essentially for free, and only wide frames where
       exhaustive would blow the budget fall back to the pre-rank.
@@ -364,9 +364,9 @@ def decide_exhaustive_sweep(
 
     Returns ``(use_exhaustive, reason)``. The decision depends on ``fe_synergy_exhaustive``:
       * "never"  -> always False (pre-rank).
-      * "auto"   -> True iff a CUDA GPU is available AND predicted wall-time <= the budget (affordable);
-                    else False (pre-rank). This makes the DEFAULT exhaustive-when-cheap, pre-rank-when-not.
-      * "force"  -> True whenever a CUDA GPU is available, regardless of the budget.
+      * "auto"   -> True iff the fixed-rate predicted wall-time (C(n_raw,2) / the fixed CPU pairs-per-second rate) fits the budget;
+                    else False (pre-rank). The verdict is hardware-independent; the sweep runs on CUDA when present, else on the CPU backend.
+      * "force"  -> True whenever n_raw >= 2 (CUDA or CPU backend), regardless of the budget.
     The reason string is logged either way.
     """
     mode = _normalise_mode(getattr(self, "fe_synergy_exhaustive", "auto"))
@@ -415,8 +415,8 @@ def decide_exhaustive_sweep(
         )
     # AUTO: escalate to exhaustive unless a budget is set AND the predicted sweep would exceed it. With NO
     # budget set (max_runtime_mins is None and no explicit override) p is NOT limited - auto always sweeps.
-    # The prediction uses the AVAILABLE backend's throughput, so the affordability verdict is consistent
-    # with what will actually run (CUDA where present, CPU prange otherwise).
+    # The affordability verdict uses the fixed CPU rate (see below), identically on CUDA and CPU hosts; the sweep itself
+    # runs on whichever backend exists (CUDA where present, CPU prange otherwise) and the measured prediction is only reported.
     # The verdict is a function of the problem size only: a measured throughput (cold cache, machine load, GPU vs CPU) moved the verdict and so the selection itself, which is a
     # result, not a performance choice. The decision therefore uses the single fixed CPU rate; the measured prediction is still reported.
     predicted_det = float(n_pairs) / float(_EXHAUSTIVE_CPU_FALLBACK_PAIRS_PER_SEC)

@@ -173,12 +173,14 @@ def evaluate_estimators(
     init_model: object = None,
     groups: Any = None,
     baseline_model: Any = None,
+    random_state: Optional[int] = None,
 ) -> tuple[Any, Optional[str], Optional[dict], Any]:
     """
     Fit a series of estimators to the same dataset, (and, possibly, same preprocessing pipeline)
     record & compare performances.
 
     target_wrapper: lambda est: TransformedTargetRegressor(regressor=est,func=np.log1p,inverse_func=np.expm1)
+    random_state: seed of the CatBoost early-stopping validation split (``None`` keeps it unseeded).
     """
     # Lazy: IPython transitively pulls in jedi's completion engine, one of the slowest imports in
     # the ecosystem -- module-level import here made every ``import mlframe.evaluation.reports``
@@ -226,7 +228,7 @@ def evaluate_estimators(
             # Fit that estimator to the train set
             # ****************************************************************************************************************************
 
-            X_test_test, y_test_test = _evaluate_estimator_block(val_size, est, X_test, y_test, shuffle, stratify, groups, baseline_model, X_train, pipe, plot, init_model, y_train)
+            X_test_test, y_test_test = _evaluate_estimator_block(val_size, est, X_test, y_test, shuffle, stratify, groups, baseline_model, X_train, pipe, plot, init_model, y_train, random_state)
 
             # ****************************************************************************************************************************
             # Get predictions for the test set
@@ -329,7 +331,7 @@ def _evaluate_test_set(
 
         if classification_thresholds is not None:
             _thresholds_arr = _thresholds_arr_all
-            _, y_test_test = get_predicted_classes(y_test_test.values, thresholds=_thresholds_arr)
+            _, y_test_test = get_predicted_classes(np.asarray(y_test_test), thresholds=_thresholds_arr)
             probs, preds = get_predicted_classes(preds, thresholds=_thresholds_arr)
             nclasses = probs.shape[1]
 
@@ -402,7 +404,7 @@ def _named_estimator_pipe(est, pre_pipeline, target_wrapper):
     return est_name, est, Pipeline([*pre_pipeline, ("est", wrapped)])
 
 
-def _evaluate_estimator_block(val_size, est, X_test, y_test, shuffle, stratify, groups, baseline_model, X_train, pipe, plot, init_model, y_train):
+def _evaluate_estimator_block(val_size, est, X_test, y_test, shuffle, stratify, groups, baseline_model, X_train, pipe, plot, init_model, y_train, random_state=None):
     """Block of evaluate_estimators starting at ``if val_size is not None and (("CatBoost" in type(est).__name__) or ('T``."""
     if val_size is not None and (("CatBoost" in type(est).__name__) or ('TransformedTargetRegressor' in type(est).__name__ and ("CatBoost" in type(est.regressor).__name__))):
 
@@ -414,13 +416,13 @@ def _evaluate_estimator_block(val_size, est, X_test, y_test, shuffle, stratify, 
             # keep each group whole: a row-wise split puts one group on both sides and the early-stopping set then leaks
             from sklearn.model_selection import GroupShuffleSplit
 
-            _tr, _va = next(GroupShuffleSplit(n_splits=1, test_size=val_size).split(X_test, groups=np.asarray(groups)))
+            _tr, _va = next(GroupShuffleSplit(n_splits=1, test_size=val_size, random_state=random_state).split(X_test, groups=np.asarray(groups)))
             X_test_test = X_test.iloc[_tr, :] if hasattr(X_test, "iloc") else X_test[_tr]
             X_test_val = X_test.iloc[_va, :] if hasattr(X_test, "iloc") else X_test[_va]
             y_test_test = y_test.iloc[_tr] if hasattr(y_test, "iloc") else y_test[_tr]
             y_test_val = y_test.iloc[_va] if hasattr(y_test, "iloc") else y_test[_va]
         elif type(val_size) is float:
-            X_test_test, X_test_val, y_test_test, y_test_val = train_test_split(X_test, y_test, test_size=val_size, shuffle=shuffle, stratify=stratify)  # group-blind-ok: no groups, or a single group that cannot be split
+            X_test_test, X_test_val, y_test_test, y_test_val = train_test_split(X_test, y_test, test_size=val_size, shuffle=shuffle, stratify=stratify, random_state=random_state)  # group-blind-ok: no groups, or a single group that cannot be split
         else:
             _split = train_test_split_from_generator(gen=val_size, X=X_test, groups=groups)
             if _split is None:
@@ -575,7 +577,7 @@ def _evaluate_estimator_library_code_must_leave(show_calibration_plot, use_sklea
                 ax1.set_ylabel("Fraction of positives")
                 ax1.set_ylim((-0.05, 1.05))
                 ax1.legend(loc="lower right")
-                ax1.set_title(f"Calibration plot for {display_labels[_calib_class_label]}")
+                ax1.set_title(f"Calibration plot for {display_labels[_calib_class_label] if _calib_class_label < len(display_labels) else _calib_class_label}")
 
                 ax2.set_xlabel("Mean predicted value")
                 ax2.set_ylabel("Count")

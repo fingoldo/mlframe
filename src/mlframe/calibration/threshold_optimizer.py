@@ -22,6 +22,8 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import numpy as np
 from sklearn.model_selection import KFold
 
+from mlframe.utils.log_throttle import log_throttle
+
 logger = logging.getLogger(__name__)
 
 
@@ -98,7 +100,8 @@ def _threshold_stability_report(
             try:
                 heldout_scores[i] = float(metric_fn(y_true_out, apply_decision_threshold(y_proba_out, fold_thresholds[i])))
             except Exception as exc:
-                logger.debug("threshold stability: held-out scoring failed on fold %d (%s); leaving it NaN.", i, exc)
+                log_throttle(logger, "calibration.threshold_optimizer.heldout_fail", logging.WARNING,
+                             "threshold stability: held-out scoring failed on fold %d (%s); leaving it NaN.", i, exc)
 
     valid = fold_thresholds[~np.isnan(fold_thresholds)]
     if valid.shape[0] == 0:
@@ -120,6 +123,7 @@ def _threshold_stability_report(
         "is_stable": is_stable,
         "n_splits": n_splits,
         "heldout_scores": heldout_scores,
+        "n_heldout_folds": int(_valid_scores.size),
         "heldout_score_mean": float(np.mean(_valid_scores)) if _valid_scores.size else float("nan"),
     }
 

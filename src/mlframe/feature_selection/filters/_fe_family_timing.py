@@ -120,13 +120,14 @@ def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[flo
 
     With the stage ledger on (``MLFRAME_STAGE_LEDGER``) the interval is also an event with its epoch start and end; ``device`` and ``in_gb`` label it where the call site knows them."""
     global _INFLIGHT, _MAX_INFLIGHT
+    # Setup that can raise runs BEFORE the in-flight increment, so a failing probe cannot leak a count the finally never undoes.
+    _eid = _rss_enter() if _rss_tracking_enabled() else 0
+    _ledger_on = _ledger.enabled()
+    _epoch0 = time.time() if _ledger_on else 0.0
     with _LOCK:
         _INFLIGHT += 1
         if _INFLIGHT > _MAX_INFLIGHT:
             _MAX_INFLIGHT = _INFLIGHT
-    _eid = _rss_enter() if _rss_tracking_enabled() else 0
-    _ledger_on = _ledger.enabled()
-    _epoch0 = time.time() if _ledger_on else 0.0
     _t0 = perf_counter()
     try:
         yield

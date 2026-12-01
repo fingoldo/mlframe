@@ -77,7 +77,8 @@ class TestDeclarationChecks:
 
     def test_a_matching_run_produces_no_notes(self, tmp_path: Path) -> None:
         """A run that stayed inside its declaration is reported as clean, with nothing to explain."""
-        assert check_run_against_manifest(_manifest(tmp_path, [0, 1, 2]), _records([0, 1, 2])) == []
+        records = _records([0, 1, 2]) + _records([0, 1, 2], arm="all-features")
+        assert check_run_against_manifest(_manifest(tmp_path, [0, 1, 2]), records) == []
 
     def test_extra_seeds_are_reported_as_optional_stopping(self, tmp_path: Path) -> None:
         """Seeds beyond the declared set are the resumable runner's characteristic drift, so they are named."""
@@ -85,9 +86,17 @@ class TestDeclarationChecks:
         assert any("OPTIONAL STOPPING" in note for note in notes)
         assert any("[2, 3]" in note for note in notes)
 
-    def test_fewer_seeds_than_declared_is_not_flagged(self, tmp_path: Path) -> None:
-        """An unfinished run is incomplete, not undeclared; only running MORE than declared is drift."""
-        assert check_run_against_manifest(_manifest(tmp_path, [0, 1, 2]), _records([0, 1])) == []
+    def test_fewer_seeds_than_declared_are_reported_missing(self, tmp_path: Path) -> None:
+        """An unfinished run is not undeclared drift, but the declared seeds that never ran are named so it cannot pass for a complete one."""
+        records = _records([0, 1]) + _records([0, 1], arm="all-features")
+        notes = check_run_against_manifest(_manifest(tmp_path, [0, 1, 2]), records)
+        assert any("MISSING SEEDS" in note and "[2]" in note for note in notes)
+        assert not any("OPTIONAL STOPPING" in note for note in notes)
+
+    def test_a_declared_arm_that_never_ran_is_reported_missing(self, tmp_path: Path) -> None:
+        """A declared arm absent from every record is named as missing."""
+        notes = check_run_against_manifest(_manifest(tmp_path, [0]), _records([0]))
+        assert any("MISSING ARMS" in note and "all-features" in note for note in notes)
 
     def test_an_undeclared_arm_is_named(self, tmp_path: Path) -> None:
         """An arm nobody declared cannot enter a leaderboard silently."""

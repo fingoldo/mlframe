@@ -1,4 +1,4 @@
-"""ROW-ARGMAX + CONDITIONAL-GATE relationship detection FE (wired into MRMR; argmax default ON, gate default OFF / opt-in - the gate's select sweep is an n-driven wide-frame cost blow-up the column-count budget cannot bound, so it ships validated but off-by-default).
+"""ROW-ARGMAX + CONDITIONAL-GATE relationship detection FE (wired into MRMR; argmax and gate both default ON - the gate's select sweep is relevance-pruned so its cost is flat in the column count).
 
 Two multi-column operators the rich catalog cannot express for the MI / linear-downstream selector (frontier discovery pass 2,
 confirmed by ``_benchmarks/bench_frontier_candidates`` + ``bench_conditional_gate_detection``):
@@ -484,8 +484,6 @@ def cheap_row_argmax_scan(
     argmax == sign of the diff, already on the diff list). Budgeted by ``max_triples``. The null is early-rejected (computed only
     for triples already clearing the operand margin).
 
-    ``nested_tau_null`` (default True): the permutation null repeats the tau search per shuffle (corrects the in-sample tau optimism); False restores the fixed-best-column null.
-
     ``_cols_prefiltered`` is internal-only: set by callers that already built ``cols`` via ``_is_argmax_eligible`` themselves
     (e.g. ``hybrid_row_argmax_fe_with_recipes``), to skip the redundant re-check below. External callers must leave it False."""
     import pandas as pd  # noqa: F401  (X may be pandas or polars; we pull ndarrays)
@@ -884,7 +882,7 @@ def cheap_conditional_gate_scan(
     # subset). NOTE (P1-7): rank-stable is NOT threshold-stable - the absolute accept thresholds
     # (_MIN_NULL_MARGIN / _MIN_MARGIN and the permutation null) are computed on the subsample, where MI
     # has larger O(1/n) bias+variance, so a candidate sitting right at a margin can flip accept/reject
-    # vs the full-n scan. This only moves BORDERLINE gate candidates and the path ships default-OFF;
+    # vs the full-n scan. This only moves BORDERLINE gate candidates and the path ships default-ON;
     # treat subsample_n as a speed/accuracy knob, not a no-op. The returned GateHit carries only the
     # frozen tau, and the recipe replays the gate from the FULL X at materialisation time, so the emitted
     # column is full-n regardless. When subsample_n is in (0, n) we draw a seeded subset ONCE for the

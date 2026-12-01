@@ -17,6 +17,8 @@ from __future__ import annotations
 import base64
 import html
 import os
+import pathlib
+import urllib.parse
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import logging
@@ -113,8 +115,12 @@ def _img_tag(
         if budget is not None:
             budget[0] += size
         return f'<img loading="lazy" alt="{alt_attr}" src="data:image/png;base64,{b64}"/>'
-    rel = os.path.relpath(png_path, out_dir) if out_dir else png_path
-    rel = rel.replace(os.sep, "/")
+    try:
+        rel = os.path.relpath(png_path, out_dir) if out_dir else png_path
+        rel = urllib.parse.quote(rel.replace(os.sep, "/"), safe="/:")
+    except ValueError:
+        # Different Windows drives have no relative path: link the PNG by absolute file: URI instead.
+        rel = pathlib.Path(os.path.abspath(png_path)).as_uri()
     return f'<img loading="lazy" alt="{alt_attr}" src="{html.escape(rel)}"/>'
 
 

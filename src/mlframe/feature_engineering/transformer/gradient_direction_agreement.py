@@ -70,19 +70,17 @@ def _gradient(model, X: np.ndarray, is_binary: bool, eps: float) -> np.ndarray:
         p_plus = _predict(model, stack, is_binary).reshape(d, n)
         return np.asarray(((p_plus - p_base[None, :]) / eps).T, dtype=np.float32)
     grad = np.zeros((n, d), dtype=np.float32)
-    # Perturb one column in place + restore from a saved copy, instead of copying the
-    # whole (n,d) matrix per column. The probe matrix the model sees is bit-identical
-    # (col j holds X[:,j]+eps, all other entries untouched), so gradients are unchanged.
+    # Perturb one column of a PRIVATE copy of X (made once, not per column) and restore it after each probe: X may alias the caller's own
+    # X_query (standardize=False skips the RobustScaler copy), which must never be seen perturbed, even by a concurrent reader.
+    # The probe matrix the model sees is bit-identical (col j holds X[:,j]+eps, all other entries untouched), so gradients are unchanged.
+    work = np.array(X, copy=True)
     for j in range(d):
         col = X[:, j].copy()
-        X[:, j] = col + eps
+        work[:, j] = col + eps
         try:
-            p_plus = _predict(model, X, is_binary)
+            p_plus = _predict(model, work, is_binary)
         finally:
-            # Restore unconditionally: X may alias the caller's own X_query (standardize=False
-            # skips the RobustScaler copy), so a mid-loop exception from model.predict/predict_proba
-            # must never leave column j permanently perturbed in the caller's array.
-            X[:, j] = col
+            work[:, j] = col
         grad[:, j] = (p_plus - p_base) / eps
     return grad
 

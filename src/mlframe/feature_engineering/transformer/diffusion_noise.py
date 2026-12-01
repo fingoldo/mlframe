@@ -39,7 +39,7 @@ from typing import Any, Literal, Optional, Tuple
 import numpy as np
 import polars as pl
 
-from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice
+from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice, far_pos_loggap_columns
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ def compute_diffusion_noise_features(
             # to positive manifold"), 0.0 for every log_gap column (log(1e6)-log(1e6)=0, "no signal"),
             # matching what _kth_nearest_dists' own empty-subset sentinel would produce for both sides.
             n_k = len(_K_SCALES)
-            block = np.concatenate([np.full((Xq_s.shape[0], n_k), 1e6), np.zeros((Xq_s.shape[0], n_k))], axis=1)
+            block = far_pos_loggap_columns(Xq_s.shape[0], n_k)
             return np.tile(block, (1, len(noise_scales))).astype(np.float32)
         # Learn per-feature std from positives.
         sigma_per_feature = Xt_pos.std(axis=0, dtype=np.float64).astype(np.float32) + 1e-6

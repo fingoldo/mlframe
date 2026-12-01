@@ -122,8 +122,8 @@ def clusterize(X:Optional[Any]=None,true_labels:Optional[Sequence]=None,clusteri
         plt.show()
         plt.close(fig)
 
-        if true_labels is not None:
-            if list_members: list_cluster_members(labels,true_labels)
+    if true_labels is not None and list_members:
+        list_cluster_members(labels, true_labels)
 
     return cast(np.ndarray, labels)
 

@@ -7,7 +7,7 @@
 - ``generate_similar_probs_random_walk``: perturb an existing probability vector via a bounded random walk.
 - ``generate_similar_probs``: perturb an existing probability vector, iterating to keep it close to the
   original Brier Score and ROC AUC.
-- ``generate_similar_probs_by_ranking``: rank-preserving bin-shuffle + noise variant of the above.
+- ``generate_similar_probs_by_ranking``: bin-membership-preserving shuffle + noise variant of the above.
 """
 
 from __future__ import annotations
@@ -258,10 +258,11 @@ def generate_similar_probs_by_ranking(
     random_state: Optional[int] = None,
 ) -> np.ndarray:
     """
-    Generates a new set of probabilities by shuffling within ranked bins,
-    preserving the ranking and (over ``n_iterations`` candidate draws) verifying it stays close to the
+    Generates a new set of probabilities by shuffling values among the rows of each rank bin.
+    Only bin membership is preserved (within-bin order, and each row's tie to its true outcome, are
+    destroyed). Over ``n_iterations`` candidate draws it verifies the result stays close to the
     ORIGINAL Brier Score and ROC AUC against ``true_outcomes`` - the same closeness-tracking pattern
-    :func:`generate_similar_probs` uses, since a single rank-preserving shuffle+noise draw is only
+    :func:`generate_similar_probs` uses, since a single bin-shuffle+noise draw is only
     APPROXIMATELY metric-preserving, not verified.
 
     Args:
@@ -281,7 +282,7 @@ def generate_similar_probs_by_ranking(
     n = len(predicted_probs)
 
     def _one_draw() -> np.ndarray:
-        """One rank-preserving shuffle-within-bin + noise draw over ``predicted_probs``."""
+        """One shuffle-within-bin + noise draw over ``predicted_probs``."""
         # Get ranks of predicted probabilities
         ranks = rankdata(predicted_probs, method="ordinal")
         # Create bins based on the ranks (grouping into approximately equal-sized bins)

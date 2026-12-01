@@ -1,25 +1,11 @@
 """Evidence for critique N-F6: is the Chao-Shen (CS) MI estimator matched by its permutation null?
 
-N-F6 was filed as the CS analogue of N-F1 (a permutation null must use the SAME estimator as the observed statistic).
-N-F1 was a real bug because Miller-Madow IS wired into the observed relevance (set_mi_miller_madow) and threaded into
-compute_relevance_score, while the null used plug-in -> mismatch.
+N-F1 was a real bug because the permutation null used plug-in while the observed statistic used Miller-Madow.
+For CS the live dispatch is: ``set_mi_chao_shen`` is wired by MRMR.fit (``_mrmr_class.py`` / ``_mrmr_class_fit_helpers.py``), and both
+``mi_or_su`` and ``mi_or_su_from_classes`` (used by the permutation relevance gate) route to the CS kernel when ``use_mi_chao_shen()``.
 
-This script establishes, with evidence, that CS is NOT in the same situation:
-
-1. chao_shen_mi / chao_shen_entropy are STANDALONE estimators. No production relevance/redundancy/null path calls them
-   (grep: the only callers are tests + a micro-bench). The njit relevance kernel compute_relevance_score dispatches
-   only use_su / use_mm / plug-in; there is no CS branch.
-
-2. mi_correction='chao_shen' is an ACCEPTED option string (_VALID_MI_CORRECTIONS) but MRMR.fit only wires
-   miller_madow: `_mm_on = mi_correction == 'miller_madow'; set_mi_miller_madow(_mm_on)`. So mi_correction='chao_shen'
-   silently degrades to the plug-in 'none' behaviour for BOTH the observed relevance and its permutation null.
-
-Consequence: there is NO observed-vs-null estimator MISMATCH to fix -- under mi_correction='chao_shen' the observed and
-the null are ALREADY the same estimator (both plug-in). N-F6 therefore collapses to DOC (no null-using CS path exists).
-
-The separate, genuine finding this surfaces (tracked FUTURE, not fixed here because wiring CS into relevance is a
-selection-changing feature needing its own biz-value bench + a joint-count CS relevance kernel): mi_correction='chao_shen'
-is accepted-but-silently-ignored. This script demonstrates that silent degrade so a future wiring PR has a pinned baseline.
+This script exercises that live dispatch: it toggles ``set_mi_chao_shen`` and scores an observed pair and a permuted-target null draw through
+the same dispatcher, so any observed-vs-null estimator mismatch would show as the null staying plug-in while the observed value moves.
 
 Run:
   python -m mlframe.feature_selection.filters._benchmarks.bench_nf6_chao_shen_null_status
@@ -42,20 +28,29 @@ def _demo_chao_shen_is_standalone():
     print(f"standalone estimators: plug-in MI={plugin:.5f}  chao_shen MI={cs:.5f}  (CS is a direct call, not routed through any null)")
 
 
-def _demo_mi_correction_chao_shen_silently_degrades():
-    # mi_correction='chao_shen' passes validation but MRMR.fit only sets the Miller-Madow toggle,
-    # so the observed relevance AND its null both stay plug-in -> matched estimators, no mismatch.
-    from mlframe.feature_selection.filters.info_theory._state_and_dispatch import use_mi_miller_madow, set_mi_miller_madow
+def _demo_chao_shen_follows_live_dispatch():
+    """Show that toggling ``set_mi_chao_shen`` reroutes the observed score AND the permutation null through the same estimator."""
+    from mlframe.feature_selection.filters.info_theory._class_mi_kernels import mi_or_su_from_classes
+    from mlframe.feature_selection.filters.info_theory._state_and_dispatch import set_mi_chao_shen, use_mi_chao_shen
 
-    for corr in ("none", "miller_madow", "chao_shen"):
-        mm_on = corr == "miller_madow"  # exactly MRMR.fit's wiring
-        set_mi_miller_madow(mm_on)
-        print(f"mi_correction={corr!r:14s} -> use_mi_miller_madow()={use_mi_miller_madow()}  "
-              f"(chao_shen and none produce the SAME plug-in observed+null: no estimator mismatch)")
-    set_mi_miller_madow(False)
+    rng = np.random.default_rng(0)
+    n, kx = 2000, 8
+    x = rng.integers(0, kx, n).astype(np.int32)
+    y = np.where(rng.random(n) < 0.2, x % 2, rng.integers(0, 2, n)).astype(np.int32)
+    fx = np.bincount(x, minlength=kx).astype(np.float64) / n
+    fy = np.bincount(y, minlength=2).astype(np.float64) / n
+    y_perm = rng.permutation(y)  # permutation null draw: relevance gate scores it through the same dispatcher as the observed value
+    try:
+        for active in (False, True):
+            set_mi_chao_shen(active)
+            obs = mi_or_su_from_classes(x, fx, y, fy, dtype=np.int32)
+            null = mi_or_su_from_classes(x, fx, y_perm, fy, dtype=np.int32)
+            print(f"use_mi_chao_shen()={use_mi_chao_shen()!s:5s} observed MI={obs:.5f}  null-draw MI={null:.5f}  (same dispatcher for both)")
+    finally:
+        set_mi_chao_shen(False)
 
 
 if __name__ == "__main__":
     _demo_chao_shen_is_standalone()
     print()
-    _demo_mi_correction_chao_shen_silently_degrades()
+    _demo_chao_shen_follows_live_dispatch()

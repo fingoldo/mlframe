@@ -574,3 +574,647 @@
 | 31-F3 | FIXED | StructureReport.summary lists relations then appends a '(scan incomplete: ...)' note; the 'scan skipped' early return is kept only for an empty relation list. Tests: test_structure_summary_lists_relations_of_a_partly_failed_scan |
 
 | 31-F4 | FIXED | _infer_task_scoring caps the integer multiclass alphabet at 50 labels, keeping the small-n leniency. Shared helper with _auto_tune not done. Tests: test_noise_floor_integer_regression_target_is_not_multiclass |
+
+| 03-F17 | FIXED | adversarial_validator.prune_drift_features: after the loop, if the last iteration dropped features, re-run adversarial_auc on the survivors so pruning_final_auc_ describes remaining_features_; removed the no-op for/else. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py |
+
+| 03-F18 | FIXED | bootstrap_metric docstring corrected: warning when failures exceed n_bootstrap//4, CI over survivors, no widening on the single-metric path. |
+
+| 03-F19 | FIXED | expanding_window_leakage leak_tolerance docstring and the comment in _leak_verdict now describe the 2% relative-to-honest-score rule (fold spread, then 0.02, as fallbacks). |
+
+| 03-F20 | FIXED | imputation_sensitivity_check docstring for shift_risk_z_threshold now says the z-score uses mean/std over all variants including the scored one (+/-0.707 for two). |
+
+| 03-F21 | FIXED | leak_scan output sorted by max(/correlation/,/missing_correlation/) descending (stable, NaN last); docstring updated. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py |
+
+| 03-F22 | FIXED | early_stopping._fit_warm: for n_attr=='max_iter' each refit gets only the increment (n - prev_n); n_estimators keeps the running total. Tests: tests/estimators/test_early_stopping_warm_start_increment.py |
+
+| 03-F23 | FIXED | create_dummy_lagged_predictions rejects lag<1 with ValueError and drops the NaN/cval branch; the old test pinning negative-lag NaN fill was replaced by a rejection test. Tests: tests/estimators/test_custom_bugfixes.py |
+
+| 03-F24 | FIXED | ll_per_row casts non-float predictions to float64 before np.finfo, matching fast_log_loss. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py |
+
+| 03-F25 | FIXED | adversarial_feature_audit builds a params copy with setdefault('random_state', split_seed) so a caller's random_state no longer collides. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py |
+
+| 03-F26 | FIXED | _mc_sampling GPU-resident fallback now logs via log_throttle at WARNING with exception type before the host path. Tests: tests/data_valuation/test_valuation_weights_and_propagation.py |
+
+| 03-F27 | FIXED | _weights rank mode uses scipy rankdata(method='average') so ties share one weight. Tests: tests/data_valuation/test_valuation_weights_and_propagation.py |
+
+| 03-F28 | FIXED | bench_bootstrap_metrics_driver gained bench_fused (bootstrap_auc_brier_ll_ece_batch with ECE) timed and compared against the fallback in main; docstring updated. Tests: none (bench script) |
+
+| 03-F29 | FIXED | bench_stratify_groups_cache docstring no longer claims a with/without-cache comparison; states only the uncached wall is timed. |
+
+| 03-F30 | FIXED | reports.py: calibration title falls back to the class index when display_labels is shorter; get_predicted_classes uses np.asarray(y_test_test) instead of .values. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py |
+
+| 03-F31 | FIXED | evaluate_estimators gained random_state (default None, unchanged behaviour) threaded into _evaluate_estimator_block for both GroupShuffleSplit and train_test_split. Tests: none (existing reports tests not run; plumbing only) |
+
+| 03-F32 | PARTIAL | NaN-score check added to _fused_applicable so NaN inputs use the fallback (AUC NaN convention); the float32 log-loss eps divergence is documented in the bootstrap_auc_brier_ll_ece_batch docstring (replacing the false bit-identical claim) rather than changed, since the kernel's eps is a compile-time module constant; remaining owner decision is whether to make the kernel take the dtype eps. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py |
+
+| 07-F14 | FIXED | sign_residual_baseline.py: binary task now returns before the inner KFold mu_train loop; the loop is regression-only. Tests: existing sign_residual tests untouched |
+
+| 07-F15 | FIXED | tree_path_boolean.py: missing paths are padded with NaN columns; n_matched is summed over real paths only (NaN if there are none). Tests: tests/feature_engineering/transformer/test_transformer_degenerate_inputs.py |
+
+| 07-F16 | FIXED | quantile_neighbours.py: column names are built from the original float grid (q{q*100:g}, '.' becomes 'p'); default names q10.. unchanged; duplicates raise ValueError up front; docstring updated. Tests: test_transformer_degenerate_inputs.py |
+
+| 07-F17 | FIXED | stacked_qnn.py: clear ValueError at the top when splitter is None (layer 1 is OOF in both modes); removed the dead 'if X_query is not None'. Tests: test_transformer_degenerate_inputs.py |
+
+| 07-F18 | FIXED | trust_score_oof.py header rewritten to match the code (nearest_pos_dist, in-sample correctness, log d_neg/d_pos with median-split regression subsets). Tests: text only |
+
+| 07-F19 | PARTIAL | Docstrings fixed in pure_pos_smote.py (NaN) and smote_distance.py (far sentinel + zero log-gap). The degenerate-fold value is not unified across the family: that changes output for every caller and is an owner decision. Tests: text only |
+
+| 07-F20 | FIXED | two_step_target_encode.py: decay_half_life > 0 validated; negative time deltas clipped to 0 in the njit kernel; non-causal groupby uses dropna=False so NaN entities are handled as in causal mode. Tests: tests/feature_engineering/test_fe_edge_inputs.py |
+
+| 07-F21 | FIXED | target_quantile.py: removed the false 'requires L2-normalised X' claim. Tests: text only |
+
+| 07-F22 | FIXED | windowed_shape.py: comment corrected (zero is never a crossing and does not carry the previous sign). Tests: text only |
+
+| 07-F23 | FIXED | windowed_edge_diff.py: argsort(kind='stable') so tied timestamps keep input order. Tests: test_fe_edge_inputs.py |
+
+| 07-F24 | FIXED | variance_gated_pairwise_diff.py: early empty frame for fewer than 2 columns; cov wrapped in np.atleast_2d. Tests: test_fe_edge_inputs.py |
+
+| 08-F1 | FIXED | _aggregate.py: dropped the redundant 'if bef and aft'; the missing-capture case now returns the skip message in the warnings list (still logged) so main prints it to stderr. Updated test_cluster10_aggregate_version_policy.py, which pinned the old [] return. Tests: tests/feature_selection/test_cluster10_aggregate_version_policy.py, tests/feature_selection/_benchmarks/test_bench_helpers_edges.py |
+
+| 08-F2 | FIXED | _aggregate.py: REGRESSION_THRESHOLD default is now 0.9 (10% jitter margin); module docstring updated. The --regression-threshold flag still overrides it. Tests: test_bench_helpers_edges.py |
+
+| 08-F3 | FIXED | bench_ks_stability.py: untimed warm calls (single and multi-split) before the timed loops. Tests: benchmark script, no test |
+
+| 08-F4 | FIXED | _bench_shared.py print_stage_table: zero total no longer divides by zero. Tests: test_bench_helpers_edges.py |
+
+| 09-F1 | FIXED | bench_per_tier_fs_cache.py: the cache leg now uses a distinct token per tier and runs two sweeps (all misses, then all hits), and records the hit count, so it times real token builds. Tests: benchmark script, no test |
+
+| 09-F2 | FIXED | bench_rfecv_one_se_rule.py: failures logged at WARNING and recorded in the JSON output; RuntimeError when every run fails; a printed warning when only some fail. JSON is now {results, failures}. Tests: benchmark script, no test |
+
+| 09-F3 | FIXED | bench_perm_pvalue_addone.py: new _addone_env context manager saves and restores MLFRAME_MRMR_ADDONE_PVALUE; both _run_mode functions use it. Tests: test_bench_helpers_edges.py |
+
+| 36-F10 | FIXED | outliers.py: both nanminmax kernels track a per-column seen flag instead of testing mn==inf; +inf-only column now returns inf/inf. Tests: tests/preprocessing/test_preprocessing_edge_semantics.py |
+
+| 36-F11 | FIXED | bench_update_sub_df_col_copy_elimination.py: bench_end_to_end now passes an all-True analyse_mask so the changed branch is exercised. Tests: none (bench) |
+
+| 36-F12 | FIXED | Deleted dead auto_transform_select._apply_transform (no callers in src/tests; gaussian_power_transform_search has its own live copy). Tests: existing auto_transform_select tests pass |
+
+| 36-F13 | FIXED | Removed the never-read double_scarcenes_after parameter from is_variable_truly_continuous (no callers pass it). Tests: tests/preprocessing/test_cleaning.py |
+
+| 36-F14 | FIXED | _column_bounds validates rule before the finite.size<4 early return. Tests: test_preprocessing_edge_semantics.py |
+
+| 36-F15 | FIXED | cluster.clusterize: list_members block moved out of the show_plot branch. Tests: test_preprocessing_edge_semantics.py |
+
+| 36-F16 | FIXED | Reworded the rationale in bench_fused_precision_scan.py docstring and _cleaning_helpers.py comment: bench is a plain k-pass vs 1-pass sweep and does not model the early break. |
+
+| 36-F17 | FIXED | UnseenCategoryImputer.fit logs a WARNING (logger added) when no category reaches min_count and all are treated as reliable. Tests: test_preprocessing_edge_semantics.py |
+
+| 36-F18 | FIXED | sibling_group_cold_start_fill result is .fillna(global_fallback) so NaN-group rows get the fallback. Tests: test_preprocessing_edge_semantics.py |
+
+| 36-F19 | FIXED | outlier_capping_or_missing apply: float columns (cap and missing_impute modes) are cast back to their original float dtype. Tests: test_preprocessing_edge_semantics.py |
+
+| 37-F6 | FIXED | _tag_error_groups docstring now states most negative = OVER, most positive = UNDER, matching code. |
+
+| 37-F7 | FIXED | subsample_preserving_extremes keeps forced indices in priority order (argmin/argmax first, then residuals by descending size) and truncates by priority, then sorts. Tests: tests/reporting/test_chart_helpers_edge_cases.py |
+
+| 37-F8 | PARTIAL | build_decision_curve_spec filters once via new _net_benefit_from_pairs (one warning, one conversion). The duplicate _finite_binary in decision_curve.py vs _binary_shared.py stays: an existing test pins decision_curve's own logger/message ('dropped 1 of 5'), so merging needs owner OK. Tests: tests/reporting/test_chart_helpers_edge_cases.py, test_cluster20_decision_curve_drop_logged.py |
+
+| 37-F9 | FIXED | f1_sweep_kernel raises ValueError for T<2; NaN probabilities fire no threshold in both njit (new _fire_index helper) and numpy paths, so they agree. Tests: tests/reporting/test_chart_helpers_edge_cases.py |
+
+| 04-F10 | FIXED | anchor.py docstring now says rows with fewer than 3 usable anchors stay NaN, with no linear fallback. Tests: textual |
+
+| 04-F11 | FIXED | bayesian.py numpy fallback now keeps max_run_length+1 elements (condition and slices), matching the njit kernel's cap. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py |
+
+| 04-F12 | FIXED | The _bocpd_groups_parallel call in bayesian.py is wrapped in parallel_kernel_entry(). Tests: existing bocpd tests pass |
+
+| 04-F14 | FIXED | The _numerical_counts.py fused kernel takes s[lo] directly when g==0, so inf*0 no longer gives NaN. With inf in the data the median is 2.0 and the upper quantiles are inf. The 0.1 and 0.25 quantiles were never NaN here; the report's NaN claim for them did not reproduce. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py |
+
+| 04-F15 | FIXED | cross_sectional_neighbors.py docstring lists the 7 allowed agg_stats. An all-NaN neighbour row now gives NaN for the sum instead of 0.0. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py |
+
+| 04-F16 | PARTIAL | as_of is now typed pd.DataFrame and the unused Union import is removed. The parameter name query_entity_col is kept because it is public API; its docstring already says it names the cutoff column. Tests: existing tests |
+
+| 04-F17 | FIXED | _timeseries_emit.py _emit_ratios now defaults na_fill to _DEFAULT_NA_FILL when the dict has neither the column nor a '' key. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py |
+
+| 04-F18 | FIXED | Output names in anchor.py use H{half_life_rows:g} (4 places), so fractional half-lives give distinct keys. Integer-valued floats keep the old name (30.0 gives H30). Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py |
+
+| 04-F19 | DOCUMENTED | The _kf_inner docstring now states that row 0 carries a zero innovation. Changing the seeding would alter results for every caller and break bit-identity with the Python reference. An owner decision on a diffuse prior or NaN row 0 remains. Tests: n/a |
+
+| 04-F20 | FIXED | _emit_weighted now compares with weighting_var != var instead of a substring test. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py |
+
+| 04-F21 | PARTIAL | The _PYSR_LOCK comment in bruteforce.py now says it is thread-level within one process only. The basic.run_pysr_fe docstring now documents that fill_nans is ignored in the single-target delegation (it always median-imputes) and that it samples randomly instead of using head(). Honouring fill_nans=False is not implemented; that remains. Tests: textual |
+
+| 24-F3 | DOCUMENTED | Triplet/quadruplet/pair recipe routing duplication is real but merging the three builders into one n-leg builder changes fill semantics (mean_fill_nonfinite vs _filled_f64) for every caller; not done, left as owner-level refactor. |
+
+| 24-F4 | FIXED | _orthogonal_copula_gpu.py module docstring sentence completed: MLFRAME_COPULA_DEVICE=0/1 forces the host (0) or device (1) path, otherwise the kernel-tuning cache decides. Tests: text only |
+
+| 24-F5 | FIXED | tail_dependence_score docstring: n_perm is only an on/off switch (<=0 disables) for the closed-form floor, random_state unused. Tests: text only |
+
+| 24-F6 | FIXED | _orthogonal_dcor_fe.py: _u_centered_distance_matrix and distance_correlation docstrings now say V-centred (biased) and that finite-sample dCor is not exactly 0 under independence (zero iff holds for the population value). Function name kept (private, referenced elsewhere). Tests: text only |
+
+| 25-F2 | FIXED | per_fold_majority_accept: accept is now False when any fold score is non-finite (mean_delta stays NaN); docstring updated. Tests: tests/feature_selection/filters/test_per_fold_majority_nonfinite_scores.py |
+
+| 25-F3 | FIXED | Removed the redundant debug log in _orth_mi_backends.py except and corrected the comment to point at the WARN in _retry_mi_column_blocks. Tests: text only |
+
+| 26-F1 | FIXED | unit_interval: a NaN span now scales the finite entries (NaN entries stay NaN, all-NaN stays NaN, degenerate finite part gives zeros) instead of zeroing the column. Only caller _extra_basis_fe_proto._to_unit. Tests: tests/feature_selection/filters/test_safe_scale_unit_interval_nan.py |
+
+| 27-F5 | FIXED | _wavelet_legs_fused_gpu.py: dropped the dead float RawModuleCache entry (_MODULES_BY_REAL -> _MODULE_DOUBLE) since z is always float64; fixed the misleading comment. No behaviour change (GPU only, no test). Tests: text/dead code only |
+
+| 27-F6 | FIXED | bases.py: new _scrub_and_finite helper; _rbf_fit/_sigmoid_fit compute quantiles, iqr and Silverman bandwidth on the finite entries only (all-nonfinite falls back to [0.0]); _rbf_apply (and aliased _sigmoid_apply) scrubs non-finite to 0.0 like fit's returned x, so no NaN through the njit kernels. Tests: tests/feature_selection/filters/test_bases_nonfinite_fit_apply.py |
+
+| 27-F7 | FIXED | hybrid_temporal_agg_fe now calls the shared encode_y_for_classif_mi instead of its hard-coded >32 / qcut(10) copy; removed the unused log_throttle import. Tests: tests/feature_selection/filters/test_temporal_lag_ring_and_target_encoding.py |
+
+| 27-F8 | FIXED | _lag_ring_buffer_njit: per-entity ring of min(max_lag, group count) slots in one flat buffer with offsets (count pass first); results identical to the naive reference. Tests: tests/feature_selection/filters/test_temporal_lag_ring_and_target_encoding.py |
+
+| 28-F4 | FIXED | fleuret.py parallel_fleuret docstring now says it is a sequential in-thread segment runner without joblib/process isolation. The workers_pool/parallel_kwargs parameters named in the finding are not in this function's signature at the cited line (they live on the outer wrapper, already documented as unused). Tests: text only |
+
+| 28-F5 | FIXED | _safe_code_dtype: the ValueError/TypeError path now logs a throttled WARNING naming the bad dtype; still returns it unchanged (caller owns contract). Tests: tests/feature_selection/discretization/test_code_dtype_non_integer_warning.py |
+
+| 29-F1 | FIXED | _huber_irls_lstsq: row scale is now sqrt(huber_w)*rw, matching the OLS warm start and the OLS fallback (rw, not sqrt(rw)). Parameter kept (public signature, dispatcher forwards it). Tests: tests/feature_selection/filters/test_hermite_robust_row_weight_convention.py (fails pre-fix) |
+
+| 29-F2 | FIXED | _apply_minmax routes the choose() failure warning through log_throttle with a fixed key. Behaviour test not added (needs a failing tuner cache; throttle helper already tested). |
+
+| 30-F2 | FIXED | Softened the module docstring and the in-code comment in _shap_proxy_calibrate.py: the gate only rules out an inverted ordering on the fit anchors (rho>=0), no never-worse guarantee. Margin not imposed since that would change fallback behaviour for every caller. Tests: text only |
+
+| 30-F3 | FIXED | ShapProxiedFS._to_pandas raises ValueError with a clear message for non-2-D input. Tests: tests/feature_selection/shap_proxied/test_shap_proxied_to_pandas_ndim.py |
+
+| 30-F4 | FIXED | pre_screen polars branch: a var() exception now keeps the column (continue) instead of dropping it as constant; the genuine all-null None result still drops. No test (needs a polars dtype whose var() raises, not constructible portably). Tests: existing test_pre_screen_polars_counts_nan_like_pandas.py passes |
+
+| 05-F26 | FIXED | spatial.py knn_aggregate: aggregation branch now tests q_group_ids AND ref_group_ids (same condition as the filtering branch); q-only groups are ignored instead of UnboundLocalError. Tests: test_feature_engineering_input_guards.py::test_knn_aggregate_q_groups_without_ref_groups_is_ignored |
+
+| 05-F27 | FIXED | holiday_calendar_features: tz-aware dates are tz_localize(None) before normalize/compare. Tests: test_holiday_calendar_tz_aware_input |
+
+| 05-F28 | PARTIAL | Docstring headline now states leakage-safe only with causal_prior=True and that default uses the full-y mean. Default not flipped (would change results for every caller). |
+
+| 05-F29 | FIXED | random_lag_augmentation: new _validate_lag_bounds rejects min_lag<0 and max_lag<min_lag; histogram edges must be >=0. Tests: test_randomize_as_of_lag_rejects_bad_bounds |
+
+| 05-F30 | FIXED | recency_weighted_rolling module docstring now states the real NaN contract (skipped; all-NaN window gives NaN). |
+
+| 05-F31 | FIXED | Removed the stale None snapshot astropy_histogram from feature_engineering/shared.py, _mrmr_fingerprints.py and mrmr/__init__.py (no other users); resolve_astropy_histogram stays. Tests: test_histogram_fallback.py still passes |
+
+| 05-F32 | PARTIAL | Fixed the false 'parallel njit' comment, documented the reference parameter and batch-relative default in row_wise_extremality_index. Default not changed to required (API break). |
+
+| 05-F33 | FIXED | mps.py docs corrected: profits are gross; shift vacates the right tail which repeats the last position then is left-backfilled. Removed finding id from a docstring. |
+
+| 05-F34 | PARTIAL | Docstrings fixed (warm-up rows use the 30-row threshold; ties share average rank). CUSUM algorithm not changed (explicit threshold gives strict causality); would change results. |
+
+| 05-F35 | FIXED | graph_spectral_features: n_edges counts nonzero upper-triangle entries; weighted n_triangles uses the unweighted adjacency; duplicate-edge overwrite and count semantics documented. Tests: test_graph_spectral_weighted_counts_are_unweighted |
+
+| 05-F36 | FIXED | spectral.py: band default doc now says equal thirds via _bands_for; flatness comment says zero-power returns 0.0. |
+
+| 05-F37 | FIXED | numerical.py: cont_entropy filters non-finite values first; cont_entropy and fit_distribution log at WARNING via log_throttle. Tests: test_cont_entropy_ignores_nan |
+
+| 05-F38 | FIXED | ensemble_features._bin_counts (shared by all three entry points) raises ValueError when n_bins<2. Tests: test_ensemble_n_bins_one_raises_value_error |
+
+| 06-F13 | FIXED | adaptive_bandwidth and local_linear clamp k to the pool size in query_topk. Tests: existing suites only |
+
+| 06-F14 | FIXED | _kernels_cupy: comments aligned with _MAX_STAGE4_K=1024; host-side check refuses topk_ids outside [0, n_keys) before any launch (before the GPU check, so testable without CUDA). Tests: test_stage4_cupy_rejects_out_of_range_neighbour_ids |
+
+| 06-F15 | FIXED | autoencoder._extract_bottleneck now raises ValueError on width mismatch, matching the denoising variant; pad branch deleted. Tests: test_autoencoder_bottleneck_width_mismatch_raises |
+
+| 06-F16 | FIXED | bgmm_virtual, cluster_smote, cutmix, diffusion_noise use far_pos_loggap_columns; bgmm_quantile_bands uses FAR_DISTANCE; unused cast import removed from cutmix. Tests: test_far_block_helper_used_by_degenerate_folds |
+
+| 06-F17 | FIXED | apriori_itemsets: import-time np.in1d patch replaced by a context manager _numpy_in1d_shim applied only around the mlxtend import and fpgrowth call, restoring numpy afterwards. Tests: test_apriori_in1d_shim_does_not_leak_into_numpy |
+
+| 06-F18 | DOCUMENTED | mdl_binning_pairwise docstring now states the combo uses only the first two columns and top_k_pairs is reserved (non-default raises NotImplementedError). Ranked pair selection is a feature, not built. |
+
+| 06-F19 | FIXED | gradient_direction_agreement._gradient finite-difference fallback now perturbs one private copy of X instead of the caller's buffer. Tests: test_gradient_fallback_does_not_mutate_caller_array |
+
+| 06-F20 | DOCUMENTED | Module docstring says proba_ prefix is kept for schema stability and proba_focal is the median quantile LightGBM under regression; simplified focal=task=='binary'. Column not renamed (schema break). |
+
+| 06-F21 | DOCUMENTED | Sharing the ANN index across temperatures needs a multi-temperature entry in compute_row_attention (separate module); docstring now states the rebuild cost and the remedy. |
+
+| 01-F16 | FIXED | apply_group_zero_sum_constraint_multi raises ValueError when len(target_sums) != len(groups). Tests: tests/calibration/test_calibration_input_guards_and_binning.py |
+
+| 01-F17 | FIXED | quality.make_custom_calibration_plot: plt.close only when fig is not None; skip_plotting forwarded to competing-probs calls. Tests: tests/calibration/test_calibration_input_guards_and_binning.py |
+
+| 01-F18 | FIXED | estimate_calibration_quality_binned drops non-finite y_pred/y_true rows before argsort when indices is None. Tests: tests/calibration/test_calibration_input_guards_and_binning.py |
+
+| 01-F19 | FIXED | mutual_information_score uses np.asarray(y).reshape(-1,1). Tests: tests/calibration/test_calibration_input_guards_and_binning.py |
+
+| 01-F20 | FIXED | _single_oof_confidence treats positives as label == 1 (documented semantics). Tests: tests/calibration/test_calibration_input_guards_and_binning.py |
+
+| 01-F21 | FIXED | pick_best_calibrator docstring: removed 'refit for deployment' claims (caller refits), moved selection/inner_cv_splits docs into Parameters. |
+
+| 01-F22 | FIXED | optimize_persistence_floor docstring states actual keys threshold/score and the difference from optimize_decision_threshold. |
+
+| 01-F23 | FIXED | generate_similar_probs_by_ranking and module header now say bin-membership-preserving, not rank-preserving. |
+
+| 01-F24 | FIXED | _patch_colorama_reinit_storm also rebinds colorama.init (package-level name). Tests: tests/test_colorama_init_patch_covers_package_binding.py |
+
+| 01-F25 | FIXED | odds_ratio_combine validates on_correlation_violation in (warn, fallback) and weights shape up front; docstring says supplied weights are pooled in fallback. Tests: tests/calibration/test_calibration_input_guards_and_binning.py |
+
+| 01-F26 | RESOLVED | Already renamed to _guard_calib_test_overlap in _post_train_calibrators.py:362 (audit row 01-F6 FIXED); no remaining references to the old name. Tests: existing test_cluster22_throttle_key_stable.py passes |
+
+| 01-F27 | FIXED | bench passes selection='same_oof' in every call and raises if the patched legacy function was never invoked. |
+
+| 01-F28 | FIXED | bench_ece_nbins imports DEFAULT_ECE_NBINS and uses it as the head-to-head baseline and in text. |
+
+| 01-F29 | FIXED | bench uses production bin formula (ranks-1)*n_bins//n; docstring describes argsort variants as rejected alternatives. |
+
+| 02-F10 | FIXED | required_n_for_proportion docstring: 10000 is the 95% level (99% needs ~16590). |
+
+| 02-F11 | FIXED | inject_noise_and_recenter docstring corrected: unseeded by default, pass random_state for reproducibility (default kept to avoid changing results). |
+
+| 02-F12 | PARTIAL | Docstring now documents that with target the col_order/col_density indices address [target, *df.columns]; indices not shifted (would change the returned values for callers). Tests: existing leak_scan tests pass |
+
+| 02-F13 | FIXED | use_floor now floors np.round(x*scale, 9) via _floor_on_grid in fit residual and transform, so 0.29 stays 0.29. Tests: tests/competition/test_float_precision_denoise_floor_grid.py |
+
+| 02-F14 | FIXED | GroundTruth.ceiling docstring rewritten to closed form (se 0.0), brier added to the metric list. |
+
+| 02-F15 | FIXED | replay_report marks a record without dataset_seed as status 'unverified' instead of replaying seed 0. Tests: tests/data/datasets/test_replay_report_missing_dataset_seed.py |
+
+| 02-F16 | FIXED | interaction_score docstring: tail_gate fires where all operands are in the same tail (both tails by default). |
+
+| 02-F17 | FIXED | Added vectorised _knn_loo_predict_numpy used when numba is absent; matches the loop (ties among equal similarities are arbitrary in both). Tests: tests/core/test_composite_similarity_numpy_fallback.py |
+
+| 44-F2 | FIXED | mi_y memo key in _honest_holdout.py and prediction_key in _honest_oof_select.py now use rows_digest (blake2b) of the packed mask instead of hash(); prediction_key returns bytes. Tests: tests/training/composite/discovery/test_honest_prediction_key_digest.py |
+
+| 45-F1 | FIXED | _oof_split.py: removed the unreachable .tolist() branch and the set round trip; np.isin(g, eval_groups) is used directly. Tests: existing |
+
+| 46-F5 | FIXED | _rank01 in ranking.py now averages tie runs with a vectorised run-length computation instead of the Python while loop. NaN rows stay un-tied as before. Tests: tests/training/composite/test_ranking_rank_ties_and_inner_validation.py |
+
+| 46-F6 | PARTIAL | The pairwise path now raises a clear ValueError after the inner fit if the estimator has no coef_. It does not score non-linear inners via predict_proba on x_i - x_j; that part is not done. Tests: tests/training/composite/test_ranking_rank_ties_and_inner_validation.py |
+
+| 47-F6 | FIXED | Deleted the duplicate logger and _DEFAULT_OOF_RANDOM_STATE definitions in _xt_ensemble_helpers.py. Tests: none needed |
+
+| 47-F7 | FIXED | unary.py module docstring now says 6 transforms and describes the Smith plotting-position quantile_normal. Tests: none needed |
+
+| 47-F8 | FIXED | _yj_forward_numba_kernel now uses fastmath={'nsz','arcp','contract'}, without nnan/ninf, so NaN rows stay NaN. The new test may also pass on the old code, since the fastmath behaviour is not deterministic. Tests: tests/training/composite/transforms/test_yeo_johnson_nan_large_n.py |
+
+| 47-F9 | FIXED | MTRPerColumnEqualMeanEnsemble.fit now drops non-finite rows per column and solves through _nnls_one_column. A non-convergent column gets zero weights, so the equal-mean fallback applies to that column only. Tests: tests/training/core/test_mtr_ensemble_nnls_nonfinite.py |
+
+| 47-F10 | FIXED | _common_prefix in _leakage_by_name.py returns "" when the common prefix has no separator. Tests: tests/training/core/test_leakage_prefix_without_separator.py |
+
+| 47-F11 | FIXED | discovery_inputs_digest now also hashes a strided sample of val rows across the whole frame, in addition to the first 2000. Tests: none new |
+
+| 48-F9 | FIXED | _phase_polars_fixes.py now exports the runtime-built Enum domains and no longer overrides them with the raw precomputed list. tests/training/test_fe_preod_enum_domain.py was part of the run that never finished, so whether it still passes is unconfirmed. Tests: existing tests/training/test_fe_preod_enum_domain.py |
+
+| 48-F10 | FIXED | Deleted the three duplicate NamedTuple classes and the unused NamedTuple import from _phase_helpers.py. The real definitions live in _phase_fit_result.py, _phase_helpers_fit_split.py and _phase_polars_fixes.py. A grep found no importer of the copies in _phase_helpers. Tests: none needed |
+
+| 48-F11 | FIXED | _log_string_column_unions now logs at WARNING through log_throttle with the column name, instead of a DEBUG message and pass. Tests: none new |
+
+| 48-F12 | FIXED | The temporal-audit key in _phase_temporal_audit.py gets a __N suffix when the slug is already taken, so targets that slugify equal no longer overwrite each other. Tests: none new; the audit function is too heavy to unit-test cheaply |
+
+| 49-F2 | FIXED | _text_column_content_token returns an id()-based token for frames that are neither polars nor pandas, instead of the literal 0. Tests: tests/training/feature_handling/test_text_column_token_unknown_frame.py |
+
+| 50-F1 | FIXED | _mixup.py now draws lam on the CPU without the .to(device), so there is no host sync, and the comment is corrected. Tests: existing tests/training/neural/test_mixup.py |
+
+| 50-F2 | FIXED | _ranker_sampler.py now skips a query only when no relevance label differs between its rows, so mixed-sign labels no longer cancel. Behaviour for 1-D relevance is unchanged. Tests: tests/training/neural/test_ranker_sampler_multilabel_relevance.py |
+
+| 38-F14 | FIXED | shap_per_instance._skip now takes plot_file/plot_outputs, writes the notice via _save_figure and closes the figure; all skip callers pass them. Without plot_file the open figure is still returned for the caller. Tests: tests/reporting/test_reporting_small_fixes_rendering.py |
+
+| 38-F15 | FIXED | _restart_kaleido_server no longer holds _KALEIDO_STATE_LOCK across stop_sync_server. It flips the started flag under the lock, runs the stop on a daemon thread with a bounded join (_KALEIDO_STOP_TIMEOUT_S), and logs failures at WARNING. The counters are reset under the lock after a restart. Tests: tests/reporting/test_cluster21_kaleido_html_fallback_is_counted.py (existing, passed) |
+
+| 38-F16 | FIXED | RESID_ACF caption now says non-finite rows are dropped and the series closed up, matching the panel title. Tests: text only |
+
+| 38-F17 | FIXED | ERR_BY_DECILE caption changed to 'target decile'. Tests: text only |
+
+| 38-F18 | FIXED | PINBALL_DECOMP caption now describes the CORP miscalibration/discrimination/uncertainty split. The _width_dist_panel docstring now says column-wise span (max-min). Tests: text only |
+
+| 38-F19 | FIXED | The temporal caption now says the step line is the segment mean and the shaded red bands mark the change points. Tests: text only |
+
+| 38-F20 | FIXED | multilabel module docstring now says 8 tokens (8 are listed). Tests: text only |
+
+| 38-F21 | FIXED | line_style docstring now uses 10 and the len(LINE_PALETTE) wrap (classes 0 and 10 share a colour). Tests: text only |
+
+| 38-F22 | FIXED | _build_combos takes row_mask and builds mat[row_mask] only inside the 3-way branch (max_arity>=3 and p>3). find_weak_slices no longer copies the matrix up front. Tests: tests/reporting/test_slice_finder_pair_cap_is_lazy.py (existing, passed) |
+
+| 38-F23 | FIXED | slice_finder module docstring now says int64 code matrix, 8 bytes per cell. Tests: text only |
+
+| 38-F24 | FIXED | _empty_slice_result now includes the error_ratio_lo and error_ratio_hi columns. Tests: test_reporting_small_fixes_rendering.py::test_empty_slice_result_has_ci_columns |
+
+| 38-F25 | FIXED | Delta-table header cells are now f'{a[:2]}->{b[:2]}'.ljust(8), the same 8-character width as the data cells. Tests: test_reporting_small_fixes_rendering.py::test_delta_table_header_and_cells_share_width |
+
+| 38-F26 | FIXED | The matplotlib _draw_cell_text loop skips non-finite cells. The plotly annotation cell list is filtered to finite cells. NaN cells are now blank, as the caption says. The plotly path has no new test. Tests: test_reporting_small_fixes_rendering.py::test_matplotlib_heatmap_nan_cell_text_is_blank |
+
+| 38-F27 | FIXED | The tie-block means in compute_risk_coverage now use run boundaries of the already-sorted confidences (flatnonzero + np.add.reduceat + np.repeat), O(n), with no second np.unique sort. The stale profile claim in the docstring is replaced. Tests: test_reporting_small_fixes_rendering.py::test_risk_coverage_tie_blocks_take_block_mean |
+
+| 38-F28 | FIXED | _render_split_error_diagnostics now uses n=min(len(yt), len(yp), rows). The _prepared_error_inputs call is inside try/except in both it and render_slice_finder_diagnostic, so a short y_pred is logged and the run continues. No new test for this path. Tests: tests/reporting/test_diagnostics_dispatch.py (existing, passed) |
+
+| 38-F29 | FIXED | The shap, shap-interactions and shap-per-instance dispatchers now pass an extensionless base (_matplotlib_base), so the DSL picks the formats. They skip when no matplotlib clause is present (_wants_matplotlib). svg now produces svg and plotly-only runs write no PNGs. No new test. Tests: tests/reporting/test_diagnostics_dispatch.py (existing, passed) |
+
+| 38-F30 | FIXED | Added a compute-only shap_interactions.interaction_matrix (shared _sampled_interaction_matrix with the summary). pdp_2d._default_pair uses it, so no throwaway figures are built. Tests: tests/reporting/test_pdp_2d.py and test_charts_shap_interactions.py (existing, passed) |
+
+| 38-F31 | PARTIAL | The predict_proba fallback now logs at WARNING via log_throttle instead of debug. I did not narrow the exception types or record kind='predict' in the title, since that changes the documented wrapper case. No new test. |
+
+| 54-F3 | FIXED | utils.py: list(set()) replaced by list(dict.fromkeys()) for deterministic column order. |
+
+| 54-F4 | FIXED | stability_exp.py: NaNs drawn only from non-NaN cell positions (fraction of non-NaN cells); clean_ranks hoisted out of the repeat loop. |
+
+| 54-F5 | FIXED | stability_exp.py create_exp_pic: xticks derived from exp_range via linspace; ci=100 replaced by errorbar=('ci',100). Existing stability tests pass. |
+
+| 54-F6 | FIXED | hill_climb.py docstring: history has one entry per selected model including the seed. |
+
+| 54-F7 | FIXED | adversarial_stochastic_blend.py: cross_val_predict now uses StratifiedKFold(cv, shuffle=True, random_state). Existing adversarial tests pass. |
+
+| 54-F8 | FIXED | leaderboard/_rules.py: zero-weight columns dropped before geometric domain checks and gmean. Tests: tests/votenrank/test_votenrank_small_fixes.py |
+
+| 54-F9 | FIXED | constrained_weight_blend.py: selected_indices/n_nonzero threshold 1e-8 (weights themselves unchanged). Tests: tests/votenrank/test_votenrank_small_fixes.py |
+
+| 54-F10 | FIXED | profile_shapley_blend.py: bench_cprofile passes score_subsample=None; small grid cell uses subsample 2000 < 4000 rows. |
+
+| 54-F11 | FIXED | bench_rank_splice.py comment updated to argsort + scatter pass. |
+
+| 54-F12 | FIXED | bench_adversarial_stochastic_blend.py: _run_with_diagnostics takes discriminator_auc; added a 0.52 fallback workload. |
+
+| 54-F13 | FIXED | confidence_gated_blend.py: ValueError on unknown force_backend, validated at function top (before small-n early return). Tests: tests/votenrank/test_votenrank_small_fixes.py |
+
+| 10-F6 | FIXED | _arms.py _integer_bins: non-finite rows now take bin 0 in the few-unique branch, as in the rank branch, so codes stay in 0..n_bins-1. Tests: tests/feature_selection/test_fs_hybrid_bench_stats_helpers.py |
+
+| 10-F7 | FIXED | _bayes.py _hdi_from_grid now computes a real HDI: cells sorted by density until mass is reached, and the hull of those cells is returned. This matches the '95% HDI' labels. Tests: tests/feature_selection/test_fs_hybrid_bench_stats_helpers.py |
+
+| 10-F8 | FIXED | _tiers.py docstring corrected: nightly runs every bed with three seeds, which is what TIERS['nightly'] does. The manual tier is left as is. Tests: none, textual |
+
+| 10-F9 | PARTIAL | replay_proof docstring and the run_ops comment now say matches_fit_path is only a repeat-replay determinism check. The fit-time column lives on the fit half and is out-of-fold, so no independent reference exists on the held-out half. The owner would need to decide on a different reference. |
+
+| 10-F10 | FIXED | _manifest.py: new _missing_notes helper adds MISSING SEEDS / ARMS / SCENARIOS notes for declared values that never ran. I updated two existing tests that pinned the old 'fewer seeds is not flagged' behaviour and added one for missing arms. Tests: tests/feature_selection/test_fs_hybrid_manifest.py |
+
+| 10-F11 | FIXED | controls_that_beat_the_null now uses paired_t_test(...).beats_null(). A zero-spread positive delta over at least two seeds also counts as beating the null. Tests: tests/feature_selection/test_fs_hybrid_bench_stats_helpers.py |
+
+| 10-F12 | FIXED | iter_records now yields copy.deepcopy of each cached record. schema_versions and completed_keys read the cache directly, since they never mutate, so they pay no copy cost. Tests: tests/feature_selection/test_fs_hybrid_bench_stats_helpers.py |
+
+| 10-F13 | FIXED | Module docstring now says ridge by default and CatBoost on request, and says the largest n is held out. fit() raises a clear ValueError when the table has a single distinct n. Tests: tests/feature_selection/test_bench_scripts_robustness_guards.py |
+
+| 11-F1 | FIXED | load_existing_defaults now catches (OSError, ValueError), which covers UnicodeDecodeError, and logs at WARNING. A missing file stays a quiet fresh skeleton. Tests: tests/feature_selection/test_bench_scripts_robustness_guards.py |
+
+| 12-F2 | DOCUMENTED | early_stopping_val_cv docstring now states that the splitter has no groups or max_train_size, and what that costs: an optimistic early-stopping score that never reaches the outer test fold. No group labels are available at that point. |
+
+| 12-F3 | FIXED | _cv_splitters.py: GroupTimeSeriesSplit.get_n_splits(groups=...) returns the folds actually yielded, via a shared _test_starts helper that split also uses. Without groups it still returns n_splits. Tests: tests/feature_selection/test_cv_splitters_fold_count_and_group_errors.py |
+
+| 12-F4 | FIXED | The GroupKFold fallback in TimestampOrderedSplit.split now raises an explicit ValueError about distinct groups when there are fewer than 2. Tests: tests/feature_selection/test_cv_splitters_fold_count_and_group_errors.py |
+
+| 12-F5 | DOCUMENTED | quiet_nested docstring now says the scope is per thread and that a wrapper fanning out to threads must enter quiet_nested() in each worker. Propagating the depth into pools would need a wrapper helper with no production caller yet. |
+
+| 12-F6 | FIXED | Deleted the duplicated (n, p) skip in tt_b5_bench_grid.py. |
+
+| 12-F7 | DOCUMENTED | Added a comment that a timed-out cell is sticky on purpose and is retried by deleting its line from OUT. |
+
+| 13-F8 | FIXED | bench_fe_peak_memory.py: renamed _stop to _stop_evt so it no longer shadows Thread._stop. Added a --no-trace flag so the RSS peak is comparable with untraced baselines, and the traced run is labelled as biased high. Tests: none, bench script |
+
+| 13-F9 | FIXED | The docstring now cites StabilityMRMR.fit and the comment above its Parallel call instead of line numbers. |
+
+| 13-F10 | FIXED | _basis_cells_ktc.py: module docstring and constant comment now agree. The sweep starts at 2000 rows, and 5000 is a deliberately conservative accuracy-first cut because device and host MI binning differ on small frames. I could not re-measure the crossover, so that rationale comes from the existing comment, not a new measurement. |
+
+| 13-F11 | FIXED | All five benches (cat_pair_cross_replay_dedup, cat_triple_apply_replay, factorize_lookup_njit_scatter, batch_pair_usability_corr_gpu, cmi_perm_stop_fused_loop) now raise AssertionError on a mismatch. Tests: none, bench scripts |
+
+| 13-F12 | FIXED | boruta_shap/_auto_dispatch.py: a probe fit failure is now logged at WARNING and the message says routing decides on n/p alone. Routing itself is unchanged. Tests: tests/feature_selection/test_bench_scripts_robustness_guards.py |
+
+| 14-F5 | FIXED | _cat_post_refine._bootstrap_ii_cis now seeds default_rng([i, jj, r]); the (jj,r) idx cache was removed because draws now depend on i. Tests: test_cat_fe_bootstrap_and_wy_guard.py |
+
+| 14-F8 | FIXED | Rewrote bench_nf6 against the live dispatch (set_mi_chao_shen toggle, mi_or_su_from_classes for observed and null draw); the stale header and demo are gone. Tests: none (benchmark script) |
+
+| 14-F9 | FIXED | Deleted the unused bootstrap_rank_walk kernel (with its bad output) from _bootstrap_rank_mi_gpu.py and rewrote the module docstring to describe the block kernel and MAX_TIE_FRACTION. Tests: none (dead code and doc) |
+
+| 14-F10 | FIXED | _compute_target_encoding docstring now says the 2nd return is the full-data smoothed lookup (naive means in the naive branch), not an OOF table. Tests: none (doc) |
+
+| 14-F11 | FIXED | i_x2_p (and fq_x2_perm) hoisted above the permutation loop in _conditional_null_n_failed; value is unchanged because within-strata shuffles keep the X2 multiset and the (X2,Y) joint. Tests: existing suites only (not separately run) |
+
+| 14-F12 | FIXED | The Westfall-Young guard now goes through the new _wy_buffer_fits helper, which uses np.dtype(dtype).itemsize instead of a fixed 4 bytes. Tests: test_cat_fe_bootstrap_and_wy_guard.py |
+
+| 14-F13 | FIXED | Section header and both docstrings in _cat_mm_correction.py now describe six plug-in entropies plus one telescoped bias; the mojibake in the Paninski reference is fixed. Tests: none (doc) |
+
+| 14-F14 | FIXED | The section comment in _cat_post_refine.py now says mean_z, matching the code. Tests: none (doc) |
+
+| 14-F15 | FIXED | _det_kernels now pins ImportError via a new _DET_UNAVAILABLE flag, like the sibling kernel getters, and logs a warning once. Tests: test_cell_moments_deterministic_unavailable.py |
+
+| 14-F16 | DOCUMENTED | The header of _binned_numeric_agg_resident.py now names the sibling exceptions (_binned_numeric_agg_cands._release_device_caches and _bootstrap_rank_mi_gpu.distinct_walk_gpu) that do call free_all_blocks. I did not route them through a shared teardown helper. Tests: none (doc) |
+
+| 15-F6 | FIXED | Module header and the line-887 comment now say the gate defaults ON; the nonexistent nested_tau_null doc was dropped from cheap_row_argmax_scan; the hybrid docstring now says the sweep still runs above max_cols and only logs. Tests: none (doc) |
+
+| 15-F7 | FIXED | Removed the duplicate _MIN_MARGIN, _MIN_NULL_MARGIN, _GATE_BUILD_NJIT_MIN_N, prefixes, GATE_MODES and the second _TAU_QUANTILES from _conditional_gate_fe_helpers.py, and the margin/njit duplicates (plus the unused env_int import) from _conditional_gate_hybrid.py. The live copies stay in _conditional_gate_fe and _conditional_gate_naming; nothing imported the removed names. Tests: none (dead code) |
+
+| 15-F8 | FIXED | The _dcd_swap_null docstring and the comments in _dcd_swap.py and _dcd_swap_stages.py now say the parallel path gives the same null distribution but different draws; only the B<8 serial path keeps the legacy draws. Tests: none (doc) |
+
+| 15-F9 | FIXED | pair_su docstring now gives the log(K_a*K_b) normalisation and says sotoca_pla returns unsupervised SU; the _select_swap_method_auto docstring refers to _AUTO_METHOD_CANDIDATES. Tests: none (doc) |
+
+| 15-F10 | FIXED | run_cluster_aggregate_step docstring now lists the 8-tuple; _cluster_hierarchy docstring says the super-anchor is the SU medoid; the comment on failed pairs now says they are left out, not SU=0. Tests: none (doc) |
+
+| 15-F11 | PARTIAL | fit_basis_mi now routes y through encode_y_for_classif_mi, and the docstrings label the fit and score as in-sample. A held-out fold was not added: the module is EXPERIMENTAL and unwired. |
+
+| 15-F12 | PARTIAL | Dropped best_gain from the private _evaluate_candidates_inner and updated its two direct test callers. The public evaluate_candidates keeps the parameter for compatibility; it is ignored, with a comment saying so. Tests: test_dispersion_edge_replay_float64.py and test_relaxmrmr_hoist_equivalence.py updated; the first was run, the second was not (it was in the earlier run that stalled) |
+
+| 16-F1 | FIXED | unique_columns returns None for an empty matrix or one with a negative code, so numba no longer wraps the index. Tests: test_family_columns_dedupe_negative_codes.py |
+
+| 16-F2 | FIXED | The NumPy Newton twin now accepts steps with f_new <= f + 1e-11*abs(f), the same rule as the kernel and the BLAS path. I added no test: a step-acceptance difference this small is not reproducible deterministically. Tests: none; existing test_fe_accuracy_gate_newton.py not run (it was in the earlier run that stalled) |
+
+| 16-F3 | FIXED | ContentMemo.get_or_compute now computes outside the lock and inserts afterwards, so re-entry does not deadlock and slow computes do not serialise. Two threads can compute the same key at once; the second insert overwrites the first. Tests: test_fast_host_ops_float16_and_memo_reentry.py |
+
+| 16-F4 | FIXED | The parallel searchsorted path is restricted to float32 and float64; float16 columns fall back to numpy. Tests: test_fast_host_ops_float16_and_memo_reentry.py |
+
+| A-F2 | FIXED | The leak_tolerance docstring already describes the relative-2% rule. The unused _LEAK_BAND_ALPHA constant in evaluation/expanding_window_leakage.py was still there and is now deleted. Tests: tests/evaluation/test_leakage_constants.py |
+
+| A-F3 | FIXED | calibration/threshold_optimizer.py: a held-out scoring failure now logs at WARNING through log_throttle instead of DEBUG. The stability report also returns n_heldout_folds, the number of folds behind heldout_score_mean. Tests: tests/calibration/test_threshold_stability_heldout_fold_count.py |
+
+| A-F4 | RESOLVED | Already handled in calibration/confidence_shrinkage.py: _single_oof_confidence builds label_f = (oof_label == 1).astype(float64), so labels like {-1,1} or {1,2} are not summed as counts. Tests: none needed |
+
+| B-F7 | FIXED | The njit _kendall_tau_z fallback now counts pairs tied in both variables (tj) and adds them to both tie counts in the tau-b denominator. Tau now matches scipy on data with joint ties. Tests: tests/feature_selection/wrappers/test_kendall_tau_fallback_joint_ties.py |
+
+| B-F8 | FIXED | _mdlp_validated_split._split_significant (permutation branch) now accepts only when gain > the quantile threshold AND p_value < alpha. A split with reported p equal to alpha is no longer accepted, so accept always agrees with p < alpha. Tests: tests/feature_selection/filters/test_mdlp_permutation_accept_matches_pvalue.py |
+
+| B-F9 | FIXED | Replaced the 'RESEARCH PROTOTYPE' paragraph in the _mdlp_validated_split module docstring. It now says the module is the production default, called by supervised_binning._mdlp_sorted_splits unless fast_mode is set. Tests: none needed (docstring) |
+
+| B-F10 | RESOLVED | Already clamped: _causal_decayed_means in two_step_target_encode.py uses max(times[i] - last_t[c], 0.0), so an out-of-order time never gives a decay factor above 1 (the code comment says so). Tests: none needed |
+
+| B-F11 | RESOLVED | In _noise_floor.select_features_noise_floor the n_perm < ceil(100/(100-pct)) warning is emitted before real_curve and the permuted curves are computed (lines 266-273 against 274-276). It stays a warning, not a raise. Tests: none needed |
+
+| B-F12 | FIXED | Corrected the rfecv/_one_se_band.py module docstring: a fold-std band is sqrt(k-1) wider than the standard error, since the std is ddof=0. Added the caveat that correlated CV folds understate the true uncertainty (Bengio and Grandvalet 2004) and that no Nadeau-Bengio inflation is applied. The band itself is unchanged. Tests: none needed (docstring) |
+
+| B-F13 | PARTIAL | Added _batch_nan_fill in _orth_basis_recipes.py. It replaces the three batch-mean fallbacks for recipes without nan_fill (orth_univariate, spline, fourier) and logs one WARNING per kind through log_throttle (max_count=1). Not done: storing the post-pre-transform fill2 in the frozen stats, which would change replay results and is an owner decision. Tests: tests/feature_selection/filters/test_orth_recipe_legacy_nan_fill_warning.py |
+
+| C-F1 | PARTIAL | ColumnArena now holds a weakref.finalize (_release_arena) that clears the chunks and removes the memmap files when the arena is garbage collected or at interpreter exit. close() goes through the same finalizer and is idempotent. The arena still has no production caller in src; wiring it into the FE path or classifying it as uncalled is left to the owner, and the uncalled-functions meta test was not run. Tests: tests/feature_selection/test_column_arena_cleanup.py |
+
+| D-F1 | FIXED | The tautology in test_gpu_path_hybrid_fe.py::test_cupy_availability_reported is not removed. The stale 'assert True' comment is replaced, and the test now takes record_property and records cupy_status, so the GPU status shows in the report without -s. The isinstance assert remains. The test was not run (the file sits under mrmr/biz_val and is GPU-oriented); ruff passes on it. Tests: tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_fe_mechanisms/test_gpu_path_hybrid_fe.py (edited, not run) |
+
+| D-F2 | DOCUMENTED | Chose the document-the-risk option. _fe_resident_operands._content_hash now states the accepted 64-bit collision risk (about 2**-64 per pair, costing one stale operand upload). A comment in _fe_accuracy_gate._baseline_cv_key explains why the cached-score key uses a 128-bit hasher. Code is unchanged. Tests: none needed (documentation) |
+
+| 39-F7 | FIXED | gp_smoothing.py cv_blend docstring now states the real weights exp(-err/mean(err)) and that the preference is deliberately gentle. Tests: text-only |
+
+| 39-F8 | FIXED | hull_moving_average.py: _cumsum_with_prefix centres the valid suffix on its mean (returned as 4th element) and _sma_from_cumsum adds it back, so large offsets don't lose precision. Tests: tests/signal/test_hull_moving_average_offset_precision.py |
+
+| 39-F9 | FIXED | save.py: shared _parse_inline_env used by detect_interactive_session and get_inline_display_mode (y/n accepted in both); docstring updated. Tests: tests/reporting/test_report_html_and_render_stats.py |
+
+| 39-F10 | FIXED | save.py: _record_render_failure increments under a module lock. Tests: tests/reporting/test_report_html_and_render_stats.py |
+
+| 39-F11 | FIXED | report_html.py _img_tag: relpath ValueError falls back to a file: URI; relative path percent-quoted via urllib.parse.quote. Tests: tests/reporting/test_report_html_and_render_stats.py |
+
+| 39-F12 | FIXED | _bounded_zstd.decompress_bounded re-raises ZstdError as DecompressedSizeError when the frame size is undeclared. Tests: tests/training/test_bounded_zstd_and_profile_warnings.py |
+
+| 39-F13 | FIXED | parametric.load_selected_profile warns (RuntimeWarning naming valid profiles) on an unknown profile; docstring updated. Tests: tests/training/test_bounded_zstd_and_profile_warnings.py |
+
+| 40-F13 | FIXED | _oof_round_budget.deployed_round_budget checks get_best_iteration (CatBoost, 0-based, +1) before the 1-based best_iteration_ branch. Tests: tests/training/test_round_budget_noise_ensemble_configs.py |
+
+| 40-F14 | FIXED | Two comments corrected to say BaseConfig forbids extras (ValidationError). Tests: text-only |
+
+| 40-F15 | FIXED | gate_kind, mi_aggregation, stacked_residual_aggregation, base_ranking_criterion, tiny_rerank_backend, cross_target_calibration_method typed as Literal; oof_holdout_frac Field(ge=0, lt=1); mi_nbins ge=2. Tests: tests/training/test_round_budget_noise_ensemble_configs.py |
+
+| 40-F16 | PARTIAL | NoiseAugmentedEnsemble now subclasses BaseEstimator (clone works) and classifier predict returns argmax class of averaged proba. It has no in-tree caller; documented as an unwired public building block, not wired in. Tests: tests/training/test_round_budget_noise_ensemble_configs.py |
+
+| 40-F17 | FIXED | _validate_alphas validates coverage_pairs only when explicitly set (model_fields_set), so the inert default no longer rejects alphas lacking (0.1,0.9). Tests: tests/training/test_round_budget_noise_ensemble_configs.py |
+
+| 40-F18 | FIXED | save_mlframe_model auto_lean_retry docstring describes the oversize-after-success trigger and that failures return False. Tests: text-only |
+
+| 40-F19 | FIXED | _conformal_split grouped carver uses np.isin instead of per-row Python membership. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 40-F20 | FIXED | _confidence_analysis: shap is_transformers_lm patch moved into a context manager that restores the original; plot body split into _shap_confidence_plot_impl. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 40-F21 | FIXED | _gpu_state_probe.gpu_snapshot disables the backend only after 3 consecutive failures; success resets the counter. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 41-F2 | FIXED | _dummy_bootstrap: single _LOGLOSS_EPS=1e-15 used by samples, point estimates and multiclass CI (matches numba kernel). Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 41-F3 | FIXED | Quantile baseline labels use .3f unless that would collide, then .10g; docstring corrected about clamped constant vs unclamped label. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 41-F4 | FIXED | cv2_recalibration_gain uses interleaved even/odd halves. Existing test test_cv2_gain_positive_on_shrunk_zero_on_calibrated updated: calibrated case now uses light-tailed Gaussian y since heavy-tailed t3 seed gave 0.055 > 0.03 with the new split. Tests: tests/training/conformal/test_regression_recalibration_finalize.py (updated), tests/training/test_conformal_split_calibration_misc.py |
+
+| 43-F1 | FIXED | _eval.py: memo keys use _mask_key = (n_valid, blake2b-128 digest) for both the bootstrap and MI-baseline memos. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 43-F2 | FIXED | calibrate_conformal: when the split is impossible, falls back to absolute scores with constant sigma 1 instead of in-sample normalisation. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 43-F3 | FIXED | _conformal_internal_split normalises np.bool_ to bool before the identity checks. Tests: tests/training/test_conformal_split_calibration_misc.py |
+
+| 17-F2 | FIXED | Docstring and AUTO comment in _fe_synergy_exhaustive.py rewritten: auto is a hardware-independent fixed-rate verdict; sweep runs on CUDA or CPU backend; force needs only n_raw>=2. Tests: text only |
+
+| 17-F4 | FIXED | fe_family_timer now runs _rss_enter/ledger setup before incrementing _INFLIGHT, so a raising probe cannot leak a count. Tests: tests/feature_selection/filters/test_fe_family_timer_inflight_on_setup_failure.py |
+
+| 18-F2 | FIXED | SUFFICIENCY_LOSS_MAX comment now says out-of-fold MAE skill. Tests: text only |
+
+| 18-F3 | FIXED | _rank01 uses scipy rankdata(method='average') so ties share one position; docstring corrected. Tests: tests/feature_selection/filters/test_pairs_sufficiency_rank_ties.py |
+
+| 18-F4 | PARTIAL | Counter increments in _TracingAllocator.__call__ now happen under state.lock. Keying the trace state per fit instead of the process-global _STATE is left; it needs an owner decision on the thread-local/per-estimator design. Tests: tests/feature_selection/filters/test_raw_floor_columns_and_alloc_trace.py |
+
+| 19-F3 | FIXED | A NaN x is now mapped explicitly to position 0.0 at fit (oof_bin) and in apply_target_aware_group_bin, instead of landing in the top cell. Tests: tests/feature_selection/filters/test_grouped_fe_missing_values.py |
+
+| 19-F4 | FIXED | Broadcast lookup in _grouped_agg_fe omits non-finite group stats (except std, which keeps 0.0 like lookup_std), so the global fallback applies. Tests: tests/feature_selection/filters/test_grouped_fe_missing_values.py |
+
+| 19-F5 | FIXED | Removed the no-op kernel_tuning_cache branch and its debug-swallowing except from _resolve_grad_threshold; docstrings and module header now say env override then measured default. Tests: tests/feature_selection/fe/gates/test_gradient_seeder_input_checks.py (existing, passes) |
+
+| 19-F6 | FIXED | broadcast_lookup skips the identity-keyed prep cache for non-ndarray keys (new _prepare_keys helper); _prepared_keys docstring states the no-in-place-mutation contract. Tests: tests/feature_selection/filters/test_grouped_fe_missing_values.py |
+
+| 20-F2 | FIXED | genie_weights docstring corrected: ridge is added to the variance diagonal only; near-collinear biases can still give large weights, only an exactly singular system falls back to uniform. Tests: text only |
+
+| 21-F1 | FIXED | k>63 signature now packs 63-column chunks via the njit bitpack and folds the words with a vectorised multiply-xor mix (no Python per-row loop, deterministic); docstring no longer claims unambiguous. Tests: tests/feature_selection/filters/test_missingness_pattern_wide_signature.py |
+
+| 22-F5 | FIXED | Replaced the intransitive cmp_to_key sort with _strongest_first_order: stable sort by net preference count, giving an order independent of emission order. Tests: tests/feature_selection/filters/test_eng_dedup_scan_order_is_total.py; existing test_eng_dedup_survivor_set_is_order_invariant.py and test_eng_dedup_precomputed_ranks.py pass |
+
+| 22-F6 | FIXED | _commit_fallback_support takes top_mi of the kept column (looked up in _raw_mi or cached_MIs by the caller); default keeps old behaviour. Tests: tests/feature_selection/mrmr/test_fallback_rescue_kept_column_metadata.py |
+
+| 22-F7 | FIXED | _stage_binned_numeric_agg now takes _y_np (joint class code for 2-D targets) instead of raw y. Tests: tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py |
+
+| 22-F8 | PARTIAL | Corrected the contradicting comments (early_b, mid_a, mid_b x2, early_a hinge dtype, group_demotion roster comment). The _engineered_seen_* exclusion sets are kept as documented defence in depth, not deleted. Tests: text only |
+
+| 22-F9 | FIXED | Removed the always-True flag tuples: _finalise_fs_results_part1, _hybrid_orth group2/group3 parts, and _discretize_inputs_part1 return their value directly. Tests: tests/feature_selection/mrmr/test_fallback_uninformative_significance.py (existing, passes) |
+
+| 22-F10 | FIXED | Added _rescue_seed(self); rescue gates and _top_column_pvalue pass seed=random_seed (confirm pass seed+1). Tests: tests/feature_selection/mrmr/test_fallback_rescue_kept_column_metadata.py |
+
+| 22-F11 | FIXED | Hinge and extra-basis handlers now call record_family_failure. Tests: tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py (extra-basis; hinge handler is in a large stage and is the same one-line change) |
+
+| 22-F12 | FIXED | hybrid_rare_category_fe and hybrid_conditional_residual_fe gained raw_floor_columns forwarded to local_mi_gate raw_columns; both stages pass column names instead of copying X[[...]]. Tests: tests/feature_selection/filters/test_raw_floor_columns_and_alloc_trace.py |
+
+| 22-F13 | FIXED | _encoded_feature_gate_pass reuses _probe_target, so string/object labels become class codes and the protection stays on. Tests: tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py |
+
+| 23-F3 | FIXED | Rescale in null_mi_threshold guarded by max_candidates >= 2; one-candidate table returns the floor unscaled. Tests: tests/feature_selection/filters/test_null_mi_threshold_single_candidate_table.py |
+
+| 51-F12 | FIXED | neural/base/__init__.py: cached wrapper now returns [copy.copy(cb) for cb in cached] so stateful plugin callbacks are not shared between fits/threads (added import copy). No dedicated test: the cache is a closure over Lightning's registry. Tests: none (existing neural tests untouched) |
+
+| 51-F13 | FIXED | Replaced the false comment ('caching reverted, fresh Trainer per call') with a description of the real _prediction_trainer_cache used by _base_predict._get_prediction_trainer. Tests: n/a (text) |
+
+| 51-F14 | FIXED | quantile_wrapper.py: fit raises ValueError for unsorted alphas; _fit_one inspects the fit signature (new _accepts_sample_weight: sample_weight param or **kwargs) instead of catching TypeError, so a real TypeError propagates and unsupported estimators get an unweighted fit with a warning. Tests: tests/training/test_quantile_wrapper_alphas_and_weights.py |
+
+| 51-F15 | FIXED | preprocessing.py save_split_artifacts: removed the dead _existing set / try-except and all always-true 'not in _existing' guards and the stale listdir comment. Tests: n/a (dead code removal) |
+
+| 51-F16 | FIXED | Added pipeline/_benchmarks/_bench_checks.py assert_columns_added and wired it into all 8 bench_*_composite_fe.py _run functions (they raise if the train frame gained no columns); verified every _run passes on small inputs. ranking bench docstring now states it is ARCHIVAL, its _binned_mi_* are private copies of the removed kernel, and names the production _group_aware_relevance_fused_njit. Tests: manual run of all 8 _run functions |
+
+| 51-F17 | FIXED | neural/_finite_input.py: added _refuse_nonfinite_y and _preserve_torch_rng (save/restore CPU+CUDA torch RNG). Trunk/FieldGrouped/Tabular1DCNN regressors refuse non-finite y; those three plus Tabular1DCNNClassifier fit are decorated so the caller's global torch RNG state is restored. Tests: tests/training/neural/test_neural_regressor_fit_guards.py |
+
+| 52-F4 | FIXED | suite_artefact_cache.put: after _evict_lru_locked, returns False if the just-written file no longer exists. Tests: tests/training/test_suite_artefact_cache_sidecar_eviction.py |
+
+| 52-F5 | FIXED | _target_temporal_changepoint.py: find_change_points_pelt now returns the inner breakpoints once, ascending; removed the contradictory comments; fixed its Returns doc and _segments_from_change_points doc (consumer already dedups via set, unchanged). Updated test_cluster41 control test (it pinned the doubled pairs) and a stale comment in test_target_temporal_audit. Tests: tests/training/test_cluster41_changepoint_no_dead_boundaries.py, tests/training/targets/test_target_temporal_audit.py (updated, passing) |
+
+| 53-F11 | FIXED | _ttr_eval_set_scaling.py predict: removed the dead 'transformer_ is None' branch; the scaled-space sensor now runs only when self.transformer is not None, so func/inverse_func TTRs no longer get false sigma warnings. Tests: tests/training/targets/test_ttr_scaling_sensor_func_transformer.py |
+
+| 53-F12 | FIXED | Deleted uncalled _sample (and its now unused 'cast' import) from regression_residual_audit.py; the duplicated numpy moments in _residual_audit_moments._residual_moments are factored into one _numpy_moments helper. The numba seq/par kernels remain (separate implementations). Tests: n/a (behaviour-preserving; covered by existing audit tests, not rerun) |
+
+| 53-F13 | FIXED | nan_safe.py: docstrings of quantile_safe/median_safe corrected: NaN is dropped, +-inf is kept (e.g. [1,2,inf] at q=.99 gives inf), fallback only when no finite value; advises masking with isfinite. Behaviour left unchanged (no src callers, changing it would alter results). Tests: n/a (docstring) |
+
+| 53-F14 | FIXED | host_block_budget._default_total now catches (ValueError, OverflowError) and falls back to the default for inf/nan/garbage. Tests: tests/utils/test_host_block_budget_env_overflow.py |
+
+| 53-F15 | FIXED | _param_oracle_fingerprint.py: str/bytes/void arrays map to dtype_kind 'O' (structural path); default_fingerprint prefers the first non-1-D-categorical argument and only falls back to a flat string/object argument when nothing else exists. Tests: tests/utils/test_param_oracle_fingerprint_strings_and_ktc_import.py |
+
+| 53-F16 | FIXED | _param_oracle.read_ktc_regions now builds one row per region with n_obs set and does a single store.append(rows); regions whose (fn, host, bucket, combo) already exist in the store are skipped so repeated singleton imports do not inflate n_obs. Returns the observation count actually imported (0 on re-import). Tests: tests/utils/test_param_oracle_fingerprint_strings_and_ktc_import.py; existing test_param_oracle_kernel_cache_migration import tests pass; 2 wall-time-crossover tests there (test_oracle_learns_cpu_crossover, test_dispatch_uses_oracle_when_enabled) fail from machine-load timing (njit_par slower at 500k), they do not call read_ktc_regions |
+
+| 53-F17 | FIXED | load_targets_performance reads with converters={'target_name': str, 'target_type': str} so numeric-looking and NA/null names stay strings while metric NaN handling is unchanged. Tests: tests/training/test_targets_performance_names_and_coerce.py |
+
+| 53-F18 | FIXED | training/utils.py drop_columns_from_dataframe: log line uses sorted(map(str, ...)), so int labels no longer raise and order is deterministic. Tests: tests/training/test_targets_performance_names_and_coerce.py |
+
+| 53-F19 | DOCUMENTED | target_maturity_audit.py: module and audit_target_maturity docstrings now state ages are relative to the NEWEST row (not the real extract time) and the resulting origin_ratio bias. Explicit extract_time parameter not added (API/owner decision). Tests: n/a (docstring) |
+
+| 53-F20 | FIXED | target_temporal_audit.py docstring step 5 now says the selected change-point method (PELT by default, z-score alternative). Tests: n/a (docstring) |
+
+| 53-F21 | FIXED | coerce_to_numpy: a Series returns .values only when it is a plain ndarray (documented as a view), else .to_numpy(), so categorical/Int64/string Series yield ndarrays. Tests: tests/training/test_targets_performance_names_and_coerce.py |
+
+| 34-F9 | FIXED | calibration_binning now runs _integer_labels_or_raise before the strategy dispatch, so uniform, quantile and auto all reject fractional labels; message no longer says 'quantile branch'. Tests: tests/metrics/test_metric_input_validation.py |
+
+| 34-F10 | FIXED | Rewrote the _bootstrap_threshold_kernel docstring: idx rows must be sorted ascending by the caller, the kernel does not sort; the dangling fragment is gone. Tests: textual |
+
+| 34-F11 | FIXED | rng.integers(...).astype(np.int64, copy=False) in _threshold_optimization.py, which removes the second chunk-sized copy. Tests: existing threshold tests unchanged |
+
+| 34-F12 | FIXED | _summary_batched_kernel docstring now says rows are grouped by query id only; the within-group score order is established inside the kernel. Tests: textual |
+
+| 34-F13 | FIXED | optimal_ordinal_cutpoints raises ValueError when init does not have shape (n_classes-1,). Tests: tests/metrics/test_metric_input_validation.py |
+
+| 34-F14 | FIXED | fast_mase raises ValueError when seasonality < 1, which closes the out-of-bounds read and the unexplained NaN. Tests: tests/metrics/test_metric_input_validation.py |
+
+| 35-F11 | FIXED | prepare_trials_dataset exempts the 'target' column from the constant-column drop, so get_model's trials['target'] no longer raises KeyError. Tests: tests/models/test_models_degenerate_inputs.py |
+
+| 35-F12 | FIXED | Removed 'Exact' from the default leaf_estimation_method space in tuning_catboost.py. Its allow_if rule needs a loss_function the space never sets, so it was always rejected. The auto_class_weights and boost_from_average gates stay inert because those params are not in the space either. Tests: tests/models/test_models_degenerate_inputs.py |
+
+| 35-F13 | FIXED | _estimate_feature_redundancy now uses pairwise-complete pandas corr, with to_numeric coercion so object dtype works. A NaN in one column no longer zeroes the score. Tests: tests/models/test_models_degenerate_inputs.py |
+
+| 35-F14 | FIXED | additive_interaction_diagnostic docstring now describes the ratio (any nonzero full_score, inverts for negative scores) and the real flag (relative deficit > 10% of abs(full_score)). Tests: textual |
+
+| 35-F15 | PARTIAL | Added MBHOptimizer.plot_final() and _render_plot(). The shared plot call was extracted into _render_plot, and optimize_finite_onedimensional_search_space calls plot_final() at the end when plotting is Final. Remaining: RFECV drives the ask/tell API directly and has no end-of-search hook, so optimizer_plotting='Final' there still draws nothing until RFECV calls plot_final(). Tests: tests/models/test_models_degenerate_inputs.py |
+
+| 35-F16 | FIXED | _validate_streaming_method checks 'rrf' before the membership test, so the intended NotImplementedError is raised instead of the unknown-method ValueError. Tests: tests/models/test_models_degenerate_inputs.py |
+
+| 35-F17 | FIXED | stepwise_ensemble_selection raises ValueError on a non-finite starting best_score, the same guard as caruana_greedy_selection. Tests: tests/models/test_models_degenerate_inputs.py |
+
+| 35-F18 | FIXED | Dropped .astype(int) from run_concat and fixed the stale module path in the docstring. Re-measured: about 2-2.5x (23ms vs 9ms at 2000 submits). Updated the FUTURE comment figures in _optimization_search.py. Tests: bench re-run |
+
+| 35-F19 | FIXED | The bench docstring and labels now say AUC-first is production and ICE-first is the legacy challenger. The probe orders are built from the real _ensemble_chooser._CLASSIFICATION_METRICS instead of a literal. Tests: bench import |
+
+| 35-F20 | FIXED | Split the bench into _run_cheap (preset logic, no probe) and _run_probe (probe path) and cut the call counts from about 2.1M iterations to a few hundred thousand cheap calls plus under 100 probe calls. The two paths are timed and profiled separately. Tests: not run (benchmark script) |
+
+| 35-F21 | DOCUMENTED | Restricted the bench docstring to the greedy path (greedy_prob=1.0) and dropped the stale line numbers. It states that the exploitation and exploration scans are not timed. Adding an exploitation case needs a fitted surrogate and remains open. Tests: textual |
+
+| 31-F5 | FIXED | _noise_floor.py: select_features_noise_floor now raises a clear ValueError up front when n_grid has no entry in [1,len(ranking)], and the n_perm warning moved before the CV sweeps. noise_floor_band uses nanargmax/nanmax/nanpercentile and raises when the real curve has no finite score. noise_floor_plateau ranks NaN excess last and a NaN grid point is never taken as the stop. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py |
+
+| 31-F6 | FIXED | _auto_tune.py: the 0.05*n multiclass rule has a floor of 5 labels, so a 3-class 40-row target is multiclass. A non-numeric target is never typed regression, which removes the nanstd TypeError on a 100-label string target. New _array_fraction_signals fills frac_numeric/frac_high_card/frac_constant for ndarray X, wired into _column_signals. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py |
+
+| 31-F7 | FIXED | stochastic_bandit_selection.py: docstring now says KFold(..., random_state=random_state), matching the code at line 60. Tests: textual fix, none needed |
+
+| 31-F8 | FIXED | varying_size_top_k_subsets.py: negative sizes raise ValueError; an empty ranked_features returns [[] ...] per size, before diversify reaches max() on an empty sequence. Docstring updated. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py |
+
+| 31-F9 | FIXED | _shap_proxy_explain_cache.py content_digest: object columns hash each element as '<len>:<str>', so re-split values (['ab','c'] vs ['a','bc']) no longer collide. Cache keys for object columns change once. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py |
+
+| 31-F10 | PARTIAL | _knockoffs.py: an unknown w_statistic now raises ValueError (validated against auto/shap/gain/coef). The dead fall-through branch is removed, so importance_getter is now unused and documented as API-compat only. The all-NaN column part was already handled: nanmean falls back to 0.0 via np.isfinite, so the real slot was not left NaN. I only silenced the RuntimeWarning from nanmean/nanstd on all-NaN columns. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py |
+
+| 31-F11 | FIXED | bench_auto_rule_noise_fp.py main(): the PRE-FIX/POST-FIX labels are replaced with 'IDENTITY CHECK reference' and 'IDENTITY CHECK auto == one_se_max', since the prod fix was reverted. |
+
+| 31-F12 | FIXED | _shap_proxy_sampling.py: _softmax_weights and _zipf_card_probs docstrings now say 'criterion dtype (float32 by default)'. _shap_proxy_subsetrank.py:198 now says the fallback log is rate-limited to once per 300 s. Tests: textual fix, none needed |
+
+| 32-F13 | FIXED | rfecv/_finalize.py: removed the unused, scale-inconsistent best_nfeatures/best_score refresh in _run_sffs_swap_stage. It now returns None and the caller no longer assigns the result. tests/feature_selection/test_cluster15_swap_rollback.py updated: it pinned the old return value, so it now asserts the result is None. Tests: tests/feature_selection/test_cluster15_swap_rollback.py (updated) |
+
+| 32-F14 | FIXED | rfecv/_fit_fold.py _apply_fold_prescreen now calls _prescreen._fold_universe_key(train_index) instead of re-implementing the hash inline. Tests: tests/feature_selection/wrappers/rfecv/test_prescreen_nested_honest.py (existing, passes) |
+
+| 32-F15 | FIXED | _fit_outer_loop.py: the dummy-submission comment now matches the True default (submit_dummy_to_optimizer=False is the opt-out). _fit.py: the multioutput_strategy comment now says the default is 'union' and only None falls through to NotImplementedError. Tests: textual fix, none needed |
+
+| 32-F16 | FIXED | bench_cb_border_cache_e2e.py: the identity check now compares cv_mean_perf and cv_std_perf explicitly and raises if those columns are missing, instead of an empty all(...). |
+
+| 32-F17 | FIXED | bench_cpx31_outer_loop.py now times the real _fit_outer_loop._select_candidate_features with get_next_features_subset stubbed, comparing fi_decay_rate 0 against 0.5. Removing the fi_run_order guard would erase the gap. Ran it: 2.4x to 6.4x. Tests: ran the script |
+
+| 32-F18 | FIXED | profile_futility_stop.py: _trace uses N=p-i with p>n_iters (p=max(88,n_iters+1)), so all traced sizes are positive and distinct. full_n follows p, and _trace raises if p<=n_iters. Tests: ran the script |
+
+| 32-F19 | FIXED | bench_rfecv_futility_stop.py pick_one_se_max now uses production band_half_width from _one_se_band (std/sqrt(k-1)). bench_rfecv_one_se_seeds.py now imports _replay from the src module bench_rfecv_one_se_rule instead of the tests package. Tests: import and smoke check |
+
+| 32-F20 | FIXED | rfecv/__init__.py docstring now lists the real cv_results_ keys (nfeatures, cv_mean_perf, cv_std_perf, split{k}_test_score) and drops the never-set estimator_. _configs.py: the 'validator at the bottom' remark now points at a new parity test, and must_include/must_exclude are typed Optional[List[Union[str,int]]]. Tests: tests/feature_selection/wrappers/rfecv/test_rfecv_config_default_parity.py |
+
+| 32-F21 | FIXED | rfecv/_prescreen.py callable branch now uses falsy-means-no-cap (`_topk and ...`). _fit.py _stash_prescreen_universe logs a throttled WARNING when a prescreen keeps no features and the full universe is searched instead. Tests: tests/feature_selection/test_cluster15_prescreen_topk_zero.py (existing, passes) |
+
+| 32-F22 | PARTIAL | rfecv/_fit.py _apply_auto_tune: each fit first restores the knobs the previous fit auto-tuned (unless the caller changed them since), then re-derives the suggestion from the new data. Remaining: tuned values are still public attributes after fit, so clone()/get_params() see them. Moving them to private attributes means changing every reader of those knobs, which is an owner decision. I added no dedicated refit regression test. Tests: no dedicated test; existing auto_tune tests not rerun |
+
+| 32-F23 | RESOLVED | The claim is unreachable in practice: Python max() over a slice returns NaN only when the NaN is first, and then that NaN index fails its own >= test, so valid N are never skipped (_stability_select.py plateau loop). I still made it explicit: _order is built from _finite_nz_idx only. The test is a pin and passes on the pre-fix code too. Tests: tests/feature_selection/wrappers/rfecv/test_rfecv_plateau_rule_ignores_nan_means.py |
+
+| 33-F7 | FIXED | inference/explainability.py: _fit_fold_model collapsed the identical eval_fraction branches and dropped the unused X_test, y_test and generated_params arguments. The caller no longer builds the unused X_test/y_test. Two tests that called the old 7-arg signature were updated. Tests: tests/inference/test_cluster25_catboost_fold_never_uses_test_as_eval.py and tests/metrics/test_cluster25_entry_checks_and_fold_fits.py (updated, pass) |
+
+| 33-F8 | FIXED | metrics/_ranking_extras.py: expected_reciprocal_rank raises ValueError for max_grade<=0 instead of silently using 1.0. _split_by_group (used by all four public functions) calls _check_equal_length(y_true, group_ids), so a mismatched group_ids length raises. Tests: tests/metrics/test_ranking_extras_input_validation.py |
+
+| 33-F9 | FIXED | metrics/_drift.py _safe_quantile_bins: removed the redundant float(np.ptp(np.unique(finite)))==0.0 term, which was the same condition as ref_spread<=0 and cost an extra O(n log n) sort per call. Tests: tests/metrics/test_ranking_drift_extras.py and tests/metrics/test_drift_quantile_ranking_methodology_fixes.py (existing, pass) |

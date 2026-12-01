@@ -318,13 +318,12 @@ class GroundTruth:
     def ceiling(self, metric: str = "auc") -> Ceiling:
         """Return the Bayes ceiling for ``metric`` (lazy; expensive; memoised).
 
-        Monte-Carlo over the realised ``true_prob`` is the product, and any closed form is the cross-check
-        that MC must match to within four standard errors. The oracle sample is sized by the minority-class
-        count rather than by total rows, because at prevalence 0.01 the standard error of the AUC ceiling
-        over a million rows is already comparable to the effects being measured.
+        The ceiling is a closed-form expectation under the realised ``true_prob`` (``method="closed_form"``,
+        standard error ``0.0``): no Monte-Carlo sampling is involved, so the only uncertainty left is the
+        label draw of the evaluation, not the ceiling itself.
 
         Args:
-            metric: Metric the ceiling is expressed in; ``"auc"``, ``"logloss"`` or ``"accuracy"``.
+            metric: Metric the ceiling is expressed in; ``"auc"``, ``"brier"``, ``"logloss"`` or ``"accuracy"``.
 
         Returns:
             The computed :class:`Ceiling`, memoised per metric.

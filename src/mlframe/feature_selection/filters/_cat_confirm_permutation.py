@@ -651,6 +651,15 @@ def _conditional_null_n_failed(
         classes_x=cls_x1, freqs_x=fq_x1,
         classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
     )
+    # I(X2_shuffled; Y) is loop-INVARIANT too: the shuffles only exchange X2 elements inside strata of Y, so the X2 multiset and the (X2, Y) joint never change.
+    # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
+    fq_x2_perm = np.bincount(classes_x2_safe.astype(np.int64), minlength=n_x2_classes).astype(np.float64) / n_samples_local
+    i_x2_p = compute_mi_from_classes(
+        classes_x=classes_x2_safe.astype(dtype, copy=False),
+        # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
+        freqs_x=fq_x2_perm.astype(np.float64),
+        classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
+    )
     # local_data / local_nbins are loop-invariant SHAPE-wise: only column 1 (X2) changes per
     # permutation (X1 is never shuffled in this branch), so allocate once and rewrite column 0 once
     # instead of reallocating the (n, 2) buffer + rewriting the unchanged X1 column every permutation.
@@ -684,15 +693,6 @@ def _conditional_null_n_failed(
         # never touched) - ``i_x1_p`` was hoisted above the loop as it is
         # bit-identical across permutations. (We still subtract the same
         # marginal as the observed II.)
-        # I(X2_shuffled; Y) - per the conditional-null property, this equals I(X2; Y) up to floating-point noise; we recompute for safety.
-        # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
-        fq_x2_perm = np.bincount(classes_x2_safe.astype(np.int64), minlength=n_x2_classes).astype(np.float64) / n_samples_local
-        i_x2_p = compute_mi_from_classes(
-            classes_x=classes_x2_safe.astype(dtype, copy=False),
-            # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
-            freqs_x=fq_x2_perm.astype(np.float64),
-            classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
-        )
         ii_perm = i_pair_p - i_x1_p - i_x2_p
         if ii_perm >= ii_obs:
             n_failed += 1

@@ -470,6 +470,15 @@ def _finalize_mean_of_transformed(mean_of_t: np.ndarray, ensemble_method: str) -
 
 def _validate_streaming_method(ensemble_method: str) -> None:
     """Reject methods the streaming path cannot compute exactly."""
+    if ensemble_method == "rrf":
+        # Checked BEFORE the membership test ("rrf" is not a simple method): rank fusion needs all N rows together to assign
+        # cross-row ranks, which O(N*K)-memory streaming over one chunk at a time cannot provide.
+        raise NotImplementedError(
+            "ensemble_probabilistic_predictions_streaming: 'rrf' requires "
+            "the full N-row tensor to compute cross-row ranks. Use the "
+            "materialised ensemble_probabilistic_predictions path or call "
+            "rrf_ensemble directly."
+        )
     if ensemble_method not in SIMPLE_ENSEMBLING_METHODS:
         raise ValueError(f"unknown ensemble_method {ensemble_method!r}")
     if ensemble_method == "median":
@@ -478,16 +487,6 @@ def _validate_streaming_method(ensemble_method: str) -> None:
             "a cross-member quantile sketch (e.g. P^2-Quantile) not yet "
             "available. Use ensemble_probabilistic_predictions (materialised) "
             "or pick a moment-based method (arithm/harm/quad/qube/geo)."
-        )
-    if ensemble_method == "rrf":
-        # Rank-fusion needs to see ALL N rows together to assign ranks; cannot
-        # be done with O(N*K)-memory streaming over one (N, K) chunk at a time
-        # without sacrificing the cross-row ordering RRF depends on.
-        raise NotImplementedError(
-            "ensemble_probabilistic_predictions_streaming: 'rrf' requires "
-            "the full N-row tensor to compute cross-row ranks. Use the "
-            "materialised ensemble_probabilistic_predictions path or call "
-            "rrf_ensemble directly."
         )
 
 

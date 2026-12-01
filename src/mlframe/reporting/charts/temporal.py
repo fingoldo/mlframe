@@ -190,7 +190,7 @@ def build_temporal_audit_spec(
         panels=((line,),),
         figsize=figsize,
         caption=(
-            "How to read: each point is one time bin's mean target, so a drift here means the relationship the model was fitted on is not the one it will be scored against. Shaded spans are the detected segments and the vertical marks their change points; a bin's own row count decides how much of its movement is real, which is why sparse bins are drawn separately rather than silently merged."
+            "How to read: each point is one time bin's mean target, so a drift here means the relationship the model was fitted on is not the one it will be scored against. The step line is the mean of each detected segment and the shaded red bands mark the change points; a bin's own row count decides how much of its movement is real, which is why sparse bins are drawn separately rather than silently merged."
         ),
     )
 

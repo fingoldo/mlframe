@@ -1,20 +1,19 @@
 """CPX16 bench: membership-test complexity in ``MBHOptimizer.suggest_candidate``.
 
 The candidate-selection loops scan ``np.argsort(expected_fitness)`` and test
-``next_candidate not in self.known_candidates`` (lines ~426/547/564/577). With
-``known_candidates`` an ndarray, ``x not in ndarray`` is an O(K) linear scan, so
-the loop is O(S*K) when the loop must walk past many already-known/ranked-high
-candidates before reaching an unchecked one. The fix builds one
-``set(self.known_candidates.tolist())`` per call (O(K) once) and tests against it
-(O(1) each) -> O(S+K) per call.
+``next_candidate not in self.known_candidates``. With ``known_candidates`` an
+ndarray, ``x not in ndarray`` is an O(K) linear scan, so the loop is O(S*K) when it
+must walk past many already-known/ranked-high candidates before reaching an
+unchecked one. The fix builds one ``set(self.known_candidates.tolist())`` per call
+(O(K) once) and tests against it (O(1) each) -> O(S+K) per call.
 
 Crossover note: the set construction costs O(K) up front, so the win materialises
-only when the loop performs enough membership tests to amortise it. The DECISIVE
-realistic case is the exploitation loop (line ~575) where the fitness ranking is
-unrelated to the known set, so the scan walks past many KNOWN top-ranked points
-(each an O(K) ndarray scan in OLD) before hitting an unchecked candidate. This
-bench reproduces that by directly exercising the selection loop with a controlled
-number of known points the scan must skip.
+only when the loop performs enough membership tests to amortise it.
+
+SCOPE: the bench forces ``greedy_prob=1.0``, so it times ONLY the greedy branch of
+``suggest_candidate`` (nearest-to-best candidates all known, the scan skips
+``n_skip`` of them). The exploitation and exploration membership scans are NOT
+timed here; a speedup claim for them needs its own case with a fitted surrogate.
 
 Run (CUDA off, python on PATH):
     CUDA_VISIBLE_DEVICES="" python src/mlframe/models/_benchmarks/bench_cpx16_optimization.py

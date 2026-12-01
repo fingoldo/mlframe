@@ -17,6 +17,7 @@ import numpy as np
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
+from ._group2 import _probe_target
 from ._raw_protect_r2 import heldout_r2_scorer
 import pandas as pd
 
@@ -234,14 +235,9 @@ def _encoded_feature_gate_pass(self, X, selected_vars, _y_np, data, cols, _eng_c
             _cf_names.extend(getattr(self, _attr, None) or [])
         _cf_names = [n for n in dict.fromkeys(_cf_names)]  # dedup, preserve order
         if _cf_names:
-            _cf_y = None
-            try:
-                _cf_yv = np.asarray(_y_np, dtype=_crit_np_dtype()).reshape(-1)
-                if _cf_yv.shape[0] == int(data.shape[0]) and np.all(np.isfinite(_cf_yv)):
-                    _cf_y = _cf_yv
-            except Exception as exc:
-                logger.warning("mrmr: y coercion for the cat-FE floor-drop protection probe failed; protection disabled: %r", exc, exc_info=True)
-                _cf_y = None
+            # The same target the raw-protection probe uses: string / object class labels become class codes instead of switching this protection off.
+            _cf_yv = _probe_target(_y_np, int(data.shape[0]))
+            _cf_y = None if _cf_yv is None else np.asarray(_cf_yv, dtype=_crit_np_dtype())
             if _cf_y is not None:
                 _CF_PROTECT_MIN_INCR_R2 = 0.005  # genuine encoding lifts held-out R^2 >> 0.005; noise ~0 (same bar as raw protection)
                 _cf_n = _cf_y.shape[0]

@@ -28,8 +28,8 @@ def _compute_quantile_baselines(
 
     Emits, per requested alpha:
       - ``quantile_alpha_{a:.3f}``: constant prediction = empirical alpha-th
-        percentile of train_y (clamped to [1e-3, 1-1e-3] for boundary alpha
-        for boundary alpha; shape ``(N, K)`` where K=len(alphas).
+        percentile of train_y (the constant uses alpha clamped to [1e-3, 1-1e-3]; the label
+        uses the UNCLAMPED alpha, with full precision when 3 decimals would collide); shape ``(N, K)`` where K=len(alphas).
       - ``median_for_all``: single ``np.median(train_y)`` constant
         broadcast across all alpha (identical to alpha=0.5 row by
         construction; documented in row label).
@@ -71,14 +71,16 @@ def _compute_quantile_baselines(
     if K > 0:
         # Per-alpha empirical-quantile baselines: each one is a (N, K)
         # constant matrix where every output uses its own alpha-th percentile.
+        # 3-decimal labels unless two alphas would collide (e.g. 0.0001 and 0.0004), then full precision so none overwrites another.
+        _fmt = ".3f" if len({f"{x:.3f}" for x in alphas}) == len(alphas) else ".10g"
         for j, a in enumerate(alphas):
             row_const = consts_per_alpha[j]
             # The j-th baseline emits the j-th constant for ALL alphas
             # (interpretation: "use this alpha-th percentile to predict every
             # quantile" -- degenerate but informative as a reference).
-            label = f"quantile_alpha_{a:.3f}"
+            label = f"quantile_alpha_{a:{_fmt}}"
             if a == 0.5:
-                label = f"quantile_alpha_{a:.3f} (=median by construction)"
+                label = f"quantile_alpha_{a:{_fmt}} (=median by construction)"
             val_preds[label] = np.full((n_val, K), row_const)
             test_preds[label] = np.full((n_test, K), row_const)
 

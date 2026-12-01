@@ -1,8 +1,7 @@
-"""Measurement-only bench for joblib site 7: ``stability.py:194``'s
-``Parallel(n_jobs=self.n_jobs, backend="threading")`` pool running ``_one_bootstrap``
+"""Measurement-only bench for joblib site 7: the ``Parallel(n_jobs=self.n_jobs, backend="threading")`` pool of ``StabilityMRMR.fit`` (``filters/stability.py``) running ``_one_bootstrap``
 (subsample + clone + ``estimator.fit``) inside ``StabilityMRMR.fit``.
 
-The source's own comment at ``stability.py:191-193`` already documents the expected
+The comment above that call in ``StabilityMRMR.fit`` already documents the expected
 result: "the inner fit holds the GIL anyway so threading doesn't speed up the fits
 themselves, but it eliminates the OOM risk [vs loky] and removes loky process-spawn
 cost" -- i.e. this pool is NOT expected to win on wall time, only to avoid loky's

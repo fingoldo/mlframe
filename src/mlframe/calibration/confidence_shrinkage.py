@@ -58,7 +58,8 @@ def _single_oof_confidence(oof_pred: np.ndarray, oof_label: np.ndarray) -> float
     # a dot-product split (dot(pred, label) for the positive sum, total-sum minus that for the negative sum)
     # avoids materializing two boolean-mask-indexed copies of ``oof_pred`` - ~4.3x faster at n=1M, bit-
     # identical to the mask-based computation (see bench_confidence_shrinkage.py).
-    label_f = np.asarray(oof_label, dtype=np.float64)
+    # positives are exactly ``label == 1`` (documented semantics): labels like {1, 2} or {-1, 1} must not be summed as counts
+    label_f = (np.asarray(oof_label) == 1).astype(np.float64)
     n_pos = float(label_f.sum())
     n_neg = float(label_f.shape[0]) - n_pos
     if n_pos <= 0.0 or n_neg <= 0.0:

@@ -8,7 +8,7 @@ CompositeTargetDiscoveryConfig`` imports continue to resolve.
 from __future__ import annotations
 
 import warnings
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 
 from pydantic import Field, field_validator, model_validator
 
@@ -429,7 +429,7 @@ class CompositeTargetDiscoveryConfig(CompositeTargetDiscoveryConfigBase):
     calibrate_cross_target_output: bool = False
     # Calibration map family: "isotonic" (free-form monotone, default),
     # "sigmoid" (Platt-style 2-param S), or "linear" (affine scale+offset).
-    cross_target_calibration_method: str = "isotonic"
+    cross_target_calibration_method: Literal["isotonic", "sigmoid", "linear"] = "isotonic"
 
     # Honest OOF for the ensemble gate / stacking.
     #
@@ -453,7 +453,7 @@ class CompositeTargetDiscoveryConfig(CompositeTargetDiscoveryConfigBase):
     # on 80% of train rows. Set to 0.0 explicitly to opt out (e.g. when
     # using a non-stacking strategy like ``mean`` where the train-RMSE
     # proxy is harmless).
-    oof_holdout_frac: float = 0.2
+    oof_holdout_frac: float = Field(default=0.2, ge=0.0, lt=1.0)
     oof_random_state: int = DEFAULT_RANDOM_SEED
 
     # OOF holdout source for the cross-target ensemble stacker / weights / gate. Three modes:
@@ -497,7 +497,7 @@ class CompositeTargetDiscoveryConfig(CompositeTargetDiscoveryConfigBase):
     # axiom makes near-duplicates share credit equally, so pruning is stable under redundancy. Default
     # stays "nnls" until a majority-win bench across real-ish pools (gt_05 acceptance criteria) --
     # this is purely a same-cost drop-in alternative behind the SAME stacking_aware_gate_enabled flag.
-    gate_kind: str = "nnls"
+    gate_kind: Literal["nnls", "shapley"] = "nnls"
 
     # Residual-correlation dedup. Before weighting / stacking, compute the pairwise Pearson correlation of the
     # honest-OOF residuals (``residual_correlation_matrix``) and, for any pair whose |corr| exceeds

@@ -175,7 +175,14 @@ def generate_grouped_agg_features(
                     agg_series = std_series
                 else:
                     agg_series = grouped.agg(agg_func_for_stat(stat, STAT_NAMES, "grouped_agg"))
-                lookup = {canonical_group_token(k): (float(v) if np.isfinite(v) else 0.0) for k, v in agg_series.items()}
+                # A group whose statistic is non-finite (e.g. an all-NaN column) is left out of the lookup so it takes the global fallback like an unseen group;
+                # std keeps 0.0 there, as a one-row group has an undefined std that is the natural zero spread (same as ``lookup_std``).
+                _nonfinite_fill = 0.0 if stat == "std" else None
+                lookup = {
+                    canonical_group_token(k): float(v) if np.isfinite(v) else _nonfinite_fill
+                    for k, v in agg_series.items()
+                    if np.isfinite(v) or _nonfinite_fill is not None
+                }
                 if stat == "nunique":
                     # The whole-population
                     # np.unique(finite).size fallback used to emit a WILDLY out-of-distribution value for

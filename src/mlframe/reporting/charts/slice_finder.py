@@ -15,7 +15,7 @@ The ``sqrt`` support weight (vs raw support) keeps a small-but-catastrophic slic
 with a large-but-mildly-worse one -- a slice that is 5x worse over 1% of rows is as actionable
 as one 1.5x worse over 9%. Slices below ``min_support_fraction`` are dropped as noise.
 
-EFFICIENCY: features are quantile-binned ONCE into an (n, n_features) int8 code matrix. Every
+EFFICIENCY: features are quantile-binned ONCE into an (n, n_features) int64 code matrix (8 bytes per cell). Every
 candidate slice's mean error + support comes from a single ``np.bincount`` over the combined
 linear bin code with ``weights=per_row_error`` -- aggregate-first, no nested python loop over
 rows. The combinatorial search is capped: all singletons + all 2-feature pairs by default,
@@ -297,9 +297,9 @@ def find_weak_slices(
     codes, all_edges, has_missing = _bin_matrix(mat, nbins, row_mask=row_mask)
     nbins_per = [max(1, all_edges[j].size - 1) + (1 if has_missing[j] else 0) for j in range(p)]
 
-    # err was filtered to the finite rows; the feature matrix the combo builder reads must be filtered the same way or its rows misalign with err.
-    mat_fit = mat if row_mask is None else mat[row_mask]
-    combos = _build_combos(mat_fit, err, names, p, max_arity, max_combos, three_way_top_features, seed, capped)
+    # err was filtered to the finite rows; the combo builder filters the feature matrix with the same mask (only on the 3-way path,
+    # the one place it reads the matrix) or its rows would misalign with err.
+    combos = _build_combos(mat, err, names, p, max_arity, max_combos, three_way_top_features, seed, capped, row_mask)
 
     # Batch the arity-2 pair aggregations (the dominant ~thousands of combos) into one prange-parallel pass; singles
     # and triples (far fewer) stay on the serial per-combo path. Bit-identical to the serial path by construction.
@@ -369,7 +369,9 @@ def _empty_slice_result(category: str, title: str, global_error: float, capped: 
     """Result for a search with nothing to show (no usable data, or no slice worse than global); logs the caps."""
     import pandas as pd
 
-    empty = pd.DataFrame(columns=["features", "bounds", "mean_error", "support", "support_fraction", "error_ratio", "score"])
+    empty = pd.DataFrame(
+        columns=["features", "bounds", "mean_error", "support", "support_fraction", "error_ratio", "error_ratio_lo", "error_ratio_hi", "score"]
+    )
     bar = BarPanelSpec(categories=(category,), values=np.array([0.0]), title=title, orientation="horizontal")
     for msg in capped:
         logger.info("slice_finder cap: %s", msg)
@@ -386,12 +388,17 @@ def _build_combos(
     three_way_top_features: int,
     seed: int,
     capped: List[str],
+    row_mask: Optional[np.ndarray] = None,
 ) -> List[Tuple[int, ...]]:
-    """Build the candidate feature-combination list (singles, pairs, restricted triples) honouring the caps; appends cap notes to ``capped``."""
+    """Build the candidate feature-combination list (singles, pairs, restricted triples) honouring the caps; appends cap notes to ``capped``.
+
+    ``row_mask`` (rows with a finite error) is applied to ``mat`` lazily, only when the 3-way feature ranking needs it.
+    """
     combos: List[Tuple[int, ...]] = [(j,) for j in range(p)]
     _cap_combos_with_pairs(max_arity, combos, itertools.combinations(range(p), 2), p * (p - 1) // 2, max_combos, capped)
     if max_arity >= 3 and p > 3:
-        top = _top_split_features(mat, err, list(names), max_depth=3, n_features=min(three_way_top_features, p), seed=seed)
+        mat_fit = mat if row_mask is None else mat[row_mask]
+        top = _top_split_features(mat_fit, err, list(names), max_depth=3, n_features=min(three_way_top_features, p), seed=seed)
         if len(top) < p:
             capped.append(f"3-way restricted to top {len(top)} error-discriminating features")
         triples = list(itertools.combinations(sorted(top), 3))

@@ -40,7 +40,7 @@ def inject_noise_and_recenter(
     noise_std: float = 0.5,
     random_state: Optional[int] = None,
 ) -> npt.NDArray[np.float64]:
-    """Inject fixed-seed Gaussian noise into `segment`, then subtract its (post-noise) median.
+    """Inject Gaussian noise (seeded when ``random_state`` is given) into `segment`, then subtract its (post-noise) median.
 
     COMPETITION / EXPLORATORY ONLY — see module docstring. Deliberately
     destroys low-frequency trend structure to defeat an adversarial-validation
@@ -54,8 +54,8 @@ def inject_noise_and_recenter(
     noise_std:
         Standard deviation of the injected zero-mean Gaussian noise.
     random_state:
-        Seed for the noise draw. Fixed seeding is intentional (reproducible
-        adversarial-defeat), not a general-purpose RNG convenience.
+        Seed for the noise draw. ``None`` (default) draws fresh noise on every call; pass an int to make the
+        adversarial-defeat recipe reproducible.
 
     Returns
     -------

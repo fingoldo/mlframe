@@ -48,3 +48,19 @@ Scope: the 99 files in `audits/2026-11-30/manifests/02_competition_etc-1.txt` (m
 - 02-F8: FIXED. apply_heteroscedasticity no longer draws per-row noise. It returns score/sqrt(1+pi*sd^2/8), the probit/logistic-normal marginal. true_prob and the Bayes ceilings are now attainable from the columns. The rng argument is kept but unused. This changes realised labels for beds with variance drivers. No existing test pinned the old noisy values. Tests: test_heteroscedasticity_is_deterministic_marginal_probability
 
 - 02-F9: PARTIAL. No new basis kind was added. The module docstring and the friedman2/friedman3 docstrings now say these are approximations (x1*x2+x0/x3 and x1/x0-x1*x2), not the published functions. The exact inner term x1*x2-1/(x1*x3) still needs a new basis kind, which is the remaining work. The test only checks the docstring text. Tests: test_friedman2_and_3_docs_state_they_are_approximations
+
+- 02-F10: FIXED. required_n_for_proportion docstring: 10000 is the 95% level (99% needs ~16590).
+
+- 02-F11: FIXED. inject_noise_and_recenter docstring corrected: unseeded by default, pass random_state for reproducibility (default kept to avoid changing results).
+
+- 02-F12: PARTIAL. Docstring now documents that with target the col_order/col_density indices address [target, *df.columns]; indices not shifted (would change the returned values for callers). Tests: existing leak_scan tests pass
+
+- 02-F13: FIXED. use_floor now floors np.round(x*scale, 9) via _floor_on_grid in fit residual and transform, so 0.29 stays 0.29. Tests: tests/competition/test_float_precision_denoise_floor_grid.py
+
+- 02-F14: FIXED. GroundTruth.ceiling docstring rewritten to closed form (se 0.0), brier added to the metric list.
+
+- 02-F15: FIXED. replay_report marks a record without dataset_seed as status 'unverified' instead of replaying seed 0. Tests: tests/data/datasets/test_replay_report_missing_dataset_seed.py
+
+- 02-F16: FIXED. interaction_score docstring: tail_gate fires where all operands are in the same tail (both tails by default).
+
+- 02-F17: FIXED. Added vectorised _knn_loo_predict_numpy used when numba is absent; matches the loop (ties among equal similarities are arbitrary in both). Tests: tests/core/test_composite_similarity_numpy_fallback.py

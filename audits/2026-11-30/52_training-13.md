@@ -23,3 +23,7 @@ Scope: slice manifest 52_training-13.txt (59 files, ~15880 lines) at master c7cb
 - 52-F2: FIXED. _evict_until_under_limit uses a per-call local effective limit, min(configured, current budget). The configured _bytes_limit is no longer overwritten, so it recovers after a transient RAM dip. Tests: tests/training/test_w1201_p2_batch_14.py
 
 - 52-F3: FIXED. _arg_fingerprint hashes pandas frames and series with pd.util.hash_pandas_object (index and object cells included), plus columns, dtypes and shape. It falls back to the old path if hashing fails. Tests: tests/training/test_w1201_p2_batch_14.py
+
+- 52-F4: FIXED. suite_artefact_cache.put: after _evict_lru_locked, returns False if the just-written file no longer exists. Tests: tests/training/test_suite_artefact_cache_sidecar_eviction.py
+
+- 52-F5: FIXED. _target_temporal_changepoint.py: find_change_points_pelt now returns the inner breakpoints once, ascending; removed the contradictory comments; fixed its Returns doc and _segments_from_change_points doc (consumer already dedups via set, unchanged). Updated test_cluster41 control test (it pinned the doubled pairs) and a stale comment in test_target_temporal_audit. Tests: tests/training/test_cluster41_changepoint_no_dead_boundaries.py, tests/training/targets/test_target_temporal_audit.py (updated, passing)

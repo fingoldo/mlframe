@@ -84,7 +84,12 @@ def _predict_fn(model: Any) -> Tuple[Callable[[np.ndarray], Optional[np.ndarray]
             try:
                 p = np.asarray(proba(arr))
             except (AttributeError, NotImplementedError, TypeError) as _exc:
-                logger.debug("fn fell back to its default after %s", type(_exc).__name__)
+                from mlframe.utils.log_throttle import log_throttle
+
+                log_throttle(
+                    logger, "pdp_predict_proba_fallback", logging.WARNING,
+                    "predict_proba raised %s: %s; the PDP/ICE falls back to predict() (labels/argmax, not probabilities).", type(_exc).__name__, _exc,
+                )
                 return None
             if p.ndim == 2 and p.shape[1] == 2:
                 return p[:, 1]

@@ -648,6 +648,42 @@ class MBHOptimizer:
                 self.worst_evaluation = next_evaluation
                 self.worst_candidate = next_candidate
 
+    def _render_plot(self, next_candidate: Any, next_evaluation: Any, known_cands: np.ndarray, known_evals: np.ndarray) -> None:
+        """Render the search-state diagnostic plot for the given latest candidate and known history."""
+        plot_search_state(
+            search_space=self.search_space,
+            next_cand=next_candidate,
+            new_y=next_evaluation,
+            best_candidate=self.best_candidate,
+            best_evaluation=self.best_evaluation,
+            nsteps=self.nsteps,
+            expected_fitness=self.expected_fitness,
+            y_pred=self.y_pred,
+            y_std=self.y_std,
+            ground_truth=self.ground_truth,
+            known_candidates=known_cands,
+            known_evaluations=known_evals,
+            acquisition_method=self.acquisition_method,
+            mode=self.mode,
+            additional_info=self.additional_info,
+            figsize=self.figsize,
+            font_size=self.font_size,
+            x_label=self.x_label,
+            y_label=self.y_label,
+            expected_fitness_color=self.expected_fitness_color,
+            legend_location=self.legend_location,
+            skip_candidates=[0],
+        )
+
+    def plot_final(self) -> None:
+        """Render the diagnostic plot once after the search; the ``OptimizationProgressPlotting.Final`` mode calls this at the end of the search."""
+        if self.evaluated_candidates:
+            last = self.evaluated_candidates[-1]
+            last_candidate, last_evaluation = last["candidate"], last["evaluation"]
+        else:
+            last_candidate, last_evaluation = self.best_candidate, self.best_evaluation
+        self._render_plot(last_candidate, last_evaluation, self.known_candidates, self.known_evaluations)
+
     def submit_evaluations(self, candidates: Sequence, evaluations: Sequence, durations: Sequence):
         """Record a batch of (candidate, evaluation, duration) results, update best/worst tracking, and append to the known-candidates history.
 
@@ -704,35 +740,12 @@ class MBHOptimizer:
                 # forcing int here would corrupt plotted positions for such spaces (see the fix below).
                 known_cands_for_plot = np.concatenate([self.known_candidates, np.asarray(new_candidates_batch)])
                 known_evals_for_plot = np.concatenate([self.known_evaluations, np.asarray(new_evaluations_batch)])
-                plot_search_state(
-                    search_space=self.search_space,
-                    next_cand=next_candidate,
-                    new_y=next_evaluation,
-                    best_candidate=self.best_candidate,
-                    best_evaluation=self.best_evaluation,
-                    nsteps=self.nsteps,
-                    expected_fitness=self.expected_fitness,
-                    y_pred=self.y_pred,
-                    y_std=self.y_std,
-                    ground_truth=self.ground_truth,
-                    known_candidates=known_cands_for_plot,
-                    known_evaluations=known_evals_for_plot,
-                    acquisition_method=self.acquisition_method,
-                    mode=self.mode,
-                    additional_info=self.additional_info,
-                    figsize=self.figsize,
-                    font_size=self.font_size,
-                    x_label=self.x_label,
-                    y_label=self.y_label,
-                    expected_fitness_color=self.expected_fitness_color,
-                    legend_location=self.legend_location,
-                    skip_candidates=[0],
-                )
+                self._render_plot(next_candidate, next_evaluation, known_cands_for_plot, known_evals_for_plot)
 
         if new_candidates_batch:
             # FUTURE: this concatenate re-copies the full history every submit -> O(n^2) over a run. A capacity-doubling
-            # buffer (len counter + amortized append) measured only 2-3.5x on the bookkeeping ITSELF (bench_optimizer_history_growth.py:
-            # 15ms vs 5ms at 2000 submits) and is <0.1% of an optimization run dominated by the per-iteration GP fit, while
+            # buffer (len counter + amortized append) measured only ~2-2.5x on the bookkeeping ITSELF (bench_optimizer_history_growth.py, no .astype copy:
+            # 23ms vs 9ms at 2000 submits) and is <0.1% of an optimization run dominated by the per-iteration GP fit, while
             # forcing every known_candidates/known_evaluations reader (~15 sites: reshape, [-n:] slicing, .tolist(), np.all) to
             # slice the filled prefix. Not worth the risk/complexity at current scales; revisit if histories reach 10^5+.
             # No .astype(int): candidates are whatever values search_space holds (this class supports any

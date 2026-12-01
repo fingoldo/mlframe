@@ -23,7 +23,7 @@ from typing import Optional
 import numpy as np
 import numba
 
-from ._numba_params import NUMBA_NJIT_PARAMS
+from ._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
 
 # Fixed graded-relevance ceiling for ERR's gain map (2**rel - 1) / 2**max_grade.
 # ERR is only comparable across queries / splits when every call uses the SAME
@@ -48,6 +48,8 @@ def _split_by_group(
     Implemented in pure-numpy because group counts are typically small
     (~thousands of queries x tens of docs).
     """
+    # A group-id vector of another length yields boundaries that do not tile the rows (numba slice clamping hides it, the unsorted path IndexErrors).
+    _check_equal_length(y_true, group_ids)
     n = y_true.shape[0]
     if n == 0:
         # Return a consistent 3-tuple so callers' ``boundaries, yt, ys = _split_by_group(...)``
@@ -269,7 +271,7 @@ def expected_reciprocal_rank(
     grades early stop probability mass earlier. ``max_grade`` defaults
     to a FIXED graded-relevance ceiling (``_DEFAULT_ERR_MAX_GRADE``, the
     canonical TREC 5-level scale) so ERR is comparable across queries and
-    splits; pass it explicitly for a different grade scale. A per-call
+    splits; pass it explicitly (it must be > 0) for a different grade scale. A per-call
     ``y_true.max()`` default would re-scale the gain map per split and make
     train/test ERR incomparable.
     """
@@ -279,7 +281,7 @@ def expected_reciprocal_rank(
     ys = np.ascontiguousarray(y_score, dtype=np.float64)
     mg = float(max_grade) if max_grade is not None else _DEFAULT_ERR_MAX_GRADE
     if mg <= 0:
-        mg = 1.0
+        raise ValueError(f"expected_reciprocal_rank: max_grade must be > 0, got {mg}")
     finite_labels = yt[np.isfinite(yt)]
     if finite_labels.size and float(finite_labels.min()) < 0:
         # A negative grade gives a negative stop probability, so the remain-probability product leaves [0, 1] (audit 25-F46).

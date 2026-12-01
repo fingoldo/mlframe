@@ -26,8 +26,6 @@ if which in ("criteria", "all"):
                     continue
                 if (n, p) == (1000000, 1000):
                     continue  # the numba-kernel version would run ~15 min per cell under the current CPU contention; extrapolated from n=1e5, the numpy version is measured
-                if (n, p) == (1000000, 1000):
-                    continue  # the numba-kernel version would run ~15 min per cell under the current CPU contention; extrapolated from n=1e5, the numpy version is measured
                 cells.append(("feature", n, p, v, 9, 40))
 if which == "np":
     for n in NS:
@@ -55,5 +53,7 @@ for c in cells:
         else:
             print("FAILED", key, pr.stderr[-400:], flush=True)
     except subprocess.TimeoutExpired:
+        # A timed-out cell is recorded with its key fields, so the resume set above treats it as done and a rerun does NOT retry it (sticky on purpose:
+        # it would only burn the timeout again). To retry after raising the timeout, delete that line from OUT.
         open(out, "a", encoding="utf-8").write(json.dumps(dict(kind=c[0], n=c[1], p=c[2], variant=c[3], K=c[4], B=c[5], timeout_s=1500)) + "\n")
         print("TIMEOUT", key, flush=True)

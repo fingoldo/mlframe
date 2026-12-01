@@ -57,7 +57,7 @@ _STAT_DTYPE = np.float64
 import pandas as pd
 
 from mlframe._welford_njit import welford_push, welford_std
-from mlframe.utils.log_throttle import log_throttle
+from mlframe.feature_selection.filters._y_encoding import encode_y_for_classif_mi
 
 logger = logging.getLogger(__name__)
 
@@ -406,16 +406,26 @@ def _lag_ring_buffer_njit(sorted_vals, group_codes, lags_arr, n_groups):
         if lags_arr[k] > max_lag:
             max_lag = lags_arr[k]
     out = np.full((n_lags, n), np.nan, dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
-    ring = np.zeros((n_groups, max_lag), dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
+    # Each entity's ring holds min(max_lag, its row count) slots in one flat buffer (a dense (n_groups, max_lag) ring is n_groups * max_lag * 8 bytes
+    # even when most entities have a few rows). A lag read at row i satisfies lag <= c < count, so it is always inside that entity's ring.
     cnt = np.zeros(n_groups, dtype=np.int64)
+    for i in range(n):
+        cnt[group_codes[i]] += 1
+    size = np.minimum(cnt, max_lag)
+    start = np.zeros(n_groups + 1, dtype=np.int64)
+    for g in range(n_groups):
+        start[g + 1] = start[g] + size[g]
+    ring = np.zeros(start[n_groups], dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
+    cnt[:] = 0
     for i in range(n):
         g = group_codes[i]
         c = cnt[g]
+        s = size[g]
         for k in range(n_lags):
             lag = lags_arr[k]
             if c >= lag:
-                out[k, i] = ring[g, (c - lag) % max_lag]
-        ring[g, c % max_lag] = sorted_vals[i]
+                out[k, i] = ring[start[g] + (c - lag) % s]
+        ring[start[g] + c % s] = sorted_vals[i]
         cnt[g] = c + 1
     return out
 
@@ -848,16 +858,7 @@ def hybrid_temporal_agg_fe(
     if enc_df.empty:
         return X, [], [], pd.DataFrame()
 
-    y_arr = np.asarray(y)
-    if not np.issubdtype(y_arr.dtype, np.integer):
-        # Continuous y must be quantile-binned, never int-truncated: astype(int64) collapses 0.7->0 and destroys the MI gate for regression targets.
-        if y_arr.dtype.kind in "fc" and int(np.unique(y_arr).size) > 32:
-            try:
-                y_arr = np.asarray(pd.qcut(y_arr, q=10, labels=False, duplicates="drop"))
-            except Exception as e:
-                log_throttle(logger, "temporal_agg_target_qcut_failed", logging.WARNING, "temporal_agg: decile-binning the continuous target failed (%s: %s); one class per distinct value", type(e).__name__, e)
-        _, y_arr = np.unique(y_arr, return_inverse=True)
-    y_bin = y_arr.astype(np.int64)
+    y_bin = encode_y_for_classif_mi(np.asarray(y))  # shared continuous-target guard: quantile-bins, never int-truncates
 
     rows = [{"engineered_col": col, "mi": _mi_score(enc_df[col].to_numpy(), y_bin, n_bins)} for col in enc_df.columns]
     scores = pd.DataFrame(rows).sort_values("mi", ascending=False, kind="mergesort").reset_index(drop=True)

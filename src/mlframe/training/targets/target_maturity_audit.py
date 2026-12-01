@@ -22,7 +22,7 @@ to its age, so the trend survives truncation just as a regime change would.
 One constraint does distinguish them, and it is a property of censoring rather than of the time axis. A row observed
 for zero elapsed time has accrued nothing, so under pure censoring the per-bin statistic must extrapolate to ~0 at
 age 0. A declining regime carries no such constraint: its newest rows still realise a non-zero level. So the audit
-fits the per-bin statistic against each bin's AGE (extract time minus bin time) and reports where that fit crosses
+fits the per-bin statistic against each bin's AGE (newest row's time minus bin time; see ``audit_target_maturity``) and reports where that fit crosses
 age 0, as a fraction of the target's own level::
 
     origin_ratio = fitted_value_at_age_0 / max(bin statistic)
@@ -234,7 +234,9 @@ def audit_target_maturity(
     Parameters
     ----------
     timestamps
-        Row timestamps, any type numpy can sort (datetime64, int, float). Used for ordering and for each bin's age.
+        Row timestamps, any type numpy can sort (datetime64, int, float). Used for ordering and for each bin's age. Ages are measured from the NEWEST
+        row, not from the real extract time: the newest bin always has age ~0, so if the frame was extracted well after its last row the
+        age-0 intercept (``origin_ratio``) is evaluated at the newest row and reads that much too high for a censored target.
     y
         Target values on the same rows. Non-finite rows are dropped.
     n_bins

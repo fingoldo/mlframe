@@ -304,7 +304,10 @@ def prepare_trials_dataset(experiment_name: str, objective_name: str) -> tuple[p
     cat_features = []
 
     if len(df) > 0:
-        df = df.loc[:, (df != df.iloc[0]).any()]
+        # The target column is exempt: a constant objective across all trials must not drop it (get_model reads trials["target"]).
+        varying = (df != df.iloc[0]).any()
+        varying["target"] = True
+        df = df.loc[:, varying]
 
         for var in "grow_policy model_shrink_mode verbose boost_from_average".split():
             if var in df:

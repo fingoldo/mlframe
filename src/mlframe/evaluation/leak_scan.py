@@ -153,7 +153,7 @@ def scan_temporal_leak(
     -------
     pd.DataFrame
         One row per scanned column: ``{"column", "correlation", "missing_correlation", "flagged"}`` (plus ``"derived"`` when
-        ``scan_derived=True``), sorted by ``|correlation|`` descending (most leak-suspicious first). ``correlation`` uses only the rows where the
+        ``scan_derived=True``), sorted by ``max(|correlation|, |missing_correlation|)`` descending (most leak-suspicious first). ``correlation`` uses only the rows where the
         column is finite; ``missing_correlation`` is the correlation of the column's missingness with the split label, and either one
         crossing ``threshold`` sets ``flagged``.
     """
@@ -183,7 +183,8 @@ def scan_temporal_leak(
             result = pd.concat([result, derived_result], ignore_index=True)
 
     result["flagged"] = (result["correlation"].abs() >= threshold) | (result["missing_correlation"].abs() >= threshold)
-    return result.reindex(result["correlation"].abs().sort_values(ascending=False).index).reset_index(drop=True)
+    suspicion = np.fmax(result["correlation"].abs().to_numpy(), result["missing_correlation"].abs().to_numpy())
+    return result.iloc[np.argsort(-suspicion, kind="stable")].reset_index(drop=True)
 
 
 __all__ = ["scan_temporal_leak"]

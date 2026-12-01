@@ -112,7 +112,7 @@ def fit(self, X: Union[pd.DataFrame, np.ndarray], y: Union[pd.DataFrame, pd.Seri
     X = _densify_sparse_input(X)
 
     # Multi-output (2D y) opt-in: fit one single-target RFECV per output column and aggregate support_ (union/intersect).
-    # Default ``multioutput_strategy=None`` falls through to the historical clear NotImplementedError in _fit_init.
+    # The default ``multioutput_strategy='union'`` takes this path; ``None`` falls through to the historical clear NotImplementedError in _fit_init.
     _mo_strategy = getattr(self, "multioutput_strategy", None)
     if _mo_strategy is not None and _y_is_multioutput(y):
         from ._multioutput import fit_multioutput
@@ -610,7 +610,13 @@ def _numpy_view_of_numeric_X(_force_pandas, X, X_estimator, col_pos):
 
 def _apply_auto_tune(self, X, y):
     """Apply the auto-tuned configuration once when auto_tune is on."""
-    if getattr(self, "auto_tune", False) and not getattr(self, "_auto_tune_applied_", False):
+    # A refit re-derives the suggestion from the new data: first put back every knob the previous fit auto-tuned (unless the caller changed it since).
+    for _k, (_prior, _tuned) in (getattr(self, "_auto_tune_undo_", None) or {}).items():
+        if getattr(self, _k, None) == _tuned:
+            setattr(self, _k, _prior)
+    self._auto_tune_undo_ = {}
+    self._auto_tune_applied_ = False
+    if getattr(self, "auto_tune", False):
         try:
             from mlframe.feature_selection.wrappers._auto_tune import DataFingerprint, suggest_configs, explain_suggestion
             _fp = DataFingerprint.from_xy(X, y)
@@ -631,6 +637,7 @@ def _apply_auto_tune(self, X, y):
                     _baseline_val = getattr(_baseline, _k, None)
                     if _user_val == _baseline_val:
                         # User didn't override this knob; apply the auto-tune suggestion.
+                        self._auto_tune_undo_[_k] = (_user_val, getattr(_cfg, _k))
                         setattr(self, _k, getattr(_cfg, _k))
                         _applied[_k] = getattr(_cfg, _k)
             _decision["applied"] = _applied
@@ -671,6 +678,11 @@ def _stash_prescreen_universe(self, _prescreen, original_features, X, y, verbose
                     _prescreen, len(original_features), len(_kept), len(_kept),
                 )
             original_features = list(_kept)
+        elif len(_kept) == 0:
+            log_throttle(
+                logger, "rfecv_prescreen_emptied_universe", logging.WARNING,
+                "RFECV prescreen=%s kept no feature out of %d; ignoring it and searching the full feature universe.", _prescreen, len(original_features),
+            )
     return original_features
 
 

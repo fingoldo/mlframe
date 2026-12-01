@@ -25,6 +25,8 @@ from sklearn.preprocessing import LabelEncoder
 from torch import nn
 from sklearn.utils.validation import check_is_fitted
 
+from ._finite_input import _preserve_torch_rng, _refuse_nonfinite_y
+
 
 def _finite_float32(X: np.ndarray) -> np.ndarray:
     """``X`` as float32, refusing NaN or inf: one non-finite cell turns the full-batch loss, every weight and every prediction into NaN without an error."""
@@ -162,12 +164,13 @@ class Tabular1DCNNRegressor(RegressorMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "Tabular1DCNNRegressor":
         """Correlation-order features, then train the 1D-CNN regressor with full-batch Adam/MSE."""
         if np.ndim(X) == 2:
             self.n_features_in_ = int(np.shape(X)[1])
         X_arr = _finite_float32(X)
-        y_arr = np.asarray(y, dtype=np.float32).reshape(-1)
+        y_arr = _refuse_nonfinite_y(y, "Tabular1DCNNRegressor")
 
         self.feature_order_ = correlation_order_features(X_arr)
         X_ordered = X_arr[:, self.feature_order_]
@@ -231,6 +234,7 @@ class Tabular1DCNNClassifier(ClassifierMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "Tabular1DCNNClassifier":
         """Correlation-order features, then train the 1D-CNN classifier with full-batch Adam/cross-entropy."""
         if np.ndim(X) == 2:

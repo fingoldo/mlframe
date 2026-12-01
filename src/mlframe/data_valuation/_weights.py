@@ -7,6 +7,7 @@ non-negative float64 vector a caller feeds straight into ``model.fit(sample_weig
 from __future__ import annotations
 
 import numpy as np
+from scipy.stats import rankdata
 
 
 def valuation_sample_weight(values: np.ndarray, *, mode: str = "clip_negative", floor: float = 0.0, temperature: float = 1.0) -> np.ndarray:
@@ -49,8 +50,7 @@ def valuation_sample_weight(values: np.ndarray, *, mode: str = "clip_negative", 
     if mode == "clip_negative":
         w = np.maximum(values, floor)
     elif mode == "rank":
-        order = np.argsort(np.argsort(values))
-        w = (order.astype(np.float64) + 1.0) / n  # percentile in (0, 1]
+        w = np.asarray(rankdata(values, method="average"), dtype=np.float64) / n  # percentile in (0, 1]; tied values share one weight
     elif mode == "softmax":
         z = values / temperature
         z = z - z.max()  # overflow-safe

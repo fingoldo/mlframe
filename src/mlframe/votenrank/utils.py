@@ -95,7 +95,7 @@ def get_tracker_table(data: pd.DataFrame, dirpath: str) -> pd.DataFrame:
     for task in data.columns:
         tracker_cols += [task.split(".")[0] + "_" + attr for attr in di_attrs + info_attrs]
 
-    tracker_cols = list(set(tracker_cols))
+    tracker_cols = list(dict.fromkeys(tracker_cols))
     tracker_res = pd.DataFrame(columns=tracker_cols, index=data.index)
 
     skipped_runs: list[str] = []

@@ -174,7 +174,7 @@ def compute_local_linear_attention(
         out: np.ndarray = np.zeros((n_anchor, n_out_cols), dtype=dtype)
         # Build ANN index over the neighbour pool.
         index = build_hnsw_index(X_neighbour_pool, space="l2", M=16, ef_construction=100, num_threads=None, random_state=seed)
-        topk_ids, _ = query_topk(index, X_anchor, k=k)
+        topk_ids, _ = query_topk(index, X_anchor, k=min(k, int(X_neighbour_pool.shape[0])))
         # Process the anchors in blocks: the (N, k, d) float64 neighbour tensor and its centred copy are several times larger than the data
         # (N=50k, k=32, d=50 is ~640 MB per copy), so a block bounds the live memory without changing any result (09-F29).
         block = max(1, int(_LOCAL_RIDGE_BLOCK_BYTES // max(1, k * d * 8)))
