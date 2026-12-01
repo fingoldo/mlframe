@@ -74,3 +74,16 @@ def test_fit_meta_reports_the_probe_failures_of_the_fit():
     assert _probe_failures_this_fit(SimpleNamespace(_fe_probe_failures_at_start=now)) == 0
     assert _probe_failures_this_fit(SimpleNamespace(_fe_probe_failures_at_start=now - 3)) == 3
     assert _probe_failures_this_fit(SimpleNamespace()) == -1
+
+
+def test_a_fit_with_failed_probes_logs_one_warning(caplog):
+    """The count in ``fit_meta_`` is also announced: a fit that kept candidates after a probe exception logs it once at WARNING."""
+    import logging
+    from types import SimpleNamespace
+
+    from mlframe.feature_selection.filters._column_stats import _probe_failures_this_fit
+
+    fit = SimpleNamespace(_fe_probe_failures_at_start=gate.probe_failure_count() - 3)
+    with caplog.at_level(logging.WARNING):
+        assert _probe_failures_this_fit(fit) == 3
+    assert any("accuracy-gate probe" in r.getMessage() for r in caplog.records)
