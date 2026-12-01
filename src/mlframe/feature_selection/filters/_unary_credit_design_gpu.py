@@ -140,8 +140,9 @@ _DESIGN_PENDING: "dict[tuple, threading.Event]" = {}  # content key -> the event
 
 
 def _release_pending(key: tuple) -> None:
-    """Wake the calls waiting for ``key`` (the caller holds ``_DESIGN_MEMO_LOCK``)."""
-    event = _DESIGN_PENDING.pop(key, None)
+    """Wake the calls waiting for ``key`` (takes ``_DESIGN_MEMO_LOCK``; the caller must not hold it)."""
+    with _DESIGN_MEMO_LOCK:
+        event = _DESIGN_PENDING.pop(key, None)
     if event is not None:
         event.set()
 
@@ -219,7 +220,7 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
         _DESIGN_MEMO[key] = (q0, list(blocks))  # device arrays nobody writes to: shared, not copied
         while len(_DESIGN_MEMO) > 1 and sum(_memo_bytes(v) for v in _DESIGN_MEMO.values()) > _DESIGN_MEMO_MAX_BYTES:
             _DESIGN_MEMO.popitem(last=False)
-        _release_pending(key)
+    _release_pending(key)
     with audit_tag("credit_residual_host"):  # one column per partner: the residual whose shares the host test reads
         residual_host = cp.asnumpy(residual).astype(np.float64)
     with _DESIGN_MEMO_LOCK:
@@ -236,8 +237,7 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
         return _design_arrays_device_impl(x, y, mains, basis, forms)
     except BaseException:
         key = _design_key(x, mains, basis, forms, np.dtype(_crit_np_dtype()) == np.dtype(np.float32))
-        with _DESIGN_MEMO_LOCK:
-            _release_pending(key)
+        _release_pending(key)
         raise
 
 def _fits_device(n: int, n_forms: int, width: int) -> bool:
