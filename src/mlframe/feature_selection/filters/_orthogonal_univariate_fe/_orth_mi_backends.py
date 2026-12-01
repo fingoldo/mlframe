@@ -541,11 +541,17 @@ _STRICT_MI_BYTES_PER_ELEMENT_FACTOR = 6
 _STRICT_MI_BUDGET_FRACTION = 0.5
 
 
+def _strict_resident_vector(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
+    """``_strict_resident_mi`` as the optional host vector the block scorer returns (``None``: the caller's CPU path)."""
+    result: Optional[np.ndarray] = _strict_resident_mi(X, y, nbins, rank_binning)
+    return result
+
+
 def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
     """The resident MI of ``X``, scored in column blocks sized from the room of the pool the thread allocates from when the whole matrix would not fit it (inside a stage slot the room is a few hundred MB): each column's
     MI depends on that column and the labels only, so the blocks give the values of one call. A matrix that fits is scored in one call, as before; ``None`` (the caller's CPU path) when a block fails."""
     if X.ndim < 2 or int(X.shape[1]) < 2:
-        return _strict_resident_mi(X, y, nbins, rank_binning)
+        return _strict_resident_vector(X, y, nbins, rank_binning)
     try:
         import cupy as cp
 
@@ -557,9 +563,9 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
         )
     except Exception as exc:  # no cupy or no readable pool: one call, as before
         logger.debug("strict resident MI: block width unknown (%r); one call", exc)
-        return _strict_resident_mi(X, y, nbins, rank_binning)
+        return _strict_resident_vector(X, y, nbins, rank_binning)
     if col_block >= k:
-        return _strict_resident_mi(X, y, nbins, rank_binning)
+        return _strict_resident_vector(X, y, nbins, rank_binning)
     parts = []
     for c0 in range(0, k, col_block):
         part = _strict_resident_mi(X[:, c0 : c0 + col_block], y, nbins, rank_binning, return_device=True)

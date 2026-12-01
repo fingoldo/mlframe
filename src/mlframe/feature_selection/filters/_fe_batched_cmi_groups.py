@@ -20,8 +20,9 @@ def _entropy_and_cells(cp: Any, codes: Any, by: Any, k_codes: int, k_by: int, in
 
     fused = _batched_joint_entropy_and_k2(codes, by, int(k_codes), int(k_by), inv_n)
     if fused is not None:
-        return fused
-    return _rows_entropy_and_k(_batched_joint_counts2(codes, by, int(k_codes), int(k_by)), inv_n)
+        return fused[0], fused[1]
+    entropy, cells = _rows_entropy_and_k(_batched_joint_counts2(codes, by, int(k_codes), int(k_by)), inv_n)
+    return entropy, cells
 
 
 def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx: int, ky: int, return_cards: bool = False) -> Any:

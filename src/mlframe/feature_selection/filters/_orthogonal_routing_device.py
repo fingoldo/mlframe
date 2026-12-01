@@ -45,6 +45,33 @@ def _cells_per_source(n_variants: int, n_bases: int, n_degrees: int) -> int:
     return max(1, n_variants * n_bases * n_degrees)
 
 
+def _resolve_pending_blocks(cp: Any, pending: list, use_corr: bool, candidate_bases: Any, degrees: Any, records: list) -> None:
+    """Read the validity flags, the MI and the scores of every pending block and basis in ONE device read and append the record of each usable cell to ``records``."""
+    if not pending:
+        return
+    deg_index = {int(d): i for i, d in enumerate(degrees)}
+    widths = [int(item[4].shape[0]) for item in pending]
+    parts = [cp.concatenate([item[4].astype(cp.float64), cp.asarray(item[5], dtype=cp.float64)] + ([cp.asarray(item[6], dtype=cp.float64)] if use_corr else [])) for item in pending]  # Intentional float64: flags, MI and scores ride one double buffer
+    flat = cp.asnumpy(cp.concatenate(parts))  # ONE read for every block and basis of the call
+    offset = 0
+    stride = 3 if use_corr else 2
+    for (first_entry, bi, meta, block_entries, _u, _m, _a), w in zip(pending, widths):
+        chunk = flat[offset : offset + stride * w]
+        offset += stride * w
+        usable = chunk[:w] > 0.5
+        mi = chunk[w : 2 * w]
+        if use_corr:
+            ac = chunk[2 * w : 3 * w]
+            score = np.where(ac < 0.0, 0.0, ac)  # the kernel marks a degenerate column with -1
+        else:
+            score = mi
+        basis = candidate_bases[bi]
+        for j in np.flatnonzero(usable):
+            ci, _basis, d = meta[int(j)]
+            col, pt, _ = block_entries[ci]
+            records.append((first_entry + ci, bi, deg_index[int(d)], col, pt, basis, int(d), float(mi[j]), float(score[j])))
+
+
 def routing_scores_on_device(
     X: Any,
     cols: Sequence[str],
@@ -125,28 +152,7 @@ def routing_scores_on_device(
                 del sel, cand
             entry_no += len(entries)
             del M
-        deg_index = {int(d): i for i, d in enumerate(degrees)}
-        if pending:
-            widths = [int(item[4].shape[0]) for item in pending]
-            parts = [cp.concatenate([item[4].astype(cp.float64), cp.asarray(item[5], dtype=cp.float64)] + ([cp.asarray(item[6], dtype=cp.float64)] if use_corr else [])) for item in pending]  # Intentional float64: flags, MI and scores ride one double buffer
-            flat = cp.asnumpy(cp.concatenate(parts))  # ONE read for every block and basis of the call
-            offset = 0
-            stride = 3 if use_corr else 2
-            for (first_entry, bi, meta, block_entries, _u, _m, _a), w in zip(pending, widths):
-                chunk = flat[offset : offset + stride * w]
-                offset += stride * w
-                usable = chunk[:w] > 0.5
-                mi = chunk[w : 2 * w]
-                if use_corr:
-                    ac = chunk[2 * w : 3 * w]
-                    score = np.where(ac < 0.0, 0.0, ac)  # the kernel marks a degenerate column with -1
-                else:
-                    score = mi
-                basis = candidate_bases[bi]
-                for j in np.flatnonzero(usable):
-                    ci, _basis, d = meta[int(j)]
-                    col, pt, _ = block_entries[ci]
-                    records.append((first_entry + ci, bi, deg_index[int(d)], col, pt, basis, int(d), float(mi[j]), float(score[j])))
+        _resolve_pending_blocks(cp, pending, use_corr, candidate_bases, degrees, records)
         records.sort(key=lambda r: r[:3])
         cand_cols = [_routing_col_name(r[3], r[5], r[6], r[4]) for r in records]
         cand_meta = [(r[3], r[4], r[5], r[6]) for r in records]

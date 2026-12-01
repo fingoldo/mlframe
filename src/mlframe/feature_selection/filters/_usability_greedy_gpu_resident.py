@@ -350,7 +350,7 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
             if i not in look:
                 # the rows of this candidate and of the next ones that may still be kept: one product and one read for the block
                 block = order[pos : pos + max(1, want - len(out_idx) + 1)]
-                rows = _abscorr_batch_resident.many(Vdev[:, block])  # type: ignore[attr-defined]
+                rows = _abscorr_batch_resident.many(Vdev[:, block])
                 look.update({c: rows[b] for b, c in enumerate(block)})
             corr_vs_kept.append(look.pop(i))
         return out_idx
