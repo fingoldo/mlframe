@@ -1,4 +1,4 @@
-"""The opt-in out-of-fold check of the additive fusion: a fused sum is kept only when a ridge plus a nearest-neighbour regression do not predict worse from it than from
+"""The out-of-fold check (on by default) of the additive fusion: a fused sum is kept only when a ridge plus a nearest-neighbour regression do not predict worse from it than from
 its two halves as separate columns."""
 
 from __future__ import annotations
@@ -8,12 +8,12 @@ import numpy as np
 from mlframe.feature_selection.filters import _fe_additive_fusion as fusion
 
 
-def test_off_by_default(monkeypatch):
-    """The gate is opt-in."""
+def test_on_by_default(monkeypatch):
+    """The gate is on unless switched off."""
     monkeypatch.delenv("MLFRAME_FE_FUSION_OOF_GATE", raising=False)
-    assert not fusion.fusion_oof_gate_enabled()
-    monkeypatch.setenv("MLFRAME_FE_FUSION_OOF_GATE", "1")
     assert fusion.fusion_oof_gate_enabled()
+    monkeypatch.setenv("MLFRAME_FE_FUSION_OOF_GATE", "0")
+    assert not fusion.fusion_oof_gate_enabled()
 
 
 def test_badly_weighted_sum_is_refused_and_exact_sum_kept():

@@ -518,10 +518,10 @@ _FUSION_OOF_MAX_ROWS = 30_000
 
 
 def fusion_oof_gate_enabled() -> bool:
-    """Whether a fused sum must not worsen the out-of-fold error against its two halves (``MLFRAME_FE_FUSION_OOF_GATE=1``; off by default)."""
+    """Whether a fused sum must not worsen the out-of-fold error against its two halves (default on, owner decision 2026-12-02; ``MLFRAME_FE_FUSION_OOF_GATE=0`` turns it off)."""
     import os
 
-    return os.environ.get("MLFRAME_FE_FUSION_OOF_GATE", "0").strip().lower() in ("1", "true", "on", "yes")
+    return os.environ.get("MLFRAME_FE_FUSION_OOF_GATE", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
 def oof_mae_sum(features: np.ndarray, y: np.ndarray, seed: int = 0) -> float:
