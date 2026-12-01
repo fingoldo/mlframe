@@ -325,7 +325,7 @@ def entropy_chao_shen(freqs: np.ndarray, n: int) -> float:
     (``f1`` = number of singleton bins) instead of the plug-in estimator's implicit ``C_hat=1``, and the
     plug-in entropy when every observed bin is a singleton (coverage zero). See 05_concurrency_and_statistics.md."""
     occ = freqs[freqs > 0]
-    return chao_shen_entropy_from_counts(np.rint(occ * n).astype(np.int64))
+    return float(chao_shen_entropy_from_counts(np.rint(occ * n).astype(np.int64)))
 
 
 @njit(cache=True, nogil=True)

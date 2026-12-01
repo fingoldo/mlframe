@@ -45,7 +45,7 @@ def compute_mi_mm_from_classes(
 @njit(nogil=True, cache=True)
 def _chao_shen_entropy_from_counts(counts: np.ndarray, n: int) -> float:
     """Chao & Shen (2003) coverage-adjusted entropy of a category count vector: the shared :func:`chao_shen_entropy_from_counts` (``n`` is the vector's sum and is kept for the call signature)."""
-    return chao_shen_entropy_from_counts(counts)
+    return float(chao_shen_entropy_from_counts(counts))
 
 @njit(nogil=True, cache=True)
 def compute_mi_cs_from_classes(

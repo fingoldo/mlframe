@@ -62,7 +62,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 import logging
 import math
-from typing import Optional
+from typing import Optional, cast
 
 import numpy as np
 
@@ -286,7 +286,7 @@ def _usability_greedy_gpu_step1_known_output_size(Vdev, cp, P):
         resid_ok = (V.std(axis=0) >= 1e-12) & (ssv > 0.0)
         num = Mc.T @ vm  # (P, B)
         out = _abscorr_tail_kernel(cp)(num, ssc[:, None], ssv[None, :], col_ok[:, None], resid_ok[None, :])
-        return np.asarray(cp.asnumpy(out)).T
+        return cast(np.ndarray, np.asarray(cp.asnumpy(out)).T)  # the numpy stubs type ``.T`` as Any
 
     _abscorr_batch_resident.reference = _abscorr_batch_resident_reference  # type: ignore[attr-defined]
     _abscorr_batch_resident.many = _abscorr_many_resident  # type: ignore[attr-defined]
