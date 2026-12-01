@@ -39,6 +39,40 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     return out
 
 
+#: Bytes of host codes the device gate uploads for one family; a larger family keeps the host gate (its streamed path bounds host memory).
+_UPLOAD_MAX_BYTES = 256 << 20
+
+
+def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
+    """``([device matrix], widths)`` of a family of plain host integer code matrices, uploaded as one stacked device array; ``None`` when a batch is not a 2-D integer host
+    array of the code types the bit-set pack reads, the rows differ, the family is above ``_UPLOAD_MAX_BYTES``, no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
+    try:
+        from ._batch_mi_noise_gate_bits import _C_TYPES
+        from ._gpu_policy import cuda_available_for_run
+
+        import os
+
+        if not batches or not cuda_available_for_run() or os.environ.get("MLFRAME_FAMILY_GATE_UPLOAD", "1").strip().lower() in ("0", "false", "off", "no"):
+            return None
+        mats = []
+        for b in batches:
+            if type(b).__module__.split(".", 1)[0] != "numpy" or getattr(b, "ndim", 0) != 2 or b.dtype not in _C_TYPES:
+                return None
+            mats.append(b)
+        if len({int(m.shape[0]) for m in mats}) != 1 or sum(int(m.nbytes) for m in mats) > _UPLOAD_MAX_BYTES:
+            return None
+        import cupy as cp
+
+        dtype = np.result_type(*[m.dtype for m in mats])
+        if dtype not in _C_TYPES:
+            return None
+        stacked = np.ascontiguousarray(np.concatenate([np.asarray(m, dtype=dtype) for m in mats], axis=1))
+        return [cp.asarray(stacked)], [int(m.shape[1]) for m in mats]
+    except Exception as exc:  # no device or an upload failure: the host gate answers
+        log_throttle(logger, "family_gate_upload_failed", logging.WARNING, "family gate: the host codes could not be uploaded (%s: %s); the host gate runs", type(exc).__name__, exc)
+        return None
+
+
 def _merged_device_codes(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
     """``(parts, widths)`` of a family made only of lazy columns of resident chunks: every run of consecutive columns of one chunk is ONE slice of its device matrix, cut by index arithmetic (no per-column
     view is made or inspected). ``None`` when a batch is not such a column or a chunk has no device copy."""
@@ -342,8 +376,13 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
     """Family-wise pass flags of resident device batches (see ``family_pass_batches``), or ``None`` when the device path does not apply. ``decide`` limits the exact test to the batches whose flag is read."""
     merged = _merged_device_codes(batches)
     devs = None if merged is not None else _device_codes(batches)
+    uploaded = None
     if merged is None and devs is None:
-        return None
+        # host integer code batches: one upload of the family (2000 columns x 5000 rows of int8 is 10 MB) instead of the host permutation gate (about 120 s a pair at 5000 rows)
+        uploaded = _uploaded_host_family(batches)
+        if uploaded is None:
+            return None
+        merged = uploaded
     try:
         import cupy as cp
 
@@ -358,7 +397,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             widths = [int(d.shape[1]) for d in devs]
             devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
-        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="device")
+        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="host-uploaded" if uploaded is not None else "device")
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:

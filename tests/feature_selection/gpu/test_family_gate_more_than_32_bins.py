@@ -74,3 +74,27 @@ def test_device_gate_applies_above_32_bins_and_decides_like_the_host(monkeypatch
     monkeypatch.setattr(dev_gate, "family_pass_batches_device", lambda *a, **k: None)
     on_host = gate.family_pass_batches(batches, y, alpha=0.01, n_perm=199)
     assert on_device == on_host
+
+
+def test_host_code_batches_are_uploaded_and_decided_like_the_host_gate(monkeypatch):
+    """Plain host code matrices (the recompute path at small n bins on the host) go to the device gate in one upload; the pass flags equal the host gate's."""
+    _cupy()
+    from mlframe.feature_selection.filters import _family_maxt_gate as gate
+    from mlframe.feature_selection.filters import _family_maxt_gate_device as dev_gate
+
+    codes, y = _family(5000, 60, 40, seed=5)
+    batches = [np.ascontiguousarray(codes[:, j : j + 6]) for j in range(0, 60, 6)]
+    seen = {}
+    real = dev_gate.family_pass_batches_device
+
+    def spy(*args, **kwargs):
+        """The real device gate; remembers whether it answered."""
+        seen["answer"] = real(*args, **kwargs)
+        return seen["answer"]
+
+    monkeypatch.setattr(dev_gate, "family_pass_batches_device", spy)
+    on_device = gate.family_pass_batches(batches, y, alpha=0.01, n_perm=199)
+    assert seen["answer"] is not None, "host batches must be uploaded to the device gate"
+    monkeypatch.setattr(dev_gate, "family_pass_batches_device", lambda *a, **k: None)
+    on_host = gate.family_pass_batches(batches, y, alpha=0.01, n_perm=199)
+    assert on_device == on_host
