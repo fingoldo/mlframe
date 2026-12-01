@@ -405,7 +405,12 @@ def enrich_ensemble_preds_with_numaggs(
     else:
         numaggs_names = list(get_numaggs_names(**numaggs_kwds))
 
-    probs_fields_names: list = list(models_names) if models_names else ([f"p{i}" for i in range(predictions.shape[1])] if keep_probs else [])
+    # Probability columns exist only when keep_probs; the data rows hold just the numaggs otherwise (35-F7).
+    probs_fields_names: list = []
+    if keep_probs:
+        if models_names and len(models_names) != predictions.shape[1]:
+            raise ValueError(f"models_names has {len(models_names)} entries but predictions has {predictions.shape[1]} columns")
+        probs_fields_names = list(models_names) if models_names else [f"p{i}" for i in range(predictions.shape[1])]
 
     if n_jobs == -1:
         n_jobs = cpu_count_physical() if only_physical_cores else (psutil.cpu_count(logical=True) or 1)

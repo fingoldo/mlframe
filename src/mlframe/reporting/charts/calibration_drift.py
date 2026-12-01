@@ -146,6 +146,19 @@ def calibration_drift(
             reliability_curves=(), n_windows=0, n_bins=n_bins,
         )
 
+    # Drop rows with a non-finite label or score: NaN labels cast to INT64_MIN and would poison the window ECE (audit 37-F3).
+    keep = yt_ok & np.isfinite(ys)
+    if not bool(keep.all()):
+        yt, ys, ts = yt[keep], ys[keep], ts[keep]
+        n = int(yt.shape[0])
+        if n == 0:
+            empty_f = np.empty(0, dtype=np.float64)
+            return CalibrationDriftResult(
+                window_ece=empty_f, window_centers=empty_f, window_counts=np.empty(0, dtype=np.int64),
+                window_edges=np.empty(0, dtype=np.int64), base_rate=base_rate,
+                reliability_curves=(), n_windows=0, n_bins=n_bins,
+            )
+
     # One stable sort orders all three arrays by time; gather views (contiguous slices below avoid copies per window).
     order = np.argsort(ts, kind="stable")
     ts_sorted = ts[order]

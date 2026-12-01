@@ -127,9 +127,9 @@ def _impute_frame(X, nan_cols, indicator_cols, verbose):
         if pd.api.types.is_numeric_dtype(col) and not isinstance(col.dtype, pd.CategoricalDtype):
             arr = col.to_numpy(dtype=float, na_value=np.nan)
             med = float(np.nanmedian(arr)) if np.isfinite(arr).any() else 0.0
-            # Nullable Int64 rejects a fractional median and int64[pyarrow] silently truncates it: fill in float64.
+            # Intentional float64: nullable Int64 rejects a fractional median and int64[pyarrow] silently truncates it, so the fill happens in float64.
             if not (isinstance(col.dtype, np.dtype) and col.dtype.kind == "f"):
-                col = col.astype("float64")
+                col = col.astype("float64")  # Intentional float64: a fractional median needs it (see above)
             X[c] = col.fillna(med)
         else:
             # Non-numeric (object / string / category, e.g. a Decimal or Timestamp column):

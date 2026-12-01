@@ -34,4 +34,5 @@ def test_fleuret_gives_no_future_warning():
     MRMR._FIT_CACHE.clear()
     with warnings.catch_warnings():
         warnings.simplefilter("error", FutureWarning)
-        MRMR(random_state=0, verbose=0, fe_max_steps=0, full_npermutations=3, baseline_npermutations=2, mrmr_redundancy_algo="fleuret").fit(X, y)
+        fitted = MRMR(random_state=0, verbose=0, fe_max_steps=0, full_npermutations=3, baseline_npermutations=2, mrmr_redundancy_algo="fleuret").fit(X, y)
+    assert len(fitted.support_) > 0

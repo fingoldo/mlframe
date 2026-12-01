@@ -674,6 +674,11 @@ def _fan_chart_panel(y_true, preds_NK, alphas) -> PanelSpec:
     y = np.asarray(y_true, dtype=np.float64).ravel()
     a_arr = np.asarray(alphas, dtype=np.float64)
     K = a_arr.shape[0]
+    # Non-finite rows are dropped first (as in every sibling panel): one NaN would make its whole bucket mean NaN (audit 38-F4).
+    keep = _finite_rows(y, P) if P.ndim == 2 and y.shape[0] == P.shape[0] else np.ones(P.shape[0], dtype=bool)
+    n_dropped = int(keep.size - keep.sum())
+    pos = np.flatnonzero(keep).astype(np.float64)
+    P, y = P[keep], y[keep]
     n = P.shape[0]
     if K < 2 or n < 2:
         return AnnotationPanelSpec(
@@ -688,7 +693,7 @@ def _fan_chart_panel(y_true, preds_NK, alphas) -> PanelSpec:
     which = np.minimum((np.arange(n) * n_buckets) // n, n_buckets - 1).astype(np.int64)
     counts = np.bincount(which, minlength=n_buckets).astype(np.float64)
     counts_safe = np.where(counts > 0, counts, 1.0)
-    x_axis = np.bincount(which, weights=np.arange(n, dtype=np.float64), minlength=n_buckets) / counts_safe
+    x_axis = np.bincount(which, weights=pos, minlength=n_buckets) / counts_safe
 
     q_bucketed = np.empty((n_buckets, K), dtype=np.float64)
     for k in range(K):
@@ -728,7 +733,9 @@ def _fan_chart_panel(y_true, preds_NK, alphas) -> PanelSpec:
         x=x_axis,
         y=tuple(series),
         series_labels=tuple(labels),
-        title=f"Fan chart (nested predictive intervals; {n_buckets} horizon buckets / {n:,} rows)",
+        title=f"Fan chart (nested predictive intervals; {n_buckets} horizon buckets / {n:,} rows"
+        + (f"; {n_dropped:,} non-finite rows dropped" if n_dropped else "")
+        + ")",
         xlabel="Forecast horizon (sample index)",
         ylabel="y / quantile",
         line_styles=tuple(styles),

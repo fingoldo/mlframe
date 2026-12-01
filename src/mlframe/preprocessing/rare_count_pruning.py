@@ -119,7 +119,10 @@ def _replace_with_label(series: "pd.Series", mask: "pd.Series", other_label) -> 
     if isinstance(series.dtype, pd.CategoricalDtype):
         if other_label not in series.cat.categories:
             series = series.cat.add_categories([other_label])
-        return series.where(~mask, other_label).cat.remove_unused_categories()
+        # Drop only the values just collapsed; every other category (even one absent from this frame) stays, so the dtype keeps the
+        # fit-time domain and code mapping on val/test/single-row frames (36-F6).
+        collapsed = [v for v in pd.unique(series[mask].dropna()) if v != other_label]
+        return series.where(~mask, other_label).cat.remove_categories(collapsed)
     return series.where(~mask, other_label)
 
 

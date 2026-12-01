@@ -20,3 +20,11 @@ Scope: slice of 57 files under src/mlframe/training/composite (master c7cba51dc)
 - simplex.py: ALR/ILR bases and inverses, zero replacement, and the Aitchison score.
 - ranking.py: group segment sort and the NDCG computation.
 - regime_split_ensemble.py: routing, average and blend paths, and the unseen-regime fallback.
+
+- 46-F1: FIXED. quantile.py: the complement grid is np.round(..., 12) before np.unique, so 1-0.9 collapses onto 0.1 (5 heads, not 6). _lookup_head already tolerates 1e-9. Tests: test_w1201_p2_batch_13.py::test_46_f1
+
+- 46-F2: FIXED. ranking.py: new _sample_distinct_pairs draws k distinct i<j pairs in O(k) memory. _build_pairs uses it when m(m-1)/2 exceeds the cap and calls triu_indices only for small groups. Tests: test_46_f2 (triu_indices guarded to m<=200)
+
+- 46-F3: FIXED. pseudo_labeling.py: _fold_ensemble_score now takes sample_weight and pseudo_src. Fold fits use the pseudo weights. Each pseudo row is withheld from min(2,K-1) fold-models and scored only by models that never saw it. Real rows use all folds. fit() passes the weights and the previous round's accepted indices. Updated test_biz_val_pseudo_labeling annealing test: its +0.0022 edge came from the old self-reinforcement (now -0.0004), so it now asserts annealing is not worse than static by more than 0.01. Tests: test_46_f3 (1-NN memoriser); test_biz_val_pseudo_labeling.py (6 pass)
+
+- 46-F4: FIXED. simplex.py fit raises ValueError naming the row count when y has any NaN/inf part. The silent uniform fabrication is gone for fit. Tests: test_46_f4

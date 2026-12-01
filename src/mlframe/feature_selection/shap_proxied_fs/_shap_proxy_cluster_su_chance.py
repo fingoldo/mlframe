@@ -26,6 +26,9 @@ CHANCE_SCOPE_RATIO: float = 0.1
 
 CHANCE_N_PERM: int = 2
 
+_ORDERS_BUDGET_BYTES: int = 256 * 1024 * 1024
+"""Cap on the row-permutation buffer (``n`` int32 per distinct "a" column) built at one time by :func:`veto_chance_edges`."""
+
 _INSERTION_SORT_MAX: int = 96
 """a-groups up to this many rows are sorted by inline insertion sort (a slice-sort call per group costs more than the sort itself)."""
 
@@ -101,9 +104,9 @@ def _mi_grouped(order: np.ndarray, ca: np.ndarray, cb: np.ndarray, b: np.ndarray
 @njit(parallel=True, nogil=True, cache=True)
 def _score_edges(
     packed: np.ndarray, nbins: np.ndarray, counts: np.ndarray, offs: np.ndarray, ent: np.ndarray,
-    orders: np.ndarray, order_row: np.ndarray, ea: np.ndarray, eb: np.ndarray, n_perm: int, seed: int,
+    orders: np.ndarray, order_row: np.ndarray, ea: np.ndarray, eb: np.ndarray, n_perm: int, seed: int, edge_ids: np.ndarray,
 ) -> np.ndarray:
-    """Return ``(n_edges, 2)``: plug-in SU and mean permutation-null SU per edge."""
+    """Return ``(n_edges, 2)``: plug-in SU and mean permutation-null SU per edge; the shuffle stream of an edge is keyed by its ``edge_ids`` entry, so chunking the edges does not change it."""
     m = ea.shape[0]
     n = packed.shape[1]
     out = np.zeros((m, 2))
@@ -117,7 +120,7 @@ def _score_edges(
         scratch = np.empty(n, dtype=np.int32)
         out[e, 0] = 2.0 * _mi_grouped(order, ca, cb, b, scratch) / denom
         shuf = b.copy()
-        state = np.uint64(seed) * np.uint64(6364136223846793005) + np.uint64(e + 1) * np.uint64(1442695040888963407)
+        state = np.uint64(seed) * np.uint64(6364136223846793005) + np.uint64(edge_ids[e] + 1) * np.uint64(1442695040888963407)
         acc = 0.0
         for _ in range(n_perm):
             for k in range(n - 1, 0, -1):
@@ -176,12 +179,18 @@ def veto_chance_edges(
     if todo.size:
         ta, tb = pa[todo], pb[todo]
         major = np.unique(ta)
-        order_row = np.full(cols.size, -1, dtype=np.int64)
-        order_row[major] = np.arange(major.size)
-        orders = np.empty((major.size, n), dtype=np.int32)
-        _group_orders(dense, nbins, counts, offs, major, orders)
-        res = _score_edges(dense, nbins, counts, offs, ent, orders, order_row, ta, tb, int(n_perm), int(seed))
-        su, null = res[:, 0], res[:, 1]
-        adj = (su - null) / np.maximum(1.0 - null, 1e-12)
+        # The row permutations take ``n`` int32 per distinct "a" column: they are built and scored a chunk of columns at a time (a bounded buffer instead of ``major x n``).
+        chunk = max(1, min(int(major.size), _ORDERS_BUDGET_BYTES // max(4 * n, 1)))
+        adj = np.empty(todo.size, dtype=np.float64)  # Intentional float64: chance-adjusted SU kept at full precision
+        for s in range(0, int(major.size), chunk):
+            majors = major[s : s + chunk]
+            sel = np.flatnonzero(np.isin(ta, majors))
+            order_row = np.full(cols.size, -1, dtype=np.int64)
+            order_row[majors] = np.arange(majors.size)
+            orders = np.empty((majors.size, n), dtype=np.int32)
+            _group_orders(dense, nbins, counts, offs, majors, orders)
+            res = _score_edges(dense, nbins, counts, offs, ent, orders, order_row, ta[sel], tb[sel], int(n_perm), int(seed), sel.astype(np.int64))
+            su, null = res[:, 0], res[:, 1]
+            adj[sel] = (su - null) / np.maximum(1.0 - null, 1e-12)
         keep[todo] = adj >= threshold
     return ei[keep], ej[keep]

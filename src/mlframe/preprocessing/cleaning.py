@@ -652,10 +652,9 @@ def is_variable_truly_continuous(
     else:
         nexpected_unique_values = 0
 
-    # bench-attempt-rejected (2026-06-23): CPX18 reuse _get_nunique fast path here to skip np.unique's
-    # unique-array materialization measured 0.76x@100k / 1.02x@1M (bench_cleaning_cpx18_cpx19.py). The
-    # count is sort-dominated; both np.unique and _get_nunique sort the full array, so dropping only the
-    # unique-array build is washed out by the extra njit pass. No win — keep the simple np.unique.
+    # bench-attempt-rejected (re-measured 2026-12-01, bench_cleaning_cpx18_cpx19.py): the 2026-06-23 run timed _get_nunique(skip_nan=False), which never
+    # reaches the njit kernel (same np.unique code on both sides). With the kernel really running (skip_nan=True on the NaN-free span, guarded in the
+    # bench) the result is mixed: 0.75x@100k, 1.20x@1M. No consistent win at the sizes seen here, so the simple np.unique stays.
     real_unique_values = len(np.unique(values_in_span))
 
     cont_ratio, max_scarceness = _continuity_ratio(nexpected_unique_values, real_unique_values, sample_size, max_scarceness, log_scarceness_divisor)

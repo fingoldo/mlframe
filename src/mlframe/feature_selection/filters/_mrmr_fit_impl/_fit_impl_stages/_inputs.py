@@ -29,6 +29,13 @@ def _densify_dtype(col: "pd.Series") -> Any:
     """Float dtype a nullable column is densified to: the fit's float dtype, or double precision for an integer column with values above 2^24, which float32 would merge (epoch
     timestamps or ids one apart becoming one value; ``categorize_dataset`` keeps such integers distinct only while they are still integers)."""
     dt = _crit_np_dtype()
+    if np.dtype(dt).itemsize < 8 and getattr(col.dtype, "kind", "O") == "f":
+        # a masked float column keeps its own width (Float64 stays float64); only a source already <= float32 is narrowed
+        try:
+            src_width = int(np.dtype(col.dtype.numpy_dtype).itemsize)
+        except (AttributeError, TypeError):
+            src_width = 8
+        return np.float64 if src_width >= 8 else dt  # Intentional float64: source column already double width
     if np.dtype(dt).itemsize < 8 and getattr(col.dtype, "kind", "O") in ("i", "u"):
         lo, hi = col.min(), col.max()
         if lo is not pd.NA and hi is not pd.NA and lo == lo and max(abs(int(lo)), abs(int(hi))) > 2**24:
@@ -167,7 +174,7 @@ def _prepare_input_frame(self, X, verbose):
     # pd.NA) is NOT what the screen / FE-pair numba kernels and the ``dtype.kind=="f"`` NaN guard expect:
     # ``DataFrame.to_numpy()`` on a mixed nullable frame yields object cells holding pd.NA (NOT float64+NaN), so
     # numeric FE families (e.g. conditional_gate) silently skip those columns and the SELECTION diverges from the
-    # dense-float64 fit. Densify masked numeric / boolean columns to float64 (pd.NA -> NaN, semantically lossless)
+    # dense-float64 fit. Densify masked numeric / boolean columns to float (float64 for Float64 / large ints, pd.NA -> NaN)
     # so every downstream path is dtype-agnostic. Categorical / string extension columns are left untouched for
     # categorize_dataset (their ``dtype.kind`` is 'O' / 'U', not in the masked numeric set). Default ON: a
     # corrective mechanism (the legacy silent column-skip was wrong), no flag.

@@ -42,15 +42,26 @@ class ColumnArena:
         self._lock = threading.Lock()
         self._files: list[str] = []
 
+    def _settle(self, name: "str | None" = None) -> None:
+        """Block until the named column (default: every column) is fully written; a slot is published before its data, so readers must not trust ``_slot`` alone."""
+        with self._lock:
+            events = [self._pending[name]] if name is not None and name in self._pending else ([] if name is not None else list(self._pending.values()))
+        for ev in events:
+            ev.wait()
+
     def __len__(self) -> int:
+        self._settle()
         return len(self._slot)
 
     def __contains__(self, name: object) -> bool:
+        if isinstance(name, str):
+            self._settle(name)
         return name in self._slot
 
     @property
     def names(self) -> list[str]:
-        """Column names in insertion order."""
+        """Column names in insertion order (columns still being written are waited for)."""
+        self._settle()
         return list(self._slot)
 
     @property
@@ -107,6 +118,7 @@ class ColumnArena:
 
     def extend(self, columns: "dict[str, np.ndarray]") -> list[str]:
         """Append every column of ``columns`` and return the names that were new."""
+        self._settle()
         new = [n for n in columns if n not in self._slot]
         for name in columns:
             self.append(name, columns[name])
@@ -114,6 +126,7 @@ class ColumnArena:
 
     def column(self, name: str) -> np.ndarray:
         """The stored column as a view (no copy)."""
+        self._settle(name)
         slot = self._slot[name]
         row: np.ndarray = self._chunks[slot // self.chunk_columns][slot % self.chunk_columns]
         return row
@@ -127,6 +140,7 @@ class ColumnArena:
 
     def blocks(self, names: "Iterable[str] | None" = None, budget_bytes: int = 256 * 1024 * 1024) -> "Iterator[tuple[list[str], np.ndarray]]":
         """Blocks of the named (default: all) columns within ``budget_bytes``, the same shape ``fe_column_blocks`` yields for a frame."""
+        self._settle()
         todo = list(self._slot if names is None else names)
         step = max(1, int(budget_bytes) // max(1, self.n_rows * self.dtype.itemsize))
         for c0 in range(0, len(todo), step):
@@ -137,6 +151,7 @@ class ColumnArena:
         """A pandas frame of the named (default: all) columns, built from one stacked block; the one place the arena is copied into a frame."""
         import pandas as pd
 
+        self._settle()
         cols = list(self._slot if names is None else names)
         return pd.DataFrame(self.block(cols).T, columns=cols, index=index if index is not None else pd.RangeIndex(self.n_rows), copy=False)
 

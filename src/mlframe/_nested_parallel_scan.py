@@ -173,18 +173,20 @@ class Package:
         """
         found: Dict[str, str] = {}
 
-        def walk(p: Path, f: str, depth: int, seen: Set[Tuple[Path, str]], trail: Tuple[str, ...]) -> None:
+        def walk(p: Path, f: str, depth: int, seen: Dict[Tuple[Path, str], int], trail: Tuple[str, ...]) -> None:
             """Depth-first over the call graph, stopping at guarded modules."""
-            if (p, f) in seen or depth == 0:
+            # Skip a node only when it was already expanded with at LEAST this much depth budget left: a node first reached through a long chain
+            # (little budget) must still be re-expanded when a shorter chain reaches it, else the result depends on traversal / hash order.
+            if depth == 0 or seen.get((p, f), 0) >= depth:
                 return
-            seen.add((p, f))
-            for callee in self.calls.get((p, f), ()):
+            seen[(p, f)] = depth
+            for callee in sorted(self.calls.get((p, f), ())):
                 if callee in self.kernels:
                     found.setdefault(callee, " -> ".join((*trail[-2:], f, callee)))
                 for other in self._definitions(callee, p):
                     walk(other, callee, depth - 1, seen, (*trail, f))
 
-        walk(path, fname, MAX_DEPTH, set(), ())
+        walk(path, fname, MAX_DEPTH, {}, ())
         return found
 
 

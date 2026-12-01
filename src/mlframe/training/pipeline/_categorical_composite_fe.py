@@ -58,7 +58,6 @@ def _attach_auto_group_composites(train_df: Any, val_df: Any, test_df: Any, trai
             separator=COMPOSITE_SEPARATOR, min_mi_gain=_min_mi_gain, max_group_size=_max_group_size,
         )
         _multi_col_groups = [g for g in groups if len(g) >= 2]
-        metadata["categorical_group_concat_auto_groups"] = _multi_col_groups
         if _multi_col_groups:
             # Compute every split's new columns FIRST, only attach once all splits succeed -- a val/test
             # column-selection failure partway through must not leave train_df mutated while val_df/test_df
@@ -84,9 +83,12 @@ def _attach_auto_group_composites(train_df: Any, val_df: Any, test_df: Any, trai
                 val_df = attach_new_columns(val_df, _pending_new_cols["val"])
             if "test" in _pending_new_cols:
                 test_df = attach_new_columns(test_df, _pending_new_cols["test"])
+            # Persist the replay config only once every split got its columns (51-F3): metadata must not claim a step that did not run.
+            metadata["categorical_group_concat_auto_groups"] = _multi_col_groups
             if verbose:
                 logger.info("apply_categorical_composite_fe: auto-discovered %d composite group(s): %s", len(_multi_col_groups), _multi_col_groups)
     except Exception:
+        metadata.pop("categorical_group_concat_auto_groups", None)
         logger.warning("apply_categorical_composite_fe: categorical_group_concat_auto step failed; skipping.", exc_info=True)
     return train_df, val_df, test_df
 
@@ -95,8 +97,6 @@ def _attach_powerset_composites(train_df: Any, val_df: Any, test_df: Any, train_
     """Attach the powerset concatenations of the categorical columns to every split."""
     try:
         _max_order = int(getattr(config, "categorical_powerset_concat_max_order", 2) or 2)
-        metadata["categorical_powerset_concat_columns"] = list(cat_cols)
-        metadata["categorical_powerset_concat_max_order"] = _max_order
         # Compute every split's columns FIRST and attach only once all three succeeded: attaching as we went left train with the composite
         # columns while val/test failed to get them, and the except returned that mixed state (40-F16). A split that has rows but lacks the
         # source columns is a failure, so the whole step is skipped and every split stays as it came in.
@@ -117,9 +117,14 @@ def _attach_powerset_composites(train_df: Any, val_df: Any, test_df: Any, train_
             val_df = attach_new_columns(val_df, _pending["val"])
         if "test" in _pending:
             test_df = attach_new_columns(test_df, _pending["test"])
+        # Persist the replay config only after every split succeeded (51-F3).
+        metadata["categorical_powerset_concat_columns"] = list(cat_cols)
+        metadata["categorical_powerset_concat_max_order"] = _max_order
         if verbose:
             logger.info("apply_categorical_composite_fe: powerset-concat over %d source column(s), max_order=%d", len(cat_cols), _max_order)
     except Exception:
+        metadata.pop("categorical_powerset_concat_columns", None)
+        metadata.pop("categorical_powerset_concat_max_order", None)
         logger.warning("apply_categorical_composite_fe: categorical_powerset_concat step failed; skipping.", exc_info=True)
     return train_df, val_df, test_df
 

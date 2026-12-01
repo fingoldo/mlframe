@@ -19,6 +19,8 @@ def build_unary_credit_recipe(*, name: str, src_name: str, form: Any) -> "Engine
     from . import EngineeredRecipe
 
     extra = {"form": str(form.name), "median": float(form.median), "scale": float(form.scale)}
+    if np.isfinite(form.fill):
+        extra["fill"] = float(form.fill)
     if form.grid_values:
         extra["grid_values"] = tuple(float(v) for v in form.grid_values)
         extra["grid_scores"] = tuple(float(v) for v in form.grid_scores)
@@ -44,6 +46,7 @@ def _apply_unary_credit(recipe: "EngineeredRecipe", X: Any) -> np.ndarray:
         raise ValueError(f"unary_credit recipe '{recipe.name}': source column {recipe.src_names[0]!r} has non-numeric dtype {getattr(column, 'dtype', type(column).__name__)}") from exc
     form = UnaryForm(
         str(extra["form"]), float(extra["median"]), float(extra["scale"]), tuple(extra.get("grid_values", ())), tuple(extra.get("grid_scores", ())),
+        fill=float(extra.get("fill", float("nan"))),
     )
     return apply_form(form, values)
 
@@ -56,6 +59,8 @@ def _form_extra(prefix: str, form: Any) -> "dict[str, Any]":
     if form.grid_values:
         out[f"{prefix}grid_values"] = tuple(float(v) for v in form.grid_values)
         out[f"{prefix}grid_scores"] = tuple(float(v) for v in form.grid_scores)
+    if np.isfinite(form.fill):
+        out[f"{prefix}fill"] = float(form.fill)
     return out
 
 
@@ -88,6 +93,7 @@ def _side_values(recipe: "EngineeredRecipe", X: Any, index: int, prefix: str) ->
         float(extra[f"{prefix}scale"]),
         tuple(extra.get(f"{prefix}grid_values", ())),
         tuple(extra.get(f"{prefix}grid_scores", ())),
+        fill=float(extra.get(f"{prefix}fill", float("nan"))),
     )
     return apply_form(form, values)
 

@@ -109,9 +109,15 @@ def multi_window_aggregate(
                 if fn in ("sum", "count"):
                     upper_vals = upper[colname].fillna(0.0).to_numpy()
                     lower_vals = lower[colname].fillna(0.0).to_numpy()
+                    if fn == "count":
+                        known_empty = upper_vals == lower_vals  # integer counts subtract exactly
+                    elif f"{col}_count" in upper.columns:
+                        known_empty = upper[f"{col}_count"].fillna(0.0).to_numpy() == lower[f"{col}_count"].fillna(0.0).to_numpy()
+                    else:
+                        known_empty = None
                     out[windowed_name] = _cancellation_safe_diff(
                         upper_vals, lower_vals, history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn,
-                        history_groups=history_groups,
+                        history_groups=history_groups, known_empty=known_empty,
                     )
                 elif fn == "mean":
                     upper_sum = upper.get(f"{col}_sum")
@@ -120,15 +126,18 @@ def multi_window_aggregate(
                         raise ValueError(f"multi_window_aggregate: computing windowed 'mean' for {col!r} requires 'sum' and 'count' also in agg_funcs[{col!r}]")
                     lower_sum = lower.get(f"{col}_sum")
                     lower_count = lower.get(f"{col}_count")
+                    upper_count_vals = upper_count.fillna(0.0).to_numpy()
+                    lower_count_vals = lower_count.fillna(0.0).to_numpy()
+                    count_equal = upper_count_vals == lower_count_vals
                     win_sum = _cancellation_safe_diff(
                         upper_sum.fillna(0.0).to_numpy(), lower_sum.fillna(0.0).to_numpy(),
                         history_df, entity_col, time_col, query, query_entity_col, horizon, col, "sum",
-                        history_groups=history_groups,
+                        history_groups=history_groups, known_empty=count_equal,
                     )
                     win_count = _cancellation_safe_diff(
-                        upper_count.fillna(0.0).to_numpy(), lower_count.fillna(0.0).to_numpy(),
+                        upper_count_vals, lower_count_vals,
                         history_df, entity_col, time_col, query, query_entity_col, horizon, col, "count",
-                        history_groups=history_groups,
+                        history_groups=history_groups, known_empty=count_equal,
                     )
                     with np.errstate(invalid="ignore", divide="ignore"):
                         out[windowed_name] = np.where(win_count > 0, win_sum / win_count, np.nan)
@@ -225,6 +234,7 @@ def _cancellation_safe_diff(
     col: str,
     fn: str,
     history_groups: Optional[dict] = None,
+    known_empty: Optional[np.ndarray] = None,
 ) -> np.ndarray:
     """``upper_vals - lower_vals`` (a windowed sum/count derived from two cumulative snapshots), guarded
     against catastrophic cancellation.
@@ -239,6 +249,11 @@ def _cancellation_safe_diff(
     win_vals = upper_vals - lower_vals
     scale = np.maximum(np.abs(upper_vals), np.abs(lower_vals))
     risky = (scale > 0) & (np.abs(win_vals) < _CANCELLATION_REL_TOL * scale)
+    if known_empty is not None:
+        # A window whose row COUNT is exactly zero (counts are small integers, subtracted exactly) is empty by construction, so upper == lower there is
+        # the true answer, not cancellation: do not send it through the per-row repair loop (audit 05-F10). An exactly-zero difference with a
+        # non-empty window (a huge early row swallowing the window's values) stays flagged.
+        risky &= ~np.asarray(known_empty, dtype=bool)
     if risky.any():
         # Only the FLAGGED rows are recomputed, which is what the docstring above has always claimed. Passing
         # the whole query made `_direct_window_agg` walk its per-entity / per-query double loop over every row
@@ -249,15 +264,32 @@ def _cancellation_safe_diff(
     return np.asarray(win_vals, dtype=np.float64)
 
 
+def _non_nan(window: np.ndarray) -> np.ndarray:
+    """The window's non-NaN values as float64 (the additive path and ``leakage_safe_aggregate`` skip NaN the same way; audit 05-F11)."""
+    arr = np.asarray(window, dtype=np.float64)
+    return np.asarray(arr[~np.isnan(arr)])
+
+
+def _nan_aware(reduce: Callable[[np.ndarray], Any], empty: float = float("nan"), min_size: int = 1) -> Callable[[np.ndarray], Any]:
+    """Wrap ``reduce`` so it sees only non-NaN values and returns ``empty`` when fewer than ``min_size`` remain."""
+
+    def _wrapped(window: np.ndarray) -> Any:
+        """Reduce the non-NaN part of ``window``."""
+        vals = _non_nan(window)
+        return reduce(vals) if vals.size >= min_size else empty
+
+    return _wrapped
+
+
 _DIRECT_AGG_REDUCTIONS: dict[str, Callable[[np.ndarray], Any]] = {
-    "sum": np.sum,
-    "count": np.size,
-    "mean": np.mean,
-    "min": np.min,
-    "max": np.max,
-    "median": np.median,
-    "std": lambda a: np.std(a, ddof=1),
-    "var": lambda a: np.var(a, ddof=1),
+    "sum": _nan_aware(np.sum, empty=0.0),
+    "count": _nan_aware(np.size, empty=0.0),
+    "mean": _nan_aware(np.mean),
+    "min": _nan_aware(np.min),
+    "max": _nan_aware(np.max),
+    "median": _nan_aware(np.median),
+    "std": _nan_aware(lambda a: np.std(a, ddof=1), min_size=2),
+    "var": _nan_aware(lambda a: np.var(a, ddof=1), min_size=2),
 }
 
 

@@ -32,3 +32,11 @@ Scope: all 65 files of manifest `15_feature_selection-8.txt` under `src/mlframe/
 - `_cluster_aggregate.py`, `_cluster_hierarchy.py` algorithms (standardise/sign-align, SVD cache reuse, union-find, SU quantiser device twin). Sound apart from F10.
 
 - 15-F1: FIXED. The device branch of column_variances now treats the columns as a contiguous slice only when np.diff(idx)==1 holds, as the sibling _scan_device does. Otherwise it uses m[:, idx]. The test uses a fake cupy module, so it needs no GPU. Tests: test_15_f1_column_variances_device_permuted_order
+
+- 15-F2: FIXED. Added a stratum-sparse O(n) CMI (_cmi_plugin_sparse) used by the default CPT statistic when K_x*K_y*K_z exceeds 2e6 cells; dense njit kept for small tables. Tests: test_15_f2
+
+- 15-F3: FIXED. Recipe edges now come from new _aggregate_fit_edges mirroring _binarize_aggregate (method-aware, same requested bin count via new SwapDecision.rep_n_bins). Note: cluster_aggregate replay is continuous, so the edges were provenance-only; now consistent. Tests: test_15_f3
+
+- 15-F4: FIXED. _composite_full_matrix_bytes multiplies by the number of key sets and the caller no longer gates the block-budget path on _key_cache. Tests: test_15_f4
+
+- 15-F5: FIXED. ColumnArena readers (__contains__, __len__, names, column, blocks, as_frame, extend) wait on the pending write event of the column(s). Tests: test_15_f5

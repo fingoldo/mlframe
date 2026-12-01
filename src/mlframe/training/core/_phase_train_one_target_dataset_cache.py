@@ -308,14 +308,12 @@ def _release_ctx_polars_frames(
     if isinstance(_view_cache, dict):
         for _tok in released_df_tokens:
             _view_cache.pop(_tok, None)
-    # Same hygiene for the recurrent numpy-coercion cache (POLARS-PANDAS-CHURN). Keys are
-    # ``(split, id(frame))`` so we pop every (_, tok) pair where the second element matches a
-    # just-released id.
+    # Same hygiene for the recurrent numpy-coercion cache (POLARS-PANDAS-CHURN). Keys are ``(split, id(frame), cols_sig)`` and the entry holds
+    # the float32 ndarray, not the frame, so a recycled id would serve stale features of the previous frame (audit 48-F5) and the arrays can be
+    # GB-sized. Drop every entry on a release: the cache is cheap to rebuild and a partial scrub by key shape missed the 3-tuple keys.
     _rec_cache = getattr(ctx, "_recurrent_numpy_cache", None)
     if isinstance(_rec_cache, dict) and released_df_tokens:
-        _released_set = set(released_df_tokens)
-        for _k in [k for k in _rec_cache.keys() if isinstance(k, tuple) and len(k) == 2 and k[1] in _released_set]:
-            _rec_cache.pop(_k, None)
+        _rec_cache.clear()
     # Scrub any FH FeatureCache in-memory entries keyed by the released df ids. Without this, a
     # future tier transition that re-allocates a polars frame at the same memory address would
     # silently hit a cached entry whose state belonged to the dropped frame.

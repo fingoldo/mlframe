@@ -62,6 +62,21 @@ def coerce_gate_target(y_np: Any, n_rows: int) -> Optional[np.ndarray]:
     return None
 
 
+def heldout_third_mask(n: int, random_seed: Optional[int], cv_policy: Any = None) -> np.ndarray:
+    """Boolean mask of the held-out third of ``n`` rows: the newest rows / whole groups under the suite's ``cv_policy``, else a seeded shuffle."""
+    from mlframe.feature_selection.cv_policy import holdout_indices
+
+    seed = 0 if random_seed is None else int(random_seed)
+    policy_split = holdout_indices(cv_policy, n, 1 / 3, random_state=seed)
+    va = np.zeros(n, dtype=bool)
+    if policy_split is not None:
+        va[policy_split[1]] = True
+    else:
+        perm = np.random.default_rng(seed).permutation(n)
+        va[perm[: n // 3]] = True
+    return va
+
+
 def build_heldout_incr_probe(
     *, y_gate: Optional[np.ndarray], sel_value_cols: list, random_seed: Optional[int], cv_policy: Any = None,
 ) -> Callable[..., float]:
@@ -89,16 +104,7 @@ def build_heldout_incr_probe(
     # Seeded shuffle-then-stride, not a raw positional (idx % 3) == 0 split - the latter is not an honest i.i.d. holdout on
     # time/group/label-sorted input (this module explicitly supports sorted input elsewhere via ``groups`` / the ``temporal_agg`` FE
     # family), which can bias the held-out R^2 this gate decides on. The draw depends only on the seed and n, so it is made once.
-    from mlframe.feature_selection.cv_policy import holdout_indices
-
-    seed = 0 if random_seed is None else int(random_seed)
-    policy_split = holdout_indices(cv_policy, n, 1 / 3, random_state=seed)
-    va = np.zeros(n, dtype=bool)
-    if policy_split is not None:
-        va[policy_split[1]] = True
-    else:
-        perm = np.random.default_rng(seed).permutation(n)
-        va[perm[: n // 3]] = True
+    va = heldout_third_mask(n, random_seed, cv_policy)
     tr = ~va
     if int(tr.sum()) < 32 or int(va.sum()) < 16:
         return lambda candidate_vals, src_vals=None: 1.0

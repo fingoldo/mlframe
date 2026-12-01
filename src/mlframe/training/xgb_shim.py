@@ -661,6 +661,22 @@ class _DMatrixReuseMixin:
             params.pop("eval_metric", None)
         return _metric_decorator(_callables[0]) if _callables else None
 
+    def _make_iteration_metrics_callback(self, y, dval, yval, stride):
+        """The per-iteration metric-capture callback for the first eval set, typed (regression / binary / multiclass) from the estimator and ``y``; None when it cannot be built."""
+        from sklearn.base import is_classifier as _sk_is_classifier
+        from .callbacks.iteration_metrics import make_xgb_iteration_metrics_callback
+
+        _ncls = getattr(self, "n_classes_", None) or getattr(self, "_n_classes", None)
+        if _ncls is None and _sk_is_classifier(self):
+            _ncls = int(np.unique(np.asarray(y)).shape[0])
+        if not _sk_is_classifier(self):
+            _tt = "regression"
+        elif _ncls is not None and int(_ncls) > 2:
+            _tt = "multiclass_classification"
+        else:
+            _tt = "binary_classification"
+        return make_xgb_iteration_metrics_callback(dval, yval, _tt, stride=int(stride), n_classes=int(_ncls) if _ncls else None)
+
     def _fit_cached(
         self,
         X,
@@ -734,7 +750,10 @@ class _DMatrixReuseMixin:
         # (b) ``eval_metric`` is already in params dict via get_xgb_params.
         early_stopping_rounds = self.get_params().get("early_stopping_rounds")  # type: ignore[attr-defined]  # provided by the XGBModel sklearn base this mixin is combined with
 
-        callbacks = list(fit_kwargs.pop("callbacks", []) or [])
+        # Constructor callbacks (``self.callbacks``) run too, ahead of the fit-time ones (53-F2).
+        callbacks = list(self.get_params().get("callbacks") or []) + list(fit_kwargs.pop("callbacks", []) or [])  # type: ignore[attr-defined]
+        if fit_kwargs:
+            raise TypeError(f"{type(self).__name__}.fit: unsupported fit kwargs {sorted(fit_kwargs)} (the cached-DMatrix path does not honour them).")
         if early_stopping_rounds and evals and not any(isinstance(cb, xgb.callback.EarlyStopping) for cb in callbacks):
             callbacks.append(
                 xgb.callback.EarlyStopping(
@@ -757,21 +776,7 @@ class _DMatrixReuseMixin:
         # re-predicted directly via iteration_range; capture every stride round + always the final round.
         _iter_metrics_cb = None
         if capture_iteration_metrics and _iter_metrics_dval is not None and _iter_metrics_yval is not None:
-            from sklearn.base import is_classifier as _sk_is_classifier
-            from .callbacks.iteration_metrics import make_xgb_iteration_metrics_callback
-            _ncls = getattr(self, "n_classes_", None) or getattr(self, "_n_classes", None)
-            if _ncls is None and _sk_is_classifier(self):
-                _ncls = int(np.unique(np.asarray(y)).shape[0])
-            if not _sk_is_classifier(self):
-                _tt = "regression"
-            elif _ncls is not None and int(_ncls) > 2:
-                _tt = "multiclass_classification"
-            else:
-                _tt = "binary_classification"
-            _iter_metrics_cb = make_xgb_iteration_metrics_callback(
-                _iter_metrics_dval, _iter_metrics_yval, _tt,
-                stride=int(iteration_metrics_stride), n_classes=int(_ncls) if _ncls else None,
-            )
+            _iter_metrics_cb = self._make_iteration_metrics_callback(y, _iter_metrics_dval, _iter_metrics_yval, iteration_metrics_stride)
             if _iter_metrics_cb is not None:
                 callbacks.append(_iter_metrics_cb)
 
@@ -786,6 +791,7 @@ class _DMatrixReuseMixin:
         _custom_metric = self._split_callable_eval_metric(params)
 
         # ---- Native xgb.train() --------------------------------------
+        _evals_result: dict = {}
         booster = xgb.train(
             params=params,
             dtrain=dtrain,
@@ -794,7 +800,9 @@ class _DMatrixReuseMixin:
             callbacks=callbacks or None,
             verbose_eval=verbose,
             custom_metric=_custom_metric,
+            evals_result=_evals_result,
         )
+        self.evals_result_ = _evals_result
 
         # ---- Attach Booster — sklearn-convention metadata derived ----
         # XGBoost's sklearn wrapper exposes ``n_features_in_``,

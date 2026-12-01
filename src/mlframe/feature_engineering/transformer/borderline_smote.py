@@ -34,7 +34,7 @@ import numpy as np
 import polars as pl
 
 from ._smote_kernels_shared import smote_synthesize_minority_vectorized as _smote_synthesize_from
-from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, pos_loggap_columns
+from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, pos_loggap_columns, far_pos_loggap_columns
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def compute_borderline_smote_features(
             Xq_s = Xq
         Xt_pos, Xt_neg, _pos_mask = _slice(Xt_s, y_t)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            return np.zeros((Xq_s.shape[0], 2 * len(_K_SCALES)), dtype=np.float32)
+            return far_pos_loggap_columns(Xq_s.shape[0], len(_K_SCALES))  # 'no positives' sentinel, not a 0 that reads as on-the-manifold (06-F5)
         # Find borderline positives.
         if task == "binary":
             border_mask = _find_borderline_positives(Xt_pos, Xt_s, y_t, k=k_borderline)
@@ -148,7 +148,7 @@ def compute_borderline_smote_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, 2 * len(_K_SCALES)), dtype=dtype)
+    out: np.ndarray = np.full((n_train, 2 * len(_K_SCALES)), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100)

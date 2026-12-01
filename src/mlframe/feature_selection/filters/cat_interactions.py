@@ -69,6 +69,12 @@ def _target_signature(target_codes: np.ndarray) -> str:
     return hashlib.blake2b(array_buffer(arr), digest_size=16).hexdigest()
 
 
+def _column_content_hash(values: np.ndarray) -> str:
+    """Content hash of one column's codes: the cached marginal ``MI(X_i; Y)`` is a function of the exact rows of ``X_i``, which a histogram signature (``bincount``) does not pin down."""
+    arr = np.ascontiguousarray(np.asarray(values, dtype=np.int64))
+    return hashlib.blake2b(array_buffer(arr), digest_size=16).hexdigest()
+
+
 def _kl_divergence(p: np.ndarray, q: np.ndarray, eps: float = 1e-9) -> float:
     """KL(p || q) with epsilon smoothing for zero cells."""
     p_safe = p + eps
@@ -98,6 +104,7 @@ def _restore_cached_marginal_mis(
     new_signatures: dict = {}
     cached_sigs = cache.get("col_signatures", {})
     cached_mis = cache.get("marginal_mis", {})
+    cached_hashes = cache.get("col_hashes", {})  # a cache without content hashes (legacy) is never reused: the histogram alone cannot say the column is the same
     # Whole-cache target gate: if the cached fit saw a different Y, nothing is reusable.
     cached_target_sig = cache.get("target_sig")
     target_matches = (target_sig is not None) and (cached_target_sig == target_sig)
@@ -105,7 +112,8 @@ def _restore_cached_marginal_mis(
         col_int = int(col_idx)
         sig = _column_signature(factors_data[:, col_int], int(nbins[col_int]))
         new_signatures[col_int] = sig
-        if target_matches and col_int in cached_sigs and col_int in cached_mis:
+        same_content = col_int in cached_hashes and cached_hashes[col_int] == _column_content_hash(factors_data[:, col_int])
+        if target_matches and same_content and col_int in cached_sigs and col_int in cached_mis:
             cached_sig = cached_sigs[col_int]
             width = max(sig.shape[0], cached_sig.shape[0])
             kl = _kl_divergence(np.pad(sig, (0, width - sig.shape[0])), np.pad(cached_sig, (0, width - cached_sig.shape[0])))

@@ -22,3 +22,5 @@ Scope: the 50 files of manifests/25_feature_selection-18.txt (orthogonal univari
 - `_orth_dedup` correlation backends (numpy, njit, cupy): the masking, the `n < 8` guard and the row centring are consistent. The fit-scoped memo is lock-protected and depth-counted.
 - `_permutation_null` order-1 floor: the GPU fault paths log at WARNING and trip the circuit breaker. The numba shuffle seed is derived deterministically from `random_seed`. The different stream between the numpy and numba/GPU paths is documented.
 - Not read in full (only grep-scanned): the CUDA kernel modules (`_pair_mi_perm_cuda*`, `_fourier_*_gpu`, `_extra_basis_*`, `_pairwise_modular_*`, `_periodic_fe`, `_orth_pair_cross_fe`, `_orth_extra_basis_fe_generate*`). The scan found no salted `hash()` or global-RNG use there.
+
+- 25-F1: FIXED. _UIDS capped at _MAX_UIDS=200000; on overflow _UIDS and _TABLES are cleared together. Tests: test_pair_usability_uid_table_is_bounded

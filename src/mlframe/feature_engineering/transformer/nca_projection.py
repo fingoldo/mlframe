@@ -46,7 +46,7 @@ import numpy as np
 from sklearn.exceptions import ConvergenceWarning
 import polars as pl
 
-from ._utils import require_seed, validate_numeric_input
+from ._utils import NCA_MAX_FIT_ROWS, require_seed, stratified_fit_subsample, validate_numeric_input
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,8 @@ def _fit_nca(X: np.ndarray, y_binary: np.ndarray, *, n_components: int, max_iter
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        nca.fit(X_s, y_binary.astype(int))
+        _fit_idx = stratified_fit_subsample(y_binary, NCA_MAX_FIT_ROWS, seed)
+        nca.fit(X_s[_fit_idx], np.asarray(y_binary).astype(int)[_fit_idx])
     # Other warnings stay suppressed as before; a ConvergenceWarning is surfaced, since an unconverged projection looks like a valid one (09-F18).
     if any(issubclass(w.category, ConvergenceWarning) for w in caught):
         logger.warning("NCA did not converge within max_iter=%d; the projection comes from an unconverged fit.", max_iter)
@@ -149,7 +150,7 @@ def compute_nca_projection_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_components), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_components), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 13)

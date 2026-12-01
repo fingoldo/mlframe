@@ -27,10 +27,20 @@ def _unwrap(model: Any) -> Any:
     """The tree model inside a ``TransformedTargetRegressor`` / ``Pipeline`` wrapper."""
     name = type(model).__name__
     if name == "TransformedTargetRegressor":
-        return model.regressor_ if hasattr(model, "regressor_") else model.regressor
+        return _unwrap(model.regressor_ if hasattr(model, "regressor_") else model.regressor)
     if name == "Pipeline":
-        return model.steps[-1][1]
+        return _unwrap(model.steps[-1][1])
     return model
+
+
+def _feature_pipeline(model: Any) -> Any:
+    """The fitted steps that precede the tree model (``steps[:-1]`` of a ``Pipeline``), or None when X goes to the tree model as it is (audit 33-F4)."""
+    name = type(model).__name__
+    if name == "TransformedTargetRegressor":
+        return _feature_pipeline(model.regressor_ if hasattr(model, "regressor_") else model.regressor)
+    if name == "Pipeline" and len(model.steps) > 1:
+        return model[:-1]
+    return None
 
 
 def _log_fallback(model: Any, why: str) -> None:
@@ -61,6 +71,7 @@ class TreeExplainer:
     def __init__(self, model: Any, *, backend: str = "auto", **shap_kwargs: Any) -> None:
         self.model = model
         self._est = _unwrap(model)
+        self._pre = _feature_pipeline(model)
         self._backend_request = backend
         self._shap_kwargs = shap_kwargs
         self._public: Optional[Any] = None
@@ -83,10 +94,31 @@ class TreeExplainer:
         """Store the base value reported by the last call."""
         self._expected_value = value
 
+    def _frame(self, X: Any) -> Any:
+        """``X`` as the frame the tree model sees: the Pipeline's preprocessing steps are applied first, so SHAP values are over the model's own input columns."""
+        frame = _as_frame(X)
+        if self._pre is None:
+            return frame
+        import pandas as pd
+
+        out = self._pre.transform(frame)
+        if hasattr(out, "to_pandas"):
+            out = out.to_pandas()
+        if isinstance(out, pd.DataFrame):
+            return out
+        names = None
+        try:
+            names = list(self._pre.get_feature_names_out())
+        except Exception as exc:  # best-effort naming: a step without get_feature_names_out leaves positional names
+            logger.debug("get_feature_names_out unavailable (%s); using positional names", type(exc).__name__)
+            names = None
+        arr = np.asarray(out)
+        return pd.DataFrame(arr, columns=names if names is not None and len(names) == arr.shape[1] else None, index=frame.index)
+
     def __call__(self, X: Any, check_additivity: bool = False) -> Explained:
         """``explainer(X)`` like ``shap.Explainer``: the values with the base value repeated per row."""
-        frame = _as_frame(X)
-        values = np.asarray(self.shap_values(frame, check_additivity=check_additivity))
+        frame = self._frame(X)
+        values = np.asarray(self.shap_values(frame, check_additivity=check_additivity, _prepared=True))
         base = np.asarray(self.expected_value, dtype=np.float64).ravel()  # Intentional float64: base values are margins
         base_values = np.full(len(frame), float(base[0])) if base.size == 1 else np.broadcast_to(base, (len(frame), base.size)).copy()
         return Explained(values=values, base_values=base_values, data=frame.to_numpy(), feature_names=[str(c) for c in frame.columns])
@@ -127,9 +159,9 @@ class TreeExplainer:
                 self._public = shap.TreeExplainer(self._est, feature_perturbation="tree_path_dependent", **self._shap_kwargs)
         return self._public
 
-    def shap_values(self, X: Any, check_additivity: bool = False, **_ignored: Any) -> Any:
+    def shap_values(self, X: Any, check_additivity: bool = False, _prepared: bool = False, **_ignored: Any) -> Any:
         """SHAP values of ``X``: an ``(n, features)`` array for regressors and binary classifiers (margin / log-odds), whatever the public library returns for the families it answers (a list or a 3-D array for multiclass)."""
-        frame = _as_frame(X)
+        frame = _as_frame(X) if _prepared else self._frame(X)
         if self._backend_request != "shap" and self._supported():
             from mlframe.feature_selection.shap_proxied_fs.shared import pick_backend as _pick_backend, shap_phi_and_base as _shap_phi_and_base
 
@@ -147,9 +179,9 @@ class TreeExplainer:
 
     def explain(self, X: Any, check_additivity: bool = False) -> Any:
         """A ready-to-plot ``shap.Explanation`` of ``X``: our values wrapped for the public plotting functions, or the public library's own Explanation for the families we do not implement."""
-        frame = _as_frame(X)
+        frame = self._frame(X)
         if self._backend_request != "shap" and self._supported():
-            values = self.shap_values(frame)
+            values = self.shap_values(frame, _prepared=True)
             base = np.asarray(self.expected_value, dtype=np.float64).ravel()  # Intentional float64: base values are margins
             return to_explanation(values, frame, base_values=np.full(len(frame), float(base[0])))
         if self._backend_request != "shap":
@@ -159,7 +191,7 @@ class TreeExplainer:
 
     def shap_interaction_values(self, X: Any) -> Any:
         """SHAP interaction values, ``(n, features, features)``: our pair-table kernel for LightGBM and XGBoost (XGBoost's native ``pred_interactions`` takes 20 s where the kernel takes 55 ms, 1500 rows x 50 features x 200 depth-4 trees, same values to 2e-6), CatBoost's native kernel, the public library otherwise."""
-        frame = _as_frame(X)
+        frame = self._frame(X)
         est = self._est
         if self._backend_request != "shap" and self._supported():
             name = type(est).__name__

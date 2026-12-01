@@ -370,13 +370,37 @@ def _lag_floor_rmse(df, target_col, lag_values, n, rows_hold, y_hold):
 
 
 def _holdout_split(grp_sub, n_sub, holdout_frac, rng, min_groups):
-    """Group-disjoint holdout split when a usable group key exists, else a random one."""
-    split = None
+    """Group-disjoint holdout split when a group key exists, a random one when no groups were supplied.
+
+    Returns ``None`` when groups WERE supplied but a group-disjoint split is impossible: a random holdout would share groups between
+    the fit and holdout rows, so the measurement would not be honest (audit 47-F2) and the caller must return ``proceed``.
+    """
     if grp_sub is not None:
-        split = _group_disjoint_split(grp_sub, holdout_frac, rng, min_groups)
-    if split is None:
-        split = _random_split(n_sub, holdout_frac, rng)
-    return split
+        return _group_disjoint_split(grp_sub, holdout_frac, rng, min_groups)
+    return _random_split(n_sub, holdout_frac, rng)
+
+
+def _subsample_finite_rows(y: np.ndarray, finite_y: np.ndarray, group_ids_train: Optional[np.ndarray], cap: int, rng: np.random.Generator):
+    """Bounded subsample of the finite-y rows; returns ``(idx_all, y_sub, grp_sub)`` with ``grp_sub`` None when no usable group key exists."""
+    idx_all = np.nonzero(finite_y)[0]
+    if cap > 0 and idx_all.size > cap:
+        idx_all = np.sort(rng.choice(idx_all, size=cap, replace=False))
+    y_sub = y[idx_all]
+    grp_sub = None
+    if group_ids_train is not None:
+        g = np.asarray(group_ids_train).reshape(-1)
+        if g.shape[0] == y.shape[0]:
+            grp_sub = g[idx_all]
+    return idx_all, y_sub, grp_sub
+
+
+def _make_probe_model(n_estimators: int, num_leaves: int, learning_rate: float, random_state: int):
+    """Build the tiny probe model: LightGBM if available, else a plain linear fallback."""
+    try:
+        return _build_tiny_model("lgb", n_estimators=n_estimators, num_leaves=num_leaves, learning_rate=learning_rate, random_state=random_state)
+    except Exception as exc:  # -- lightgbm unavailable -> Ridge proxy (always present via sklearn)
+        logger.debug("[achievable_ceiling] lgb probe model unavailable, falling back to linear: %s", exc)
+        return _build_tiny_model("linear", n_estimators=n_estimators, num_leaves=num_leaves, learning_rate=learning_rate, random_state=random_state)
 
 
 def measure_achievable_ceiling(
@@ -423,15 +447,7 @@ def measure_achievable_ceiling(
         return _proceed(f"insufficient finite target rows (n_finite={int(finite_y.sum())} < {_MIN_ROWS_FOR_MEASUREMENT})")
 
     # Bounded subsample of the finite-y rows (keeps the whole thing sub-second at prod scale).
-    idx_all = np.nonzero(finite_y)[0]
-    if cap > 0 and idx_all.size > cap:
-        idx_all = np.sort(rng.choice(idx_all, size=cap, replace=False))
-    y_sub = y[idx_all]
-    grp_sub = None
-    if group_ids_train is not None:
-        g = np.asarray(group_ids_train).reshape(-1)
-        if g.shape[0] == n:
-            grp_sub = g[idx_all]
+    idx_all, y_sub, grp_sub = _subsample_finite_rows(y, finite_y, group_ids_train, cap, rng)
 
     # Cheap observability signal only (NOT the decision): per-group lag-1 autocorr of the target.
     lag1_ar = None
@@ -440,6 +456,8 @@ def measure_achievable_ceiling(
 
     # Group-disjoint holdout when a usable group key exists; random holdout otherwise.
     split = _holdout_split(grp_sub, y_sub.shape[0], holdout_frac, rng, min_groups)
+    if split is None:
+        return _proceed("group-disjoint holdout impossible (too few groups or rows); a random holdout would leak groups, so the ceiling is unmeasurable", lag1_ar=lag1_ar)
     fit_pos, hold_pos = split
     if fit_pos.size < _MIN_HOLDOUT_ROWS or hold_pos.size < _MIN_HOLDOUT_ROWS:
         return _proceed(f"holdout too small (fit={fit_pos.size}, hold={hold_pos.size})", lag1_ar=lag1_ar)
@@ -457,11 +475,7 @@ def measure_achievable_ceiling(
 
     def _model_factory():
         """Build the tiny probe model: LightGBM if available, else a plain linear fallback."""
-        try:
-            return _build_tiny_model("lgb", n_estimators=n_estimators, num_leaves=num_leaves, learning_rate=learning_rate, random_state=int(random_state))
-        except Exception as exc:  # -- lightgbm unavailable -> Ridge proxy (always present via sklearn)
-            logger.debug("[achievable_ceiling] lgb probe model unavailable, falling back to linear: %s", exc)
-            return _build_tiny_model("linear", n_estimators=n_estimators, num_leaves=num_leaves, learning_rate=learning_rate, random_state=int(random_state))
+        return _make_probe_model(n_estimators, num_leaves, learning_rate, int(random_state))
 
     # (a) raw-y tiny-model baseline.
     try:

@@ -285,7 +285,8 @@ class CompositeQuantileEstimator(RegressorMixin, BaseEstimator):
             # ValueError at predict_quantile() even for the estimator's own default (self.quantiles_) grid.
             # Fit the union of the requested grid and its complements; self.quantiles_ stays the caller's
             # ORIGINAL grid (unaugmented) so predict_quantile()'s default output shape is unchanged.
-            quantiles = np.unique(np.concatenate([requested_quantiles, 1.0 - requested_quantiles]))
+            # Round the complements: 1 - 0.9 = 0.09999999999999998 must collapse onto the requested 0.1, not get its own head.
+            quantiles = np.unique(np.round(np.concatenate([requested_quantiles, 1.0 - requested_quantiles]), 12))
         else:
             quantiles = requested_quantiles
 

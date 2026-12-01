@@ -41,3 +41,21 @@ Scope: all 44 files of manifest `53_training_utils-1.txt` (targets/*, targets_pe
 - `disk_cache.py`: key-path traversal guard, atomic put, sidecar-protected eviction and per-key locks are sound apart from F7.
 
 - 53-F1: FIXED. _fit_cached dropped a callable eval_metric: get_xgb_params returns it as None and xgb.train got no custom_metric. I added _split_callable_eval_metric. It wraps a callable with xgboost.sklearn._metric_decorator, as XGBModel._configure_fit does, and passes it as custom_metric to xgb.train. String metrics, and lists mixing strings and one callable, go into params. More than one callable raises NotImplementedError. Tests: tests/training/pipeline/test_w1130_training_pipeline_xgb.py::test_53_f1_xgb_shim_calls_callable_eval_metric
+
+- 53-F2: FIXED. xgb_shim._fit_cached now merges constructor callbacks (get_params()['callbacks']) ahead of fit-time ones and raises TypeError for any leftover unsupported fit kwarg. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F3: FIXED. xgb.train gets an evals_result dict, stored as self.evals_result_, so model.evals_result() works. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F4: FIXED. audit_target_maturity drops rows with NaT/NaN timestamps together with the non-finite y mask. The bin_ages-rejected warning was not added: with bad timestamps dropped, ages are always finite. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F5: FIXED. _euclidean_buckets treats the 'nan' marker explicitly: both sides NaN adds 0, exactly one side NaN adds a fixed penalty of 1.0 (my choice of scale). _knn_recommend skips non-finite distances. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F6: FIXED. New _cross_bucket_best takes the best row per fingerprint bucket and picks the combo that wins the most buckets, with ties broken by _best_row. Steps 3 and 3b use it, so raw elapsed_s is no longer compared across buckets. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F7: FIXED. hash_array_summary hashes the full buffer for float/complex arrays that contain NaN or inf, so interior rows are covered. Cache keys of such arrays change once. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F8: FIXED. numba_cache_guard._sibling_modules also resolves absolute imports of the scanned package: from a.pkg.x import, import a.pkg.x, and from a.pkg import x. _stamps passes package_dir.name. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F9: FIXED. install_filter_once checks warnings.filters (_filter_present) before returning False and re-installs the filter if a restore removed it. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F10: FIXED. set_random_seed folds the numpy seed with & 0xFFFFFFFF and logs a WARNING when numpy or numba seeding fails, instead of a bare pass. Tests: tests/test_w1201_p2_batch_15.py

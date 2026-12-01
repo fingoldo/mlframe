@@ -25,6 +25,7 @@ from ._fe_stage_merge import _fe_merge_new_columns
 from ._fe_stage_concurrency import STAGE_WEIGHTS_WITH_EARLY_A, concurrency_enabled, memory_allows_concurrency, run_stages_concurrently
 from .._fe_dominant_candidate import dominant_candidate
 from .._fe_frame_ops import fe_drop_columns
+from ._fe_roster_attrs import seed_empty_fe_rosters
 
 
 def _run_four_stages_together(self, stages, after_early_a, _y_np, _X_step_input, close_lap):
@@ -82,6 +83,8 @@ def _run_fe_stage_cascades(self, X, y, verbose, fe_max_steps, _y_np, _fe_family_
     # them, and the frame that continues keeps every column, so the support indices and the recorded raw columns are unchanged.
     # A lap ends with its stage; an unset hook (tests passing a plain callable) is skipped.
     _close_lap = getattr(_fe_family_on, "close_lap", lambda: None)
+    # every roster starts empty on THIS fit: the dominant-candidate early return below skips the stages that seed them, and a refit must not keep the previous fit's lists
+    seed_empty_fe_rosters(self)
     self.fe_plan_report_ = {}  # this fit's plans (``_fe_stage_planned``): the hybrid variant lanes of early_a, then the later cascades
     _X_full = X
     _dead = [c for c, reason in (getattr(self, "degenerate_columns_", None) or {}).items() if reason in ("constant", "all_nan")]

@@ -239,7 +239,7 @@ def _segmented_sse(x: np.ndarray, y: np.ndarray, tau: float) -> float:
 
 
 def _heldout_hinge_r2_uplift(
-    x: np.ndarray, y: np.ndarray, tau: float,
+    x: np.ndarray, y: np.ndarray, tau: float, prev_taus: "Sequence[float]" = (),
 ) -> float:
     """Held-out R^2 uplift of the 2-segment hinge fit over the 1-segment linear
     fit, validated on the ``%3`` stride slice.
@@ -251,6 +251,9 @@ def _heldout_hinge_r2_uplift(
     adds ~0 (often slightly negative) OOS, so the uplift sits below the floor.
     The split is the SAME deterministic stride the adaptive-Fourier detector
     uses - no RNG, so the validation is reproducible and recipe-free.
+
+    ``prev_taus`` are the breakpoints already accepted in earlier rounds: the baseline then is ``[1, x, relu(x - t) for t in prev_taus]`` and the candidate adds
+    ``relu(x - tau)`` to it, so the uplift measures a genuinely NEW slope change instead of a re-explanation of an accepted kink.
     """
     n = x.size
     if n < _HINGE_MIN_ROWS:
@@ -279,8 +282,9 @@ def _heldout_hinge_r2_uplift(
         sse = float(np.sum((y_va - pred) ** 2))
         return 1.0 - sse / yv_ss
 
-    r2_lin = _val_r2(lambda xx: stack_columns([np.ones_like(xx), xx]))
-    r2_hinge = _val_r2(lambda xx: stack_columns([np.ones_like(xx), xx, np.maximum(xx - tau, 0.0)]))
+    prev = [float(t) for t in prev_taus]
+    r2_lin = _val_r2(lambda xx: stack_columns([np.ones_like(xx), xx, *[np.maximum(xx - t, 0.0) for t in prev]]))
+    r2_hinge = _val_r2(lambda xx: stack_columns([np.ones_like(xx), xx, *[np.maximum(xx - t, 0.0) for t in prev], np.maximum(xx - tau, 0.0)]))
     if not (np.isfinite(r2_lin) and np.isfinite(r2_hinge)):
         return 0.0
     return float(r2_hinge - r2_lin)
@@ -503,7 +507,7 @@ def _detect_hinge_breakpoints(
             break
         # HELD-OUT tau-validation: the 2-segment fit at best_tau must beat plain
         # linear OOS on the %3 stride slice. This is the chance-breakpoint guard.
-        uplift = _heldout_hinge_r2_uplift(x, y, best_tau)
+        uplift = _heldout_hinge_r2_uplift(x, y, best_tau, found)
         if uplift < float(min_heldout_r2_uplift):
             break
         found.append(best_tau)

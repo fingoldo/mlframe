@@ -1,5 +1,7 @@
 """The relevance filter of the grouped aggregates scores its columns in one batched workload with the values of the per-column calls."""
 
+import importlib.util
+
 import numpy as np
 import pytest
 
@@ -7,6 +9,7 @@ from mlframe.feature_selection.filters import _grouped_agg_fe as G
 from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned, quantile_bin_columns
 
 
+@pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="the device CMI needs cupy")
 def test_batched_marginal_mi_equals_the_per_column_values(monkeypatch):
     """Thirty binned columns against a binary target: equal to ``_cmi_from_binned(column, y, None)`` to rounding."""
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT", "1")
@@ -19,8 +22,8 @@ def test_batched_marginal_mi_equals_the_per_column_values(monkeypatch):
     y_bin = G._dense_target_codes(y)
     cols = [f"c{i}" for i in range(30)]
     got = G._marginal_mis_batched(cols, binned, y_bin)
-    if got is None:
-        pytest.skip("the device CMI is not available on this host")
+    assert got is not None and set(got) == set(cols)
+    assert cols and binned
     for c, xb in zip(cols, binned):
         assert got[c] == pytest.approx(float(_cmi_from_binned(xb, y_bin, None)), abs=1e-9)
 

@@ -247,7 +247,7 @@ def _coerce_to_int_with_nan_handling(
         if nan_mask.any() and unknown_strategy == "raise":
             raise ValueError(
                 f"Recipe '{recipe_name}': numeric column '{col_name}' has "
-                f"{int(nan_mask.sum())} non-finite value(s) at transform time. Set "
+                f"{int(nan_mask.sum())} NaN/non-finite value(s) at transform time. Set "
                 f"unknown_strategy='clip' or 'sentinel' to handle silently."
             )
         codes = np.searchsorted(np.asarray(bin_edges, dtype=_crit_np_dtype()), v, side="right").astype(np.int64)
@@ -269,7 +269,7 @@ def _coerce_to_int_with_nan_handling(
                 n_nan = int(nan_mask.sum())
                 raise ValueError(
                     f"Recipe '{recipe_name}': column '{col_name}' has "
-                    f"{n_nan} non-finite value(s) at transform time. Set "
+                    f"{n_nan} NaN/non-finite value(s) at transform time. Set "
                     f"unknown_strategy='clip' or 'sentinel' to handle "
                     f"silently."
                 )

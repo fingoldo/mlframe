@@ -39,6 +39,9 @@ class EstimatorWithEarlyStopping(BaseEstimator):
         don't reliably report ``is_classifier``), every class has >=2 members, and the requested val split is large
         enough to hold at least one row per class; falls back to ``None`` (plain shuffle) otherwise.
         """
+        if not self.shuffle:
+            # train_test_split raises "Stratified train/test split is not implemented for shuffle=False".
+            return None
         y_arr = np.asarray(y)
         n = len(y_arr)
         try:

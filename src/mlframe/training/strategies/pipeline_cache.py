@@ -198,18 +198,20 @@ class PipelineCache:
         swap. Operator-set ``MLFRAME_PIPELINE_CACHE_BYTES_LIMIT`` is
         respected as an upper bound.
         """
+        # The configured limit stays untouched; the per-call effective limit follows current free RAM and recovers after a transient dip (52-F2).
+        limit = self._bytes_limit
         try:
-            self._bytes_limit = min(self._bytes_limit, _resolve_pipeline_cache_budget(self._ram_budget_fraction))
+            limit = min(self._bytes_limit, _resolve_pipeline_cache_budget(self._ram_budget_fraction))
         except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
             logger.debug("suppressed: %s", e)
             pass
-        if self._total_bytes <= self._bytes_limit:
+        if self._total_bytes <= limit:
             return
         evicted_count = 0
         bytes_freed = 0
         # Iterate over a snapshot of keys in LRU-first order; OrderedDict iteration preserves insertion order so the front is genuinely the LRU.
         for key in list(self._cache.keys()):
-            if self._total_bytes <= self._bytes_limit:
+            if self._total_bytes <= limit:
                 break
             if key == active_key:
                 continue
@@ -223,7 +225,7 @@ class PipelineCache:
             self.n_evicted += evicted_count
             logger.info(
                 "PipelineCache evicted %d entries freeing %d bytes (now %d/%d bytes, %d entries)",
-                evicted_count, bytes_freed, self._total_bytes, self._bytes_limit, len(self._cache),
+                evicted_count, bytes_freed, self._total_bytes, limit, len(self._cache),
             )
 
     def set_fitted_pipeline(self, cache_key: str, pre_pipeline: Any) -> None:

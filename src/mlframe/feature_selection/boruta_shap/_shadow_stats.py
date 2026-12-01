@@ -373,21 +373,29 @@ def find_sample(self) -> pd.DataFrame:
     Finds a sample by comparing the distributions of the anomaly scores between the sample and the original
     distribution using the KS-test. Starts of a 5% however will increase to 10% and then 15% etc. if a significant sample can not be found
     """
+    from ._fit_explain import _uses_held_out_split
+
+    frame, preds = self.X_boruta_, self.preds_
+    train_slice = getattr(self, "X_boruta_train_", None)
+    if train_slice is not None and _uses_held_out_split(self):
+        # 'test' mode: the surrogate was fitted on the train slice only, so sample (and score anomalies) from that slice, never the held-out rows.
+        frame = train_slice
+        preds = isolation_forest(train_slice[[c for c in self.X_.columns if c in train_slice.columns]], random_state=int(self.random_state) if isinstance(self.random_state, (int, np.integer)) else None)
     iteration = 0
-    size = self.get_5_percent_splits(self.X_.shape[0])
+    size = self.get_5_percent_splits(frame.shape[0])
     if size.size == 0:
         # get_5_percent_splits' np.arange(step, length, step) can come back empty on frames with
         # <=2 rows (step >= length) -- nothing to sub-sample; return the full boruta frame as-is
         # instead of raising IndexError on size[element] below.
-        return self.X_boruta_
+        return frame
     element = 0
     # ``iteration`` bounds the search per sample size; on the 20th miss we grow the
     # sample (next ``size`` element). Without incrementing it the bound never fired and a
     # frame where no sub-sample reaches the KS p>0.95 threshold looped forever.
     while True:
-        sample_indices = _sample_rng(self).choice(self.preds_.size, size=size[element], replace=False)
-        sample = np.take(self.preds_, sample_indices)
-        if ks_2samp(self.preds_, sample).pvalue > 0.95:
+        sample_indices = _sample_rng(self).choice(preds.size, size=size[element], replace=False)
+        sample = np.take(preds, sample_indices)
+        if ks_2samp(preds, sample).pvalue > 0.95:
             break
 
         iteration += 1
@@ -398,7 +406,7 @@ def find_sample(self) -> pd.DataFrame:
             if element >= len(size):
                 break
 
-    return self.X_boruta_.iloc[sample_indices]
+    return frame.iloc[sample_indices]
 
 
 def binomial_H0_test(array: Iterable[Any], n: int, p: float, alternative: str) -> list[Any]:

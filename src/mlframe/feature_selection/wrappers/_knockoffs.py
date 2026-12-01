@@ -209,11 +209,17 @@ def _knockoffs_and_swap_seed(X_arr: np.ndarray, random_state: int | None) -> tup
     The knockoffs are built from the raw values (``make_gaussian_knockoffs`` handles NaN itself); only the real slot is mean-imputed afterwards,
     since a NaN left there would reveal which slot is real (15-F19).
     """
-    knockoff_seed, swap_seed = np.random.SeedSequence(random_state).spawn(2)
+    knockoff_seed, swap_seed, impute_seed = np.random.SeedSequence(random_state).spawn(3)
     X_tilde = make_gaussian_knockoffs(X_arr, random_state=int(knockoff_seed.generate_state(1)[0]))
     X_f = X_arr.astype(np.float64, copy=False)  # Intentional float64: the knockoff construction is solved in double
     if np.isnan(X_f).any():
-        X_arr = np.where(np.isnan(X_f), np.nanmean(X_f, axis=0), X_arr)
+        # Impute the real slot with a random draw (column mean + std * N(0,1)) like the knockoff slot, which is mean + noise on NaN rows;
+        # a constant mean would be a perfect marker of the real slot (B-F2).
+        nan_mask = np.isnan(X_f)
+        col_mean = np.where(np.isfinite(np.nanmean(X_f, axis=0)), np.nanmean(X_f, axis=0), 0.0)
+        col_std = np.where(np.isfinite(np.nanstd(X_f, axis=0)), np.nanstd(X_f, axis=0), 0.0)
+        draws = col_mean + col_std * np.random.default_rng(impute_seed).standard_normal(X_f.shape)
+        X_arr = np.where(nan_mask, draws, X_arr)
     return X_arr, X_tilde, swap_seed
 
 

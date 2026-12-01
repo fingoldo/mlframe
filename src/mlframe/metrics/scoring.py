@@ -40,6 +40,12 @@ def _fast_rmse_kernel(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return float((s / n) ** 0.5)
 
 
+def _check_same_shape_or_raise(name: str, y_true: np.ndarray, y_pred: np.ndarray) -> None:
+    """Raise ``ValueError`` when the two arrays differ in shape: the kernel reads ``y_pred[i]`` unchecked and a (N,) vs (N,1) pair would broadcast to NxN (audit 34-F8)."""
+    if np.shape(y_true) != np.shape(y_pred):
+        raise ValueError(f"{name}: y_true shape {np.shape(y_true)} != y_pred shape {np.shape(y_pred)}.")
+
+
 def fast_rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Numba single-pass RMSE. ~37x faster than np.sqrt(np.mean((y - p)**2))
     on n=100k float64 (889us -> 24us). Used by the honest-diagnostics
@@ -59,6 +65,7 @@ def fast_rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     (no harm), float64+float32 3.90x. Bit-equivalent across all dtype
     pairs (numba's mixed-dtype subtract widens to float64 same as the
     explicit cast did)."""
+    _check_same_shape_or_raise("fast_rmse", y_true, y_pred)
     if np.shape(y_true)[0] == 0:
         return float("nan")  # no rows: the kernel would divide by zero; rmse_loss returns NaN here too (audit 25-F42)
     y_true = np.ascontiguousarray(y_true)
@@ -70,6 +77,7 @@ def rmse_loss(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Root mean squared error."""
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
+    _check_same_shape_or_raise("rmse_loss", y_true, y_pred)
     return float(np.sqrt(np.mean((y_true - y_pred) ** 2)))
 
 

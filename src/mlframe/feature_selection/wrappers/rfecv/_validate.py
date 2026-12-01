@@ -198,6 +198,8 @@ def _sanitize_X_inputs(self, X, y):
     if _fg:
         for _members in _fg.values():
             _group_protected.update(_members)
+    # 32-F9: pinned columns are exempt from the dup / near-dup / ID-like drops too (same contract as the E1 leakage fix).
+    _group_protected.update(getattr(self, "must_include", None) or [])
 
     X = _drop_exact_duplicate_columns(self, X, _group_protected)
 
@@ -269,6 +271,10 @@ def _drop_degenerate_columns(self, X):
                             degenerate.append(col)
                     except TypeError:
                         continue
+        # 32-F9: a pinned (must_include) column is never dropped here; _resolve_must_include would otherwise blame the user's list.
+        _pinned = set(getattr(self, "must_include", None) or [])
+        if _pinned:
+            degenerate = [_c for _c in degenerate if _c not in _pinned]
         if degenerate:
             if getattr(self, "verbose", 0):
                 logger.info(

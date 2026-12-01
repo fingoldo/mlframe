@@ -45,7 +45,7 @@ time-series targets, and prefer rolling windows / a bounded lag set over unbound
 from __future__ import annotations
 
 import logging
-from typing import Sequence
+from typing import Any, Sequence
 
 import numba
 import numpy as np
@@ -195,6 +195,34 @@ def _group_row_slices(codes_sorted: np.ndarray, n_codes: int) -> list[np.ndarray
 # Expanding aggregations
 # ---------------------------------------------------------------------------
 
+@numba.njit(cache=True, nogil=True)
+def _tie_block_first_njit(times_sorted, group_codes, n_groups):
+    """For every row of the (entity, time)-sorted stream, the stream index of the FIRST row of its tie block (rows of one entity sharing the same timestamp).
+
+    The positional fit kernels read the state BEFORE a row; reading it at the first row of the tie block instead gives a strict-in-time past, the same contract the replay keeps."""
+    n = times_sorted.size
+    first = np.empty(n, dtype=np.int64)
+    blk = np.zeros(n_groups, dtype=np.int64)
+    last_t = np.zeros(n_groups, dtype=times_sorted.dtype)
+    seen = np.zeros(n_groups, dtype=np.bool_)
+    for i in range(n):
+        g = group_codes[i]
+        t = times_sorted[i]
+        if not (seen[g] and t == last_t[g]):
+            blk[g] = i
+            last_t[g] = t
+            seen[g] = True
+        first[i] = blk[g]
+    return first
+
+
+def _tie_block_first(times_sorted: np.ndarray, codes_sorted: np.ndarray, n_codes: int) -> np.ndarray:
+    """:func:`_tie_block_first_njit` over a datetime (as int64 ns) or numeric time axis already in stream order."""
+    t = np.asarray(times_sorted)
+    t = t.astype("datetime64[ns]").astype(np.int64) if np.issubdtype(t.dtype, np.datetime64) else np.ascontiguousarray(t, dtype=np.float64)  # Intentional float64: epoch-scale time axis exceeds float32 resolution
+    return np.asarray(_tie_block_first_njit(t, np.ascontiguousarray(codes_sorted, dtype=np.int64), max(int(n_codes), 1)))
+
+
 _EXPANDING_STAT_CODE = {"count": 0, "mean": 1, "std": 2, "min": 3, "max": 4}
 
 @numba.njit(cache=True, nogil=True)
@@ -294,6 +322,8 @@ def generate_expanding_agg_features(
     n_codes = int(codes_sorted.max()) + 1 if codes_sorted.size else 0
     times_ord = time_vals[order]
     row_slices = _group_row_slices(codes_sorted, n_codes)
+    # Rows of one entity sharing a timestamp all see only the strictly earlier past, as the replay does (the positional kernel alone let a row see its same-timestamp predecessors).
+    tie_first = _tie_block_first(times_ord, codes_sorted, n_codes)
     # The per-entity history is split out of ONE whole-array ``tolist`` per column and sliced by the group bounds, instead of two ``tolist`` calls (and a ``str`` of the key) per entity per value column
     # (86000 entities x 6 columns made 1.0 million small calls, 2.0 s of a 2.8 s pass at 100000 rows). The lists hold the same Python values in the same order; the time lists are shared by the value columns.
     group_rows = np.concatenate(row_slices) if row_slices else np.empty(0, dtype=np.int64)
@@ -312,7 +342,7 @@ def generate_expanding_agg_features(
         v_all = vals_sorted[group_rows].tolist()
         history: dict[str, dict] = {ent_keys[g]: {"t": t_lists[g], "v": v_all[group_bounds[g] : group_bounds[g + 1]]} for g in range(len(row_slices))}
         for stat in stats:
-            res_sorted = _expanding_stat_past_only(vals_sorted, codes_sorted, stat)
+            res_sorted = _expanding_stat_past_only(vals_sorted, codes_sorted, stat)[tie_first]
             prior = _global_prior(vals, stat)
             res_sorted = np.where(np.isfinite(res_sorted), res_sorted, prior)
             res = res_sorted[inv_order]
@@ -425,6 +455,8 @@ def generate_lag_features(
     n_codes = int(codes_sorted.max()) + 1 if codes_sorted.size else 0
     row_slices = _group_row_slices(codes_sorted, n_codes)
     lags_arr = np.asarray(lags, dtype=np.int64)
+    # a lag counts positions strictly before the row's timestamp: rows sharing an entity and a timestamp read the lag of their tie block's first row (as the replay does)
+    tie_first = _tie_block_first(times_sorted, codes_sorted_i64, n_codes)
 
     for value_col in value_cols:
         vals = np.asarray(X[value_col].to_numpy(), dtype=_STAT_DTYPE)
@@ -445,7 +477,7 @@ def generate_lag_features(
         # at the default 3 lags).
         lag_outputs = _lag_ring_buffer_njit(vals_sorted, codes_sorted_i64, lags_arr, max(n_codes, 1))
         for k, lag in enumerate(lags):
-            res_sorted = np.where(np.isfinite(lag_outputs[k]), lag_outputs[k], prior)
+            res_sorted = np.where(np.isfinite(lag_outputs[k][tie_first]), lag_outputs[k][tie_first], prior)
             res = res_sorted[inv_order]
             name = engineered_name_lag(value_col, ent_label, lag)
             encoded[name] = res
@@ -604,6 +636,9 @@ def apply_temporal_expanding(X_test: pd.DataFrame, recipe_extra: dict) -> np.nda
     h_vals: dict[str, np.ndarray] = {}
     h_pos: dict[str, int] = {}
     seeded: set[str] = set()
+    # Test rows of one entity sharing a timestamp are queued and folded only once a later timestamp arrives, so a row never sees its same-timestamp predecessors (the fit's contract).
+    pend_t: dict[str, Any] = {}
+    pend_v: dict[str, list] = {}
 
     def _fold(ent: str, v: float) -> None:
         """Fold one strictly-past value ``v`` (train history or earlier test row) into entity ``ent``'s running count/sum/Welford-M2/min/max accumulators."""
@@ -649,6 +684,11 @@ def apply_temporal_expanding(X_test: pd.DataFrame, recipe_extra: dict) -> np.nda
             _init(ent)
         # Fold train history strictly earlier than this row's timestamp (leak-safe merge, not one-shot seeding).
         t = times_num[idx]
+        if ent in pend_t and t != pend_t[ent]:
+            for _pv in pend_v[ent]:
+                if np.isfinite(_pv):
+                    _fold(ent, _pv)
+            pend_v[ent] = []
         _ht = h_times[ent]
         _hv = h_vals[ent]
         _p = h_pos[ent]
@@ -661,9 +701,8 @@ def apply_temporal_expanding(X_test: pd.DataFrame, recipe_extra: dict) -> np.nda
         cnt = acc_n[ent]
         if cnt > 0:
             out[idx] = _expanding_readout(stat, ent, acc_n, acc_sum, acc_mean, acc_m2, acc_min, acc_max)
-        v = vals[idx]
-        if np.isfinite(v):
-            _fold(ent, v)
+        pend_t[ent] = t
+        pend_v.setdefault(ent, []).append(float(vals[idx]))
     return out
 
 def _reduce_expanding(arr: np.ndarray, stat: str) -> float:
@@ -698,6 +737,9 @@ def apply_temporal_lag(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
     h_sorted: dict[str, tuple] = {}
     h_pos: dict[str, int] = {}
     buffers: dict[str, list] = {}
+    # same-timestamp test rows of one entity are queued and appended once a later timestamp arrives (strict-in-time lag, like the fit)
+    pend_t: dict[str, Any] = {}
+    pend_v: dict[str, list] = {}
 
     def _hist(ent: str) -> tuple:
         """Return entity ``ent``'s time-sorted (times, values) train-history arrays, falling back to an all-``-inf`` time axis for legacy recipes without stored timestamps."""
@@ -725,6 +767,9 @@ def apply_temporal_lag(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
         _p = h_pos[ent]
         t = times_num[idx]
         buf = buffers[ent]
+        if ent in pend_t and t != pend_t[ent]:
+            buf.extend(pend_v[ent])
+            pend_v[ent] = []
         while _p < _ht.size and _ht[_p] < t:
             buf.append(float(_hv[_p]))
             _p += 1
@@ -733,7 +778,8 @@ def apply_temporal_lag(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
             cand = buf[-lag]
             if np.isfinite(cand):
                 out[idx] = cand
-        buf.append(vals[idx])
+        pend_t[ent] = t
+        pend_v.setdefault(ent, []).append(vals[idx])
     return out
 
 # ---------------------------------------------------------------------------

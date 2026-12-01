@@ -128,13 +128,15 @@ def apply_confidence_shrinkage(
         conf = confidences.get(name, min_confidence)
         if seg_arr is not None and isinstance(conf, dict):
             seg_arr = np.asarray(seg_arr)
-            weight_arr = np.empty(pred.shape[0], dtype=np.float64)
+            weight_arr = np.zeros(pred.shape[0], dtype=np.float64)  # rows matching no segment (NaN ids) stay fully shrunk
             for seg in np.unique(seg_arr):
                 if seg not in conf:
                     seg_weight = 0.0  # a segment without a confidence is fully shrunk, as the docstring states
                 else:
                     seg_conf = conf[seg]
-                    if span <= 0:
+                    if seg_conf <= min_confidence:
+                        seg_weight = 0.0  # at or below the no-signal level: fully shrunk, whatever ``hi`` is
+                    elif span <= 0:
                         seg_weight = 1.0 if seg_conf >= hi else 0.0
                     else:
                         seg_weight = float(np.clip((seg_conf - min_confidence) / span, 0.0, 1.0))
@@ -143,6 +145,8 @@ def apply_confidence_shrinkage(
             continue
         if name not in confidences:
             weight = 0.0  # a missing output is fully shrunk (the documented fallback), including when there are no confidences at all
+        elif conf <= min_confidence:  # type: ignore[operator]
+            weight = 0.0  # at or below the no-signal level: fully shrunk, whatever ``hi`` is
         elif span <= 0:
             weight = 1.0 if conf >= hi else 0.0  # type: ignore[operator]
         else:

@@ -252,7 +252,7 @@ def _split_early_stopping_val(
 
 def _fold_slice_is_empty(
     nfold: Any,
-    current_features: Any,
+    searched_n: int,
     X_train: Any,
     y_train: Any,
     X_test: Any,
@@ -276,7 +276,7 @@ def _fold_slice_is_empty(
         )
         with _FOLD_STATE_LOCK:
             add_fold_score(scores, nfold, np.nan)
-            feature_importances[f"{len(current_features)}_{nfold}"] = {}
+            feature_importances[f"{searched_n}_{nfold}"] = {}
         return True
     # Empty-TEST guard (symmetric to the empty-train guard above): the same upstream filtering can collapse the
     # TEST slice to 0 rows on a fold, and scoring(...) on a 0-row slice then raises and ABORTS the whole
@@ -291,7 +291,7 @@ def _fold_slice_is_empty(
         )
         with _FOLD_STATE_LOCK:
             add_fold_score(scores, nfold, np.nan)
-            feature_importances[f"{len(current_features)}_{nfold}"] = {}
+            feature_importances[f"{searched_n}_{nfold}"] = {}
         return True
     return False
 
@@ -327,6 +327,7 @@ def _fit_score_one_estimator(
     importance_getter: Any,
     must_include_resolved: Any,
     n_estimators: int,
+    current_features_n: Optional[int] = None,
     keep_estimators: Any,
     fitted_estimators: dict,
 ) -> tuple[Any, Optional[tuple[str, dict]]]:
@@ -398,7 +399,8 @@ def _fit_score_one_estimator(
         _fi = _fi_full
 
     _est_suffix = f"_e{est_idx}" if n_estimators > 1 else ""
-    _key = f"{len(current_features)}_{nfold}{_est_suffix}"
+    # F7: key by the SEARCHED N (unmasked), not the per-fold prescreen-masked length.
+    _key = f"{current_features_n if current_features_n is not None else len(current_features)}_{nfold}{_est_suffix}"
     # F14: if THIS estimator's score on THIS fold was NaN, drop its FI from the voting pool. A failed/degenerate
     # estimator-fold pair should not contribute to the next-subset rank vote. Keep the score in _est_scores so the across-estimator
     # aggregation (min) still sees it (and propagates NaN to the score curve, which is the diagnostic signal). Opt-out via
@@ -507,6 +509,7 @@ def _eval_fold_body(
     if self.min_train_size and len(train_index) < self.min_train_size:
         return None
 
+    _searched_n = len(current_features)
     current_features = _apply_fold_prescreen(self, train_index, current_features)
 
     train_index = _subsample_train_index(train_index, frac, fold_seed)
@@ -566,7 +569,7 @@ def _eval_fold_body(
     _calibrate_catboost_text_processing(val_cv, estimator_type, _filtered_fit_params, fitted_estimator, X_train)
 
     # Empty train/test slice guard: skips the fold with a NaN score (see ``_fold_slice_is_empty``).
-    if _fold_slice_is_empty(nfold, current_features, X_train, y_train, X_test, y_test, scores, feature_importances):
+    if _fold_slice_is_empty(nfold, _searched_n, X_train, y_train, X_test, y_test, scores, feature_importances):
         return None
     # Multi-estimator: fit ALL estimators (singular case is a len-1 list). Score per fold = mean across estimators; FI runs stored under separate keys ("{N}_{fold}" for singular, "{N}_{fold}_e{idx}" for multi) so the voting layer treats each estimator's importances as an independent run.
     _est_scores = []
@@ -574,7 +577,7 @@ def _eval_fold_body(
     for _est_idx, _est_proto in enumerate(estimators_list):
         _score, _fi_run = _fit_score_one_estimator(
             self, est_idx=_est_idx, est_proto=_est_proto, first_fitted=fitted_estimator, nfold=nfold, fold_seed=fold_seed,
-            train_index=train_index, true_train_index=true_train_index, fit_features=fit_features, current_features=current_features,
+            train_index=train_index, true_train_index=true_train_index, fit_features=fit_features, current_features=current_features, current_features_n=_searched_n,
             X=X, X_estimator=X_estimator, X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test, X_val=X_val,
             temp_fit_params=temp_fit_params, filtered_fit_params=_filtered_fit_params, per_type_fit_params=_per_type_fit_params, fold_train_sw=_fold_train_sw,
             fold_test_sw=_fold_test_sw, frac=frac, val_cv=val_cv, estimator_type=estimator_type, scoring=scoring,

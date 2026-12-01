@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 _MAX_PAIRS_PER_TABLE = 4_000_000
 #: Tables kept (one per target and form list).
 _MAX_TABLES = 2
+#: Row signatures remembered. Past this the ids AND the tables (keyed by those ids) are dropped together, so a long-lived process running many fits over different data does not grow without bound.
+_MAX_UIDS = 200_000
 
 _LOCK = threading.Lock()
 _UIDS: "dict[tuple, int]" = {}
@@ -38,6 +40,9 @@ def _row_ids(operand_matrix: np.ndarray) -> np.ndarray:
 
     sigs = [operand_signature(np.ascontiguousarray(operand_matrix[i])) for i in range(int(operand_matrix.shape[0]))]
     with _LOCK:
+        if len(_UIDS) + len(sigs) > _MAX_UIDS:
+            _UIDS.clear()
+            _TABLES.clear()  # the stored codes are made of the cleared ids
         return np.fromiter((_UIDS.setdefault(s, len(_UIDS)) for s in sigs), dtype=np.int64, count=len(sigs))
 
 

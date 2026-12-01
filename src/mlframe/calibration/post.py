@@ -372,8 +372,8 @@ def get_postcalibrators(calib_target: np.ndarray, num_bins: int) -> list[NamedCa
         VennAbersCalibrator = None
 
     calibrators = [
-        named_calibrator(CalibratedClassifierCV(method="sigmoid", ensemble=False), name="CalibratedClassifierCV", param_str="method=sigmoid", lib="sklearn"),
-        named_calibrator(CalibratedClassifierCV(method="isotonic", ensemble=False), name="CalibratedClassifierCV", param_str="method=isotonic", lib="sklearn"),
+        named_calibrator(CalibratedClassifierCV(method="sigmoid", ensemble=False), name="CalibratedClassifierCV", param_str="method=sigmoid", lib="sklearn", transform_method_name="predict_proba"),
+        named_calibrator(CalibratedClassifierCV(method="isotonic", ensemble=False), name="CalibratedClassifierCV", param_str="method=isotonic", lib="sklearn", transform_method_name="predict_proba"),
     ]
     if mli is not None:
         calibrators.append(named_calibrator(mli.SplineCalib(), lib="mli"))
@@ -867,10 +867,20 @@ def _values_overlap_fraction(a: np.ndarray, b: np.ndarray, max_rows: int = 2_000
         return 0.0
     shorter, longer = (a, b) if a.shape[0] <= b.shape[0] else (b, a)
     try:
-        longer_set = {tuple(np.atleast_1d(row).tolist()) for row in longer}
-        hits = sum(1 for row in shorter if tuple(np.atleast_1d(row).tolist()) in longer_set)
-    except TypeError as _exc:
-        logger.debug("_values_overlap_fraction fell back to its default after %s", type(_exc).__name__)
+        s2 = np.ascontiguousarray(shorter.reshape(shorter.shape[0], -1), dtype=np.float64)
+        l2 = np.ascontiguousarray(longer.reshape(longer.shape[0], -1), dtype=np.float64)
+        if s2.shape[1] != l2.shape[1]:
+            return 0.0
+        _, inv = np.unique(np.concatenate([s2, l2], axis=0), axis=0, return_inverse=True)
+        inv = np.asarray(inv).ravel()
+        inv_s, inv_l = inv[: s2.shape[0]], inv[s2.shape[0] :]
+        # Low-cardinality outputs (shallow trees, rounded / saturated probabilities) share row VALUES across disjoint splits by construction, so a value
+        # match is not evidence of reuse: only high-cardinality rows are informative (same gate as ``_check_target_identity``).
+        if np.unique(inv_s).size <= 0.5 * s2.shape[0]:
+            return 0.0
+        hits = int(np.isin(inv_s, inv_l).sum())
+    except (TypeError, ValueError) as _exc:  # 0.0 reads as "no overlap", the safe side for a leak guard that only raises on a high fraction
+        log_throttle(logger, "values_overlap_fraction_failed", logging.WARNING, "_values_overlap_fraction fell back to 0.0 (no overlap) after %s", type(_exc).__name__)
         return 0.0
     return float(hits / shorter.shape[0])
 

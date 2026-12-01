@@ -49,13 +49,6 @@ def apply_event_proximity_decay_composite_fe(
     cap_after = getattr(config, "event_proximity_decay_cap_after", None)
     column_prefix = getattr(config, "event_proximity_decay_column_prefix", "event_proximity")
 
-    if metadata is not None:
-        metadata["event_proximity_decay_event_dates"] = event_dates
-        metadata["event_proximity_decay_cap"] = cap
-        metadata["event_proximity_decay_cap_before"] = cap_before
-        metadata["event_proximity_decay_cap_after"] = cap_after
-        metadata["event_proximity_decay_column_prefix"] = column_prefix
-
     ts_arr = np.asarray(timestamps)
 
     def _slice(idx: Optional[np.ndarray], n_rows: int) -> Optional[np.ndarray]:
@@ -94,6 +87,13 @@ def apply_event_proximity_decay_composite_fe(
             logger.warning("apply_event_proximity_decay_composite_fe: step failed for split %r; skipping the step for all splits.", split_name, exc_info=True)
             return train_df, val_df, test_df
 
+    # Persist the replay config only when the train split really got the columns (51-F3): metadata must not claim a step that did not run.
+    if metadata is not None and out["train"] is not train_df:
+        metadata["event_proximity_decay_event_dates"] = event_dates
+        metadata["event_proximity_decay_cap"] = cap
+        metadata["event_proximity_decay_cap_before"] = cap_before
+        metadata["event_proximity_decay_cap_after"] = cap_after
+        metadata["event_proximity_decay_column_prefix"] = column_prefix
     return out["train"], out["val"], out["test"]
 
 

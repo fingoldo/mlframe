@@ -117,25 +117,28 @@ def shared_attribute_edges(
             continue
         mem = members if t is None else members[np.argsort(t[members], kind="stable")]  # ascending time within the group
         t_mem = t[mem] if t is not None else np.empty(0, dtype=np.float64)
-        for pos in range(m):
-            i = mem[pos]
-            if t is not None:
-                # STRICTLY earlier by timestamp VALUE, not by position in the sort. Slicing at ``pos`` linked rows
-                # sharing an identical timestamp as if one were in the other's past -- and day-granularity
-                # timestamps are the common case for a transactions or affiliation table, so a group at times
-                # [5, 5, 5] had its third row aggregating two contemporaneous labels through a feature the module
-                # documents as past-only. The sibling ``knn_graph_edges`` in this file already uses the strict
-                # value comparison; this matches it.
-                cut = np.searchsorted(t_mem, t_mem[pos], side="left")
-                lo = 0 if max_neighbours is None else max(0, cut - max_neighbours)
-                partners = mem[lo:cut]
-            else:
-                # one undirected edge per pair (upper triangle) -> graph_structural_features symmetrizes correctly
-                hi = m if max_neighbours is None else min(m, pos + 1 + max_neighbours)
-                partners = mem[pos + 1 : hi]
-            if partners.size:
-                src_list.append(np.full(partners.shape[0], i, dtype=np.int64))
-                dst_list.append(partners.astype(np.int64))
+        if t is not None:
+            # STRICTLY earlier by timestamp VALUE, not by position in the sort. Slicing at the row's own position linked rows
+            # sharing an identical timestamp as if one were in the other's past -- and day-granularity
+            # timestamps are the common case for a transactions or affiliation table, so a group at times
+            # [5, 5, 5] had its third row aggregating two contemporaneous labels through a feature the module
+            # documents as past-only. The sibling ``knn_graph_edges`` in this file already uses the strict
+            # value comparison; this matches it.
+            hi_idx = np.searchsorted(t_mem, t_mem, side="left")
+            lo_idx = np.zeros(m, dtype=np.int64) if max_neighbours is None else np.maximum(0, hi_idx - max_neighbours)
+        else:
+            # one undirected edge per pair (upper triangle) -> graph_structural_features symmetrizes correctly
+            pos = np.arange(m, dtype=np.int64)
+            lo_idx = pos + 1
+            hi_idx = np.full(m, m, dtype=np.int64) if max_neighbours is None else np.minimum(m, pos + 1 + max_neighbours)
+        # Vectorised per group (audit 05-F21): one repeat/offset expansion instead of a Python searchsorted + np.full per row.
+        counts = np.maximum(hi_idx - lo_idx, 0).astype(np.int64)
+        total = int(counts.sum())
+        if total:
+            starts_rep = np.repeat(np.cumsum(counts) - counts, counts)
+            partner_pos = np.repeat(lo_idx, counts) + (np.arange(total, dtype=np.int64) - starts_rep)
+            src_list.append(np.repeat(mem, counts).astype(np.int64))
+            dst_list.append(mem[partner_pos].astype(np.int64))
     if skipped:
         logger.warning("shared_attribute_edges: skipped %d group(s) larger than max_group_size=%s.", skipped, max_group_size)
     if not src_list:

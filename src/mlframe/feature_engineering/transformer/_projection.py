@@ -15,7 +15,7 @@ import logging
 import numba
 import numpy as np
 
-from ._utils import require_seed
+from ._utils import NCA_MAX_FIT_ROWS, require_seed, stratified_fit_subsample
 
 logger = logging.getLogger(__name__)
 
@@ -254,7 +254,8 @@ def build_nca_projection(
     with _w.catch_warnings():
         _w.simplefilter("ignore")
         try:
-            nca.fit(X_s, y_bin)
+            _fit_idx = stratified_fit_subsample(y_bin, NCA_MAX_FIT_ROWS, seed)
+            nca.fit(X_s[_fit_idx], y_bin[_fit_idx])
         except Exception as exc:
             logger.info("build_nca_projection: NCA fit failed (%s); falling back to random.", exc)
             return build_random_projections(d_input=d_input, n_heads=n_heads, head_dim=head_dim, seed=seed, dtype=dtype)

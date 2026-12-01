@@ -766,6 +766,27 @@ def _apply_suite_ensemble(all_probs, all_calib_flags, metadata, per_target_probs
         results["predictions"]["ensemble"] = ensemble_preds
 
 
+def _first_member(models, tt, tname):
+    """First trained member of ``models[tt][tname]`` (it carries the quantile-alpha list), or None when the structure is absent."""
+    try:
+        members = (models or {}).get(tt, {}).get(tname, []) or []
+        return members[0] if members else None
+    except (AttributeError, IndexError, TypeError):  # best-effort: no member means no quantile alphas, and the caller then predicts without the crossing repair
+        return None
+
+
+def _fix_quantile_crossing_best_effort(combined, q_alphas):
+    """Sort-repair crossing quantile columns of a single member's probabilities; keeps the unfixed (possibly crossing) values when the repair fails."""
+    if q_alphas is not None and combined.ndim == 2 and combined.shape[1] == len(q_alphas):
+        try:
+            from mlframe.training.quantile_postproc import fix_quantile_crossing
+
+            return fix_quantile_crossing(combined, q_alphas, mode="sort")
+        except Exception as _qe:  # best-effort: keeps the unfixed (possibly crossing) quantile probs
+            log_throttle(logger, "predict_fix_quantile_crossing_failed", logging.WARNING, "predict_from_models: fix_quantile_crossing failed: %s", _qe)
+    return combined
+
+
 def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_probs, metadata, models, per_target_member_names, per_target_calib_flags, all_calib_flags, all_preds, per_target_preds):
     """Block of predict_from_models starting at ``if len(all_probs) > 1:``."""
     from mlframe.training.core.predict import _combine_probs, _resolve_chosen_ensemble_params, _select_trained_members, _resolve_chosen_flavour, _resolve_quantile_alphas
@@ -789,12 +810,7 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
             _ens_params = _resolve_chosen_ensemble_params(metadata, _tt, _tname)
             _rrf_k_replay = int(_ens_params.get("rrf_k", 60))
             _key = f"{_tt}_{_tname}"
-            _sample_model = None
-            try:
-                _members = (models or {}).get(_tt, {}).get(_tname, []) or []
-                _sample_model = _members[0] if _members else None
-            except (AttributeError, IndexError, TypeError):
-                _sample_model = None
+            _sample_model = _first_member(models, _tt, _tname)
             _q_alphas = _resolve_quantile_alphas(metadata, _tt, _tname, _sample_model)
             _probs_list, _cal_flags_sel, _weights_sel = _select_trained_members(_probs_list, per_target_member_names.get((_tt, _tname), []),
                                                                                 per_target_calib_flags.get((_tt, _tname)), _ens_params, target_label=f"{_tt}/{_tname}")
@@ -808,13 +824,7 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
                     precomputed_weights=_weights_sel,
                 )
             else:
-                _combined = _probs_list[0]
-                if _q_alphas is not None and _combined.ndim == 2 and _combined.shape[1] == len(_q_alphas):
-                    try:
-                        from mlframe.training.quantile_postproc import fix_quantile_crossing
-                        _combined = fix_quantile_crossing(_combined, _q_alphas, mode="sort")
-                    except Exception as _qe:  # best-effort: keeps the unfixed (possibly crossing) quantile probs
-                        log_throttle(logger, "predict_fix_quantile_crossing_failed", logging.WARNING, "predict_from_models: fix_quantile_crossing failed: %s", _qe)
+                _combined = _fix_quantile_crossing_best_effort(_probs_list[0], _q_alphas)
             results["per_target_probabilities"][_key] = _combined
             _ens_thr = get_decision_threshold(metadata, f"{_tt}|{_tname}", DEFAULT_PROBABILITY_THRESHOLD)
             if _combined.ndim == 2:
@@ -840,6 +850,18 @@ def _predict_from_model_len_all_probs(all_probs, verbose, results, per_target_pr
         # predict_proba) -> scipy.stats.mode majority voting. Mirrors
         # the fix in ``predict_mlframe_models_suite`` -- this entry
         # point had the same regression-via-mode bug.
+        from mlframe.training.core._predict_composite_routing import has_single_original_target
+
+        if not has_single_original_target(per_target_preds, metadata):
+            # Several original targets: a suite-wide stack/mean mixes different quantities (and raises on mixed shapes); keep per-target results only.
+            from mlframe.models.ensembling import combine_float_predictions
+            from mlframe.training.core._predict_composite_routing import per_original_target_float_ensembles
+            from mlframe.training.core._predict_main_suite import _resolve_float_ensemble_flavour
+
+            results["per_target_predictions"] = per_original_target_float_ensembles(
+                per_target_preds, metadata, lambda _m: combine_float_predictions(_m, flavour=_resolve_float_ensemble_flavour(metadata)),
+            )
+            return
         _stacked = np.stack(all_preds)
         if np.issubdtype(_stacked.dtype, np.floating):
             from mlframe.models.ensembling import combine_float_predictions

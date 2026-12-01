@@ -49,3 +49,33 @@ Scope: all 73 files of `audits/2026-11-30/manifests/01_root_modules_etc-1.txt` (
 - `post.py` inner-CV path (per-fold deep copy, held-out predictions, full refit for the persisted calibrator), `_assemble_metrics_df`, `should_run`, name-collision handling.
 - `isotonic_risk`, `asymmetric_rescale` (fold CV has no leakage; factor selection is on the train split only), `group_bias_correction` (canonical group keys, finite-row filter, dropna semantics), `prediction_band_correction` (zero-mean resamples skipped and counted), `smoothed_override`, `sticky_state_persistence_floor.apply_*` (copy-on-write, rest-mass renormalisation), `threshold_optimizer` stability report (fits on the train side, scores held-out), `quality.py` PIT statistics (A-D kernel formula, chi-square expectation, Miller-Madow clamp), `ensembling` odds-combine kernels and prior correction.
 - All `calibration/_benchmarks/*.py` other than the three listed above, and the two root `_benchmarks/*.py`: seeds are fixed, the compared implementations are the ones named, and `bench_ensemble_rrf` matches `models/ensembling/base.py::_rrf_aggregate_probs` in structure (tie-breaking differences are documented in the script).
+
+- 01-F1: FIXED. policy.py _normalize_binary_labels: float labels now return float64 with NaN preserved (kernel skips non-finite y) instead of an int64 cast of the unfiltered array; {-1,1} remap keeps NaN too. Tests: test_w1201_p2_batch_01.py::test_f1
+
+- 01-F2: FIXED. policy.py _heldout_ece_inner_cv skips held-out folds with fewer than 2 distinct finite labels, so rare-event OOF no longer raises out of pick_best_calibrator. Tests: test_f2
+
+- 01-F3: FIXED. post.py: both CalibratedClassifierCV zoo entries get transform_method_name=predict_proba, so they return probabilities, not hard 0/1 labels. The identity-base refit variant was not done. Tests: test_f3
+
+- 01-F4: FIXED. post.py _values_overlap_fraction is vectorised (np.unique axis=0 on both arrays) and returns 0.0 when the shorter array has <=50% unique rows (low-cardinality outputs). Tests: test_f4
+
+- 01-F5: FIXED. _post_train_calibrators.py _check_index_overlap skips when either index is a pd.RangeIndex (positional, not a row id); added the pandas import. Tests: test_f5
+
+- 01-F6: FIXED. The guard now compares each model's own calib array with its own test_probs (M calls, not MxM) when the array count equals the model count. The M x M behaviour stays as a fallback when counts differ. The Python-tuple hashing was removed under F4. _train_one_model_postcalibrators was also renamed to _guard_calib_test_overlap (the 01-F26 rename); the existing test tests/test_cluster22_throttle_key_stable.py was retargeted to the new name. Tests: test_f6
+
+- 01-F7: FIXED. _ktc_dispatch.py tuner times the parallel kernel under parallel_kernel_entry(); ensembling.py _dispatch and _dispatch_weighted wrap the njit_parallel calls in it. Tests: test_f7
+
+- 01-F8: FIXED. confidence_shrinkage.py: weight_arr is np.zeros, so NaN-segment rows get the documented fully-shrunk weight deterministically. Tests: test_f8
+
+- 01-F9: FIXED. confidence_shrinkage.py: conf <= min_confidence gives weight 0 first, in both the scalar and the segment branches, before the span<=0 logic. Tests: test_f9
+
+- 01-F10: RESOLVED. threshold_optimizer.py apply_decision_threshold already initialises preds from the global threshold (about lines 262-269), so NaN-group rows are never uninitialised. A regression test was added to pin it. Tests: test_f10
+
+- 01-F11: FIXED. group_zero_sum_constraint.py: new _finite_row_codes excludes rows with non-finite prediction or weight from group sums, shifts and residuals. Those rows stay unchanged and the rest of the group is still corrected. The throttled warning for non-finite rows was not added. Tests: test_f11
+
+- 01-F12: FIXED. smoothed_override_backtest.py: _safe_threshold_from returns inf when no bucket is safe, so conf>=thr selects no row, including rows at confidence exactly 1.0. Tests: test_f12
+
+- 01-F13: FIXED. _nested_parallel_scan.py: seen is now a dict of the best depth budget per node. A node is skipped only if already expanded with at least the current budget, and callees are iterated in sorted order. The test injects the bad callee order (long chain first), which the old code failed on. Tests: test_f13
+
+- 01-F14: FIXED. _numba_cache_deps.py: the decorator regex allows leading indent and underscore aliases (@_njit), and the def regex allows any indent. policy.py and ensembling.py now report 3 and 4 jit names (previously 0). Tests: test_f14
+
+- 01-F15: PARTIAL. _ktc_dispatch_shared.py get_ktc_cache narrows the debug path to ImportError and WARNs (throttled) on any other exception. The calibration _get_cache duplicate is kept, because existing tests patch and assert on it (tests/calibration/test_calibration_fixes.py and tests/inference/test_ktc_dispatch_functions.py); deleting it is a separate refactor. Tests: test_f15

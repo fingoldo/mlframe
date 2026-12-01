@@ -19,3 +19,5 @@ Scope: manifest 30_feature_selection-23 (55 files) at master c7cba51dc. Coverage
 - hetero_vote.py: `_cv_skill` uses seeded StratifiedKFold or KFold and logs scoring failures at WARNING.
 - importance.py: IPython display and figure-closing paths are consistent. Exceptions are logged at debug level for best-effort display only.
 - No salted `hash()` and no unseeded global `np.random` use found in the non-benchmark files by pattern scan.
+
+- 30-F1: FIXED. veto_chance_edges builds the row permutations in chunks under _ORDERS_BUDGET_BYTES=256MB. _score_edges takes edge_ids so the shuffle streams, and the verdicts, do not depend on chunking. Updated the existing identity test call to pass edge_ids. Tests: test_veto_chance_edges_is_independent_of_the_orders_budget

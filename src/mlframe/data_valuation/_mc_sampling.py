@@ -106,7 +106,8 @@ def data_banzhaf(
     sum_in = np.zeros(n_rows, dtype=np.float64)
     n_in = np.zeros(n_rows, dtype=np.int64)
     # Masks are drawn in row blocks from the same generator stream, so they equal one (n_coalitions, n_rows) draw while only a block is alive.
-    block = max(1, min(n_coalitions, _MASK_BLOCK_BYTES // max(n_rows, 1)))
+    # A cell costs ~17 bytes at peak (float64 draw 8 + bool mask 1 + float64 cast in the matmul 8), not 1: size the block for that so the cap holds (audit 03-F12).
+    block = max(1, min(n_coalitions, _MASK_BLOCK_BYTES // (17 * max(n_rows, 1))))
     for start in range(0, n_coalitions, block):
         stop = min(start + block, n_coalitions)
         masks = rng.random((stop - start, n_rows)) < 0.5

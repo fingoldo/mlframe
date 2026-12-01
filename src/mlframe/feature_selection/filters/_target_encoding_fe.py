@@ -519,6 +519,10 @@ def kfold_target_encode_fit(
         replay table used by ``apply_target_encoding`` at transform time.
         Categories not present in ``lookup`` map to ``global_mean``.
 
+        NOTE (B-F5): ``te_df`` is OOF but ``apply_target_encoding`` / ``transform(X_train)`` replays the FULL-data lookup, which includes each
+        row's own ``y`` (most visible for rare categories). A downstream model must be trained on ``te_df`` (the OOF column), NOT on
+        ``transform(X_train)``; the two are intentionally not equivalent.
+
     Raises
     ------
     ValueError

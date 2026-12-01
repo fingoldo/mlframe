@@ -714,7 +714,13 @@ def _target_content_token(train_target: Any) -> int:
             arr = np.asarray(list(train_target))
         if not isinstance(arr, np.ndarray):
             arr = np.asarray(arr)
-        buf = np.ascontiguousarray(arr).tobytes()
+        if arr.dtype == object:
+            # tobytes() of an object array is PyObject pointer bytes, not label content: hash the values themselves (audit 49-F1).
+            import pandas as pd
+
+            buf = pd.util.hash_pandas_object(pd.Series(arr.reshape(-1)), index=False).to_numpy().tobytes()
+        else:
+            buf = np.ascontiguousarray(arr).tobytes()
         digest = hashlib.blake2b(buf, digest_size=8).digest()
         digest += str(arr.shape).encode() + str(arr.dtype).encode()
         # Re-hash to 8 bytes (folded with shape/dtype) and clip to 63 bits to stay in signed int range.

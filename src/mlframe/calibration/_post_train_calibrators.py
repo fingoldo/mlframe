@@ -10,6 +10,7 @@ from os.path import join
 from typing import Any, Optional, Sequence
 
 import numpy as np
+import pandas as pd
 import joblib
 from pyutilz.strings import slugify
 
@@ -175,7 +176,7 @@ def train_postcalibrators(
     OVERLAP_WARN_THRESHOLD = 0.3
     _calib_target_np = np.asarray(calib_target)
     _calib_index = calib_target.index if hasattr(calib_target, "index") else None
-    _train_one_model_postcalibrators(models, _calib_target_np, _calib_index, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD, calib_probs_per_model)
+    _guard_calib_test_overlap(models, _calib_target_np, _calib_index, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD, calib_probs_per_model)
 
     # Resolve the ensemble flavour. Priority: explicit arg >
     # metadata["ensembles_chosen"]["simple"][tt][tname] > "harm" fallback.
@@ -287,6 +288,9 @@ def _check_index_overlap(_name: Any, _tt: Any, _calib_index: Any, OVERLAP_RAISE_
     _tt_index = _tt.index if hasattr(_tt, "index") else None
     if _tt_index is None or _calib_index is None:
         return
+    # A default RangeIndex is positional (0..n-1), not a row id: two disjoint splits that were each reset_index()'d overlap ~100% on it.
+    if isinstance(_tt_index, pd.RangeIndex) or isinstance(_calib_index, pd.RangeIndex):
+        return
     try:
         _tt_idx_set = set(_tt_index)
         _calib_idx_set = set(_calib_index)
@@ -318,7 +322,7 @@ def _check_index_overlap(_name: Any, _tt: Any, _calib_index: Any, OVERLAP_RAISE_
 
 
 def _check_probs_overlap(_name: Any, _m: Any, calib_probs_per_model: Any, OVERLAP_RAISE_THRESHOLD: Any, OVERLAP_WARN_THRESHOLD: Any) -> None:
-    """Cross-check each calib probability array against the model's test_probs by row value."""
+    """Cross-check the given calib probability arrays (this model's own, when positionally aligned) against the model's test_probs by row value."""
     from mlframe.calibration.post import _values_overlap_fraction
 
     # Probability-row overlap: cross-checks calib_probs_per_model against model.test_probs directly
@@ -355,9 +359,10 @@ def _check_probs_overlap(_name: Any, _m: Any, calib_probs_per_model: Any, OVERLA
             )
 
 
-def _train_one_model_postcalibrators(models: Any, _calib_target_np: Any, _calib_index: Any, OVERLAP_RAISE_THRESHOLD: Any, OVERLAP_WARN_THRESHOLD: Any, calib_probs_per_model: Any) -> None:
-    """Fit the post-calibrators of one model."""
-    for _name, _m in models.items():
+def _guard_calib_test_overlap(models: Any, _calib_target_np: Any, _calib_index: Any, OVERLAP_RAISE_THRESHOLD: Any, OVERLAP_WARN_THRESHOLD: Any, calib_probs_per_model: Any) -> None:
+    """Run the calib-vs-test leak guards (target identity, row index, probability rows) for every model; fits nothing."""
+    _aligned = calib_probs_per_model is not None and len(calib_probs_per_model) == len(models)
+    for _j, (_name, _m) in enumerate(models.items()):
         _tt = getattr(_m, "test_target", None)
         if _tt is not None:
             try:
@@ -371,4 +376,5 @@ def _train_one_model_postcalibrators(models: Any, _calib_target_np: Any, _calib_
             if _tt_np is not None:
                 _check_target_identity(_name, _tt_np, _calib_target_np)
             _check_index_overlap(_name, _tt, _calib_index, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD)
-        _check_probs_overlap(_name, _m, calib_probs_per_model, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD)
+        _own = [calib_probs_per_model[_j]] if _aligned else calib_probs_per_model
+        _check_probs_overlap(_name, _m, _own, OVERLAP_RAISE_THRESHOLD, OVERLAP_WARN_THRESHOLD)

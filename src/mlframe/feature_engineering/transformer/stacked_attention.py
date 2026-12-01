@@ -120,14 +120,18 @@ def compute_stacked_row_attention(
         layer_head_dim = min(head_dim, max(2, current_X_train.shape[1] - 1))
         # Mode A: OOF y_mean for X_train. Pass caller dtype through so .to_numpy() yields the requested dtype directly; the trailing astype(..., copy=False) is
         # then a no-op identity. Without dtype= the inner default is float32 -- callers using float64 paid a full-buffer float32->float64 copy per layer.
-        out_train: np.ndarray = compute_row_attention(
-            X_train=current_X_train, y_train=y_train, X_query=None, splitter=splitter,
-            seed=layer_seed, n_heads=n_heads, head_dim=layer_head_dim, k=k,
-            softmax_temp=softmax_temp, aggregate=("y_mean",), standardize=standardize,
-            projection=projection, gpu_stage4=gpu_stage4, dedupe_threshold=None,
-            allow_overcomplete=True, dtype=dtype,
-        ).to_numpy().astype(dtype, copy=False)
-        layer_outputs_train.append(out_train)
+        # In Mode B the last layer's train OOF is never emitted nor fed forward (only X_query's output is), so skip that OOF pass (07-F13).
+        if X_query is not None and layer + 1 == n_layers:
+            out_train: np.ndarray = np.empty((0, 0), dtype=dtype)
+        else:
+            out_train = compute_row_attention(
+                X_train=current_X_train, y_train=y_train, X_query=None, splitter=splitter,
+                seed=layer_seed, n_heads=n_heads, head_dim=layer_head_dim, k=k,
+                softmax_temp=softmax_temp, aggregate=("y_mean",), standardize=standardize,
+                projection=projection, gpu_stage4=gpu_stage4, dedupe_threshold=None,
+                allow_overcomplete=True, dtype=dtype,
+            ).to_numpy().astype(dtype, copy=False)
+            layer_outputs_train.append(out_train)
         if layer + 1 < n_layers and np.isnan(out_train).any():
             raise ValueError(
                 f"stacked_attention: layer {layer + 1} left {int(np.isnan(out_train).any(axis=1).sum())} rows without an out-of-fold value (the splitter never validates them, "
@@ -155,13 +159,15 @@ def compute_stacked_row_attention(
         logger.info("stacked attention: layer %d/%d done, output shape %s", layer + 1, n_layers, out_train.shape)
 
     if return_all_layers:
-        train_concat = np.concatenate(layer_outputs_train, axis=1)
         if X_query is not None:
             query_concat = np.concatenate(layer_outputs_query, axis=1)
+        else:
+            train_concat = np.concatenate(layer_outputs_train, axis=1)
     else:
-        train_concat = layer_outputs_train[-1]
         if X_query is not None:
             query_concat = layer_outputs_query[-1]
+        else:
+            train_concat = layer_outputs_train[-1]
 
     # Build column names and pack into polars frame. Always emit train output (the function's contract: Mode A returns OOF for train, Mode B returns features
     # at X_query). Caller decides which to use.

@@ -23,3 +23,5 @@ Scope: master commit c7cba51dc. Slice of 184 files. The 8 non-benchmark modules 
 - `_transform_select.select_fitted_columns`: name matching with str-normalised names, a missing-column error, and a width check for nameless input are correct. Polars goes through `select` and pandas through `iloc`.
 - `_selection_log`: the quiet depth is restored in `finally`, and reporting failures are swallowed at debug level, which is intended for a summary-only helper.
 - `_benchmarks` pattern scan (unclosed `open`, unseeded `default_rng()`, mutable defaults, `random_state=None`): no hits in a scan of the slice. The many `except Exception` sites in `profiling/` are best-effort telemetry and log or comment their reason, but their bodies were not fully read.
+
+- 12-F1: FIXED. TimestampOrderedSplit.split logs a warning when bound groups are present but their length differs from the number of rows being split. This mirrors the timestamps mismatch warning. It does not raise. Tests: test_12f1

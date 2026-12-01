@@ -91,7 +91,10 @@ def to_numpy(frame: pd.DataFrame, spec: Optional[DatasetSpec] = None) -> Tuple[n
         names.append(str(name))
         if isinstance(series.dtype, pd.CategoricalDtype):
             notes.append(f"{name!r}: encoded as integer codes, so a consumer reading this matrix treats a NOMINAL column as ordinal")
-            columns.append(np.asarray(series.cat.codes, dtype=np.float64))
+            codes = np.asarray(series.cat.codes, dtype=np.float64).copy()
+            # pandas codes a missing cell as -1; a masked cell must stay NaN, not become a value below level 0.
+            codes[codes < 0] = np.nan
+            columns.append(codes)
         else:
             coerced = pd.to_numeric(series, errors="coerce")
             n_bad = int((coerced.isna() & series.notna()).sum())

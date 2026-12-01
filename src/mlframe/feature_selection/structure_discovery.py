@@ -123,13 +123,16 @@ class StructureReport:
         header = (
             f"StructureReport: {len(self.relations)} discovered relationship(s) " f"over {self.n_columns} columns ({self.n_integer_columns} integer-eligible)."
         )
-        if self.skipped:
+        if self.skipped and not self.relations:
             return f"{header}\n  (scan skipped: {self.skipped})"
         if not self.relations:
             return f"{header}\n  no discrete structural relationships detected."
         lines = [header]
         for i, r in enumerate(self.relations, 1):
             lines.append(f"  {i:>2}. {r.description}")
+        if self.skipped:
+            # a scan that only partly failed still reports what the healthy detector families found, then says what was skipped
+            lines.append(f"  (scan incomplete: {self.skipped})")
         return "\n".join(lines)
 
     def __str__(self) -> str:

@@ -295,7 +295,11 @@ def apply_heteroscedasticity(
     rng: np.random.Generator,
     base_sd: float = 1.0,
 ) -> Tuple[np.ndarray, Dict[str, float]]:
-    """Add noise whose scale depends on the named columns, and report which columns drove it.
+    """Attenuate the score by a noise scale that depends on the named columns, and report which columns drove it.
+
+    The noise is integrated out rather than drawn: the returned score is the one whose sigmoid equals the
+    marginal probability ``E[sigmoid(score + sd * eps)]`` (probit approximation), so ``true_prob`` and the
+    Bayes ceilings are attainable from the columns.
 
     The noise standard deviation is ``base_sd * exp(sum_j w_j * x_j / 2)``, i.e. log-linear in the drivers,
     which keeps it positive without a clip and makes the effect multiplicative in the natural way.
@@ -325,4 +329,8 @@ def apply_heteroscedasticity(
         log_sd = log_sd + 0.5 * float(weight) * columns[name]
         used[name] = float(weight)
     sd = float(base_sd) * np.exp(np.clip(log_sd, -8.0, 8.0))
-    return score + sd * rng.normal(0.0, 1.0, score.shape[0]), used
+    # The per-row noise is integrated OUT (logistic-normal / probit approximation): E_eps[sigmoid(s + sd*eps)] ~= sigmoid(s / sqrt(1 + pi*sd^2/8)).
+    # A realised draw is not a function of the columns, so a ceiling computed from it is unattainable by any arm (audit 02-F8). ``rng`` is kept for
+    # signature compatibility and is no longer consumed.
+    del rng
+    return np.asarray(score / np.sqrt(1.0 + (np.pi / 8.0) * sd**2), dtype=np.float64), used

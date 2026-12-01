@@ -10,6 +10,8 @@ binary label is close to a coin flip regardless of what the model predicts).
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 from mlframe.utils.array_shape import ndim_of
 
@@ -48,7 +50,10 @@ def magnitude_sample_weight(y_multi: np.ndarray, norm: str = "mean_abs", robust:
     if robust:
         if not 0.0 < winsor_quantile <= 1.0:
             raise ValueError(f"magnitude_sample_weight: winsor_quantile must be in (0, 1], got {winsor_quantile!r}")
-        caps = np.quantile(abs_arr, winsor_quantile, axis=0, keepdims=True)  # per-column cap, shape (1, n_targets)
+        # nanquantile: one NaN in a column must not turn every row's cap (and so every weight) NaN (audit 05-F12); an all-NaN column stays NaN.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            caps = np.nanquantile(abs_arr, winsor_quantile, axis=0, keepdims=True)  # per-column cap, shape (1, n_targets)
         abs_arr = np.minimum(abs_arr, caps)
 
     if norm == "mean_abs":

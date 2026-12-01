@@ -106,6 +106,9 @@ def noise_floor_band(n_grid: Sequence[int], real_curve: np.ndarray, perm_curves:
     return int(n_grid[-1])
 
 
+_MAX_MULTICLASS_LABELS = 50
+
+
 def _default_grid(p: int) -> list:
     """Log-ish spaced default sweep of feature-count checkpoints to probe the noise-floor curve, capped and de-duplicated against the actual feature count ``p``."""
     grid = [1, 2, 3, 5, 8, 12, 16, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 400, p]
@@ -127,8 +130,9 @@ def _infer_task_scoring(y_arr: np.ndarray):
     looks_integer = np.allclose(finite, np.round(finite)) if finite.size else False
     if looks_integer and n_unique <= 2:
         return "binary", "roc_auc"
-    # Integer-coded with a small alphabet -> multiclass; otherwise treat as a regression target.
-    if looks_integer and n_unique <= max(20, int(0.05 * finite.size)):
+    # Integer-coded with a small alphabet -> multiclass; otherwise treat as a regression target. The alphabet is capped at an absolute 50 labels (as ``_auto_tune`` does): a cap
+    # growing with n read an integer count / age regression target of dozens of levels as multiclass on large n.
+    if looks_integer and n_unique <= min(_MAX_MULTICLASS_LABELS, max(20, int(0.05 * finite.size))):
         return "multiclass", "roc_auc_ovr"
     return "regression", "r2"
 
@@ -197,7 +201,7 @@ def cv_curve(estimator_factory: Callable, X: Any, y: Any, ranking: Sequence, n_g
 
 def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | np.ndarray, y: Any, ranking: Sequence,
                                 n_grid: Optional[Sequence[int]] = None, cv: Any = 3, n_perm: int = 50,
-                                pct: float = 95.0, random_state: int = 0, rerank: str = "none", stop_rule: str = "band") -> dict[str, Any]:
+                                pct: float = 95.0, random_state: int = 0, rerank: str = "permutation", stop_rule: str = "band") -> dict[str, Any]:
     """Post-hoc permuted-y noise-floor cut of an over-selected feature RANKING. Returns the top-N* features.
 
     Parameters
@@ -216,9 +220,10 @@ def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | n
     stop_rule : ``"band"`` (default) cuts at the smallest N within the permuted-null spread of the real best score
         (:func:`noise_floor_band`). ``"plateau"`` is the earlier increment rule (:func:`noise_floor_plateau`), kept for callers
         that depend on it.
-    rerank : ``"none"`` (default) reuses the real ranking for every shuffle. ``"permutation"`` re-ranks the features with a model fitted on each
-        shuffled y (on at most 20,000 rows) so the null curve carries the same selection-on-the-labels optimism as the real ranking. Opt-in:
-        the re-ranked null starts high and falls as noise features are added. The default ``stop_rule="band"`` reads that null as a spread of
+    rerank : ``"permutation"`` (default) re-ranks the features with a model fitted on each shuffled y (on at most 20,000 rows) so the null
+        curve carries the same selection-on-the-labels optimism as the real ranking (B-F3). ``"none"`` reuses the real ranking for every
+        shuffle: only valid for a ranking NOT fitted on the same rows, otherwise the null is uncalibrated and anti-conservative.
+        The re-ranked null starts high and falls as noise features are added. The default ``stop_rule="band"`` reads that null as a spread of
         levels, so the re-ranked mode no longer keeps the noise features the plateau rule kept.
 
     Returns

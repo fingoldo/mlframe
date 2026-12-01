@@ -98,9 +98,10 @@ def stage_fit_aggregate(st: Any, state: Any, anchor: int, X_raw: Any, target_y: 
         # the number of bins, so a rep binned at the global ``quantization_nbins`` against an anchor binned by the adaptive default strategy (``quantile_spacing``) was judged at another resolution
         # (relevance 0.238 against 0.266 on three near-duplicates) and never won. The global count stays the fallback when the anchor's is unknown.
         _anchor_bins = int(np.asarray(state.factors_nbins)[int(anchor)]) if state.factors_nbins is not None and 0 <= int(anchor) < len(state.factors_nbins) else 0
+        st.rep_n_bins = _anchor_bins if _anchor_bins >= 2 else int(state.quantization_nbins)  # the REQUESTED bin count: the recipe's replay edges must use it
         st.rep_binned = _binarize_aggregate(
             st.rep_continuous, method=state.quantization_method,
-            n_bins=_anchor_bins if _anchor_bins >= 2 else state.quantization_nbins, dtype=state.quantization_dtype,
+            n_bins=st.rep_n_bins, dtype=state.quantization_dtype,
         )
     except Exception as exc:
         logger.warning("DCD swap: PC1 fit failed: %r", exc)
@@ -424,4 +425,5 @@ def stage_aggregate_branch(st: Any, state: Any, anchor: int) -> SwapDecision:
         member_col_idx=st.best_member_idx,
         member_relevance=(st.best_member_rel if st.best_member_idx >= 0 else 0.0),
         rep_continuous=st.rep_continuous,
+        rep_n_bins=int(getattr(st, "rep_n_bins", 0)),
     )

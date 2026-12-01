@@ -151,7 +151,7 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         early_stop_margin: Relative slack on the binomial decision threshold. A still-tentative feature counts as "near a boundary"
             (so the stop is refused) when its Bonferroni-corrected accept- or reject-p-value < ``pvalue * (1 + margin)``.
         max_runtime_mins: Wall-clock budget in minutes for the trial loop; None or 0 means no limit.
-        stop_file: Path checked for existence on each trial; creating it aborts the run cleanly with the features classified so far.
+        stop_file: Optional path (default None = disabled) checked for existence on each trial; creating it aborts the run cleanly with the features classified so far.
         shadow_min_pad: Minimum number of shadow attributes the information system is extended by (the canonical Boruta >=5 pad).
             On frames with fewer real columns the shadow side is padded with recycled real columns (each independently
             re-permuted, so still uncorrelated with y) up to this count, so the per-trial shadow-importance MAX (the
@@ -198,7 +198,7 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         early_stop_patience: int = 20,
         early_stop_margin: float = 0.15,
         max_runtime_mins: Optional[float] = None,
-        stop_file: str = "stop",
+        stop_file: Optional[str] = None,
         shadow_min_pad: int = 5,
     ):
         # sklearn contract: __init__ stores params VERBATIM (no mutation / validation), so the estimator is
@@ -841,6 +841,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
             kept_set = set(kept)
             cols = [c for c in self._premerge_original_cols_ if c in kept_set]
             return self._premerge_original_frame_[cols]
+        if getattr(self, "_premerge_active_", False):
+            raise RuntimeError("Subset() needs the pre-collapse frame of a premerge_clusters fit, which is not pickled; refit or call Subset before pickling.")
         if tentative:
             return self.starting_X_[self.accepted_ + list(self.tentative_)]
         else:

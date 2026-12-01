@@ -151,8 +151,10 @@ def _compute_outlier_gate(
 
         # Relative thresholds resolved against the MEDIAN across members (robust to a single outlier; mean would let one bad
         # member drag the threshold up and shield itself).
-        median_mae = float(np.median(per_member_mae))
-        median_std = float(np.median(per_member_std))
+        # nanmedian over the members with finite statistics: an all-NaN member must not turn the relative thresholds NaN (35-F8).
+        _fin_mae, _fin_std = per_member_mae[np.isfinite(per_member_mae)], per_member_std[np.isfinite(per_member_std)]
+        median_mae = float(np.median(_fin_mae)) if _fin_mae.size else float("nan")
+        median_std = float(np.median(_fin_std)) if _fin_std.size else float("nan")
         rel_mae_threshold = max_mae_relative * median_mae if max_mae_relative > 0 else 0.0
         rel_std_threshold = max_std_relative * median_std if max_std_relative > 0 else 0.0
 
@@ -508,12 +510,17 @@ def _collect_streaming_members(preds: tuple, verbose: bool) -> list:
     return preds_list
 
 
-def _streaming_nonfinite_fallback(ensembled_predictions: np.ndarray, raw_acc: "_WelfordAccumulator", verbose: bool) -> np.ndarray:
-    """Replace non-finite ensemble values with the arithmetic mean (same policy as the materialised path)."""
+def _streaming_nonfinite_fallback(
+    ensembled_predictions: np.ndarray, raw_acc: "_WelfordAccumulator", verbose: bool, finite_mean: Optional[np.ndarray] = None
+) -> np.ndarray:
+    """Replace non-finite ensemble values with the mean of the finite members (same policy as the materialised path).
+
+    ``finite_mean`` is the finite-masked member mean; the Welford mean is NaN wherever any member is NaN, so it is only the fallback
+    for callers that do not supply it (35-F10)."""
     non_finite_mask = ~np.isfinite(ensembled_predictions)
     if not non_finite_mask.any():
         return ensembled_predictions
-    arith_mean = raw_acc.mean
+    arith_mean = raw_acc.mean if finite_mean is None else finite_mean
     n_replaced = int(np.sum(non_finite_mask))
     if verbose:
         logger.info("%s non-finite values replaced with arithmetic mean", n_replaced)
@@ -594,11 +601,16 @@ def ensemble_probabilistic_predictions_streaming(
     # Harm: a zero member forces the harmonic mean to exactly 0, as in the materialised path. The streaming sums carry 1e150 for it, so the
     # zero is tracked explicitly here rather than inferred from the finalized value (audit 18-F15).
     zero_seen = np.zeros(shape, dtype=bool)
+    finite_sum = np.zeros(shape, dtype=np.float64)
+    finite_cnt = np.zeros(shape, dtype=np.float64)
     for p in preds_list:
         p = np.asarray(p, dtype=np.float64)
         if p.ndim == 1:
             p = p.reshape(-1, 1)
         raw_acc.push(p)
+        _fin = np.isfinite(p)
+        finite_sum += np.where(_fin, p, 0.0)
+        finite_cnt += _fin
         if ensemble_method == "harm":
             zero_seen |= p == 0
         _push_transformed(primary_acc, p, ensemble_method)
@@ -608,7 +620,9 @@ def ensemble_probabilistic_predictions_streaming(
     if ensemble_method == "harm":
         ensembled_predictions = np.where(zero_seen, 0.0, ensembled_predictions)
 
-    ensembled_predictions = _streaming_nonfinite_fallback(ensembled_predictions, raw_acc, verbose)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        _finite_mean = np.where(finite_cnt > 0, finite_sum / np.maximum(finite_cnt, 1.0), np.nan)
+    ensembled_predictions = _streaming_nonfinite_fallback(ensembled_predictions, raw_acc, verbose, finite_mean=_finite_mean)
 
     if ensure_prob_limits:
         ensembled_predictions = np.clip(ensembled_predictions, 0.0, 1.0)

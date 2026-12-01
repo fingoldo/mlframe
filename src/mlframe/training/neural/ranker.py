@@ -852,55 +852,55 @@ class MLPRanker(RegressorMixin, BaseEstimator):
             raise ValueError("MLPRanker.fit: relevance labels y contain NaN or inf; drop or impute those rows first.")
         _prior_torch_rng_state = torch.get_rng_state()
         _prior_cuda_rng_state = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
-        torch.manual_seed(int(self.random_state))
+        try:
+            torch.manual_seed(int(self.random_state))
 
-        X_arr = self._x_to_array(X)
-        y_arr = np.asarray(y, dtype=np.float32).ravel()
-        n_features = X_arr.shape[1]
-        # Column names and order are part of the schema: predict must see the same columns in the same order (audit 40-F22).
-        self.feature_names_in_ = [str(c) for c in X.columns] if hasattr(X, "columns") else None
-        # Fit imputer + scaler on train statistics before applying to train/val/predict;
-        # the same column means and z-score parameters are reused across all splits so
-        # OOF / OOS see the same transform. Order matters: impute first (NaN -> mean)
-        # so the scaler's std isn't poisoned by skipped NaN cells.
-        self._fit_imputer(X_arr)
-        X_arr = self._apply_imputer(X_arr)
-        self._fit_scaler(X_arr)
-        X_arr = self._apply_scaler(X_arr)
+            X_arr = self._x_to_array(X)
+            y_arr = np.asarray(y, dtype=np.float32).ravel()
+            n_features = X_arr.shape[1]
+            # Column names and order are part of the schema: predict must see the same columns in the same order (audit 40-F22).
+            self.feature_names_in_ = [str(c) for c in X.columns] if hasattr(X, "columns") else None
+            # Fit imputer + scaler on train statistics before applying to train/val/predict;
+            # the same column means and z-score parameters are reused across all splits so
+            # OOF / OOS see the same transform. Order matters: impute first (NaN -> mean)
+            # so the scaler's std isn't poisoned by skipped NaN cells.
+            self._fit_imputer(X_arr)
+            X_arr = self._apply_imputer(X_arr)
+            self._fit_scaler(X_arr)
+            X_arr = self._apply_scaler(X_arr)
 
-        network = generate_mlp(
-            num_features=n_features,
-            num_classes=1,
-            nlayers=max(1, len(self.hidden_layers)),
-            first_layer_num_neurons=self.hidden_layers[0] if self.hidden_layers else max(8, n_features),
-            min_layer_neurons=1,
-            dropout_prob=self.dropout,
-            inputs_dropout_prob=0.0,
-            use_layernorm=True,
-            use_batchnorm=False,  # group-batching breaks BN stats; LN is safe
-            verbose=0,
-        )
-
-        train_ds, train_sampler, train_loader = self._build_train_loader(X_arr, y_arr, group_ids)
-
-        val_ds, val_loader = self._build_val_loader(X_val, y_val, group_ids_val)
-
-        self.module_ = _make_lightning_module(
-            network, self.loss_fn, self.learning_rate,
-        )
-
-        callbacks: list = [_SamplerSetEpochCallback(train_sampler)]
-        if self.early_stopping_patience is not None and val_loader is not None and _EarlyStopping is not None:
-            callbacks.append(_BestWeightsCallback())
-            callbacks.append(
-                _EarlyStopping(
-                    monitor="val_loss", patience=self.early_stopping_patience,
-                    mode="min", verbose=False,
-                )
+            network = generate_mlp(
+                num_features=n_features,
+                num_classes=1,
+                nlayers=max(1, len(self.hidden_layers)),
+                first_layer_num_neurons=self.hidden_layers[0] if self.hidden_layers else max(8, n_features),
+                min_layer_neurons=1,
+                dropout_prob=self.dropout,
+                inputs_dropout_prob=0.0,
+                use_layernorm=True,
+                use_batchnorm=False,  # group-batching breaks BN stats; LN is safe
+                verbose=0,
             )
 
-        trainer = self._build_trainer(callbacks)
-        try:
+            train_ds, train_sampler, train_loader = self._build_train_loader(X_arr, y_arr, group_ids)
+
+            val_ds, val_loader = self._build_val_loader(X_val, y_val, group_ids_val)
+
+            self.module_ = _make_lightning_module(
+                network, self.loss_fn, self.learning_rate,
+            )
+
+            callbacks: list = [_SamplerSetEpochCallback(train_sampler)]
+            if self.early_stopping_patience is not None and val_loader is not None and _EarlyStopping is not None:
+                callbacks.append(_BestWeightsCallback())
+                callbacks.append(
+                    _EarlyStopping(
+                        monitor="val_loss", patience=self.early_stopping_patience,
+                        mode="min", verbose=False,
+                    )
+                )
+
+            trainer = self._build_trainer(callbacks)
             trainer.fit(
                 model=self.module_,
                 train_dataloaders=train_loader,

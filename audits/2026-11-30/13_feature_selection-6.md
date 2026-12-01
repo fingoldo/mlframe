@@ -36,3 +36,15 @@ Scope: the 99 files of manifest `13_feature_selection-6.txt` at master commit `c
 - Not reviewed in depth: the CUDA kernel bodies in `_batch_pair_mi_cuda_*`, `filters/__init__.py`, and the bodies of the remaining `_benchmarks/` files beyond their identity checks.
 
 - 13-F1: FIXED. In _probe_signals, np_ratio is now computed from the original n and p before the probe row cap. Only the RF probe uses the capped rows. Tests: test_13_f1_np_ratio_uses_original_rows
+
+- 13-F2: FIXED. _tentative_near_boundary/_should_stop_tentative_tail take reject_p=0.5; the reject-side binomial test uses it instead of the calibrated null_p (boruta_shap/_fit_explain.py). Tests: test_w1201_p2_batch_07.py::test_13_f2
+
+- 13-F3: FIXED. stop_file now defaults to None (disabled); abort is logged at WARNING (boruta_shap/__init__.py, _fit_explain.py). Tests: test_13_f3
+
+- 13-F4: FIXED. _premerge_original_frame_ added to TRANSIENT_ATTRS so it is not pickled; Subset() raises a clear RuntimeError when premerge was active but the frame is gone. Tests: test_13_f4
+
+- 13-F5: FIXED. New finite_row_aucs helper (per-column finite rows, NaN AUC for single-class) is used in the bootstrap loop; nanpercentile skips undefined resamples and such columns are kept. Tests: test_13_f5
+
+- 13-F6: FIXED. verify_against scores via finite_row_aucs; derived columns are coerced with to_numeric(errors=coerce) and a column with no valid AUC counts as no signal; a raw column with undefined AUC is kept and reported in safety_report. Tests: test_13_f6
+
+- 13-F7: FIXED. find_sample in train_or_test='test' mode samples from X_boruta_train_ and scores anomaly preds on that slice. Tests: test_13_f7

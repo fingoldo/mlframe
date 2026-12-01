@@ -291,13 +291,17 @@ def _fit_with_optional_kwargs(_fn, _arg, _target_arg, *, groups, sample_weight, 
             or "unexpected keyword argument 'groups'" in _msg
             or "unexpected keyword argument 'sample_weight'" in _msg
         ):
+            logger.warning(
+                "_fit_with_optional_kwargs: fit rejected kwarg(s) %s (%s); re-fitting WITHOUT them -- group-aware CV / sample weights are not applied.",
+                sorted(_kwargs), _msg[:200],
+            )
             if sw_kwarg in _kwargs:
                 _kwargs.pop(sw_kwarg)
                 if _kwargs:
                     try:
                         return _fn(_arg, _target_arg, **_kwargs)
-                    except (TypeError, ValueError):
-                        pass
+                    except (TypeError, ValueError) as _exc2:
+                        logger.warning("_fit_with_optional_kwargs: retry with %s failed (%s); falling back to a bare fit.", sorted(_kwargs), _exc2)
             return _fn(_arg, _target_arg)
         raise
 

@@ -53,3 +53,29 @@ Scope: all 41 files of `audits/2026-11-30/manifests/38_reporting-2.txt` (reporti
 - `diagnostics_dispatch.py` (apart from 38-F1, 38-F28, 38-F29): `_record_skipped` single shape, figure close in `finally`, PSI cache lock and eviction, column cap before row subset, timestamp alignment to `sample_idx`.
 - `renderers/_shared_helpers.py`, `_render_timings.py`, `base.py`, `_matplotlib_legend.py`, `_matplotlib_scatter.py`, `_matplotlib_network.py`, `_plotly_scatter.py`, `_plotly_network.py`, `_plotly_interactivity.py`, `_plotly_render_layout.py`, `_plotly_spacing.py`, `_plotly_color.py`, `matplotlib.py` (apart from 38-F6, 38-F8): char-advance cache under lock, label de-collision, low-evidence split traces, downsampling that keeps per-point arrays aligned, batched annotation assignment, axis-ref lookup through `_grid_ref`, `epoch_ns_ticks` datetime64 guard, tick budgeting.
 - `_kaleido.py` (apart from 38-F15): scratch-file plus `os.replace` publish, timeout/burn ladder, atexit stop on a daemon thread, counters under the RLock.
+
+- 38-F1: FIXED. diagnostics_dispatch.py: non-finite error rows now score 0.0 (not -inf) for the extreme-preserving sampler, which takes abs() and would have ranked -inf as the largest. Tests: test_bounded_sample_keeps_worst_finite_rows_not_nan_rows
+
+- 38-F2: FIXED. multiclass.py _top_k_acc_panel: rows with non-finite true-class probability are dropped; NaN rival-class entries become -inf before ranking. Tests: test_top_k_accuracy_ignores_nan_true_class_rows
+
+- 38-F3: FIXED. prediction_stability.py: rows with <2 finite members get NaN spread/IQR (no nan_to_num to 0), excluded from mean_spread/agreement/panels; new PredictionStabilityResult.n_excluded (default 0) is reported in the suptitle. Updated the existing test_nan_members_ignored_per_row which pinned the old all-finite zero-spread behaviour. Tests: test_prediction_stability_excludes_rows_with_under_two_finite_members; updated test_charts_prediction_stability.py::test_nan_members_ignored_per_row
+
+- 38-F4: FIXED. quantile.py _fan_chart_panel: masks _finite_rows(y,P) first (x positions keep original indices) and appends the dropped-row count to the title. Tests: test_fan_chart_drops_nonfinite_rows
+
+- 38-F5: FIXED. pdp_ice.py: compute_pdp/compute_pdp_2d expose is_categorical; the 1-D grid-support note is skipped for categorical features and pdp_2d_support_counts / _pdp_2d_support_text return None when either axis is categorical (pdp_2d.py passes the flag), instead of binning the factorised float matrix against category positions. Counting by cat_labels was not implemented; the unreliable overlay is simply not drawn. Tests: test_pdp_support_note_skipped_for_categorical_feature
+
+- 38-F6: FIXED. New renderers/_plotly_asinh.py: plotly line panels (x and y asinh, band, lims) and histograms (bars placed between transformed edges with uneven widths, Normal overlay, xlim, raw path) now transform data to arcsinh(v/lw) and label ticks with original values at 0/+-10^k, mirroring the matplotlib twin. Wired in _plotly_line.py and plotly.py; spec.py comments updated. Raw (non-prebinned) histograms are binned by plotly in transformed space, so bin edges differ slightly from matplotlib there. Tests: test_plotly_line_asinh_axes_are_transformed; test_plotly_histogram_asinh_bars_are_transformed
+
+- 38-F7: FIXED. _plotly_heatmap.py: uniquify_labels (invisible zero-width-space suffixes) applied at the start of _heatmap when row/col labels repeat, so category axes keep one slot per cell and the trend/tick-budget overlays address distinct keys. Fix is in the renderer so regression/multilabel/pdp builders are all covered. Tests: test_plotly_heatmap_duplicate_labels_stay_distinct_categories
+
+- 38-F8: FIXED. _matplotlib_heatmap.py and _plotly_heatmap.py now pass np.asarray(p.trend_xy[0]/[1]) (the spec's own arrays, same object for ndarrays) to robust_fit_endpoints instead of fresh ravel() views, so the identity-keyed memo hits across backends/renders. Tests: test_heatmap_trend_fit_is_memoised_across_renders
+
+- 38-F9: FIXED. shap_panels.py: new _pooled_score_proxy (random pool of cap*_SCORE_PROXY_POOL_FACTOR rows) now used by shap_summary_and_dependence and shap_interactions (hence _default_pair), so no full-data inference pass. Tests: test_score_proxy_pool_is_bounded
+
+- 38-F10: FIXED. shap_interactions.py and shap_per_instance.py use _carrier_and_names + shape_of(carrier) instead of _as_frame_and_names, so no whole-frame float coercion. Tests: test_shap_interaction_does_not_densify_whole_frame
+
+- 38-F11: FIXED. Both shap_interaction_summary and shap_worst_errors_explanation now skip with a message when _model_has_catboost_embedding_features(model) is true (same guard as the main SHAP panel). Tests: test_shap_interaction_and_per_instance_skip_catboost_embeddings
+
+- 38-F12: FIXED. spectral_embedding.py: sparse path tries shift-invert (sigma=-1e-3, which=LM) first, then plain SA, logging each failure at WARNING; the dense fallback logs a WARNING and raises ValueError above new _DENSE_FALLBACK_MAX_NODES=8000 instead of allocating n x n. Tests: test_spectral_layout_refuses_oversized_dense_fallback; test_spectral_layout_sparse_path_converges_on_ring
+
+- 38-F13: FIXED. training_curve.py: metric family now also split on ':' so 'AUC:type=Mean' / 'NDCG:top=5' are recognised; added auc_mu and mcc to the higher-is-better set. Tests: test_training_curve_optimum_for_parametrised_higher_is_better_metric

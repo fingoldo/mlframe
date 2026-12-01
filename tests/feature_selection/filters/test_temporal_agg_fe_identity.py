@@ -109,13 +109,14 @@ def _reference_expanding_replay(X_test, recipe_extra):
             train_v = hv[(ht < t) & np.isfinite(hv)]
         else:
             train_v = hv[np.isfinite(hv)]  # legacy recipe without stored times: positional seed-all
-        seen = test_hist.get(ent, [])
+        # within-test rows count only when STRICTLY earlier in time (same-timestamp rows do not see each other, as at fit time)
+        seen = [sv for st, sv in test_hist.get(ent, []) if st < t]
         combined = np.concatenate([train_v, np.asarray(seen, dtype=np.float64)]) if seen else train_v
         if combined.size > 0:
             out[idx] = M._reduce_expanding(combined, stat)
         v = vals[idx]
         if np.isfinite(v):
-            test_hist.setdefault(ent, []).append(v)
+            test_hist.setdefault(ent, []).append((t, v))
     return out
 
 

@@ -87,38 +87,21 @@ def _silverman_bandwidth(x: np.ndarray) -> float:
 
 
 @njit(fastmath=False, cache=True, inline="always")
-def _nw_at(xq, x_sorted, y, w, kernel_code, h, use_w):
-    """NW estimate a(xq) over samples (x, y) with optional per-sample multiplier w. Returns NaN if no kernel mass.
-
-    Full scan over every sample; used for the gaussian kernel, which has no compact support so no
-    window can be excluded a priori.
-    """
-    inv_h = 1.0 / h
-    num = 0.0
-    den = 0.0
-    for i in range(x_sorted.shape[0]):
-        u = abs(xq - x_sorted[i]) * inv_h
-        k = _kernel(u, kernel_code)
-        if k != 0.0:
-            wi = k * w[i] if use_w else k
-            num += wi * y[i]
-            den += wi
-    return num / den if den > 0.0 else np.nan
-
-
-@njit(fastmath=False, cache=True, inline="always")
 def _nw_at_windowed(xq, x_sorted, y, w, kernel_code, h, use_w):
-    """NW estimate a(xq) restricted to the ``[xq-h, xq+h]`` window via binary search on sorted ``x_sorted``.
+    """NW estimate a(xq) restricted to a window around ``xq`` via binary search on sorted ``x_sorted``.
 
-    Valid only for the compact-support kernels (epanechnikov/boxcar/tricube), which are provably zero
-    outside this window -- ``x_sorted`` must actually be sorted ascending. ``searchsorted``'s default
+    The window is ``[xq-h, xq+h]`` for the compact-support kernels (epanechnikov/boxcar/tricube), which are provably zero
+    outside it, and ``[xq-40h, xq+40h]`` for the gaussian: ``exp(-0.5*u^2)`` underflows to exactly 0.0 in double beyond ``u`` ~ 38.6, so
+    the windowed result is bit-identical to a full scan while costing O(window) instead of O(n) (audit 05-F15).
+    ``x_sorted`` must actually be sorted ascending. ``searchsorted``'s default
     (side='left') / side='right' bounds are an exact superset of the nonzero range (kernels differ on
     strict vs. inclusive boundary at ``u==1.0``), so the inner loop's own ``k != 0.0`` check still
     handles the exact cutoff -- this only skips samples that are provably zero.
     """
     inv_h = 1.0 / h
-    lo = np.searchsorted(x_sorted, xq - h)
-    hi = np.searchsorted(x_sorted, xq + h, side="right")
+    reach = h * 40.0 if kernel_code == 0 else h
+    lo = np.searchsorted(x_sorted, xq - reach)
+    hi = np.searchsorted(x_sorted, xq + reach, side="right")
     num = 0.0
     den = 0.0
     for i in range(lo, hi):
@@ -136,15 +119,11 @@ def _nw_serial(x_query, x, y, w, kernel_code, h, use_w):
     """Single-threaded Nadaraya-Watson evaluation over all query points; preferred for small query sets where prange spawn overhead would dominate.
 
     ``x`` must be sorted ascending (the caller sorts once); compact kernels (code != 0) take the
-    binary-search windowed path, gaussian (code == 0) takes the full scan.
+    binary-search windowed path, and gaussian (code == 0) a +-40h window (exact: the weight is 0.0 beyond it).
     """
     out = np.empty(x_query.shape[0], dtype=np.float64)
-    if kernel_code == 0:
-        for q in range(x_query.shape[0]):
-            out[q] = _nw_at(x_query[q], x, y, w, kernel_code, h, use_w)
-    else:
-        for q in range(x_query.shape[0]):
-            out[q] = _nw_at_windowed(x_query[q], x, y, w, kernel_code, h, use_w)
+    for q in range(x_query.shape[0]):
+        out[q] = _nw_at_windowed(x_query[q], x, y, w, kernel_code, h, use_w)
     return out
 
 
@@ -155,12 +134,8 @@ def _nw_parallel(x_query, x, y, w, kernel_code, h, use_w):
     ``x`` must be sorted ascending; see :func:`_nw_serial` for the windowed-vs-full-scan split.
     """
     out = np.empty(x_query.shape[0], dtype=np.float64)
-    if kernel_code == 0:
-        for q in prange(x_query.shape[0]):
-            out[q] = _nw_at(x_query[q], x, y, w, kernel_code, h, use_w)
-    else:
-        for q in prange(x_query.shape[0]):
-            out[q] = _nw_at_windowed(x_query[q], x, y, w, kernel_code, h, use_w)
+    for q in prange(x_query.shape[0]):
+        out[q] = _nw_at_windowed(x_query[q], x, y, w, kernel_code, h, use_w)
     return out
 
 
@@ -252,12 +227,8 @@ def _nw_per_group(v_sorted, x_sorted, w_sorted, starts, ends, kernel_code, bandw
         w_seg = w_sorted[s:e] if use_w else w_sorted
         x_seg = x_sorted[s:e]
         v_seg = v_sorted[s:e]
-        if kernel_code == 0:
-            for q in range(s, e):
-                out[q] = _nw_at(x_sorted[q], x_seg, v_seg, w_seg, kernel_code, h, use_w)
-        else:
-            for q in range(s, e):
-                out[q] = _nw_at_windowed(x_sorted[q], x_seg, v_seg, w_seg, kernel_code, h, use_w)
+        for q in range(s, e):
+            out[q] = _nw_at_windowed(x_sorted[q], x_seg, v_seg, w_seg, kernel_code, h, use_w)
     return out
 
 

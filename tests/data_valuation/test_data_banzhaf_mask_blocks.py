@@ -27,15 +27,15 @@ def _reference(n_coalitions: int, n_rows: int, seed: int) -> np.ndarray:
 
 def test_blocked_masks_give_the_single_draw_estimate(monkeypatch):
     """A block of 7 coalitions per draw reproduces the one-draw estimate to rounding."""
-    monkeypatch.setattr(mc, "_MASK_BLOCK_BYTES", 7 * 40)
+    monkeypatch.setattr(mc, "_MASK_BLOCK_BYTES", 7 * 40 * 17)
     beta, info = mc.data_banzhaf(_utility, 40, n_coalitions=100, rng=np.random.default_rng(3))
     np.testing.assert_allclose(beta, _reference(100, 40, 3), rtol=0, atol=1e-12)
     assert info["n_coalitions"] == 100
 
 
 def test_mask_block_holds_no_more_than_the_byte_budget(monkeypatch):
-    """No random draw is larger than the budget: every block is at most budget // n_rows coalitions."""
-    monkeypatch.setattr(mc, "_MASK_BLOCK_BYTES", 5 * 40)
+    """No random draw is larger than the budget: every block is at most budget // (17 * n_rows) coalitions (17 bytes/cell peak)."""
+    monkeypatch.setattr(mc, "_MASK_BLOCK_BYTES", 5 * 40 * 17)
     sizes = []
     real = np.random.Generator.random
 

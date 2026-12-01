@@ -23,6 +23,7 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.calibration._independence_check import member_residual_correlation
 from mlframe.utils.log_throttle import log_throttle
 
@@ -165,7 +166,8 @@ def _dispatch(p: np.ndarray, clip: float) -> np.ndarray:
     if not _NUMBA_AVAILABLE:
         return _odds_combine_numpy(p, clip)
     if backend == "njit_parallel":
-        return np.asarray(_odds_combine_njit_parallel(p, clip))
+        with parallel_kernel_entry():
+            return np.asarray(_odds_combine_njit_parallel(p, clip))
     return np.asarray(_odds_combine_njit(p, clip))
 
 
@@ -185,7 +187,8 @@ def _dispatch_weighted(p: np.ndarray, w: np.ndarray, clip: float) -> np.ndarray:
     if not _NUMBA_AVAILABLE:
         return _odds_combine_numpy_weighted(p, w, clip)
     if backend == "njit_parallel":
-        return np.asarray(_odds_combine_njit_parallel_weighted(p, w, clip))
+        with parallel_kernel_entry():
+            return np.asarray(_odds_combine_njit_parallel_weighted(p, w, clip))
     return np.asarray(_odds_combine_njit_weighted(p, w, clip))
 
 

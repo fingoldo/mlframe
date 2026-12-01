@@ -35,6 +35,7 @@ __all__ = [
     "rolling_shannon_entropy_binned",
 ]
 
+import warnings
 from typing import Optional
 
 import numpy as np
@@ -529,7 +530,9 @@ def rolling_zero_crossings(
         s_sign = np.sign(s)
         # Zeros continue the prior sign (no crossing on a flat run) -- the conventional definition.
         cross = (s_sign[:, 1:] * s_sign[:, :-1]) < 0
-        out[write_idx] = cross.sum(axis=1).astype(np.float64)
+        counts = cross.sum(axis=1).astype(np.float64)
+        counts[~np.isfinite(wins).all(axis=1)] = np.nan  # a window with a gap is not computable, not 'zero crossings' (07-F8)
+        out[write_idx] = counts
     return out
 
 
@@ -655,6 +658,7 @@ def rolling_integral_above_baseline(
     *,
     baseline: Optional[np.ndarray] = None,
     baseline_fn: str = "median",
+    baseline_scope: str = "expanding",
     fill_value: float = np.nan,
 ) -> np.ndarray:
     """Cumulative excess of ``values`` above a baseline over a K-window.
@@ -664,7 +668,8 @@ def rolling_integral_above_baseline(
 
     * a 1-D array aligned with ``values`` (per-row baseline)
     * derived per-group via ``baseline_fn`` in {"median", "mean", "p25"}
-      computed over the WHOLE group (constant per group)
+      computed per ``baseline_scope``: ``"expanding"`` (default, causal: row t's baseline uses rows ``[0, t]`` of its group only) or
+      ``"group"`` (constant per group over the WHOLE group, i.e. LOOK-AHEAD: row t's baseline depends on later rows; explicit opt-in, warns)
 
     Useful for "excess signal accumulation" features: how much of the
     last K observations sit above the typical level for this group.
@@ -678,17 +683,32 @@ def rolling_integral_above_baseline(
             # the write_idx anchor is used as the constant.
             b = np.asarray(baseline, dtype=np.float64)[write_idx]
         else:
-            # Re-derive over the WHOLE group (= the values at sort_idx_seg)
-            group_full = np.asarray(values, dtype=np.float64)[sort_idx_seg]
-            if baseline_fn == "median":
-                b_scalar = float(np.nanmedian(group_full)) if group_full.size else 0.0
-            elif baseline_fn == "mean":
-                b_scalar = float(np.nanmean(group_full)) if group_full.size else 0.0
-            elif baseline_fn == "p25":
-                b_scalar = float(np.nanpercentile(group_full, 25)) if group_full.size else 0.0
-            else:
+            if baseline_fn not in ("median", "mean", "p25"):
                 raise ValueError(f"baseline_fn={baseline_fn!r} not in " f"('median', 'mean', 'p25')")
-            b = b_scalar  # broadcast scalar
+            if baseline_scope not in ("expanding", "group"):
+                raise ValueError(f"baseline_scope={baseline_scope!r} not in ('expanding', 'group')")
+            group_full = np.asarray(values, dtype=np.float64)[sort_idx_seg]
+            if baseline_scope == "group":
+                # Whole-group baseline: each row's baseline sees the rows AFTER it (look-ahead). Kept as an explicit opt-in only.
+                warnings.warn("rolling_integral_above_baseline(baseline_scope='group') uses future rows of the group (look-ahead).", UserWarning, stacklevel=2)
+                if baseline_fn == "median":
+                    b_scalar = float(np.nanmedian(group_full)) if group_full.size else 0.0
+                elif baseline_fn == "mean":
+                    b_scalar = float(np.nanmean(group_full)) if group_full.size else 0.0
+                else:
+                    b_scalar = float(np.nanpercentile(group_full, 25)) if group_full.size else 0.0
+                b = b_scalar  # broadcast scalar
+            else:
+                import pandas as pd
+
+                exp = pd.Series(group_full).expanding(min_periods=1)
+                if baseline_fn == "median":
+                    b_all = exp.median()
+                elif baseline_fn == "mean":
+                    b_all = exp.mean()
+                else:
+                    b_all = exp.quantile(0.25)
+                b = b_all.to_numpy(dtype=np.float64)[window_K - 1 :]  # baseline at each window's last row, from rows [0, t] only
         excess = np.clip(wins - (b if np.ndim(b) == 0 else b[:, None]), 0.0, None)
         out[write_idx] = excess.sum(axis=1)
     return out

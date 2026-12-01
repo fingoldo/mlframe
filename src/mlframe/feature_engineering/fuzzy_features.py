@@ -77,15 +77,26 @@ def _gaussian_impl(x, centers, sigmas, out):
         v = x[i]
         if np.isnan(v):
             continue
-        s = 0.0
+        if np.isinf(v):
+            # saturate on the nearest end set (the triangular kind does the same)
+            out[i, m - 1 if v > 0 else 0] = 1.0
+            continue
+        # Log-space normalisation: subtract the largest exponent before exp so the nearest centre keeps weight ~1 even when every raw
+        # gaussian underflows for a far outlier (audit 05-F14); sum_j mu_j = 1 holds for every finite row.
+        amax = -np.inf
         for j in range(m):
             d = (v - centers[j]) / sigmas[j]
-            e = np.exp(-0.5 * d * d)
+            a = -0.5 * d * d
+            out[i, j] = a
+            if a > amax:
+                amax = a
+        s = 0.0
+        for j in range(m):
+            e = np.exp(out[i, j] - amax)
             out[i, j] = e
             s += e
-        if s > 0.0:
-            for j in range(m):
-                out[i, j] /= s
+        for j in range(m):
+            out[i, j] /= s
     return out
 
 

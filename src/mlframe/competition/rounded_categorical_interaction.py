@@ -79,7 +79,8 @@ class RoundedNumericCategoricalInteraction:
 
     def _stringify_numeric(self, numeric: npt.NDArray[np.float64]) -> npt.NDArray[np.str_]:
         """Round then format a numeric column to fixed-decimal strings, mapping non-finite values to ``missing_token``."""
-        rounded = np.round(numeric.astype(np.float64), self.decimals)
+        # ``+ 0.0`` turns -0.0 (np.round of a small negative) into 0.0, so "-0.00" and "0.00" do not split one level.
+        rounded = np.round(numeric.astype(np.float64), self.decimals) + 0.0
         out = np.empty(rounded.shape, dtype=object)
         finite_mask = np.isfinite(rounded)
         fmt = f"%.{self.decimals}f"

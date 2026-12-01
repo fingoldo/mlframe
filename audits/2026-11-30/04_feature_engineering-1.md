@@ -45,3 +45,19 @@ Scope: slice 04_feature_engineering-1 at master commit c7cba51dc. All 26 non-ben
 - 04-F1: FIXED. Verified: pandas .dt field .astype(int dtype) raised on NaT. Added _cast_dt_field in basic.py: a field with any missing value becomes float64 with NaN (as polars keeps nulls); otherwise the requested int dtype is kept. Applied to the generic field path, week_of_year (nullable UInt32) and is_weekend (NaN where weekday is NaN). Cyclical pass reuses the NaN-safe field. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
 
 - 04-F2: FIXED. Verified: plug-in MI never decreases under refinement, so noise was merged. discover_categorical_groups now requires, for label targets, the MI gain to exceed a chi-square null floor (new _null_mi_gain_threshold: 2n*gain ~ chi2 with extra_cells*(ky-1) dof, 1% level Bonferroni-split over the round's candidates) on top of min_mi_gain. Continuous (KSG) targets are unchanged. Genuine XOR interaction still merges; 5 noise columns stay singletons. Docstring updated. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
+
+- 04-F3: PARTIAL. add_anchor_extrapolation_features gained strictly_past=False: when True row i sees only anchors at rows < i (anchors delayed one row, then rows_since +1 and extrap re-projected); default keeps current-anchor behaviour, now documented. The rmse/quadratic/ewm variants still include the current anchor, and the default stays leaky for compatibility (owner decision). Tests: test_w1201_p2_batch_03.py::test_anchor_strictly_past_hides_own_label
+
+- 04-F4: FIXED. leakage_safe_aggregate raises ValueError when the as_of cutoff column holds NaN/NaT, so a missing cutoff no longer selects the whole history. Tests: test_as_of_nan_cutoff_raises
+
+- 04-F5: FIXED. Mode A pred/resid/uncertainty buffers start as NaN instead of 0, and a logger warning names how many rows lie in no validation fold. Tests: test_aux_prediction_uncovered_rows_are_nan
+
+- 04-F6: FIXED. Default model is now HistGradientBoostingRegressor (NaN-tolerant); models fit only on rows where the target feature is finite (single and bootstrap ensemble paths), and ValueError if none are finite. Rows with a missing actual get a prediction but a NaN residual (the report asked for NaN pred too; I kept pred since it is the useful imputation signal). This changes the default model's results. Tests: test_aux_prediction_nan_target_default_model
+
+- 04-F7: FIXED. run_pysr_feature_engineering maps target_col and drop_columns through the same sanitise + de-dup + reserved-prefix mapping (new _pysr_name_map), and raises ValueError for a drop column not in the frame. Tests: test_bruteforce_name_mapping_and_missing_drop
+
+- 04-F8: FIXED. New _drop_missing_target_rows (pandas and polars) removes rows with a non-finite numeric target before sampling and median imputation, with a warning. Tests: test_bruteforce_drops_missing_target_rows
+
+- 04-F9: PARTIAL. cat_cooccurrence_svd_fit gained max_cells (default 50M) and raises a clear ValueError before any allocation when card_src*card_other exceeds it, so with_recipes callers fail loudly. The sparse svds fallback for huge cardinality is not implemented. Tests: test_cooccurrence_svd_dense_guard
+
+- 04-F13: FIXED. _linear_trend_stats now uses scale-free tests: slope_under <= 1e-24*size*xvals_mean^2 and std <= 1e-12*/mean/ instead of np.isclose with atol=1e-8. Tests: test_linear_trend_stats_scale_free

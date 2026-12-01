@@ -84,7 +84,7 @@ def launch_leg_supports(cp: Any, z: Any, max_scale: int) -> Any:
 
 
 def leg_support_counts_many(cp: Any, z_list: list, max_scale: int) -> "list | None":
-    """The support counts of several columns with ONE read: ``[(n_legs, 2) host array, ...]`` in the order of ``z_list`` (float64 device axes of one length), or ``None`` when the fused path does not
+    """The support counts of several columns with ONE read: ``[(n_legs, 2) host array, ...]`` in the order of ``z_list`` (double precision device axes of one length), or ``None`` when the fused path does not
     apply (``max_scale`` outside 0..10)."""
     if max_scale < 0 or max_scale > 10 or not z_list:
         return None

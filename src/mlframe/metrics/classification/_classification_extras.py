@@ -287,12 +287,19 @@ def cohen_kappa_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 # ---------- Balanced accuracy / G-mean ----------
 
 
+def _present_class_recalls(tp: int, fp: int, tn: int, fn: int) -> list:
+    """Per-class recalls (TPR, TNR) of the classes with support in ``y_true``: the one definition shared by balanced accuracy and G-mean here and in the fused block."""
+    return [r for r, support in ((tp / (tp + fn) if (tp + fn) > 0 else 0.0, tp + fn), (tn / (tn + fp) if (tn + fp) > 0 else 0.0, tn + fp)) if support > 0]
+
+
 def balanced_accuracy_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """(TPR + TNR) / 2. Correct under imbalance where plain accuracy lies."""
+    """Mean recall over the classes PRESENT in ``y_true`` (sklearn's definition, same as the fused confusion block); NaN for empty input.
+
+    Correct under imbalance where plain accuracy lies. An absent class has undefined recall (not 0), so a perfect classifier on single-class y_true scores 1.0 (audit 34-F3).
+    """
     tp, fp, tn, fn = _confusion_counts_binary_dispatch(y_true, y_pred)
-    tpr = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    tnr = tn / (tn + fp) if (tn + fp) > 0 else 0.0
-    return 0.5 * (tpr + tnr)
+    recalls = _present_class_recalls(tp, fp, tn, fn)
+    return float(np.mean(recalls)) if recalls else float("nan")
 
 
 def g_mean_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -302,9 +309,8 @@ def g_mean_binary(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     over accuracy for highly imbalanced datasets.
     """
     tp, fp, tn, fn = _confusion_counts_binary_dispatch(y_true, y_pred)
-    tpr = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    tnr = tn / (tn + fp) if (tn + fp) > 0 else 0.0
-    return sqrt(tpr * tnr)
+    recalls = _present_class_recalls(tp, fp, tn, fn)
+    return float(np.prod(recalls) ** (1.0 / len(recalls))) if recalls else float("nan")
 
 
 # ---------- Brier Skill Score ----------

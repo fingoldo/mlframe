@@ -15,6 +15,7 @@ an ``O(n_rows)`` blend + ``score_fn`` call (AUC's sort dominates at large ``n_ro
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import Callable, Optional
 
@@ -27,7 +28,7 @@ logger = logging.getLogger(__name__)
 _DEFAULT_SHAPLEY_SEED = 0
 
 
-def _default_score_fn(y: np.ndarray, blended: np.ndarray) -> float:
+def _default_score_fn(y: np.ndarray, blended: np.ndarray, binary: Optional[bool] = None) -> float:
     """AUC for binary ``y`` (cardinality 2), negative RMSE otherwise -- higher is always better.
 
     Uses ``mlframe.metrics.fast_roc_auc`` (numba, no sklearn per-call validation overhead) rather than
@@ -37,7 +38,8 @@ def _default_score_fn(y: np.ndarray, blended: np.ndarray) -> float:
     n_rows=50000, almost entirely validation overhead, not the underlying sort)."""
     from mlframe.metrics import fast_roc_auc
 
-    if len(np.unique(y)) == 2:
+    # ``binary`` is decided once by the caller; ``None`` falls back to a per-call check (a subsample with one class would otherwise flip the metric).
+    if (len(np.unique(y)) == 2) if binary is None else binary:
         return float(fast_roc_auc(y, blended))
     return float(-np.sqrt(np.mean((y - blended) ** 2)))
 
@@ -103,6 +105,7 @@ def shapley_model_values(
     n_models, n_rows = preds.shape
     if score_fn is None:
         score_fn = _default_score_fn
+        _is_binary = len(np.unique(y)) == 2
         # _default_score_fn silently falls back to negative-RMSE (treating y as continuous) for any
         # cardinality != 2 -- including a degenerate single-class y (RMSE against a constant target is
         # a near-meaningless Shapley game) or an integer-coded multiclass y (RMSE on class-index labels
@@ -110,6 +113,7 @@ def shapley_model_values(
         # which runs n_permutations * n_models times per call) so the caller isn't silently handed a
         # degenerate/wrong-metric Shapley decomposition.
         _card = len(np.unique(y))
+        score_fn = functools.partial(_default_score_fn, binary=_is_binary)
         if _card != 2:
             logger.warning(
                 "shapley_model_values: default score_fn falling back to negative-RMSE (treating y as "

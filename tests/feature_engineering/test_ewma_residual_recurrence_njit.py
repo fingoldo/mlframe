@@ -1,6 +1,6 @@
 """Regression: ewma_residual njit recurrence is bit-identical to the prior Python loop.
 
-Pins that ``_ewma_recurrence_njit`` produces exactly the same float64 output as the
+Pins that the njit EWMA kernel produces exactly the same float64 output as the
 original scalar Python loop (``ewma[i] = alpha*x[i] + (1-alpha)*ewma[i-1]``) across
 scalar, multi-half-life, grouped, NaN-containing, and ``adjust=True`` paths.
 """
@@ -16,12 +16,14 @@ from mlframe.feature_engineering.stationarity import ewma_residual
 def _old_ewma_single(seg, hl, adjust=False):
     """Helper: Old ewma single."""
     alpha = 1.0 - 2.0 ** (-1.0 / hl)
-    seg_f = np.where(np.isfinite(seg), seg, 0.0)
-    ewma = np.empty_like(seg_f)
-    ewma[0] = seg_f[0]
-    for i in range(1, seg_f.size):
-        ewma[i] = alpha * seg_f[i] + (1.0 - alpha) * ewma[i - 1]
+    ewma = np.full(seg.size, np.nan)
+    state = np.nan
+    for i in range(seg.size):
+        if np.isfinite(seg[i]):
+            state = seg[i] if np.isnan(state) else alpha * seg[i] + (1.0 - alpha) * state
+        ewma[i] = state  # non-finite rows carry the previous EWMA (audit 05-F8)
     if adjust:
+        seg_f = np.where(np.isfinite(seg), seg, 0.0)
         # Pandas adjust=True, causal (audit 24-F5): zero-seed numerator over (1 - (1-alpha)^(t+1)).
         numer = np.empty_like(seg_f)
         prev = 0.0

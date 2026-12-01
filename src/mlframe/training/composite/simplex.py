@@ -270,6 +270,9 @@ class CompositeSimplexEstimator(MultiOutputMixin, RegressorMixin, BaseEstimator)
         if y.ndim != 2 or y.shape[1] < 2:
             raise ValueError(f"y must be a 2-D composition (n, K) with K>=2; got shape {getattr(y, 'shape', None)}")
         k = y.shape[1]
+        _bad_rows = ~np.isfinite(y).all(axis=1)
+        if _bad_rows.any():
+            raise ValueError(f"y contains non-finite (NaN/inf) parts in {int(_bad_rows.sum())} row(s); drop or impute them before fit (they would become a fabricated uniform target).")
         if self.transform not in ("alr", "ilr"):
             raise ValueError(f"transform must be 'alr' or 'ilr'; got {self.transform!r}")
 

@@ -519,9 +519,10 @@ def _composite_subsumption_readd_pass(self, X, selected_vars, _y_np, data, cols,
             _RAW_PROTECT_MIN_INCR_R2 = 0.005  # genuine linear raw signal lifts held-out R^2 >> 0.005; noise ~0
             _rp_n = _rp_y.shape[0]
             # Seeded shuffle-then-stride (see the hinge-gate sibling comment above).
-            _rp_perm = np.random.default_rng(int(getattr(self, "random_seed", 0) or 0)).permutation(_rp_n)
-            _rp_va = np.zeros(_rp_n, dtype=bool)
-            _rp_va[_rp_perm[: _rp_n // 3]] = True
+            # The held-out third follows the suite's CV policy (newest rows on temporal data, whole groups on grouped data), like the sibling protection passes.
+            from ._heldout_gate import heldout_third_mask
+
+            _rp_va = heldout_third_mask(_rp_n, int(getattr(self, "random_seed", 0) or 0), get_cv_policy(self))
             _rp_tr = ~_rp_va
             _rp_sel_names = {cols[i] for i in selected_vars if 0 <= i < len(cols)}
             _rp_base = [np.ones(_rp_n)]

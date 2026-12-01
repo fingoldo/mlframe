@@ -42,13 +42,14 @@ def _compute_spectral_for_subset(
         # Too few rows; return zeros (degenerate).
         return np.full((X_query_std.shape[0], n_eigvecs), np.nan, dtype=np.float32)  # degenerate: no estimate, not the spectral origin (09-F23)
     k_used = min(k_graph, n_sub - 1)
-    W, _ids, _dists = _build_knn_graph(X_subset_std, k_graph=k_used)
+    W, _ids, graph_dists = _build_knn_graph(X_subset_std, k_graph=k_used)
+    graph_sigma = float(np.median(graph_dists[:, -1])) + 1e-9  # the class subgraph's bandwidth, so a query's embedding never depends on its batch (07-F3)
     eigvals, eigvecs, d_inv_sqrt = _eigvecs_from_graph(W, n_eigvecs=min(n_eigvecs, n_sub - 2))
     # Pad eigvals/eigvecs if subset returned fewer than n_eigvecs.
     actual_e = eigvecs.shape[1]
     # Unscaled: _nystrom_extend applies d_i^{-1/2} itself (see spectral_attention._nystrom_extend).
     eigvecs_normalised = eigvecs
-    embedding = _nystrom_extend(X_subset_std, X_query_std, eigvals=eigvals, eigvecs_normalised=eigvecs_normalised, d_inv_sqrt=d_inv_sqrt, k_graph=k_used)
+    embedding = _nystrom_extend(X_subset_std, X_query_std, eigvals=eigvals, eigvecs_normalised=eigvecs_normalised, d_inv_sqrt=d_inv_sqrt, k_graph=k_used, sigma=graph_sigma)
     if actual_e < n_eigvecs:
         padded = np.zeros((embedding.shape[0], n_eigvecs), dtype=np.float32)
         padded[:, :actual_e] = embedding
@@ -117,7 +118,7 @@ def compute_per_class_spectral_attention(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, 2 * n_eigvecs_per_class), dtype=dtype)
+    out: np.ndarray = np.full((n_train, 2 * n_eigvecs_per_class), np.nan, dtype=dtype)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         emb = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx])

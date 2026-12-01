@@ -129,6 +129,9 @@ def _contingency_svd_row_coords(M: np.ndarray, n_eff: int, normalize: str) -> np
     raise ValueError(f"normalize must be 'ca' or 'raw'; got {normalize!r}")
 
 
+_MAX_DENSE_CELLS = 50_000_000
+
+
 def cat_cooccurrence_svd_fit(
     X: pd.DataFrame,
     src_col: str,
@@ -136,6 +139,7 @@ def cat_cooccurrence_svd_fit(
     *,
     n_components: int = 1,
     normalize: str = "ca",
+    max_cells: int = _MAX_DENSE_CELLS,
 ) -> tuple[np.ndarray, dict]:
     """Fit the SVD co-occurrence embedding of ``src_col`` through ``other_col``.
 
@@ -168,6 +172,10 @@ def cat_cooccurrence_svd_fit(
         ``_contingency_svd_row_coords``). ``"raw"`` is the plain count-matrix SVD
         of Dyakonov's slide-44 form.
 
+    max_cells : int, default 50_000_000
+        Upper bound on ``card_src * card_other``: the contingency matrix and its SVD are DENSE float64, so two ID-like columns would otherwise abort
+        with MemoryError (1e5 x 1e5 levels = ~80 GB). Checked before any allocation; raise it only if the memory is really available.
+
     Returns
     -------
     embedded : ndarray, shape (n, n_eff)
@@ -183,7 +191,7 @@ def cat_cooccurrence_svd_fit(
     Raises
     ------
     ValueError
-        On empty X, missing columns, ``n_components < 1``, or bad ``normalize``.
+        On empty X, missing columns, ``n_components < 1``, bad ``normalize``, or ``card_src * card_other > max_cells``.
     """
     if len(X) == 0:
         raise ValueError("cat_cooccurrence_svd_fit: X is empty")
@@ -202,6 +210,12 @@ def cat_cooccurrence_svd_fit(
     oth_uniq, oth_inv = np.unique(oth_tok, return_inverse=True)
     n_src = src_uniq.shape[0]
     n_oth = oth_uniq.shape[0]
+
+    if n_src * n_oth > max_cells:
+        raise ValueError(
+            f"cat_cooccurrence_svd_fit: contingency matrix {src_col!r} x {other_col!r} would be {n_src} x {n_oth} = {n_src * n_oth:,} dense cells "
+            f"(> max_cells={max_cells:,}); use lower-cardinality columns or raise max_cells."
+        )
 
     # Contingency matrix via a single flat bincount over the (a, b) cell index.
     flat = src_inv.astype(np.int64) * n_oth + oth_inv.astype(np.int64)

@@ -98,13 +98,23 @@ def compute_local_curvature_features(
         diag_mask = iu == ju
         ones_col = np.ones((k_eff, 1), dtype=np.float32)
         n_quad_cols = 1 + d + d * (d + 1) // 2
-        quad_identifiable = k_eff >= n_quad_cols + 2
-        if not quad_identifiable:
+        full_identifiable = k_eff >= n_quad_cols + 2
+        # Reduced-rank model (06-F7): when the full quadratic is not identifiable (default k=40 fails for d >= 8) fit a DIAGONAL Hessian
+        # (1 + d linear + d squared terms) instead of returning all-NaN curvature, provided that smaller model is identifiable.
+        diag_identifiable = (not full_identifiable) and k_eff >= 2 * d + 1 + 2
+        quad_identifiable = full_identifiable or diag_identifiable
+        if diag_identifiable:
+            log_throttle(
+                logger, "local_curvature.diag_fallback", logging.WARNING,
+                "local_curvature: %d neighbours cannot identify the %d full-quadratic coefficients of d=%d; using a diagonal-Hessian model (raise k_neighbors for the full one)",
+                int(k_eff), int(n_quad_cols), int(d),
+            )
+        elif not full_identifiable:
             # With fewer neighbours than quadratic coefficients lstsq interpolates the neighbourhood exactly: the residual is ~0 and the Hessian is arbitrary.
             log_throttle(
                 logger, "local_curvature.underdetermined", logging.WARNING,
-                "local_curvature: %d neighbours cannot identify the %d quadratic coefficients of d=%d; curvature columns are NaN (raise k_neighbors or reduce d)",
-                int(k_eff), int(n_quad_cols), int(d),
+                "local_curvature: %d neighbours cannot identify even the diagonal-Hessian model of d=%d; curvature columns are NaN (raise k_neighbors or reduce d)",
+                int(k_eff), int(d),
             )
             out[:] = np.nan
         for q in range(n_q):
@@ -121,7 +131,10 @@ def compute_local_curvature_features(
                     out[q, 3] = float(coef_lin[0]) if k_eff >= d + 2 else np.nan
                     continue
                 # Quadratic basis: [linear basis, dx_i * dx_j for i <= j]
-                A_quad = quad_design_matrix(A_lin, dx, iu, ju)  # (k_eff, 1 + d + d*(d+1)/2)
+                if diag_identifiable:
+                    A_quad = np.concatenate([A_lin, dx * dx], axis=1)  # (k_eff, 1 + 2d)
+                else:
+                    A_quad = quad_design_matrix(A_lin, dx, iu, ju)  # (k_eff, 1 + d + d*(d+1)/2)
                 coef_quad, _, _, _ = np.linalg.lstsq(A_quad, nbr_y, rcond=None)
                 pred_quad = A_quad @ coef_quad
                 resid_quad = float(np.sum((nbr_y - pred_quad) ** 2))
@@ -130,7 +143,7 @@ def compute_local_curvature_features(
                 quad_coefs = coef_quad[1 + d :]
                 # Off-diagonal entries get the raw coef on both sides; diagonal
                 # entries get 2*coef (second derivative = 2*a_ii for the x_i^2 coef).
-                H = hessian_from_quad_coefs(quad_coefs, iu, ju, diag_mask, d)
+                H = np.diag(2.0 * quad_coefs) if diag_identifiable else hessian_from_quad_coefs(quad_coefs, iu, ju, diag_mask, d)
                 trace_H = float(np.trace(H))
                 frob_H = float(np.sqrt(np.sum(H**2)))
                 # Predict at query point (dx = 0): value is the intercept of linear/quadratic.
@@ -169,7 +182,7 @@ def compute_local_curvature_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx])

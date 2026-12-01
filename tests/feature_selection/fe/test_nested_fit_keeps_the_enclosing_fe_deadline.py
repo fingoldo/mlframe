@@ -49,7 +49,7 @@ def test_nested_fit_with_a_later_own_budget_is_bounded_by_the_enclosing_deadline
 
 def test_top_level_fit_leaves_no_deadline_behind():
     """A fit with no enclosing deadline leaves none behind once it returns."""
-    D.clear_fe_deadline()
+    D.set_fe_deadline(None)
     _small_fit(max_runtime_mins=1.0)
     assert D.current_fe_deadline() is None
 
@@ -66,4 +66,4 @@ def test_top_level_fit_ignores_a_stale_deadline_left_on_the_thread(monkeypatch):
         assert published[0] > timer()
         assert D.current_fe_deadline() is None
     finally:
-        D.clear_fe_deadline()
+        D.set_fe_deadline(None)

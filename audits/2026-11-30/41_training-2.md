@@ -19,3 +19,5 @@ Scope: slice manifest 41_training-2.txt (54 files, ~16k lines) at master commit 
 - _train_eval_cache.py: cache invalidation paths and param copy.
 - _dummy_bootstrap.py: paired-delta sign conventions (numba, numpy, sklearn loop) agree with the `deltas < 0` win count.
 - _baseline_diagnostics_ablation.py: per-feature drop independence, deterministic tie-break ordering.
+
+- 41-F1: FIXED. PointRecalibrator.transform isotonic branch maps only finite rows and passes NaN/inf through, matching the linear branch and not raising for one bad row. Tests: test_w1201_p2_batch_12.py::test_41_f1

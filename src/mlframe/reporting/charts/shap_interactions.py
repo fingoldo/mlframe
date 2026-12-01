@@ -21,6 +21,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 import numpy as np
 
 from mlframe.reporting.spec import FIGSIZE_BANNER
+from mlframe.utils.array_shape import shape_of
 
 try:
     import matplotlib.pyplot as plt
@@ -33,9 +34,10 @@ from mlframe.reporting.charts.shap_panels import (
     _close_figs,
     _is_multi_output_catboost,
     _save_figure,
-    _as_frame_and_names,
+    _carrier_and_names,
+    _model_has_catboost_embedding_features,
+    _pooled_score_proxy,
     _row_subset,
-    _score_proxy,
     is_tree_model,
 )
 
@@ -132,8 +134,10 @@ def shap_interaction_summary(
     """
     import shap  # noqa: F401  required dep; let ImportError surface to the caller
 
-    carrier, vals, names = _as_frame_and_names(X, feature_names)
-    n, f = vals.shape
+    # Shape only: no dense float copy of the whole frame (audit 38-F10).
+    carrier, names = _carrier_and_names(X, feature_names)
+    _shape = shape_of(carrier)
+    n, f = (int(_shape[0]), int(_shape[1]) if len(_shape) > 1 else 1)
     if n == 0 or f < 2:
         return _skipped_interactions(
             f"pair interactions need >= 2 features and >= 1 row; got {n:,} rows and {f} features",
@@ -148,11 +152,16 @@ def shap_interaction_summary(
         # The multi-output CatBoost leaf layout crashes shap's TreeExplainer natively (see shap_panels._catboost_unsupported_skip).
         return _skipped_interactions("multi-output CatBoost: shap's TreeExplainer cannot parse its leaf layout", plot_file, plot_outputs)
 
+    if _model_has_catboost_embedding_features(model):
+        # tree_shap.shap_interaction_values rebuilds a Pool with cat_features only; embedding features reach CatBoost as numeric (native-crash class, 38-F11).
+        return _skipped_interactions("CatBoost model has embedding_features: the interaction Pool rebuild drops them and can crash the process", plot_file, plot_outputs)
+
     cap = min(int(max_rows), n)
-    proxy = _score_proxy(model, carrier, n)
-    idx = subsample_preserving_extremes(
-        np.arange(n), sample_size=cap, extreme_values=proxy, k_extremes=_K_EXTREMES, rng=seed,
-    )
+    # Score a bounded random pool, not all n rows, to find the tail rows worth keeping (audit 38-F9).
+    pool_idx, proxy = _pooled_score_proxy(model, carrier, n, cap, seed)
+    idx = pool_idx[subsample_preserving_extremes(
+        np.arange(pool_idx.size), sample_size=min(cap, pool_idx.size), extreme_values=proxy, k_extremes=_K_EXTREMES, rng=seed,
+    )]
     X_sample = _row_subset(carrier, idx)
 
     mat = _mean_abs_interaction(model, X_sample)

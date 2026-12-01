@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 # Above this node count a full dense O(n^3) eigendecomposition is wasteful when only 3 eigenvectors are needed; route to
 # the sparse k-smallest ARPACK solver when SciPy is present (falls back to dense otherwise).
 _DENSE_MAX_NODES: int = 500
+# Hard ceiling for the DENSE fallback after the sparse solver failed: n x n adjacency + Laplacian is 16*n^2 bytes (8k nodes = 1 GB).
+_DENSE_FALLBACK_MAX_NODES: int = 8_000
 
 
 # An eigenvalue below this counts as zero when counting connected components: the Laplacian's zero eigenvalue has
@@ -54,11 +56,25 @@ def _laplacian_smallest_eigenvectors(n_nodes: int, edges, k: int = 3):
             adj = coo_matrix((np.concatenate([ones, ones]), (np.concatenate([src, dst]), np.concatenate([dst, src]))), shape=(n_nodes, n_nodes)).tocsr()
             deg_sp = np.asarray(adj.sum(axis=1)).ravel()
             lap = (diags(deg_sp) - adj).tocsr()
-            vals, vecs = eigsh(lap, k=min(kk, n_nodes - 1), which="SA")  # k smallest-algebraic (L is PSD)
-            order = np.argsort(vals)
-            return vals[order], vecs[:, order]
-        except Exception as e:  # SciPy absent or ARPACK non-convergence -> dense fallback keeps the layout available  # nosec B110
-            logger.debug("sparse ARPACK eigsh failed, falling back to dense eigh: %s", e)
+            k_eff = min(kk, n_nodes - 1)
+            # Shift-invert just below zero converges where plain "SA" on a Laplacian often does not (its smallest eigenvalues cluster at 0); the
+            # shifted matrix is positive definite, so the factorisation exists. Plain SA stays as the second attempt (audit 38-F12).
+            for solver_kw in ({"sigma": -1e-3, "which": "LM"}, {"which": "SA"}):
+                try:
+                    vals, vecs = eigsh(lap, k=k_eff, **solver_kw)
+                except Exception as exc:
+                    logger.warning("sparse eigsh(%s) failed on a %d-node graph (%s: %s)", solver_kw, n_nodes, type(exc).__name__, exc)
+                    continue
+                order = np.argsort(vals)
+                return vals[order], vecs[:, order]
+        except ImportError as e:  # SciPy absent -> dense path below  # nosec B110
+            logger.debug("scipy sparse unavailable, using dense eigh: %s", e)
+        if n_nodes > _DENSE_FALLBACK_MAX_NODES:
+            raise ValueError(
+                f"spectral_layout: the sparse eigensolver failed or is unavailable and a dense eigendecomposition of {n_nodes:,} nodes "
+                f"(> {_DENSE_FALLBACK_MAX_NODES:,}) would need O(n^2) memory and O(n^3) time; subsample the graph"
+            )
+        logger.warning("spectral_layout: falling back to a dense %d-node eigendecomposition after the sparse solver failed", n_nodes)
 
     from mlframe.feature_engineering.shared import dense_adjacency as _dense_adjacency
 

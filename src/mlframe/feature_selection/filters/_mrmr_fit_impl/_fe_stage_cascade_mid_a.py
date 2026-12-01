@@ -715,7 +715,10 @@ def _stage_modular(self, _fe_family_on, X, _y_np, _modular_pre_recipes, verbose)
                 from mlframe.feature_selection.filters._parity_fe import hybrid_parity_fe_with_recipes
 
                 _raw_par_cols = [c for c in X.columns if "__" not in str(c) and pd.api.types.is_numeric_dtype(X[c])]
+                _X_before_par_cols = set(X.columns)
                 X_par, _par_appended, _par_recipes, _ = fe_decide_on_subsample(hybrid_parity_fe_with_recipes, X, _y_np, recipes_at=2, **fe_subsample_kwargs(self), cols=_raw_par_cols)
+                _par_appended = [c for c in _par_appended if c not in _X_before_par_cols]
+                _par_recipes = [_r for _r in _par_recipes if _r.name in set(_par_appended)]
                 if _par_appended:
                     X = X_par
                     self.parity_features_ = list(_par_appended)

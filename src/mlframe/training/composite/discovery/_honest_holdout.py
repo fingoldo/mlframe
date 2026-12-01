@@ -273,9 +273,9 @@ def _rescore_one_spec(spec, *, df, holdout_idx, y_holdout, x_remaining_for, preb
             valid_fitted = np.asarray(_dcf(y_h, base_arg, params), dtype=bool)
             if valid_fitted.shape == valid.shape:
                 valid = valid & valid_fitted
-        except Exception as e:  # -- treat as no refinement
-            logger.debug("swallowed exception in _honest_holdout.py: %s", e)
-            pass
+        except Exception as e:  # -- cannot score on the intended row set: skip the spec (audit 44-F1)
+            logger.warning("honest-holdout domain_check_fitted failed for %s: %s; leaving honest_holdout_gain=None.", spec.name, e)
+            return
     n_valid = int(valid.sum())
     if n_valid < 50:
         logger.debug(

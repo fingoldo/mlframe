@@ -40,6 +40,7 @@ from typing import Any, Literal, Optional, Sequence
 import numpy as np
 import polars as pl
 
+from ._baseline_oof import fold_train_groups
 from ._utils import require_seed, validate_numeric_input
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ _DEFAULT_K_VALUES: tuple[int, ...] = (50, 200, 500)
 
 
 def _fit_3baselines_predict_two(
-    Xt: np.ndarray, y_t: np.ndarray, Xq: np.ndarray, task: str, seed: int,
+    Xt: np.ndarray, y_t: np.ndarray, Xq: np.ndarray, task: str, seed: int, groups: Any = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fit 3 baselines on (Xt, y_t); score Xq with them and Xt out-of-fold.
 
@@ -58,7 +59,7 @@ def _fit_3baselines_predict_two(
     # kind of prediction the query rows get (an in-sample prediction sits closer to y and clusters the train rows away from the queries).
     from .ib_baseline_codes import _fit_3baselines_two
 
-    return _fit_3baselines_two(Xt, y_t, Xq, task, seed)
+    return _fit_3baselines_two(Xt, y_t, Xq, task, seed, groups)
 
 
 def compute_nn_oof_target_mean_features(
@@ -91,7 +92,7 @@ def compute_nn_oof_target_mean_features(
     k_list = tuple(int(k) for k in k_values)
     n_features = 3 * len(k_list)
 
-    def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
+    def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int, groups_t: Any = None) -> np.ndarray:
         """Embed Xt/Xq via 3 baseline models, find each query's k nearest training neighbours in embedding space, then for every k in k_list compute the neighbours' target mean/std/above-threshold-fraction."""
         if standardize:
             from sklearn.preprocessing import RobustScaler
@@ -101,7 +102,7 @@ def compute_nn_oof_target_mean_features(
         else:
             Xt_s = Xt
             Xq_s = Xq
-        train_emb, query_emb = _fit_3baselines_predict_two(Xt_s, y_t, Xq_s, task=task, seed=fold_seed)
+        train_emb, query_emb = _fit_3baselines_predict_two(Xt_s, y_t, Xq_s, task=task, seed=fold_seed, groups=groups_t)
         # Build NN index on train embedding.
         k_max = min(max(k_list), Xt_s.shape[0])
         nn = NearestNeighbors(n_neighbors=k_max, n_jobs=-1).fit(train_emb)
@@ -143,10 +144,10 @@ def compute_nn_oof_target_mean_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, n_features), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features), np.nan, dtype=dtype)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
-        feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100)
+        feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100, groups_t=fold_train_groups(splitter, train_idx))
         out[val_idx] = feats.astype(dtype, copy=False)
         logger.info("nn_oof_target_mean: fold %d/%d done", fold_idx + 1, len(splits))
 

@@ -50,7 +50,7 @@ def test_history_groups_are_built_once_and_shared():
     assert set(shared) == {1, 2}
     cached = dict(shared)
     second = _direct_window_agg(history, "e", "t", query, "cut", 10.0, "v", "sum", history_groups=shared)
-    assert all(shared[k] is cached[k] for k in cached)
+    assert cached and all(shared[k] is cached[k] for k in cached)
     np.testing.assert_array_equal(first, second)
     np.testing.assert_array_equal(first, _direct_window_agg(history, "e", "t", query, "cut", 10.0, "v", "sum"))
     assert first.tolist() == [3.0, 12.0]

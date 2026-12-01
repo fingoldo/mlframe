@@ -29,8 +29,9 @@ logger = logging.getLogger(__name__)
 
 def _default_model_factory() -> Any:
     """Build the default unfitted regressor used when no custom model_factory is supplied."""
-    from sklearn.ensemble import GradientBoostingRegressor
-    return GradientBoostingRegressor(n_estimators=50, max_depth=3)
+    # HistGradientBoostingRegressor handles NaN predictors natively (the documented use case is an often-missing external score)
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    return HistGradientBoostingRegressor(max_iter=50, max_depth=3)
 
 
 def _validate_aux_inputs(X_train: Any, target_features: Sequence[str], n_uncertainty_repeats: int) -> None:
@@ -42,6 +43,57 @@ def _validate_aux_inputs(X_train: Any, target_features: Sequence[str], n_uncerta
         raise ValueError(f"compute_auxiliary_feature_prediction_features: target_features not in X_train.columns: {sorted(missing)}")
     if n_uncertainty_repeats < 1:
         raise ValueError(f"compute_auxiliary_feature_prediction_features: n_uncertainty_repeats must be >= 1, got {n_uncertainty_repeats}.")
+
+
+def _fit_one_model(factory: Callable[[], Any], Xt: pd.DataFrame, other_cols: list[str], feature: str, model_seed: int) -> Any:
+    """Fit a fresh model instance predicting feature from other_cols on Xt."""
+    finite = np.isfinite(Xt[feature].to_numpy(dtype=np.float64))
+    if not bool(finite.all()):
+        if not bool(finite.any()):
+            raise ValueError(f"compute_auxiliary_feature_prediction_features: feature {feature!r} has no finite training value.")
+        Xt = Xt.loc[finite]
+    model = factory()
+    try:
+        model.set_params(random_state=model_seed)
+    except (ValueError, TypeError):
+        pass
+    model.fit(Xt[other_cols], Xt[feature])
+    return model
+
+
+def _fit_predict_one(factory: Callable[[], Any], Xt: pd.DataFrame, Xq: pd.DataFrame, feature: str, fold_seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """Fit a single model on Xt and return its predictions and residuals for feature on Xq."""
+    other_cols = [c for c in Xt.columns if c != feature]
+    model = _fit_one_model(factory, Xt, other_cols, feature, fold_seed)
+    pred_q = np.asarray(model.predict(Xq[other_cols]), dtype=np.float64)
+    resid_q = Xq[feature].to_numpy(dtype=np.float64) - pred_q
+    return pred_q, resid_q
+
+
+def _fit_predict_ensemble(
+    factory: Callable[[], Any], n_uncertainty_repeats: int, Xt: pd.DataFrame, Xq: pd.DataFrame, feature: str, fold_seed: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fit an ensemble of bootstrap-resampled models and return mean prediction, residual, and prediction std."""
+    # Bootstrap-resample the training rows per repeat (not just vary the model's own random_state):
+    # many regressors (e.g. GradientBoostingRegressor with its default subsample=1.0, max_features=None)
+    # are otherwise deterministic given the same training rows, which would make an across-repeat std
+    # collapse to ~0 and carry no real disagreement signal.
+    other_cols = [c for c in Xt.columns if c != feature]
+    Xt = Xt.loc[np.isfinite(Xt[feature].to_numpy(dtype=np.float64))]
+    n_fit = Xt.shape[0]
+    if n_fit == 0:
+        raise ValueError(f"compute_auxiliary_feature_prediction_features: feature {feature!r} has no finite training value.")
+    preds = np.empty((n_uncertainty_repeats, Xq.shape[0]), dtype=np.float64)
+    for repeat_idx in range(n_uncertainty_repeats):
+        repeat_seed = fold_seed + repeat_idx * 97
+        boot_idx = np.random.default_rng(repeat_seed).integers(0, n_fit, size=n_fit)
+        Xt_boot = Xt.iloc[boot_idx]
+        model = _fit_one_model(factory, Xt_boot, other_cols, feature, repeat_seed)
+        preds[repeat_idx] = np.asarray(model.predict(Xq[other_cols]), dtype=np.float64)
+    pred_mean = preds.mean(axis=0)
+    pred_std = preds.std(axis=0)
+    resid_q = Xq[feature].to_numpy(dtype=np.float64) - pred_mean
+    return pred_mean, resid_q, pred_std
 
 
 def compute_auxiliary_feature_prediction_features(
@@ -71,8 +123,9 @@ def compute_auxiliary_feature_prediction_features(
         OOF features for ``X_train`` itself via ``splitter`` (required in that case); ``X_query`` given
         computes features for a genuinely held-out query frame using a model fit on the full ``X_train``.
     model_factory
-        Zero-arg callable returning a fresh unfitted regressor; defaults to a small
-        ``GradientBoostingRegressor``.
+        Zero-arg callable returning a fresh unfitted regressor; defaults to a small NaN-tolerant
+        ``HistGradientBoostingRegressor``. Models are fit only on rows where the target feature is finite; a row whose
+        actual value is missing gets a prediction but a NaN residual.
     n_uncertainty_repeats
         Opt-in (default 1, matching the historical single-fit behavior bit-for-bit). When >1, fits that many
         differently-seeded models per feature/fold (or per feature in Mode B), averages their predictions into
@@ -93,43 +146,12 @@ def compute_auxiliary_feature_prediction_features(
     factory = model_factory or _default_model_factory
     want_uncertainty = n_uncertainty_repeats > 1
 
-    def _fit_one_model(Xt: pd.DataFrame, other_cols: list[str], feature: str, model_seed: int) -> Any:
-        """Fit a fresh model instance predicting feature from other_cols on Xt."""
-        model = factory()
-        try:
-            model.set_params(random_state=model_seed)
-        except (ValueError, TypeError):
-            pass
-        model.fit(Xt[other_cols], Xt[feature])
-        return model
-
-    def _fit_predict_one(Xt: pd.DataFrame, Xq: pd.DataFrame, feature: str, fold_seed: int) -> tuple[np.ndarray, np.ndarray]:
-        """Fit a single model on Xt and return its predictions and residuals for feature on Xq."""
-        other_cols = [c for c in Xt.columns if c != feature]
-        model = _fit_one_model(Xt, other_cols, feature, fold_seed)
-        pred_q = np.asarray(model.predict(Xq[other_cols]), dtype=np.float64)
-        resid_q = Xq[feature].to_numpy(dtype=np.float64) - pred_q
-        return pred_q, resid_q
-
-    def _fit_predict_ensemble(Xt: pd.DataFrame, Xq: pd.DataFrame, feature: str, fold_seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Fit an ensemble of bootstrap-resampled models and return mean prediction, residual, and prediction std."""
-        # Bootstrap-resample the training rows per repeat (not just vary the model's own random_state):
-        # many regressors (e.g. GradientBoostingRegressor with its default subsample=1.0, max_features=None)
-        # are otherwise deterministic given the same training rows, which would make an across-repeat std
-        # collapse to ~0 and carry no real disagreement signal.
-        other_cols = [c for c in Xt.columns if c != feature]
-        n_fit = Xt.shape[0]
-        preds = np.empty((n_uncertainty_repeats, Xq.shape[0]), dtype=np.float64)
-        for repeat_idx in range(n_uncertainty_repeats):
-            repeat_seed = fold_seed + repeat_idx * 97
-            boot_idx = np.random.default_rng(repeat_seed).integers(0, n_fit, size=n_fit)
-            Xt_boot = Xt.iloc[boot_idx]
-            model = _fit_one_model(Xt_boot, other_cols, feature, repeat_seed)
-            preds[repeat_idx] = np.asarray(model.predict(Xq[other_cols]), dtype=np.float64)
-        pred_mean = preds.mean(axis=0)
-        pred_std = preds.std(axis=0)
-        resid_q = Xq[feature].to_numpy(dtype=np.float64) - pred_mean
-        return pred_mean, resid_q, pred_std
+    def _fit_predict(Xt: pd.DataFrame, Xq: pd.DataFrame, feature: str, fold_seed: int) -> tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
+        """Dispatch to the single-model or the bootstrap-ensemble fit; uncertainty is None for the single-model path."""
+        if want_uncertainty:
+            return _fit_predict_ensemble(factory, n_uncertainty_repeats, Xt, Xq, feature, fold_seed)
+        pred_q, resid_q = _fit_predict_one(factory, Xt, Xq, feature, fold_seed)
+        return pred_q, resid_q, None
 
     def _make_df(cols: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         """Cast every column array in cols to the configured output dtype."""
@@ -138,11 +160,9 @@ def compute_auxiliary_feature_prediction_features(
     if X_query is not None:
         cols: dict[str, np.ndarray] = {}
         for feature in target_features:
-            if want_uncertainty:
-                pred, resid, unc = _fit_predict_ensemble(X_train, X_query, feature, seed)
+            pred, resid, unc = _fit_predict(X_train, X_query, feature, seed)
+            if unc is not None:
                 cols[f"{column_prefix}_{feature}_uncertainty"] = unc
-            else:
-                pred, resid = _fit_predict_one(X_train, X_query, feature, seed)
             cols[f"{column_prefix}_{feature}_pred"] = pred
             cols[f"{column_prefix}_{feature}_resid"] = resid
         return pl.DataFrame(_make_df(cols))
@@ -150,21 +170,28 @@ def compute_auxiliary_feature_prediction_features(
     if splitter is None:
         raise ValueError("compute_auxiliary_feature_prediction_features: Mode A (X_query=None) requires a splitter.")
     n_train = X_train.shape[0]
-    out_cols: Dict[str, np.ndarray] = {f"{column_prefix}_{f}_pred": np.zeros(n_train, dtype=dtype) for f in target_features}
-    out_cols.update({f"{column_prefix}_{f}_resid": np.zeros(n_train, dtype=dtype) for f in target_features})
+    out_cols: Dict[str, np.ndarray] = {f"{column_prefix}_{f}_pred": np.full(n_train, np.nan, dtype=dtype) for f in target_features}
+    out_cols.update({f"{column_prefix}_{f}_resid": np.full(n_train, np.nan, dtype=dtype) for f in target_features})
     if want_uncertainty:
-        out_cols.update({f"{column_prefix}_{f}_uncertainty": np.zeros(n_train, dtype=dtype) for f in target_features})
+        out_cols.update({f"{column_prefix}_{f}_uncertainty": np.full(n_train, np.nan, dtype=dtype) for f in target_features})
     splits = list(splitter.split(X_train))
+    covered = np.zeros(n_train, dtype=bool)
+    for _tr, _va in splits:
+        covered[np.asarray(_va)] = True
+    if not bool(covered.all()):
+        logger.warning(
+            "auxiliary_feature_prediction: %d of %d rows are in no validation fold (e.g. TimeSeriesSplit); their features stay NaN, not 0",
+            int((~covered).sum()),
+            n_train,
+        )
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         Xt = X_train.iloc[train_idx].reset_index(drop=True)
         Xq = X_train.iloc[val_idx].reset_index(drop=True)
         for feature in target_features:
             fold_seed = int(seed) + fold_idx * 23
-            if want_uncertainty:
-                pred, resid, unc = _fit_predict_ensemble(Xt, Xq, feature, fold_seed)
+            pred, resid, unc = _fit_predict(Xt, Xq, feature, fold_seed)
+            if unc is not None:
                 out_cols[f"{column_prefix}_{feature}_uncertainty"][val_idx] = unc.astype(dtype, copy=False)
-            else:
-                pred, resid = _fit_predict_one(Xt, Xq, feature, fold_seed)
             out_cols[f"{column_prefix}_{feature}_pred"][val_idx] = pred.astype(dtype, copy=False)
             out_cols[f"{column_prefix}_{feature}_resid"][val_idx] = resid.astype(dtype, copy=False)
         logger.info("auxiliary_feature_prediction: fold %d/%d done", fold_idx + 1, len(splits))

@@ -70,8 +70,14 @@ def _group_sums(codes: np.ndarray, n_groups: int, values: np.ndarray) -> np.ndar
     return np.bincount(codes[valid], weights=values[valid], minlength=n_groups)
 
 
+def _finite_row_codes(pred_arr: np.ndarray, w_arr: np.ndarray, codes: np.ndarray) -> np.ndarray:
+    """Group codes with every row whose prediction or weight is non-finite set to ``-1``, so it joins no group sum and gets no offset."""
+    return np.where(np.isfinite(pred_arr) & np.isfinite(w_arr), codes, -1)
+
+
 def _shift_groups_to_target(pred_arr: np.ndarray, codes: np.ndarray, n_groups: int, w_arr: np.ndarray, target_sum: float) -> np.ndarray:
     """Shift each group by a constant so its weighted sum is ``target_sum``; groups with zero total weight and NaN-labelled rows are unchanged."""
+    codes = _finite_row_codes(pred_arr, w_arr, codes)  # a NaN row must not poison its whole group's offset
     w_sum = _group_sums(codes, n_groups, w_arr)
     wpred_sum = _group_sums(codes, n_groups, pred_arr * w_arr)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -162,7 +168,7 @@ def _max_abs_group_residual(predictions: np.ndarray, codes: np.ndarray, n_groups
     """Return the largest absolute deviation of any group's weighted prediction sum from ``target_sum``."""
     if n_groups == 0:
         return 0.0
-    sums = _group_sums(codes, n_groups, predictions * w_arr)
+    sums = _group_sums(_finite_row_codes(predictions, w_arr, codes), n_groups, predictions * w_arr)
     return float(np.max(np.abs(sums - target_sum)))
 
 

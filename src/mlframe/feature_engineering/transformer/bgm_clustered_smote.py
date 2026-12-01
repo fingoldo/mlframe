@@ -38,7 +38,7 @@ from typing import Any, Literal, Optional
 import numpy as np
 import polars as pl
 
-from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice, pos_loggap_columns
+from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice, pos_loggap_columns, far_pos_loggap_columns
 from ._smote_kernels_shared import smote_within_cluster as _smote_within_cluster
 
 logger = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ def compute_bgm_clustered_smote_features(
             Xq_s = Xq
         Xt_pos, Xt_neg = class_or_quantile_slice(Xt_s, y_t, task, q_high)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            return np.zeros((Xq_s.shape[0], 2 * len(_K_SCALES)), dtype=np.float32)
+            return far_pos_loggap_columns(Xq_s.shape[0], len(_K_SCALES))  # 'no positives' sentinel, not a 0 that reads as on-the-manifold (06-F5)
         n_synthetic = max(50, int(Xt_pos.shape[0] * oversample))
         k_eff = max(2, min(n_components, Xt_pos.shape[0] // 3))
         X_synth_pos = _bgm_cluster_smote_synthesize(Xt_pos, n_components=k_eff, n_synthetic_total=n_synthetic, k_neighbors=k_smote, seed=fold_seed)
@@ -142,7 +142,7 @@ def compute_bgm_clustered_smote_features(
     if splitter is None:
         raise ValueError("Mode A (X_query=None) requires a splitter.")
     n_train = X_train_f.shape[0]
-    out: np.ndarray = np.zeros((n_train, 2 * len(_K_SCALES)), dtype=dtype)
+    out: np.ndarray = np.full((n_train, 2 * len(_K_SCALES)), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100)

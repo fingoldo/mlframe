@@ -375,12 +375,14 @@ def _linear_trend_stats(arr, xvals, mean_value, xvals_mean, slope_over, slope_un
 
     Returns ``(slope, intercept, r, n_lintrend_crossings, lintrend_data_diffs)``.
     """
-    if np.isclose(slope_under, 0) or np.isnan(slope_under):
+    # Scale-free degeneracy tests (np.isclose's absolute atol=1e-8 wrongly zeroed tiny-amplitude series and tiny-scale x): the x spread is degenerate only
+    # relative to its own magnitude (1e-24 ~ eps^2 round-off of a constant x), and a series is flat only relative to its own mean (or exactly constant).
+    if np.isnan(slope_under) or slope_under <= 1e-24 * size * xvals_mean * xvals_mean:
         return np.nan, np.nan, 0.0, np.nan, None
     slope = slope_over / slope_under
 
     # R-value
-    if np.isclose(std, 0):
+    if std <= 1e-12 * abs(mean_value):
         r = 0.0
     else:
         r = r_sum / (np.sqrt(slope_under) * std * np.sqrt(size))

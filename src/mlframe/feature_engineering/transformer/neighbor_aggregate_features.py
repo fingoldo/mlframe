@@ -174,7 +174,7 @@ def compute_neighbor_aggregate_features(
     n_stat_cols = len(stats) + (1 if distance_weighted else 0)
     n_features = len(agg_values) * len(k_list) * n_stat_cols
     col_order: list[str] = []
-    out: np.ndarray = np.zeros((n_train, n_features), dtype=dtype)
+    out: np.ndarray = np.full((n_train, n_features), np.nan, dtype=dtype)  # NaN = no fold validated this row (06-F4)
     splits = list(splitter.split(X_train_f))
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         fold_agg_values = {name: np.asarray(vals)[train_idx] for name, vals in agg_values.items()}

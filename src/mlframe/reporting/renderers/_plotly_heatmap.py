@@ -17,6 +17,7 @@ assumed.
 from __future__ import annotations
 
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -210,6 +211,22 @@ def _colorbar_placement(fig, row: int, col: int, label) -> dict:
     )
     return placement
 
+def uniquify_labels(labels: Any) -> tuple:
+    """Return ``labels`` with repeats made distinct by invisible zero-width-space suffixes (identical text, distinct category keys).
+
+    A plotly category axis merges equal strings into one slot, so rounded bin-centre labels (``f"{c:.3g}"`` on 80 bins) collapsed columns and
+    broke every label-addressed overlay; distinct keys keep one slot per cell (audit 38-F7).
+    """
+    seen: dict = {}
+    out = []
+    for lab in labels:
+        s = str(lab)
+        k = seen.get(s, 0)
+        seen[s] = k + 1
+        out.append(s + "\u200b" * k)
+    return tuple(out)
+
+
 def _heatmap(self, fig, p: HeatmapPanelSpec, row: int, col: int) -> None:
     """Render a ``go.Heatmap`` panel: draws per-cell text via individual ``add_annotation`` calls (luminance-flipped color, skipped above ``_HEATMAP_CELL_TEXT_MAX`` cells to avoid an unreadable/slow grid), optional iso-value threshold contour overlays, an optional robust trend line, and thins x/y tick labels to a readable subset on dense grids."""
     # Function-local, not top-level: ``plotly.py`` imports THIS module at its bottom to bind these methods,
@@ -217,6 +234,8 @@ def _heatmap(self, fig, p: HeatmapPanelSpec, row: int, col: int) -> None:
     # breaks the cycle and still reuses the parent's single cached plotly import.
     from .plotly import _go
 
+    if len(set(p.col_labels)) < len(p.col_labels) or len(set(p.row_labels)) < len(p.row_labels):
+        p = replace(p, col_labels=uniquify_labels(p.col_labels), row_labels=uniquify_labels(p.row_labels))
     go = _go()
     cmap_name = resolve_heatmap_cmap(p.colormap)
 
@@ -414,7 +433,7 @@ def _heatmap_trend_line(
                                name="y=x", showlegend=True),
                     row=row, col=col,
                 )
-                ends = robust_fit_endpoints(_xv, _yv, p.trend_line)
+                ends = robust_fit_endpoints(np.asarray(p.trend_xy[0]), np.asarray(p.trend_xy[1]), p.trend_line)  # the spec's own arrays: the memo keys on identity (38-F8)
                 if ends is not None:
                     (tx0, ty0), (tx1, ty1) = ends
                     fig.add_trace(
