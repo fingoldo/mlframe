@@ -62,7 +62,7 @@ __device__ __forceinline__ void tree_reduce({ACC} (*red)[256], const int nvals) 
 }
 
 extern "C" __global__ void fleuret_cmi_blocks(const {CODE}* __restrict__ xs, const {CODE}* __restrict__ ys, const {CODE}* __restrict__ zs, const int* __restrict__ nbx,
-                                              const int* __restrict__ nbz, const int ny, const long long n, const int perms_per_cand, const int n_z, {ACC}* __restrict__ out) {
+                                              const int* __restrict__ nbz, const int ny, const long long n, const int perms_per_cand, const int n_z, const int x_per_job, {ACC}* __restrict__ out) {
     extern __shared__ int sh[];
     __shared__ {ACC} red[5][256];
     const int job = blockIdx.x, zi = blockIdx.y;
@@ -70,7 +70,7 @@ extern "C" __global__ void fleuret_cmi_blocks(const {CODE}* __restrict__ xs, con
     const int cells = nx * ny * nz;
     for (int c = threadIdx.x; c < cells; c += blockDim.x) sh[c] = 0;
     __syncthreads();
-    const {CODE}* xj = xs + (long long)job * n;
+    const {CODE}* xj = xs + (long long)(x_per_job ? job : job / perms_per_cand) * n;  // an unshuffled x is read once per candidate, not copied per permutation
     const {CODE}* yj = ys + (long long)job * n;
     const {CODE}* zc = zs + (long long)zi * n;
     for (long long i = threadIdx.x; i < n; i += blockDim.x) atomicAdd(&sh[((int)xj[i] * ny + (int)yj[i]) * nz + (int)zc[i]], 1);
@@ -131,7 +131,7 @@ def kernel(cp: Any, real: Any) -> Any:
 
 
 @njit(parallel=True, nogil=True, cache=True)
-def _shuffled_jobs(y_col, x_cols, mult, seeds, n_perm, perm_offset, extra_x_shuffling, out_y, out_x):  # pragma: no cover - numba body
+def _shuffled_jobs(y_col, x_cols, mult, seeds, n_perm, perm_offset, extra_x_shuffling, out_y, out_x, write_x=True):  # pragma: no cover - numba body
     """Fill ``out_y[c * n_perm + p]`` with the ``y`` column of candidate ``c`` shuffled as permutation ``perm_offset + p`` of ``get_fleuret_criteria_confidence`` does, and ``out_x[...]`` with the joint
     code ``sum_q x_q * mult[c, q]`` of the candidate's ``x`` columns (each shuffled in turn when ``extra_x_shuffling``, the LCG state carried on from the ``y`` shuffle as the host does)."""
     k = x_cols.shape[0]
@@ -143,7 +143,9 @@ def _shuffled_jobs(y_col, x_cols, mult, seeds, n_perm, perm_offset, extra_x_shuf
         state = np.uint64(seeds[c]) * np.uint64(2654435761) + np.uint64(perm_offset + p + 1)
         out_y[j, :] = y_col
         state = _fleuret_shuffle_col_lcg(out_y[j], state)
-        if kx == 1:  # the common case: one column, shuffled in place in its output row (its joint code is the column itself)
+        if not write_x:  # the kernel reads the candidate's own unshuffled column: nothing to copy
+            pass
+        elif kx == 1:  # the common case: one column, shuffled in place in its output row (its joint code is the column itself)
             out_x[j, :] = x_cols[c, 0]
             if extra_x_shuffling:
                 state = _fleuret_shuffle_col_lcg(out_x[j], state)
@@ -157,6 +159,23 @@ def _shuffled_jobs(y_col, x_cols, mult, seeds, n_perm, perm_offset, extra_x_shuf
                 for q in range(kx):
                     code += np.int64(tmp[q, i]) * mult[c, q]
                 out_x[j, i] = code
+
+
+def device_shuffle_enabled() -> bool:
+    """Whether the y-only shuffles of a window are drawn on the device (default yes; ``MLFRAME_FLEURET_DEVICE_SHUFFLE=0`` keeps the host LCG, whose counts equal the host kernels exactly)."""
+    import os
+
+    return os.environ.get("MLFRAME_FLEURET_DEVICE_SHUFFLE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _device_y_shuffles(cp: Any, y_col: np.ndarray, base_seeds: Sequence[int], n_perm: int, perm_offset: int) -> Any:
+    """The ``(candidates x permutations, n)`` shuffles of ``y`` on the device: candidate ``c``'s rows are the keyed Feistel permutations (``_permutation_shuffle_cuda``) of a seed mixed from its own seed
+    and ``perm_offset``, so a candidate draws the same permutations wherever it sits in a window. Exchangeable with the labels like the host LCG shuffles; not the same draws (selection-equivalent)."""
+    from ._permutation_shuffle_cuda import shuffled_rows_tight
+
+    d_y = cp.asarray(np.ascontiguousarray(y_col))
+    rows = [shuffled_rows_tight(cp, d_y, int(n_perm), (int(s) * 0x9E3779B97F4A7C15 + int(perm_offset) * 0xD1B54A32D192ED03 + 1) & 0xFFFFFFFFFFFFFFFF) for s in base_seeds]
+    return rows[0] if len(rows) == 1 else cp.concatenate(rows, axis=0)
 
 
 def _code_dtype(max_code: int) -> Any:
@@ -285,10 +304,13 @@ def fleuret_confirm_batch(
             for q in range(1, kx):
                 mult[ci, q] = mult[ci, q - 1] * int(nb[int(xs[q - 1])])
         y_col = block[pos[int(y_var)]]
-        out_y = np.empty((n_cand * n_perm, n), dtype=dt)
-        out_x = np.empty((n_cand * n_perm, n), dtype=dt)
-        with parallel_kernel_entry():  # a prange kernel, reached from the confirmation pool
-            _shuffled_jobs(y_col, x_cols, mult, np.asarray(base_seeds, dtype=np.uint64), n_perm, int(perm_offset), bool(extra_x_shuffling), out_y, out_x)
+        x_per_job = bool(extra_x_shuffling) or kx > 1  # an unshuffled single column is read by the kernel from x_cols, once per candidate
+        device_y = (not x_per_job) and device_shuffle_enabled()  # y-only shuffles are drawn on the card (keyed Feistel rows): no host shuffle, no upload of the (jobs, n) matrix
+        out_y = np.empty((0, n) if device_y else (n_cand * n_perm, n), dtype=dt)
+        out_x = np.empty((n_cand * n_perm, n) if x_per_job else (0, n), dtype=dt)
+        with parallel_kernel_entry():  # a prange kernel, reached from the confirmation pool (with device_y and an unshuffled x it has nothing to write and returns at once)
+            if not device_y:
+                _shuffled_jobs(y_col, x_cols, mult, np.asarray(base_seeds, dtype=np.uint64), n_perm, int(perm_offset), bool(extra_x_shuffling), out_y, out_x, x_per_job)
         n_jobs = n_cand * n_perm
         gains_arr = np.asarray(bootstrapped_gains, dtype=np.float64)  # Intentional float64: compared with the statistics
         ne = np.repeat(np.asarray(nexisting, dtype=np.int64), n_perm)
@@ -307,7 +329,7 @@ def fleuret_confirm_batch(
             kern(
                 (n_jobs, len(scored)),
                 (threads,),
-                (cp.asarray(out_x), cp.asarray(out_y), z_dev, nb_dev[:n_cand], nb_dev[n_cand:], np.int32(ny), np.int64(n), np.int32(n_perm), np.int32(len(scored)), d_out),
+                (cp.asarray(out_x if x_per_job else np.ascontiguousarray(x_cols[:, 0])), (_device_y_shuffles(cp, y_col, base_seeds, n_perm, int(perm_offset)) if device_y else cp.asarray(out_y)), z_dev, nb_dev[:n_cand], nb_dev[n_cand:], np.int32(ny), np.int64(n), np.int32(n_perm), np.int32(len(scored)), np.int32(x_per_job), d_out),
                 shared_mem=4 * cells,
             )  # launch-ok: one launch scores every (candidate x permutation, conditioning set) pair
             terms = _term(cp.asnumpy(d_out), n, statistic, ne, jmim_discount_only)
@@ -396,7 +418,7 @@ def fleuret_confirm_on_device(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fleuret_confirm_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
