@@ -383,9 +383,10 @@ def _materialise_and_fina_step1_no_op_byte(self, prospective_additions, cols, en
         _clean_token_sets_fsc = [_raw_src_fsc.get(_nm, frozenset()) for _nm in _all_names_fsc if not _gates_fsc.get(_nm, ())]
 
         _fsc_drop = _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fsc, _raw_src_fsc, _clean_token_sets_fsc)
-        # the full path only: there the parts are screened again after the step; the fast search skips those passes and lost the (c, d) term with the sum
+        # opt-in (MLFRAME_FE_CROSS_GROUP_SUMS_DROP=1): the owner chose the fused sum for additively separable targets (2026-12-02), as the additive fusion builds it.
+        # The full path only: there the parts are screened again after the step; the fast search skips those passes and lost the (c, d) term with the sum
         # (test_fast_search_recovers_signal_and_skips_the_cleanup_passes, case 2)
-        if not bool(getattr(self, "fe_fast_search", False)) and os.environ.get("MLFRAME_FE_CROSS_GROUP_SUMS_DROP", "1").strip().lower() not in ("0", "false", "off", "no"):
+        if not bool(getattr(self, "fe_fast_search", False)) and os.environ.get("MLFRAME_FE_CROSS_GROUP_SUMS_DROP", "0").strip().lower() in ("1", "true", "on", "yes"):
             st._cross_group_sum_parts = []
             _fsc_drop |= _cross_group_additive_sums(prospective_additions, cols, engineered_recipes, st._cross_group_sum_parts)
         if _fsc_drop:
