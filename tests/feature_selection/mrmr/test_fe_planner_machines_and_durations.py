@@ -34,7 +34,27 @@ def test_the_store_averages_exponentially_and_scales_by_cells(tmp_path):
     assert s.estimate("mid_a", "gpu", 2000, 10) == pytest.approx(30.0)
     assert s.estimate("mid_a", "cpu", 1000, 10) is None and s.estimate("other", "gpu", 1000, 10) is None
     s.record("mid_a", "gpu", 0.0, 1000, 10)  # a non-positive wall is ignored
-    assert s.entries()["mid_a@gpu"]["n"] == 2.0
+    assert s.entries()[StageDurationStore.bucket_key("mid_a", "gpu", 1000, 10)]["n"] == 2.0
+
+
+def test_a_warm_up_fit_of_another_shape_does_not_move_the_estimate_of_the_big_one(tmp_path):
+    """The wall per cell is not constant over shapes (fixed overheads make a small frame 4x dearer per cell), so each shape class keeps its own average: a warm-up fit of 20000 x 30 recorded right after
+    a fit of 100000 x 108 leaves the estimate for 100000 x 108 where the big fit put it, and a shape never seen is scaled from the nearest class."""
+    s = StageDurationStore(str(tmp_path / "d.json"))
+    for _ in range(3):
+        s.record("group4", "gpu", 9.0, 100_000, 108)
+        s.record("group4", "gpu", 1.3, 20_000, 30)
+    assert s.estimate("group4", "gpu", 100_000, 108) == pytest.approx(9.0)
+    assert s.estimate("group4", "gpu", 20_000, 30) == pytest.approx(1.3)
+    assert s.estimate("group4", "gpu", 200_000, 108) == pytest.approx(18.0)  # nearest class (100000 x 108), scaled by the cells
+    assert s.estimate("group4", "gpu", 25_000, 32) == pytest.approx(1.3 * 25_000 * 32 / (20_000 * 30))
+
+
+def test_an_unbucketed_entry_of_an_older_store_is_still_read(tmp_path):
+    """A store file written before the shape classes holds one entry per stage and kind; it answers for any shape until a bucketed entry exists."""
+    s = StageDurationStore(str(tmp_path / "d.json"))
+    s._entries["mid_a@gpu"] = {"rate": 1e-6, "n": 3.0}
+    assert s.estimate("mid_a", "gpu", 1000, 10) == pytest.approx(1e-2)
 
 
 def test_the_store_persists_and_survives_a_corrupt_file(tmp_path):
