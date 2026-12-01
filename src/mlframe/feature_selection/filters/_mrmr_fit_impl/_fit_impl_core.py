@@ -78,6 +78,7 @@ def _fit_impl_scoped(self, X: pd.DataFrame | np.ndarray, y: pd.DataFrame | pd.Se
     self._exec_log_mark = _xlog.mark()  # ``fe_execution_log_`` is the log from here to the end of this fit
     self.unary_forms_, self.unary_forms_tied_, self._unary_credit_soft_ = {}, {}, set()  # the unary forms the credit detects in this fit (``_fe_unary_credit``); the credit passes add to them
     self._unary_credit_done_key_ = None  # the (columns, target) of the last credit pass of this fit: an identical second pass is skipped
+    self._unary_credit_form_objs_ = {}  # the forms the credit calls of this fit found: a later call does not test a column whose form still stands
     self._target_transform_cache_ = None  # the target-transform search runs once per fit (``_target_transform_record``)
     start_background_prewarm()  # one-time numba warmups overlap the first stages instead of stalling the middle of the first fit
     # a frame built from a 2-D array has its float columns strided in memory: made contiguous once here, every later per-column pass is 2-15 times cheaper (a 300000 x 500 fit: 207-219 s -> 158-168 s)

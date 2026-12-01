@@ -136,7 +136,10 @@ def test_an_unchanged_second_credit_call_of_a_fit_is_not_tested_again(monkeypatc
     first = credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0)
     assert [name for _recipe, name in first] == ["log(x1)"] and len(calls) == 1
     assert credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0) == [] and len(calls) == 1
-    mrmr._engineered_recipes_ = [first[0][0]]  # a recipe added in between changes the sources of the interaction stage: the credit is judged again
+    mrmr._engineered_recipes_ = [first[0][0]]  # the credit's own recipe is its output, not an input: still the same call
     mrmr._engineered_features_ = ["log(x1)"]
+    assert credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0) == [] and len(calls) == 1
+    mrmr._engineered_recipes_ = [first[0][0], SimpleNamespace(name="(x1__mul__x2)", kind="pair", src_names=("x1", "x2"))]  # another family's recipe changes the sources of the interaction stage: judged again
+    mrmr._engineered_features_ = ["log(x1)", "(x1__mul__x2)"]
     credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0)
     assert len(calls) == 2
