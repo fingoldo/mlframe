@@ -53,3 +53,42 @@ def test_device_blocks_select_what_host_blocks_select(monkeypatch):
     assert host_blocks == 0
     assert device_blocks > 0
     assert device_names == host_names
+
+
+def test_device_block_codes_equal_host_block_codes():
+    """The codes of one block of candidates, queued by the device block and by the host block (numpy operators, ``_bin_held_block``), are the same arrays: a device block must never queue the unfilled host buffer."""
+    from types import SimpleNamespace
+
+    from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_materialise import _njit_binary_op_codes
+    from mlframe.feature_selection.filters.discretization import discretize_array
+    from mlframe.feature_selection.filters.feature_engineering import create_binary_transformations
+
+    rng = np.random.default_rng(3)
+    n = 30000
+    operands = rng.standard_normal((n, 6)).astype(np.float32)
+    operands[:, 4] = np.abs(operands[:, 4]) + 0.1
+    binary = create_binary_transformations("minimal")
+    op_codes = _njit_binary_op_codes(binary)
+    assert op_codes is not None
+    names = list(binary)
+    specs, meta = [], []
+    for k, (a, b) in enumerate([(0, 1), (2, 4), (3, 5)]):
+        for opn, name in enumerate(names):
+            specs.append((a, b, int(op_codes[opn])))
+            meta.append((((a, "identity"), (b, "identity")), name, False, k * len(names) + opn))
+    nbins = 10
+    dev_state = SimpleNamespace(_local_times={})
+    dev_pending: list = []
+    assert recompute._bin_block_on_device(specs, meta, dev_pending, dev_state, False, None, operands, nbins, np.int32)
+
+    blk = np.empty((len(specs), n), dtype=np.float32)
+    with np.errstate(all="ignore"):
+        recompute._fill_block_on_host(blk, meta, specs, operands, binary)
+    host_state = SimpleNamespace(_local_times={})
+    host_pending: list = []
+    recompute._bin_held_block(blk, meta, host_pending, host_state, False, None, nbins, np.int32, "quantile", discretize_array)
+
+    assert len(dev_pending) == len(host_pending) == len(specs)
+    for (cfg_d, *_rest_d, codes_d), (cfg_h, *_rest_h, codes_h) in zip(dev_pending, host_pending):
+        assert cfg_d == cfg_h
+        np.testing.assert_array_equal(np.asarray(codes_d).astype(np.int64), np.asarray(codes_h).astype(np.int64), err_msg=str(cfg_d))

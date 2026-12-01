@@ -175,7 +175,7 @@ def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by
     """Materialise and quantile-bin the candidates ``specs`` on the device (the fused kernel of the buffered path, values and codes equal to it) and queue each (config, codes) on ``pending`` in order, as
     ``_bin_held_block`` does. Returns False, leaving ``pending`` and ``st`` untouched, when the device path fails."""
     try:
-        from .._gpu_resident_fe import gpu_materialise_discretize_codes_host
+        from .._gpu_resident_fe import ensure_host_codes_filled, gpu_materialise_discretize_codes_host
 
         started = timer()
         codes = gpu_materialise_discretize_codes_host(
@@ -187,6 +187,7 @@ def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by
             dtype=_narrow_code_dtype(quantization_nbins, quantization_dtype),
             out_cand=None,
         )
+        ensure_host_codes_filled(codes)  # the call returns the host codes unfilled while the resident-codes handoff defers the copy; the pending entries below read them
     except Exception:
         log_throttle(logger, "pairs_recompute_device_block", logging.WARNING, "pair recompute: the device block failed, the host redoes it", exc_info=True)
         return False
