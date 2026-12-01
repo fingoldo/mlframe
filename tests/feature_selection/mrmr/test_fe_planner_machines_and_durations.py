@@ -193,3 +193,28 @@ def test_the_process_store_is_replaceable_and_rebuilt_after_a_reset():
         assert rebuilt is not mine and get_store() is rebuilt
     finally:
         set_store(previous)
+
+
+def test_a_mode_away_from_the_inputs_pays_their_transfer_unless_the_wall_was_measured(monkeypatch):
+    """A stage whose inputs live on the device costs a host mode the download of its frames, a stage on the host costs a device mode the upload, both at the link bandwidth; a wall the store
+    measured already holds its copies and gets no extra term. The instance carries the edge delays between the host and every card."""
+    from mlframe.feature_selection.filters._fe_plan import _machines as M
+
+    monkeypatch.setenv("MLFRAME_FE_LINK_GBPS", "1")  # 1e9 bytes/s
+    rows, cols = 100_000, 100  # one frame: 4e7 bytes, 0.04 s at 1 GB/s
+    card = M.MachineFacts(cores=8, ram_free=1e11, gpus=(M.GpuFacts(0, 8 << 30, 6),))
+    host_only = M.MachineFacts(cores=8, ram_free=1e11)
+
+    def seconds(spec, kind):
+        """A reference estimate of 1 s on either kind."""
+        return 1.0, "reference"
+
+    up = M.build_stage_model([M.StageSpec("a", 1.0, 10.0, input_residency="host", input_frames=2.0)], card, rows=rows, cols=cols, vram_rows=rows, seconds=seconds)
+    assert up.instance.tasks[0].modes[0].duration == pytest.approx(1.08)
+    down = M.build_stage_model([M.StageSpec("a", 1.0, 10.0, input_residency="device")], host_only, rows=rows, cols=cols, vram_rows=rows, seconds=seconds)
+    assert down.instance.tasks[0].modes[0].duration == pytest.approx(1.04)
+    stay = M.build_stage_model([M.StageSpec("a", 1.0, 10.0, input_residency="device")], card, rows=rows, cols=cols, vram_rows=rows, seconds=seconds)
+    assert stay.instance.tasks[0].modes[0].duration == pytest.approx(1.0)
+    measured = M.build_stage_model([M.StageSpec("a", 1.0, 10.0)], card, rows=rows, cols=cols, vram_rows=rows, seconds=lambda s, k: (1.0, "store"))
+    assert measured.instance.tasks[0].modes[0].duration == pytest.approx(1.0)
+    assert up.instance.delay("gpu0", "cpu") == pytest.approx(0.04) and up.instance.delay("cpu", "gpu0") == pytest.approx(0.04)

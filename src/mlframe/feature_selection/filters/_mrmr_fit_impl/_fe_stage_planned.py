@@ -76,6 +76,12 @@ def _plan_report(group: str, first: Any, replans: int, stages: "dict[str, dict[s
     )
 
 
+def _store_name(group: str, spec: StageSpec) -> str:
+    """The store key of a stage: its group and name, plus its input placement when the inputs start on the device (a wall measured with resident inputs holds no upload, so it is kept apart)."""
+    base = f"{group}:{spec.name}"
+    return base if spec.input_residency == "host" else f"{base}<{spec.input_residency}"
+
+
 def run_planned_lanes(
     lanes: Sequence[Callable[[Any], Any]],
     specs: Sequence[StageSpec],
@@ -101,7 +107,7 @@ def run_planned_lanes(
 
         def seconds(spec: StageSpec, kind: str) -> "tuple[float, str]":
             """The stage's planned wall from the store, a KTC prior or its reference."""
-            return stage_seconds(f"{group}:{spec.name}", kind, rows, cols, spec.reference_s, store=st)
+            return stage_seconds(_store_name(group, spec), kind, rows, cols, spec.reference_s, store=st)
 
         model = build_stage_model(specs, fx, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds)
         current = plan(model.instance, time_limit_s=PLAN_TIME_LIMIT_S)
@@ -112,6 +118,7 @@ def run_planned_lanes(
     sources = dict(model.sources)
     epoch0 = time.time()
     walls: "dict[int, tuple[float, float]]" = {}
+    durations: "dict[int, float]" = {}
     index = {n: i for i, n in enumerate(names)}
     by_task = model.instance.by_name()
     placements = [current.placements[n] for n in names]
@@ -130,10 +137,12 @@ def run_planned_lanes(
             if gate:
                 dispatcher.enter(i)
             t0 = time.time()
+            p0 = time.perf_counter()
             try:
                 return lanes[i](holder)
             finally:
                 walls[i] = (t0, time.time())
+                durations[i] = time.perf_counter() - p0  # the wall from the monotonic clock: time.time() steps by ~15 ms on Windows and reads 0 for a short lane
                 if gate:
                     dispatcher.leave(i)
 
@@ -161,7 +170,7 @@ def run_planned_lanes(
         t0, t1 = walls[i]
         pl = placements[i]
         kind = "cpu" if device_of(machines[i]) is None else "gpu"
-        st.record(f"{group}:{n}", kind, t1 - t0, rows, cols)
+        st.record(_store_name(group, specs[i]), kind, durations.get(i, t1 - t0), rows, cols)
         stages[n] = {
             "stage": n,
             "machine": machines[i],
