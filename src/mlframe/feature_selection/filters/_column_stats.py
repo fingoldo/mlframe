@@ -71,7 +71,13 @@ def _probe_failures_this_fit(self) -> int:
     from ._fe_accuracy_gate import probe_failure_count
 
     start = getattr(self, "_fe_probe_failures_at_start", None)
-    return max(0, probe_failure_count() - int(start)) if start is not None else -1
+    failed = max(0, probe_failure_count() - int(start)) if start is not None else -1
+    if failed > 0:
+        log_throttle(
+            logger, "fe_probe_failures_in_fit", logging.WARNING,
+            "%d accuracy-gate probe(s) raised in this fit and their candidates were kept without a measured uplift (fit_meta_['fe_probe_failures']); MLFRAME_FE_PROBE_STRICT=1 makes the exception propagate", failed,
+        )
+    return failed
 
 
 def _entropy_of(entropy_cache: Any, position: int) -> float:

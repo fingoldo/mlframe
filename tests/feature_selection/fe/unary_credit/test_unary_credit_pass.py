@@ -105,7 +105,9 @@ def test_mrmr_outputs_the_exact_transform(case, expected):
     out = pd.DataFrame(m.transform(X), columns=names)
     truth = np.sin(X["x1"]) if case == "sin_wide" else np.log(X["x1"])
     if expected in names:
-        np.testing.assert_allclose(out[expected].to_numpy(), truth.to_numpy(), rtol=1e-6, atol=1e-8)
+        # the column is the credit form or the same-named column of the MI-greedy family; both are criterion-dtype (float32) columns, and the latter is evaluated on the float32 fit matrix: the
+        # source column of up to 6 radians carries a rounding of 4e-7, so ``sin`` of it is off by up to 3e-7 beside an exact double-precision evaluation
+        np.testing.assert_allclose(out[expected].to_numpy(), truth.to_numpy(), rtol=1e-6, atol=5e-7)
     # MAE first: a ridge head on the output is within 3 percent of the head on the oracle columns [truth, x2]
     from sklearn.linear_model import RidgeCV
 

@@ -59,6 +59,7 @@ import threading
 from typing import Any, Optional
 
 import numpy as np
+from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._strata_shuffle_gpu import MIN_STRATA, MIN_STRATA_NARROW, strata_shuffle
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # thrust aborts the process on a short pool
 
@@ -107,7 +108,7 @@ def perm_null_gpu_resident_enabled() -> bool:
         return bool(fe_gpu_strict_resident_enabled())
     except Exception as e:
         # fallback: the GPU residency gate is an optional probe; any failure keeps the CPU permutation-null path.
-        logger.debug("perm-null GPU gate: fe_gpu_strict_resident_enabled() check failed, defaulting to CPU path: %s", e)
+        log_throttle(logger, "perm_null_gate_probe", logging.WARNING, "perm-null GPU gate: fe_gpu_strict_resident_enabled() check failed, defaulting to CPU path: %s", e)
         return False
 
 
@@ -145,7 +146,7 @@ def _sparse_perm_null(
             cmi = cp.maximum((h_xz + float(h_yz[0]) - float(h_z[0]) - h_xyz) - (k_xyz + float(k_z[0]) - k_xz - float(k_yz[0])) * (0.5 * inv_n), 0.0)
             return _floor_mean_from_nulls_dev(cp, cmi, quantile)  # cmi stays resident
     except Exception:
-        logger.debug("sparse perm-null CMI failed; dense chunked path", exc_info=True)
+        log_throttle(logger, "sparse_perm_null_failed", logging.WARNING, "sparse perm-null CMI failed; dense chunked path", exc_info=True)
     return None
 
 
@@ -361,8 +362,11 @@ def conditional_perm_null_gpu(
     quantile: float,
     seed: int,
     salt: int,
+    codes_trusted: bool = False,
 ) -> tuple[float, float]:
     """GPU-resident within-stratum (or marginal, when ``z_i is None``) permutation null for ``CMI(x; y | z)``.
+
+    ``codes_trusted``: the caller's codes are the pipeline's own binner / renumber outputs (dense, non-negative by construction), so the device range guard (two reductions and a blocking read per null) is skipped.
 
     Parameters mirror the host loop already prepared in ``_conditional_perm_null``:
 
@@ -405,6 +409,20 @@ def conditional_perm_null_gpu(
         dx = resident_code_operand(np.asarray(x).ravel(), "permnull_cand_x")
     y_h = np.ascontiguousarray(y_i, dtype=np.int64).ravel()
     n = int(dx.size)
+    # The level counts of x, y and z are read ONCE, on the host where the codes already are (a host candidate and support: no device read at all; a resident candidate: one read), instead of a blocking
+    # ``.max()`` per use (the flat shuffle, the strata null, the chunked CMI and its range guard each read them again: about seven GPU-queue drains per null, 464 nulls in a 100000 x 100 fit). The permutation
+    # keeps x's value set, so the width of the permuted matrix is the candidate's.
+    kx_known = (int(dx.max()) + 1 if dx.size else 1) if isinstance(x, cp.ndarray) else (int(np.max(x)) + 1 if np.size(x) else 1)
+    ky_known = (int(y_h.max()) + 1) if y_h.size else 1
+    kz_known = 0 if (z_i is None or isinstance(z_i, cp.ndarray)) else (int(np.max(z_i)) + 1 if np.size(z_i) else 1)
+    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait): every width above is then an upper bound of its codes, and the device guard has nothing left to find.
+    host_validated = bool(codes_trusted) or (
+        not isinstance(x, cp.ndarray)
+        and not isinstance(z_i, cp.ndarray)
+        and (np.size(x) == 0 or int(np.min(x)) >= 0)
+        and (y_h.size == 0 or int(y_h.min()) >= 0)
+        and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
+    )
 
     # Admission before either O(n * nperm) build: a refusal raises, and the caller's handler runs the host path (a None return would not
     # be read as a fallback there, since the caller expects the (floor, mean) pair).
@@ -451,20 +469,20 @@ def conditional_perm_null_gpu(
     # count leaves fewer than 12 random bits (never at the gate's shapes).
     _nrank = int(z_rank_d[-1, 0]) + 1  # dense ranks are monotone over the sorted rows
     if not _perm_null_sparse_enabled():
-        flat_xp = _flat_within_stratum_shuffle(cp, rs, x_sorted_d, z_rank_d, nperm, int(dx.max()) + 1, _nrank)
+        flat_xp = _flat_within_stratum_shuffle(cp, rs, x_sorted_d, z_rank_d, nperm, kx_known, _nrank)
         if flat_xp is not None:
             from ._cmi_null_strata_gpu import strata_null_cmi
             from ._fe_resident_operands import resident_operand
 
             _dy_dev = resident_operand(np.ascontiguousarray(y_h, dtype=np.int64).ravel(), "cmi_y", dtype=np.int64)
             _dz_dev = z_for_cmi if isinstance(z_for_cmi, cp.ndarray) else cp.asarray(z_for_cmi)
-            _strata = strata_null_cmi(cp, flat_xp, _dy_dev[order_d], z_rank_d[:, 0], _dz_dev, _dy_dev, int(dx.max()) + 1, order_d, x_sorted_d)
+            _strata = strata_null_cmi(cp, flat_xp, _dy_dev[order_d], z_rank_d[:, 0], _dz_dev, _dy_dev, kx_known, order_d, x_sorted_d)
             if _strata is not None:
                 return _floor_mean_from_nulls_dev(cp, _strata, quantile)
             Xp_d = cp.empty((n, nperm), dtype=cp.int64)
             Xp_d[order_d, :] = flat_xp.T  # xp[order] = the shuffled z-sorted x, per perm
             del flat_xp, x_sorted_d, z_rank_d
-            nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True)
+            nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
             return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
     _rb = max(1, int(np.ceil(np.log2(max(2, _nrank)))))
     _rand_bits = 31 - _rb
@@ -493,7 +511,7 @@ def conditional_perm_null_gpu(
     Xp_d[order_d, :] = x_sorted_d[within]  # xp[order] = x_sorted[within], per perm
     del keys, within, x_sorted_d, z_rank_d, order_d  # free the (n,nperm) build + per-call order/zrank
     # (dx is resident-cached -> retained by the cache, not freed here)
-    nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True)
+    nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
     return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
 
 
@@ -530,7 +548,7 @@ def _perm_null_sparse_enabled() -> bool:
     return os.environ.get("MLFRAME_FE_CMI_PERM_NULL_SPARSE", "0").strip().lower() in ("1", "true", "on", "yes")
 
 
-def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = False):
+def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = False, kx: int = 0, ky: int = 0, kz: int = 0, host_validated: bool = False):
     """CMI(perm_col; y | z) for every column of the RESIDENT (n, nperm) permutation matrix ``Xp_d``, chunking
     the perms so each ``batched_cmi_gpu`` call's dense joint fits free VRAM.
 
@@ -542,7 +560,10 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     many perms share a batched call, so splitting the perms into VRAM-sized chunks yields the SAME null values
     while keeping the null fully resident (device RNG, no per-perm candidate or key H2D). Adaptive: on OOM the
     chunk halves and retries, down to a single perm (only then re-raising, so the caller's CPU fallback still
-    covers a genuinely-too-large single joint)."""
+    covers a genuinely-too-large single joint).
+
+    ``kx`` / ``ky`` / ``kz`` (0 = unknown, read from the device) are the level counts the caller already knows from host codes; with all three the null reads nothing back from the device before its CMI.
+    ``host_validated``: the caller range-checked the host codes (non-negative, below those counts), so the chunks run as trusted and the device range guard is skipped."""
     import cupy as cp
 
     from ._fe_batched_mi import batched_cmi_gpu
@@ -552,7 +573,7 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     # permutation does not change x's value set, so Xp_d.max() == the unpermuted candidate's max. ``z`` is the
     # conditioning support: a RESIDENT cupy array (device-born support -> no cmi_z H2D; cardinalities computed on
     # device) or a host ndarray (legacy path). ``batched_cmi_gpu`` accepts either z form directly.
-    Kx = (int(Xp_d.max()) + 1) if Xp_d.size else 1
+    Kx = int(kx) if kx and kx > 0 else ((int(Xp_d.max()) + 1) if Xp_d.size else 1)
     # Build the column-invariant y/z terms ONCE for the WHOLE null and thread them into every chunk call via
     # batched_cmi_gpu(precomp_yz=...) - the chunked driver used to re-derive the identical z entropies +
     # yz key (fused 1M-row entropy launches + .max() syncs) INSIDE batched_cmi_gpu on every perm chunk (down
@@ -570,9 +591,10 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
         _dz = resident_operand(np.ascontiguousarray(np.asarray(z), dtype=np.int64).ravel(), "cmi_z", dtype=np.int64)
     n_rows = int(Xp_d.shape[0])
     _inv_n = 1.0 / float(max(1, n_rows))
-    Kz = (int(_dz.max()) + 1) if _dz.size else 1
+    Kz = int(kz) if kz and kz > 0 else ((int(_dz.max()) + 1) if _dz.size else 1)
     _yzk = _dy * Kz + _dz
-    Kyz = (int(_yzk.max()) + 1) if _dz.size else 1
+    # known widths: the (y, z) code is below Ky * Kz and the empty tail adds no entropy and no occupied cell (the same bound ``batched_cmi_gpu`` takes when it is given ``ky`` and ``kz``)
+    Kyz = int(ky) * Kz if (ky and ky > 0 and kz and kz > 0) else ((int(_yzk.max()) + 1) if _dz.size else 1)
     h_z, k_z = joint_entropy_gpu([_dz], [Kz], _inv_n)
     h_yz, k_yz = joint_entropy_gpu([_yzk], [Kyz], _inv_n)
     _precomp = (_dz, Kz, h_z, k_z, _yzk, Kyz, h_yz, k_yz)
@@ -586,8 +608,8 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     # bench-attempt-rejected (2026-11-08): off by default. _benchmarks/profiling/bench_perm_null_trusted_chunks.py, alternating A/B, medians of 5, near-continuous support, 25 permutations: 100000 rows x1.018,
     # 400000 rows x0.989, 1000000 rows x0.996 (spreads overlap). The permutations fit in ONE chunk (chunk = min(nperm, 30 % of free VRAM / joint bytes)), so there is one guard per null with or without the option;
     # it can only pay when the chunk halves on a small card. Re-run the bench on such a card before turning it on.
-    trusted = os.environ.get("MLFRAME_PERM_NULL_TRUSTED_CHUNKS", "0").strip() == "1"
-    if trusted:
+    trusted = bool(host_validated) or os.environ.get("MLFRAME_PERM_NULL_TRUSTED_CHUNKS", "0").strip() == "1"
+    if trusted and not host_validated:
         from ._fe_batched_mi import _assert_codes_in_range
 
         _assert_codes_in_range(Xp_d, Kx, "conditional_perm_null permuted x codes")

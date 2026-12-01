@@ -408,6 +408,7 @@ def _plugin_mi_classif_batch_cuda_resident(
     relax_binning: bool = False,
     x_is_cm: bool = False,
     candidate_cache: "dict | None" = None,
+    return_device: bool = False,
 ):
     """MATRIX-NATIVE plug-in MI on ALREADY-RESIDENT cupy arrays - the H2D-FREE core of
     :func:`_plugin_mi_classif_batch_cuda`. ``X_gpu`` is an (n, k) cupy double precision candidate
@@ -417,7 +418,7 @@ def _plugin_mi_classif_batch_cuda_resident(
     ground-truth note records as the 2x-slowdown cause (measured: forcing the H2D path on
     is 52s -> 105s), so MI runs on the device with NO transfer. Math is identical to the
     host-input variant (same percentile-edge equi-frequency binning + plug-in MI).
-    Returns a host (k,) double precision array of MI values.
+    Returns a host (k,) double precision array of MI values (a device array with ``return_device=True``).
 
     ``keep_dtype`` (default False -> the legacy f64 contract): when True AND ``X_gpu`` is float32,
     the f32 is kept through the radix-edge SELECT (the dominant ~67% kernel reads half the bytes ->
@@ -435,7 +436,8 @@ def _plugin_mi_classif_batch_cuda_resident(
     else:
         n, k = X_gpu.shape
     if n == 0 or k == 0:
-        return np.zeros(k, dtype=_crit_np_dtype())
+        zeros = np.zeros(k, dtype=_crit_np_dtype())
+        return cp.asarray(zeros) if return_device else zeros
     candidate_state = candidate_cache.get("state") if candidate_cache is not None else None
     if y_gpu.dtype != cp.int64:
         y_gpu = y_gpu.astype(cp.int64)
@@ -470,7 +472,7 @@ def _plugin_mi_classif_batch_cuda_resident(
 
     # codes_trusted: y_gpu was shifted to dense 0-based above (y_min subtracted) -> the y-range guard cannot
     # fire; skip its blocking min/max sync on the resident MI hot path (FIX1).
-    _mi_v = binned_mi_from_values_gpu(None if x_is_cm else X_gpu, interior, y_gpu, int(n_bins), int(n_classes), codes_trusted=True, x_cm=x_cm)
+    _mi_v = binned_mi_from_values_gpu(None if x_is_cm else X_gpu, interior, y_gpu, int(n_bins), int(n_classes), codes_trusted=True, x_cm=x_cm, return_device=return_device)
     if _mi_v is not None:
         return _mi_v
     if x_is_cm:
@@ -481,7 +483,8 @@ def _plugin_mi_classif_batch_cuda_resident(
     # codes_trusted: X_binned is searchsorted-produced (dense 0..n_bins-1) and y_gpu was shifted to dense
     # 0-based above, so the in-range guard cannot fire - skip its blocking min/max sync (FIX1), matching the
     # binned_mi_from_values_gpu call above that already trusts these same codes.
-    return binned_mi_from_codes_gpu(X_binned, y_gpu, kx_per_col=[int(n_bins)] * k, ky=int(n_classes), codes_trusted=True)
+    codes_mi = binned_mi_from_codes_gpu(X_binned, y_gpu, kx_per_col=[int(n_bins)] * k, ky=int(n_classes), codes_trusted=True)
+    return cp.asarray(codes_mi) if return_device else codes_mi
 
 
 def plugin_mi_classif_dispatch(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -> float:

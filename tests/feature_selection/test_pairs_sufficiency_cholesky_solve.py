@@ -6,23 +6,8 @@ import pytest
 from mlframe.feature_selection.filters._feature_engineering_pairs import _pairs_sufficiency as S
 
 
-def _reference_oof_errors(basis, y, folds):
-    """The previous implementation: the same fold loop with ``np.linalg.solve``."""
-    n, width = basis.shape
-    gram = (basis.T @ basis).astype(np.float64)
-    moment = (basis.T @ y).astype(np.float64)
-    penalty = S.RIDGE * n / width * np.eye(width)
-    residual = np.empty(n, dtype=np.float64)
-    for fold in range(S.FOLDS):
-        test = folds == fold
-        held = basis[test]
-        weights = np.linalg.solve(gram - (held.T @ held) + penalty, moment - held.T @ y[test])
-        residual[test] = y[test] - held @ weights
-    return np.abs(residual), residual**2
-
-
-def test_the_out_of_fold_errors_equal_the_lu_solution():
-    """On a hat basis of a smooth target the Cholesky and the LU solutions agree to the double-precision noise."""
+def test_the_out_of_fold_errors_equal_the_lu_solution(monkeypatch):
+    """On a hat basis of a smooth target the Cholesky and the LU solutions of the same normal equations agree to the double-precision noise (the fold Gram matrices are shared, only the solver changes)."""
     rng = np.random.default_rng(0)
     n = 6000
     u = rng.random(n).astype(np.float32)
@@ -30,7 +15,8 @@ def test_the_out_of_fold_errors_equal_the_lu_solution():
     y = (np.sin(6 * u) + 0.3 * rng.standard_normal(n)).astype(np.float32)
     folds = rng.permutation(n) % S.FOLDS
     got_abs, got_sq = S._oof_errors(basis, y, folds)
-    ref_abs, ref_sq = _reference_oof_errors(basis, y, folds)
+    monkeypatch.setattr(S, "_solve_spd", lambda m, r: np.linalg.solve(m, r))
+    ref_abs, ref_sq = S._oof_errors(basis, y, folds)
     np.testing.assert_allclose(got_abs, ref_abs, rtol=0, atol=1e-8)
     np.testing.assert_allclose(got_sq, ref_sq, rtol=0, atol=1e-8)
 

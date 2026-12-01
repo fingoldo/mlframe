@@ -58,6 +58,16 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_u8",
         ("float32", "float64"),
     ),
+    "cmi_null_strata_wide_gpu.strata_xy_entropy_sorted": (
+        "mlframe.feature_selection.filters._cmi_null_strata_wide_gpu",
+        "kernel_short",
+        ("float32", "float64"),
+    ),
+    "cmi_null_strata_wide_gpu.strata_xy_entropy_long": (
+        "mlframe.feature_selection.filters._cmi_null_strata_wide_gpu",
+        "kernel_long",
+        ("float32", "float64"),
+    ),
     "cmi_null_strata_gpu.strata_xy_entropy_rows": (
         "mlframe.feature_selection.filters._cmi_null_strata_gpu",
         "kernel_rows",
@@ -744,6 +754,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
 # it. Pack any thread-private triangular-matrix array (Hessian, Cholesky factor) before reaching for this dict - that
 # cut this kernel's spill from 1512 to 936 bytes/thread for free (see the reason string for what remains).
 _SPILL_EXEMPT: dict[str, str] = {
+    "cmi_null_strata_wide_gpu.strata_xy_entropy_sorted": (
+        "64 bytes/thread: the thread-private array of up to 32 `x * Ky + y` keys of one short stratum, insertion-sorted with a data-dependent index, so it lives in the stack frame (L1-resident); no register spill of "
+        "live values. It replaces the dense route, which zeroes and scans Kx * Kyz cells per permutation (29.6 ms against 4.05 ms per null of 25 permutations at 100000 rows, 11717 strata, 20 x 20 classes, "
+        "same CMI to 1e-15)."
+    ),
     "shap_proxy_treeshap_table_gpu.treeshap_table": (
         "160 bytes/thread (float32 build, 32 registers): the explicit DFS stack of the table walk (node and mask per level, two frames per level, MAXSP 24 at the reference depth 6), dynamically indexed so it lives in the "
         "stack frame; no register spill of live values. The spill-free alternative exists and is selectable (`MLFRAME_SHAP_TREESHAP_STACK=shared`: the stacks in shared memory laid out [level][thread]) and was measured "

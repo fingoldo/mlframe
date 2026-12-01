@@ -236,7 +236,7 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
     try:
         import cupy as cp
 
-        from ._family_maxt_cuda_bits import _v2_applies, launch_family_null
+        from ._family_maxt_cuda_bits import launch_family_null, null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
         codes = cp.asarray(d_disc)
@@ -246,7 +246,7 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
         nbins = np.asarray(nbins_arr, dtype=np.int64)
         cap = int(nbins.max()) if nbins.size else 0
         words = (n + 63) // 64
-        if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not _v2_applies(cp, n_y, words):
+        if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, n_y, words):
             return None
         y_all = cp.asarray(d_y_all)
         if y_all.dtype != cp.int32:

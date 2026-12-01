@@ -17,16 +17,22 @@ logger = logging.getLogger(__name__)
 
 #: Shared-memory table cells per block (``kz * widest code * ky`` ints, 4 bytes each) the kernel handles; larger tables take the host kernel.
 MAX_CELLS = 11_000
+#: The same for 17..32 label classes: the per-stratum class table of the kernel grows to 64 x 32 ints (8 KB), so the dynamic table gets 9000 cells (36 KB) to stay inside 48 KB of shared memory.
+MAX_CELLS_KY32 = 9_000
+MAX_CLASSES = 32
 _THREADS = 256
 
 _SRC = r"""
+#ifndef KYMAX
+#define KYMAX 16
+#endif
 extern "C" __global__  // dtype-ok: Intentional float64, out is always the float64 array the launcher allocates, the sums are double on purpose
 void cond_mi_columns(const short* __restrict__ codes, const long long* __restrict__ widths, const int* __restrict__ ys, const int* __restrict__ z,
                      const int n, const int p, const int B, const int ky, const int kz, const int max_w, double* __restrict__ out) {
     extern __shared__ int cnt[];
     __shared__ double red[256];
     __shared__ int n_z[64];
-    __shared__ int n_zy[64 * 16];
+    __shared__ int n_zy[64 * KYMAX];
     const int pair = blockIdx.x;
     const int b = pair / p;
     const int j = pair - b * p;
@@ -77,13 +83,16 @@ void cond_mi_columns(const short* __restrict__ codes, const long long* __restric
 # 213.6 -> 78.7 ms at that shape (2.7 x), 30.4 -> 15.8 ms at 100003 rows x 120 columns x 33 targets with 64 strata. Win axis: every shape whose codes fit a byte; version 1
 # stays for wider codes.
 _SRC_U8 = r"""
+#ifndef KYMAX
+#define KYMAX 16
+#endif
 extern "C" __global__  // dtype-ok: Intentional float64, out is the float64 array the launcher allocates, the sums are double as in _SRC
 void cond_mi_columns_u8(const unsigned char* __restrict__ codes, const long long* __restrict__ widths, const unsigned char* __restrict__ ys, const unsigned char* __restrict__ z,
                         const int n, const int stride, const int p, const int B, const int ky, const int kz, const int max_w, double* __restrict__ out) {
     extern __shared__ int cnt[];
     __shared__ double red[256];
     __shared__ int n_z[64];
-    __shared__ int n_zy[64 * 16];
+    __shared__ int n_zy[64 * KYMAX];
     const int pair = blockIdx.x;
     const int b = pair / p;
     const int j = pair - b * p;
@@ -140,13 +149,18 @@ void cond_mi_columns_u8(const unsigned char* __restrict__ codes, const long long
 }
 """
 _KERNEL_U8: Any = None
+_KERNEL_U8_KY32: Any = None
 #: Rows of the byte arrays are padded to this many bytes (the 4-row loads).
 _ROW_ALIGN = 4
 
 
-def _kernel_u8(cp):
-    """The compiled byte kernel."""
-    global _KERNEL_U8
+def _kernel_u8(cp, ky: int = 16):
+    """The compiled byte kernel (the 32-class build for more than 16 label classes)."""
+    global _KERNEL_U8, _KERNEL_U8_KY32
+    if ky > 16:
+        if _KERNEL_U8_KY32 is None:
+            _KERNEL_U8_KY32 = cp.RawModule(code=_SRC_U8, options=("-DKYMAX=32",)).get_function("cond_mi_columns_u8")
+        return _KERNEL_U8_KY32
     if _KERNEL_U8 is None:
         _KERNEL_U8 = cp.RawModule(code=_SRC_U8).get_function("cond_mi_columns_u8")
     return _KERNEL_U8
@@ -176,31 +190,42 @@ def _launch(cp: Any, codes: np.ndarray, widths: np.ndarray, targets_d: Any, z: A
                 dev_cache.update(codes=codes_d, stride=stride, src=codes)
         ys_d = _padded_bytes(cp, targets_d, stride)
         z_d = _padded_bytes(cp, cp.asarray(z).reshape(1, -1), stride)[0]
-        _kernel_u8(cp)((p * B,), (_THREADS,), (codes_d, w_d, ys_d, z_d, np.int32(n), np.int32(stride), np.int32(p), np.int32(B), np.int32(ky), np.int32(kz), np.int32(max_w), out), shared_mem=shared)  # launch-ok: 256 threads, the size of the static reduction array of the kernel
+        _kernel_u8(cp, ky)((p * B,), (_THREADS,), (codes_d, w_d, ys_d, z_d, np.int32(n), np.int32(stride), np.int32(p), np.int32(B), np.int32(ky), np.int32(kz), np.int32(max_w), out), shared_mem=shared)  # launch-ok: 256 threads, the size of the static reduction array of the kernel
     else:
         codes_d = cp.asarray(np.ascontiguousarray(codes, dtype=np.int16))
-        _kernel(cp)((p * B,), (_THREADS,), (codes_d, w_d, cp.asarray(targets_d, dtype=cp.int32), cp.asarray(z, dtype=cp.int32), np.int32(n), np.int32(p), np.int32(B), np.int32(ky), np.int32(kz), np.int32(max_w), out), shared_mem=shared)  # launch-ok: 256 threads, the size of the static reduction array of the kernel
+        _kernel(cp, ky)((p * B,), (_THREADS,), (codes_d, w_d, cp.asarray(targets_d, dtype=cp.int32), cp.asarray(z, dtype=cp.int32), np.int32(n), np.int32(p), np.int32(B), np.int32(ky), np.int32(kz), np.int32(max_w), out), shared_mem=shared)  # launch-ok: 256 threads, the size of the static reduction array of the kernel
     return np.asarray(cp.asnumpy(out))
 
 
 _KERNEL: Any = None
+_KERNEL_KY32: Any = None
 _FALLBACK_WARNED = False
 
 
-def _kernel(cp):
-    """The compiled kernel."""
-    global _KERNEL
+def _kernel(cp, ky: int = 16):
+    """The compiled kernel (the 32-class build for more than 16 label classes)."""
+    global _KERNEL, _KERNEL_KY32
+    if ky > 16:
+        if _KERNEL_KY32 is None:
+            _KERNEL_KY32 = cp.RawModule(code=_SRC, options=("-DKYMAX=32",)).get_function("cond_mi_columns")
+        return _KERNEL_KY32
     if _KERNEL is None:
         _KERNEL = cp.RawModule(code=_SRC).get_function("cond_mi_columns")
     return _KERNEL
 
 
+def _fits(kz: int, max_w: int, ky: int, codes: np.ndarray) -> bool:
+    """Whether the kernel takes the shape: at most 64 strata, 32 label classes (the 32-class build above 16), a ``kz * max_w * ky`` table within the cells of its build and codes below 32768."""
+    limit = MAX_CELLS if ky <= 16 else MAX_CELLS_KY32
+    return kz <= 64 and ky <= MAX_CLASSES and kz * max_w * ky <= limit and int(codes.max()) <= 32767
+
+
 def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets: np.ndarray, z: np.ndarray, ky: int, kz: int) -> "np.ndarray | None":
     """``(B, p)`` conditional MI of every column of the ``(p, n)`` code matrix for each of the ``B`` target rows of ``targets`` given ``z``, or ``None`` when the device cannot take it
-    (no device, a table beyond ``MAX_CELLS`` or 64 strata / 16 classes, an allocation failure): the caller then runs the host kernel."""
+    (no device, a table beyond ``MAX_CELLS`` or 64 strata / 32 classes, an allocation failure): the caller then runs the host kernel."""
     p, n = int(codes.shape[0]), int(codes.shape[1])
     max_w = int(widths.max())
-    if kz > 64 or ky > 16 or kz * max_w * ky > MAX_CELLS or int(codes.max()) > 32767:
+    if not _fits(kz, max_w, ky, codes):
         return None
     try:
         import cupy as cp
@@ -224,7 +249,7 @@ def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndar
     ``permutation | stratum | random bits | y`` gives all of them (the within-stratum shuffle of the GPU conditional null). The stream differs from the host's, so the null agrees with it in distribution,
     not bit for bit. ``None`` when the device cannot take it, as in ``conditional_mi_targets_device``."""
     p, n = int(codes.shape[0]), int(codes.shape[1])
-    if kz > 64 or ky > 16 or kz * int(widths.max()) * ky > MAX_CELLS or int(codes.max()) > 32767:
+    if not _fits(kz, int(widths.max()), ky, codes):
         return None
     try:
         import cupy as cp

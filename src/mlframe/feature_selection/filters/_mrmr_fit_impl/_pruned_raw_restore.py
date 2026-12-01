@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+from mlframe.feature_selection.filters._column_dtype import is_number_dtype
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ def _final_design(self: Any, X: Any, selected_vars: Any, cols: Any, engineered_r
     design = {}
     for i in selected_vars:
         name = str(cols[i])
-        if name in X.columns and name not in engineered_recipes and np.issubdtype(X[name].dtype, np.number):
+        if name in X.columns and name not in engineered_recipes and is_number_dtype(X[name].dtype):
             design[name] = np.asarray(X[name].to_numpy(), dtype=_crit_np_dtype())
     for name, rec in zip([str(f) for f in (self._engineered_features_ or [])], self._engineered_recipes_ or []):
         design[name] = np.nan_to_num(np.asarray(apply_recipe(rec, X), dtype=_crit_np_dtype()).ravel(), nan=0.0, posinf=0.0, neginf=0.0)
@@ -50,7 +51,7 @@ def restore_pruned_raws(self: Any, X: Any, selected_vars: Any, cols: Any, engine
         return False
     col_index = {str(c): i for i, c in enumerate(cols)}
     selected = {int(v) for v in selected_vars}
-    candidates = [n for n in pruned if n in col_index and col_index[n] not in selected and n in X.columns and np.issubdtype(X[n].dtype, np.number)]
+    candidates = [n for n in pruned if n in col_index and col_index[n] not in selected and n in X.columns and is_number_dtype(X[n].dtype)]
     if not candidates:
         return False
     try:

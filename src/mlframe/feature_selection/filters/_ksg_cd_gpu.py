@@ -208,17 +208,19 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
             sum_m_dev[c0 : c0 + width] = sums
             if redo is not None:
                 pending_redo.append((c0, width, redo))
-        if pending_redo:
-            flags = cp.asnumpy(cp.concatenate([r for _c, _w, r in pending_redo]))  # one small read for every block: the columns float32 cannot hold are scored again in double precision
-            offset = 0
-            for c0, width, _redo in pending_redo:
-                redo_idx = np.flatnonzero(flags[offset : offset + width])
-                offset += width
-                if redo_idx.size:
-                    # Intentional float64: the redo of the columns float32 cannot hold, in double precision
-                    sums64, _ = _block_sums(cp, X_kept[:, c0 : c0 + width][:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
-                    sum_m_dev[c0 + cp.asarray(redo_idx)] = sums64
-        sum_m = cp.asnumpy(sum_m_dev)
+        # one read of the redo flags of every block and of the sums of the float32 pass; a column float32 cannot hold is scored again in double precision and its sum replaces the float32 one
+        flag_parts = [r.astype(cp.float64) for _c, _w, r in pending_redo]  # Intentional float64: the flags ride the double buffer, exact
+        flat = cp.asnumpy(cp.concatenate([*flag_parts, sum_m_dev]))
+        n_flags = int(sum(w for _c, w, _r in pending_redo))
+        sum_m = np.array(flat[n_flags:], dtype=np.float64)  # Intentional float64: the statistic of the float32 pass, patched below
+        offset = 0
+        for c0, width, _redo in pending_redo:
+            redo_idx = np.flatnonzero(flat[offset : offset + width] > 0.5)
+            offset += width
+            if redo_idx.size:
+                # Intentional float64: the redo of the columns float32 cannot hold, in double precision
+                sums64, _ = _block_sums(cp, X_kept[:, c0 : c0 + width][:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
+                sum_m[c0 + redo_idx] = cp.asnumpy(sums64)
         return np.asarray(np.maximum(psi[n_kept] + (sum_k - sum_cnt - sum_m) / n_kept, 0.0), dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     except Exception as exc:
         log_throttle(logger, "ksg_cd_gpu.failed", logging.WARNING, "device KSG MI failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)

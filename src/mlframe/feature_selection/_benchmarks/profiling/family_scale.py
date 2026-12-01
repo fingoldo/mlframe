@@ -48,6 +48,20 @@ def _make(n: int, p: int, seed: int):
     return df, y
 
 
+def _make_regression(n: int, p: int, seed: int):
+    """The frame of :func:`_make` with a continuous target: a hinge in x0, the product x2 * x3, |x4| ** 1.5, the mean of x1 inside every third group, a categorical effect and Student-t(4) noise."""
+    import pandas as pd
+
+    df, _ = _make(n, p, seed)
+    rng = np.random.default_rng(1000 + seed)
+    x = lambda i: df[f"x{i}"].to_numpy().astype(np.float64)  # noqa: E731 - a short column accessor
+    g = df["g"].to_numpy().astype(int)
+    group_mean = pd.Series(x(1)).groupby(g).transform("mean").to_numpy()
+    codes = df["c0"].cat.codes.to_numpy()
+    y = 2.0 * np.maximum(x(0) - 0.3, 0) + 1.5 * x(2) * x(3) + 1.2 * np.abs(x(4)) ** 1.5 + 3.0 * group_mean * (g % 3 == 0) + 0.4 * (codes % 5) + rng.standard_t(4, n) * 0.7
+    return df, y
+
+
 def _flag_names() -> list[str]:
     """Every ``fe_*_enable`` parameter of MRMR."""
     from mlframe.feature_selection.filters.mrmr import MRMR

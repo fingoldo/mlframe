@@ -23,6 +23,7 @@ from typing import Any, Callable, Optional, TypeVar
 
 from mlframe.utils.log_throttle import log_throttle
 
+from . import _fe_execution_log as _xlog
 from . import _stage_ledger as _ledger
 
 _F = TypeVar("_F", bound=Callable[..., Any])
@@ -124,6 +125,7 @@ def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[flo
     _eid = _rss_enter() if _rss_tracking_enabled() else 0
     _ledger_on = _ledger.enabled()
     _epoch0 = time.time() if _ledger_on else 0.0
+    _xe = _xlog.begin(name, device=device, in_gb=in_gb)
     with _LOCK:
         _INFLIGHT += 1
         if _INFLIGHT > _MAX_INFLIGHT:
@@ -133,6 +135,7 @@ def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[flo
         yield
     finally:
         _dt = perf_counter() - _t0
+        _xlog.end(_xe)
         if _ledger_on:
             _ledger.record(name, _epoch0, time.time(), device=device, in_gb=in_gb)
         if _eid:
@@ -144,13 +147,15 @@ def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[flo
             slot[1] += 1
 
 
-def record_fe_family_wall(name: str, dt: float) -> None:
+def record_fe_family_wall(name: str, dt: float, _logged: bool = False) -> None:
     """Directly record an already-measured duration into the ``name`` bucket.
 
     For call sites where wrapping the timed region in ``with fe_family_timer(name):`` would force
     reindenting a large pre-existing block; callers measure ``perf_counter()`` before/after
     themselves and pass the delta here. Equivalent to one ``fe_family_timer`` context exit
     (it does not participate in the concurrency tracking, since the caller owns the timed region)."""
+    if not _logged:
+        _xlog.record_interval(name, float(dt))
     if _ledger.enabled():  # the region just ended: its start is ``dt`` ago
         _now = time.time()
         _ledger.record(name, _now - float(dt), _now)
@@ -207,7 +212,9 @@ class FamilyLapTimer:
         """End this thread's open lap, if any, and record its wall under ``gate:<flag>``."""
         lap = self._lap()
         if lap.flag is not None:
-            record_fe_family_wall("gate:" + lap.flag, perf_counter() - lap.t0)
+            _xlog.end(getattr(lap, "xe", None))
+            lap.xe = None
+            record_fe_family_wall("gate:" + lap.flag, perf_counter() - lap.t0, _logged=True)
             if getattr(lap, "epoch0", 0.0):
                 _ledger.record("gate:" + lap.flag, lap.epoch0, time.time())
                 lap.epoch0 = 0.0
@@ -223,6 +230,7 @@ class FamilyLapTimer:
             lap = self._lap()
             lap.flag = flag
             lap.eid = _rss_enter() if _rss_tracking_enabled() else 0
+            lap.xe = _xlog.begin("gate:" + flag)
             lap.epoch0 = time.time() if _ledger.enabled() else 0.0
             lap.t0 = perf_counter()
         return is_on

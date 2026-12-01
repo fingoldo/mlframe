@@ -94,6 +94,47 @@ def _stage_mi_greedy(self, X_acc, X, _y_np, _mi_greedy_pre_recipes, verbose):
 
 
 @fe_timed("stage:cascade_early_a")
+def _run_part2_beside_part1(
+    self, _hybrid_on, _univ_basis_on, _fe_budget_ok, X, _y_for_hybrid, X_acc, _hybrid_orth_pre_recipes, verbose, _fe_family_on, _fe_family_on_again, _y_np,
+    _hinge_deferred_values, _hinge_deferred_recipes, y, _mi_greedy_pre_recipes,
+):
+    """The univariate / extra-basis stage (part 2) and the hybrid variants with the greedy stages (part 1) beside each other, each on a private copy of the estimator, or ``None`` when they run one
+    after the other (``MLFRAME_FE_EARLY_A_PART2_CONCURRENT=1`` turns it on; the stage concurrency off, a memory plan that refuses it or a stage that raises also keep the sequential order).
+
+    Both stages read the step-input frame ``X`` and append their winners to ``X_acc``; the columns of part 2 come first, as in the sequential order, the recipes dictionaries and the deferred hinge
+    buffers are merged in the same order, and the estimator's state is folded back in stage order (``run_stages_concurrently``)."""
+    import os
+
+    from ._fe_stage_concurrency import concurrency_enabled, run_stages_concurrently
+
+    if os.environ.get("MLFRAME_FE_EARLY_A_PART2_CONCURRENT", "0").strip() != "1" or not concurrency_enabled():
+        return None
+    if not ((_hybrid_on or _univ_basis_on) and _fe_budget_ok()):
+        return None
+    d2 = dict(_hybrid_orth_pre_recipes)
+    d1 = dict(_hybrid_orth_pre_recipes)
+    hv1: dict = dict(_hinge_deferred_values)
+    hr1: dict = dict(_hinge_deferred_recipes)
+
+    def stage_part2(est):
+        """Part 2 on the private copy."""
+        return _fe_stage_cascade_early_a_part2(est, _hybrid_on, _univ_basis_on, _fe_budget_ok, X, _y_for_hybrid, X_acc, d2, verbose, _fe_family_on)
+
+    def stage_part1(est):
+        """Part 1 on the private copy, starting from the step-input frame (the columns of part 2 are merged afterwards)."""
+        return _fe_stage_cascade_early_a_part1(_fe_family_on, _fe_budget_ok, _y_np, est, X, hv1, hr1, verbose, X_acc, y, d1, _mi_greedy_pre_recipes)
+
+    outs = run_stages_concurrently(self, [stage_part2, stage_part1], weights=(8.0, 25.0), vram_weights=(60.0, 486.0), n_rows=len(X))
+    if outs is None or outs[0] is None or outs[1] is None:
+        return None
+    x2, (hv, hr, x1) = outs[0], outs[1]
+    for k, v in d2.items():
+        _hybrid_orth_pre_recipes.setdefault(k, v)
+    for k, v in d1.items():
+        _hybrid_orth_pre_recipes.setdefault(k, v)
+    return hv, hr, _fe_merge_new_columns(x2, x1, X)
+
+
 def _fe_stage_cascade_early_a(
     self, *, X, y, verbose, fe_max_steps, _y_np, _fe_family_on, _fe_budget_ok,
     _hybrid_orth_pre_recipes, _mi_greedy_pre_recipes,
@@ -202,13 +243,20 @@ def _fe_stage_cascade_early_a(
     # stage failed. ``encode_y_for_classif_mi`` replaces the inline ``astype(int64)`` discretisation, which truncated
     # non-integral float labels (``{0.0, 0.5, 1.0, 1.5}`` -> two classes) instead of densifying them.
     _y_for_hybrid = encode_y_for_classif_mi(_y_np)
-    X_acc = _fe_stage_cascade_early_a_part2(
-        self, _hybrid_on, _univ_basis_on, _fe_budget_ok, X, _y_for_hybrid, X_acc, _hybrid_orth_pre_recipes, verbose, _fe_family_on,
+    _together = _run_part2_beside_part1(
+        self, _hybrid_on, _univ_basis_on, _fe_budget_ok, X, _y_for_hybrid, X_acc, _hybrid_orth_pre_recipes, verbose, _fe_family_on, _fe_family_on, _y_np,
+        _hinge_deferred_values, _hinge_deferred_recipes, y, _mi_greedy_pre_recipes,
     )
-    _hinge_deferred_values, _hinge_deferred_recipes, X_acc = _fe_stage_cascade_early_a_part1(
-        _fe_family_on, _fe_budget_ok, _y_np, self, X, _hinge_deferred_values, _hinge_deferred_recipes, verbose, X_acc, y, _hybrid_orth_pre_recipes,
-        _mi_greedy_pre_recipes,
-    )
+    if _together is not None:
+        _hinge_deferred_values, _hinge_deferred_recipes, X_acc = _together
+    else:
+        X_acc = _fe_stage_cascade_early_a_part2(
+            self, _hybrid_on, _univ_basis_on, _fe_budget_ok, X, _y_for_hybrid, X_acc, _hybrid_orth_pre_recipes, verbose, _fe_family_on,
+        )
+        _hinge_deferred_values, _hinge_deferred_recipes, X_acc = _fe_stage_cascade_early_a_part1(
+            _fe_family_on, _fe_budget_ok, _y_np, self, X, _hinge_deferred_values, _hinge_deferred_recipes, verbose, X_acc, y, _hybrid_orth_pre_recipes,
+            _mi_greedy_pre_recipes,
+        )
 
     # Layer 60 — CMI-greedy FE constructor (sibling to Layer 26).
     # Ranks the same candidate library by ``CMI(candidate; y | support)``

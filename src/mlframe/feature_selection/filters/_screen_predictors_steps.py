@@ -77,6 +77,14 @@ def _update_confirmed_postfix(predictors_pbar: Any, cand_name: Any, best_gain: A
     return best_confirmed_gain, best_confirmed_name
 
 
+def _stop_file_detected(stop_file) -> bool:
+    """Whether the stop file named by the caller exists (logged once per throttle window): the screening loop quits when it does."""
+    if stop_file and exists(stop_file):
+        log_throttle(logger, "screen_predictors_stop_file_detected", logging.WARNING, "Stop file %s detected, quitting.", stop_file)
+        return True
+    return False
+
+
 def _screen_predictors_step2_interactions_order_subsets(
     subsets, verbose, st, num_possible_candidates, ctx, stop_file, patience_triggered, min_relevance_gain, cardinality_bias_correction, factors_data, y,
     factors_nbins, min_relevance_gain_relative_to_first, selected_vars, predictors, _fdr_gain_floor, cached_MIs, selected_interactions_vars, dcd_state,
@@ -123,10 +131,7 @@ def _screen_predictors_step2_interactions_order_subsets(
         _best_confirmed_gain = float("-inf")
         _best_confirmed_name = None
         for _n_confirmed_predictors in (predictors_pbar := tqdmu(range(len(candidates)), leave=False, desc="Confirmed predictors", disable=not verbose)):
-            if st.run_out_of_time:
-                break
-            if stop_file and exists(stop_file):
-                log_throttle(logger, "screen_predictors_stop_file_detected", logging.WARNING, "Stop file %s detected, quitting.", stop_file)
+            if st.run_out_of_time or _stop_file_detected(stop_file):
                 break
 
             # The full single-predictor confirmation cycle (score all candidates, then permutation-confirm in
@@ -136,6 +141,9 @@ def _screen_predictors_step2_interactions_order_subsets(
             (best_candidate, best_gain, confidence, st.run_out_of_time, nconsec_unconfirmed, total_checked, total_disproved, patience_triggered) = confirm_one_predictor(
                 ctx, nconsec_unconfirmed=nconsec_unconfirmed, total_checked=total_checked, total_disproved=total_disproved, patience_triggered=patience_triggered
             )
+            if st.run_out_of_time:
+                # the time ran out while the candidates were scored: ``best_candidate`` is the best expected gain, never permutation-confirmed, and must not enter the selection (a timed-out fit keeps what it had confirmed)
+                break
 
             # ---------------------------------------------------------------------------------------------------------------
             # Add best candidate to the list, if criteria are met, or proceed to the next interactions_order

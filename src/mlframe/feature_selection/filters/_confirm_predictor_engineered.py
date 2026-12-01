@@ -99,6 +99,25 @@ def _occupied_cells_over(base_classes: np.ndarray, factors_data: np.ndarray, var
     return total
 
 
+def _fold_conditioning_set(ctx, cache, z_key: tuple, z_indices: list) -> tuple:
+    """``(classes, n_classes)`` of the joint of the conditioning columns ``z_indices``: the cached encoding of a PREFIX of ``z_key`` extended by the columns after it (each greedy round appends one column, so
+    a round folds one column instead of all of them; the fold is sequential, so the result equals the full fold bit for bit), else the full fold."""
+    start, classes, n_classes = 0, None, 1
+    if cache is not None and 0 < len(cache[0]) < len(z_key) and z_key[: len(cache[0])] == cache[0]:
+        start, classes, n_classes = len(cache[0]), cache[1].copy(), cache[2]
+    classes, _, n_classes = merge_vars(
+        factors_data=ctx.factors_data,
+        vars_indices=z_indices[start:],
+        var_is_nominal=None,
+        factors_nbins=ctx.factors_nbins,
+        dtype=np.int32,
+        current_nclasses=n_classes,
+        final_classes=classes,
+        verbose=False,  # all arguments explicit: a default left to numba sends the call through the interpreter-side resolver
+    )
+    return classes, n_classes
+
+
 def _conditioning_rows_per_cell(ctx, X: tuple) -> float:
     """Rows-per-nonempty-cell of the conditioning joint ``(X u selected_vars)``.
 
@@ -157,16 +176,7 @@ def _conditioning_rows_per_cell(ctx, X: tuple) -> float:
         if cache is not None and cache[0] == z_key:
             _, z_classes, z_nclasses = cache
         elif z_indices:
-            z_classes, _, z_nclasses = merge_vars(
-                factors_data=factors_data,
-                vars_indices=z_indices,
-                var_is_nominal=None,
-                factors_nbins=ctx.factors_nbins,
-                dtype=np.int32,
-                current_nclasses=1,
-                final_classes=None,
-                verbose=False,  # all arguments explicit: a default left to numba sends the call through the interpreter-side resolver
-            )
+            z_classes, z_nclasses = _fold_conditioning_set(ctx, cache, z_key, z_indices)
             ctx._z_merge_cache = (z_key, z_classes, z_nclasses)
         else:
             z_classes, z_nclasses = np.zeros(n_samples, dtype=np.int32), 1

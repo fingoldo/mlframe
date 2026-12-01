@@ -270,6 +270,8 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fe_provenance_": None,
     # Wall seconds and timed intervals of every FE family in this fit ({family: {"wall_s", "calls"}}, longest first), also in fe_provenance_.attrs["family_wall"] and get_fe_report().
     "fe_family_wall_": None,
+    # The execution log of the last fit (one record per timed stage with its start, end, thread, device, memory around it, kernel-tuning decisions and annotations; see ``_fe_execution_log``), ``get_fe_execution_log()`` as a frame.
+    "fe_execution_log_": [],
     # Engineered columns by producing group ({group: {"emitted", "kept_for_screen", "selected"}}) and by FE stage (a list of {"stage", "recommended", "new_columns", "by_group"}: the cascades, then steps 1..fe_max_steps); also in fe_provenance_.attrs and get_fe_report().
     "fe_family_counts_": None,
     "fe_step_counts_": None,

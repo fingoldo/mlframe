@@ -19,7 +19,7 @@ TickKw = Optional[Tuple[List[float], List[str]]]
 def asinh_t(values: Any, linear_width: float) -> np.ndarray:
     """Forward transform ``arcsinh(v / linear_width)`` (NaN-preserving)."""
     lw = max(float(linear_width), 1e-12)
-    return np.arcsinh(np.asarray(values, dtype=np.float64) / lw)
+    return np.asarray(np.arcsinh(np.asarray(values, dtype=np.float64) / lw))
 
 
 def asinh_ticks(lo: float, hi: float, linear_width: float) -> TickKw:

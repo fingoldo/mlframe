@@ -95,6 +95,9 @@ def test_rc2_diabetes_strict_path_also_recovers_after_discrete_fe_gating():
         fe_max_steps=0,
         use_simple_mode=False,
         fe_confirm_undersample_rows_per_cell=0.0,
+        # the binning this pin was written under (mdlp was the default then): with the equal-frequency default (10 bins at n=442) the (X, Y, Z) joint of this frame is undersampled and the strict
+        # conditional test over-rejects by construction (it keeps only s5), which is the case the confirmation fallback of test (a) exists for
+        binning_scheme="mdlp",
     )
     sel.fit(X, y)
     feats = _raw_selected(sel, X.columns)

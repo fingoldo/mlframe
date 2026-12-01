@@ -99,6 +99,7 @@ _RECIPES: dict = {
         for r in _REAL_TYPES
         for ny1, pb, cap in ((1, 4, 8), (2, 2, 8), (1, 2, 2), (3, 2, 5), (4, 2, 4), (2, 4, 4), (1, 4, 4))
     ],
+    "_family_maxt_cuda_bits.py::_SOURCE_V4": lambda s: [(f"{r} TC={tc}", _fill(s, **{"{REAL}": r, "{ACC}": "double"}), (f"-DTC={tc}",)) for r in _REAL_TYPES for tc in (1, 4, 12)],
     "_fe_accuracy_gate_kernel.py::_SRC_TEMPLATE": lambda s: [
         (r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "__MAXK__": "8", "__WARPS__": "8", "__MAXVA__": "8", "__BLOCK__": "256"}), ("-std=c++11",))
         for r in _REAL_TYPES

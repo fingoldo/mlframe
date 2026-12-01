@@ -73,7 +73,7 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 
 from mlframe.feature_selection.filters._y_encoding import encode_y_for_classif_mi
 
-from ._pairwise_modular_fe import _mi, _mi_columns
+from ._pairwise_modular_fe import _mi, _mi_columns, _mi_many
 from ._lattice_gate_hit_shared import margin_over_operands as _margin_over_operands, responded_property as _responded_property
 
 logger = logging.getLogger(__name__)
@@ -536,6 +536,7 @@ def cheap_row_argmax_scan(
     #     suite flaky is unshippable.
     # Keep the per-triple call. The gate's launch count is irreducible without first decoupling the suite from
     # KTC/pool ordering (a test-infra change, not a launch optimisation).
+    scanned: list = []  # (triple, operand floor, resident argmax candidate): the candidates are scored together below
     for tri in combinations(cols, 3):
         if budget <= 0:
             break
@@ -551,7 +552,10 @@ def cheap_row_argmax_scan(
         if feat_r is None:
             feat = _argmax_host([arrs[c] for c in tri])
             feat_r = _resident_cand(feat, ("gate_cand_argmax", tuple(str(c) for c in tri)))
-        feat_mi = _mi(feat_r, yi, nbins=nbins)
+        scanned.append((tri, operand_floor, feat_r))
+    # the marginal MI of every candidate of the scan in blocks of one batched call (one read per block), not one call per triple
+    feat_mis = _mi_many([item[2] for item in scanned], yi, nbins=nbins)
+    for (tri, operand_floor, feat_r), feat_mi in zip(scanned, feat_mis):
         # Early-reject: the null only matters for a triple already clearing the operand margin (``_responded`` needs BOTH).
         if (feat_mi - operand_floor) >= _MIN_MARGIN:
             null_hi = _perm_null_hi(feat_r, yi, nbins, seed=seed)

@@ -274,6 +274,25 @@ def _scan_freqs(centers: np.ndarray, half: float, step: float) -> "tuple[np.ndar
     return mat, np.array([len(a) for a in lists], dtype=np.int32)
 
 
+def _argmax_freq_dev(cp: Any, power: Any, freqs: Any) -> Any:
+    """Frequency at the first maximum of each row of ``power``, as a device vector (the device twin of :func:`_argmax_freq`, no read)."""
+    best = cp.argmax(power, axis=1)
+    return freqs[cp.arange(int(best.shape[0])), best]
+
+
+def _scan_freqs_dev(cp: Any, centers: Any, half: float, step: float) -> "tuple[Any, Any]":
+    """:func:`_scan_freqs` on the device: ``(freqs (C, width), counts (C,))`` with the same values (``lo + step * j`` in double precision, the step count rounded half to even as ``round`` does), the
+    padding past a column's count zero, the width the largest a column can need."""
+    lo = cp.maximum(_MIN_REFINE_FREQ, centers - half)
+    hi = centers + half
+    n_steps = cp.rint((hi - lo) / step).astype(cp.int64) + 1
+    width = round(2.0 * half / step) + 1  # a column needs at most this many scan points: its lo is at least center - half
+    j = cp.arange(width, dtype=cp.float64)  # Intentional float64: the scan grid is built in double precision as on the host
+    grid = lo[:, None] + step * j[None, :]
+    grid = cp.where(j[None, :] < n_steps[:, None], grid, 0.0)
+    return cp.concatenate([centers[:, None], grid], axis=1), (n_steps + 1).astype(cp.int32)
+
+
 def _argmax_freq(cp: Any, power: Any, freqs_host: np.ndarray) -> np.ndarray:
     """Frequency at the first maximum of each row of ``power`` (one small transfer)."""
     best = cp.asnumpy(cp.argmax(power, axis=1))
@@ -334,11 +353,12 @@ def _run_group(
         if not active:
             break
         y_ss = cp.asarray(np.where(sc[2] >= _MIN_Y_SS, sc[2], 1.0))
-        coarse = _argmax_freq(cp, _power(cp, zt, yc, g_dev, g_count_dev, y_ss), g_host)
+        # the two refinement scans are built and scored on the device: the frequency of each column stays there until the one read of the refined values below
+        coarse_dev = _argmax_freq_dev(cp, _power(cp, zt, yc, g_dev, g_count_dev, y_ss), g_dev)
         for half, step in (_REFINE_COARSE, _REFINE_FINE):
-            fm, fc = _scan_freqs(coarse, half, step)
-            coarse = _argmax_freq(cp, _power(cp, zt, yc, cp.asarray(fm), cp.asarray(fc), y_ss), fm)
-        refined = coarse
+            fm_dev, fc_dev = _scan_freqs_dev(cp, coarse_dev, half, step)
+            coarse_dev = _argmax_freq_dev(cp, _power(cp, zt, yc, fm_dev, fc_dev, y_ss), fm_dev)
+        refined = np.asarray(cp.asnumpy(coarse_dev))
         deflate_only, confirm = [], []
         for k in active:
             if any(abs(refined[k] - g) < _DUPLICATE_WINDOW for g in results[k]) or freq_is_tail_aliased(float(refined[k]), spans[k]):

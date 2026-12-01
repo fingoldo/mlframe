@@ -10,6 +10,8 @@ from typing import Any
 import logging
 from timeit import default_timer as timer
 import numpy as np
+from .. import _fe_execution_log as _xlog
+from ._pairs_chunk_codes import ChunkCodes, LazyCodeColumn
 from ._pairs_code_bins import code_table_bins, scrub_nonfinite
 from .._numba_utils import rows_to_columns
 from ._pairs_dispatch import _dispatch_batch_mi_with_noise_gate
@@ -34,6 +36,18 @@ def _columns_of_one_matrix(columns: list, n_rows: int) -> "np.ndarray | None":
     return matrix
 
 
+def _fill_deferred_codes(pending) -> None:
+    """Fill the host buffers that the pending candidates' columns are views of, when a device block left them unfilled (idempotent; a no-op for host-binned columns)."""
+    from .._gpu_resident_fe import ensure_host_codes_filled
+
+    seen: set = set()
+    for _entry in pending:
+        base = getattr(_entry[4], "base", None)
+        if isinstance(base, np.ndarray) and id(base) not in seen:
+            seen.add(id(base))
+            ensure_host_codes_filled(base)
+
+
 def _score_pending_candidates(
     pending, n_rows, quantization_nbins, quantization_dtype, classes_y, classes_y_safe, freqs_y, fe_npermutations, fe_min_nonzero_confidence,
     use_su_normalization, batch_mi_with_noise_gate, _fe_env_gate, mi_direct,
@@ -45,8 +59,12 @@ def _score_pending_candidates(
             _whole = _columns_of_one_matrix([_entry[4] for _entry in pending], n_rows)
             if _whole is not None:
                 # The candidates are the columns, in order, of the matrix the block binner returned: one sequential pass narrows it (the column-by-column copy into rows and the transpose back rebuilt this matrix).
+                # A matrix of the right dtype is handed over as it is, so a device block's resident codes reach the gate by identity; a copy reads the host buffer, which must be filled first.
+                if np.dtype(_whole.dtype) != np.dtype(_code_dtype):
+                    _fill_deferred_codes(pending)
                 _block = np.ascontiguousarray(_whole, dtype=_code_dtype)
             else:
+                _fill_deferred_codes(pending)
                 _rows = np.empty((len(pending), n_rows), dtype=_code_dtype)
                 for _j, _entry in enumerate(pending):
                     _rows[_j] = _entry[4]
@@ -66,6 +84,7 @@ def _score_pending_candidates(
             return [float(v) for v in _mi]
         except Exception as e:
             log_throttle(logger, "pairs_score_recompute_batch_mi_failed", logging.WARNING, "Batched candidate MI failed (%s); scoring the candidates one by one.", e)
+    _fill_deferred_codes(pending)
     return [
         mi_direct(
             _entry[4].reshape(-1, 1),
@@ -110,6 +129,7 @@ def _replay_pending_scores(st, pending, scores, fe_print_best_mis_only, verbose,
 def _bin_held_block(blk, meta, pending, st, need_recompute_map, config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array) -> None:
     """Clean and quantile-bin the ``len(meta)`` columns held in ``blk`` in one call, and queue each (config, codes) entry on ``pending`` in order."""
     _n_held = len(meta)
+    _xlog.count(recompute_blocks_host=1, recompute_candidates_host=_n_held)
     _vals = rows_to_columns(blk[:_n_held])  # ``blk`` holds one candidate per row
     scrub_nonfinite(_vals)
     _codes = None
@@ -155,13 +175,76 @@ def _contiguous_column(cache: dict, matrix: np.ndarray, j: int) -> np.ndarray:
     return col
 
 
+def _device_block_enabled(op_code_arr, n_rows: int, transformed_vars, binary_transformations) -> bool:
+    """True when the blocks of the recompute path are materialised and binned on the device: the op-code table covers every binary operator, the fused GPU materialise is on, and the GPU binning
+    gate accepts the pair's candidate count."""
+    import os
+
+    if op_code_arr is None or os.environ.get("MLFRAME_FE_GPU_MATERIALISE", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    try:
+        from ._pairs_core import _fe_gpu_binning_enabled
+
+        return bool(_fe_gpu_binning_enabled(int(n_rows), max(1, len(binary_transformations))))
+    except Exception:
+        log_throttle(logger, "pairs_recompute_device_gate", logging.WARNING, "pair recompute: the GPU gate could not be read, the host materialises", exc_info=True)
+        return False
+
+
+def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by_i, transformed_vars, quantization_nbins, quantization_dtype) -> bool:
+    """Materialise and quantile-bin the candidates ``specs`` on the device (the fused kernel of the buffered path, values and codes equal to it) and queue each (config, codes) on ``pending`` in order, as
+    ``_bin_held_block`` does. Returns False, leaving ``pending`` and ``st`` untouched, when the device path fails."""
+    try:
+        from .._gpu_resident_fe import gpu_materialise_discretize_codes_host
+
+        started = timer()
+        codes = gpu_materialise_discretize_codes_host(
+            transformed_vars,
+            np.asarray([s[0] for s in specs], dtype=np.int64),
+            np.asarray([s[1] for s in specs], dtype=np.int64),
+            np.asarray([s[2] for s in specs], dtype=np.int8),
+            int(quantization_nbins),
+            dtype=_narrow_code_dtype(quantization_nbins, quantization_dtype),
+            out_cand=None,
+        )
+        chunk = ChunkCodes.capture(codes)  # a chunk while the host copy is deferred (the codes stay on the device for the MI gate and the family gate), else the filled array itself
+    except Exception:
+        log_throttle(logger, "pairs_recompute_device_block", logging.WARNING, "pair recompute: the device block failed, the host redoes it", exc_info=True)
+        return False
+    each = (timer() - started) / max(1, len(meta))
+    _xlog.count(recompute_blocks_device=1, recompute_candidates_device=len(meta))
+    _xlog.annotate(codes_residency="device" if isinstance(chunk, ChunkCodes) else "host")
+    for _c, (_tp, _nm, _uw, _idx) in enumerate(meta):
+        _config = (_tp, _nm, _idx)
+        _col_codes = codes[:, _c]
+        st.__dict__.setdefault("var_pairs_codes", {})[_config] = LazyCodeColumn(chunk, _c) if isinstance(chunk, ChunkCodes) else np.asarray(_col_codes).reshape(-1, 1)
+        if need_recompute_map:
+            assert config_by_i is not None
+            config_by_i[_idx] = (_tp[0], _tp[1], _nm)
+        st._local_times[_nm] = st._local_times.get(_nm, 0.0) + each
+        pending.append((_config, _tp, _nm, _uw, _col_codes))
+    return True
+
+
+def _fill_block_on_host(blk, meta, specs, transformed_vars, binary_transformations) -> None:
+    """Fill the rows of ``blk`` for the candidates ``specs`` with the numpy operators, in order (the host answer of a block the device could not do)."""
+    funcs = list(binary_transformations.values())
+    codes_of_op = {name: j for j, name in enumerate(binary_transformations)}
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        for row, ((_tp, name, _uw, _idx), (a_col, b_col, _op)) in enumerate(zip(meta, specs)):
+            blk[row] = funcs[codes_of_op[name]](np.ascontiguousarray(transformed_vars[:, a_col]), np.ascontiguousarray(transformed_vars[:, b_col]))
+
+
 def _score_recompute_blocked(
     st, final_transformed_vals, transformed_vars, vars_transformations, binary_transformations, _PREWARP_UNARY,
     quantization_nbins, quantization_dtype, quantization_method, discretize_array, classes_y, classes_y_safe, freqs_y,
     fe_npermutations, fe_min_nonzero_confidence, use_su_normalization, batch_mi_with_noise_gate, _fe_env_gate,
-    _need_recompute_map, _config_by_i, fe_print_best_mis_only, verbose, pair_mi, mi_direct,
+    _need_recompute_map, _config_by_i, fe_print_best_mis_only, verbose, pair_mi, mi_direct, _op_code_arr=None,
 ):
-    """The recompute path, blocked: materialise, bin and score the candidates of a pair in bounded blocks (see the comment in the caller)."""
+    """The recompute path, blocked: materialise, bin and score the candidates of a pair in bounded blocks (see the comment in the caller).
+
+    With the op-code table of the binary operators (``_op_code_arr``) and the GPU binning gate on, a block is materialised and binned on the device by the fused kernel of the buffered path (no host float
+    matrix, no host numpy operator call per candidate); a failure of the device block redoes that block on the host."""
     _pending: list = []  # (config, transformations_pair, bin_func_name, uses_pw, codes) of the candidates whose MI is not scored yet
     _n_rows = int(transformed_vars.shape[0])
     _block_cols = max(1, min(4096, (64 << 20) // max(1, _n_rows)))  # the block's code matrix stays within ~64 MiB
@@ -172,14 +255,20 @@ def _score_recompute_blocked(
     _blk_cols = max(1, min(4096, (64 << 20) // max(1, _n_rows * np.dtype(_blk_dtype).itemsize)))
     _blk = np.empty((_blk_cols, _n_rows), dtype=_blk_dtype)  # one candidate per contiguous row; transposed once per block
     _meta: list = []  # (transformations_pair, bin_func_name, uses_pw, config index) of the columns held in _blk
+    _specs: list = []  # (a column, b column, op code) of the columns held in _blk, for the device block
+    _on_device = _device_block_enabled(_op_code_arr, _n_rows, transformed_vars, binary_transformations)
     _contiguous_cols: dict = {}  # column index -> contiguous copy of that column of ``transformed_vars``: every op below reads it, a strided view made each ufunc 2.6x slower
 
     def _close_block() -> None:
         """Bin the held columns in one call, score their MI and replay the tracking in order."""
         if not _meta:
             return
-        _bin_held_block(_blk, _meta, _pending, st, _need_recompute_map, _config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array)
+        if not (_on_device and _bin_block_on_device(_specs, _meta, _pending, st, _need_recompute_map, _config_by_i, transformed_vars, quantization_nbins, quantization_dtype)):
+            if _on_device:  # the device block failed: the host fills the block with the same operators, in the same order
+                _fill_block_on_host(_blk, _meta, _specs, transformed_vars, binary_transformations)
+            _bin_held_block(_blk, _meta, _pending, st, _need_recompute_map, _config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array)
         _meta.clear()
+        _specs.clear()
         if _pending:
             _replay_pending_scores(
                 st,
@@ -200,8 +289,15 @@ def _score_recompute_blocked(
         param_b = _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[1]])
         _uses_pw = transformations_pair[0][1] == _PREWARP_UNARY or transformations_pair[1][1] == _PREWARP_UNARY
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            for bin_func_name, bin_func in binary_transformations.items():
+            for _opn, (bin_func_name, bin_func) in enumerate(binary_transformations.items()):
                 start = timer()
+                if _on_device:
+                    _specs.append((vars_transformations[transformations_pair[0]], vars_transformations[transformations_pair[1]], int(_op_code_arr[_opn])))
+                    _meta.append((transformations_pair, bin_func_name, _uses_pw, st.i))
+                    st.i += 1
+                    if len(_meta) >= _blk_cols:
+                        _close_block()
+                    continue
                 try:
                     _blk[len(_meta)] = bin_func(param_a, param_b)
                 except Exception:
@@ -299,6 +395,7 @@ def _score_one_pair_step3_step2_transformations_pair_st(
     batch_mi_with_noise_gate=None,
     _fe_env_gate=None,
     use_su_normalization=None,
+    _op_code_arr=None,
 ):
     """Step 2 of _score_one_pair_step3_resolve_col_treat: lines starting at ``for transformations_pair in st.combs:``.
 
@@ -313,7 +410,7 @@ def _score_one_pair_step3_step2_transformations_pair_st(
             st, final_transformed_vals, transformed_vars, vars_transformations, binary_transformations, _PREWARP_UNARY,
             quantization_nbins, quantization_dtype, quantization_method, discretize_array, classes_y, classes_y_safe, freqs_y,
             fe_npermutations, fe_min_nonzero_confidence, use_su_normalization, batch_mi_with_noise_gate, _fe_env_gate,
-            _need_recompute_map, _config_by_i, fe_print_best_mis_only, verbose, pair_mi, mi_direct,
+            _need_recompute_map, _config_by_i, fe_print_best_mis_only, verbose, pair_mi, mi_direct, _op_code_arr,
         )
         return
 
