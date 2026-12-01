@@ -168,16 +168,18 @@ def link_bytes_per_s(direction: str) -> float:
         import cupy as cp
         import numpy as np
 
-        host = np.ones(64 << 20, dtype=np.uint8)
-        dev = cp.asarray(host)
-        cp.cuda.Stream.null.synchronize()
+        # raw runtime copies of a scratch buffer: the probe moves no data of the fit, so it stays out of the residency audits that hook the array-level copies
+        nbytes = 32 << 20
+        host = np.ones(nbytes, dtype=np.uint8)
+        dev = cp.cuda.alloc(nbytes)
+        rt = cp.cuda.runtime
+        rt.memcpy(dev.ptr, host.ctypes.data, nbytes, rt.memcpyHostToDevice)
         t0 = time.perf_counter()
-        dev = cp.asarray(host)
-        cp.cuda.Stream.null.synchronize()
-        _LINK["h2d"] = host.nbytes / max(1e-6, time.perf_counter() - t0)
+        rt.memcpy(dev.ptr, host.ctypes.data, nbytes, rt.memcpyHostToDevice)
+        _LINK["h2d"] = nbytes / max(1e-6, time.perf_counter() - t0)
         t0 = time.perf_counter()
-        cp.asnumpy(dev)
-        _LINK["d2h"] = host.nbytes / max(1e-6, time.perf_counter() - t0)
+        rt.memcpy(host.ctypes.data, dev.ptr, nbytes, rt.memcpyDeviceToHost)
+        _LINK["d2h"] = nbytes / max(1e-6, time.perf_counter() - t0)
         del dev
     except Exception as exc:  # no card or a failed copy: the assumed link
         logger.debug("planner: link bandwidth not measured (%r); assuming %.1f GB/s", exc, DEFAULT_LINK_BYTES_PER_S / 1e9)

@@ -6,11 +6,11 @@ from mlframe.feature_selection.filters._grouped_quantile_fe import _pct_rank_in_
 
 
 def _reference(sorted_vals, x):
-    """The midpoint of the left and right insertion ranks."""
+    """The midpoint of the left and right insertion ranks; a NaN query is neutral (0.5), as the scorer documents (a missing value is not the group maximum)."""
     m = sorted_vals.size
     lo = np.searchsorted(sorted_vals, x, side="left")
     hi = np.searchsorted(sorted_vals, x, side="right")
-    return (lo + hi) / (2.0 * m)
+    return np.where(np.isnan(x), 0.5, (lo + hi) / (2.0 * m))
 
 
 def test_equals_two_sided_search():

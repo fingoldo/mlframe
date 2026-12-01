@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
+from ._gpu_strict_fe._audit import audit_tag
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -66,10 +67,12 @@ def _orthonormal_columns(cp: Any, block: Any, tols: "tuple[float, float]" = _RAN
     for tol in tols:
         if q.shape[1] == 0:
             break
-        # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-        w, v = np.linalg.eigh(cp.asnumpy(q.T @ q).astype(np.float64))
-        kept = w > (tol * tol) * float(w[-1])
-        q = q @ cp.asarray(v[:, kept] / np.sqrt(w[kept]), dtype=q.dtype)
+        # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double precision, on the device; only the eigenvalues are read
+        w_d, v_d = cp.linalg.eigh((q.T @ q).astype(cp.float64))
+        with audit_tag("credit_rank_eigenvalues"):
+            w = cp.asnumpy(w_d)
+        r = int((w > (tol * tol) * float(w[-1])).sum())  # a suffix of the ascending eigenvalues, the host's boolean selection
+        q = q @ (v_d[:, w.size - r :] / cp.sqrt(w_d[w.size - r :])).astype(q.dtype)
     return q
 
 
@@ -82,25 +85,65 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
     q = blocks / safe[:, None, :]  # a zero column stays zero: its eigenvalue is 0 and the rank test drops it
     ranks = np.zeros(forms, dtype=np.int64)
     for tol in tols:
-        # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-        gram = cp.asnumpy(cp.matmul(q.transpose(0, 2, 1), q)).astype(np.float64)
-        w, v = np.linalg.eigh(gram)  # ascending eigenvalues per form
-        transform = np.zeros((forms, width, width))
+        # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double precision (on the device; only the (forms, width) eigenvalues are read for the ranks)
+        gram = cp.matmul(q.transpose(0, 2, 1), q).astype(cp.float64)
+        w_d, v_d = cp.linalg.eigh(gram)  # ascending eigenvalues per form
+        with audit_tag("credit_rank_eigenvalues"):  # the (forms, width) eigenvalues the rank decisions read on the host
+            w = cp.asnumpy(w_d)
+        transform = cp.zeros((forms, width, width), dtype=cp.float64)  # Intentional float64: as the host decomposition
         for f in range(forms):
             top = float(w[f, -1])
-            kept = w[f] > (tol * tol) * top if top > 0.0 else np.zeros(width, dtype=bool)
-            r = int(kept.sum())
+            r = int((w[f] > (tol * tol) * top).sum()) if top > 0.0 else 0
             ranks[f] = r
-            transform[f, :, :r] = v[f][:, kept] / np.sqrt(w[f][kept])
-        q = cp.matmul(q, cp.asarray(transform, dtype=q.dtype))
-    # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-    host = cp.asnumpy(q).astype(np.float64)
-    return [np.ascontiguousarray(host[f, :, : int(ranks[f])]) for f in range(forms)]
+            if r:  # the kept directions are the r largest eigenvalues, the last r columns in ascending order, as the host's boolean selection takes them
+                transform[f, :, :r] = v_d[f][:, width - r :] / cp.sqrt(w_d[f][width - r :])
+        q = cp.matmul(q, transform.astype(q.dtype))
+    # the blocks stay on the device: the observed and the null scores are products with them there, and a host reader takes a copy through ``host_blocks`` only if it runs
+    return [cp.ascontiguousarray(q[f, :, : int(ranks[f])]) for f in range(forms)]
+
+
+def host_array(a: Any) -> np.ndarray:
+    """``a`` as a double precision host array (a device array is copied back once)."""
+    if hasattr(a, "__cuda_array_interface__"):
+        import cupy as cp
+
+        a = cp.asnumpy(a)
+    return np.ascontiguousarray(np.asarray(a, dtype=np.float64))  # Intentional float64: the host sums of squares of the credit test
+
+
+def host_blocks(blocks: "list[Any]") -> "list[np.ndarray]":
+    """The blocks of a design as double precision host arrays (a device-built design keeps them on the card; the host consumers copy them once)."""
+    out = []
+    for b in blocks:
+        if hasattr(b, "__cuda_array_interface__"):
+            import cupy as cp
+
+            b = cp.asnumpy(b)
+        out.append(np.ascontiguousarray(np.asarray(b, dtype=np.float64)))  # Intentional float64: the host sums of squares of the credit test
+    return out
 
 
 _DESIGN_MEMO: "collections.OrderedDict" = collections.OrderedDict()  # (content key) -> (q0, blocks): the target-free part of a partner design
 _DESIGN_MEMO_LOCK = threading.Lock()
-_DESIGN_MEMO_MAX = 8
+#: Bytes of host memory the memo may hold. A count of 8 entries evicted a partner's design before the second dry run of the target-link choice asked for it again (28 forms x 2500 rows built and
+#: copied back twice in a strict fit); the designs are a few MB each.
+_DESIGN_MEMO_MAX_BYTES = 128 << 20  # the blocks are held on the card
+
+
+def _memo_bytes(entry: tuple) -> int:
+    """Host bytes of one memo entry ``(q0, blocks)``."""
+    q0, blocks = entry
+    return int(q0.nbytes) + sum(int(b.nbytes) for b in blocks)  # device bytes for a device-built design
+_RESIDUAL_MEMO: "collections.OrderedDict" = collections.OrderedDict()  # (design key, target hash) -> the host residual
+_RESIDUAL_MEMO_MAX = 64
+_DESIGN_PENDING: "dict[tuple, threading.Event]" = {}  # content key -> the event of the call building it
+
+
+def _release_pending(key: tuple) -> None:
+    """Wake the calls waiting for ``key`` (the caller holds ``_DESIGN_MEMO_LOCK``)."""
+    event = _DESIGN_PENDING.pop(key, None)
+    if event is not None:
+        event.set()
 
 
 def _design_key(x: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]", single: bool) -> tuple:
@@ -111,7 +154,7 @@ def _design_key(x: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, for
     return (hash_array_content(np.ascontiguousarray(x)), tuple(x.shape), mains_key, hash_array_content(np.ascontiguousarray(basis)), tuple(str(getattr(f, "name", f)) for f in forms), bool(single))
 
 
-def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]") -> "tuple[np.ndarray, np.ndarray, list[np.ndarray]]":
+def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]") -> "tuple[np.ndarray, np.ndarray, list[np.ndarray]]":
     """The device version of :func:`design_arrays_host`: ``(q0, residual, blocks)`` as double precision host arrays; the form values are taken on the host (``apply_form`` is per form code) and uploaded once.
 
     The products and projections run in the project's critical dtype (``_crit_np_dtype``: float32 by default, double precision with ``MLFRAME_CRIT_DTYPE_RELAXED=0``); a float32 Gram resolves singular values only down to about
@@ -127,16 +170,34 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     n = x.shape[0]
     yd = cp.asarray(y, dtype=dt)
     key = _design_key(x, mains, basis, forms, single)
-    with _DESIGN_MEMO_LOCK:
-        hit = _DESIGN_MEMO.get(key)
-        if hit is not None:
-            _DESIGN_MEMO.move_to_end(key)
+    while True:
+        with _DESIGN_MEMO_LOCK:
+            hit = _DESIGN_MEMO.get(key)
+            if hit is not None:
+                _DESIGN_MEMO.move_to_end(key)
+                break
+            pending = _DESIGN_PENDING.get(key)
+            if pending is None:
+                # this call builds the design; a concurrent call for the same content (the dry runs of the target-link choice run side by side) waits for it instead of building
+                # and copying back the same blocks a second time
+                _DESIGN_PENDING[key] = threading.Event()
+                break
+        pending.wait()
     if hit is not None:
         # the partner design does not depend on the target: the dry runs of the target-link choice (the original and the linked target) and the passes of one fit share it, so only the residual is redone
-        q0_host, blocks = hit
-        q0 = cp.asarray(q0_host, dtype=dt)
-        residual = yd - q0 @ (q0.T @ yd)
-        return q0_host, cp.asnumpy(residual).astype(np.float64), [b.copy() for b in blocks]
+        q0, blocks = hit
+        y_key = hash(np.ascontiguousarray(y).tobytes())
+        with _DESIGN_MEMO_LOCK:
+            residual_host = _RESIDUAL_MEMO.get((key, y_key))
+        if residual_host is None:  # the dry runs of the target-link choice ask with the same target again: the residual is read back once per (design, target)
+            residual = yd - q0 @ (q0.T @ yd)
+            with audit_tag("credit_residual_host"):
+                residual_host = cp.asnumpy(residual).astype(np.float64)
+            with _DESIGN_MEMO_LOCK:
+                _RESIDUAL_MEMO[(key, y_key)] = residual_host
+                while len(_RESIDUAL_MEMO) > _RESIDUAL_MEMO_MAX:
+                    _RESIDUAL_MEMO.popitem(last=False)
+        return q0, residual_host.copy(), list(blocks)
     xd = cp.asarray(x, dtype=dt)
     bd = cp.asarray(basis, dtype=dt)
     extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
@@ -154,13 +215,30 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     stacked = stacked - q0 @ (q0.T @ stacked)
     blocks = _orthonormal_blocks(cp, cp.ascontiguousarray(stacked.reshape(n, len(forms), width).transpose(1, 0, 2)), tols)
     # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-    q0_host = cp.asnumpy(q0).astype(np.float64)
     with _DESIGN_MEMO_LOCK:
-        _DESIGN_MEMO[key] = (q0_host, [b.copy() for b in blocks])
-        while len(_DESIGN_MEMO) > _DESIGN_MEMO_MAX:
+        _DESIGN_MEMO[key] = (q0, list(blocks))  # device arrays nobody writes to: shared, not copied
+        while len(_DESIGN_MEMO) > 1 and sum(_memo_bytes(v) for v in _DESIGN_MEMO.values()) > _DESIGN_MEMO_MAX_BYTES:
             _DESIGN_MEMO.popitem(last=False)
-    return q0_host, cp.asnumpy(residual).astype(np.float64), blocks
+        _release_pending(key)
+    with audit_tag("credit_residual_host"):  # one column per partner: the residual whose shares the host test reads
+        residual_host = cp.asnumpy(residual).astype(np.float64)
+    with _DESIGN_MEMO_LOCK:
+        _RESIDUAL_MEMO[(key, hash(np.ascontiguousarray(y).tobytes()))] = residual_host.copy()
+        while len(_RESIDUAL_MEMO) > _RESIDUAL_MEMO_MAX:
+            _RESIDUAL_MEMO.popitem(last=False)
+    return q0, residual_host, blocks  # q0 and the blocks stay on the card (host readers copy them through host_blocks / host_array)
 
+
+
+def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]") -> "tuple[np.ndarray, np.ndarray, list[np.ndarray]]":
+    """:func:`_design_arrays_device_impl`; a failed build wakes the calls waiting for the same design (they then build it themselves or fall back)."""
+    try:
+        return _design_arrays_device_impl(x, y, mains, basis, forms)
+    except BaseException:
+        key = _design_key(x, mains, basis, forms, np.dtype(_crit_np_dtype()) == np.dtype(np.float32))
+        with _DESIGN_MEMO_LOCK:
+            _release_pending(key)
+        raise
 
 def _fits_device(n: int, n_forms: int, width: int) -> bool:
     """Whether the working set (the stacked blocks and a few copies of them, in double precision) fits ``_ROOM_SHARE`` of the room under this stage's pool limit."""
@@ -203,6 +281,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 def _scores_of(arrays: tuple) -> np.ndarray:
     """The share of the residual each form's block explains: the same for any orthonormal basis of the same span, so the host and the device compare through it."""
     _q0, residual, blocks = arrays
+    blocks = host_blocks(blocks)
     norm = max(float(residual @ residual), 1e-300)
     return np.array([float(((q.T @ residual) ** 2).sum()) / norm for q in blocks])
 

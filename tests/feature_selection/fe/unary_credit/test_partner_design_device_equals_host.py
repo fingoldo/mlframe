@@ -31,6 +31,7 @@ def test_blocks_residual_and_scores_agree(monkeypatch, n, count, relaxed, tol):
     forms = forms[:count]
     q0_h, res_h, blocks_h = design.design_arrays_host(x, y, mains, basis, forms)
     q0_d, res_d, blocks_d = design.design_arrays_device(x, y, mains, basis, forms)
+    blocks_d = design.host_blocks(blocks_d)  # a device-built design keeps its blocks on the card
     assert q0_h.shape == q0_d.shape
     np.testing.assert_allclose(res_d, res_h, rtol=0, atol=max(1e-9, tol * 1e-1))
     assert [q.shape[1] for q in blocks_d] == [q.shape[1] for q in blocks_h]
@@ -49,6 +50,7 @@ def test_dispatch_falls_back_to_the_host_on_a_device_failure(monkeypatch):
     monkeypatch.setenv("MLFRAME_CREDIT_DESIGN_DEVICE", "1")
     monkeypatch.setattr(design, "design_arrays_device", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     _q0, res, blocks = design.design_arrays_dispatch(x, y, mains, basis, forms[:4])
+    blocks = design.host_blocks(blocks)
     _q0_h, res_h, blocks_h = design.design_arrays_host(x, y, mains, basis, forms[:4])
     np.testing.assert_array_equal(res, res_h)
     assert len(blocks) == len(blocks_h)
@@ -60,6 +62,7 @@ def test_switch_zero_keeps_the_host(monkeypatch):
     monkeypatch.setenv("MLFRAME_CREDIT_DESIGN_DEVICE", "0")
     monkeypatch.setattr(design, "design_arrays_device", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the device was used")))
     _q0, res, blocks = design.design_arrays_dispatch(x, y, mains, basis, forms[:4])
+    blocks = design.host_blocks(blocks)
     _q0_h, res_h, blocks_h = design.design_arrays_host(x, y, mains, basis, forms[:4])
     np.testing.assert_array_equal(res, res_h)
     assert len(blocks) == len(blocks_h) and len(blocks) > 0

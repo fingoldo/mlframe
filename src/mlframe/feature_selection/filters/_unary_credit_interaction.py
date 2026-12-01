@@ -114,6 +114,13 @@ class _PartnerDesign:
     def scores(self, residuals: np.ndarray) -> np.ndarray:
         """Share of every residual vector (columns) that each form's block explains: (forms, vectors)."""
         norms = np.maximum(np.einsum("ij,ij->j", residuals, residuals), 1e-300)
+        if self.blocks and hasattr(self.blocks[0], "__cuda_array_interface__"):  # a device-built design: the products run where the blocks are, only the (forms, vectors) shares come back
+            import cupy as cp
+
+            r = cp.asarray(residuals, dtype=self.blocks[0].dtype)
+            # Intentional float64: the shares are compared with the float64 null quantiles
+            sums = cp.asnumpy(cp.stack([((q.T @ r) ** 2).sum(axis=0) for q in self.blocks])).astype(np.float64)
+            return sums / norms
         return np.array([((q.T @ residuals) ** 2).sum(axis=0) / norms for q in self.blocks])
 
     def null_scores(self, signs: np.ndarray) -> np.ndarray:

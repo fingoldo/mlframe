@@ -12,6 +12,7 @@ host path to answer. ``MLFRAME_CREDIT_NULL_DEVICE=0|1`` forces a side.
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import Any
 
@@ -51,7 +52,8 @@ def _state(design: Any) -> tuple:
     if st is None:
         widths = [int(q.shape[1]) for q in design.blocks]
         stacked = [q for q in design.blocks if q.shape[1]]
-        q_all = np.concatenate(stacked, axis=1) if stacked else np.empty((design.q0.shape[0], 0))
+        on_card = bool(stacked) and hasattr(stacked[0], "__cuda_array_interface__")  # a device-built design: stacked where its blocks are, no round trip
+        q_all = (cp.concatenate(stacked, axis=1) if on_card else np.concatenate(stacked, axis=1)) if stacked else np.empty((design.q0.shape[0], 0))
         seg = np.zeros((q_all.shape[1], len(widths)), dtype=np.float32)
         col = 0
         for f, w in enumerate(widths):
@@ -108,15 +110,21 @@ def null_scores_device(design: Any, signs: np.ndarray) -> np.ndarray:
     norms = cp.maximum((draws * draws).sum(axis=0), np.float32(1e-30))
     t = q_all.T @ draws
     out = (seg.T @ (t * t)) / norms
-    return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: the scores are compared with the float64 observed shares
+    from ._gpu_strict_fe._audit import audit_tag
+
+    with audit_tag("credit_null_scores_host"):  # the (forms, draws) result: the host quantile test reads it
+        return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: the scores are compared with the float64 observed shares
 
 
 def _host_state(design: Any) -> tuple:
     """The blocks of a design stacked into one transposed matrix (one product for every form, 2 to 3 times the per-form products) and the first column of each non-empty form, kept on the design."""
     st = getattr(design, "_null_host_state", None)
     if st is None:
-        widths = [int(q.shape[1]) for q in design.blocks]
-        stacked = [q for q in design.blocks if q.shape[1]]
+        from ._unary_credit_design_gpu import host_blocks
+
+        blocks = host_blocks(design.blocks)
+        widths = [int(q.shape[1]) for q in blocks]
+        stacked = [q for q in blocks if q.shape[1]]
         q_t = np.ascontiguousarray(np.concatenate(stacked, axis=1).T) if stacked else np.empty((0, design.q0.shape[0]))
         nonempty = [f for f, w in enumerate(widths) if w]
         offsets = np.cumsum([0] + [widths[f] for f in nonempty[:-1]]).astype(np.int64) if nonempty else np.empty(0, dtype=np.int64)
@@ -131,8 +139,11 @@ def null_scores_host_stacked(design: Any, signs: np.ndarray) -> np.ndarray:
     out = np.zeros((n_forms, signs.shape[1]))
     if q_t.shape[0] == 0:
         return out
+    from ._unary_credit_design_gpu import host_array
+
+    q0 = host_array(design.q0)
     draws = design.residual[:, None] * signs
-    draws -= design.q0 @ (design.q0.T @ draws)
+    draws -= q0 @ (q0.T @ draws)
     norms = np.maximum(np.einsum("ij,ij->j", draws, draws), 1e-300)
     t = q_t @ draws
     out[nonempty] = np.add.reduceat(t * t, offsets, axis=0) / norms
@@ -142,7 +153,10 @@ def null_scores_host_stacked(design: Any, signs: np.ndarray) -> np.ndarray:
 def null_scores_dispatch(design: Any, signs: np.ndarray) -> np.ndarray:
     """``(forms, draws)`` null scores of a design: on the device when the tuning entry (or the floor) chooses it and the working set fits, else on the host; a device failure falls back to the host."""
     n, k = int(signs.shape[0]), int(signs.shape[1])
-    if credit_null_device_chosen(n, k):
+    resident = bool(design.blocks) and hasattr(design.blocks[0], "__cuda_array_interface__")
+    forced_host = os.environ.get("MLFRAME_CREDIT_NULL_DEVICE", "").strip() == "0"
+    # a device-built design keeps its blocks on the card: the host path would first copy all of them back (97 MB in a strict 30000-row fit), so it runs where the blocks are unless forced
+    if (resident and not forced_host) or credit_null_device_chosen(n, k, operands=(design.blocks[0],) if design.blocks else None):
         try:
             if _fits_device(design, k):
                 return null_scores_device(design, signs)

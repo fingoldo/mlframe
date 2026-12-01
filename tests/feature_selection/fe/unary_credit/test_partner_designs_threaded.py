@@ -31,7 +31,9 @@ def test_threaded_designs_equal_the_serial_ones(monkeypatch, threads):
     for a, b in zip(serial, built):
         np.testing.assert_array_equal(a.residual, b.residual)
         assert len(a.blocks) == len(b.blocks)
-        for qa, qb in zip(a.blocks, b.blocks):
+        from mlframe.feature_selection.filters._unary_credit_design_gpu import host_blocks
+
+        for qa, qb in zip(host_blocks(a.blocks), host_blocks(b.blocks)):
             np.testing.assert_array_equal(qa, qb)
 
 
