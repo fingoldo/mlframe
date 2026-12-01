@@ -4,7 +4,7 @@
 2. Declines and fallbacks: every log record that says a path was declined, fell back, or failed (``declin`` / ``fall`` / ``fallback`` / ``recompute`` / ``failed``), counted per message shape.
 3. Host fills of resident codes: how often, how many bytes and from which caller the device codes of a pair-search block were copied to the host (a block whose codes are only read by the device gates should show none).
 
-Usage:  python -m mlframe.feature_selection._benchmarks.profiling.host_path_census [--n 100000] [--p 100]
+Usage:  python -m mlframe.feature_selection._benchmarks.profiling.host_path_census [--n 100000] [--p 100] [--target binary|continuous]
 """
 
 from __future__ import annotations
@@ -108,6 +108,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=100_000)
     parser.add_argument("--p", type=int, default=100)
+    parser.add_argument("--target", choices=("binary", "continuous"), default="binary")
     args = parser.parse_args()
     warnings.simplefilter("ignore")
     for key, value in _STRICT_ENV.items():
@@ -128,7 +129,8 @@ def main() -> None:
     ktc.clear()
     fills.clear()
     handler.counts.clear()
-    MRMR(verbose=0, random_seed=0, n_jobs=1, **kwargs).fit(*family_scale._make(args.n, args.p, 0)[:2])
+    make = family_scale._make_regression if args.target == "continuous" else family_scale._make
+    MRMR(verbose=0, random_seed=0, n_jobs=1, **kwargs).fit(*make(args.n, args.p, 0)[:2])
     print("== KTC choices (host calls / work, device calls / work)")
     for label, (n_host, n_dev, work_host, work_dev) in sorted(ktc.items(), key=lambda kv: -kv[1][2]):
         print(f"  {label[:44]:44s} host {n_host:5d} ({work_host:.3g})  device {n_dev:5d} ({work_dev:.3g})")

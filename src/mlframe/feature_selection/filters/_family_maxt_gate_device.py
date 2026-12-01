@@ -199,7 +199,7 @@ class _FamilyOnDevice:
 
     def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
         from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module
-        from ._family_maxt_cuda_bits import _v2_applies
+        from ._family_maxt_cuda_bits import null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
         self.cp, self.y, self.n_y = cp, y, int(n_y)
@@ -231,7 +231,7 @@ class _FamilyOnDevice:
         # The host needs only the largest level count (the bit-set depth): one scalar crosses the bus, not the per-column vector (the same vector was copied once per family).
         cap = int(n_x.max()) if k_total else 0
         words = (n + 63) // 64
-        if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not _v2_applies(cp, self.n_y, words):
+        if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, self.n_y, words):
             raise _NotApplicableError("shape outside the bit-set kernels")
         free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
         if cap * words * k_total * 8 > min(_BUDGET_CAP_BYTES, free_bytes // 3):
