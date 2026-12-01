@@ -201,15 +201,18 @@ def _weakest_first(design: dict, raw_cols, pruned: list, pre: dict, y) -> list:
     A single sweep in design order let whichever of two equally informative columns came first go, and the survivor was then whichever came last (a junk compound that recodes the same categorical kept
     over its dedicated target encoding). Each non-raw column is scored once against all the others by its held-out LINEAR gain (t statistic) and the weakest are judged first; ties go to the column built
     from more operands; raws sort last. Every verdict is still taken against the design as it stands when the column is judged."""
-    from .._residual_rescue_fe import linear_oos_gain
+    from .._residual_rescue_fe import linear_oos_gain_each
+
+    live = [k for k in design if k not in pruned]
+    # every non-raw column is scored against all the others of the design that is left: one pass shares the target, the split, the design matrix and its Gram matrix between the columns
+    judged = [name for name in live if name not in raw_cols and len(live) > 1]
+    gains = linear_oos_gain_each({k: pre["std_full"][k] for k in live}, judged, y) if judged else {}
 
     def key(name):
         """Sort key of a design column: ``(linear t against the others, minus its raw-operand count)``; raws are ``(inf, 0)``."""
-        rest_all = {k: v for k, v in design.items() if k != name and k not in pruned}
-        if name in raw_cols or not rest_all:
+        if name in raw_cols or len(live) < 2:
             return (float("inf"), 0)
-        t_lin, _share = linear_oos_gain(rest_all, design[name], y, std_full=pre["std_full"])
-        return (float(t_lin), -len(_raw_sources(name, raw_cols)))
+        return (float(gains[name][0]), -len(_raw_sources(name, raw_cols)))
 
     keys = {name: key(name) for name in design if name not in pruned}
     return sorted(keys, key=keys.__getitem__)
