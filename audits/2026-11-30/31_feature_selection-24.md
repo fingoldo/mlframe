@@ -33,7 +33,6 @@ Scope: slice 31_feature_selection-24 at master commit c7cba51dc. I read in full 
 
 - 31-F1: FIXED. Fixed in this pass (verified by the fix agents against the working tree). Already fixed: _impute_runs in aggregate_importances_dispatched leaves signed tables unimputed (NaN dropped), not 'worst'-filled. Guard test added. Tests: tests/feature_selection/wrappers/test_w1130_rfecv_wrappers.py
 
-- 31-F2: PARTIAL. _drop_column baseline is now a clone refit and scored on the same data as the dropped fits (falls back to the fitted model's score if the refit fails). Remaining: a true train-fit/held-out-score protocol needs y_train threaded through the importance dispatcher. Tests: test_drop_column_baseline_uses_the_same_protocol_as_the_drops
 
 - 31-F3: FIXED. StructureReport.summary lists relations then appends a '(scan incomplete: ...)' note; the 'scan skipped' early return is kept only for an empty relation list. Tests: test_structure_summary_lists_relations_of_a_partly_failed_scan
 
@@ -49,8 +48,11 @@ Scope: slice 31_feature_selection-24 at master commit c7cba51dc. I read in full 
 
 - 31-F9: FIXED. _shap_proxy_explain_cache.py content_digest: object columns hash each element as '<len>:<str>', so re-split values (['ab','c'] vs ['a','bc']) no longer collide. Cache keys for object columns change once. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
 
-- 31-F10: PARTIAL. _knockoffs.py: an unknown w_statistic now raises ValueError (validated against auto/shap/gain/coef). The dead fall-through branch is removed, so importance_getter is now unused and documented as API-compat only. The all-NaN column part was already handled: nanmean falls back to 0.0 via np.isfinite, so the real slot was not left NaN. I only silenced the RuntimeWarning from nanmean/nanstd on all-NaN columns. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py
 
 - 31-F11: FIXED. bench_auto_rule_noise_fp.py main(): the PRE-FIX/POST-FIX labels are replaced with 'IDENTITY CHECK reference' and 'IDENTITY CHECK auto == one_se_max', since the prod fix was reverted.
 
 - 31-F12: FIXED. _shap_proxy_sampling.py: _softmax_weights and _zipf_card_probs docstrings now say 'criterion dtype (float32 by default)'. _shap_proxy_subsetrank.py:198 now says the fallback log is rate-limited to once per 300 s. Tests: textual fix, none needed
+
+- 31-F2: FIXED. drop_column now supports a true train-fit / held-out-score protocol. A train_target argument is threaded through get_feature_importances and named_importance to _drop_column. The RFECV fold path (_fit_fold.py, y_train) and the stability-selection path (_stability_select.py, y_sub) both pass it. The baseline and every drop refit on the training rows and score the held-out rows. Without train_target the behaviour is unchanged (fit and score on data). _drop_column was split into _without_column and _drop_column_split to stay under the complexity limit. Because the RFECV fold path and stability selection now pass train_target, drop_column results change for those callers. Tests: tests/feature_selection/wrappers/test_importance_drop_column_and_swap_weights.py::test_drop_column_fits_on_train_rows_and_scores_on_held_out_rows, test_drop_column_without_train_target_keeps_same_data_protocol
+
+- 31-F10: FIXED. Nothing remained to change. Checked _knockoffs.py: all-NaN columns fall back to 0.0 via np.isfinite after nanmean/nanstd (lines 221-225), and an unknown w_statistic raises ValueError up front (line 275-276). importance_getter is unused and documented as kept for API compatibility. Existing tests already cover both. I changed no code and added no new test for this id. Tests: tests/feature_selection/test_feature_selection_input_validation_edges.py (existing); tests/feature_selection/test_cluster15_knockoff_all_nan_column.py (existing)

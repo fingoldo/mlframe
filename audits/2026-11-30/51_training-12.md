@@ -47,7 +47,6 @@ Scope: the 63 files of manifest `51_training-12.txt` (neural/ estimators, datamo
 
 - 51-F6: FIXED. params is reset to None before the get_params try in _pipeline_signature_for_cache, so a failure no longer leaves it unbound or holding the previous step's params. Tests: tests/training/test_w1201_p2_batch_14.py
 
-- 51-F7: PARTIAL. Added WARNING logs naming the dropped kwargs, and a log for the swallowed first retry failure. The fallback is still taken on 'unexpected keyword argument' text, because sklearn Pipeline.fit accepts **params and raises that error from its own routing. Restricting the fallback to a signature check would break that legitimate case. Tests: tests/training/test_w1201_p2_batch_14.py
 
 - 51-F8: FIXED. Adaptive SAM now perturbs with p.data**2 * g * scale, matching Kwon 2021. Tests: tests/training/test_w1201_p2_batch_14.py
 
@@ -68,3 +67,5 @@ Scope: the 63 files of manifest `51_training-12.txt` (neural/ estimators, datamo
 - 51-F16: FIXED. Added pipeline/_benchmarks/_bench_checks.py assert_columns_added and wired it into all 8 bench_*_composite_fe.py _run functions (they raise if the train frame gained no columns); verified every _run passes on small inputs. ranking bench docstring now states it is ARCHIVAL, its _binned_mi_* are private copies of the removed kernel, and names the production _group_aware_relevance_fused_njit. Tests: manual run of all 8 _run functions
 
 - 51-F17: FIXED. neural/_finite_input.py: added _refuse_nonfinite_y and _preserve_torch_rng (save/restore CPU+CUDA torch RNG). Trunk/FieldGrouped/Tabular1DCNN regressors refuse non-finite y; those three plus Tabular1DCNNClassifier fit are decorated so the caller's global torch RNG state is restored. Tests: tests/training/neural/test_neural_regressor_fit_guards.py
+
+- 51-F7: DOCUMENTED. No code changed. sklearn Pipeline.fit routes kwargs and raises 'unexpected keyword argument' itself, so a signature-only check would break the legitimate fallback. Owner decision: accept the text-based fallback.

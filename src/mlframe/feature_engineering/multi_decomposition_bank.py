@@ -62,6 +62,7 @@ def fit_multi_decomposition_bank(
     prune_tolerance: float = 0.02,
     auto_k: bool = False,
     auto_k_variance_ratio: float = 0.95,
+    prune_holdout_fraction: float = 0.0,
 ) -> Tuple[pd.DataFrame, FittedDecompositionBank]:
     """Fit several unsupervised decomposition methods; return their concatenated projections AND the fitted bank for later frames.
 
@@ -111,6 +112,10 @@ def fit_multi_decomposition_bank(
         "knee"). This replaces one uniform hand-picked k for every decomposer with a k that matches each
         method's own recovered structure -- e.g. a manifold with true rank 8 needs ~8 SVD/PCA components to hit
         a 0.9 variance-ratio bar, not whatever fixed k happened to be passed for all five methods at once.
+    prune_holdout_fraction
+        Only used when ``prune_uninformative_methods=True``. ``0.0`` (default) screens each method on the same rows it was fit on. A fraction in
+        ``(0, 1)`` holds that share of rows out: the methods are fit on the remaining rows, their components are scored against ``y`` on the held-out
+        rows only, and the surviving methods are then refit on ALL rows, so the keep/drop choice never sees a row the screened basis was fit on.
     auto_k_variance_ratio
         Only used when ``auto_k=True``. Target cumulative explained-variance ratio for SVD/PCA's closed-form
         selection; unused by ICA/GRP/SRP, whose elbow heuristic needs no target since it picks the curve's
@@ -130,6 +135,14 @@ def fit_multi_decomposition_bank(
         raise ValueError("multi_decomposition_feature_bank: prune_uninformative_methods=True requires y")
     if auto_k and not (0.0 < auto_k_variance_ratio <= 1.0):
         raise ValueError(f"multi_decomposition_feature_bank: auto_k_variance_ratio must be in (0, 1], got {auto_k_variance_ratio}")
+
+    if not 0.0 <= prune_holdout_fraction < 1.0:
+        raise ValueError(f"multi_decomposition_feature_bank: prune_holdout_fraction must be in [0, 1), got {prune_holdout_fraction}")
+    if prune_uninformative_methods and prune_holdout_fraction > 0.0:
+        methods = _methods_surviving_holdout(
+            df, columns, n_components, methods, random_state, column_prefix, np.asarray(y), prune_tolerance, auto_k, auto_k_variance_ratio, prune_holdout_fraction
+        )
+        prune_uninformative_methods = False
 
     cols = list(columns) if columns is not None else list(df.select_dtypes(include=[np.number]).columns)
     X = df[cols].to_numpy(dtype=np.float64)
@@ -184,6 +197,38 @@ def fit_multi_decomposition_bank(
         keep_cols=list(bank.columns),
     )
     return bank, fitted
+
+
+def _methods_surviving_holdout(
+    df: pd.DataFrame,
+    columns: Optional[Sequence[str]],
+    n_components: int,
+    methods: Sequence[str],
+    random_state: int,
+    column_prefix: str,
+    y: np.ndarray,
+    prune_tolerance: float,
+    auto_k: bool,
+    auto_k_variance_ratio: float,
+    holdout_fraction: float,
+) -> List[str]:
+    """Methods that keep at least one informative component when scored against ``y`` on rows the methods were NOT fit on."""
+    from mlframe.feature_selection.drop_near_noise_univariate_auc import drop_near_noise_univariate_auc
+
+    n = len(df)
+    perm = np.random.default_rng(random_state).permutation(n)
+    n_hold = min(max(1, round(n * holdout_fraction)), n - 3)
+    hold_idx, fit_idx = np.sort(perm[:n_hold]), np.sort(perm[n_hold:])
+    y_hold = y[hold_idx]
+    if np.unique(y_hold).size < 2:
+        raise ValueError("multi_decomposition_feature_bank: the held-out prune split holds a single class; raise prune_holdout_fraction or pass more rows")
+    _, fitted = fit_multi_decomposition_bank(
+        df.iloc[fit_idx], columns, n_components, methods, random_state, column_prefix, auto_k=auto_k, auto_k_variance_ratio=auto_k_variance_ratio
+    )
+    hold_bank = fitted.transform(df.iloc[hold_idx])
+    near_noise = set(drop_near_noise_univariate_auc(hold_bank, y_hold, columns=list(hold_bank.columns), tolerance=prune_tolerance))
+    prefix = f"{column_prefix}_"
+    return [m for m in methods if not all(c in near_noise for c in hold_bank.columns if c.startswith(f"{prefix}{m}_"))]
 
 
 @wraps(fit_multi_decomposition_bank)

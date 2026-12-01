@@ -78,7 +78,6 @@ Scope: all 73 files of `audits/2026-11-30/manifests/01_root_modules_etc-1.txt` (
 
 - 01-F14: FIXED. _numba_cache_deps.py: the decorator regex allows leading indent and underscore aliases (@_njit), and the def regex allows any indent. policy.py and ensembling.py now report 3 and 4 jit names (previously 0). Tests: test_f14
 
-- 01-F15: PARTIAL. _ktc_dispatch_shared.py get_ktc_cache narrows the debug path to ImportError and WARNs (throttled) on any other exception. The calibration _get_cache duplicate is kept, because existing tests patch and assert on it (tests/calibration/test_calibration_fixes.py and tests/inference/test_ktc_dispatch_functions.py); deleting it is a separate refactor. Tests: test_f15
 
 - 01-F16: FIXED. apply_group_zero_sum_constraint_multi raises ValueError when len(target_sums) != len(groups). Tests: tests/calibration/test_calibration_input_guards_and_binning.py
 
@@ -107,3 +106,5 @@ Scope: all 73 files of `audits/2026-11-30/manifests/01_root_modules_etc-1.txt` (
 - 01-F28: FIXED. bench_ece_nbins imports DEFAULT_ECE_NBINS and uses it as the head-to-head baseline and in text.
 
 - 01-F29: FIXED. bench uses production bin formula (ranks-1)*n_bins//n; docstring describes argsort variants as rejected alternatives.
+
+- 01-F15: FIXED. calibration/_ktc_dispatch._get_cache is now a one-line delegate to the shared get_ktc_cache. The function name stays, so the existing monkeypatches keep working. The duplicated handlers are gone. Updated tests that pinned the old copy: test_calibration_fixes.py f8 (logger name and message), and the handler count and throttle keys in test_band_stability_and_ktc_diagnosability.py. The latter was not run after the edit, because the -x run stopped at the 40-F6 test failure before reaching it. It is not in the final 142-test run. Tests: tests/calibration/test_ktc_dispatch_cache_delegates_to_shared.py

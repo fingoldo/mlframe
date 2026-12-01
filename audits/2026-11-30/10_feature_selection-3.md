@@ -35,7 +35,6 @@ Slice: 88 files under `src/mlframe/feature_selection/_benchmarks/` (the `fs_hybr
 
 - 10-F2: FIXED. Added _kill_workers(executor) in _runner_pool.py. It terminates, joins and, if needed, kills every worker in executor._processes. _Slot.recycle and the failed-startup path in _spawn call it before shutdown, so a timed-out cell no longer keeps running next to its replacement. The false docstring was corrected. Tests: test_10_f2_kill_workers_terminates_running_task
 
-- 10-F3: PARTIAL. round3_realdata_bench.flip_verdict uses the Student-t critical value (scipy.stats.t.ppf(0.975, n-1)) instead of 1.96, and a comment says the splits are not independent. The repeated-disjoint-seed protocol was not added; that would change the bench design. Tests: tests/feature_selection/test_w1201_p2_batch_06.py::test_10f3
 
 - 10-F4: FIXED. round4_broad_realdata_bench.run_dataset takes reraise_oom. load_with_retry passes True on the first attempt, so an OOM in a strategy propagates and triggers the half-budget retry. On the reduced attempt it is recorded as a FAILED row. Tests: test_10f4
 
@@ -47,7 +46,6 @@ Slice: 88 files under `src/mlframe/feature_selection/_benchmarks/` (the `fs_hybr
 
 - 10-F8: FIXED. _tiers.py docstring corrected: nightly runs every bed with three seeds, which is what TIERS['nightly'] does. The manual tier is left as is. Tests: none, textual
 
-- 10-F9: PARTIAL. replay_proof docstring and the run_ops comment now say matches_fit_path is only a repeat-replay determinism check. The fit-time column lives on the fit half and is out-of-fold, so no independent reference exists on the held-out half. The owner would need to decide on a different reference.
 
 - 10-F10: FIXED. _manifest.py: new _missing_notes helper adds MISSING SEEDS / ARMS / SCENARIOS notes for declared values that never ran. I updated two existing tests that pinned the old 'fewer seeds is not flagged' behaviour and added one for missing arms. Tests: tests/feature_selection/test_fs_hybrid_manifest.py
 
@@ -56,3 +54,7 @@ Slice: 88 files under `src/mlframe/feature_selection/_benchmarks/` (the `fs_hybr
 - 10-F12: FIXED. iter_records now yields copy.deepcopy of each cached record. schema_versions and completed_keys read the cache directly, since they never mutate, so they pay no copy cost. Tests: tests/feature_selection/test_fs_hybrid_bench_stats_helpers.py
 
 - 10-F13: FIXED. Module docstring now says ridge by default and CatBoost on request, and says the largest n is held out. fit() raises a clear ValueError when the table has a single distinct n. Tests: tests/feature_selection/test_bench_scripts_robustness_guards.py
+
+- 10-F3: DOCUMENTED. Owner decision needed: whether to add the repeated-disjoint-seed protocol to round3_realdata_bench. That changes the bench design; the Student-t bound is already in.
+
+- 10-F9: DOCUMENTED. replay_proof docstring and the run_ops comment now say matches_fit_path is only a repeat-replay determinism check. The fit-time column lives on the fit half and is out-of-fold, so no independent reference exists on the held-out half. The owner would need to decide on a different reference. Owner decision needed: choose an independent reference for matches_fit_path on the held-out half (none exists today).

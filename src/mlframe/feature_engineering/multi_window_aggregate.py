@@ -102,6 +102,7 @@ def multi_window_aggregate(
             as_of=lower_query, agg_funcs=agg_funcs, query_entity_col=query_entity_col,
         )
 
+        sum_only_counts = _sum_only_count_snapshots(windowed_history, entity_col, time_col, query[[entity_col, query_entity_col]], lower_query, agg_funcs, query_entity_col)
         for col, fns in agg_funcs.items():
             for fn in fns:
                 colname = f"{col}_{fn}"
@@ -109,12 +110,7 @@ def multi_window_aggregate(
                 if fn in ("sum", "count"):
                     upper_vals = upper[colname].fillna(0.0).to_numpy()
                     lower_vals = lower[colname].fillna(0.0).to_numpy()
-                    if fn == "count":
-                        known_empty = upper_vals == lower_vals  # integer counts subtract exactly
-                    elif f"{col}_count" in upper.columns:
-                        known_empty = upper[f"{col}_count"].fillna(0.0).to_numpy() == lower[f"{col}_count"].fillna(0.0).to_numpy()
-                    else:
-                        known_empty = None
+                    known_empty = _additive_known_empty(col, fn, upper_vals, lower_vals, upper, lower, sum_only_counts)
                     out[windowed_name] = _cancellation_safe_diff(
                         upper_vals, lower_vals, history_df, entity_col, time_col, query, query_entity_col, horizon, col, fn,
                         history_groups=history_groups, known_empty=known_empty,
@@ -220,6 +216,50 @@ def _select_predictive_horizons(
             kept_horizons.append(horizon)
             baseline_score = candidate_score
     return kept_horizons, lifts
+
+
+def _sum_only_count_snapshots(
+    history_df: pd.DataFrame,
+    entity_col: str,
+    time_col: str,
+    upper_query: pd.DataFrame,
+    lower_query: pd.DataFrame,
+    agg_funcs: Dict[str, Sequence[str]],
+    query_entity_col: str,
+) -> Optional[Tuple[pd.DataFrame, pd.DataFrame]]:
+    """Cumulative ``count`` snapshots (upper, lower) for the columns that request ``sum`` without ``count``, or None when there are none.
+
+    The exact integer counts tell an empty window (equal counts) from real cancellation, so a sum-only request does not send every empty window
+    through the per-row repair loop.
+    """
+    count_only = {col: ["count"] for col, fns in agg_funcs.items() if "sum" in fns and "count" not in fns}
+    if not count_only:
+        return None
+    upper = leakage_safe_aggregate(history_df, entity_col=entity_col, time_col=time_col, as_of=upper_query, agg_funcs=count_only, query_entity_col=query_entity_col)
+    lower = leakage_safe_aggregate(history_df, entity_col=entity_col, time_col=time_col, as_of=lower_query, agg_funcs=count_only, query_entity_col=query_entity_col)
+    return upper, lower
+
+
+def _additive_known_empty(
+    col: str,
+    fn: str,
+    upper_vals: np.ndarray,
+    lower_vals: np.ndarray,
+    upper: pd.DataFrame,
+    lower: pd.DataFrame,
+    sum_only_counts: Optional[Tuple[pd.DataFrame, pd.DataFrame]],
+) -> Optional[np.ndarray]:
+    """Boolean mask of windows whose exact integer row count is zero for a ``sum``/``count`` column, or None when no count is available."""
+    if fn == "count":
+        return np.asarray(upper_vals == lower_vals)  # integer counts subtract exactly
+    name = f"{col}_count"
+    if name in upper.columns:
+        up, lo = upper[name], lower[name]
+    elif sum_only_counts is not None and name in sum_only_counts[0].columns:
+        up, lo = sum_only_counts[0][name], sum_only_counts[1][name]
+    else:
+        return None
+    return np.asarray(up.fillna(0.0).to_numpy() == lo.fillna(0.0).to_numpy())
 
 
 def _cancellation_safe_diff(

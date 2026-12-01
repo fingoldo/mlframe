@@ -37,6 +37,7 @@ import logging
 
 import numpy as np
 
+from mlframe.reporting.charts._binary_shared import _finite_binary_filter
 from mlframe.reporting.spec import AnnotationPanelSpec, FigureSpec, LinePanelSpec, PanelSpec
 
 # DCA is read over a plausible action-threshold WINDOW, not the full [0,1]: above ~0.6 the odds factor explodes and every
@@ -66,15 +67,12 @@ class DecisionCurveResult:
 logger = logging.getLogger(__name__)
 
 def _finite_binary(y_true, y_score) -> Tuple[np.ndarray, np.ndarray]:
-    """Finite (y in {0,1}, score) pairs as int8 / float64; rows with non-finite score or off-{0,1} label dropped."""
-    yt = np.asarray(y_true, dtype=np.float64).ravel()
-    ys = np.asarray(y_score, dtype=np.float64).ravel()
-    mask = np.isfinite(ys) & np.isfinite(yt) & ((yt == 0.0) | (yt == 1.0))
-    dropped = int(mask.size - mask.sum())
+    """Finite (y in {0,1}, score) pairs as int8 / float64; rows with non-finite score or off-{0,1} label dropped (and counted in a warning)."""
+    yt, ys, dropped, _offenders = _finite_binary_filter(y_true, y_score)
     if dropped:
         # Dropping rows silently turned a multiclass or NaN-laden target into a curve from a subset (20-F37).
-        logger.warning("decision curve: dropped %d of %d rows with a non-finite score or a label outside {0, 1}", dropped, mask.size)
-    return yt[mask].astype(np.int8), ys[mask]
+        logger.warning("decision curve: dropped %d of %d rows with a non-finite score or a label outside {0, 1}", dropped, dropped + yt.size)
+    return yt, ys
 
 
 def effective_binary_n(y_true: Any, y_score: Any) -> int:

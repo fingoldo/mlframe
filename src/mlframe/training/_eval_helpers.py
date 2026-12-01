@@ -337,6 +337,17 @@ def _filter_categorical_features(fit_params, train_df, val_df=None, test_df=None
 # cost is paid once per fit.
 
 
+def _train_positive_label(train_target):
+    """Return the positive label (largest non-NaN value) of the train target, or None when it cannot be read."""
+    if train_target is None:
+        return None
+    arr = np.asarray(train_target)
+    if arr.ndim != 1 or arr.size == 0 or arr.dtype.kind not in "biuf":
+        return None
+    finite = arr[~pd.isna(arr)]
+    return finite.max() if finite.size else None
+
+
 _BTTR_RE = re.compile(r"BTTR=(\d+%)")
 # Also match MTRESID= (the composite-target rename
 # from MTTR; same numeric format).
@@ -344,7 +355,7 @@ _MTTR_RE = re.compile(r"(MTTR|MTRESID)=(-?\d+\.\d+)")
 _MLTR_RE = re.compile(r"MLTR=([\d,]+%)")
 
 
-def _append_split_rate_suffix(model_name: str, *, split_name: str, target) -> str:
+def _append_split_rate_suffix(model_name: str, *, split_name: str, target, positive_label=None) -> str:
     """Splice ``/BTV=X%`` (val) or ``/BTTS=X%`` (test) inline next to
     the existing ``BTTR=`` token so the chart title reads
     ``BTTR/BTV=74%/86%`` (instead of the previous append-at-end form
@@ -359,6 +370,9 @@ def _append_split_rate_suffix(model_name: str, *, split_name: str, target) -> st
     Train splits and cases where ``model_name`` doesn't carry a
     ``BTTR=`` / ``MTTR=`` / ``MLTR=`` token (e.g. legacy unit-test-driven
     calls with the older ``BT=`` tag) pass through unchanged.
+
+    ``positive_label`` is the positive class of the TRAIN target; for non-0/1 label sets it keeps a split that holds no
+    positives from reading 100% (its own max is not the positive class). ``None`` falls back to the split's own max.
     """
     if split_name not in ("val", "test") or target is None:
         return model_name
@@ -392,7 +406,7 @@ def _append_split_rate_suffix(model_name: str, *, split_name: str, target) -> st
         # A split holding only {0} (rare target) must read 0%, not 100% (audit 40-F6): 0/1 and bool targets have the fixed positive label 1.
         _vals = np.unique(arr[~pd.isna(arr)]) if arr.dtype.kind != "b" else np.array([False, True])
         _is_01 = arr.dtype.kind == "b" or bool(np.all(np.isin(_vals, (0, 1))))
-        _pos = 1 if _is_01 else np.nanmax(arr)
+        _pos = 1 if _is_01 else (positive_label if positive_label is not None else np.nanmax(arr))
         rate = float((arr == _pos).sum()) / arr.size
         train_pct = bttr_match.group(1)
         return _BTTR_RE.sub(f"BTTR/BT{short}={train_pct}/{rate*100:.0f}%", model_name, count=1)
@@ -484,6 +498,7 @@ def _compute_split_metrics(
     split_timestamps=None,
     f1_opt_threshold: float | None = None,
     tune_f1_threshold: bool = False,
+    train_positive_label: Any = None,
 ):
     """Unified metrics computation for train/val/test splits."""
     # Derive columns from df if available (for feature importance)
@@ -525,6 +540,7 @@ def _compute_split_metrics(
         model_name,
         split_name=split_name,
         target=target,
+        positive_label=train_positive_label,
     )
 
     # Lazy import -- see comment near the top of this module about the

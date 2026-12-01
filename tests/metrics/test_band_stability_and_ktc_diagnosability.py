@@ -104,7 +104,7 @@ class TestTheBackendDowngradeIsAudible:
         scoped = [f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name in ("_get_cache", "choose_odds_combine_backend")]
         assert len(scoped) == 2, [f.name for f in scoped]
         handlers = [n for f in scoped for n in ast.walk(f) if isinstance(n, ast.ExceptHandler)]
-        assert len(handlers) == 4, len(handlers)  # one ImportError guard plus the three that must be audible
+        assert len(handlers) == 1, len(handlers)  # _get_cache delegates to the shared helper; the dispatcher keeps its own audible handler
         for h in handlers:
             names = {n.id for n in ast.walk(h.type) if isinstance(n, ast.Name)} if h.type else set()
             if names == {"ImportError"}:
@@ -117,7 +117,7 @@ class TestTheBackendDowngradeIsAudible:
     def test_the_handlers_are_throttled(self):
         """One line per process, not one per call -- the lookup runs on a hot dispatch path."""
         src = self._src()
-        for key in ("odds_combine_ktc_import_failed", "odds_combine_ktc_singleton_failed", "odds_combine_ktc_lookup_failed"):
+        for key in ("odds_combine_ktc_lookup_failed",):
             assert src.count(f'"{key}"') >= 1, key
 
     def test_the_module_still_imports_and_dispatches(self):

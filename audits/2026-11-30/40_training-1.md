@@ -56,7 +56,6 @@ Scope: all 54 files of `manifests/40_training-1.txt` (`src/mlframe/training/_cal
 
 - 40-F5: FIXED. _decategorise_float_cat_columns._decat always shallow-copies and no longer reads or sets the _mlframe_filled attribute. Tests: test_w1201_p2_batch_12.py::test_40_f5
 
-- 40-F6: PARTIAL. _append_split_rate_suffix: 0/1 and bool targets now use the fixed positive label 1 (a split with only 0 reads 0%); non-0/1 targets still use the split max since the caller passes only the split target, so a non-0/1 label set with a positive-free split remains ambiguous (needs the train positive label threaded through callers). Tests: test_w1201_p2_batch_12.py::test_40_f6
 
 - 40-F7: FIXED. MultilabelDispatchConfig validator raises when strategy='chain' and len(chain_seeds) != n_chains. Tests: test_w1201_p2_batch_12.py::test_40_f7
 
@@ -76,7 +75,6 @@ Scope: all 54 files of `manifests/40_training-1.txt` (`src/mlframe/training/_cal
 
 - 40-F15: FIXED. gate_kind, mi_aggregation, stacked_residual_aggregation, base_ranking_criterion, tiny_rerank_backend, cross_target_calibration_method typed as Literal; oof_holdout_frac Field(ge=0, lt=1); mi_nbins ge=2. Tests: tests/training/test_round_budget_noise_ensemble_configs.py
 
-- 40-F16: PARTIAL. NoiseAugmentedEnsemble now subclasses BaseEstimator (clone works) and classifier predict returns argmax class of averaged proba. It has no in-tree caller; documented as an unwired public building block, not wired in. Tests: tests/training/test_round_budget_noise_ensemble_configs.py
 
 - 40-F17: FIXED. _validate_alphas validates coverage_pairs only when explicitly set (model_fields_set), so the inert default no longer rejects alphas lacking (0.1,0.9). Tests: tests/training/test_round_budget_noise_ensemble_configs.py
 
@@ -87,3 +85,7 @@ Scope: all 54 files of `manifests/40_training-1.txt` (`src/mlframe/training/_cal
 - 40-F20: FIXED. _confidence_analysis: shap is_transformers_lm patch moved into a context manager that restores the original; plot body split into _shap_confidence_plot_impl. Tests: tests/training/test_conformal_split_calibration_misc.py
 
 - 40-F21: FIXED. _gpu_state_probe.gpu_snapshot disables the backend only after 3 consecutive failures; success resets the counter. Tests: tests/training/test_conformal_split_calibration_misc.py
+
+- 40-F16: DOCUMENTED. NoiseAugmentedEnsemble is a public lazy export with no in-tree caller, and the uncalled-functions test does not flag it. Wiring it into the training path needs an owner decision on which flow should use it.
+
+- 40-F6: FIXED. _append_split_rate_suffix takes an optional positive_label. New _train_positive_label(train_target) returns the train max. _compute_split_metrics takes train_positive_label. _tae_common_metrics_params supplies it from st.train_target, so val and test splits of a non-0/1 label set with no positives read 0%. The composite-wrapping caller is regression and unaffected. Tests: tests/training/test_eval_helpers_split_positive_label.py

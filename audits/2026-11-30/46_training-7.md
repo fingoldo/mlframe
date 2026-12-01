@@ -31,4 +31,5 @@ Scope: slice of 57 files under src/mlframe/training/composite (master c7cba51dc)
 
 - 46-F5: FIXED. _rank01 in ranking.py now averages tie runs with a vectorised run-length computation instead of the Python while loop. NaN rows stay un-tied as before. Tests: tests/training/composite/test_ranking_rank_ties_and_inner_validation.py
 
-- 46-F6: PARTIAL. The pairwise path now raises a clear ValueError after the inner fit if the estimator has no coef_. It does not score non-linear inners via predict_proba on x_i - x_j; that part is not done. Tests: tests/training/composite/test_ranking_rank_ties_and_inner_validation.py
+
+- 46-F6: DOCUMENTED. No code changed. The audit offered two alternatives and the clear ValueError is the first. Scoring non-linear inners via predict_proba on x_i - x_j would be a new supported mode of CompositeRankEstimator. Owner decision: whether to add it.

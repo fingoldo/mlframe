@@ -123,12 +123,12 @@ def test_bruteforce_drops_missing_target_rows() -> None:
 
 
 def test_cooccurrence_svd_dense_guard() -> None:
-    """04-F9: a contingency matrix above max_cells raises before allocating."""
+    """A contingency matrix above max_cells whose rank cannot be truncated raises before allocating; below it the dense path runs."""
     from mlframe.feature_engineering.cat_cooccurrence_svd import cat_cooccurrence_svd_fit
 
     X = pd.DataFrame({"a": np.arange(50), "b": np.arange(50)})
     with pytest.raises(ValueError, match="max_cells"):
-        cat_cooccurrence_svd_fit(X, "a", "b", max_cells=100)
+        cat_cooccurrence_svd_fit(X, "a", "b", n_components=50, max_cells=100)
     emb, _rec = cat_cooccurrence_svd_fit(X, "a", "b", max_cells=10_000)
     assert emb.shape[0] == 50
 

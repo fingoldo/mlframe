@@ -29,4 +29,5 @@ Scope: manifest 18_feature_selection-11.txt (52 files, ~15.7k lines) at master c
 
 - 18-F3: FIXED. _rank01 uses scipy rankdata(method='average') so ties share one position; docstring corrected. Tests: tests/feature_selection/filters/test_pairs_sufficiency_rank_ties.py
 
-- 18-F4: PARTIAL. Counter increments in _TracingAllocator.__call__ now happen under state.lock. Keying the trace state per fit instead of the process-global _STATE is left; it needs an owner decision on the thread-local/per-estimator design. Tests: tests/feature_selection/filters/test_raw_floor_columns_and_alloc_trace.py
+
+- 18-F4: DOCUMENTED. Owner decision needed: whether to replace the process-global _STATE with a thread-local or per-estimator trace state. The counter lock fix is already in.

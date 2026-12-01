@@ -49,7 +49,6 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 - ensemble_features.py (other than F38): imputation, IQR/quantile interpolation, weighted/trimmed/MAD stats and the per-row njit histogram match their docstrings.
 - event_proximity_decay.py, fuzzy_entity.py (strict-before logic via run starts, vectorised mode), ma_crossover.py (NaN vote handling, group-aware delta, reindex alignment), nested_ma_decompose.py (pairwise and chain paths identical arithmetic), pysr_operators.py (Julia/sympy semantics agree for the guarded ops), polars_dynamic_window.py (label/closed semantics, numeric time needs time_unit), panel_pivot.py / panel_sequence_tensor.py (right alignment, reindex to max_lags), relational_dfs.py (strictly-before cutoffs at each hop, single concat), rolling_target_correlation.py (selection uses shift(1) on both x and y, no look-ahead), tfidf_svd_entity_embedding.py (NaN entity, lowercase OOV handling), sequence2vec_categorical.py (seeded numba RNG, vocabulary sorted, flat-index training), state_duration.py (numba and numpy paths agree, NaN state not counted as True), recency_aggregation.py / recency_density.py (causal prefix windows, exp recurrence verified against weight definition, NaN skipping), holiday_calendar_features.py (other than F27), gmm_bic_membership_features.py, latent_parameter_recovery.py (sorted-NaN median trick, weighted median), hurst.py (scale-relative zero guards, NaN windows masked afterwards), grouped_rank.py / _grouped_segments (stable counting sort, tie methods, causal Fenwick rank), graph_construction.py `knn_graph_edges`, graph_features.py link-prediction and aggregate kernels, row_wise_summary.py / row_wise_summary_polars.py (NaN-to-null, numpy `_lerp` branch, ddof=1 on both paths), row_wise_extremality_reference.py (mid-rank convention equals within-batch kernel), financial.py (lag validation, unnest list prebuilt), multi_window_aggregate.py `_select_predictive_horizons` (task-matched dummy baseline).
 
-- 05-F1: PARTIAL. Verified. _drop_self_match now takes self_index (the query row's position in the finite-filtered tree) and drops the entry whose index equals it, falling back to the first distance-0 entry only if the row's own entry is absent from the ring. Added _self_positions mapping through the finite-ref mask; wired into knn_aggregate (via _self_excluded_neighbours), local_density_features, inverse_distance_weighted_aggregate, knn_label_dispersion_features and knn_gradient_features. Remaining: knn_within_bucket_aggregate still uses the distance-0 heuristic, since its per-bucket trees need a bucket-local self index. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
 
 - 05-F2: FIXED. Moved the DP forward pass into a new @numba.njit kernel _mps_dp_forward in mps.py (backpointers + best final state, dp dtype follows deltas dtype). find_best_mps_sequence keeps validation, dtype handling, backtrack, backfill, shift and profits. The test checks the kernel is a numba dispatcher and that the result equals the brute-force optimum on a 7-bar series. I did not time the 20k-bar case. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
 
@@ -67,7 +66,6 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 
 - 05-F9: FIXED. state_history gained a causal debounce (_causal_debounce_numpy and njit twin). A new state becomes effective only after min_dwell_duration rows, so each row depends on earlier rows only. New causal_dwell=True default; False keeps the legacy whole-group relabelling, documented as non-causal. Callers who pass min_dwell_duration now get the causal result; the biz-val test still passes. Tests: test_w1201_p2_batch_04.py::test_f9
 
-- 05-F10: PARTIAL. The audit's suggested fix (treat upper == lower as safe) is wrong: test_multi_window_aggregate_guards_against_catastrophic_cancellation shows a 1e18 early row makes upper == lower exactly while the window really holds 8.3. Instead _cancellation_safe_diff takes known_empty, built from the exact integer window count (upper_count == lower_count), and skips those rows. Empty windows no longer enter the Python repair loop whenever a count is available (count and mean always; sum when 'count' is also requested). A sum-only request has no count and keeps the old conservative flagging. Tests: test_w1201_p2_batch_04.py::test_f10 (x2)
 
 - 05-F11: FIXED. _DIRECT_AGG_REDUCTIONS are wrapped with _nan_aware: they reduce only non-NaN values. sum and count give 0 on an empty or all-NaN window, std and var need at least 2 values, and the others give NaN. This now matches leakage_safe_aggregate. Tests: test_w1201_p2_batch_04.py::test_f11
 
@@ -87,7 +85,6 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 
 - 05-F19: FIXED. add_ohlcv_ta_indicators fills null/NaN only on numeric columns it created (columns not present in the input), so caller labels and raw columns keep legitimate nulls. polars_talib is installed here, so the test runs rather than skipping. Tests: test_w1201_p2_batch_04.py::test_f19
 
-- 05-F20: PARTIAL. Added fit_sentinel_map(train_df, ...), which returns one frozen sentinel per column to pass as per_column_sentinels for train, test and serving. auto_detect_sentinels=True now emits a UserWarning that it re-detects per frame and is for exploration; it was not removed, which would break existing callers. Tests: test_w1201_p2_batch_04.py::test_f20
 
 - 05-F21: FIXED. shared_attribute_edges builds each group's edges with one searchsorted over the whole time array plus repeat/offset arithmetic, replacing the per-row Python loop. The test compares output and order against a loop reference for with/without timestamps and max_neighbours None/2. Tests: test_w1201_p2_batch_04.py::test_f21 (x4)
 
@@ -97,13 +94,11 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 
 - 05-F24: FIXED. _spec_pow now takes start/stop. The new _spec_chunks processes 50k windows at a time for centroid, bandwidth, rolloff, flatness, flux (with a one-window overlap so chunk boundaries compare correctly) and periodicity, writing to out[write_idx[lo:hi]]. The test shrinks the chunk size to 7 and checks results are unchanged. Tests: test_w1201_p2_batch_04.py::test_f24
 
-- 05-F25: PARTIAL. Added fit_multi_decomposition_bank, which returns (bank, FittedDecompositionBank) with .transform(new_df) projecting new rows in the train basis (train medians for NaN). The old multi_decomposition_feature_bank is now a thin wrapper returning only the frame, with unchanged output. The pruning-on-same-rows part is documented, not changed: the decompositions never see y, so only the keep/drop choice of whole methods uses it. A held-out split for that choice is left to the caller. Tests: test_w1201_p2_batch_04.py::test_f25
 
 - 05-F26: FIXED. spatial.py knn_aggregate: aggregation branch now tests q_group_ids AND ref_group_ids (same condition as the filtering branch); q-only groups are ignored instead of UnboundLocalError. Tests: test_feature_engineering_input_guards.py::test_knn_aggregate_q_groups_without_ref_groups_is_ignored
 
 - 05-F27: FIXED. holiday_calendar_features: tz-aware dates are tz_localize(None) before normalize/compare. Tests: test_holiday_calendar_tz_aware_input
 
-- 05-F28: PARTIAL. Docstring headline now states leakage-safe only with causal_prior=True and that default uses the full-y mean. Default not flipped (would change results for every caller).
 
 - 05-F29: FIXED. random_lag_augmentation: new _validate_lag_bounds rejects min_lag<0 and max_lag<min_lag; histogram edges must be >=0. Tests: test_randomize_as_of_lag_rejects_bad_bounds
 
@@ -111,11 +106,9 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 
 - 05-F31: FIXED. Removed the stale None snapshot astropy_histogram from feature_engineering/shared.py, _mrmr_fingerprints.py and mrmr/__init__.py (no other users); resolve_astropy_histogram stays. Tests: test_histogram_fallback.py still passes
 
-- 05-F32: PARTIAL. Fixed the false 'parallel njit' comment, documented the reference parameter and batch-relative default in row_wise_extremality_index. Default not changed to required (API break).
 
 - 05-F33: FIXED. mps.py docs corrected: profits are gross; shift vacates the right tail which repeats the last position then is left-backfilled. Removed finding id from a docstring.
 
-- 05-F34: PARTIAL. Docstrings fixed (warm-up rows use the 30-row threshold; ties share average rank). CUSUM algorithm not changed (explicit threshold gives strict causality); would change results.
 
 - 05-F35: FIXED. graph_spectral_features: n_edges counts nonzero upper-triangle entries; weighted n_triangles uses the unweighted adjacency; duplicate-edge overwrite and count semantics documented. Tests: test_graph_spectral_weighted_counts_are_unweighted
 
@@ -124,3 +117,17 @@ Scope: all 53 files of manifest `05_feature_engineering-2.txt` (drift_remediatio
 - 05-F37: FIXED. numerical.py: cont_entropy filters non-finite values first; cont_entropy and fit_distribution log at WARNING via log_throttle. Tests: test_cont_entropy_ignores_nan
 
 - 05-F38: FIXED. ensemble_features._bin_counts (shared by all three entry points) raises ValueError when n_bins<2. Tests: test_ensemble_n_bins_one_raises_value_error
+
+- 05-F1: FIXED. knn_within_bucket_aggregate now drops the query row's own entry by bucket-local tree index (new _bucket_self_index in _spatial_bucket.py, built from _self_positions) instead of the first distance-0 hit. The group-filter path never dropped self, so it is unchanged. Tests: tests/feature_engineering/test_spatial_bucket_self_exclusion.py
+
+- 05-F10: FIXED. A sum-only request now gets exact integer count snapshots via _sum_only_count_snapshots and _additive_known_empty, so empty windows skip the Python repair loop. Real 1e18 cancellation is still repaired and gives 8.3. Tests: tests/feature_engineering/test_multi_window_sum_only_empty_windows.py
+
+- 05-F25: FIXED. Added opt-in prune_holdout_fraction (default 0.0, unchanged behaviour). When pruning is on and the fraction is in (0,1), methods are fit on the non-held-out rows and scored against y on the held-out rows only. The surviving methods are then refit on all rows. The fraction is validated to [0,1). Tests: tests/feature_engineering/test_multi_decomposition_bank_holdout_prune.py
+
+- 05-F20: DOCUMENTED. Added fit_sentinel_map(train_df, ...), which returns one frozen sentinel per column to pass as per_column_sentinels for train, test and serving. auto_detect_sentinels=True now emits a UserWarning that it re-detects per frame and is for exploration; it was not removed, which would break existing callers. Tests: test_w1201_p2_batch_04.py::test_f20 Owner decision needed: remove auto_detect_sentinels (breaks callers) or keep it as an exploration-only switch with the warning.
+
+- 05-F28: DOCUMENTED. Docstring headline now states leakage-safe only with causal_prior=True and that default uses the full-y mean. Default not flipped (would change results for every caller). Owner decision needed: flip the default to causal_prior=True (changes results for every caller).
+
+- 05-F32: DOCUMENTED. Fixed the false 'parallel njit' comment, documented the reference parameter and batch-relative default in row_wise_extremality_index. Default not changed to required (API break). Owner decision needed: make the reference parameter of row_wise_extremality_index required (API break).
+
+- 05-F34: DOCUMENTED. Docstrings fixed (warm-up rows use the 30-row threshold; ties share average rank). CUSUM algorithm not changed (explicit threshold gives strict causality); would change results. Owner decision needed: replace the CUSUM threshold semantics (changes results).

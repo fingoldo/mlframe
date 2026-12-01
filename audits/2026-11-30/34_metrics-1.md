@@ -40,7 +40,6 @@ Scope: all 30 files in manifests/34_metrics-1.txt (calibration plot and dispatch
 
 - 34-F2: FIXED. _classification_report.py: group_ids is filtered by the same finite-probability mask as y_true/y_pred before the AUC and group-size calls. Tests: test_34_f2_calibration_report_filters_group_ids_with_nan_probs
 
-- 34-F3: PARTIAL. _classification_extras.py: balanced_accuracy_binary and g_mean_binary now use the shared present-class recall helper, matching the fused block. Not changed: the third variant (fast_classification_report / iteration_metrics) still has its own definition. No existing test pinned the old standalone values. Tests: test_34_f3_balanced_accuracy_and_gmean_match_fused_block
 
 - 34-F4: FIXED. _classification_extras_blocks.py: kappa returns 1.0 for perfect agreement when 1-p_e == 0, as cohen_kappa_binary. Tests: test_34_f4_block_kappa_is_one_for_perfect_single_class
 
@@ -63,3 +62,5 @@ Scope: all 30 files in manifests/34_metrics-1.txt (calibration plot and dispatch
 - 34-F13: FIXED. optimal_ordinal_cutpoints raises ValueError when init does not have shape (n_classes-1,). Tests: tests/metrics/test_metric_input_validation.py
 
 - 34-F14: FIXED. fast_mase raises ValueError when seasonality < 1, which closes the out-of-bounds read and the unexplained NaN. Tests: tests/metrics/test_metric_input_validation.py
+
+- 34-F3: FIXED. The third variant, fast_classification_report, already averages balanced accuracy over classes present in y_true (supports>0), so it agrees with the fused block and the standalone function. No code change was needed. I added a regression test that the report kernel and balanced_accuracy_binary agree, including the all-positive case. Because it only pins an agreement that already holds, it would not fail on the pre-change code. G_mean is not computed by the report kernel. Tests: tests/metrics/test_balanced_accuracy_variants_agree.py

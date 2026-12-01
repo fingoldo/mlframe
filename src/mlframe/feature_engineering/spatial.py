@@ -42,7 +42,8 @@ from typing import Iterable, Optional, Sequence
 import numpy as np
 
 from ._safe_ratio import safe_div
-from ._spatial_bucket import _bucket_agg, _bucket_pool, _compact_bucket_neighbours  # carved out of this module to keep it under the 1000-LOC budget
+# carved out of this module to keep it under the 1000-LOC budget
+from ._spatial_bucket import _bucket_agg, _bucket_pool, _bucket_self_index, _compact_bucket_neighbours
 
 logger = logging.getLogger(__name__)
 
@@ -447,6 +448,7 @@ def knn_within_bucket_aggregate(
 
     # Drop non-finite refs
     ref_finite = np.isfinite(ref_coords).all(axis=1) & np.isfinite(ref_labels)
+    self_pos = _self_positions(ref_finite) if query_is_ref else None
     ref_coords = ref_coords[ref_finite]
     ref_labels = ref_labels[ref_finite]
     ref_bucket = ref_bucket[ref_finite]
@@ -482,7 +484,7 @@ def knn_within_bucket_aggregate(
             )
         else:
             if query_is_ref:
-                compact_indices, compact_dist = _drop_self_match(indices, distances, k)
+                compact_indices, compact_dist = _drop_self_match(indices, distances, k, _bucket_self_index(self_pos, ref_bucket, b, q_idx))
             else:
                 compact_indices = indices[:, :k]
                 compact_dist = distances[:, :k]

@@ -135,6 +135,22 @@ def tail_gate_term(operands: Sequence[np.ndarray], quantile: float, direction: s
     return fires
 
 
+_FRIEDMAN_KINDS = ("friedman_impedance", "friedman_phase")
+
+
+def _friedman_term_value(kind: str, operands: Sequence[np.ndarray], weight: float) -> np.ndarray:
+    """Return Friedman's second (``friedman_impedance``) or third (``friedman_phase``) function over (x0, x1, x2, x3).
+
+    With ``inner = x1*x2 - 1/(x1*x3)``: impedance is ``sqrt(x0^2 + inner^2)`` and phase is ``atan(inner / x0)`` (``arctan2`` so a
+    zero ``x0`` stays finite; identical to the published form while ``x0 > 0``). ``x1`` and ``x3`` must be nonzero, as in the design.
+    """
+    x0, x1, x2, x3 = operands
+    inner = x1 * x2 - 1.0 / (x1 * x3)
+    if kind == "friedman_impedance":
+        return np.asarray(weight * np.sqrt(np.square(x0) + np.square(inner)), dtype=np.float64)
+    return np.asarray(weight * np.arctan2(inner, x0), dtype=np.float64)
+
+
 def basis_term_value(term: "BasisTerm", columns: Mapping[str, np.ndarray], rng: Optional[np.random.Generator] = None) -> np.ndarray:
     """Return one named nonlinear term's contribution, already weighted.
 
@@ -184,6 +200,8 @@ def basis_term_value(term: "BasisTerm", columns: Mapping[str, np.ndarray], rng: 
     if term.kind == "log_abs_sin":
         # The published compound log|c| * sin(d). The epsilon matches the reference formula, so a value at c = 0 is finite.
         return np.asarray(weight * np.log(np.abs(operands[0]) + 1e-9) * np.sin(operands[1]), dtype=np.float64)
+    if term.kind in _FRIEDMAN_KINDS:
+        return _friedman_term_value(term.kind, operands, weight)
     if term.kind == "ratio":
         # Floored rather than clipped to a tiny epsilon: a denominator near zero otherwise produces one
         # enormous row that sets the scale of the whole score, and the bed then measures outlier handling

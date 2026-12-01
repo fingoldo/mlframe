@@ -10,6 +10,7 @@ from typing import Any, Literal, Optional
 import numpy as np
 import polars as pl
 
+from ._baseline_oof import fit_three_members
 from ._utils import require_seed, validate_numeric_input
 from .fisher_weighted_residual import _MAX_STACK_ELEMS
 
@@ -17,34 +18,12 @@ logger = logging.getLogger(__name__)
 
 
 def _fit_3baselines(Xt: np.ndarray, y_t: np.ndarray, task: str, seed: int):
-    """Fit 3 structurally different baselines (shallow LGBM, deeper LGBM, linear) so their gradient directions can be compared.
+    """Fit the shared three-member ensemble (shallow LGBM, deeper LGBM, linear) so their gradient directions can be compared.
 
-    The linear baseline (LogisticRegression / Ridge) can fail to converge on pathological folds; on failure ``m3`` is
-    ``None`` and the caller substitutes a zero gradient rather than aborting the whole feature. This is the same
-    fallback as the sibling ``_fit_3baselines*`` helpers' constant-class-prior substitution (a constant function
-    has a zero gradient everywhere), not an inconsistency -- each call site substitutes the shape its own output
-    needs (a scalar prediction there, a gradient here) for what is the same underlying degenerate model.
+    The linear member can fail to converge on pathological folds; on failure ``m3`` is ``None`` (logged at WARNING by the shared fit) and the caller
+    leaves that member's cosines NaN rather than aborting the whole feature.
     """
-    try:
-        import lightgbm as lgb
-    except ImportError as exc:
-        raise ImportError("gradient_direction_agreement requires lightgbm") from exc
-    from sklearn.linear_model import Ridge, LogisticRegression
-    if task == "binary":
-        m1 = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(seed), verbose=-1, n_jobs=-1).fit(Xt, y_t.astype(np.int32))
-        m2 = lgb.LGBMClassifier(n_estimators=50, max_depth=5, learning_rate=0.1, random_state=int(seed) + 1, verbose=-1, n_jobs=-1).fit(Xt, y_t.astype(np.int32))
-        try:
-            m3 = LogisticRegression(max_iter=200, solver="liblinear", random_state=int(seed) + 2).fit(Xt, y_t.astype(np.int32))
-        except Exception as e:
-            logger.info("gradient_direction_agreement: LogisticRegression member fit failed (%s); substituting a zero gradient.", e)
-            m3 = None
-        is_binary = True
-    else:
-        m1 = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(seed), verbose=-1, n_jobs=-1).fit(Xt, y_t)
-        m2 = lgb.LGBMRegressor(n_estimators=50, max_depth=5, learning_rate=0.1, random_state=int(seed) + 1, verbose=-1, n_jobs=-1).fit(Xt, y_t)
-        m3 = Ridge(alpha=1.0, random_state=int(seed) + 2).fit(Xt, y_t)
-        is_binary = False
-    return m1, m2, m3, is_binary
+    return fit_three_members(Xt, y_t, task, seed, owner=__name__)
 
 
 def _predict(model, X: np.ndarray, is_binary: bool) -> np.ndarray:

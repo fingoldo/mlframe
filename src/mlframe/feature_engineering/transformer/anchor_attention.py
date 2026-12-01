@@ -32,6 +32,7 @@ import numpy as np
 import polars as pl
 
 from ._utils import require_seed, validate_numeric_input
+from ._anchor_alignment import align_anchors, anchors_to_raw
 from ._squared_dists_shared import squared_dists as _squared_dists
 
 logger = logging.getLogger(__name__)
@@ -57,16 +58,8 @@ def _reference_anchors_raw(X_train_f: np.ndarray, *, n_anchors: int, standardize
     if standardize:
         scaler = RobustScaler().fit(X_train_f)
         anchors = _fit_anchors(scaler.transform(X_train_f).astype(np.float32), n_anchors=n_anchors, seed=seed)
-        return np.asarray(scaler.inverse_transform(anchors), dtype=np.float32)
+        return anchors_to_raw(anchors, scaler)
     return _fit_anchors(X_train_f, n_anchors=n_anchors, seed=seed)
-
-
-def _align_to_reference(anchors_raw: np.ndarray, reference_raw: np.ndarray) -> np.ndarray:
-    """Hungarian permutation ``perm`` such that ``anchors_raw[perm[j]]`` is the fold anchor matched to reference anchor ``j``."""
-    from scipy.optimize import linear_sum_assignment
-    cost = _squared_dists(np.asarray(reference_raw, dtype=np.float32), np.asarray(anchors_raw, dtype=np.float32))
-    _, col = linear_sum_assignment(np.nan_to_num(cost, nan=1e18))
-    return np.asarray(col, dtype=np.intp)
 
 
 def _compute_anchor_aggregates(y_train: np.ndarray, assignments: np.ndarray, n_anchors: int, aggregates: tuple[str, ...]) -> dict[str, np.ndarray]:
@@ -197,8 +190,7 @@ def _score_fold_rows(
         X_va_s = X_va
     anchors = _fit_anchors(X_tr_s, n_anchors=n_anchors, seed=seed)
     if reference_raw is not None:
-        raw = np.asarray(scaler.inverse_transform(anchors), dtype=np.float32) if standardize else anchors
-        anchors = anchors[_align_to_reference(raw, reference_raw)]
+        anchors = align_anchors(anchors, reference_raw, scaler if standardize else None)
     train_dists = _squared_dists(X_tr_s, anchors)
     # Same NaN-poisoned-row bucket-to-0 bug Mode B's np.nanargmin above already guards against --
     # plain np.argmin returns 0 on an all-NaN row, silently contaminating anchor 0's aggregate.

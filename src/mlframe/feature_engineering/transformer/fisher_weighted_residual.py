@@ -44,19 +44,11 @@ def _oof_train_predictions(Xt: np.ndarray, y_t: np.ndarray, is_binary: bool, see
     full fit since the Fisher-gradient probe and query path need that same model object. Falls back to a
     single in-sample fit when there are too few rows for a 3-fold inner split.
     """
-    try:
-        import lightgbm as lgb
-    except ImportError as exc:
-        raise ImportError("fisher_weighted_residual requires lightgbm") from exc
-
     def _fit_predict(X_fit: np.ndarray, y_fit: np.ndarray, X_pred: np.ndarray, rs: int) -> np.ndarray:
-        """Fit a shallow LightGBM baseline on (X_fit, y_fit), return its predictions on X_pred."""
+        """Fit the shared shallow LightGBM baseline on (X_fit, y_fit), return its predictions on X_pred."""
+        m = _bo.fit_shallow_member(X_fit, y_fit, is_binary, rs, owner=__name__)
         if is_binary:
-            m = lgb.LGBMClassifier(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(rs), verbose=-1, n_jobs=-1)
-            m.fit(X_fit, y_fit.astype(np.int32))
             return np.asarray(m.predict_proba(X_pred))[:, 1].astype(np.float32)
-        m = lgb.LGBMRegressor(n_estimators=50, max_depth=3, learning_rate=0.1, random_state=int(rs), verbose=-1, n_jobs=-1)
-        m.fit(X_fit, y_fit)
         return np.asarray(m.predict(X_pred)).astype(np.float32)
 
     n = Xt.shape[0]

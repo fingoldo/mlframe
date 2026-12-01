@@ -50,6 +50,7 @@ from ._fit_outer_loop import (
     run_outer_loop_iteration,
 )
 
+from mlframe.models.optimization import OptimizationProgressPlotting
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
@@ -510,6 +511,13 @@ def _run_outer_loop_and_finalize(self: Any, state: OuterLoopState, loop_kw: dict
         self._fit_groups_ = None
 
 
+def _render_final_optimizer_plot(state: OuterLoopState) -> None:
+    """Draw the MBH optimizer plot once after the search when ``optimizer_plotting='Final'`` (RFECV drives ask/tell itself)."""
+    optimizer = state.Optimizer
+    if optimizer is not None and getattr(optimizer, "plotting", None) == OptimizationProgressPlotting.Final:
+        optimizer.plot_final()
+
+
 def _drive_outer_loop_and_finalize(self: Any, state: OuterLoopState, loop_kw: dict[str, Any], *, fit_t0: float) -> Any:
     """Body of ``_run_outer_loop_and_finalize``: the elimination loop, output publication, finalisation and provenance."""
     while state.nsteps < len(loop_kw["original_features"]):
@@ -517,6 +525,7 @@ def _drive_outer_loop_and_finalize(self: Any, state: OuterLoopState, loop_kw: di
         if outcome is IterationOutcome.BREAK:
             break
 
+    _render_final_optimizer_plot(state)
     publish_outer_loop_outputs(self, state)
 
     # Truncated SFFS final-pass swap: run K paired swaps on the best subset found - replace each of the K worst-FI kept features with each of the K best-FI dropped features, accept any swap that improves the CV score. Uses sklearn.cross_val_score directly so it does NOT honour fit_params / val_cv / early stopping.

@@ -24,6 +24,7 @@ import numpy as np
 
 # Shared helpers live in the leaf so siblings can import them without
 # re-entering the parent (which would close an import cycle).
+from .quality_gate import _exclude_if_non_finite
 from .base import (
     RANK_FUSION_METHODS,
     SIMPLE_ENSEMBLING_METHODS,
@@ -162,6 +163,11 @@ def _compute_outlier_gate(
         for i in range(len(preds)):
             tot_mae = float(per_member_mae[i])
             tot_std = float(per_member_std[i])
+            # A member with no finite cell has NaN statistics, so every threshold comparison is False and it would pass the gate and
+            # turn the blend NaN; exclude it the way quality_gate does.
+            if _exclude_if_non_finite(i, tot_mae, tot_std, []):
+                skipped.add(i)
+                continue
             abs_violation = (max_mae > 0 and tot_mae > max_mae) or (max_std > 0 and tot_std > max_std)
             rel_violation = (rel_mae_threshold > 0 and tot_mae > rel_mae_threshold) or (rel_std_threshold > 0 and tot_std > rel_std_threshold)
             if abs_violation or rel_violation:

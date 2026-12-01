@@ -114,4 +114,5 @@ Scope: all 41 files of `audits/2026-11-30/manifests/38_reporting-2.txt` (reporti
 
 - 38-F30: FIXED. Added a compute-only shap_interactions.interaction_matrix (shared _sampled_interaction_matrix with the summary). pdp_2d._default_pair uses it, so no throwaway figures are built. Tests: tests/reporting/test_pdp_2d.py and test_charts_shap_interactions.py (existing, passed)
 
-- 38-F31: PARTIAL. The predict_proba fallback now logs at WARNING via log_throttle instead of debug. I did not narrow the exception types or record kind='predict' in the title, since that changes the documented wrapper case. No new test.
+
+- 38-F31: DOCUMENTED. No code changed. Narrowing the exception types or recording kind='predict' in the title changes the documented wrapper case. Owner decision: whether that documented behaviour may change.

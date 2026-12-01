@@ -46,7 +46,6 @@ Scope: slice 04_feature_engineering-1 at master commit c7cba51dc. All 26 non-ben
 
 - 04-F2: FIXED. Verified: plug-in MI never decreases under refinement, so noise was merged. discover_categorical_groups now requires, for label targets, the MI gain to exceed a chi-square null floor (new _null_mi_gain_threshold: 2n*gain ~ chi2 with extra_cells*(ky-1) dof, 1% level Bonferroni-split over the round's candidates) on top of min_mi_gain. Continuous (KSG) targets are unchanged. Genuine XOR interaction still merges; 5 noise columns stay singletons. Docstring updated. Tests: tests/feature_engineering/test_w1130_feature_engineering_p1.py
 
-- 04-F3: PARTIAL. add_anchor_extrapolation_features gained strictly_past=False: when True row i sees only anchors at rows < i (anchors delayed one row, then rows_since +1 and extrap re-projected); default keeps current-anchor behaviour, now documented. The rmse/quadratic/ewm variants still include the current anchor, and the default stays leaky for compatibility (owner decision). Tests: test_w1201_p2_batch_03.py::test_anchor_strictly_past_hides_own_label
 
 - 04-F4: FIXED. leakage_safe_aggregate raises ValueError when the as_of cutoff column holds NaN/NaT, so a missing cutoff no longer selects the whole history. Tests: test_as_of_nan_cutoff_raises
 
@@ -58,7 +57,6 @@ Scope: slice 04_feature_engineering-1 at master commit c7cba51dc. All 26 non-ben
 
 - 04-F8: FIXED. New _drop_missing_target_rows (pandas and polars) removes rows with a non-finite numeric target before sampling and median imputation, with a warning. Tests: test_bruteforce_drops_missing_target_rows
 
-- 04-F9: PARTIAL. cat_cooccurrence_svd_fit gained max_cells (default 50M) and raises a clear ValueError before any allocation when card_src*card_other exceeds it, so with_recipes callers fail loudly. The sparse svds fallback for huge cardinality is not implemented. Tests: test_cooccurrence_svd_dense_guard
 
 - 04-F13: FIXED. _linear_trend_stats now uses scale-free tests: slope_under <= 1e-24*size*xvals_mean^2 and std <= 1e-12*/mean/ instead of np.isclose with atol=1e-8. Tests: test_linear_trend_stats_scale_free
 
@@ -72,7 +70,6 @@ Scope: slice 04_feature_engineering-1 at master commit c7cba51dc. All 26 non-ben
 
 - 04-F15: FIXED. cross_sectional_neighbors.py docstring lists the 7 allowed agg_stats. An all-NaN neighbour row now gives NaN for the sum instead of 0.0. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
 
-- 04-F16: PARTIAL. as_of is now typed pd.DataFrame and the unused Union import is removed. The parameter name query_entity_col is kept because it is public API; its docstring already says it names the cutoff column. Tests: existing tests
 
 - 04-F17: FIXED. _timeseries_emit.py _emit_ratios now defaults na_fill to _DEFAULT_NA_FILL when the dict has neither the column nor a '' key. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
 
@@ -82,4 +79,12 @@ Scope: slice 04_feature_engineering-1 at master commit c7cba51dc. All 26 non-ben
 
 - 04-F20: FIXED. _emit_weighted now compares with weighting_var != var instead of a substring test. Tests: tests/feature_engineering/test_feature_engineering_edge_semantics.py
 
-- 04-F21: PARTIAL. The _PYSR_LOCK comment in bruteforce.py now says it is thread-level within one process only. The basic.run_pysr_fe docstring now documents that fill_nans is ignored in the single-target delegation (it always median-imputes) and that it samples randomly instead of using head(). Honouring fill_nans=False is not implemented; that remains. Tests: textual
+
+
+- 04-F9: FIXED. Above max_cells, cat_cooccurrence_svd_fit now builds the contingency matrix sparse and runs a truncated svds instead of raising. Correspondence analysis uses a LinearOperator for the sparse term minus the rank-one term; the raw form runs svds on the counts. The start vector is fixed, so runs are deterministic. A ValueError remains when n_components >= min(card_src, card_other). The old test test_cooccurrence_svd_dense_guard in test_basic_fe_catgroup_and_dt_fixes.py now passes n_components=50 to hit that error. Tests: tests/feature_engineering/test_cat_cooccurrence_svd_sparse.py
+
+- 04-F21: FIXED. run_pysr_feature_engineering and _sample_pysr_frame gained fill_nans (default True). basic.run_pysr_fe forwards it in the single-target delegation, so fill_nans=False now leaves NaN untouched. Docstring corrected. Tests: tests/feature_engineering/test_pysr_fill_nans_honoured.py
+
+- 04-F16: DOCUMENTED. as_of is now typed pd.DataFrame and the unused Union import is removed. The parameter name query_entity_col is kept because it is public API; its docstring already says it names the cutoff column. Tests: existing tests Owner decision needed: rename the public parameter query_entity_col (public API break) or keep the documented name.
+
+- 04-F3: DOCUMENTED. Added opt-in strictly_past=False to anchor_residual_rmse_features, anchor_ewm_features and anchor_quadratic_extrapolation_features. rmse and ewm delay anchors one row per group, which is exact. quadratic gets a strictly_past flag in the njit core and in the python twin. A test checks each row equals the default run with that row's own anchor switched off, with and without groups. The default stays leaky for compatibility; flipping it is an owner decision. Tests: tests/feature_engineering/test_anchor_strictly_past_variants.py Owner decision needed: flip strictly_past to True by default for the anchor extrapolation family (changes results).

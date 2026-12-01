@@ -68,7 +68,6 @@ Scope: all 44 files of manifest `32_feature_selection-25.txt` (RFECV package und
 
 - 32-F9: FIXED. _validate.py: must_include added to _group_protected (dup, near-dup and ID-like passes) and degenerate-column drop skips pinned columns. Tests: test_32_f9_pinned_column_survives_drop_passes (3 params)
 
-- 32-F10: PARTIAL. _sffs.py: trial CV now fits on must_include_resolved + trial_set while the stored subset stays pin-less. The secondary remark (sample weights reaching only the estimator fit, not the scorer) is not changed. Tests: test_32_f10_swap_trials_include_pinned_columns
 
 - 32-F11: FIXED. _univariate_ht.py: Mann-Whitney, Kruskal-Wallis, Kendall and to_numpy paths use np.float64 instead of the relaxed crit dtype; the chi2 count table keeps the crit dtype. Tests: test_32_f11_rank_test_keeps_float64_resolution
 
@@ -92,6 +91,10 @@ Scope: all 44 files of manifest `32_feature_selection-25.txt` (RFECV package und
 
 - 32-F21: FIXED. rfecv/_prescreen.py callable branch now uses falsy-means-no-cap (`_topk and ...`). _fit.py _stash_prescreen_universe logs a throttled WARNING when a prescreen keeps no features and the full universe is searched instead. Tests: tests/feature_selection/test_cluster15_prescreen_topk_zero.py (existing, passes)
 
-- 32-F22: PARTIAL. rfecv/_fit.py _apply_auto_tune: each fit first restores the knobs the previous fit auto-tuned (unless the caller changed them since), then re-derives the suggestion from the new data. Remaining: tuned values are still public attributes after fit, so clone()/get_params() see them. Moving them to private attributes means changing every reader of those knobs, which is an owner decision. I added no dedicated refit regression test. Tests: no dedicated test; existing auto_tune tests not rerun
 
 - 32-F23: RESOLVED. The claim is unreachable in practice: Python max() over a slice returns NaN only when the NaN is first, and then that NaN index fails its own >= test, so valid N are never skipped (_stability_select.py plateau loop). I still made it explicit: _order is built from _finite_nz_idx only. The test is a pin and passes on the pre-fix code too. Tests: tests/feature_selection/wrappers/rfecv/test_rfecv_plateau_rule_ignores_nan_means.py
+
+
+- 32-F10: FIXED. The swap-trial CV now scores with the sample weights as well as fitting with them. New _weighted_cv_scores in rfecv/_sffs.py fits each fold with the train slice of the weights and passes the test slice to the scorer through _score_with_optional_weight. It is used only when a sample_weight is set. The unweighted path still uses cross_val_score. The pin part was already done in the earlier pass. Tests: tests/feature_selection/wrappers/test_importance_drop_column_and_swap_weights.py::test_weighted_cv_scores_forward_fold_test_weights_to_the_scorer
+
+- 32-F22: DOCUMENTED. Added the missing refit regression tests for _apply_auto_tune: a refit re-derives the tuned knob, a caller override made after fit survives, and turning auto_tune off restores the constructor value. Still open (owner decision): the tuned values remain public attributes after fit, so clone() and get_params() see them. Moving them to private attributes means changing every reader of those knobs. Tests: tests/feature_selection/wrappers/test_rfecv_auto_tune_refit_restores_knobs.py (3 passed, ruff clean, black applied). I did not run the existing auto_tune tests. Owner decision needed: move the auto-tuned knobs to private attributes (changes every reader of those knobs and get_params/clone).

@@ -377,7 +377,7 @@ def _fit_score_one_estimator(
     _fi_full = get_feature_importances(
         model=_fitted, current_features=fit_features,
         data=X_test, reference_data=X_val, target=y_test,
-        train_data=X_train,
+        train_data=X_train, train_target=y_train,
         importance_getter=importance_getter,
         multiclass_coef_aggregation=getattr(self, "multiclass_coef_aggregation", "max"),
         coef_scale_source=getattr(self, "coef_scale_source", "train"),

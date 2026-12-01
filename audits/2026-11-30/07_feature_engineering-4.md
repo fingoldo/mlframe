@@ -87,7 +87,6 @@ Scope: all 40 files of manifest `07_feature_engineering-4.txt` (transformer/ nn_
 
 - 07-F18: FIXED. trust_score_oof.py header rewritten to match the code (nearest_pos_dist, in-sample correctness, log d_neg/d_pos with median-split regression subsets). Tests: text only
 
-- 07-F19: PARTIAL. Docstrings fixed in pure_pos_smote.py (NaN) and smote_distance.py (far sentinel + zero log-gap). The degenerate-fold value is not unified across the family: that changes output for every caller and is an owner decision. Tests: text only
 
 - 07-F20: FIXED. two_step_target_encode.py: decay_half_life > 0 validated; negative time deltas clipped to 0 in the njit kernel; non-causal groupby uses dropna=False so NaN entities are handled as in causal mode. Tests: tests/feature_engineering/test_fe_edge_inputs.py
 
@@ -98,3 +97,5 @@ Scope: all 40 files of manifest `07_feature_engineering-4.txt` (transformer/ nn_
 - 07-F23: FIXED. windowed_edge_diff.py: argsort(kind='stable') so tied timestamps keep input order. Tests: test_fe_edge_inputs.py
 
 - 07-F24: FIXED. variance_gated_pairwise_diff.py: early empty frame for fewer than 2 columns; cov wrapped in np.atleast_2d. Tests: test_fe_edge_inputs.py
+
+- 07-F19: DOCUMENTED. Docstrings fixed in pure_pos_smote.py (NaN) and smote_distance.py (far sentinel + zero log-gap). The degenerate-fold value is not unified across the family: that changes output for every caller and is an owner decision. Tests: text only Owner decision needed: unify the degenerate-fold value across the SMOTE family (changes output for every caller).

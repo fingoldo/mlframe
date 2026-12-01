@@ -430,10 +430,10 @@ def test_f8_get_cache_logs_on_import_failure(monkeypatch, caplog):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    with caplog.at_level(logging.DEBUG, logger="mlframe.calibration._ktc_dispatch"):
+    with caplog.at_level(logging.DEBUG, logger="mlframe._ktc_dispatch_shared"):
         result = _ktc_dispatch._get_cache()
     assert result is None
-    assert any("kernel_tuning_cache unavailable" in r.getMessage() for r in caplog.records)
+    assert any("tuning cache unavailable" in r.getMessage() for r in caplog.records)
 
 
 def test_f8_get_cache_logs_on_singleton_failure(monkeypatch, caplog):
@@ -451,7 +451,7 @@ def test_f8_get_cache_logs_on_singleton_failure(monkeypatch, caplog):
     import sys
 
     monkeypatch.setitem(sys.modules, "mlframe.feature_selection.filters", _FakeFiltersModule)
-    with caplog.at_level(logging.DEBUG, logger="mlframe.calibration._ktc_dispatch"):
+    with caplog.at_level(logging.DEBUG, logger="mlframe._ktc_dispatch_shared"):
         result = _ktc_dispatch._get_cache()
     assert result is None
     assert any("get_kernel_tuning_cache() failed" in r.getMessage() for r in caplog.records)

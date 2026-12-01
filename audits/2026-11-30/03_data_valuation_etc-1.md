@@ -112,4 +112,5 @@ Scope: all 73 files of manifest `03_data_valuation_etc-1.txt` (data_valuation pa
 
 - 03-F31: FIXED. evaluate_estimators gained random_state (default None, unchanged behaviour) threaded into _evaluate_estimator_block for both GroupShuffleSplit and train_test_split. Tests: none (existing reports tests not run; plumbing only)
 
-- 03-F32: PARTIAL. NaN-score check added to _fused_applicable so NaN inputs use the fallback (AUC NaN convention); the float32 log-loss eps divergence is documented in the bootstrap_auc_brier_ll_ece_batch docstring (replacing the false bit-identical claim) rather than changed, since the kernel's eps is a compile-time module constant; remaining owner decision is whether to make the kernel take the dtype eps. Tests: tests/evaluation/test_evaluation_small_correctness_fixes.py
+
+- 03-F32: FIXED. Resolved without an owner decision. The fused kernels now take an ll_eps argument, computed once by _prediction_log_loss_eps(p_pos) as finfo(prediction dtype).eps. It is used in the kernels, the point log-loss and the BCa jackknife clip, so float32 inputs match fast_log_loss. The module constant _LOG_LOSS_EPS_F64 was removed and the divergence docstring replaced. Tests: tests/evaluation/test_bootstrap_fused_log_loss_eps_dtype.py

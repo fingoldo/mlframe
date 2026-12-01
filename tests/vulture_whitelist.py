@@ -209,3 +209,4 @@ cf_base  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:5
 cf_va  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:54
 autoreset  # tests/test_colorama_init_patch_covers_package_binding.py:15
 is_partial_fit  # tests/training/test_pipeline_composite_fe_p2_fixes.py:97
+z_joint  # tests/feature_selection/fe/gates/test_three_gate_batched_cmi_splits_on_out_of_memory.py:23 (mock replacement parameter kept for the real signature)

@@ -42,6 +42,7 @@ Scope: slice manifest 37_reporting-1.txt (90 files, ~15.9k lines) at master comm
 
 - 37-F7: FIXED. subsample_preserving_extremes keeps forced indices in priority order (argmin/argmax first, then residuals by descending size) and truncates by priority, then sorts. Tests: tests/reporting/test_chart_helpers_edge_cases.py
 
-- 37-F8: PARTIAL. build_decision_curve_spec filters once via new _net_benefit_from_pairs (one warning, one conversion). The duplicate _finite_binary in decision_curve.py vs _binary_shared.py stays: an existing test pins decision_curve's own logger/message ('dropped 1 of 5'), so merging needs owner OK. Tests: tests/reporting/test_chart_helpers_edge_cases.py, test_cluster20_decision_curve_drop_logged.py
 
 - 37-F9: FIXED. f1_sweep_kernel raises ValueError for T<2; NaN probabilities fire no threshold in both njit (new _fire_index helper) and numpy paths, so they agree. Tests: tests/reporting/test_chart_helpers_edge_cases.py
+
+- 37-F8: FIXED. The masking rule now lives only in _binary_shared._finite_binary_filter. Both _binary_shared._finite_binary and decision_curve._finite_binary call it. decision_curve keeps its own logger and its 'dropped N of M' message, so the existing test is unchanged and passes. Tests: tests/reporting/test_binary_shared_filter_single_rule.py

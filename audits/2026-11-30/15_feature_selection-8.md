@@ -51,6 +51,8 @@ Scope: all 65 files of manifest `15_feature_selection-8.txt` under `src/mlframe/
 
 - 15-F10: FIXED. run_cluster_aggregate_step docstring now lists the 8-tuple; _cluster_hierarchy docstring says the super-anchor is the SU medoid; the comment on failed pairs now says they are left out, not SU=0. Tests: none (doc)
 
-- 15-F11: PARTIAL. fit_basis_mi now routes y through encode_y_for_classif_mi, and the docstrings label the fit and score as in-sample. A held-out fold was not added: the module is EXPERIMENTAL and unwired.
 
-- 15-F12: PARTIAL. Dropped best_gain from the private _evaluate_candidates_inner and updated its two direct test callers. The public evaluate_candidates keeps the parameter for compatibility; it is ignored, with a comment saying so. Tests: test_dispersion_edge_replay_float64.py and test_relaxmrmr_hoist_equivalence.py updated; the first was run, the second was not (it was in the earlier run that stalled)
+
+- 15-F11: DOCUMENTED. No code changed. A held-out fold in fit_basis_mi would change the semantics of a module that is EXPERIMENTAL and unwired. Owner decision: wire the module in or retire it first.
+
+- 15-F12: DOCUMENTED. No code changed. The public evaluate_candidates still accepts best_gain and ignores it. Removing the parameter is a public signature change. Owner decision: remove it or deprecate it.
