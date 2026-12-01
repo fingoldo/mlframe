@@ -321,19 +321,22 @@ def _masked_rho(_arr_c, _fin_c, _kept_arrays, cand_order=None):
     from ._eng_dedup_batch_corr import finite_sort_order, finite_sort_orders, masked_abs_spearman_presorted
     from ._eng_dedup_spearman_gpu import masked_abs_spearman_device, use_device
 
-    _others = _TypedList()
-    _orders = _TypedList()
     _kept_cols = [np.ascontiguousarray(_a) for _a in _kept_arrays]
-    for _col in _kept_cols:
-        _others.append(_col)
-    for _order in finite_sort_orders(_kept_cols):  # a kept column is sorted once for the whole fit, not once per candidate; the columns not sorted yet are sorted together on the pool
-        _orders.append(_order)
+    _order_list = list(finite_sort_orders(_kept_cols))  # a kept column is sorted once for the whole fit, not once per candidate; the columns not sorted yet are sorted together on the pool
     _arr_cc = np.ascontiguousarray(_arr_c)
     _rho = np.empty(len(_kept_cols), dtype=np.float64)  # Intentional float64: |rho| statistic vector
     _order_c = cand_order() if cand_order is not None else None
     if _order_c is None:
         _order_c = finite_sort_order(_arr_cc, cache=False)
-    if not (use_device(int(_arr_cc.shape[0])) and masked_abs_spearman_device(_arr_cc, _order_c, _kept_cols, list(_orders), float(_REL_TOL), _rho)):
+    if not (use_device(int(_arr_cc.shape[0]), operands=(_arr_cc,)) and masked_abs_spearman_device(_arr_cc, _order_c, _kept_cols, _order_list, float(_REL_TOL), _rho)):
+        # the numba typed lists are built only for the host kernel: an append of an array to a typed list costs about 3 ms of interpreter time (2.1 s of a 2.9 s dedup at 100000 x 100 when they
+        # were built for every candidate although the device path took them as plain lists)
+        _others = _TypedList()
+        _orders = _TypedList()
+        for _col in _kept_cols:
+            _others.append(_col)
+        for _order in _order_list:
+            _orders.append(_order)
         masked_abs_spearman_presorted(_arr_cc, np.ascontiguousarray(_fin_c), _order_c, _others, _orders, float(_REL_TOL), _rho)
     return _rho
 
