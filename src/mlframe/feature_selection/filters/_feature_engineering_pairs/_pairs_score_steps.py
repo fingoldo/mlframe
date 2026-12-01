@@ -174,8 +174,8 @@ def _batched_abs_corr(chunk_state, transformed_vars, buf_cols, y, y_finite):
     when a column is already on the host, there is no target, or the device path faults (the caller then runs the per-column capability)."""
     if y is None or y_finite is None or not len(buf_cols):
         return None
-    if any(chunk_state["resolved_cols"].get(c) is not None for c in buf_cols):
-        return None
+    # a column an earlier read already resolved to the host is re-materialised here too (the same kernel, the same bytes): one resolved column of the pair sent every config of all 63 pairs of a
+    # 10000 x 5 fit to the per-config loop, one launch set each
     try:
         import cupy as cp
         from mlframe.feature_selection.filters._gpu_resident_fe import _fe_materialise_block_gpu, _resident_operand_table
