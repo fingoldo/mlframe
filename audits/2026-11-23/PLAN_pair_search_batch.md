@@ -1,0 +1,51 @@
+# Pair search that scores all operators of all pairs in one batch (owner request 2026-12-01)
+
+Owner: "перебор пар, который оценивает все операторы всех пар одним батчем".
+
+## Where the pair search stands (measured 2026-12-01, default configuration, GTX 1050 Ti)
+
+| frame | `check_prospective_pairs` | `score_one_pair` | `pair_family_gate` | share of the fit |
+|---|---|---|---|---|
+| 10000 x 5 binary | 3.98 s (1 call) | 43 calls, 72 ms each, 3.09 s | 17 calls, 32 ms, 0.54 s | 4.0 of 11.1 s |
+| 100000 x 100 binary | 10.15 s (2 calls) | 24 calls, 364 ms each, 8.73 s | 12 calls, 112 ms, 1.34 s | 8.7 of 42.9 s |
+| 100000 x 100 continuous | about 20 s | 19-34 s family wall | | 20 of 120 s |
+
+The search runs on the shared 30000-row FE subsample, so the cost per pair grows with the candidate count and not with n.
+
+py-spy (thread time, 100000 x 100 binary, inside `_score_fe_pair_batch`, 17.6 s): candidate production and the analytic MI gate 7.2 s (41 percent: `_dispatch_batch_mi_with_noise_gate` 4.1, `resident_analytic_gate` 3.8, of that the fused MI kernel wait 3.5), emission with the external validation 5.6 s (32 percent: `_emit_pair_features_step2_read_here_once` 4.3), the per-pair family gate 3.5 s (20 percent), the operand-column resolve 3.3 s, the interaction acceptance (`pair_regression_stats`) about 0.7 s a fit at 10000 rows.
+
+## Today's flow, per pair, in pair order
+
+1. `_score_one_pair_part2/7`: take the pair's chunk of candidates (all unary x unary x binary forms, `_fe_chunks`, materialised on the device by `_extval`-style kernels), discretise, one batched MI with the noise gate (`batch_mi_with_noise_gate`, analytic gate on the device).
+2. `_score_one_pair_part4`: per-bin-function times, prevalence / prewarp / marginal-uplift / usability acceptance (`_pair_interaction_accept`), noise-wrap veto.
+3. `apply_pair_family_gate_from_state`: the family-wise maxT test over the pair's own configurations (family = one pair, K = its configurations, 9999 permutations of the labels).
+4. `_emit_pair_features`: leaders, multi-emit, external validation on extra rows (consumes `_rng_extval` in pair order), survivor materialisation.
+
+Cross-pair state that fixes the order: `_rng_extval` (consumed only in step 4), the first-pairing-wins prewarp / gate-med specs per variable (`st._prewarp_specs`), the shared candidate buffer `final_transformed_vals_shared` and `chunk_state` (lazy chunk load / reset), `times_spent`, the rejection ledger. With worker threads (`score_pairs_concurrently`, n >= 50000) the results are already folded in pair order, so the order is the contract.
+
+## Target: phases over a group of pairs
+
+A. gather: for a group of G pairs, steps 1-2 up to the `_any_accept` verdict, keeping each pair's state (`st`), candidate codes and MI vectors; the production of the candidate blocks of the whole group goes through one device chunk (`_device_extval_chunk` sizes it from the free VRAM).
+B. one multi-family gate: `family_pass_families(families, y, alpha, n_perm, decide)`: every family keeps its own K and its own null maximum, but the label permutations are drawn once and the columns of all families are scored in the same kernel launches (today: one launch series and one label shuffle per pair).
+C. finish in pair order: apply each pair's gate verdict, then the acceptance flags that depend on it, then step 4 (emission, `_rng_extval`) exactly as now.
+G is bounded by the free VRAM (a group's candidate codes stay resident until phase C): 24 pairs of about 1000 candidates at 30000 rows is 3 GB of int8 codes, so G is a handful at the current card and the whole set on a larger one.
+
+## Invariants (a change that breaks one is not done)
+
+- the selection is the same on the contract suites (create-keep-drop F-series, F2 grid, biz_value pair tests) and the per-pair verdicts, MI values and emitted columns are equal (floats to 1e-9);
+- `_rng_extval` and the prewarp specs are consumed in the same order as the serial loop;
+- the family of the maxT test stays one pair (a pooled family over pairs would change the statistics; not done);
+- a failure of the batched path falls back to the per-pair path of today, logged at WARNING;
+- every increment ships with a test that fails on the parent, an equality test against the serial path, and a profile row.
+
+## Increments, in order of risk
+
+1. `family_pass_families` (phase B) with the equality test against calling `family_pass_batches` per pair (same seed, same permutations); wire it into the grouped driver behind `MLFRAME_PAIR_GROUP=1`. Expected: `pair_family_gate` 1.34 s -> 0.3 s at 100000 x 100, 0.54 -> 0.15 s at 10000 x 5.
+2. Split `_score_one_pair` into gather and finish halves (no behaviour change), driver loops G pairs gather -> gate -> finish. Expected: none by itself; it is the seam.
+3. Phase A: one production + MI dispatch for the group (the largest share, 41 percent): the chunk producer already materialises a chunk of pairs, the MI dispatch is per pair; one `batch_mi_with_noise_gate` call over the group's stacked codes with per-pair segment offsets. Expected: the analytic-gate wait 3.8 s -> about 1.5 s.
+4. Interaction acceptance (`pair_regression_stats`) for the group on the host while the device runs phase A/B (overlap).
+5. Emission: the external validation of the group's admitted pairs in one device chunk (4.3 s of thread time at 100000 x 100 is read-once chunks; one chunk for several pairs).
+
+## Honest expectation
+
+At 100000 x 100 the pair search is 8.7 of 43 s: all five increments together can take 4-5 s of it, which is the largest single move left toward 30 s but not enough alone (the other candidates: the hybrid variants 34 s -> already lowered, the cascades 14 s, the screen 23 s on the continuous target). At 10000 x 5 the pair search is 4.0 of 11 s: batching takes about 2 s of it; 1 s for the whole fit needs fewer stages as well (see PLAN_device_sync_reduction.md, "10000 x 5").
