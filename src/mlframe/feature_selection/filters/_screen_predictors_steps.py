@@ -136,6 +136,9 @@ def _screen_predictors_step2_interactions_order_subsets(
             (best_candidate, best_gain, confidence, st.run_out_of_time, nconsec_unconfirmed, total_checked, total_disproved, patience_triggered) = confirm_one_predictor(
                 ctx, nconsec_unconfirmed=nconsec_unconfirmed, total_checked=total_checked, total_disproved=total_disproved, patience_triggered=patience_triggered
             )
+            if st.run_out_of_time:
+                # the time ran out while the candidates were scored: ``best_candidate`` is the best expected gain, never permutation-confirmed, and must not enter the selection (a timed-out fit keeps what it had confirmed)
+                break
 
             # ---------------------------------------------------------------------------------------------------------------
             # Add best candidate to the list, if criteria are met, or proceed to the next interactions_order
