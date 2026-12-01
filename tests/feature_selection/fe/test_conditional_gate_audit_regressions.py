@@ -44,7 +44,7 @@ def test_baseline_resident_failure_is_logged_not_silent(monkeypatch, caplog):
         raise RuntimeError("device fault")
 
     reset_throttle_counts()
-    monkeypatch.setattr(ktc, "rescand_use_resident", lambda n, k: True)
+    monkeypatch.setattr(ktc, "rescand_use_resident", lambda n, k, **_k: True)
     monkeypatch.setitem(sys.modules, "mlframe.feature_selection.filters._resident_candidate_mi", types.SimpleNamespace(best_existing_op_mi_resident=_boom))
     rng = np.random.default_rng(2)
     arrs = {c: rng.normal(size=500) for c in "abc"}

@@ -105,7 +105,7 @@ def candidate_batch_device_chosen(n: int, p: int, *, operands: object = None) ->
     if _SPEC is None:
         return _floors()
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "cmi_candidate_batch_backend.ktc_choose", logging.WARNING, "cmi_candidate_batch_backend: KTC choose() failed (%s); using the floors", exc)
         return _floors()

@@ -67,7 +67,7 @@ def cmi_use_cuda(n: int, p: int, *, operands: object = None) -> bool | None:
         return None
     p_bucket = min(_CMI_SWEEP_P, key=lambda b: abs(b - int(p)))
     try:
-        choice = _CMI_SPEC.choose(operands=operands, n_samples=int(n), p=int(p_bucket))
+        choice = _CMI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), p=int(p_bucket))
     except Exception as exc:
         # a genuine KTC.choose bug permanently and
         # silently degraded every fit to the hardcoded bootstrap heuristic with no diagnostic trail.

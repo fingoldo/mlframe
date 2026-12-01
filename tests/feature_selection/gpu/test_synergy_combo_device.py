@@ -53,9 +53,9 @@ def test_detect_synergy_combos_is_identical_with_the_device_forced(monkeypatch):
     """The detected combos and their joint MI (same order) are the same with the device off and on; the planted XOR pair is found."""
     _needs_gpu()
     cols, _, y = _data()
-    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k: False)
+    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k, **_k: False)
     want = screen.detect_synergy_combos(cols, y, range(len(cols)))
-    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k, **_k: True)
     calls = {"n": 0}
     real = g.combo_mm_mi_gpu
 
@@ -76,9 +76,9 @@ def test_candidate_indices_that_are_not_dense_positions(monkeypatch):
     _needs_gpu()
     cols, _, y = _data(p=4)
     keyed = {5: cols[0], 9: cols[1], 12: cols[2], 20: cols[3]}
-    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k: False)
+    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k, **_k: False)
     want = screen.detect_synergy_combos(keyed, y, list(keyed))
-    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k, **_k: True)
     got = screen.detect_synergy_combos(keyed, y, list(keyed))
     _same_combos_and_values(got, want)
     assert (5, 9) in [c for c, _ in got]
@@ -90,7 +90,7 @@ def test_oversize_combos_fall_back_to_the_host(monkeypatch):
     cols, levels, y = _data()
     combos = list(itertools.combinations(range(len(cols)), 2))
     monkeypatch.setattr(g, "_MAX_CELLS", 12)
-    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(g, "synergy_device_chosen", lambda n, k, **_k: True)
     assert np.isnan(g.combo_mm_mi_gpu(cols, combos, levels, y, 2)).any()
     got = g.combo_mm_mi_dispatch(g._sweep_host, cols, combos, levels, y, 2)
     np.testing.assert_allclose(got, g._sweep_host(cols, combos, levels, y, 2), rtol=1e-12, atol=1e-13)

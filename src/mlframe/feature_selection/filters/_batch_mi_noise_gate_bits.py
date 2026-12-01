@@ -397,7 +397,7 @@ _SPEC = _register_spec()
 def noise_gate_backend_choice(n_samples: int, n_cols: int, n_classes: int, nbins: int, *, operands: object = None) -> str:
     """``"bits"`` or ``"hist"`` for this shape: the tuning-cache choice, or the measured-crossover fallback when the cache has no entry or fails."""
     try:
-        choice = str(_SPEC.choose(operands=operands, n_samples=int(n_samples), n_cols=int(n_cols), n_classes=int(n_classes), nbins=int(nbins)))
+        choice = str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_cols=int(n_cols), n_classes=int(n_classes), nbins=int(nbins)))
         if choice in ("bits", "hist"):
             return choice
     except Exception as exc:  # nosec B110 - a failed lookup takes the measured fallback

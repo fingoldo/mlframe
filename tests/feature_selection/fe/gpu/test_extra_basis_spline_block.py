@@ -62,8 +62,8 @@ def test_scorer_follows_the_tuner(monkeypatch):
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT", "1")
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT_RESIDENT", "1")
     X, eng, meta, y, nb = eb._sweep_inputs({"n_samples": 3000})
-    monkeypatch.setattr(eb, "extra_basis_device_chosen", lambda n: False)
+    monkeypatch.setattr(eb, "extra_basis_device_chosen", lambda n, **_k: False)
     assert eb.extra_basis_eng_mi_resident(X, eng, y, meta, nbins=nb) is None
-    monkeypatch.setattr(eb, "extra_basis_device_chosen", lambda n: True)
+    monkeypatch.setattr(eb, "extra_basis_device_chosen", lambda n, **_k: True)
     got = eb.extra_basis_eng_mi_resident(X, eng, y, meta, nbins=nb)
     assert got is not None and got.shape == (eng.shape[1],)

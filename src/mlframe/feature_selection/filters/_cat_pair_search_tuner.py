@@ -75,7 +75,7 @@ def cat_pair_search_on_device(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("cat_pair_search_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

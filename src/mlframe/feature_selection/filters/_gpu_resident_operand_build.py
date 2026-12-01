@@ -433,7 +433,7 @@ def operand_table_device_chosen(n_rows: int, n_operands: int = 0, *, operands: o
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(
             logger,

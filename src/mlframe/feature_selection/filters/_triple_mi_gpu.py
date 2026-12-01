@@ -172,7 +172,7 @@ def use_device_triples(n_rows: int, n_triples: int, *, operands: object = None) 
     work = int(n_rows) * int(n_triples)
     if _SPEC is not None:
         try:
-            return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
+            return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
         except Exception as exc:
             log_throttle(logger, "triple_mi_gpu.choose_failed", logging.WARNING, "triple_mi_backend: KTC choose() failed, using the floor: %s", exc)
     return work >= DEVICE_MIN_WORK

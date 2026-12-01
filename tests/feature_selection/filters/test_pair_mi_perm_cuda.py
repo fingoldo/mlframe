@@ -77,9 +77,9 @@ def test_floor_is_the_same_through_both_backends_and_device_only_declines_on_the
     data, pa, pb, nb, perms, fy = _pool(n=4000, p=40, ky=5, bins=8)
     y = perms[0]
     kw = dict(factors_data=data, nbins=nb, pair_a=pa, pair_b=pb, classes_y=y, freqs_y=fy, n_permutations=12, random_seed=3)
-    monkeypatch.setattr(mod, "floor_backend_choice", lambda n, n_pairs: "cuda")
+    monkeypatch.setattr(mod, "floor_backend_choice", lambda n, n_pairs, **_k: "cuda")
     on_device = pooled_pair_permutation_null_joint_mi_floor(**kw)
-    monkeypatch.setattr(mod, "floor_backend_choice", lambda n, n_pairs: "cpu")
+    monkeypatch.setattr(mod, "floor_backend_choice", lambda n, n_pairs, **_k: "cpu")
     on_cpu = pooled_pair_permutation_null_joint_mi_floor(**kw)
     assert on_device == pytest.approx(on_cpu, abs=1e-12)
     with pytest.raises(mod.DeviceKernelDeclinedError):

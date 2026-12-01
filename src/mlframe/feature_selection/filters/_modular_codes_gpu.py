@@ -143,7 +143,7 @@ def modular_device_chosen(n_elements: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return int(n_elements) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_elements))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_elements))) == "device"
     except Exception as exc:
         log_throttle(logger, "modular_codes_gpu.choose_failed", logging.WARNING, "fe_modular_codes_backend: KTC choose() failed (%s), using the element-count fallback", exc)
         return int(n_elements) >= DEVICE_FALLBACK_ROWS

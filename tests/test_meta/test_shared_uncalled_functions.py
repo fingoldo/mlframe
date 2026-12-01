@@ -704,6 +704,9 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "_hats",  # the dense hat basis of the pair sufficiency test; production builds the sparse twin (_hat_cells), test_pairs_sufficiency_sparse_bases compares the two element for element
+    "_scan_freqs",  # the host scan grid of the Fourier refinement; production builds it on the device (_scan_freqs_dev), test_fourier_scan_freqs_device checks the values are equal
+    "_argmax_freq",  # the host argmax of the Fourier power; production reads the device twin (_argmax_freq_dev), the same test compares them
     "_as_frame_and_names",  # the float-matrix + names form of the SHAP carrier; production reads the carrier through _carrier_and_names, and test_cluster21_shap_carrier_probes_a_prefix / test_charts_shap_panels check the float form against it
     "_chao_shen_entropy_from_counts",  # the Chao-Shen entropy of a count vector, the reference of the production coverage kernels (AUD23-22 compares values on one table)
     "entropy_chao_shen",  # the exported Chao-Shen entropy (info_theory __all__), the oracle of the coverage-corrected MI tests; production calls the fused kernels

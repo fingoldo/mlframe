@@ -339,7 +339,7 @@ def _perm_kernel_backend_choice(n_samples: int, n_perms: int, *, operands: objec
     if _CAT_PERM_SPEC is None:
         bc = _perm_kernel_fallback_choice(int(n_samples), int(n_perms))
     else:
-        bc = _CAT_PERM_SPEC.choose(operands=operands, n_samples=int(n_samples), n_perms=int(n_perms))
+        bc = _CAT_PERM_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_perms=int(n_perms))
     return "cpu_parallel" if bc == "cpu" else bc
 
 

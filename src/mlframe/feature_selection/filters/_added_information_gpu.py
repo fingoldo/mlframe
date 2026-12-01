@@ -245,7 +245,7 @@ def added_device_chosen(n: int, k: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         logger.debug("added_information_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS

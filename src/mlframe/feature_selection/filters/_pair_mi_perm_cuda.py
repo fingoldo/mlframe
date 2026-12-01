@@ -373,7 +373,7 @@ _FLOOR_SPEC = _register_floor_spec()
 def floor_backend_choice(n_samples: int, n_pairs: int, *, operands: object = None) -> str:
     """``"cuda"`` or ``"cpu"`` for a floor over ``n_samples`` rows and ``n_pairs`` pairs, from the host's tuning-cache entry (or the fallback)."""
     try:
-        return str(_FLOOR_SPEC.choose(operands=operands, n_samples=int(n_samples), n_pairs=int(n_pairs)))
+        return str(_FLOOR_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_pairs=int(n_pairs)))
     except Exception as exc:  # nosec B110 - a cache that cannot be read leaves the fallback in charge
         log_throttle(logger, "pair_mi_perm.ktc_choose_failed", logging.WARNING, "pair_mi_perm_floor choose() failed (%s: %s); using the fallback", type(exc).__name__, exc)
         return _floor_fallback_choice(n_samples, n_pairs)

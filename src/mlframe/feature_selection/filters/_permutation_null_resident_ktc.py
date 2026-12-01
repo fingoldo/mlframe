@@ -60,7 +60,7 @@ def permnull_use_resident(n: int, ncand: int, nperm: int, *, operands: object = 
     nb = min(_PERMNULL_SWEEP_NCAND, key=lambda b: abs(b - int(ncand)))
     pb = min(_PERMNULL_SWEEP_NPERM, key=lambda b: abs(b - int(nperm)))
     try:
-        choice = _PERMNULL_SPEC.choose(operands=operands, n_samples=int(n), ncand=int(nb), nperm=int(pb))
+        choice = _PERMNULL_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), ncand=int(nb), nperm=int(pb))
     except Exception as e:
         log_throttle(logger, "_permutation_null_resident_ktc.permnull_use_resident", logging.WARNING, "permnull_use_resident: KTC choose() failed, caller stays on the exact host njit kernel: %s", e)
         return False

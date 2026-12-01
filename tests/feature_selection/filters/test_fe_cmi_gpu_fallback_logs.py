@@ -151,7 +151,7 @@ def test_swept_device_null_failure_warns(monkeypatch, caplog):
 
     mod, inp, sup = _inputs()
     _gpu_on(monkeypatch, False)
-    monkeypatch.setattr(_fe_cmi_perm_null_gpu, "perm_null_on_device", lambda n: True)
+    monkeypatch.setattr(_fe_cmi_perm_null_gpu, "perm_null_on_device", lambda n, **_k: True)
     monkeypatch.setattr(_fe_cmi_perm_null_gpu, "conditional_perm_null_gpu", _boom)
     with caplog.at_level(logging.WARNING):
         assert mod._swept_device_null(inp, sup, 5, 0.95, 0, 0) is None

@@ -68,7 +68,7 @@ def pool_table_use_resident(n_rows: int, npairs: int, n_combos: int, *, operands
     pb = min(_POOLRES_SWEEP_NPAIRS, key=lambda b: abs(b - int(npairs)))
     cb = min(_POOLRES_SWEEP_NCOMBOS, key=lambda b: abs(b - int(n_combos)))
     try:
-        choice = _POOLRES_SPEC.choose(operands=operands, n_rows=int(n_rows), npairs=int(pb), n_combos=int(cb))
+        choice = _POOLRES_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), npairs=int(pb), n_combos=int(cb))
     except Exception as e:
         log_throttle(logger, "_usability_pool_resident_ktc.pool_table_use_resident", logging.WARNING, "pool_table_use_resident: KTC choose() failed, caller stays on the exact host per-pair njit kernel: %s", e)
         return False

@@ -472,7 +472,7 @@ def _usability_backend_choice(n_rows: int, n_combos: int, *, operands: object = 
     if forced == "gpu":
         return "gpu"
     try:
-        return str(_USABILITY_PARALLELISM_SPEC.choose(operands=operands, n_rows=int(n_rows), n_combos=int(n_combos)))
+        return str(_USABILITY_PARALLELISM_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_combos=int(n_combos)))
     except Exception as e:
         log_throttle(logger, "_usability_njit_pool.choose", logging.WARNING, "kernel_tuning_cache choose() failed, using the size-based fallback: %s", e)
         return _usability_fallback_choice(int(n_rows), int(n_combos))

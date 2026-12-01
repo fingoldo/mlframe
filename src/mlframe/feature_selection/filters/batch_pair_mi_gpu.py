@@ -300,7 +300,7 @@ def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int, *, operands: obj
     """Per-host backend (njit_serial/njit_parallel/cuda/cupy) for this (n_samples,
     n_pairs) via the spec's choose(); maps a legacy 'njit' region (pre serial/parallel
     split) to njit_parallel."""
-    bc = _BPMI_SPEC.choose(operands=operands, n_samples=int(n_samples), n_pairs=int(n_pairs))
+    bc = _BPMI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_pairs=int(n_pairs))
     return "njit_parallel" if bc == "njit" else bc
 
 

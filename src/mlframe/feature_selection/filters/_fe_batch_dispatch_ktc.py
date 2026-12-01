@@ -89,7 +89,7 @@ def fe_batch_use_device(n_rows: int, n_cands: int, *, operands: object = None) -
     if _SPEC is None:
         return _fallback_choice(work) == "device"
     try:
-        return str(_SPEC.choose(operands=operands, n_work=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_work=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "_fe_batch_dispatch_ktc.fe_batch_use_device", logging.WARNING, "fe_batch_use_device: KTC choose() failed, using the work mark: %s", exc)
         return _fallback_choice(work) == "device"

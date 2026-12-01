@@ -58,7 +58,7 @@ def rescand_use_resident(n: int, k: int, *, operands: object = None) -> bool:
         return False
     k_bucket = min(_RESCAND_SWEEP_K, key=lambda b: abs(b - int(k)))
     try:
-        choice = _RESCAND_SPEC.choose(operands=operands, n_samples=int(n), k=int(k_bucket))
+        choice = _RESCAND_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), k=int(k_bucket))
     except Exception as e:
         log_throttle(logger, "_resident_candidate_mi_ktc.rescand_use_resident", logging.WARNING, "rescand_use_resident: KTC choose() failed, caller stays on the exact host njit batch-MI: %s", e)
         return False
@@ -222,7 +222,7 @@ def gate_grid_use_device(n: int, *, operands: object = None) -> bool:
     if _GRID_SPEC is None:
         return int(n) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_GRID_SPEC.choose(operands=operands, n_samples=int(n))) == "device"
+        return str(_GRID_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n))) == "device"
     except Exception as exc:
         log_throttle(logger, "_resident_candidate_mi_ktc.gate_grid_use_device", logging.WARNING, "gate_grid_use_device: KTC choose() failed, using the row mark: %s", exc)
         return int(n) >= DEVICE_FALLBACK_ROWS

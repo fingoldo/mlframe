@@ -22,9 +22,9 @@ def test_route_follows_the_tuner(monkeypatch):
     """With the host chosen ``raw_and_product_mi_resident`` answers None (the caller's host scorer runs); with the device chosen it returns the raw and engineered MI."""
     _cp()
     X, eng, specs, y, nbins = cb._sweep_inputs({"n_samples": 3000})
-    monkeypatch.setattr(cb, "crossbasis_device_chosen", lambda n: False)
+    monkeypatch.setattr(cb, "crossbasis_device_chosen", lambda n, **_k: False)
     assert cb.raw_and_product_mi_resident(X, eng, y, specs, nbins=nbins, basis="auto") is None
-    monkeypatch.setattr(cb, "crossbasis_device_chosen", lambda n: True)
+    monkeypatch.setattr(cb, "crossbasis_device_chosen", lambda n, **_k: True)
     got = cb.raw_and_product_mi_resident(X, eng, y, specs, nbins=nbins, basis="auto")
     assert got is not None and got[1].shape == (eng.shape[1],)
 

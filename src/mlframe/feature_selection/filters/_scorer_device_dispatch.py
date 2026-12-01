@@ -89,7 +89,7 @@ def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[
         spec = _SPECS.get(name)
     if spec is not None:
         try:
-            return bool(str(spec.choose(operands=operands, n_rows=int(n_rows), n_cols=int(n_cols))) == "device")
+            return bool(str(spec.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_cols=int(n_cols))) == "device")
         except Exception as exc:
             log_throttle(logger, "_scorer_device_dispatch.spec_choose_failed", logging.WARNING, "scorer %s: tuning-entry choice failed (%r); work-size fallback %s", name, exc, fallback)
             return fallback == "device"

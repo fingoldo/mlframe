@@ -23,7 +23,7 @@ def test_lof_scores_float32_far_from_origin_match_double(monkeypatch):
 
 def test_lof_transform_scores_nonfinite_rows_nan(monkeypatch):
     """A replay row with NaN or inf must score NaN, the finite rows keep their score."""
-    monkeypatch.setattr(_lof_gpu, "use_device_lof", lambda n: False)
+    monkeypatch.setattr(_lof_gpu, "use_device_lof", lambda n, **_k: False)
     rng = np.random.default_rng(1)
     ref = rng.normal(size=(200, 2)).astype(np.float32)
     lrd, kd, k_eff = _lof_fe._lof_fit_reference(ref, 10)

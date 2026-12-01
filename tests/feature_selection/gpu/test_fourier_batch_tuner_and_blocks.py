@@ -31,7 +31,7 @@ def test_the_batch_entry_asks_the_tuner_before_taking_the_device(monkeypatch):
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT_RESIDENT", "1")
     jobs = D._sweep_inputs({"n_samples": 6_000})[0]
     asked, ran = [], []
-    monkeypatch.setattr(D, "fourier_device_chosen", lambda n: asked.append(n) or False)
+    monkeypatch.setattr(D, "fourier_device_chosen", lambda n, **_k: asked.append(n) or False)
     monkeypatch.setattr(B, "detect_fourier_freqs_batch_gpu", lambda *a, **k: ran.append(1))
     D.detect_fourier_freqs_batch(jobs, **D._SWEEP_PARAMS)
     assert asked == [6_000] and not ran

@@ -180,7 +180,7 @@ def basis_fused_chosen(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return True
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) != "loop"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) != "loop"
     except Exception as exc:
         log_throttle(
             logger, "fe_basis_build_backend_choose_failed", logging.WARNING,

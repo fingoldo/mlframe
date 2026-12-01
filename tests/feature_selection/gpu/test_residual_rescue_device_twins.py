@@ -86,7 +86,7 @@ def test_dispatch_uses_the_device_when_chosen_and_falls_back_on_a_fault(monkeypa
 
     M = _matrix(np.float32, 5000, 20, 5)
     host = rescue._codes_matrix(M, 16, rescue.CODE_SAMPLE, rescue.MIN_ROWS, FEW_CLASSES_MAX)
-    monkeypatch.setattr(ktc, "codes_device_chosen", lambda n, p: True)
+    monkeypatch.setattr(ktc, "codes_device_chosen", lambda n, p, **_k: True)
     calls = []
     real = gpu.codes_matrix_gpu
     monkeypatch.setattr(gpu, "codes_matrix_gpu", lambda *a: (calls.append(1), real(*a))[1])
@@ -109,11 +109,11 @@ def test_the_rescue_admits_the_same_columns_on_either_backend(monkeypatch):
     pool = {f"p{i}": rng.standard_normal(n) for i in range(40)}
     pool["hit"] = np.log(np.abs(design["d0"]) + 1.5) * np.sin(design["d1"] * 2)
     y = design["d0"] ** 2 + 2.0 * pool["hit"] + rng.standard_normal(n) * 0.5
-    monkeypatch.setattr(ktc, "codes_device_chosen", lambda n_, p_: False)
-    monkeypatch.setattr(ktc, "score_device_chosen", lambda n_, p_: False)
+    monkeypatch.setattr(ktc, "codes_device_chosen", lambda n_, p_, **_k: False)
+    monkeypatch.setattr(ktc, "score_device_chosen", lambda n_, p_, **_k: False)
     want = rescue.residual_rescue(design, pool, y)
-    monkeypatch.setattr(ktc, "codes_device_chosen", lambda n_, p_: True)
-    monkeypatch.setattr(ktc, "score_device_chosen", lambda n_, p_: True)
+    monkeypatch.setattr(ktc, "codes_device_chosen", lambda n_, p_, **_k: True)
+    monkeypatch.setattr(ktc, "score_device_chosen", lambda n_, p_, **_k: True)
     got = rescue.residual_rescue(design, pool, y)
     assert [g[0] for g in got] == [w[0] for w in want] and want
     np.testing.assert_allclose([g[1] for g in got], [w[1] for w in want], rtol=1e-6)

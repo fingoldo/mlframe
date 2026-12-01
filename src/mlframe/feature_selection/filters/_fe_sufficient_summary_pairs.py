@@ -555,7 +555,7 @@ def pair_residual_backend_choice(n_samples: int, n_pairs: int, *, operands: obje
     if not _fused_gpu_available():
         return "njit"
     try:
-        choice = _PRT_SPEC.choose(operands=operands, n_samples=int(n_samples), n_pairs=int(n_pairs))
+        choice = _PRT_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_pairs=int(n_pairs))
     except Exception as e:  # nosec B110  # best-effort: the choice only picks CPU or GPU, both backends return the same result, so a broken cache cannot change the verdict
         log_throttle(logger, "pair_residual_tuning_lookup_failed", logging.WARNING, "pair residual kernel-tuning lookup failed (%r), the heuristic decides the backend", e)
         choice = _pair_residual_fallback_choice(n_samples, n_pairs)

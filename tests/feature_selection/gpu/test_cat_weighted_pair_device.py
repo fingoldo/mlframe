@@ -50,7 +50,7 @@ def test_reproducible_and_oversize_pairs_use_the_host(monkeypatch):
     r2 = g.weighted_pair_search_gpu(data, a, b, marg, nbins, y, w)
     assert np.array_equal(r1[0], r2[0])
     monkeypatch.setattr(g, "_MAX_CELLS", 150)
-    monkeypatch.setattr(g, "weighted_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(g, "weighted_device_chosen", lambda n, k, **_k: True)
     assert not g.weighted_pair_search_gpu(data, a, b, marg, nbins, y, w)[3].all()
     got = g.weighted_pair_search_dispatch(host, data, a, b, marg, nbins, y, w, np.int32)
     want = host(data, a, b, marg, nbins, y, w, np.int32)

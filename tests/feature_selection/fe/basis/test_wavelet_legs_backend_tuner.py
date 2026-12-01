@@ -31,7 +31,7 @@ def test_policy_asks_the_tuner_only_when_the_strict_flag_admits_the_device(monke
     y = ((x > 0.55) & (x < 0.7)).astype(int)
     lo, span = float(x.min()), float(x.max() - x.min())
     asked = []
-    monkeypatch.setattr(T, "wavelet_device_chosen", lambda n: asked.append(n) or False)
+    monkeypatch.setattr(T, "wavelet_device_chosen", lambda n, **_k: asked.append(n) or False)
     monkeypatch.setattr(W, "_binnedmi_gpu_enabled", lambda **k: False)
     W._select_wavelet_legs(x, y, lo, span)
     assert not asked

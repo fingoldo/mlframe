@@ -63,9 +63,9 @@ def test_dispatcher_uses_the_device_when_chosen_and_the_result_is_unchanged(monk
     """With the device forced the wrapper returns the host's values and the device launcher is called once; with it off the launcher is not called."""
     _needs_gpu()
     times, vals, gc = _data(interleaved=False)
-    monkeypatch.setattr(g, "rolling_device_chosen", lambda n: False)
+    monkeypatch.setattr(g, "rolling_device_chosen", lambda n, **_k: False)
     want = tr._rolling_stat_past_only(times, vals, gc, "7", "std")
-    monkeypatch.setattr(g, "rolling_device_chosen", lambda n: True)
+    monkeypatch.setattr(g, "rolling_device_chosen", lambda n, **_k: True)
     calls = {"n": 0}
     real = g.rolling_stat_past_only_gpu
 
@@ -83,7 +83,7 @@ def test_dispatcher_uses_the_device_when_chosen_and_the_result_is_unchanged(monk
 def test_empty_input_and_device_fault_fall_back_to_the_host(monkeypatch):
     """A device fault returns the host's answer (the dispatcher yields None) and an empty frame never reaches the device."""
     times, vals, gc = _data(n=500, entities=10)
-    monkeypatch.setattr(g, "rolling_device_chosen", lambda n: True)
+    monkeypatch.setattr(g, "rolling_device_chosen", lambda n, **_k: True)
     want_monkey = tr._rolling_stat_past_only(times, vals, gc, "7", "mean")
 
     def boom(*a, **k):

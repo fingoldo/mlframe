@@ -123,7 +123,7 @@ def use_device_parity(n_rows: int, *, operands: object = None) -> bool:
         return forced == "1"
     if _SPEC is not None:
         try:
-            return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+            return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
         except Exception as exc:
             logger.debug("parity_scan_backend: KTC choose() failed, using the floor: %s", exc)
     return int(n_rows) >= PARITY_DEVICE_MIN_ROWS

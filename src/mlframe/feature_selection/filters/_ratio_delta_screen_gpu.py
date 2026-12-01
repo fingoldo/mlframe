@@ -201,7 +201,7 @@ def ratio_pair_screen_on_device(n_rows: int, *, operands: object = None) -> bool
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "_ratio_delta_screen_gpu.ratio_pair_screen_on_device", logging.WARNING, "ratio_pair_screen_backend: KTC choose() failed, using the row-count fallback of %d rows: %s", DEVICE_FALLBACK_ROWS, exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

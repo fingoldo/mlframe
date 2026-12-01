@@ -76,6 +76,9 @@ def _install_spy_cache(monkeypatch, lookup_result=None, tuned_choice=None):
     spy_class = type("KernelTuningCache", (), {"load_or_create": staticmethod(lambda *args, **kwargs: spy)})
     monkeypatch.setattr(cache_module, "KernelTuningCache", spy_class)
     monkeypatch.setattr(_kernel_tuning, "get_kernel_tuning_cache", lambda *args, **kwargs: spy)
+    from mlframe.metrics import _gpu_metrics
+
+    monkeypatch.setattr(_gpu_metrics, "_KERNEL_TUNING_CACHE", None)  # the metrics module memoizes the process cache on first use; an earlier test may have loaded the real one
     return spy
 
 

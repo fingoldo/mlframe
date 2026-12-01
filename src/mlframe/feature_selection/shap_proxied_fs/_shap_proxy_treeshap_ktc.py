@@ -121,7 +121,7 @@ def use_gpu(n_rows: int, trees: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return _fallback(n_rows, trees) == "gpu"
     try:
-        return bool(str(_SPEC.choose(operands=operands, n_rows=int(n_rows), trees=int(trees))) == "gpu")
+        return bool(str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), trees=int(trees))) == "gpu")
     except Exception as exc:
         logger.debug("shap_proxy_treeshap_backend: KTC choose() failed (%s); work mark", exc)
         return _fallback(n_rows, trees) == "gpu"

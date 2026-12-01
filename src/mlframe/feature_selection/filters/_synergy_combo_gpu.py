@@ -248,7 +248,7 @@ def synergy_device_chosen(n: int, n_combos: int, *, operands: object = None) -> 
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         from mlframe.utils.log_throttle import log_throttle
 

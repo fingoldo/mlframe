@@ -288,7 +288,7 @@ def hinge_precheck_on_device(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "hinge_precheck_backend.ktc_choose", logging.WARNING, "hinge_precheck_backend: KTC choose() failed (%s: %s); using the row-count fallback", type(exc).__name__, exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

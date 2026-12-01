@@ -82,7 +82,7 @@ def device_quantile_chosen(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return int(n_rows) >= _DEVICE_QUANTILE_MIN_N
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "binagg_quantile_backend_choose_failed", logging.WARNING, "binagg_quantile_edges_backend: KTC choose() failed (%s: %s), using the row threshold.", type(exc).__name__, exc)
         return int(n_rows) >= _DEVICE_QUANTILE_MIN_N

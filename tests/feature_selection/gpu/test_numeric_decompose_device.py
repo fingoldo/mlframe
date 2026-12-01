@@ -44,9 +44,9 @@ def test_generators_match_with_the_device_forced(monkeypatch):
     """generate_rounding_features and generate_digit_features return identical frames on either backend."""
     _needs_gpu()
     X = pd.DataFrame({"a": _cols()[0], "b": _cols()[1]})
-    monkeypatch.setattr(ndg, "decompose_device_chosen", lambda n, p, o: False)
+    monkeypatch.setattr(ndg, "decompose_device_chosen", lambda n, p, o, **_k: False)
     r0, d0 = nd.generate_rounding_features(X), nd.generate_digit_features(X)
-    monkeypatch.setattr(ndg, "decompose_device_chosen", lambda n, p, o: True)
+    monkeypatch.setattr(ndg, "decompose_device_chosen", lambda n, p, o, **_k: True)
     r1, d1 = nd.generate_rounding_features(X), nd.generate_digit_features(X)
     pd.testing.assert_frame_equal(r1, r0)
     pd.testing.assert_frame_equal(d1, d0)

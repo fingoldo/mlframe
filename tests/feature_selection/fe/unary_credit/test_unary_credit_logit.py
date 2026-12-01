@@ -78,10 +78,10 @@ def test_the_host_and_the_device_null_name_the_same_form(case, expected, monkeyp
     device_calls = []
     original = _unary_credit_logit.try_loglik_device
     monkeypatch.setattr(_unary_credit_logit, "try_loglik_device", lambda *a, **k: device_calls.append(1) or original(*a, **k))
-    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k: "cpu")
+    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cpu")
     host = credit_columns_binary(X, y, seed=0)
     assert device_calls == []
-    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k: "cuda")
+    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cuda")
     device = credit_columns_binary(X, y, seed=0)
     assert device_calls
     for verdicts in (host, device):

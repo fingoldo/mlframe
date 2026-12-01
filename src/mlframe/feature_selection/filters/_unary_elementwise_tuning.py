@@ -117,7 +117,7 @@ def unary_elementwise_backend_choice(n_samples: int, location: str = "host", *, 
     still gate a "cupy" result on live CUDA + per-op compatibility before GPU."""
     if _UNARY_SPEC is None:
         return _unary_fallback_choice(int(n_samples), location)
-    return str(_UNARY_SPEC.choose(operands=operands, n_samples=int(n_samples), location=location))
+    return str(_UNARY_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), location=location))
 
 
 # Register with the kernel-tuner registry so retune_all / mlframe-tune-kernels

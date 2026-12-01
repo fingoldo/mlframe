@@ -292,7 +292,7 @@ def use_device_walk(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_WALK_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_bootstrap_rank_device: KTC choose() failed, using the fallback: %s", exc)
         return int(n_rows) >= DEVICE_WALK_FALLBACK_ROWS

@@ -130,10 +130,10 @@ def test_backend_choice_decides_the_path_and_a_forced_decline_raises(monkeypatch
     calls = []
     real = bits.bits_gate_mi
     monkeypatch.setattr(bits, "bits_gate_mi", lambda *a: (calls.append(1), real(*a))[1])
-    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb: "hist")
+    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb, **_k: "hist")
     gate.batch_mi_with_noise_gate_cuda_resident(*args)
     assert calls == []
-    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb: "bits")
+    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb, **_k: "bits")
     gate.batch_mi_with_noise_gate_cuda_resident(*args)
     assert calls == [1]
     monkeypatch.setattr(bits, "bits_gate_mi", lambda *a: None)

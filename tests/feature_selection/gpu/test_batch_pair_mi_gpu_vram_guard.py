@@ -228,7 +228,7 @@ def test_auto_choice_cuda_falls_back_via_row_chunked_when_vram_insufficient(monk
     data, nbins, classes_y, freqs_y, pair_a, pair_b = _build_pair_inputs()
     monkeypatch.setattr(bpmg, "_CUDA_AVAIL", True)
     monkeypatch.setattr(bpmg, "_CUPY_AVAIL", False)
-    monkeypatch.setattr(bpmg, "_batch_pair_mi_backend_choice", lambda n_samples, n_pairs: "cuda")
+    monkeypatch.setattr(bpmg, "_batch_pair_mi_backend_choice", lambda n_samples, n_pairs, **_k: "cuda")
     monkeypatch.setattr(bpmg, "_gpu_upload_fits", lambda required_bytes, **kw: False)
 
     def _boom_full(*a, **kw):
@@ -253,7 +253,7 @@ def test_auto_choice_cuda_uses_gpu_when_vram_fits(monkeypatch):
     data, nbins, classes_y, freqs_y, pair_a, pair_b = _build_pair_inputs()
     monkeypatch.setattr(bpmg, "_CUDA_AVAIL", True)
     monkeypatch.setattr(bpmg, "_CUPY_AVAIL", False)
-    monkeypatch.setattr(bpmg, "_batch_pair_mi_backend_choice", lambda n_samples, n_pairs: "cuda")
+    monkeypatch.setattr(bpmg, "_batch_pair_mi_backend_choice", lambda n_samples, n_pairs, **_k: "cuda")
     monkeypatch.setattr(bpmg, "_gpu_upload_fits", lambda required_bytes, **kw: True)
 
     calls = {"n": 0}
@@ -283,7 +283,7 @@ def test_cuda_driver_fault_falls_through_row_chunked_then_cpu(monkeypatch):
     data, nbins, classes_y, freqs_y, pair_a, pair_b = _build_pair_inputs()
     monkeypatch.setattr(bpmg, "_CUDA_AVAIL", True)
     monkeypatch.setattr(bpmg, "_CUPY_AVAIL", False)
-    monkeypatch.setattr(bpmg, "_batch_pair_mi_backend_choice", lambda n_samples, n_pairs: "cuda")
+    monkeypatch.setattr(bpmg, "_batch_pair_mi_backend_choice", lambda n_samples, n_pairs, **_k: "cuda")
     monkeypatch.setattr(bpmg, "_gpu_upload_fits", lambda required_bytes, **kw: True)
 
     def _fault(*a, **kw):

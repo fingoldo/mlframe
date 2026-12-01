@@ -97,7 +97,7 @@ def use_device_cells(n_rows: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return _basis_cells_fallback_choice(n_rows) == "device"
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_basis_cells_device: KTC choose() failed, using the fallback: %s", exc)
         return _basis_cells_fallback_choice(n_rows) == "device"

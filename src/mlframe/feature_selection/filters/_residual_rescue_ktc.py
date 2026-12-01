@@ -79,7 +79,7 @@ def score_device_chosen(n: int, p: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "residual_rescue.score_choose_failed", logging.WARNING, "residual_rescue_score_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS
@@ -184,7 +184,7 @@ def codes_device_chosen(n: int, p: int, *, operands: object = None) -> bool:
     if _CODES_SPEC is None:
         return work >= CODES_DEVICE_FALLBACK_ROWS
     try:
-        return str(_CODES_SPEC.choose(operands=operands, n_samples=work)) == "device"
+        return str(_CODES_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "residual_rescue.codes_choose_failed", logging.WARNING, "residual_rescue_codes_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= CODES_DEVICE_FALLBACK_ROWS

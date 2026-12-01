@@ -144,10 +144,10 @@ def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.nd
     within = cp.argsort(ys_pad, axis=2)
     sy = cp.ascontiguousarray(cp.take_along_axis(ys_pad, within, axis=2))
     sp = cp.ascontiguousarray((within + (cp.arange(S, dtype=within.dtype) * B)[None, :, None]).astype(cp.int32))
-    _fn(cp, "ksg_radii_strips", real)(grid, (_THREADS,), (xs, ys, sy, sp, order, np.int32(n), np.int32(p), np.int32(k), np.int32(B), np.int32(S), radius))  # launch-ok: one thread per (column, point)
+    kernel_radii(cp, real)(grid, (_THREADS,), (xs, ys, sy, sp, order, np.int32(n), np.int32(p), np.int32(k), np.int32(B), np.int32(S), radius))  # launch-ok: one thread per (column, point)
     ysorted = cp.sort(yd)
     out = cp.zeros(p, dtype=cp.float64)  # Intentional float64: digamma sums
     psi_d = cp.asarray(psi, dtype=cp.float64)  # Intentional float64: digamma table
-    _fn(cp, "ksg_marginals", real)(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)
+    kernel_marginals(cp, real)(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)
     mi = float(psi[n]) + float(psi[k]) - cp.asnumpy(out) / n
     return np.maximum(mi, 0.0)

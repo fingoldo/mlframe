@@ -163,7 +163,7 @@ def decompose_device_chosen(n: int, p: int, n_out: int, *, operands: object = No
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "numeric_decompose.choose_failed", logging.WARNING, "numeric_decompose_backend: KTC choose() failed (%s: %s); the %d-column-row floor decides", type(exc).__name__, exc, DEVICE_FALLBACK_ROWS)
         return work >= DEVICE_FALLBACK_ROWS

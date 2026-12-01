@@ -82,7 +82,7 @@ def gpu_chosen(n_subsets: int, *, operands: object = None) -> bool:
     if _SPEC is None:
         return _fallback(n_subsets) == "gpu"
     try:
-        return bool(str(_SPEC.choose(operands=operands, n_subsets=int(n_subsets))) == "gpu")
+        return bool(str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_subsets=int(n_subsets))) == "gpu")
     except Exception as exc:
         logger.debug("shap_proxy_subsetrank: KTC choose() failed (%s); subset mark", exc)
         return _fallback(n_subsets) == "gpu"

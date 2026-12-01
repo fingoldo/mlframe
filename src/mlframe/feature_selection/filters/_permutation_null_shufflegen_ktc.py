@@ -142,7 +142,7 @@ def shufflegen_use_gpu(n: int, nperm: int, *, operands: object = None) -> bool:
         return False
     pb = min(_SHUFFLEGEN_SWEEP_NPERM, key=lambda b: abs(b - int(nperm)))
     try:
-        choice = _SHUFFLEGEN_SPEC.choose(operands=operands, n_samples=int(n), nperm=int(pb))
+        choice = _SHUFFLEGEN_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), nperm=int(pb))
     except Exception as e:
         log_throttle(logger, "_permutation_null_shufflegen_ktc.shufflegen_use_gpu", logging.WARNING, "shufflegen_use_gpu: KTC choose() failed, caller uses the host gen: %s", e)
         return False
