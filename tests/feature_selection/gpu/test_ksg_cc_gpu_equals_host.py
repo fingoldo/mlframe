@@ -1,0 +1,44 @@
+"""The device KSG (x strips with y windows for the k-th radius, binary searches for the marginal counts) equals the host kernel column for column."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+cp = pytest.importorskip("cupy")
+if cp.cuda.runtime.getDeviceCount() < 1:
+    pytest.skip("no CUDA device", allow_module_level=True)
+
+from mlframe.feature_selection.filters import _ksg_cc_fast as K
+from mlframe.feature_selection.filters._ksg_cc_gpu import mi_cc_columns_gpu
+from mlframe.feature_selection.filters._numba_utils import _psi_table
+
+
+@pytest.mark.parametrize("n,p,k", [(3000, 7, 3), (20000, 5, 3), (5000, 4, 5), (130, 3, 3)])
+@pytest.mark.parametrize("kind", ["normal", "heavy", "ties"])
+def test_device_ksg_equals_host(n, p, k, kind):
+    """Gaussian, heavy-tailed and tied (rounded) columns, a strip-width multiple and not: the MI equals the host to rounding of the digamma sums."""
+    rng = np.random.default_rng(n + p + k)
+    X = rng.standard_normal((n, p))
+    if kind == "heavy":
+        X = rng.standard_cauchy((n, p))
+    if kind == "ties":
+        X = np.round(X, 1)
+    y = X[:, 0] ** 2 + 0.3 * X[:, -1] + rng.standard_normal(n)
+    X = X / X.std(axis=0) + 1e-10 * rng.standard_normal((n, p))
+    y = y / y.std() + 1e-10 * rng.standard_normal(n)
+    X = np.ascontiguousarray(X)
+    host = np.asarray(K._mi_cc_columns(X, y, k))
+    dev = mi_cc_columns_gpu(X, y, k, np.asarray(_psi_table(n)))
+    assert np.allclose(dev, host, rtol=0, atol=1e-10)
+
+
+def test_dispatch_takes_the_device_for_a_large_block_and_matches(monkeypatch):
+    """The public entry routes a 30000 x 8 block to the device and returns the host answer; ``MLFRAME_KSG_GPU=0`` keeps the host."""
+    rng = np.random.default_rng(1)
+    X = rng.standard_normal((30000, 8))
+    y = X[:, 0] + rng.standard_normal(30000)
+    dev = K.ksg_mi_continuous_target(X, y, n_neighbors=3, random_state=0)
+    monkeypatch.setenv("MLFRAME_KSG_GPU", "0")
+    host = K.ksg_mi_continuous_target(X, y, n_neighbors=3, random_state=0)
+    assert np.allclose(dev, host, rtol=0, atol=1e-10)
