@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any
 
 
 from mlframe.feature_selection.filters._mrmr_fe_step._step_name_tokens import build_candidate_provenance
@@ -178,6 +179,8 @@ def _materialise_and_fina_step3_single_column_reduces(self, st, prospective_addi
     # are promoted into ``selected_vars`` together with the unary/binary
     # ones below. They already cleared every polynom-FE gate.
     st._newly_engineered_indices = list(_polynom_engineered_indices)
+    # the parts of a dropped cross-group sum take its place (they are columns of the frame already: their cols indices)
+    st._newly_engineered_indices.extend(i for i in getattr(st, "_cross_group_sum_parts", ()) if i not in st._newly_engineered_indices)
     # a fit() MUST NOT mutate the caller's input. The pandas
     # branch below appends engineered columns via ``X[col] = ...`` IN PLACE;
     # without this guard the user's DataFrame silently grows engineered
@@ -336,6 +339,35 @@ def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fs
     return _fsc_drop
 
 
+def _cross_group_additive_sums(prospective_additions: dict, cols: Any, engineered_recipes: dict, parts_out: "list | None" = None) -> set:
+    """Names of the additive pair outputs (``add(...)`` / ``sub(...)``) whose two operands are engineered columns over at least two raw variables each and with no raw
+    variable in common: a sum of two separate signal groups. Its parts stay in the frame as columns of their own, so the selection takes the terms separately; the
+    sum would hold both terms in one column, which the target's additive structure does not call for (NT_F2: the separate terms gave the lower out-of-fold MAE
+    of a linear model, 0.0262 against 0.0308 for the fused sum, and the same MAE with an SVR).
+
+    ``parts_out`` receives the ``cols`` indices of the two operands of every dropped sum: the caller promotes them in the sum's place (a fit without a screening pass
+    after the FE step, such as the fast search, would otherwise lose both terms with the sum)."""
+    from ._step_name_tokens import _resolve_raw
+
+    out: set = set()
+    n_cols = len(cols)
+    for pair_key, entry in prospective_additions.items():
+        new_cols = entry[2] if isinstance(entry, tuple) and len(entry) > 2 else None
+        if not new_cols or not isinstance(pair_key, (tuple, list)) or len(pair_key) != 2:
+            continue
+        if not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n_cols for i in pair_key):
+            continue
+        left, right = (_resolve_raw(str(cols[i]), engineered_recipes) for i in pair_key)
+        if len(left) < 2 or len(right) < 2 or (left & right):
+            continue
+        sums = [str(nm) for nm in new_cols if str(nm).startswith(("add(", "sub("))]
+        if sums:
+            out.update(sums)
+            if parts_out is not None:
+                parts_out.extend(int(i) for i in pair_key if int(i) not in parts_out)
+    return out
+
+
 def _materialise_and_fina_step1_no_op_byte(self, prospective_additions, cols, engineered_recipes, st, num_fs_steps, verbose):
     """Step 1 of materialise_and_finalise_fe_candidates: lines starting at ``if prospective_additions:``."""
     if prospective_additions:
@@ -351,6 +383,11 @@ def _materialise_and_fina_step1_no_op_byte(self, prospective_additions, cols, en
         _clean_token_sets_fsc = [_raw_src_fsc.get(_nm, frozenset()) for _nm in _all_names_fsc if not _gates_fsc.get(_nm, ())]
 
         _fsc_drop = _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fsc, _raw_src_fsc, _clean_token_sets_fsc)
+        # the full path only: there the parts are screened again after the step; the fast search skips those passes and lost the (c, d) term with the sum
+        # (test_fast_search_recovers_signal_and_skips_the_cleanup_passes, case 2)
+        if not bool(getattr(self, "fe_fast_search", False)) and os.environ.get("MLFRAME_FE_CROSS_GROUP_SUMS_DROP", "1").strip().lower() not in ("0", "false", "off", "no"):
+            st._cross_group_sum_parts = []
+            _fsc_drop |= _cross_group_additive_sums(prospective_additions, cols, engineered_recipes, st._cross_group_sum_parts)
         if _fsc_drop:
             from mlframe.feature_selection.filters.mrmr import get_new_feature_name as _gnf_fsc
             _filtered_fsc: dict = {}
