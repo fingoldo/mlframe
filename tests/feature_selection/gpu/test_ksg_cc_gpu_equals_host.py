@@ -29,7 +29,7 @@ def test_device_ksg_equals_host(n, p, k, kind):
     y = y / y.std() + 1e-10 * rng.standard_normal(n)
     X = np.ascontiguousarray(X)
     host = np.asarray(K._mi_cc_columns(X, y, k))
-    dev = mi_cc_columns_gpu(X, y, k, np.asarray(_psi_table(n)))
+    dev = mi_cc_columns_gpu(X, y, k, np.asarray(_psi_table(n)), real=np.float64)  # Intentional float64: the double build equals the host kernel
     assert np.allclose(dev, host, rtol=0, atol=1e-10)
 
 
@@ -38,7 +38,22 @@ def test_dispatch_takes_the_device_for_a_large_block_and_matches(monkeypatch):
     rng = np.random.default_rng(1)
     X = rng.standard_normal((30000, 8))
     y = X[:, 0] + rng.standard_normal(30000)
+    monkeypatch.setenv("MLFRAME_KSG_GPU_DTYPE", "float64")
     dev = K.ksg_mi_continuous_target(X, y, n_neighbors=3, random_state=0)
     monkeypatch.setenv("MLFRAME_KSG_GPU", "0")
     host = K.ksg_mi_continuous_target(X, y, n_neighbors=3, random_state=0)
     assert np.allclose(dev, host, rtol=0, atol=1e-10)
+
+
+def test_crit_dtype_build_keeps_the_ranking_on_continuous_columns():
+    """The float32 build (the crit dtype default; whole-MRMR fits at 100000 x 100 and 60000 x 60 selected the same features with it) gives the MI of continuous columns to 1e-4 and the same order."""
+    rng = np.random.default_rng(5)
+    n, p = 20000, 12
+    X = rng.standard_normal((n, p))
+    y = sum((j + 1) * 0.1 * X[:, j] for j in range(p)) + rng.standard_normal(n)
+    X = np.ascontiguousarray(X / X.std(axis=0) + 1e-10 * rng.standard_normal((n, p)))
+    y = y / y.std() + 1e-10 * rng.standard_normal(n)
+    host = np.asarray(K._mi_cc_columns(X, y, 3))
+    f32 = mi_cc_columns_gpu(X, y, 3, np.asarray(_psi_table(n)), real=np.float32)
+    assert np.allclose(f32, host, rtol=0, atol=1e-4)
+    assert np.array_equal(np.argsort(-f32), np.argsort(-host))

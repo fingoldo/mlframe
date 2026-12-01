@@ -71,7 +71,7 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "ksg_cc_gpu.module": (
         "mlframe.feature_selection.filters._ksg_cc_gpu",
         "kernel_radii",
-        ("float64",),
+        ("float32", "float64"),
     ),
     "cmi_null_strata_gpu.strata_xy_entropy_rows": (
         "mlframe.feature_selection.filters._cmi_null_strata_gpu",

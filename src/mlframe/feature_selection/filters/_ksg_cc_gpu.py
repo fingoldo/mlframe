@@ -19,20 +19,20 @@ _THREADS = 128
 
 _SRC = r"""
 #define MAXK 16
-__device__ __forceinline__ void scan_strip(const double* X, const double* SY, const int* SP, const int s, const int B, const int n, const int a, const double xa, const double ya, const int k,
-                                           double* best) {
-    const double* syS = SY + (long long)s * B;
+__device__ __forceinline__ void scan_strip(const {REAL}* X, const {REAL}* SY, const int* SP, const int s, const int B, const int n, const int a, const {REAL} xa, const {REAL} ya, const int k,
+                                           {REAL}* best) {
+    const {REAL}* syS = SY + (long long)s * B;
     const int* spS = SP + (long long)s * B;
     const int m = min(n, s * B + B) - s * B;
     int lo = 0, hi = m;
-    if (best[k - 1] < 1.0 / 0.0) { const double ylo = ya - best[k - 1]; while (lo < hi) { const int q = (lo + hi) >> 1; if (syS[q] < ylo) lo = q + 1; else hi = q; } }
+    if (best[k - 1] < ({REAL})(1.0 / 0.0)) { const {REAL} ylo = ya - best[k - 1]; while (lo < hi) { const int q = (lo + hi) >> 1; if (syS[q] < ylo) lo = q + 1; else hi = q; } }
     for (int q = lo > 0 ? lo - 1 : 0; q < m; ++q) {
-        const double yb = syS[q];
+        const {REAL} yb = syS[q];
         if (yb - ya > best[k - 1]) break;
         const int b = spS[q];
         if (b == a) continue;
-        const double dx = fabs(X[b] - xa);
-        double d = fabs(yb - ya);
+        const {REAL} dx = fabs(X[b] - xa);
+        {REAL} d = fabs(yb - ya);
         if (dx > d) d = dx;
         if (d < best[k - 1]) {
             int i = k - 1;
@@ -42,28 +42,27 @@ __device__ __forceinline__ void scan_strip(const double* X, const double* SY, co
     }
 }
 
-// dtype-ok: the KSG inputs carry a 1e-10 relative tie-breaking noise that float32 cannot hold; distances and digamma sums are double as in the host kernel
 extern "C" __global__
-void ksg_radii_strips(const double* __restrict__ xs, const double* __restrict__ ys, const double* __restrict__ sy, const int* __restrict__ sp, const long long* __restrict__ order,
-                      const int n, const int p, const int k, const int B, const int S, double* __restrict__ radius) {
+void ksg_radii_strips(const {REAL}* __restrict__ xs, const {REAL}* __restrict__ ys, const {REAL}* __restrict__ sy, const int* __restrict__ sp, const long long* __restrict__ order,
+                      const int n, const int p, const int k, const int B, const int S, {REAL}* __restrict__ radius) {
     const long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= (long long)n * p) return;
     const int c = (int)(t / n), a = (int)(t - (long long)c * n);
-    const double* X = xs + (long long)c * n;
-    const double* Y = ys + (long long)c * n;
-    const double* SY = sy + (long long)c * S * B;
+    const {REAL}* X = xs + (long long)c * n;
+    const {REAL}* Y = ys + (long long)c * n;
+    const {REAL}* SY = sy + (long long)c * S * B;
     const int* SP = sp + (long long)c * S * B;
-    double best[MAXK];
-    for (int i = 0; i < k; ++i) best[i] = 1.0 / 0.0;
-    const double xa = X[a], ya = Y[a];
+    {REAL} best[MAXK];
+    for (int i = 0; i < k; ++i) best[i] = ({REAL})(1.0 / 0.0);
+    const {REAL} xa = X[a], ya = Y[a];
     const int home = a / B;
     scan_strip(X, SY, SP, home, B, n, a, xa, ya, k, best);
     for (int s = home + 1; s < S; ++s) { if (X[s * B] - xa > best[k - 1]) break; scan_strip(X, SY, SP, s, B, n, a, xa, ya, k, best); }
     for (int s = home - 1; s >= 0; --s) { if (xa - X[min(n, s * B + B) - 1] > best[k - 1]) break; scan_strip(X, SY, SP, s, B, n, a, xa, ya, k, best); }
-    radius[(long long)c * n + order[(long long)c * n + a]] = nextafter(best[k - 1], 0.0);
+    radius[(long long)c * n + order[(long long)c * n + a]] = nextafter(best[k - 1], ({REAL})0);
 }
 
-__device__ __forceinline__ int count_within(const double* s, const int n, const double v, const double r) {
+__device__ __forceinline__ int count_within(const {REAL}* s, const int n, const {REAL} v, const {REAL} r) {
     // first index with s >= v or |s - v| <= r (monotone in the sorted order), then the first index past the run with s <= v or |s - v| <= r: the walks' "<=" count, the same float test
     int lo = 0, hi = n;
     while (lo < hi) { const int m = (lo + hi) >> 1; if (s[m] >= v || fabs(s[m] - v) <= r) hi = m; else lo = m + 1; }
@@ -73,14 +72,13 @@ __device__ __forceinline__ int count_within(const double* s, const int n, const 
     return lo - first;
 }
 
-// dtype-ok: the KSG inputs carry a 1e-10 relative tie-breaking noise that float32 cannot hold; distances and digamma sums are double as in the host kernel
 extern "C" __global__
-void ksg_marginals(const double* __restrict__ xsorted, const double* __restrict__ xvals, const double* __restrict__ ysorted, const double* __restrict__ yvals, const double* __restrict__ radius,
-                   const double* __restrict__ psi, const int n, const int p, double* __restrict__ out) {
+void ksg_marginals(const {REAL}* __restrict__ xsorted, const {REAL}* __restrict__ xvals, const {REAL}* __restrict__ ysorted, const {REAL}* __restrict__ yvals, const {REAL}* __restrict__ radius,
+                   const {ACC}* __restrict__ psi, const int n, const int p, {ACC}* __restrict__ out) {
     const long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= (long long)n * p) return;
     const int c = (int)(t / n), i = (int)(t - (long long)c * n);
-    const double r = radius[(long long)c * n + i];
+    const {REAL} r = radius[(long long)c * n + i];
     const int cx = count_within(xsorted + (long long)c * n, n, xvals[(long long)c * n + i], r);
     const int cy = count_within(ysorted, n, yvals[i], r);
     atomicAdd(&out[c], psi[cx] + psi[cy]);
@@ -90,39 +88,54 @@ _MOD: dict = {}
 _LOCK = threading.Lock()
 
 
-def _fn(cp: Any, name: str) -> Any:
-    """``name`` of the module compiled once per process."""
+def _fn(cp: Any, name: str, real: Any = np.float64) -> Any:  # Intentional float64: the default build mirrors the host kernel
+    """``name`` of the module compiled once per process and value type (coordinates and radii in ``real``, digamma sums double)."""
+    from ._kernel_types import render
+
+    key = np.dtype(real).name
     with _LOCK:
-        mod = _MOD.get("m")
+        mod = _MOD.get(key)
         if mod is None:
-            mod = _MOD["m"] = cp.RawModule(code=_SRC)
+            mod = _MOD[key] = cp.RawModule(code=render(_SRC, real=real, acc=np.float64))  # Intentional float64: digamma sums
         return mod.get_function(name)
 
 
 def kernel_radii(cp: Any, real: Any = None) -> Any:
     """The radius kernel (register-pressure registry)."""
-    return _fn(cp, "ksg_radii_strips")
+    return _fn(cp, "ksg_radii_strips", real if real is not None else np.float64)  # Intentional float64: default build
 
 
 def kernel_marginals(cp: Any, real: Any = None) -> Any:
     """The marginal-count kernel (register-pressure registry)."""
-    return _fn(cp, "ksg_marginals")
+    return _fn(cp, "ksg_marginals", real if real is not None else np.float64)  # Intentional float64: default build
 
 
-def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.ndarray) -> np.ndarray:
+def ksg_value_dtype() -> Any:
+    """The value type of the device KSG: the crit dtype; ``MLFRAME_KSG_GPU_DTYPE=float64`` keeps the double build of the host kernel."""
+    import os
+
+    from ._fe_usability_signal import _crit_np_dtype
+
+    forced = os.environ.get("MLFRAME_KSG_GPU_DTYPE", "").strip().lower()
+    return np.dtype(forced) if forced in ("float32", "float64") else np.dtype(_crit_np_dtype())
+
+
+def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.ndarray, real: Any = None) -> np.ndarray:
     """Per-column Kraskov MI (nats, floored at 0) of the already scaled and noised ``X`` (n, p) against ``y`` (n,), ``psi`` the digamma table of ``_psi_table(n)``."""
     import cupy as cp
 
+    if real is None:
+        real = ksg_value_dtype()
     n, p = X.shape
     k = int(n_neighbors)
     if k > MAX_K or n <= k:
         raise ValueError("ksg device route: k above MAX_K or too few rows")
-    Xd = cp.asarray(np.ascontiguousarray(X.T))  # (p, n)
-    yd = cp.asarray(y)
+    Xd = cp.asarray(np.ascontiguousarray(X.T), dtype=real)  # (p, n)
+    yd = cp.asarray(y, dtype=real)
     order = cp.argsort(Xd, axis=1).astype(cp.int64)
     xs = cp.take_along_axis(Xd, order, axis=1)
     ys = yd[order]
-    radius = cp.empty((p, n), dtype=cp.float64)  # Intentional float64: KSG distances
+    radius = cp.empty((p, n), dtype=real)
     grid = ((n * p + _THREADS - 1) // _THREADS,)
     B = STRIP
     S = (n + B - 1) // B
@@ -131,10 +144,10 @@ def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.nd
     within = cp.argsort(ys_pad, axis=2)
     sy = cp.ascontiguousarray(cp.take_along_axis(ys_pad, within, axis=2))
     sp = cp.ascontiguousarray((within + (cp.arange(S, dtype=within.dtype) * B)[None, :, None]).astype(cp.int32))
-    _fn(cp, "ksg_radii_strips")(grid, (_THREADS,), (xs, ys, sy, sp, order, np.int32(n), np.int32(p), np.int32(k), np.int32(B), np.int32(S), radius))  # launch-ok: one thread per (column, point)
+    _fn(cp, "ksg_radii_strips", real)(grid, (_THREADS,), (xs, ys, sy, sp, order, np.int32(n), np.int32(p), np.int32(k), np.int32(B), np.int32(S), radius))  # launch-ok: one thread per (column, point)
     ysorted = cp.sort(yd)
     out = cp.zeros(p, dtype=cp.float64)  # Intentional float64: digamma sums
-    psi_d = cp.asarray(psi)
-    _fn(cp, "ksg_marginals")(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)
+    psi_d = cp.asarray(psi, dtype=cp.float64)  # Intentional float64: digamma table
+    _fn(cp, "ksg_marginals", real)(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)
     mi = float(psi[n]) + float(psi[k]) - cp.asnumpy(out) / n
     return np.maximum(mi, 0.0)
