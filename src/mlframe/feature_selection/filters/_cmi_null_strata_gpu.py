@@ -7,6 +7,7 @@ counts of a stratum fit a small private histogram; the entropy and occupied-cell
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from typing import Any, Optional
 
@@ -23,6 +24,14 @@ MAX_CELLS = 64
 _THREADS = 128
 #: Below this many strata the per-thread serial loops cannot fill the device, and the joint is small enough for the shared-memory count anyway.
 MIN_STRATA = 256
+#: Widest ``(x, y)`` table the wide route (``_cmi_null_strata_wide_gpu``) takes; ``MLFRAME_STRATA_WIDE=0`` switches the route off.
+MAX_CELLS_WIDE = 12288
+
+
+def wide_route_enabled() -> bool:
+    """Whether tables above ``MAX_CELLS`` cells run on the wide route (default yes; ``MLFRAME_STRATA_WIDE=0`` sends them to the dense route)."""
+    return os.environ.get("MLFRAME_STRATA_WIDE", "1").strip().lower() not in ("0", "false", "off", "no")
+
 
 # Win axis. Two kernels, one launcher; the shape rule picks (``LONG_STRATUM_ROWS``):
 #   direct (v1, ``strata_xy_entropy``): one thread per stratum reads its own run from global memory. Wins with short strata (20 rows and fewer, 5000 strata and more) and wide (x, y) tables, where the
@@ -240,7 +249,8 @@ def strata_null_cmi(cp: Any, shuffled_sorted: Any, y_sorted: Any, z_rank: Any, d
         )
         return None
     ky, h_zy, k_z, k_yz = _zy_terms(cp, dz, dy, inv_n)
-    if kx * ky > MAX_CELLS or kx > 255 or ky > 255 or S < MIN_STRATA:
+    wide = MAX_CELLS < kx * ky <= MAX_CELLS_WIDE and kx <= 255 and ky <= 255 and S >= MIN_STRATA and wide_route_enabled()
+    if (kx * ky > MAX_CELLS and not wide) or kx > 255 or ky > 255 or S < MIN_STRATA:
         log_throttle(
             logger, "cmi_null_strata_gpu_declined", logging.INFO,
             "per-stratum null CMI declined (kx=%d, ky=%d, strata=%d; needs kx*ky<=%d, codes<=255, strata>=%d); the dense route runs for this call", kx, ky, S, MAX_CELLS, MIN_STRATA,
@@ -253,7 +263,12 @@ def strata_null_cmi(cp: Any, shuffled_sorted: Any, y_sorted: Any, z_rank: Any, d
         ys8 = y_sorted.astype(cp.uint8)
         use_rows = (n >= LONG_STRATUM_ROWS * S) if variant is None else (variant == "rows")
         rk = srank if use_rows else None
-        h_xyz, k_xyz = strata_joint_entropy(cp, xs8, ys8, starts, kx, ky, rk)
+        if wide:  # a table too wide for a private histogram: sorted keys per short stratum, a shared histogram per long one
+            from ._cmi_null_strata_wide_gpu import wide_joint_entropy
+
+            h_xyz, k_xyz = wide_joint_entropy(cp, xs8, ys8, starts, kx, ky, _entropy_table(cp, n))
+        else:
+            h_xyz, k_xyz = strata_joint_entropy(cp, xs8, ys8, starts, kx, ky, rk)
         h_xz1, k_xz1 = strata_joint_entropy(cp, x_sorted.astype(cp.uint8)[None, :], cp.zeros(n, dtype=cp.uint8), starts, kx, 1, rk)
         P = int(shuffled_sorted.shape[0])
         h_xz = cp.broadcast_to(h_xz1, (P,))  # the (x, z) joint is the same for every shuffle; stays on the device

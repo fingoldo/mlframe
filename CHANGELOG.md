@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- The permutation null of the CMI gates runs on the device for a wide `(x, y)` table (up to 12288 cells per stratum, e.g. 20 candidate levels against 20 target classes of a continuous target): short strata are counted by one thread each from sorted keys, the few long ones by a shared histogram per block, instead of the dense route that zeroed and scanned `Kx * Kyz` cells per permutation. One null of 25 permutations at 100000 rows and 11717 strata: 29.6 ms -> 4.05 ms, the CMI equal to 1e-15; the continuous 100000 x 100 fit: `materialise_and_finalise` 16.2 -> 8.0 s, wall 107.9 -> 100.8 s, selection unchanged. `MLFRAME_STRATA_WIDE=0` restores the dense route.
+
 - The device family gate applies to a continuous target: a class-tiled null kernel serves label sets of more than 12 classes at 30000 rows (the shared-memory kernel cannot hold them), so the pair family gate no longer runs on the host with a 2.5 GB copy of the codes back (`pair_family_gate` 9-12 s of a 100000 x 100 continuous fit became under 0.1 s a call); `MLFRAME_FAMILY_BITS_V4=0` turns it off. The pair candidates of the recompute path are materialised, binned and gated on the device and stay resident for the MI and family gates.
 
 - Every fit keeps an execution log: one record per timed stage with its start and end (epoch seconds), thread, nesting, current CUDA device, free VRAM / cupy pool / process RSS at the start and the end, the number of stages in flight, the kernel-tuning decisions taken inside it and the annotations of the kernels (row and column counts, residency of the codes, the kernel variant that ran). `MRMR.fe_execution_log_` is the list, `MRMR.get_fe_execution_log()` the frame; about 50 microseconds a record, `MLFRAME_EXEC_LOG=0` switches it off.
