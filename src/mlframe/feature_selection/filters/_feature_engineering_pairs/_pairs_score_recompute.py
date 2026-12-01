@@ -10,6 +10,7 @@ from typing import Any
 import logging
 from timeit import default_timer as timer
 import numpy as np
+from .. import _fe_execution_log as _xlog
 from ._pairs_chunk_codes import ChunkCodes, LazyCodeColumn
 from ._pairs_code_bins import code_table_bins, scrub_nonfinite
 from .._numba_utils import rows_to_columns
@@ -128,6 +129,7 @@ def _replay_pending_scores(st, pending, scores, fe_print_best_mis_only, verbose,
 def _bin_held_block(blk, meta, pending, st, need_recompute_map, config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array) -> None:
     """Clean and quantile-bin the ``len(meta)`` columns held in ``blk`` in one call, and queue each (config, codes) entry on ``pending`` in order."""
     _n_held = len(meta)
+    _xlog.count(recompute_blocks_host=1, recompute_candidates_host=_n_held)
     _vals = rows_to_columns(blk[:_n_held])  # ``blk`` holds one candidate per row
     scrub_nonfinite(_vals)
     _codes = None
@@ -210,6 +212,8 @@ def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by
         log_throttle(logger, "pairs_recompute_device_block", logging.WARNING, "pair recompute: the device block failed, the host redoes it", exc_info=True)
         return False
     each = (timer() - started) / max(1, len(meta))
+    _xlog.count(recompute_blocks_device=1, recompute_candidates_device=len(meta))
+    _xlog.annotate(codes_residency="device" if isinstance(chunk, ChunkCodes) else "host")
     for _c, (_tp, _nm, _uw, _idx) in enumerate(meta):
         _config = (_tp, _nm, _idx)
         _col_codes = codes[:, _c]

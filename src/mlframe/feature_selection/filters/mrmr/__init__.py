@@ -178,6 +178,9 @@ MRMR.partial_fit = _partial_fit_func
 
 from .._mrmr_fe_provenance import get_fe_report as _get_fe_report_func
 MRMR.get_fe_report = _get_fe_report_func
+from .._fe_execution_log import execution_log_frame as _execution_log_frame
+
+MRMR.get_fe_execution_log = _execution_log_frame
 
 # W2 provenance self-audit accessor: surviving engineered recipe.kinds that
 # resolved to ``engineered_unknown`` (deliberate ``factorize`` on a clean fit;

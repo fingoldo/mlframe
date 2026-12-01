@@ -13,6 +13,7 @@ would not fit the card), and the caller then runs the host gate.
 from __future__ import annotations
 
 import logging
+from . import _fe_execution_log as _xlog
 from typing import Any, Optional, Sequence
 
 import numpy as np
@@ -355,6 +356,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             widths = [int(d.shape[1]) for d in devs]
             devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
+        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="device")
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:
@@ -387,6 +389,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             flags[gray] = _permutation_pass_flags_with(fam.null_max, observed_max[gray], alpha, n_perm, seed)
         return [bool(f) for f in flags]
     except _NotApplicableError as exc:
+        _xlog.annotate(family_gate="host", family_gate_reason=str(exc))
         log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.INFO, "device family gate does not apply (%s); the host gate runs", exc)
         return None
     except Exception as exc:  # any device failure: the host gate gives the decisions
