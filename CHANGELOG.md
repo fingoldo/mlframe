@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- `fe_hybrid_orth_auto_scorer_enable` and `fe_hybrid_orth_ensemble_enable` default to False again: whole-MRMR ablations on 17 targets (two 100000 x 100 frames, fifteen 6000-row frames built from the signals of the biz_val tests of the four hybrid-orth variants) found no selection or held-out score they changed, and they cost 19-34 s and 21-25 s of a 100000 x 100 continuous fit; `fe_hybrid_orth_adaptive_degree_enable` and `fe_hybrid_orth_conditional_routing_enable` stay on (the high-degree polynomial signals depend on them). Pass the flags as True to run the scorer pools.
+
 - A frame with a pandas categorical column no longer takes the residual rescue down (`np.issubdtype` raised `TypeError` on the category dtype in three stages; `is_number_dtype` answers False for it), and a pair operand with missing values no longer enters the regression design of the interaction credit as a main effect, where its decomposition did not converge and the whole credit stage was skipped on every continuous target with a NaN column.
 
 - The CMI gate of the binned numeric aggregates scores the statistics of one (group, aggregate) pair in one batched device workload (364 blocking per-candidate CMI calls became 91 in a 100000 x 100 fit); values equal the per-candidate ones to 1e-15.

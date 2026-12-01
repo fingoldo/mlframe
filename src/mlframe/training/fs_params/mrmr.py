@@ -369,9 +369,9 @@ class MRMRParams(BaseModel):
     fe_hybrid_orth_tc_n_bins: int = 10
     fe_hybrid_orth_cmim_enable: bool = True
     fe_hybrid_orth_cmim_n_bins: int = 10
-    fe_hybrid_orth_auto_scorer_enable: bool = True
+    fe_hybrid_orth_auto_scorer_enable: bool = False
     fe_hybrid_orth_auto_scorer_n_boot: int = 5
-    fe_hybrid_orth_ensemble_enable: bool = True
+    fe_hybrid_orth_ensemble_enable: bool = False
     fe_hybrid_orth_ensemble_aggregator: Literal["mean_rank", "borda_count", "reciprocal_rank", "mutual_top_k"] = "mean_rank"
     fe_hybrid_orth_ensemble_scorers: tuple = ("plug_in", "ksg", "copula", "dcor", "hsic")
     fe_hybrid_orth_meta_enable: bool = True
