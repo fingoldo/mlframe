@@ -277,7 +277,8 @@ def linear_oos_gain_each(std_full: Mapping[str, Optional[np.ndarray]], names: "l
     out: "dict[str, tuple[float, float]]" = {name: (0.0, 0.0) for name in names}
     if not keys:
         return out
-    base = stack_columns([*(std_full[k] for k in keys), np.ones(n)])
+    present: "list[np.ndarray]" = [c for c in (std_full[k] for k in keys) if c is not None]
+    base = stack_columns([*present, np.ones(n)])
     a_even, a_odd = base[even], base[odd]
     # Intentional float64: the Gram matrix squares the condition number, so it is formed and solved in double precision
     a64 = a_even.astype(np.float64)
