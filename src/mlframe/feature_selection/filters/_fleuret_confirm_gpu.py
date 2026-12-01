@@ -391,12 +391,12 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def fleuret_confirm_on_device(n_rows: int) -> bool:
+def fleuret_confirm_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a window of candidates of ``n_rows`` rows is rechecked on the device: the per-host kernel-tuning cache, else the row mark."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fleuret_confirm_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -480,7 +480,7 @@ def precompute_window(ctx: Any, candidates: Sequence[tuple], gains: Sequence[flo
         return
     from ._numba_utils import count_cand_nbins
 
-    if not fleuret_confirm_on_device(int(ctx.data_copy.shape[0])):
+    if not fleuret_confirm_on_device(int(ctx.data_copy.shape[0]), operands=(ctx.data_copy,)):
         return
     sel = tuple(ctx.selected_vars)
     store = _window_store(ctx)
@@ -504,7 +504,7 @@ def precompute_window(ctx: Any, candidates: Sequence[tuple], gains: Sequence[flo
 def device_recheck(ctx: Any, X: tuple, next_best_gain: float, base_seed: int) -> Optional[tuple]:
     """``(nfailed, nchecked)`` of the recheck of the single candidate ``X`` from one device launch, following the route the recheck takes (:func:`uses_worker_segments`: the scoring toggles, the worker
     segments), or ``None`` when the device path does not apply (the caller runs the host kernels)."""
-    if not _settings_supported(ctx) or not fleuret_confirm_on_device(int(ctx.data_copy.shape[0])):
+    if not _settings_supported(ctx) or not fleuret_confirm_on_device(int(ctx.data_copy.shape[0]), operands=(ctx.data_copy,)):
         return None
     sel = tuple(ctx.selected_vars)
     got = fleuret_confirm_batch(

@@ -242,13 +242,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def synergy_device_chosen(n: int, n_combos: int) -> bool:
+def synergy_device_chosen(n: int, n_combos: int, *, operands: object = None) -> bool:
     """Whether ``n_combos`` combos over ``n`` rows are scored on the device: the per-host cache by rows x combos, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(n_combos)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
     except Exception as exc:
         from mlframe.utils.log_throttle import log_throttle
 
@@ -259,7 +259,7 @@ def synergy_device_chosen(n: int, n_combos: int) -> bool:
 def combo_mm_mi_dispatch(host: Any, code_cols: "Sequence[np.ndarray] | Mapping[int, np.ndarray]", combos: Sequence[Sequence[int]], cards: "Sequence[int] | Mapping[int, int]", target: np.ndarray, kt: int) -> np.ndarray:
     """The MM-corrected joint MI of every combo: on the device when the tuned choice says so and a device is usable (combos over the table limit, and every combo after a device fault, from ``host``), else ``host``.
     ``host(code_cols, combos, cards, target, kt)`` returns the array of values on the host."""
-    if len(combos) and synergy_device_chosen(int(target.shape[0]), len(combos)):
+    if len(combos) and synergy_device_chosen(int(target.shape[0]), len(combos), operands=(target,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

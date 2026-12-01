@@ -436,12 +436,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def crossbasis_device_chosen(n_rows: int) -> bool:
+def crossbasis_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether the cross-basis scoring of ``n_rows`` rows is made on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "_gpu_resident_cross_basis.crossbasis_device_chosen", logging.WARNING, "crossbasis_gate_backend: KTC choose() failed, using the floor: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -487,7 +487,7 @@ def product_mi_many_targets_resident(
     if engineered_X is None or engineered_X.shape[1] == 0 or len(ys) == 0 or len(col_specs) != engineered_X.shape[1]:
         return None
     try:
-        if not crossbasis_device_chosen(len(raw_X)):
+        if not crossbasis_device_chosen(len(raw_X), operands=(raw_X,)):
             return None
         return _product_mi_blocked_many(cp, raw_X, list(col_specs), list(ys), nbins, basis)
     except Exception as _exc:
@@ -529,7 +529,7 @@ def raw_and_product_mi_resident(
         if len(col_specs) != engineered_X.shape[1]:
             # Spec / column-count mismatch -> bail to the host scorer (never emit a misaligned ratio).
             return None
-        if not crossbasis_device_chosen(len(raw_X)):
+        if not crossbasis_device_chosen(len(raw_X), operands=(raw_X,)):
             return None  # the kernel-tuning entry says the host scorer is faster at this row count: the caller runs it
         eng_mi = _product_mi_blocked(cp, raw_X, list(col_specs), y, nbins, basis)
         # RAW baseline through the SAME resident plug-in (uploaded once via the operand cache). The host scorer's

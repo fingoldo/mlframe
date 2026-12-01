@@ -373,7 +373,7 @@ def _rank_scores(mat: np.ndarray, ia: np.ndarray, ib: np.ndarray, ic: Optional[n
 
     mods_arr = np.asarray(mods, dtype=np.int64)
     n_cls = int(ysub.max()) + 1
-    if rank_backend_choice(int(ia.shape[0]) * (3 if ic is None else 1)) == "gpu":
+    if rank_backend_choice(int(ia.shape[0]) * (3 if ic is None else 1), operands=(ia,)) == "gpu":
         out = residue_rank_scores_gpu(mat, ia, ib, ic, mods_arr, ysub, n_cls)
         if out is not None:
             return out

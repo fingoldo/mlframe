@@ -331,7 +331,7 @@ def _count_nfailed_joint_indep_cupy(
 _count_nfailed_joint_indep_serial = njit(cache=True)(getattr(_count_nfailed_joint_indep_prange, "py_func", _count_nfailed_joint_indep_prange))
 
 
-def _perm_kernel_backend_choice(n_samples: int, n_perms: int) -> str:
+def _perm_kernel_backend_choice(n_samples: int, n_perms: int, *, operands: object = None) -> str:
     """Per-host backend (cpu_serial/cpu_parallel/cupy) via the spec's choose(); maps a
     legacy 'cpu' region (pre serial/parallel split) to cpu_parallel."""
     from ._cat_confirm_permutation_tuning import _CAT_PERM_SPEC, _perm_kernel_fallback_choice
@@ -339,7 +339,7 @@ def _perm_kernel_backend_choice(n_samples: int, n_perms: int) -> str:
     if _CAT_PERM_SPEC is None:
         bc = _perm_kernel_fallback_choice(int(n_samples), int(n_perms))
     else:
-        bc = _CAT_PERM_SPEC.choose(n_samples=int(n_samples), n_perms=int(n_perms))
+        bc = _CAT_PERM_SPEC.choose(operands=operands, n_samples=int(n_samples), n_perms=int(n_perms))
     return "cpu_parallel" if bc == "cpu" else bc
 
 

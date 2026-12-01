@@ -115,7 +115,7 @@ def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_clas
         return None
 
 
-def use_device_parity(n_rows: int) -> bool:
+def use_device_parity(n_rows: int, *, operands: object = None) -> bool:
     """Whether a parity scan over ``n_rows`` rows runs on the device: ``MLFRAME_PARITY_DEVICE=0|1`` forces a path, else the per-host kernel-tuning entry ``parity_scan_backend`` (swept over the row count),
     else ``PARITY_DEVICE_MIN_ROWS`` rows (the measured crossover, see the profile note)."""
     forced = os.environ.get("MLFRAME_PARITY_DEVICE", "").strip()
@@ -123,7 +123,7 @@ def use_device_parity(n_rows: int) -> bool:
         return forced == "1"
     if _SPEC is not None:
         try:
-            return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+            return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
         except Exception as exc:
             logger.debug("parity_scan_backend: KTC choose() failed, using the floor: %s", exc)
     return int(n_rows) >= PARITY_DEVICE_MIN_ROWS

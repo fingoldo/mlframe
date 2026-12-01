@@ -85,14 +85,14 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def fourier_device_chosen(n_rows: int) -> bool:
+def fourier_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether jobs of ``n_rows`` rows run the device batch: forced by ``MLFRAME_CMI_GPU=1``, else the per-host kernel-tuning cache (fallback ``DEVICE_FALLBACK_ROWS``)."""
     if os.environ.get("MLFRAME_CMI_GPU", "") == "1":
         return True
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_fourier_batch_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -141,7 +141,7 @@ def detect_fourier_freqs_batch(
         try:
             from .._gpu_strict_fe._entry import fe_gpu_strict_resident_enabled
 
-            if fe_gpu_strict_resident_enabled() and fourier_device_chosen(int(np.median([np.size(j[0]) for j in jobs]))):
+            if fe_gpu_strict_resident_enabled() and fourier_device_chosen(int(np.median([np.size(j[0]) for j in jobs])), operands=(jobs[0][0],)):
                 from .._fourier_detect_cap import get_fourier_detect_max_n
                 from ._fourier_batch_gpu import detect_fourier_freqs_batch_gpu
                 from .._fe_env_switch import fused_switch_enabled

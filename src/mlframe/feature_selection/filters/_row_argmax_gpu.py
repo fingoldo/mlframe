@@ -141,7 +141,7 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def row_argmax_on_device(n_rows: int) -> bool:
+def row_argmax_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether the row argmax of host-resident columns of ``n_rows`` rows runs on the device: ``MLFRAME_ROW_ARGMAX_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark.
 
     Resident (already device) columns always take the device kernel: no transfer is paid there."""
@@ -151,7 +151,7 @@ def row_argmax_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "row_argmax.choose_failed", logging.WARNING, "row_argmax_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

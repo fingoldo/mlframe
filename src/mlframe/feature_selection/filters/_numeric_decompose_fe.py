@@ -175,7 +175,7 @@ def _device_columns(X: pd.DataFrame, cols: Sequence[str], kind: int, params: Seq
         return None
     from ._numeric_decompose_gpu import decompose_columns_gpu, decompose_device_chosen
 
-    if not decompose_device_chosen(len(X), len(cols), len(params)):
+    if not decompose_device_chosen(len(X), len(cols), len(params), operands=(X,)):
         return None
     try:
         from ._gpu_policy import cuda_available_for_run

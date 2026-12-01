@@ -284,7 +284,7 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
         _release_pool_cache(cp)
 
 
-def use_device_walk(n_rows: int) -> bool:
+def use_device_walk(n_rows: int, *, operands: object = None) -> bool:
     """Whether ``n_rows`` rows take the device walk: ``MLFRAME_BOOTSTRAP_RANK_DEVICE=0|1`` forces a path, else the per-host tuner (fallback: the host walk)."""
     forced = os.environ.get("MLFRAME_BOOTSTRAP_RANK_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -292,7 +292,7 @@ def use_device_walk(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_WALK_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_bootstrap_rank_device: KTC choose() failed, using the fallback: %s", exc)
         return int(n_rows) >= DEVICE_WALK_FALLBACK_ROWS

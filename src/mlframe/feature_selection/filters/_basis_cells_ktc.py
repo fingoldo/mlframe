@@ -89,7 +89,7 @@ except Exception as e:
     _SPEC = None
 
 
-def use_device_cells(n_rows: int) -> bool:
+def use_device_cells(n_rows: int, *, operands: object = None) -> bool:
     """Whether the basis cells of an ``n_rows`` frame are built on the device: env override, else the per-host cache, else the measured fallback."""
     forced = os.environ.get("MLFRAME_BASIS_CELLS_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -97,7 +97,7 @@ def use_device_cells(n_rows: int) -> bool:
     if _SPEC is None:
         return _basis_cells_fallback_choice(n_rows) == "device"
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_basis_cells_device: KTC choose() failed, using the fallback: %s", exc)
         return _basis_cells_fallback_choice(n_rows) == "device"

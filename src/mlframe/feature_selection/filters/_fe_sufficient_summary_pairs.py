@@ -550,12 +550,12 @@ _PRT_SPEC = kernel_tuner(
 )
 
 
-def pair_residual_backend_choice(n_samples: int, n_pairs: int) -> str:
+def pair_residual_backend_choice(n_samples: int, n_pairs: int, *, operands: object = None) -> str:
     """Per-host backend (``"njit"`` or ``"gpu_fused"``) for this shape through the kernel-tuning cache, with the heuristic as the fallback."""
     if not _fused_gpu_available():
         return "njit"
     try:
-        choice = _PRT_SPEC.choose(n_samples=int(n_samples), n_pairs=int(n_pairs))
+        choice = _PRT_SPEC.choose(operands=operands, n_samples=int(n_samples), n_pairs=int(n_pairs))
     except Exception as e:  # nosec B110  # best-effort: the choice only picks CPU or GPU, both backends return the same result, so a broken cache cannot change the verdict
         log_throttle(logger, "pair_residual_tuning_lookup_failed", logging.WARNING, "pair residual kernel-tuning lookup failed (%r), the heuristic decides the backend", e)
         choice = _pair_residual_fallback_choice(n_samples, n_pairs)
@@ -578,7 +578,7 @@ def pair_residual_test(raw_codes: np.ndarray, raw_nbins: np.ndarray, r_codes: np
     if p < 2:
         return None
     n_pairs = p * (p - 1) // 2
-    chosen = pair_residual_backend_choice(n, n_pairs) if backend is None else backend
+    chosen = pair_residual_backend_choice(n, n_pairs, operands=(raw_codes,)) if backend is None else backend
     chosen = "gpu_fused" if chosen == "gpu" else chosen
     budget = PAIR_WORK_BUDGET
     stride = 1

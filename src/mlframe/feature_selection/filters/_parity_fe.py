@@ -143,7 +143,7 @@ def _scan_parity_columns(usable: list, y_arr: np.ndarray) -> "list[tuple[float, 
         from ._parity_gpu import parity_mi_grids_gpu, use_device_parity
 
         n_rows = len(usable[batch[0]][1])
-        if use_device_parity(n_rows):
+        if use_device_parity(n_rows, operands=(usable[batch[0]][1],)):
             grids = [_parity_grid(usable[i][1]) for i in batch]
             ok_idx = [j for j, g in enumerate(grids) if g.size]
             y_codes = _dense_codes(y_arr)

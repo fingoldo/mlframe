@@ -193,13 +193,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def weighted_device_chosen(n: int, n_pairs: int) -> bool:
+def weighted_device_chosen(n: int, n_pairs: int, *, operands: object = None) -> bool:
     """Whether ``n_pairs`` pairs over ``n`` rows are scored on the device: the per-host cache by rows x pairs, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(n_pairs)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
     except Exception as exc:
         logger.debug("cat_weighted_pair_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS
@@ -209,7 +209,7 @@ def weighted_pair_search_dispatch(
     host: Any, factors_data: np.ndarray, pairs_a: np.ndarray, pairs_b: np.ndarray, marginal_mi: np.ndarray, nbins: np.ndarray, classes_y: np.ndarray, weights: np.ndarray, dtype: Any
 ) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(joint_mi, ii, n_uniq)`` of the weighted pair search: on the device when the tuned choice says so and a device is usable (pairs over the table limit, and everything after a device fault, from ``host``), else ``host``."""
-    if pairs_a.shape[0] and weighted_device_chosen(factors_data.shape[0], pairs_a.shape[0]):
+    if pairs_a.shape[0] and weighted_device_chosen(factors_data.shape[0], pairs_a.shape[0], operands=(factors_data,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

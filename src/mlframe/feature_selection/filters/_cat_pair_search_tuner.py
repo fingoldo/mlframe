@@ -70,12 +70,12 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def cat_pair_search_on_device(n_rows: int) -> bool:
+def cat_pair_search_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether the pair search of ``n_rows`` rows takes the device kernels: the per-host kernel-tuning cache, else the ``DEVICE_FALLBACK_ROWS`` mark."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("cat_pair_search_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

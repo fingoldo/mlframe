@@ -68,7 +68,7 @@ def route_columns_on_device(X: Any, cols: Sequence[str], y: Any, degrees: Sequen
         log_throttle(logger, "univariate_route_device_imports", logging.DEBUG, "device routing of the univariate columns unavailable (%s: %s)", type(exc).__name__, exc)
         return {}
     n = len(X)
-    if y is None or aux_pool is not None or not fe_gpu_resident_basis_mi_enabled() or not fe_gpu_routing_enabled() or not use_device_cells(n):
+    if y is None or aux_pool is not None or not fe_gpu_resident_basis_mi_enabled() or not fe_gpu_routing_enabled() or not use_device_cells(n, operands=(X,)):
         return {}
     bases = list(evaluable_bases())
     if any(b not in device_bases() for b in bases):

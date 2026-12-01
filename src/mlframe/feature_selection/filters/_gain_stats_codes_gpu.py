@@ -216,7 +216,7 @@ def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, e
 
 def main_effect_z_columns(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, even: np.ndarray, base: float) -> Optional[np.ndarray]:
     """:func:`main_effect_z_device` when the tuner says the device for this row count, else ``None`` (the caller's host loop)."""
-    if len(cols) and quantile_codes_on_device(int(length_of(cols[0]))):
+    if len(cols) and quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         return main_effect_z_device(cols, bins, t, even, base)
     return None
 
@@ -265,7 +265,7 @@ def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.
 def plugin_mi_columns(cols: Sequence[np.ndarray], bins: int, y_codes: np.ndarray, ky: int) -> np.ndarray:
     """``(k,)`` plug-in MI of the ``bins``-level quantile codes of each column with ``y_codes``: :func:`plugin_mi_columns_device` when the tuner says the device for this row count, else the host
     codes and the compiled plug-in MI per column."""
-    if len(cols) and quantile_codes_on_device(int(length_of(cols[0]))):
+    if len(cols) and quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         got = plugin_mi_columns_device(cols, bins, y_codes, ky)
         if got is not None:
             return got
@@ -314,12 +314,12 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def quantile_codes_on_device(n_rows: int) -> bool:
+def quantile_codes_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a block of columns of ``n_rows`` rows is coded on the device: the per-host kernel-tuning cache, else the ``DEVICE_FALLBACK_ROWS`` mark."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("gain_stats_codes_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -331,7 +331,7 @@ def quantile_codes_columns(cols: Sequence[np.ndarray], bins: Any) -> list:
     bin_list = _bin_list(bins)
     if len(cols) == 0:
         return [np.empty((0, 0), dtype=np.int64) for _ in bin_list]
-    if quantile_codes_on_device(int(length_of(cols[0]))):
+    if quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         got = quantile_codes_columns_device(cols, bin_list)
         if got is not None:
             return got

@@ -157,13 +157,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def decompose_device_chosen(n: int, p: int, n_out: int) -> bool:
+def decompose_device_chosen(n: int, p: int, n_out: int, *, operands: object = None) -> bool:
     """Whether ``p`` columns over ``n`` rows make their ``n_out`` outputs on the device: the per-host cache by the work ``n * p * n_out``, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(p) * int(n_out)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "numeric_decompose.choose_failed", logging.WARNING, "numeric_decompose_backend: KTC choose() failed (%s: %s); the %d-column-row floor decides", type(exc).__name__, exc, DEVICE_FALLBACK_ROWS)
         return work >= DEVICE_FALLBACK_ROWS

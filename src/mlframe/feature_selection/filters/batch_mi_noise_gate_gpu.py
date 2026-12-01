@@ -408,7 +408,7 @@ def _noise_gate_bits_matrix(d_disc, nbins_arr, d_y, K_y, n, K, gate=None, observ
         return None
     from ._batch_mi_noise_gate_bits import bits_gate_mi, noise_gate_backend_choice
 
-    if forced is None and noise_gate_backend_choice(n, K, K_y, int(np.max(nbins_arr))) != "bits":
+    if forced is None and noise_gate_backend_choice(n, K, K_y, int(np.max(nbins_arr)), operands=(d_disc,)) != "bits":
         return None
     mi = bits_gate_mi(d_disc, nbins_arr, d_y, K_y, gate, observed_key)
     if mi is None and forced == "bits":

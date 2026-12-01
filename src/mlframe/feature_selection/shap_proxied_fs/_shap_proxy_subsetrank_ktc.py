@@ -77,12 +77,12 @@ def _register() -> Any:
 _SPEC: Any = _register()
 
 
-def gpu_chosen(n_subsets: int) -> bool:
+def gpu_chosen(n_subsets: int, *, operands: object = None) -> bool:
     """Whether ``n_subsets`` subsets go to the GPU kernel: the per-host tuning cache, else the subset-count mark."""
     if _SPEC is None:
         return _fallback(n_subsets) == "gpu"
     try:
-        return bool(str(_SPEC.choose(n_subsets=int(n_subsets))) == "gpu")
+        return bool(str(_SPEC.choose(operands=operands, n_subsets=int(n_subsets))) == "gpu")
     except Exception as exc:
         logger.debug("shap_proxy_subsetrank: KTC choose() failed (%s); subset mark", exc)
         return _fallback(n_subsets) == "gpu"

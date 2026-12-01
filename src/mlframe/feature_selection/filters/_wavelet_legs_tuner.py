@@ -84,14 +84,14 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def wavelet_device_chosen(n_rows: int) -> bool:
+def wavelet_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether ``n_rows`` rows take the device-born route: forced by ``MLFRAME_CMI_GPU=1``, else the per-host kernel-tuning cache (fallback ``DEVICE_FALLBACK_ROWS``)."""
     if os.environ.get("MLFRAME_CMI_GPU", "") == "1":
         return True
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "_wavelet_legs_tuner.choose", logging.WARNING, "fe_wavelet_legs_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

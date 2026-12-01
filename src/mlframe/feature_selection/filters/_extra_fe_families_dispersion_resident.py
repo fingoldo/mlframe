@@ -430,12 +430,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def dispersion_device_chosen(n_rows: int) -> bool:
+def dispersion_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether the dispersion gate of ``n_rows`` rows is scored on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("dispersion_gate_backend: KTC choose() failed, using the floor: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -503,7 +503,7 @@ def local_mi_gate_dispersion_resident(
         return None
     if not isinstance(enc_df, pd.DataFrame) or enc_df.shape[1] == 0:
         return []
-    if raw_X is not None and not dispersion_device_chosen(len(raw_X)):
+    if raw_X is not None and not dispersion_device_chosen(len(raw_X), operands=(raw_X,)):
         return None  # the kernel-tuning entry says the host gate scores this row count faster: the caller runs it
     cand_cols = [c for c in enc_df.columns if pd.api.types.is_numeric_dtype(enc_df[c])]
     if not cand_cols:

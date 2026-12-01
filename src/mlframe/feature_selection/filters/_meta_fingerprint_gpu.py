@@ -187,7 +187,7 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def fingerprint_moments_on_device(n_rows: int) -> bool:
+def fingerprint_moments_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a block of columns of ``n_rows`` rows is summarised on the device: ``MLFRAME_META_FINGERPRINT_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_META_FINGERPRINT_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -195,7 +195,7 @@ def fingerprint_moments_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "meta_fingerprint_gpu.ktc_choose", logging.WARNING, "meta_fingerprint_backend: KTC choose() failed (%s); using the row-count fallback", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -211,7 +211,7 @@ def column_moments(xs: np.ndarray, yc: Optional[np.ndarray] = None) -> np.ndarra
     if yc is not None and int(yc.shape[0]) != n:
         raise ValueError(f"column_moments: yc has {int(yc.shape[0])} rows, the columns have {n}")
     width = column_block_width(n)
-    on_device = fingerprint_moments_on_device(n)
+    on_device = fingerprint_moments_on_device(n, operands=(xs,))
     parts = []
     for a in range(0, int(xs.shape[0]), width):
         block = xs[a : a + width]

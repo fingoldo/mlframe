@@ -116,12 +116,12 @@ def _register() -> Any:
 _SPEC: Any = _register()
 
 
-def use_gpu(n_rows: int, trees: int) -> bool:
+def use_gpu(n_rows: int, trees: int, *, operands: object = None) -> bool:
     """Whether ``n_rows`` rows of an ensemble of ``trees`` trees go to the device kernel: the per-host tuning cache, else the work mark."""
     if _SPEC is None:
         return _fallback(n_rows, trees) == "gpu"
     try:
-        return bool(str(_SPEC.choose(n_rows=int(n_rows), trees=int(trees))) == "gpu")
+        return bool(str(_SPEC.choose(operands=operands, n_rows=int(n_rows), trees=int(trees))) == "gpu")
     except Exception as exc:
         logger.debug("shap_proxy_treeshap_backend: KTC choose() failed (%s); work mark", exc)
         return _fallback(n_rows, trees) == "gpu"

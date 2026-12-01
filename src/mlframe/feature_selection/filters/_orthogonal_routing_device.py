@@ -104,7 +104,7 @@ def routing_scores_on_device(
         log_throttle(logger, "routing_device_imports", logging.DEBUG, "routing device path unavailable (%s: %s)", type(exc).__name__, exc)
         return None
     n = len(X)
-    if not fe_gpu_resident_basis_mi_enabled() or not (force or use_device_cells(n)):
+    if not fe_gpu_resident_basis_mi_enabled() or not (force or use_device_cells(n, operands=(X,))):
         return None
     if any(b not in device_bases() for b in candidate_bases):
         return None  # a basis without a device port would silently lose its cells

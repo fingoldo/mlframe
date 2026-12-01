@@ -127,7 +127,7 @@ def _lof_transform(X_new: np.ndarray, X_ref: np.ndarray, lrd_ref: np.ndarray, k_
     from ._lof_gpu import lof_transform_gpu, use_device_lof
 
     scored = None
-    if use_device_lof(int(X_new.shape[0])):
+    if use_device_lof(int(X_new.shape[0]), operands=(X_new,)):
         scored = lof_transform_gpu(X_new, X_ref, lrd_ref, k_distance_ref, k_eff)
     if scored is None:
         scored = _lof_transform_host(X_new, X_ref, lrd_ref, k_distance_ref, k_eff)

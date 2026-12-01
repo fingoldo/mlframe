@@ -107,7 +107,7 @@ def _shufflegen_gpu(y, nperm):
     return np.sort(cp.asnumpy(out), axis=1)
 
 
-def shufflegen_use_gpu(n: int, nperm: int) -> bool:
+def shufflegen_use_gpu(n: int, nperm: int, *, operands: object = None) -> bool:
     """Per-host engage decision for the DEVICE-resident argsort-keys shuffle generator, from the
     kernel_tuning_cache. ``True`` only on a measured-faster cache hit (a big-VRAM host where the device gen
     + the resident floor beat the host gen + H2D); ``False`` on a miss / no-cupy / lookup failure (caller
@@ -142,7 +142,7 @@ def shufflegen_use_gpu(n: int, nperm: int) -> bool:
         return False
     pb = min(_SHUFFLEGEN_SWEEP_NPERM, key=lambda b: abs(b - int(nperm)))
     try:
-        choice = _SHUFFLEGEN_SPEC.choose(n_samples=int(n), nperm=int(pb))
+        choice = _SHUFFLEGEN_SPEC.choose(operands=operands, n_samples=int(n), nperm=int(pb))
     except Exception as e:
         log_throttle(logger, "_permutation_null_shufflegen_ktc.shufflegen_use_gpu", logging.WARNING, "shufflegen_use_gpu: KTC choose() failed, caller uses the host gen: %s", e)
         return False

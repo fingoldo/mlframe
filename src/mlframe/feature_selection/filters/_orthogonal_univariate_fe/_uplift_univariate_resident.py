@@ -121,7 +121,7 @@ def uplift_univariate_eng_mi_resident(
 
         if len(specs) != engineered_X.shape[1]:
             return None  # spec / column-count mismatch -> host scorer (never emit a misaligned ratio).
-        if not crossbasis_device_chosen(len(raw_X)):
+        if not crossbasis_device_chosen(len(raw_X), operands=(raw_X,)):
             return None  # the kernel-tuning entry says the host scorer is faster at this row count
         return _product_mi_blocked(cp, raw_X, specs, y, int(nbins), basis)
     except Exception as _exc:

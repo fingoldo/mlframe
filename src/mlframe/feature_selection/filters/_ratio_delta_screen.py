@@ -66,7 +66,7 @@ def ratio_pair_screen(columns: list, kind: int, eps: float, threshold: float) ->
         from ._fe_gpu_strict import fe_gpu_strict_enabled, fe_gpu_strict_forced
         from ._ratio_delta_screen_gpu import ratio_pair_screen_device, ratio_pair_screen_on_device
 
-        if columns and fe_gpu_strict_enabled() and (fe_gpu_strict_forced() or ratio_pair_screen_on_device(n)):
+        if columns and fe_gpu_strict_enabled() and (fe_gpu_strict_forced() or ratio_pair_screen_on_device(n, operands=(columns[0],))):
             import cupy as cp
 
             return ratio_pair_screen_device(cp.asarray(np.ascontiguousarray(np.vstack([np.asarray(c).reshape(1, -1) for c in columns]))), kind, eps, threshold)

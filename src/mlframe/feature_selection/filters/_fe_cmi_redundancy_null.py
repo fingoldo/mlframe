@@ -495,7 +495,7 @@ def _swept_device_null(inp: _NullInputs, sup: _StratifiedSupport, nperm: int, qu
     try:
         from ._fe_cmi_perm_null_gpu import conditional_perm_null_gpu, perm_null_on_device
 
-        if not perm_null_on_device(inp.n_size):
+        if not perm_null_on_device(inp.n_size, operands=(inp.resident_or_host(),)):
             return None
         return conditional_perm_null_gpu(
             inp.resident_or_host(), inp.y, np.ascontiguousarray(sup.z, dtype=np.int64), order=sup.order, z_rank=sup.z_rank, n_permutations=nperm, quantile=quantile, seed=seed, salt=salt, codes_trusted=True

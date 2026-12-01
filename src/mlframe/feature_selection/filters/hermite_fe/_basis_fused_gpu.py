@@ -175,12 +175,12 @@ except Exception as e:  # best-effort: without a tuner entry the single kernel i
     _SPEC = None
 
 
-def basis_fused_chosen(n_rows: int) -> bool:
+def basis_fused_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether a design of ``n_rows`` rows is built by the single kernel (the per-host kernel-tuning cache; ``MLFRAME_FE_BASIS_FUSED=0`` still forces the loop in the caller)."""
     if _SPEC is None:
         return True
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) != "loop"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) != "loop"
     except Exception as exc:
         log_throttle(
             logger, "fe_basis_build_backend_choose_failed", logging.WARNING,

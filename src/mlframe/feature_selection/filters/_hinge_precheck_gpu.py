@@ -280,7 +280,7 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def hinge_precheck_on_device(n_rows: int) -> bool:
+def hinge_precheck_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a block of columns of ``n_rows`` rows is prechecked on the device: ``MLFRAME_HINGE_PRECHECK_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_HINGE_PRECHECK_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -288,7 +288,7 @@ def hinge_precheck_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "hinge_precheck_backend.ktc_choose", logging.WARNING, "hinge_precheck_backend: KTC choose() failed (%s: %s); using the row-count fallback", type(exc).__name__, exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -306,7 +306,7 @@ def hinge_precheck_drops(xs: np.ndarray, y: np.ndarray, qs: Sequence[float], min
     backend the kernel-tuning cache picks for this row count. The columns go through in column blocks of :func:`column_block_width`, so the memory of a call is bounded whatever the width of the frame."""
     n = int(xs.shape[1])
     width = column_block_width(n)
-    on_device = hinge_precheck_on_device(n)
+    on_device = hinge_precheck_on_device(n, operands=(xs,))
     parts = []
     for a in range(0, int(xs.shape[0]), width):
         block = xs[a : a + width]

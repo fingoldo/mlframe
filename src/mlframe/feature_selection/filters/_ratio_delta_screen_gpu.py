@@ -193,7 +193,7 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def ratio_pair_screen_on_device(n_rows: int) -> bool:
+def ratio_pair_screen_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether the pair screen over ``n_rows`` rows runs on the device (STRICT forces it): ``MLFRAME_RATIO_SCREEN_DEVICE=0|1`` forces a side, else the per-host tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_RATIO_SCREEN_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -201,7 +201,7 @@ def ratio_pair_screen_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "_ratio_delta_screen_gpu.ratio_pair_screen_on_device", logging.WARNING, "ratio_pair_screen_backend: KTC choose() failed, using the row-count fallback of %d rows: %s", DEVICE_FALLBACK_ROWS, exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

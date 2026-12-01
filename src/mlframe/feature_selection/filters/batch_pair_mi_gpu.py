@@ -296,11 +296,11 @@ def _batch_pair_mi_fallback_choice(n_samples: int, n_pairs: int) -> str:
     return "njit_parallel" if n_samples >= 100_000 else "njit_serial"
 
 
-def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int) -> str:
+def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int, *, operands: object = None) -> str:
     """Per-host backend (njit_serial/njit_parallel/cuda/cupy) for this (n_samples,
     n_pairs) via the spec's choose(); maps a legacy 'njit' region (pre serial/parallel
     split) to njit_parallel."""
-    bc = _BPMI_SPEC.choose(n_samples=int(n_samples), n_pairs=int(n_pairs))
+    bc = _BPMI_SPEC.choose(operands=operands, n_samples=int(n_samples), n_pairs=int(n_pairs))
     return "njit_parallel" if bc == "njit" else bc
 
 

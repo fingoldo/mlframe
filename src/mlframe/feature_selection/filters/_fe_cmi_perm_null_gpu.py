@@ -705,7 +705,7 @@ except Exception as e:  # best-effort: without a tuner entry the host table null
     _SPEC = None
 
 
-def perm_null_on_device(n_rows: int) -> bool:
+def perm_null_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether the conditional permutation null of ``n_rows`` rows runs on the device: ``MLFRAME_CMI_PERM_NULL_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_CMI_PERM_NULL_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -713,7 +713,7 @@ def perm_null_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(operands=operands, n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("cmi_perm_null_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
