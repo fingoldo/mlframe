@@ -403,7 +403,7 @@ def _binned_mi_cupy(feat, y, nbins: int, y_codes, discrete: bool = False) -> flo
         else:
             dy = resident_operand(np.asarray(y).ravel(), "wavelet_y", dtype=np.int64)
             yb = dy - dy.min()
-        return float(max(float(binned_mi_from_codes_gpu(fb[:, None], yb)[0]), 0.0))
+        return float(max(float(binned_mi_from_codes_gpu(fb[:, None], yb, codes_trusted=True)[0]), 0.0))  # fb is shifted by its minimum and yb is the pipeline's label codes: non-negative by construction
 
     # Sort-free EXACT quantile edges via radix-select (launch-reduction): cp.quantile bins via a comparison
     # MERGE-sort; _radix_select_interior_edges returns the SAME interior order-statistic edges WITHOUT a sort
@@ -448,7 +448,7 @@ def _binned_mi_cupy(feat, y, nbins: int, y_codes, discrete: bool = False) -> flo
 
     fb = fb.astype(cp.int64, copy=False)
     yb = yb.astype(cp.int64, copy=False)
-    mi = float(binned_mi_from_codes_gpu(fb[:, None], yb)[0])
+    mi = float(binned_mi_from_codes_gpu(fb[:, None], yb, codes_trusted=True)[0])  # bin indices of ``np.digitize`` / the radix-select edges: valid by construction
     return float(max(mi, 0.0))
 
 
@@ -592,7 +592,7 @@ def _heldout_incremental_mi_prep(x: np.ndarray, y: np.ndarray, *, nbins: int = 1
                 Yp_d = cp.asarray(Yp)
                 xc_d = cp.asarray(np.ascontiguousarray(xc.astype(np.int64)))
                 # Intentional float64: the device MI statistic matrix is float64 (MI output contract)
-                bm = np.asarray(binned_mi_from_codes_gpu(Yp_d, xc_d, kx_per_col=[n_cls] * n_perm, ky=int(base_nb)), dtype=np.float64)
+                bm = np.asarray(binned_mi_from_codes_gpu(Yp_d, xc_d, kx_per_col=[n_cls] * n_perm, ky=int(base_nb), codes_trusted=True), dtype=np.float64)
             except Exception as e:
                 logger.warning("binned_mi_from_codes_gpu (base) failed, falling back to the CPU path: %s", e)
                 bm = None
@@ -672,7 +672,7 @@ def _heldout_incremental_mi_from_prep(prep: Optional[dict], leg: np.ndarray) -> 
                 Yp_d = cp.asarray(Yp)
                 joint_d = cp.asarray(np.ascontiguousarray(joint.astype(np.int64)))
                 # Intentional float64: the device joint-leg MI statistic matrix is float64 (MI output contract)
-                jm = np.asarray(binned_mi_from_codes_gpu(Yp_d, joint_d, kx_per_col=[n_cls] * n_perm, ky=int(joint_nb)), dtype=np.float64)
+                jm = np.asarray(binned_mi_from_codes_gpu(Yp_d, joint_d, kx_per_col=[n_cls] * n_perm, ky=int(joint_nb), codes_trusted=True), dtype=np.float64)
                 null = jm - bm
             except Exception as e:
                 log_throttle(logger, "_wavelet_basis_fe.joint_gpu", logging.WARNING, "binned_mi_from_codes_gpu (joint) failed, falling back to the CPU path: %s", e)

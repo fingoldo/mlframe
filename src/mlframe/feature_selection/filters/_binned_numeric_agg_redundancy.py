@@ -163,7 +163,7 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
                 if _cmi_gpu_enabled(n=int(y_cls.shape[0]), p=int(_n_perm), min_p=2) and int(_n_perm) > 1:
                     from mlframe.feature_selection.filters._fe_batched_mi import batched_cmi_gpu
 
-                    _null = np.asarray(batched_cmi_gpu(_labels_for_pair(labels_cache, _pair_key, y_cls, z_joint, int(_n_perm), _perm_seed), cand_bin, z_joint), dtype=np.float64)  # Intentional float64: permutation-null MI statistic
+                    _null = np.asarray(batched_cmi_gpu(_labels_for_pair(labels_cache, _pair_key, y_cls, z_joint, int(_n_perm), _perm_seed), cand_bin, z_joint, codes_trusted=True), dtype=np.float64)  # Intentional float64: permutation-null MI statistic
                     _null = np.where(np.isfinite(_null), _null, 0.0)
             except Exception as e:
                 log_throttle(

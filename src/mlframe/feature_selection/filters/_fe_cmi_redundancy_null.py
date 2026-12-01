@@ -216,6 +216,7 @@ def _resident_support_null(inp: _NullInputs, z_support_dev: Any, n_permutations:
                 quantile=quantile,
                 seed=seed,
                 salt=salt,
+                codes_trusted=True,
             )
     except Exception as exc:
         log_throttle(logger, "cmi_null.resident_support", logging.WARNING, "resident-support GPU conditional perm-null failed (%s: %s); the host order/z_rank path runs", type(exc).__name__, exc)
@@ -252,6 +253,7 @@ def _marginal_perm_null(inp: _NullInputs, n_permutations: int, quantile: float, 
                 quantile=quantile,
                 seed=seed,
                 salt=salt,
+                codes_trusted=True,
             )
         except Exception as exc:
             log_throttle(logger, "cmi_null.marginal_gpu", logging.WARNING, "GPU-resident marginal perm-null failed (%s: %s); the host path runs", type(exc).__name__, exc)
@@ -401,6 +403,7 @@ def _conditional_gpu_resident_null(
             quantile=quantile,
             seed=seed,
             salt=salt,
+            codes_trusted=True,
         )
     except Exception as exc:
         log_throttle(logger, "cmi_null.conditional_gpu", logging.WARNING, "GPU-resident conditional perm-null failed (%s: %s); the host path runs", type(exc).__name__, exc)
@@ -495,7 +498,7 @@ def _swept_device_null(inp: _NullInputs, sup: _StratifiedSupport, nperm: int, qu
         if not perm_null_on_device(inp.n_size):
             return None
         return conditional_perm_null_gpu(
-            inp.resident_or_host(), inp.y, np.ascontiguousarray(sup.z, dtype=np.int64), order=sup.order, z_rank=sup.z_rank, n_permutations=nperm, quantile=quantile, seed=seed, salt=salt
+            inp.resident_or_host(), inp.y, np.ascontiguousarray(sup.z, dtype=np.int64), order=sup.order, z_rank=sup.z_rank, n_permutations=nperm, quantile=quantile, seed=seed, salt=salt, codes_trusted=True
         )
     except Exception as exc:
         log_throttle(logger, "cmi_redundancy_null.device_failed", logging.WARNING, "swept device conditional perm-null failed (%s: %s); host table null", type(exc).__name__, exc)
