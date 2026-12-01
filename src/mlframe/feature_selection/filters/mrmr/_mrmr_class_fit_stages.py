@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Optional, cast
 from .._dynamic_cluster_discovery import set_dcd_active as _set_dcd_active
 from .._fe_deadline import fit_deadline_boundary as _fit_deadline_boundary
 from .._fe_family_timing import log_fe_family_summary as _log_fe_wall
+from .._fe_execution_log import store_execution_log as _store_execution_log
 from .._mrmr_fe_provenance import record_family_wall as _record_family_wall
 from .._fe_group_counts import record_family_counts as _record_family_counts
 from .._column_stats import join_provenance as _join_column_stats_provenance
@@ -550,5 +551,6 @@ class _MRMRFitStagesMixin:
         _record_family_counts(self)
         _join_column_stats_provenance(self)  # needs fe_provenance_, complete by here; column_stats_ itself is built inside the fit (MBHO meta-learning data, see _column_stats)
         _log_fe_wall()
+        _store_execution_log(self)
         self._print_fit_summary()
         return result

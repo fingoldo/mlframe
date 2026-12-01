@@ -397,11 +397,15 @@ def _ROUND_UP_F32(cp: Any) -> Any:
     return _ROUND_UP_F32_KERNEL
 
 
-def binned_mi_from_values_gpu(x_vals: Any, interior_edges: Any, y_codes: Any, nbins: int, ky: int, codes_trusted: bool = False, x_cm: Any = None) -> np.ndarray | None:
+def binned_mi_from_values_gpu(
+    x_vals: Any, interior_edges: Any, y_codes: Any, nbins: int, ky: int, codes_trusted: bool = False, x_cm: Any = None, return_device: bool = False
+) -> Any:
     """Plug-in MI(col_k; y) for an (n,K) float matrix ``x_vals`` binned by per-column ``interior_edges``
     ((nbins-1, K) cupy) in ONE fused RawKernel (bin + joint histogram + MI), replacing _searchsorted_codes
     + binned_mi_from_codes_gpu. Returns a host (K,) double array. Selection-equivalent (codes match
     cp.searchsorted side='right' bit-for-bit). Falls back to None if the (nbins*ky) shared tile won't fit.
+
+    ``return_device``: return the ``(K,)`` MI vector on the device (no read) for a caller that scores several blocks and reads them together.
 
     ``x_cm``: the ``(K, n)`` C-order column-major copy of ``x_vals`` when the caller already has one (the radix edge select needs the same buffer), so the matrix is not transposed a second time."""
     import cupy as cp
@@ -471,13 +475,13 @@ def binned_mi_from_values_gpu(x_vals: Any, interior_edges: Any, y_codes: Any, nb
             hist_threads = block_size_for(_hist, dyn_smem=M * 4, work_items=n)
             _hist((K, S), (hist_threads,), (Xc, E, yv, np.int64(n), np.int32(K), np.int32(int(nbins)), np.int32(Ky), np.int32(S), gcounts), shared_mem=M * 4)
             _mi((K,), (32,), (gcounts, np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out))  # launch-ok: only thread 0 of each block works (a ~100-cell serial reduce), the block width has no effect
-            return np.asarray(cp.asnumpy(mi_out))
+            return mi_out if return_device else np.asarray(cp.asnumpy(mi_out))
         except Exception as exc:
             log_throttle(logger, "mi_split_n_failed", logging.WARNING, "mi split-n launch failed (%s: %s); using the single-launch mi_from_values", type(exc).__name__, exc)
     _single = _get_mi_from_values_f32_kernel() if _is_f32 else _get_mi_from_values_kernel()
     single_threads = block_size_for(_single, dyn_smem=int(nbins) * Ky * 4, work_items=n)
     _single((K,), (single_threads,), (Xc, E, yv, np.int64(n), np.int32(K), np.int32(int(nbins)), np.int32(Ky), _inv, mi_out), shared_mem=int(nbins) * Ky * 4)
-    return np.asarray(cp.asnumpy(mi_out))
+    return mi_out if return_device else np.asarray(cp.asnumpy(mi_out))
 
 
 _MI_FROM_CODES_KERNEL = None  # module-level singleton (lazy-compiled; never on an instance -> pickle-safe)

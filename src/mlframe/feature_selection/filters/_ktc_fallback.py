@@ -10,6 +10,8 @@ import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
 
+from ._fe_execution_log import note_ktc as _note_ktc
+
 def device_from_rows(n_samples: int, min_rows: int) -> str:
     """``"device"`` when ``n_samples`` reaches ``min_rows`` (the measured crossover of the kernel), else ``"host"``."""
     return "device" if int(n_samples) >= int(min_rows) else "host"
@@ -49,6 +51,12 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
     logger = logging.getLogger(owner)
 
     def _decide(work: int, placement: "dict | None" = None) -> bool:
+        """The decision of ``_decide_device``, noted on the open interval of the execution log (kernel label, work, device chosen)."""
+        answer = _decide_device(work, placement)
+        _note_ktc(label, work, answer)
+        return answer
+
+    def _decide_device(work: int, placement: "dict | None" = None) -> bool:
         """Whether ``work`` (rows, or rows x pairs) runs on the device; ``placement`` (``operands`` / ``data_in_residency`` / ``data_out_residency``) selects the scenario entry of the caller's data."""
         module = sys.modules[owner]
         floor = module.DEVICE_FALLBACK_ROWS

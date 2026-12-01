@@ -727,6 +727,14 @@ def _cmi_gate_scores_batched(eng_bins_mat: np.ndarray, y_bin: np.ndarray, z_join
 
         return np.asarray(batched_cmi_gpu(np.ascontiguousarray(eng_bins_mat, dtype=np.int64), y_bin, z_joint), dtype=np.float64)  # Intentional float64: CMI statistic vector
     except Exception as exc:
+        if type(exc).__name__ == "OutOfMemoryError" and eng_bins_mat.shape[1] >= 4:
+            # The joint table of the block (columns x Kx x Kyz of a wide support) did not fit the card: every column's CMI is independent of the others, so each half is scored in its own device pass
+            # (a failure of a half still falls back to the column-by-column route for the whole block, as before).
+            half = eng_bins_mat.shape[1] // 2
+            first = _cmi_gate_scores_batched(eng_bins_mat[:, :half], y_bin, z_joint)
+            second = _cmi_gate_scores_batched(eng_bins_mat[:, half:], y_bin, z_joint) if first is not None else None
+            if first is not None and second is not None:
+                return np.asarray(np.concatenate([first, second]), dtype=np.float64)  # Intentional float64: CMI statistic vector
         log_throttle(logger, "three_gate.batched_cmi", logging.WARNING, "three-gate batched CMI failed (%s: %s); scoring the columns one by one", type(exc).__name__, exc)
         return None
 

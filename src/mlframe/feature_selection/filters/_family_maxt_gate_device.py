@@ -13,6 +13,7 @@ would not fit the card), and the caller then runs the host gate.
 from __future__ import annotations
 
 import logging
+from . import _fe_execution_log as _xlog
 from typing import Any, Optional, Sequence
 
 import numpy as np
@@ -199,7 +200,7 @@ class _FamilyOnDevice:
 
     def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
         from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module
-        from ._family_maxt_cuda_bits import _v2_applies
+        from ._family_maxt_cuda_bits import null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
         self.cp, self.y, self.n_y = cp, y, int(n_y)
@@ -231,7 +232,7 @@ class _FamilyOnDevice:
         # The host needs only the largest level count (the bit-set depth): one scalar crosses the bus, not the per-column vector (the same vector was copied once per family).
         cap = int(n_x.max()) if k_total else 0
         words = (n + 63) // 64
-        if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not _v2_applies(cp, self.n_y, words):
+        if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, self.n_y, words):
             raise _NotApplicableError("shape outside the bit-set kernels")
         free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
         if cap * words * k_total * 8 > min(_BUDGET_CAP_BYTES, free_bytes // 3):
@@ -355,6 +356,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             widths = [int(d.shape[1]) for d in devs]
             devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
+        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="device")
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:
@@ -387,6 +389,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             flags[gray] = _permutation_pass_flags_with(fam.null_max, observed_max[gray], alpha, n_perm, seed)
         return [bool(f) for f in flags]
     except _NotApplicableError as exc:
+        _xlog.annotate(family_gate="host", family_gate_reason=str(exc))
         log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.INFO, "device family gate does not apply (%s); the host gate runs", exc)
         return None
     except Exception as exc:  # any device failure: the host gate gives the decisions

@@ -250,6 +250,86 @@ def kernel_v3(cp: Any, real: Any, ny1: int = 1, pb: int = _V3_MAX_PB, cap: int =
     return _get_kernel_v3(cp, ny1, pb, cap, c_type)
 
 
+# v4: the class bit sets are TILED through shared memory. v2 keeps all ``n_y - 1`` classes of a permutation in shared memory (48 KiB: 12 classes at 30000 rows), so a continuous target with 20 label classes never
+# reached the device and the host gate ran (2.5 GB copied back, 9.4 s of a 21 s pair search at 100000 x 100). v4 stores ``TC`` classes per tile (the whole class set: the last class is counted too, its joint count
+# with a bin is the bin's remainder), re-reads a column's bin words once per tile (``ceil(n_y / TC)`` times, 2 for 20 classes at 30000 rows) and adds ``table[count]`` of every (bin, class) cell in tile order. The
+# terms are the ones of v2 and the sum is in double precision; only the order of the additions differs (tile by tile, not bin by bin), so the values agree to the rounding of a double sum, not bit for bit.
+_SOURCE_V4 = r"""
+// coalescing-ok: the only strided read is px[j * cap + a] (not read here); the word loop reads the bin bit sets coalesced like the v2 kernel
+extern "C" __global__ void family_null_bits_v4(const unsigned long long* __restrict__ bits, const long long* __restrict__ n_x, const unsigned long long* __restrict__ cls,
+                                               const {REAL}* __restrict__ table, const {REAL}* __restrict__ c_a, const long long* __restrict__ px,
+                                               const {REAL}* __restrict__ const_b, const long long n, const int cap, const int words, const int n_y, const int K, const int B,
+                                               {REAL}* __restrict__ out) {
+    extern __shared__ unsigned long long sh_cls[];
+    const int b = blockIdx.x;
+    const int j = blockIdx.y * blockDim.x + threadIdx.x;
+    const bool ok = j < K;
+    const int nb = ok ? (int)n_x[j] : 0;
+    {ACC} s = 0.0;
+    for (int c0 = 0; c0 < n_y; c0 += TC) {
+        const int tc = min(TC, n_y - c0);
+        __syncthreads();
+        for (int i = threadIdx.x; i < tc * words; i += blockDim.x) sh_cls[i] = cls[((long long)b * n_y + c0) * words + i];
+        __syncthreads();
+        if (ok) {
+            for (int a = 0; a < nb; ++a) {
+                const unsigned long long* row = bits + (long long)a * words * K + j;
+                int cnt[TC];
+                #pragma unroll
+                for (int c = 0; c < TC; ++c) cnt[c] = 0;
+                for (int w = 0; w < words; ++w) {
+                    const unsigned long long r = row[(long long)w * K];
+                    #pragma unroll
+                    for (int c = 0; c < TC; ++c) if (c < tc) cnt[c] += __popcll(r & sh_cls[c * words + w]);
+                }
+                #pragma unroll
+                for (int c = 0; c < TC; ++c) if (c < tc) s += ({ACC})table[cnt[c]];
+            }
+        }
+    }
+    if (ok) out[(long long)b * K + j] = ({REAL})((s + ({ACC})const_b[b] - ({ACC})c_a[j]) / ({ACC})n);
+}
+"""
+
+_kernels_v4: dict = {}
+
+
+def _v4_tile_classes(cp: Any, n_y: int, words: int) -> int:
+    """Classes per tile of the v4 kernel: as many as fit a block's shared memory (at most ``_MAX_CLASSES_V2`` for the register counters, at most ``n_y``); 0 when not even one class fits."""
+    if n_y < 2:
+        return 0
+    try:
+        limit = int(cp.cuda.Device().attributes.get("MaxSharedMemoryPerBlock", 48 * 1024))
+    except Exception as e:
+        log_throttle(logger, "family_maxt_cuda_bits.max_shared_v4", logging.WARNING, "Could not read MaxSharedMemoryPerBlock (%s: %s); assuming 48 KiB", type(e).__name__, e)
+        limit = 48 * 1024
+    return int(max(0, min(_MAX_CLASSES_V2, n_y, (limit - _SHARED_MARGIN) // (max(1, words) * 8))))
+
+
+def _v4_applies(cp: Any, n_y: int, words: int) -> bool:
+    """Whether the class-tiled kernel runs: at least two classes and at least one class bit set per tile in shared memory (``MLFRAME_FAMILY_BITS_V4=0`` turns it off: the host gate then answers the label sets v2 cannot hold)."""
+    import os
+
+    if os.environ.get("MLFRAME_FAMILY_BITS_V4", "1").strip() == "0":
+        return False
+    return _v4_tile_classes(cp, n_y, words) >= 1
+
+
+def null_kernel_applies(cp: Any, n_y: int, words: int) -> bool:
+    """Whether a shared-memory family null kernel applies: v2 (all classes in one tile) or v4 (class tiles)."""
+    return bool(_v2_applies(cp, n_y, words) or _v4_applies(cp, n_y, words))
+
+
+def _get_kernel_v4(cp: Any, tc: int, real: str) -> Any:
+    """Compile the class-tiled kernel for ``tc`` classes per tile and one element type."""
+    with _KERNEL_CACHE_LOCK:
+        kern = _kernels_v4.get((tc, real))
+        if kern is None:
+            kern = cp.RawModule(code=_SOURCE_V4.replace("{REAL}", real).replace("{ACC}", "double"), options=(f"-DTC={int(tc)}",)).get_function("family_null_bits_v4")
+            _kernels_v4[(tc, real)] = kern
+    return kern
+
+
 _FILL_BLOCKS_PER_SM = 2  # the launch aims for at least this many blocks per multiprocessor when the columns allow it
 
 
@@ -285,6 +365,23 @@ def family_null_launcher(cp: Any, n_y: int, words: int, table: Any, cls: Any, n:
             )
 
         return launch_v3
+    if not _v2_applies(cp, n_y, words):
+        tc = _v4_tile_classes(cp, n_y, words)
+        if tc < 1:
+            raise RuntimeError("family_null_launcher: no class tile fits the shared memory (n_y=%d, words=%d)" % (n_y, words))
+        kern4 = _get_kernel_v4(cp, tc, real)
+
+        def launch_v4(bits, n_x, c_a, px, const_b, k: int, out) -> None:
+            """Launch the class-tiled kernel over one column group."""
+            width = fill_block_width(v2_block_width(kern4, tc * words * 8, k), k, b, _sm_count())
+            kern4(
+                (b, (k + width - 1) // width),
+                (width,),
+                (bits, n_x, cls, table, c_a, px, const_b, np.int64(n), np.int32(cap), np.int32(words), np.int32(n_y), np.int32(k), np.int32(b), out),
+                shared_mem=tc * words * 8,
+            )
+
+        return launch_v4
     kern2 = _get_kernel_v2(cp, n_y - 1, real)
 
     def launch_v2(bits, n_x, c_a, px, const_b, k: int, out) -> None:

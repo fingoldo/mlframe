@@ -24,7 +24,7 @@ class _Cands:
 
 @pytest.mark.skipif(importlib.util.find_spec("cupy") is None, reason="the device CMI needs cupy")
 def test_grouped_cmi_equals_the_per_candidate_cmi(monkeypatch):
-    """Four statistics of one (group, aggregate) pair and one of another: the grouped values equal ``_cmi_from_binned`` candidate by candidate (the singleton is left to the loop)."""
+    """Four statistics of one (group, aggregate) pair and one of another: the values of all groups equal ``_cmi_from_binned`` candidate by candidate."""
     monkeypatch.setenv("MLFRAME_CMI_GPU", "1")
     rng = np.random.default_rng(0)
     n = 6000
@@ -38,7 +38,9 @@ def test_grouped_cmi_equals_the_per_candidate_cmi(monkeypatch):
     X = type("F", (), {"columns": ["g", "a"]})()
     bins = {"g": g, "a": a}
     got = B._group_cmis(_Cands(cols), raw, X, lambda c: bins[c], 8, y)
-    assert set(got) == {f"c{k}" for k in range(4)}
-    z = _renumber_joint(g, a)[0]
+    assert set(got) == set(cols)
+    z_pair = _renumber_joint(g, a)[0]
+    z_solo = _renumber_joint(a)[0]
     for nm, v in got.items():
+        z = z_solo if nm == "solo" else z_pair
         assert v == pytest.approx(float(_cmi_from_binned(cols[nm], y, z)), abs=1e-9)

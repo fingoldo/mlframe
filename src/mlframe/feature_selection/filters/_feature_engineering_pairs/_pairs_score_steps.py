@@ -405,6 +405,7 @@ def _score_one_pair_step3_resolve_col_treat(
             batch_mi_with_noise_gate=batch_mi_with_noise_gate,
             _fe_env_gate=_fe_env_gate,
             use_su_normalization=use_su_normalization,
+            _op_code_arr=_op_code_arr,
         )
 
 

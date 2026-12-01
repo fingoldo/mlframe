@@ -71,39 +71,45 @@ _MODULES_BY_REAL = {"double": RawModuleCache(_SRC.replace("{REAL}", "double")), 
 _ROWS_PER_CHUNK = 8192  # at most 1024 rows per lane: the size of the reciprocal table
 
 
-def cell_validity_gpu(cp: Any, cand: Any, min_std: float = 1e-12) -> "tuple[np.ndarray, np.ndarray]":
-    """``(usable (m,) bool, mean (m,) double)`` of every column of the row-major ``(n, m)`` device block ``cand``.
+def cell_validity_device(cp: Any, cand: Any, min_std: float = 1e-12) -> "tuple[Any, Any]":
+    """``(usable (m,) bool, mean (m,) double)`` of every column of the row-major ``(n, m)`` device block ``cand``, both left on the device (no read).
 
-    A column is usable when all its values are finite and its population standard deviation exceeds ``min_std`` (the host filter ``isfinite().all() and std() > 1e-12``).
-    """
+    A column is usable when all its values are finite and its population standard deviation exceeds ``min_std`` (the host filter ``isfinite().all() and std() > 1e-12``). The chunk moments are merged
+    in chunk order with the arithmetic of the host form, so the values are the host ones."""
     n, m = int(cand.shape[0]), int(cand.shape[1])
     if n == 0 or m == 0:
-        return np.zeros(m, dtype=bool), np.zeros(m, dtype=np.float64)  # Intentional float64: statistic vector
+        return cp.zeros(m, dtype=cp.bool_), cp.zeros(m, dtype=cp.float64)  # Intentional float64: statistic vector
     block = cp.ascontiguousarray(cand)
     chunks = max(1, (n + _ROWS_PER_CHUNK - 1) // _ROWS_PER_CHUNK)
     # Intentional float64: device accumulator for the per-column moments
     part = cp.zeros((chunks, m, 3), dtype=cp.float64)
     bad = cp.zeros((chunks, m), dtype=cp.int32)
     module = _MODULES_BY_REAL["float" if block.dtype.itemsize == 4 else "double"].get(cp)
-    module.get_function("cell_moments")(((m + 31) // 32, chunks), (32, 8), (block, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part, bad))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
-    # one device-to-host copy for the moments and the non-finite flags (the flags are small integers, exact in double)
-    both = cp.asnumpy(cp.concatenate([part.ravel(), bad.ravel().astype(cp.float64)]))  # Intentional float64: the integer flags ride the double buffer, exact
-    host_part = both[: part.size].reshape(part.shape)
-    host_bad = both[part.size :].reshape(bad.shape).astype(bool).any(axis=0)
-    cnt = host_part[0, :, 0].copy()
-    mean = host_part[0, :, 1].copy()
-    m2 = host_part[0, :, 2].copy()
+    module.get_function("cell_moments")(((m + 31) // 32, chunks), (32, 8), (block, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part, bad))  # launch-ok: the 2-D block is the tile the kernel is written for
+    cnt = part[0, :, 0].copy()
+    mean = part[0, :, 1].copy()
+    m2 = part[0, :, 2].copy()
     for c in range(1, chunks):  # chunk order: deterministic
-        bn, bmean, bm2 = host_part[c, :, 0], host_part[c, :, 1], host_part[c, :, 2]
+        bn, bmean, bm2 = part[c, :, 0], part[c, :, 1], part[c, :, 2]
         tot = cnt + bn
-        safe = np.where(tot > 0, tot, 1.0)
+        safe = cp.where(tot > 0, tot, 1.0)
         d = bmean - mean
-        m2 = np.where(bn > 0, m2 + bm2 + d * d * cnt * bn / safe, m2)
-        mean = np.where(bn > 0, mean + d * bn / safe, mean)
+        m2 = cp.where(bn > 0, m2 + bm2 + d * d * cnt * bn / safe, m2)
+        mean = cp.where(bn > 0, mean + d * bn / safe, mean)
         cnt = tot
-    std = np.sqrt(np.where(cnt > 0, m2 / np.where(cnt > 0, cnt, 1.0), 0.0))
-    usable = (~host_bad) & np.isfinite(std) & (std > min_std)
+    std = cp.sqrt(cp.where(cnt > 0, m2 / cp.where(cnt > 0, cnt, 1.0), 0.0))
+    usable = (bad.sum(axis=0) == 0) & cp.isfinite(std) & (std > min_std)
     return usable, mean
 
 
-__all__ = ["cell_validity_gpu"]
+def cell_validity_gpu(cp: Any, cand: Any, min_std: float = 1e-12) -> "tuple[np.ndarray, np.ndarray]":
+    """``(usable (m,) bool, mean (m,) double)`` of every column of the row-major ``(n, m)`` device block ``cand`` on the host (one read of both vectors); see :func:`cell_validity_device`."""
+    usable, mean = cell_validity_device(cp, cand, min_std)
+    m = int(usable.shape[0])
+    if m == 0:
+        return np.zeros(0, dtype=bool), np.zeros(0, dtype=np.float64)  # Intentional float64: statistic vector
+    both = cp.asnumpy(cp.concatenate([mean, usable.astype(cp.float64)]))  # Intentional float64: the flags ride the double buffer, exact
+    return both[m:].astype(bool), both[:m]
+
+
+__all__ = ["cell_validity_device", "cell_validity_gpu"]

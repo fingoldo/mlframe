@@ -43,6 +43,24 @@ def test_device_values_equal_the_host_kernel(seed):
         np.testing.assert_allclose(got[b], want, rtol=0, atol=1e-12)
 
 
+@pytest.mark.parametrize("ky", [17, 20, 32])
+def test_device_values_equal_the_host_kernel_for_up_to_32_label_classes(ky):
+    """A continuous target has 20 label classes: the 32-class kernel build gives the host kernel's values (it used to decline above 16 classes, so a continuous fit counted the whole null on the host)."""
+    codes, widths, targets, z, _, kz = _inputs(7, n=6000, p=24, ky=ky, kz=6)
+    got = conditional_mi_targets_device(codes, widths, targets, z, ky, kz)
+    assert got is not None and got.shape == (targets.shape[0], codes.shape[0])
+    for b in range(targets.shape[0]):
+        want = np.empty(codes.shape[0])
+        C._conditional_mi_columns(codes, widths, targets[b], z, ky, kz, want)
+        np.testing.assert_allclose(got[b], want, rtol=0, atol=1e-12)
+
+
+def test_more_than_32_label_classes_still_decline_to_the_host():
+    """Beyond the 32-class build the host kernel answers."""
+    codes, widths, targets, z, _, kz = _inputs(8, n=3000, p=10, ky=33, kz=4)
+    assert conditional_mi_targets_device(codes, widths, targets, z, 33, kz) is None
+
+
 def test_oversized_tables_decline_to_the_host():
     """A table beyond the shared-memory cap or too many strata returns None (the host kernel answers)."""
     codes, widths, targets, z, ky, kz = _inputs(3)

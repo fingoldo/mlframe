@@ -70,6 +70,42 @@ def _block_verdicts(data_dev: Any, data_host: np.ndarray, cols: list, y: np.ndar
     return np.asarray(cmi, dtype=np.float64), floor, mean  # Intentional float64: statistic vectors
 
 
+def _verdicts_for_blocks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, blocks: list) -> list:
+    """``[(cmi, floor, null_mean), ...]`` for ``blocks = [(support column, candidate columns, seeds), ...]``: the CMI and the cardinalities of EVERY block in one device workload and one read
+    (``batched_cmi_groups_gpu``), then the analytic null of each block and the per-pair null only where it does not apply, as :func:`_block_verdicts` does for one block. The code bounds of
+    all the blocks are read once; a negative code (never produced by the binners) sends every block through :func:`_block_verdicts`."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters._fe_batched_cmi_groups import batched_cmi_groups_gpu
+    from mlframe.feature_selection.filters._fe_cmi_redundancy_gate import _conditional_perm_null
+
+    supports: dict = {}
+    for z_col, _cols, _seeds in blocks:
+        if z_col not in supports:
+            supports[z_col] = _support_column(data_dev, z_col)
+    mats = [data_dev[:, cols] for _z, cols, _s in blocks]
+    keys = list(supports)
+    bounds = cp.asnumpy(
+        cp.stack([m.min() for m in mats] + [m.max() for m in mats] + [supports[k].min() for k in keys] + [supports[k].max() for k in keys]).astype(cp.int64)
+    )
+    nb, nk = len(mats), len(keys)
+    if int(bounds[:nb].min()) < 0 or int(bounds[2 * nb : 2 * nb + nk].min()) < 0:
+        return [_block_verdicts(data_dev, data_host, cols, y, z_col, supports[z_col], seeds) for z_col, cols, seeds in blocks]
+    kx, ky = int(bounds[nb : 2 * nb].max()) + 1, int(y.max()) + 1
+    kz_of = {k: int(bounds[2 * nb + nk + i]) + 1 for i, k in enumerate(keys)}
+    cards = batched_cmi_groups_gpu([(mats[i], supports[blocks[i][0]], kz_of[blocks[i][0]]) for i in range(nb)], y, kx, ky, return_cards=True)
+    out = []
+    for (z_col, cols, seeds), (cmi, k_z, k_xz, k_yz, k_xyz) in zip(blocks, cards):
+        floor, mean, applies = _block_analytic_nulls(int(y.shape[0]), k_z, k_xz, k_yz, k_xyz, _CMI_QUANTILE)
+        if not applies.all():
+            z_h = np.ascontiguousarray(data_host[:, z_col], dtype=np.int64)
+            for j in np.flatnonzero(~applies):
+                x_j = np.ascontiguousarray(data_host[:, cols[int(j)]], dtype=np.int64)
+                floor[j], mean[j] = _conditional_perm_null(x_j, y, z_h, seed=seeds[j], precomp_cards=(int(k_z), int(k_xz[j]), int(k_yz), int(k_xyz[j])))
+        out.append((np.asarray(cmi, dtype=np.float64), floor, mean))  # Intentional float64: statistic vectors
+    return out
+
+
 def _support_column(data_dev: Any, col: int) -> Any:
     """Column ``col`` of the resident code matrix as a contiguous int64 device array: the conditioning support of every block of one group."""
     import cupy as cp
@@ -124,16 +160,17 @@ def _score_groups(self: Any, groups: dict, cached_MIs: dict, data: np.ndarray, c
     data_dev = _resident_codes(data, stride)
     data_host = data[::stride]
     out: dict = {}
+    blocks, meta = [], []
     for anchor, members in groups.items():
         anchor_mi = float(cached_MIs[(anchor,)])
-        z_dev = _support_column(data_dev, int(anchor))
         for b0 in range(0, len(members), _BLOCK_COLUMNS):
             block = members[b0 : b0 + _BLOCK_COLUMNS]
-            seeds = [seed0 + 7919 * int(pair[0]) + int(pair[1]) for pair, _ in block]
-            cmi, floor, mean = _block_verdicts(data_dev, data_host, [c for _, c in block], y, int(anchor), z_dev, seeds)
-            for j, (pair, _cand) in enumerate(block):
-                obs = float(cmi[j])
-                out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= excess_frac * max(anchor_mi, 1e-9))
+            blocks.append((int(anchor), [c for _, c in block], [seed0 + 7919 * int(pair[0]) + int(pair[1]) for pair, _ in block]))
+            meta.append((anchor_mi, block))
+    for (anchor_mi, block), (cmi, floor, mean) in zip(meta, _verdicts_for_blocks(data_dev, data_host, y, blocks)):
+        for j, (pair, _cand) in enumerate(block):
+            obs = float(cmi[j])
+            out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= excess_frac * max(anchor_mi, 1e-9))
     return out
 
 
@@ -169,15 +206,16 @@ def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx:
         data_dev = _resident_codes(data, stride)
         data_host = data[::stride]
         out: dict = {}
+        blocks, meta = [], []
         for partner, members in groups.items():
-            z_dev = _support_column(data_dev, int(partner))
             for b0_ in range(0, len(members), _BLOCK_COLUMNS):
                 block = members[b0_ : b0_ + _BLOCK_COLUMNS]
-                seeds = [seed0 + 6271 * boot + partner for _, boot in block]
-                cmi, floor, mean = _block_verdicts(data_dev, data_host, [b for _, b in block], y, int(partner), z_dev, seeds)
-                for j, (pair, _boot) in enumerate(block):
-                    obs = float(cmi[j])
-                    out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= floor[j])
+                blocks.append((int(partner), [b for _, b in block], [seed0 + 6271 * boot + partner for _, boot in block]))
+                meta.append(block)
+        for block, (cmi, floor, mean) in zip(meta, _verdicts_for_blocks(data_dev, data_host, y, blocks)):
+            for j, (pair, _boot) in enumerate(block):
+                obs = float(cmi[j])
+                out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= floor[j])
         return out
     except Exception as exc:
         log_throttle(logger, "_pair_admission_batch.except_172", logging.INFO, "batched asymmetric-synergy relaxation failed (%s); the gate scores the pairs one by one", exc)

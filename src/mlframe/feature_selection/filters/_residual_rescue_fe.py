@@ -163,23 +163,28 @@ def _ols_solve(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     """
     # Intentional float64: the Gram matrix squares the condition number, so it is formed and solved in double precision whatever the criterion dtype of the columns is
     A64 = A if A.dtype == np.float64 else A.astype(np.float64)
-    G = A64.T @ A64
     try:
-        w, V = np.linalg.eigh(G)
-        rhs = A64.T @ B
-        if w[0] > _GRAM_MIN_CONDITION * w[-1] > 0.0:
-            return np.asarray(np.linalg.solve(G, rhs))
-        # A rank-deficient or near-collinear design (duplicate columns, a raw operand beside a composite built from it): the minimum-norm solution on the eigen-directions of A'A that carry
-        # variance, from the decomposition already in hand instead of an SVD of the whole matrix. For an exactly rank-deficient design the fitted values are lstsq's; a copy of a column plus noise
-        # below the resolution of A'A (relative 1e-13 of the largest eigenvalue) is dropped as well, so the fit is that of the identifiable model, where an SVD solve would fit the noise direction.
-        if w[-1] > 0.0:
-            keep = w > _GRAM_RANK_CUTOFF * w[-1]
-            Vk = V[:, keep]
-            coef = (Vk.T @ rhs) / (w[keep] if rhs.ndim == 1 else w[keep][:, None])
-            return np.asarray(Vk @ coef)
+        return _solve_normal_equations(A64.T @ A64, A64.T @ B)
     except np.linalg.LinAlgError:
         pass
     return np.asarray(np.linalg.lstsq(A, B, rcond=None)[0])
+
+
+def _solve_normal_equations(G: np.ndarray, rhs: np.ndarray) -> np.ndarray:
+    """Solution of ``G w = rhs`` for a Gram matrix ``G = A'A`` (double precision) as ``_ols_solve`` takes it: ``solve`` when well conditioned, else the minimum-norm solution on the eigen-directions that carry variance.
+    Raises ``numpy.linalg.LinAlgError`` when the decomposition fails (the caller then runs ``lstsq`` on the design)."""
+    w, V = np.linalg.eigh(G)
+    if w[0] > _GRAM_MIN_CONDITION * w[-1] > 0.0:
+        return np.asarray(np.linalg.solve(G, rhs))
+    # A rank-deficient or near-collinear design (duplicate columns, a raw operand beside a composite built from it): the minimum-norm solution on the eigen-directions of A'A that carry
+    # variance, from the decomposition already in hand instead of an SVD of the whole matrix. For an exactly rank-deficient design the fitted values are lstsq's; a copy of a column plus noise
+    # below the resolution of A'A (relative 1e-13 of the largest eigenvalue) is dropped as well, so the fit is that of the identifiable model, where an SVD solve would fit the noise direction.
+    if w[-1] > 0.0:
+        keep = w > _GRAM_RANK_CUTOFF * w[-1]
+        Vk = V[:, keep]
+        coef = (Vk.T @ rhs) / (w[keep] if rhs.ndim == 1 else w[keep][:, None])
+        return np.asarray(Vk @ coef)
+    raise np.linalg.LinAlgError("empty Gram matrix")
 
 
 def _without_linear_part(lin_cols: "list[np.ndarray]", yr: np.ndarray, even: np.ndarray) -> np.ndarray:
@@ -255,6 +260,56 @@ def linear_oos_gain(
     total = float(np.var(yr[~even])) or 1.0
     se = sd / np.sqrt(len(d))
     return float(d.mean() / se) if se > 0.0 else float(d.mean() * 1e300), float(d.mean() / total)
+
+
+def linear_oos_gain_each(std_full: Mapping[str, Optional[np.ndarray]], names: "list[str]", y: np.ndarray) -> "dict[str, tuple[float, float]]":
+    """``linear_oos_gain`` of every column of ``names`` against ALL the other columns of ``std_full`` (the standardised columns of one design, ``None`` for a constant one), in one pass.
+
+    The results are those of ``linear_oos_gain({others}, column, y, std_full)`` per name. What is shared: the winsorised target, the even / odd split, the design matrix, its Gram matrix and the fit WITH every column
+    (the model of the candidate is the full design, the same for each of them); per name only the fit WITHOUT it differs, solved from the Gram matrix with its row and column removed, and its odd-row residual.
+    A pass over ``k`` columns costs one ``n x k`` Gram and ``k`` small solves instead of ``k`` stackings and Grams of ``n x k``."""
+    keys = [k for k, v in std_full.items() if v is not None]
+    # Intentional float64: target labels kept f64 (exact binning / comparison contract)
+    yr = _winsorised(np.asarray(y, dtype=np.float64).ravel())
+    n = len(yr)
+    even = np.arange(n) % 2 == 0
+    odd = ~even
+    out: "dict[str, tuple[float, float]]" = {name: (0.0, 0.0) for name in names}
+    if not keys:
+        return out
+    present: "list[np.ndarray]" = [c for c in (std_full[k] for k in keys) if c is not None]
+    base = stack_columns([*present, np.ones(n)])
+    a_even, a_odd = base[even], base[odd]
+    # Intentional float64: the Gram matrix squares the condition number, so it is formed and solved in double precision
+    a64 = a_even.astype(np.float64)
+    gram = a64.T @ a64
+    rhs = a64.T @ yr[even]
+    y_odd = yr[odd]
+    try:
+        beta_full = _solve_normal_equations(gram, rhs)
+    except np.linalg.LinAlgError:
+        beta_full = np.asarray(np.linalg.lstsq(a_even, yr[even], rcond=None)[0])
+    e1 = y_odd - a_odd @ beta_full
+    total = float(np.var(yr[~even])) or 1.0
+    position = {k: i for i, k in enumerate(keys)}
+    for name in names:
+        c = position.get(name)
+        if c is None:
+            continue
+        keep = np.arange(gram.shape[0]) != c
+        sub = gram[np.ix_(keep, keep)]
+        try:
+            beta_sub = _solve_normal_equations(sub, rhs[keep])
+        except np.linalg.LinAlgError:
+            beta_sub = np.asarray(np.linalg.lstsq(a_even[:, keep], yr[even], rcond=None)[0])
+        beta0 = np.zeros(gram.shape[0])
+        beta0[keep] = beta_sub
+        e0 = y_odd - a_odd @ beta0
+        d = e0**2 - e1**2
+        sd = float(d.std())
+        se = sd / np.sqrt(len(d))
+        out[name] = (float(d.mean() / se) if se > 0.0 else float(d.mean() * 1e300), float(d.mean() / total))
+    return out
 
 
 def design_residual(design: Mapping[str, np.ndarray], y: np.ndarray) -> np.ndarray:

@@ -232,8 +232,20 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
                 call,
             )  # fmt: skip
         else:
-            # Intentional float64: scorer values kept as a double precision vector, like the batched ones
-            return np.array([call(s, Xmat[:, j], y_arr) for j in range(Xmat.shape[1])], dtype=np.float64)
+            # A continuous target: the columns go through ``ksg_mi_continuous_target_columns`` (every column draws the same two Kraskov noise vectors a single-column call draws, so each value equals the
+            # per-column scorer's) in one parallel kernel call, where the per-column loop was one serial k-NN pass each (32 s of a 100000 x 100 continuous fit). A column with a missing value, or a target
+            # with one, keeps the per-column scorer.
+            from ._fe_usability_signal import _crit_np_dtype
+            from ._ksg_cc_fast import ksg_mi_continuous_target_columns
+
+            finite_y = bool(np.isfinite(y_arr).all())
+            complete = np.isfinite(Xmat).all(axis=0) if finite_y else np.zeros(Xmat.shape[1], dtype=np.bool_)
+            y64 = np.asarray(y_arr, dtype=np.float64)  # Intentional float64: the estimator widens the target to double either way
+            return _complete_in_one_batch(
+                s, Xmat, y_arr, complete,
+                lambda sub: ksg_mi_continuous_target_columns(np.asarray(sub, dtype=_crit_np_dtype()), y64, n_neighbors=int(n_neighbors), random_state=int(random_state)),
+                call,
+            )  # fmt: skip
     elif s == "tail_dep":
         # One parallel kernel for all columns (a column is ranked once and both tails read from it) in place of two scipy rank passes per column; a non-finite value keeps the per-column scorer (0.0 for that column).
         from ._orthogonal_tail_dependence_fe import tail_dependence_columns

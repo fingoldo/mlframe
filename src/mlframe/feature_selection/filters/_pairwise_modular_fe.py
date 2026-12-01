@@ -168,6 +168,33 @@ def _mi(col: np.ndarray, y: np.ndarray, nbins: int = 12) -> float:
         arr = np.asarray(col, dtype=_crit_np_dtype()).reshape(-1, 1)
     return float(_mi_classif_batch(arr, encode_y_for_classif_mi(y), nbins=nbins, rank_binning=_rb)[0])
 
+def _mi_many(cols: Sequence[Any], y: np.ndarray, nbins: int = 12, block: int = 32) -> "list[float]":
+    """``[_mi(col, y, nbins) for col in cols]`` in blocks of ``block`` columns, one batched MI call (and one read) each: the batch kernel bins every column on its own, so the values are the single-column ones."""
+    from ._orthogonal_univariate_fe import _mi_classif_batch
+
+    if not cols:
+        return []
+    try:
+        from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
+
+        rb = fe_gpu_strict_resident_enabled()
+    except Exception as e:
+        log_throttle(logger, "gpu_strict.resident_probe", logging.WARNING, "the resident-GPU eligibility probe failed (%s), using the non-resident path", e)
+        rb = False
+    yi = encode_y_for_classif_mi(y)
+    out: "list[float]" = []
+    for b0 in range(0, len(cols), block):
+        chunk = list(cols[b0 : b0 + block])
+        if all(_is_cupy_ndarray(c) for c in chunk):
+            import cupy as cp
+
+            mat = cp.stack([cp.asarray(c).ravel() for c in chunk], axis=1)
+        else:
+            mat = np.column_stack([np.asarray(c, dtype=_crit_np_dtype()).reshape(-1) for c in chunk])
+        out.extend(float(v) for v in _mi_classif_batch(mat, yi, nbins=nbins, rank_binning=rb))
+    return out
+
+
 #: Host bytes of one block of columns scored together by :func:`_mi_columns`.
 _MI_COLUMNS_BLOCK_BYTES = 256 * 1024 * 1024
 
