@@ -199,7 +199,7 @@ class _FamilyOnDevice:
     """The column bit sets of one family on the device, with the observed-MI and null-maximum evaluations over them."""
 
     def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
-        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module
+        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module, pack_tiles
         from ._family_maxt_cuda_bits import null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
@@ -256,37 +256,39 @@ class _FamilyOnDevice:
             px = cp.zeros((kg, cap), dtype=cp.int64)
             if layout is not None:
                 # every batch of the group in ONE launch: the group's columns are the threads, the batch of each found by binary search; 101591 launches of 3 to 10 threads each before
-                _pack_multi = _pack_module(cp, cap, self.n_y, layout[0]).get_function("pack_bins_multi")
-                _bb = block_size_for(_pack_multi, work_items=kg)
-                _pack_multi(
-                    ((kg + _bb - 1) // _bb, words),
-                    (_bb,),
-                    (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
-                )
+                for _b0, _capt in pack_tiles(cap):  # a column of more than PACK_TILE_BINS bins is packed one bin tile per launch
+                    _pack_multi = _pack_module(cp, cap, self.n_y, layout[0], _b0, _capt).get_function("pack_bins_multi")
+                    _bb = block_size_for(_pack_multi, work_items=kg)
+                    _pack_multi(
+                        ((kg + _bb - 1) // _bb, words),
+                        (_bb,),
+                        (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
+                    )
             else:
                 for codes, p0, p1 in zip(parts, starts[:-1], starts[1:]):
                     lo, hi = max(g0, int(p0)), min(g1, int(p1))
                     if lo >= hi:
                         continue
-                    pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype]).get_function("pack_bins")
                     width = hi - lo
-                    bins_block = block_size_for(pack_bins, work_items=width)
-                    pack_bins(
-                        ((width + bins_block - 1) // bins_block, words),
-                        (bins_block,),
-                        (
-                            codes,
-                            np.int64(n),
-                            np.int32(codes.shape[1]),
-                            np.int32(lo - int(p0)),
-                            np.int32(width),
-                            np.int32(words),
-                            np.int32(kg),
-                            np.int32(lo - g0),
-                            bits,
-                            px,
-                        ),
-                    )
+                    for _b0, _capt in pack_tiles(cap):
+                        pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype], _b0, _capt).get_function("pack_bins")
+                        bins_block = block_size_for(pack_bins, work_items=width)
+                        pack_bins(
+                            ((width + bins_block - 1) // bins_block, words),
+                            (bins_block,),
+                            (
+                                codes,
+                                np.int64(n),
+                                np.int32(codes.shape[1]),
+                                np.int32(lo - int(p0)),
+                                np.int32(width),
+                                np.int32(words),
+                                np.int32(kg),
+                                np.int32(lo - g0),
+                                bits,
+                                px,
+                            ),
+                        )
             self.groups.append((g0, g1, bits, px, self.table[px].sum(axis=1)))
             occupied.append((px > 0).sum(axis=1))
         self.nx_occ = cp.asnumpy(cp.concatenate(occupied).astype(cp.int16)).astype(np.int64)  # occupied-level counts are at most MAX_BINS: int16 over the bus

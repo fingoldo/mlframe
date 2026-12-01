@@ -68,6 +68,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_long",
         ("float32", "float64"),
     ),
+    "ksg_cc_gpu.marginals": (
+        "mlframe.feature_selection.filters._ksg_cc_gpu",
+        "kernel_marginals",
+        ("float32", "float64"),
+    ),
     "ksg_cc_gpu.module": (
         "mlframe.feature_selection.filters._ksg_cc_gpu",
         "kernel_radii",
