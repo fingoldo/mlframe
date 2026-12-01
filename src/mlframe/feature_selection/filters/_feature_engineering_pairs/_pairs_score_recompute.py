@@ -10,6 +10,7 @@ from typing import Any
 import logging
 from timeit import default_timer as timer
 import numpy as np
+from ._pairs_chunk_codes import ChunkCodes, LazyCodeColumn
 from ._pairs_code_bins import code_table_bins, scrub_nonfinite
 from .._numba_utils import rows_to_columns
 from ._pairs_dispatch import _dispatch_batch_mi_with_noise_gate
@@ -34,6 +35,18 @@ def _columns_of_one_matrix(columns: list, n_rows: int) -> "np.ndarray | None":
     return matrix
 
 
+def _fill_deferred_codes(pending) -> None:
+    """Fill the host buffers that the pending candidates' columns are views of, when a device block left them unfilled (idempotent; a no-op for host-binned columns)."""
+    from .._gpu_resident_fe import ensure_host_codes_filled
+
+    seen: set = set()
+    for _entry in pending:
+        base = getattr(_entry[4], "base", None)
+        if isinstance(base, np.ndarray) and id(base) not in seen:
+            seen.add(id(base))
+            ensure_host_codes_filled(base)
+
+
 def _score_pending_candidates(
     pending, n_rows, quantization_nbins, quantization_dtype, classes_y, classes_y_safe, freqs_y, fe_npermutations, fe_min_nonzero_confidence,
     use_su_normalization, batch_mi_with_noise_gate, _fe_env_gate, mi_direct,
@@ -45,8 +58,12 @@ def _score_pending_candidates(
             _whole = _columns_of_one_matrix([_entry[4] for _entry in pending], n_rows)
             if _whole is not None:
                 # The candidates are the columns, in order, of the matrix the block binner returned: one sequential pass narrows it (the column-by-column copy into rows and the transpose back rebuilt this matrix).
+                # A matrix of the right dtype is handed over as it is, so a device block's resident codes reach the gate by identity; a copy reads the host buffer, which must be filled first.
+                if np.dtype(_whole.dtype) != np.dtype(_code_dtype):
+                    _fill_deferred_codes(pending)
                 _block = np.ascontiguousarray(_whole, dtype=_code_dtype)
             else:
+                _fill_deferred_codes(pending)
                 _rows = np.empty((len(pending), n_rows), dtype=_code_dtype)
                 for _j, _entry in enumerate(pending):
                     _rows[_j] = _entry[4]
@@ -66,6 +83,7 @@ def _score_pending_candidates(
             return [float(v) for v in _mi]
         except Exception as e:
             log_throttle(logger, "pairs_score_recompute_batch_mi_failed", logging.WARNING, "Batched candidate MI failed (%s); scoring the candidates one by one.", e)
+    _fill_deferred_codes(pending)
     return [
         mi_direct(
             _entry[4].reshape(-1, 1),
@@ -175,7 +193,7 @@ def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by
     """Materialise and quantile-bin the candidates ``specs`` on the device (the fused kernel of the buffered path, values and codes equal to it) and queue each (config, codes) on ``pending`` in order, as
     ``_bin_held_block`` does. Returns False, leaving ``pending`` and ``st`` untouched, when the device path fails."""
     try:
-        from .._gpu_resident_fe import ensure_host_codes_filled, gpu_materialise_discretize_codes_host
+        from .._gpu_resident_fe import gpu_materialise_discretize_codes_host
 
         started = timer()
         codes = gpu_materialise_discretize_codes_host(
@@ -187,7 +205,7 @@ def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by
             dtype=_narrow_code_dtype(quantization_nbins, quantization_dtype),
             out_cand=None,
         )
-        ensure_host_codes_filled(codes)  # the call returns the host codes unfilled while the resident-codes handoff defers the copy; the pending entries below read them
+        chunk = ChunkCodes.capture(codes)  # a chunk while the host copy is deferred (the codes stay on the device for the MI gate and the family gate), else the filled array itself
     except Exception:
         log_throttle(logger, "pairs_recompute_device_block", logging.WARNING, "pair recompute: the device block failed, the host redoes it", exc_info=True)
         return False
@@ -195,7 +213,7 @@ def _bin_block_on_device(specs, meta, pending, st, need_recompute_map, config_by
     for _c, (_tp, _nm, _uw, _idx) in enumerate(meta):
         _config = (_tp, _nm, _idx)
         _col_codes = codes[:, _c]
-        st.__dict__.setdefault("var_pairs_codes", {})[_config] = np.asarray(_col_codes).reshape(-1, 1)
+        st.__dict__.setdefault("var_pairs_codes", {})[_config] = LazyCodeColumn(chunk, _c) if isinstance(chunk, ChunkCodes) else np.asarray(_col_codes).reshape(-1, 1)
         if need_recompute_map:
             assert config_by_i is not None
             config_by_i[_idx] = (_tp[0], _tp[1], _nm)

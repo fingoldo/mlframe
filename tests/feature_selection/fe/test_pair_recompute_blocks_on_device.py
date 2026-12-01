@@ -89,6 +89,10 @@ def test_device_block_codes_equal_host_block_codes():
     recompute._bin_held_block(blk, meta, host_pending, host_state, False, None, nbins, np.int32, "quantile", discretize_array)
 
     assert len(dev_pending) == len(host_pending) == len(specs)
+    # the host copy of a device block is filled when a reader needs it (the MI gate reads the resident codes and fills nothing); a family gate or a host reader goes through these two:
+    gate_codes = {cfg: np.asarray(col) for cfg, col in dev_state.var_pairs_codes.items()}
+    recompute._fill_deferred_codes(dev_pending)
     for (cfg_d, *_rest_d, codes_d), (cfg_h, *_rest_h, codes_h) in zip(dev_pending, host_pending):
         assert cfg_d == cfg_h
         np.testing.assert_array_equal(np.asarray(codes_d).astype(np.int64), np.asarray(codes_h).astype(np.int64), err_msg=str(cfg_d))
+        np.testing.assert_array_equal(gate_codes[cfg_d].ravel().astype(np.int64), np.asarray(codes_h).astype(np.int64), err_msg=f"family gate codes of {cfg_d}")
