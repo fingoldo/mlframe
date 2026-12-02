@@ -193,12 +193,17 @@ def _test_column(
 
     def draw_maxima(k: int) -> np.ndarray:
         """``k`` null values of the maximum over forms and partners."""
-        signs = rng.choice([-1.0, 1.0], size=(n, k))
-        from ._unary_credit_null_gpu import null_max_over_designs
+        from ._unary_credit_null_gpu import device_signs, null_max_over_designs
 
-        on_device = null_max_over_designs(designs, signs, gate, gate_cache)  # the maxima taken on the card when every design is resident, one read for all of them
-        if on_device is not None:
-            return on_device
+        if all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") for d in designs):
+            # one route per draw: the signs drawn on the card (selection-equivalent: the same distribution as the host draw) and the maxima taken there; a device refusal falls to the per-design route
+            # below with the host draw, never through a second device attempt on the same draw
+            on_device = null_max_over_designs(designs, device_signs(k, n, int(rng.integers(0, 2**31 - 1))), gate, gate_cache)
+            if on_device is not None:
+                return on_device
+            signs = rng.choice([-1.0, 1.0], size=(n, k))
+        else:
+            signs = rng.choice([-1.0, 1.0], size=(n, k))
         null = np.array([d.null_scores(signs) for d in designs])  # (partners, forms, k)
         return np.asarray(null[:, gate].max(axis=(0, 1)))
 

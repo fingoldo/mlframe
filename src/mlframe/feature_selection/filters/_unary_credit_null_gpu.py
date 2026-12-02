@@ -125,6 +125,14 @@ def null_scores_device(design: Any, signs: np.ndarray) -> np.ndarray:
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: the scores are compared with the float64 observed shares
 
 
+def device_signs(k: int, n: int, seed: int) -> Any:
+    """``(n, k)`` +-1 sign matrix drawn on the card from a counter-based generator (cupy's Philox, keyed by ``seed``): the same distribution as the host draw, not the same values (selection-equivalent)."""
+    import cupy as cp
+
+    rs = cp.random.RandomState(seed=int(seed) & 0xFFFFFFFF)
+    return (rs.randint(0, 2, size=(n, int(k)), dtype=cp.int8) * 2 - 1).astype(cp.float32)
+
+
 def null_max_over_designs(designs: "list[Any]", signs: np.ndarray, gate: np.ndarray, gate_cache: "dict | None" = None) -> "np.ndarray | None":
     """``(draws,)`` maximum, over the designs and the forms of ``gate``, of the null scores; ``None`` when this route does not apply (a design built on the host, the device forced off, a design that does not fit
     the card, any device failure: the caller scores design by design).
