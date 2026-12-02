@@ -322,9 +322,11 @@ def _partialled(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray) -> "tupl
     return cand, norms, norms > 1e-10 * np.maximum(raw_norms, 1e-300)
 
 
-def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray) -> np.ndarray:
-    """``s`` of every candidate against every residual vector (columns of ``residuals``: the observed one first, then the permuted ones): (1 + n_candidates, n_vectors), the identity in row 0."""
-    cand, norms, ok = _partialled(forms, x, q)
+def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray, partialled: "tuple[np.ndarray, np.ndarray, np.ndarray] | None" = None) -> np.ndarray:
+    """``s`` of every candidate against every residual vector (columns of ``residuals``: the observed one first, then the permuted ones): (1 + n_candidates, n_vectors), the identity in row 0.
+
+    ``partialled`` is :func:`_partialled` of ``(forms, x, q)`` when the caller holds it (it does not depend on the residuals: the null draws of one column reuse it)."""
+    cand, norms, ok = partialled if partialled is not None else _partialled(forms, x, q)
     res_norm = np.einsum("ij,ij->j", residuals, residuals)
     cross = cand.T @ residuals
     return np.where(ok[:, None], cross**2 / (np.where(ok, norms, 1.0)[:, None] * np.maximum(res_norm, 1e-300)[None, :]), 0.0)
@@ -344,7 +346,8 @@ def _test_column(
     # Intentional float64: regression sums of squares and p-values of the credit test
     yc = np.asarray(y, dtype=np.float64)
     r = yc - q @ (q.T @ yc)
-    s_obs = _scores(forms, x, q, r[:, None])[:, 0]
+    partialled = _partialled(forms, x, q)  # the candidates partialled on the design, shared by the observed scores and every batch of null draws
+    s_obs = _scores(forms, x, q, r[:, None], partialled)[:, 0]
     gains = s_obs[1:] - s_obs[0]
     gate = gate_mask(forms)
     curvature = curvature_basis(x, q)
@@ -355,7 +358,7 @@ def _test_column(
         """``k`` null values of ``max_f (s_f - s_id)`` and of the omnibus statistic (the residual permuted and re-projected on the complement of the design)."""
         block = null_residuals(r, k, rng)
         block -= q @ (q.T @ block)
-        s = _scores(forms, x, q, block)
+        s = _scores(forms, x, q, block, partialled)
         null_gains = s[1:] - s[0][None, :]
         omnibus = ((curvature.T @ block) ** 2).sum(axis=0) / np.maximum(np.einsum("ij,ij->j", block, block), 1e-300) if curvature.shape[1] else np.zeros(k)
         return null_gains[gate].max(axis=0), omnibus
