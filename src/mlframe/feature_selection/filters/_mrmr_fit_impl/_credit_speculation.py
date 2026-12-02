@@ -24,6 +24,14 @@ def speculation_enabled() -> bool:
     return os.environ.get("MLFRAME_CREDIT_SPECULATE", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+def _note(outcome: str) -> None:
+    """Record in the execution log whether the speculative credit was adopted or discarded (a zero-length interval named for it, on the calling thread)."""
+    from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer
+
+    with fe_family_timer(f"stage:unary_credit_speculation_{outcome}"):
+        pass
+
+
 class _Overlay:
     """The estimator seen through a layer that keeps what is written to it: reads fall through to the estimator, writes stay in the layer (``written``)."""
 
@@ -49,9 +57,16 @@ class SpeculativeCredit:
     def __init__(self, mrmr: Any, X: Any, y: Any, names: "list[str]", seed: int, verbose: int) -> None:
         from mlframe.feature_selection.filters._fe_unary_credit import credit_unary_forms
 
+        from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer
+
+        def run() -> Any:
+            """The credit on the worker thread, timed as its own interval so the execution log shows the overlap (the adopted or discarded run)."""
+            with fe_family_timer("stage:unary_credit_speculative"):
+                return credit_unary_forms(self._overlay, X, y, names, seed=seed, verbose=verbose)
+
         self._overlay = _Overlay(mrmr)
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="credit-spec")
-        self._future: "Future[Any]" = self._pool.submit(credit_unary_forms, self._overlay, X, y, names, seed=seed, verbose=verbose)
+        self._future: "Future[Any]" = self._pool.submit(run)
 
     def adopt(self, mrmr: Any) -> Any:
         """The result of the run, with the attributes it wrote copied onto ``mrmr``; raises what the run raised (the caller then runs the credit itself)."""
@@ -59,12 +74,14 @@ class SpeculativeCredit:
             out = self._future.result()
         finally:
             self._pool.shutdown(wait=False)
+        _note("adopted")
         for name, value in self._overlay.written.items():
             setattr(mrmr, name, value)
         return out
 
     def discard(self) -> None:
         """Wait for the run to end and drop its result: it must not keep the card and the interpreter busy beside what runs next."""
+        _note("discarded")
         try:
             self._future.result()
         except Exception as exc:  # best-effort: a failed speculative run is simply not used
