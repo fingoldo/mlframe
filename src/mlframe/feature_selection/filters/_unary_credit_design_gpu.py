@@ -174,7 +174,6 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
     dt = cp.float32 if single else cp.float64
     tols = _RANK_TOLS_F32 if single else _RANK_TOLS
     n = x.shape[0]
-    yd = cp.asarray(y, dtype=dt)
     key = _design_key(x, mains, basis, forms, single)
     while True:
         with _DESIGN_MEMO_LOCK:
@@ -192,6 +191,7 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
     if hit is not None:
         # the partner design does not depend on the target: the dry runs of the target-link choice (the original and the linked target) and the passes of one fit share it, so only the residual is redone
         q0, blocks = hit
+        yd = cp.asarray(y, dtype=dt)
         y_key = hash(np.ascontiguousarray(y).tobytes())
         with _DESIGN_MEMO_LOCK:
             residual_host = _RESIDUAL_MEMO.get((key, y_key))
@@ -205,17 +205,27 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
                 while len(_RESIDUAL_MEMO) > _RESIDUAL_MEMO_MAX:
                     _RESIDUAL_MEMO.popitem(last=False)  # evict-ok: memo of a pure function of (design, target); a miss recomputes the residual
         return q0, residual_host.copy(), list(blocks)
-    xd = cp.asarray(x, dtype=dt)
-    bd = cp.asarray(basis, dtype=dt)
+    # the target, the column, the partner's basis, the other columns and the values of every form are packed on the host into ONE row-major block of columns and uploaded once (five uploads a design, about 80 designs a
+    # fit); the form values are taken on the host (``apply_form`` is per form code)
+    k_basis, k_mains = int(basis.shape[1]), len(mains)
+    packed = np.empty((2 + k_basis + k_mains + len(forms), n), dtype=np.dtype(dt))
+    packed[0], packed[1] = y, x
+    packed[2 : 2 + k_basis] = np.asarray(basis).T
+    for i, m in enumerate(mains):
+        packed[2 + k_basis + i] = m
+    for i, form in enumerate(forms):
+        packed[2 + k_basis + k_mains + i] = apply_form(form, x)
+    block = cp.asarray(packed)
+    yd, xd = block[0], block[1]
+    bd = cp.ascontiguousarray(block[2 : 2 + k_basis].T)
     extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
     parts = [cp.ones((n, 1), dtype=dt)]
     if mains:
-        # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-        parts.append(cp.asarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]), dtype=dt))
+        parts.append(cp.ascontiguousarray(block[2 + k_basis : 2 + k_basis + k_mains].T))
     parts += [bd, xd[:, None] * extended]
     q0 = _orthonormal_columns(cp, cp.concatenate(parts, axis=1), tols)
     residual = yd - q0 @ (q0.T @ yd)
-    fx = cp.asarray(np.column_stack([apply_form(form, x) for form in forms]), dtype=dt)  # (n, forms)
+    fx = cp.ascontiguousarray(block[2 + k_basis + k_mains :].T)  # (n, forms)
     width = extended.shape[1]
     stacked = (fx[:, :, None] * extended[:, None, :]).reshape(n, len(forms) * width)
     stacked = stacked - stacked.mean(axis=0)
