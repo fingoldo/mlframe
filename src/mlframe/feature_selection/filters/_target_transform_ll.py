@@ -32,7 +32,6 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 import dataclasses
 import logging
 import math
-import os
 import time
 from typing import Dict, List, Optional, Tuple
 from collections.abc import Sequence
@@ -40,6 +39,8 @@ from collections.abc import Sequence
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+
+from ._ktc_fallback import ktc_device_chooser
 
 logger = logging.getLogger(__name__)
 
@@ -442,21 +443,16 @@ def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str
     return Zf, Jf, grids
 
 
-_GRID_DEVICE_MIN_CELLS = 50_000  # the fused launch pays its copy-back from about this many (row, lambda) cells
+#: the fused grid launch pays its copy-back from about this many (row, lambda) cells: the floor of the device decision, read by ``ktc_device_chooser``
+DEVICE_FALLBACK_ROWS = 50_000
+#: the kernel-tuning entry of this module (none yet: the floor above decides, as for the other modules without a tuned entry)
+_SPEC = None
+_grid_device_chooser = ktc_device_chooser(__name__, "target_transform_grid", env="MLFRAME_TT_GRID_DEVICE")
 
 
 def _grid_device_wanted(cells: int) -> bool:
-    """Whether the parametric grid tables run on the device: ``MLFRAME_TT_GRID_DEVICE`` forces a side (``1`` / ``0``), ``auto`` (the default) uses the device from ``_GRID_DEVICE_MIN_CELLS`` cells when cupy imports."""
-    mode = os.environ.get("MLFRAME_TT_GRID_DEVICE", "auto").strip().lower()
-    if mode in ("0", "off", "false"):
-        return False
-    if mode not in ("1", "on", "true") and cells < _GRID_DEVICE_MIN_CELLS:
-        return False
-    try:
-        import cupy  # noqa: F401
-    except Exception:
-        return False
-    return True
+    """Whether the parametric grid tables run on the device, decided by the fit's placement (``default_placement``: device when the stage is planned on a card), the GPU switch, ``MLFRAME_TT_GRID_DEVICE`` (``1`` / ``0``) and the cell floor."""
+    return bool(_grid_device_chooser(int(cells), operands=None))
 
 
 def _grid_tables(name: str, y: np.ndarray, scale: float) -> Tuple[np.ndarray, np.ndarray]:
