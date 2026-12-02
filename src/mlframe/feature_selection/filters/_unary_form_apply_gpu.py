@@ -1,10 +1,11 @@
-"""GPU twin of ``_unary_credit_stats.apply_form``: every elementwise unary form of a column in one fused launch.
+"""GPU twin of ``_unary_credit_stats.apply_form``: every unary form of a column in one fused launch.
 
-``apply_form`` evaluates one form on the host and replaces its non-finite outputs by the form's ``fill``. The twin evaluates a whole list of
+``apply_form`` evaluates one form on the host and replaces its non-finite outputs by the form's ``fill``. The twin evaluates the whole list of
 forms on the device in one kernel: each thread writes one ``(form, row)`` cell of the ``(K, n)`` output from registers, with the family code
-and the fitted parameters (median, scale, fill) read per form. NaN follows numpy: ``np.maximum`` propagates a NaN, so the clamps below test
-for it explicitly (``fmax`` in CUDA would drop it). The ``rankgauss`` form is an interpolation of a stored table and runs through
-``cupy.searchsorted`` instead.
+and the fitted parameters (median, scale, fill) read per form. The ``rankgauss`` form is an interpolation of its stored table: its knots and
+values are padded to one ``(K, L)`` pair, and the kernel finds the segment by a binary search, with the end values outside the table as
+``np.interp`` gives them. NaN follows numpy: ``np.maximum`` propagates a NaN, so the clamps below test for it explicitly (``fmax`` in CUDA
+would drop it).
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type. Selection equivalence is the bar; the parity test checks
 every family against the host function on both REAL types.
@@ -16,13 +17,14 @@ from typing import Any, Sequence
 
 import numpy as np
 
-#: Family codes of the kernel (``rankgauss`` is not one of them: it is an interpolation, see the module docstring).
-FAMILY_CODE = {"log": 0, "sqrt": 1, "recip": 2, "sq0": 3, "sq": 4, "abs": 5, "tanh": 6, "cbrt": 7, "asinh": 8, "sin": 9, "cos": 10}
+#: Family codes of the kernel (``rankgauss`` is code 11: an interpolation of the form's table).
+FAMILY_CODE = {"log": 0, "sqrt": 1, "recip": 2, "sq0": 3, "sq": 4, "abs": 5, "tanh": 6, "cbrt": 7, "asinh": 8, "sin": 9, "cos": 10, "rankgauss": 11}
 
 _SRC = r"""
 extern "C" __global__ void unary_forms_{REAL}(
-        const {REAL}* __restrict__ x, const long long n, const long long K,
+        const {REAL}* __restrict__ x, const long long n, const long long K, const long long L,
         const int* __restrict__ family, const {REAL}* __restrict__ median, const {REAL}* __restrict__ scale, const {REAL}* __restrict__ fill,
+        const {REAL}* __restrict__ knots, const {REAL}* __restrict__ values, const int* __restrict__ knot_count,
         {REAL}* __restrict__ out)
 {
     const long long idx = (long long)blockDim.x * blockIdx.x + threadIdx.x;
@@ -49,7 +51,26 @@ extern "C" __global__ void unary_forms_{REAL}(
             case 7: o = cbrt(v); break;                                                              /* cbrt */
             case 8: o = asinh((v - med) / sc); break;                                                /* asinh */
             case 9: o = sin(v); break;                                                               /* sin */
-            default: o = cos(v); break;                                                              /* cos */
+            case 10: o = cos(v); break;                                                              /* cos */
+            default: {                                                                               /* rankgauss: np.interp on the form's table */
+                const {REAL}* kx = knots + k * L;
+                const {REAL}* ky = values + k * L;
+                const int m = knot_count[k];
+                if (v <= kx[0]) {
+                    o = ky[0];
+                } else if (v >= kx[m - 1]) {
+                    o = ky[m - 1];
+                } else {
+                    int lo = 0, hi = m - 1;                                                          /* kx[lo] <= v < kx[hi] */
+                    while (hi - lo > 1) {
+                        const int mid = (lo + hi) >> 1;
+                        if (kx[mid] <= v) lo = mid; else hi = mid;
+                    }
+                    const {REAL} w = (v - kx[lo]) / (kx[lo + 1] - kx[lo]);
+                    o = ky[lo] + w * (ky[lo + 1] - ky[lo]);
+                }
+                break;
+            }
         }
     }
     out[idx] = (isfinite(o)) ? o : fill[k];
@@ -71,10 +92,10 @@ def _kernel(cp: Any, real: str) -> Any:
 def apply_forms_dev(x: Any, forms: Sequence[Any], real: str = "double") -> Any:
     """``(K, n)`` device array: the transformed column for every form of ``forms`` (``UnaryForm``s with a fitted ``fill``), each row equal to ``apply_form(form, x)``.
 
-    Forms that are not in ``FAMILY_CODE`` (``rankgauss``) are evaluated by their interpolation table on the device, one row each. A form whose
-    ``fill`` is not finite (a legacy recipe) is refused: the caller keeps the host path for it, as ``apply_form`` does for the median fallback."""
+    A form whose ``fill`` is not finite (a legacy recipe) is refused: the caller keeps the host path for it, as ``apply_form`` does for the median fallback."""
     import cupy as cp
 
+    # Intentional float64: the form values feed the regression designs of the credit test; the ``float`` module serves the float32 criterion
     dtype = cp.float64 if real == "double" else cp.float32
     x_d = cp.ascontiguousarray(cp.asarray(x, dtype=dtype).ravel())
     n = int(x_d.shape[0])
@@ -84,41 +105,39 @@ def apply_forms_dev(x: Any, forms: Sequence[Any], real: str = "double") -> Any:
         return out
     if any(not np.isfinite(float(f.fill)) for f in forms):
         raise ValueError("a form without a finite fill is evaluated on the host (legacy median fallback)")
-    kernel_rows = [k for k, f in enumerate(forms) if f.name in FAMILY_CODE]
-    if kernel_rows:
-        fam = np.array([FAMILY_CODE[forms[k].name] for k in kernel_rows], dtype=np.int32)
-        med = np.array([float(forms[k].median) for k in kernel_rows], dtype=np.float64)
-        sc = np.array([float(forms[k].scale) for k in kernel_rows], dtype=np.float64)
-        fill = np.array([float(forms[k].fill) for k in kernel_rows], dtype=np.float64)
-        sub = cp.empty((len(kernel_rows), n), dtype=dtype)
-        total = len(kernel_rows) * n
-        grid = ((total + _BLOCK - 1) // _BLOCK,)
-        _kernel(cp, real)(
-            grid,
-            (_BLOCK,),
-            (x_d, cp.int64(n), cp.int64(len(kernel_rows)), cp.asarray(fam), cp.asarray(med.astype(dtype)), cp.asarray(sc.astype(dtype)), cp.asarray(fill.astype(dtype)), sub),
-        )
-        out[cp.asarray(np.array(kernel_rows, dtype=np.int64))] = sub
+    if any(f.name not in FAMILY_CODE for f in forms):
+        raise ValueError("a form outside the kernel families is evaluated on the host")
+    fam = np.array([FAMILY_CODE[f.name] for f in forms], dtype=np.int32)
+    # Intentional float64: the credit regression and its fold statistics are kept in double precision
+    med = np.array([float(f.median) for f in forms], dtype=np.float64)
+    # Intentional float64: the credit regression and its fold statistics are kept in double precision
+    sc = np.array([float(f.scale) for f in forms], dtype=np.float64)
+    # Intentional float64: the credit regression and its fold statistics are kept in double precision
+    fill = np.array([float(f.fill) for f in forms], dtype=np.float64)
+    # the rankgauss tables, padded to one (K, L) pair: knots past a form's count are never read (the search stops at its own count)
+    counts = np.array([len(f.grid_values) if f.name == "rankgauss" else 1 for f in forms], dtype=np.int32)
+    L = max(1, int(counts.max()))
+    # Intentional float64: the credit regression and its fold statistics are kept in double precision
+    knots = np.zeros((K, L), dtype=np.float64)
+    # Intentional float64: the credit regression and its fold statistics are kept in double precision
+    values = np.zeros((K, L), dtype=np.float64)
     for k, f in enumerate(forms):
-        if f.name in FAMILY_CODE:
-            continue
-        out[k] = _rankgauss_dev(cp, x_d, f, dtype)
+        if f.name == "rankgauss":
+            # Intentional float64: the credit regression and its fold statistics are kept in double precision
+            knots[k, : counts[k]] = np.asarray(f.grid_values, dtype=np.float64)
+            # Intentional float64: the credit regression and its fold statistics are kept in double precision
+            values[k, : counts[k]] = np.asarray(f.grid_scores, dtype=np.float64)
+    total = K * n
+    grid = ((total + _BLOCK - 1) // _BLOCK,)
+    _kernel(cp, real)(
+        grid,
+        (_BLOCK,),
+        (
+            x_d, cp.int64(n), cp.int64(K), cp.int64(L), cp.asarray(fam), cp.asarray(med.astype(dtype)), cp.asarray(sc.astype(dtype)), cp.asarray(fill.astype(dtype)),
+            cp.asarray(knots.astype(dtype)), cp.asarray(values.astype(dtype)), cp.asarray(counts), out,
+        ),
+    )
     return out
-
-
-def _rankgauss_dev(cp: Any, x_d: Any, form: Any, dtype: Any) -> Any:
-    """The ``rankgauss`` form on the device: linear interpolation of the stored table, ``np.interp`` at the same knots, non-finite outputs replaced by the fill."""
-    grid_x = cp.asarray(np.asarray(form.grid_values, dtype=np.float64).astype(dtype))
-    grid_y = cp.asarray(np.asarray(form.grid_scores, dtype=np.float64).astype(dtype))
-    m = int(grid_x.shape[0])
-    idx = cp.clip(cp.searchsorted(grid_x, x_d, side="right") - 1, 0, m - 2)
-    x0, x1 = grid_x[idx], grid_x[idx + 1]
-    y0, y1 = grid_y[idx], grid_y[idx + 1]
-    w = (x_d - x0) / (x1 - x0)
-    vals = y0 + w * (y1 - y0)
-    vals = cp.where(x_d <= grid_x[0], grid_y[0], vals)
-    vals = cp.where(x_d >= grid_x[-1], grid_y[-1], vals)
-    return cp.where(cp.isfinite(vals), vals, dtype(form.fill))
 
 
 __all__ = ["apply_forms_dev", "FAMILY_CODE"]

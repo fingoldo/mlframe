@@ -93,14 +93,4 @@ def param_forward_logjac_dev(name: str, y: Any, lam: Any, s: float = 1.0, real: 
     return out_f, out_j
 
 
-def param_forward_dev(name: str, y: Any, lam: Any, s: float = 1.0, real: str = "double") -> Any:
-    """Device twin of ``_param_forward``: the ``(n, L)`` transform only (the fused launch also yields the log-Jacobian)."""
-    return param_forward_logjac_dev(name, y, lam, s, real)[0]
-
-
-def param_logjac_dev(name: str, y: Any, lam: Any, s: float = 1.0, real: str = "double") -> Any:
-    """Device twin of ``_param_logjac``: the ``(n, L)`` log-Jacobian only (the fused launch also yields the transform)."""
-    return param_forward_logjac_dev(name, y, lam, s, real)[1]
-
-
-__all__ = ["param_forward_dev", "param_logjac_dev", "param_forward_logjac_dev"]
+__all__ = ["param_forward_logjac_dev"]

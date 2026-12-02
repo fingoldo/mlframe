@@ -179,29 +179,21 @@ def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: 
 
 
 def _fold_gains_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, bases: "list[np.ndarray]", forms: "list[UnaryForm]", partner_of: "list[int]") -> np.ndarray:
-    """``oof_fold_gains_interaction`` of every form, the forms of one partner solved together on the device; a form whose device solve is not finite is recomputed by the host function."""
-    import cupy as cp
+    """``oof_fold_gains_interaction`` of every form, in ONE batched device solve: each design carries its own base (its partner's) and its own block, the identity reference of every partner is one more design of the same batch. A form whose device solve is not finite is recomputed by the host function."""
+    from ._unary_credit_folds_gpu import fold_fits_dev
 
-    from ._unary_credit_folds_gpu import fold_fits_dev, fold_gains_dev
-
-    out = np.empty((len(forms), OOF_FOLDS))
-    for j in dict.fromkeys(partner_of):
-        group = [f for f in range(len(forms)) if partner_of[f] == j]
-        base = _interaction_base(y, mains, bases[j])
-        mae_i, _s, ok_i = fold_fits_dev(y, base, np.stack([_block(x, bases[j])]))
-        if not bool(cp.asnumpy(ok_i)[0]):
-            mae_id_host = identity_fold_mae(y, mains, x, bases[j])
-            for f in group:
-                out[f] = oof_fold_gains_interaction(y, mains, x, bases[j], forms[f], mae_id_host)
-            continue
-        blocks = np.stack([_block(apply_form(forms[f], x), bases[j]) for f in group])
-        mae_f, _s, ok_f = fold_fits_dev(y, base, blocks)
-        gains = cp.asnumpy(fold_gains_dev(mae_i[0], mae_f))
-        ok = cp.asnumpy(ok_f)
-        for g, f in enumerate(group):
-            out[f] = gains[g] if ok[g] else oof_fold_gains_interaction(y, mains, x, bases[j], forms[f], identity_fold_mae(y, mains, x, bases[j]))
-    return out
-
+    parts = list(dict.fromkeys(partner_of))
+    slot = {j: k for k, j in enumerate(parts)}
+    bases_b = [_interaction_base(y, mains, bases[j]) for j in parts] + [_interaction_base(y, mains, bases[partner_of[i]]) for i in range(len(forms))]
+    blocks_b = [_block(x, bases[j]) for j in parts] + [_block(apply_form(f, x), bases[partner_of[i]]) for i, f in enumerate(forms)]
+    mae, _sq, ok = fold_fits_dev(y, np.stack(bases_b), np.stack(blocks_b))
+    mae, ok = np.asarray(mae.get()), np.asarray(ok.get())
+    ident = mae[[slot[j] for j in partner_of]]
+    gains = (ident - mae[len(parts) :]) / np.maximum(ident, 1e-300)
+    usable_device = ok[len(parts) :] & ok[[slot[j] for j in partner_of]]
+    for i in np.flatnonzero(~usable_device):
+        gains[i] = oof_fold_gains_interaction(y, mains, x, bases[partner_of[i]], forms[i], identity_fold_mae(y, mains, x, bases[partner_of[i]]))
+    return gains
 
 def _errors_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", usable: np.ndarray) -> np.ndarray:
     """``(forms, rows)`` pointwise out-of-fold squared errors on ``basis`` for the usable forms (``inf`` elsewhere), the forms solved together on the device."""

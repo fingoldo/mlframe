@@ -93,10 +93,10 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CQR_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py](../src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py#L25) |
 | `MLFRAME_CRASH_HEARTBEAT_S` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L352) |
 | `MLFRAME_CRASH_LOG_DIR` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L113) |
-| `MLFRAME_CREDIT_NULL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py#L144) |
-| `MLFRAME_CREDIT_SHORTLIST` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L86) |
+| `MLFRAME_CREDIT_NULL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py#L146) |
+| `MLFRAME_CREDIT_SHORTLIST` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L87) |
 | `MLFRAME_CREDIT_SPECULATE` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_credit_speculation.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_credit_speculation.py#L24) |
-| `MLFRAME_CREDIT_THREADS` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L62) |
+| `MLFRAME_CREDIT_THREADS` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L63) |
 | `MLFRAME_CTX_STRICT` | — | [src/mlframe/training/core/_misc_helpers.py](../src/mlframe/training/core/_misc_helpers.py#L680) |
 | `MLFRAME_CUDA_GRAPH_PREDICT` | `'0'` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L280) |
 | `MLFRAME_CUDA_GRAPH_PREDICT_CACHE_MAX` | `16` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L33) |
@@ -145,7 +145,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_CMI_PERM_NULL_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py](../src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py#L103) |
 | `MLFRAME_FE_CMI_PERM_NULL_SPARSE` | `'0'` | [src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py](../src/mlframe/feature_selection/filters/_fe_cmi_perm_null_gpu.py#L555) |
 | `MLFRAME_FE_CREDIT_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_unary_credit_logit.py](../src/mlframe/feature_selection/filters/_unary_credit_logit.py#L39) |
-| `MLFRAME_FE_CREDIT_MAX_ROWS` | `''` | [src/mlframe/feature_selection/filters/_fe_unary_credit.py](../src/mlframe/feature_selection/filters/_fe_unary_credit.py#L56) |
+| `MLFRAME_FE_CREDIT_MAX_ROWS` | `''` | [src/mlframe/feature_selection/filters/_fe_unary_credit.py](../src/mlframe/feature_selection/filters/_fe_unary_credit.py#L65) |
 | `MLFRAME_FE_CROSS_GROUP_SUMS_DROP` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_score_parts.py#L389) |
 | `MLFRAME_FE_DEDUP_CORR_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py#L419) |
 | `MLFRAME_FE_DEDUP_CUPY_MIN_TILE` | `32` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py#L28) |
@@ -465,7 +465,6 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_TRIPLE_MI_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_triple_mi_gpu.py](../src/mlframe/feature_selection/filters/_triple_mi_gpu.py#L169) |
 | `MLFRAME_TRUST_LGB_CUDA` | — | [src/mlframe/training/_gpu_probe.py](../src/mlframe/training/_gpu_probe.py#L66) |
 | `MLFRAME_TTR_DISABLE_PREDICT_CLIP` | — | [src/mlframe/training/targets/_ttr_eval_set_scaling.py](../src/mlframe/training/targets/_ttr_eval_set_scaling.py#L127) |
-| `MLFRAME_TT_GRID_DEVICE` | `'auto'` | [src/mlframe/feature_selection/filters/_target_transform_ll.py](../src/mlframe/feature_selection/filters/_target_transform_ll.py#L450) |
 | `MLFRAME_UNIVARIATE_CELLS_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/__init__.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/__init__.py#L472) |
 | `MLFRAME_USABILITY_CORR_F32` | `'1'` | [src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py](../src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py#L492) |
 | `MLFRAME_USABILITY_CORR_KERNEL` | `'fused'` | [src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py](../src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py#L541) |

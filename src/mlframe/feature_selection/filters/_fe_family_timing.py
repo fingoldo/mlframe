@@ -122,7 +122,8 @@ def _nvtx_push(name: str) -> bool:
         return False
     try:
         from cupy.cuda import nvtx
-    except Exception:
+    except Exception as exc:
+        logger.debug("MLFRAME_NVTX set but cupy's NVTX bindings are unavailable (%s: %s); no ranges are pushed", type(exc).__name__, exc)
         return False
     nvtx.RangePush(name)
     return True
