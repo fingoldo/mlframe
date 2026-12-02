@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 import threading
 import time
 from collections import defaultdict
@@ -115,6 +116,25 @@ def _rss_exit(eid: int, name: str) -> None:
         slot[1] = max(slot[1], rss - start)
 
 
+def _nvtx_push(name: str) -> bool:
+    """Open an NVTX range named ``name`` on this thread when ``MLFRAME_NVTX`` is set, so an Nsight Systems trace attributes kernels to the stage; False when off or unavailable."""
+    if os.environ.get("MLFRAME_NVTX", "0").strip().lower() not in ("1", "true", "on", "yes"):
+        return False
+    try:
+        from cupy.cuda import nvtx
+    except Exception:
+        return False
+    nvtx.RangePush(name)
+    return True
+
+
+def _nvtx_pop() -> None:
+    """Close the innermost NVTX range opened on this thread by ``_nvtx_push``."""
+    from cupy.cuda import nvtx
+
+    nvtx.RangePop()
+
+
 @contextmanager
 def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[float] = None) -> Iterator[None]:
     """Context manager that accumulates wall time and invocation count for ``name`` into the process-global ``_FE_FAMILY_WALL`` map under the lock.
@@ -129,11 +149,14 @@ def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[flo
     _ledger_on = _ledger.enabled()
     _epoch0 = time.time() if _ledger_on else 0.0
     _xe = _xlog.begin(name, device=device, in_gb=in_gb)
+    _nvtx = _nvtx_push(name)
     _t0 = perf_counter()
     try:
         yield
     finally:
         _dt = perf_counter() - _t0
+        if _nvtx:
+            _nvtx_pop()
         _xlog.end(_xe)
         if _ledger_on:
             _ledger.record(name, _epoch0, time.time(), device=device, in_gb=in_gb)

@@ -93,7 +93,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CQR_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py](../src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py#L25) |
 | `MLFRAME_CRASH_HEARTBEAT_S` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L352) |
 | `MLFRAME_CRASH_LOG_DIR` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L113) |
-| `MLFRAME_CREDIT_NULL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py#L134) |
+| `MLFRAME_CREDIT_NULL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py#L144) |
 | `MLFRAME_CREDIT_SHORTLIST` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L86) |
 | `MLFRAME_CREDIT_SPECULATE` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_credit_speculation.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_credit_speculation.py#L24) |
 | `MLFRAME_CREDIT_THREADS` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L62) |
@@ -361,6 +361,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_NUMBA_PARALLEL_GUARD` | `''` | [src/mlframe/_numba_parallel_guard.py](../src/mlframe/_numba_parallel_guard.py#L65) |
 | `MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL` | — | [src/mlframe/metrics/_core_numba_warmup.py](../src/mlframe/metrics/_core_numba_warmup.py#L195) |
 | `MLFRAME_NUMERIC_DECOMPOSE_BLOCK_COLS` | `''` | [src/mlframe/feature_selection/filters/_numeric_decompose_fe.py](../src/mlframe/feature_selection/filters/_numeric_decompose_fe.py#L454) |
+| `MLFRAME_NVTX` | `'0'` | [src/mlframe/feature_selection/filters/_fe_family_timing.py](../src/mlframe/feature_selection/filters/_fe_family_timing.py#L121) |
 | `MLFRAME_NW_PARALLEL_MIN_QUERIES` | `2000` | [src/mlframe/feature_engineering/nadaraya_watson.py](../src/mlframe/feature_engineering/nadaraya_watson.py#L42) |
 | `MLFRAME_OJ_NULL_BINNER` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py#L271) |
 | `MLFRAME_OJ_PLAN_CACHE` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py#L238) |
@@ -427,7 +428,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_RFF_GRAM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py](../src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py#L33) |
 | `MLFRAME_ROBUST_AXIS` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L62) |
 | `MLFRAME_ROBUST_MEAN_PARALLEL_MIN_N` | `50000` | [src/mlframe/core/robust_location.py](../src/mlframe/core/robust_location.py#L40) |
-| `MLFRAME_ROBUST_WARP_FIT` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L299) |
+| `MLFRAME_ROBUST_WARP_FIT` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L354) |
 | `MLFRAME_ROUTING_HOST_LEAN` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_routing_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_routing_fe.py#L556) |
 | `MLFRAME_ROW_ARGMAX_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_row_argmax_gpu.py](../src/mlframe/feature_selection/filters/_row_argmax_gpu.py#L148) |
 | `MLFRAME_ROW_ROLE_LEDGER` | — | [src/mlframe/training/composite/_row_roles.py](../src/mlframe/training/composite/_row_roles.py#L39) |
