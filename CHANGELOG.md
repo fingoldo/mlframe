@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- The linear-usability check of a (group, aggregate) pair copies the sampled rows of all its device candidates back in one transfer instead of one per candidate (93 pairs in a 100000 x 100 fit, all batched; the same arrays). No measurable change of the family's wall (4.5 s): the time behind those reads was GPU work already queued, not the copies.
+
 - Candidate columns kept lazily on the device are read in one transfer where a loop used to read them one by one: the pair step reads the whole admitted matrix once, and the additive fusion prefetches its engineered candidates (`prefetch_host`, equal to the per-column copies). A 10000 x 5 fit: 43 fewer device-to-host reads.
 
 - The batched orthonormalisation of the candidate blocks zeroes the dropped directions in place and slices the last `r` columns, instead of gathering the kept ones to the front (an index build, a broadcast and a gather per pass): the same blocks, 10000 x 5 credit 3.45 -> 3.25 s, wall 25.2 -> 24.9 s.

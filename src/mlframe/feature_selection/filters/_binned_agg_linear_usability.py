@@ -298,6 +298,19 @@ def _pair_state(X, srcs, y_cls, cell_ids, pair_key: str):
     return {"rows": rows, "prep": prep, "cells_s": cells_s, "n_cells": n_cells, "sums": _cell_sums(prep, cells_s, n_cells)}
 
 
+def _sampled_rows_batch(cands: dict, rows_dev: Any) -> "dict | None":
+    """``{name: sampled rows on the host}`` of every candidate when they are all device arrays of one length: stacked on the device, gathered at the rows once and copied back in one transfer (one blocking
+    read a candidate before); ``None`` when that does not apply (host candidates, one candidate, different lengths)."""
+    values = list(cands.values())
+    if rows_dev is None or len(values) < 2 or not all(hasattr(v, "get") for v in values) or any(v.ndim != 1 for v in values) or len({int(v.shape[0]) for v in values}) != 1:
+        return None
+    import cupy as cp
+
+    block = cp.stack([v.reshape(-1) for v in values])[:, rows_dev]
+    host = np.asarray(block.get(), dtype=_crit_np_dtype())
+    return {name: host[i] for i, name in enumerate(cands)}
+
+
 def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids: Any, level: float, pair_key: str) -> set:
     """Names of the candidates of ONE (group, agg) pair that improve an out-of-fold linear fit of ``y`` beyond what a random per-cell column does.
 
@@ -319,8 +332,9 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
         import cupy as cp
 
         rows_dev = cp.asarray(state["rows"])  # one index upload per pair instead of one per candidate
+    sampled = _sampled_rows_batch(cands, rows_dev)  # the sampled rows of every device candidate from one transfer, or None
     for name, codes in cands.items():
-        cand = _standardised(_rows_to_host(codes, rows_dev if rows_dev is not None and hasattr(codes, "get") else state["rows"]))
+        cand = _standardised(sampled[name] if sampled is not None else _rows_to_host(codes, rows_dev if rows_dev is not None and hasattr(codes, "get") else state["rows"]))
         if not cand.any():
             continue
         cand_s = cand[prep["order"]]
