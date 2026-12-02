@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- The credit verdict of a column takes its tied-form names from the single-column test that already made the out-of-fold fits (they were fitted a second time for every credited column); `tied_form_names`, left without a caller, is removed. 10000 x 5: the credit 3.7 -> 3.5 s.
+
 - Unary-credit design on the device: the transform of the orthonormal candidate blocks is one batched gather instead of four small launches per form and pass, and the observed shares of every form come from the stacked blocks of the null scorer (one product and one segment sum) instead of three launches per form. 10000 x 5: the credit target choice 4.5 -> 3.8 s and the credit 4.3 -> 3.7 s; the shares are those of the per-form loop up to float32 summation order (the device-versus-host oracle holds).
 
 - Fixed: the credit parsimony could drop the column that IS the signal. It scales every column to unit variance clipped at 8 standard deviations but left the target unbounded, so on a target with a tail 80 standard deviations out (`a ** 2 / b` with `b` uniform on (0, 1), kurtosis 3560) the out-of-fold error was the error on a few rows and ranked the columns by it: a composite with correlation 1.000 to the target was dropped as redundant and a chance product `mul(recip(b), d)` was left alone in the output. The target is now bounded the same way (nothing changes when no value is clipped: the losses are relative to the variance and the ridge is linear in the target). The pass also honours `fe_drop_redundant_raw_operands=False` (raw columns are not removal candidates then) and edits `support_` instead of replacing it with the list it was handed, which lacks the raw operands that earlier passes re-attached.

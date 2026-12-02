@@ -334,8 +334,8 @@ def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: n
 
 def _test_column(
     x: np.ndarray, y: np.ndarray, others: "list[np.ndarray]", forms: "list[UnaryForm]", level: float, rng: np.random.Generator
-) -> "tuple[int, float, float, float, float, float]":
-    """``(best candidate index, T, p, s_id, s_best, residual share)`` of one column against the residual of ``y`` on the intercept and ``others``; p is the max-over-candidates permutation p-value decided at
+) -> "tuple[int, float, float, float, float, float, tuple[str, ...]]":
+    """``(best candidate index, T, p, s_id, s_best, residual share, tied form names)`` of one column against the residual of ``y`` on the intercept and ``others``; p is the max-over-candidates permutation p-value decided at
     ``level`` (see :func:`adaptive_max_pvalue`) and the residual share is the fraction of the variance of ``y`` the others leave. Among the candidates the null spread cannot tell from the best, the simplest is reported.
     """
     n = x.shape[0]
@@ -368,20 +368,22 @@ def _test_column(
     p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_stats, level / 2.0)
     p = min(1.0, 2.0 * min(p_forms, p_omnibus))
     if p > level:
-        return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
+        return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
     # only a form that also wins as a REPLACEMENT out of fold may be credited (the added-variable score keeps the raw column in the design and cannot see what a replacement throws away)
     mae_id = identity_fold_mae_single(yc, others, x)  # the identity's reference, once for all forms of the column
     fold_gains = np.array([oof_fold_gains(yc, others, x, f, mae_id=mae_id) for f in forms])
     usable = fold_gains.mean(axis=1) > 0.0
     masked = np.where(usable, gains, -np.inf)
     if not np.isfinite(masked).any() or float(masked.max()) <= 0.0:
-        return int(np.argmax(gains)), float(gains.max()), 1.0, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
+        return int(np.argmax(gains)), float(gains.max()), 1.0, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
     # the form that PREDICTS best out of fold (squared error, as a replacement) is the reference; every form the paired test of the pointwise errors cannot tell from it is tied with it and the simplest closed form wins
     errors = stack_columns([oof_squared_errors(yc, others, x, f) if usable[i] else np.full(yc.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     best = simplest_tied(np.where(indistinguishable(errors, top, usable), gains, -np.inf), [f.name for f in forms], float(gains.max()))
     share = float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
-    return best, float(gains[best]), p, float(s_obs[0]), float(s_obs[1 + best]), share
+    # the forms the paired test cannot tell from the best predicting one: the verdict reads them from here, the out-of-fold fits behind them were just made
+    tied = tuple(sorted({forms[k].name for k in np.flatnonzero(indistinguishable(errors, top, usable))} - {forms[best].name}))
+    return best, float(gains[best]), p, float(s_obs[0]), float(s_obs[1 + best]), share, tied
 
 
 def heldout_mae_gain(
@@ -616,18 +618,6 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     return err
 
 
-def tied_form_names(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, forms: "list[UnaryForm]", chosen: int) -> "tuple[str, ...]":
-    """Names of the forms (other than the chosen one's) that predict out of fold as well as the best predicting form, up to the noise of the paired test: the alternatives the data cannot rule out."""
-    mae_id = identity_fold_mae_single(y, others, x)
-    usable = np.array([oof_replacement_gain(y, others, x, f, mae_id=mae_id) > 0.0 for f in forms])
-    if not usable.any():
-        return ()
-    errors = stack_columns([oof_squared_errors(y, others, x, f) if usable[i] else np.full(np.size(y), np.inf) for i, f in enumerate(forms)])
-    top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
-    mask = indistinguishable(errors, top, usable)
-    return tuple(sorted({forms[i].name for i in np.flatnonzero(mask)} - {forms[chosen].name}))
-
-
 def _split(n: int, rng: np.random.Generator) -> "tuple[np.ndarray, np.ndarray]":
     """Random halves of the rows: discovery and replication."""
     order = rng.permutation(n)
@@ -684,20 +674,20 @@ def credit_columns(
                 continue
             # a column with a non-finite value takes no part in the design of the others either
             others_disc = [current[k][disc] for k in range(m) if k != j and finite[k]] + [c[disc] for c in fixed]
-            best, gain, p_raw, s_id, s_best, _ = _test_column(raw[disc], y[disc], others_disc, forms, alpha / m, rng)
+            best, gain, p_raw, s_id, s_best, _, tied_names = _test_column(raw[disc], y[disc], others_disc, forms, alpha / m, rng)
             p_family = min(1.0, p_raw * m)
             if p_family > alpha or gain <= 0.0:
                 current[j], verdicts[j] = raw.copy(), none
                 continue
             best_form = forms[best]
             others_held = [current[k][held] for k in range(m) if k != j and finite[k]] + [c[held] for c in fixed]
-            _, gain_h, p_h, _, _, _ = _test_column(raw[held], y[held], others_held, [best_form], alpha, rng)
+            _, gain_h, p_h, _, _, _, _ = _test_column(raw[held], y[held], others_held, [best_form], alpha, rng)
             effect = heldout_mae_gain(y[disc], others_disc, raw[disc], y[held], others_held, raw[held], best_form)
             replicated = p_h <= alpha and gain_h > 0.0 and effect > 0.0
             if not replicated:
                 current[j], verdicts[j] = raw.copy(), none
                 continue
             nats = 0.5 * float(np.log((1.0 - min(s_id, 0.999999)) / (1.0 - min(s_best, 0.999999))))
-            verdicts[j] = ColumnVerdict(best_form, nats, p_family, True, effect, s_id, s_best, tied_form_names(y[disc], others_disc, raw[disc], forms, best) if ties else ())
+            verdicts[j] = ColumnVerdict(best_form, nats, p_family, True, effect, s_id, s_best, tied_names if ties else ())
             current[j] = apply_form(best_form, raw)
     return verdicts
