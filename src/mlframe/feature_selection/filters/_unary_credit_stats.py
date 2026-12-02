@@ -598,11 +598,6 @@ def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, for
     return np.asarray((mae_id - fold_mae(y, stack_columns([base, apply_form(form, x)]), folds)) / np.maximum(mae_id, 1e-300))
 
 
-def oof_replacement_gain(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS, mae_id: "np.ndarray | None" = None) -> float:
-    """Mean over the folds of :func:`oof_fold_gains`."""
-    return float(oof_fold_gains(y, others, x, form, folds, mae_id=mae_id).mean())
-
-
 def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
     """Pointwise out-of-fold squared errors (one per row) of the replacement model ``[1, others, f(x)]``: the input of the paired test that tells forms apart by how well they PREDICT."""
     # Intentional float64: regression sums of squares and p-values of the credit test
