@@ -30,12 +30,18 @@ from __future__ import annotations
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import dataclasses
+import logging
 import math
+import os
 import time
 from typing import Dict, List, Optional, Tuple
 from collections.abc import Sequence
 
 import numpy as np
+
+from mlframe.utils.log_throttle import log_throttle
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEFAULT_CANDIDATES",
@@ -432,8 +438,41 @@ def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str
     """Forward values and log-Jacobians of the fixed candidates, and the lambda grids of the parametric ones."""
     Zf = stack_columns([_fixed_forward(n, y, spec.scale) for n in spec.fixed])
     Jf = stack_columns([_fixed_logjac(n, y, spec.scale) for n in spec.fixed])
-    grids = {n: (_param_forward(n, y, _GRID[n], spec.scale), _param_logjac(n, y, _GRID[n], spec.scale)) for n in spec.param}
+    grids = {n: _grid_tables(n, y, spec.scale) for n in spec.param}
     return Zf, Jf, grids
+
+
+_GRID_DEVICE_MIN_CELLS = 50_000  # the fused launch pays its copy-back from about this many (row, lambda) cells
+
+
+def _grid_device_wanted(cells: int) -> bool:
+    """Whether the parametric grid tables run on the device: ``MLFRAME_TT_GRID_DEVICE`` forces a side (``1`` / ``0``), ``auto`` (the default) uses the device from ``_GRID_DEVICE_MIN_CELLS`` cells when cupy imports."""
+    mode = os.environ.get("MLFRAME_TT_GRID_DEVICE", "auto").strip().lower()
+    if mode in ("0", "off", "false"):
+        return False
+    if mode not in ("1", "on", "true") and cells < _GRID_DEVICE_MIN_CELLS:
+        return False
+    try:
+        import cupy  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _grid_tables(name: str, y: np.ndarray, scale: float) -> Tuple[np.ndarray, np.ndarray]:
+    """``(forward, log-Jacobian)`` tables of the parametric ``name`` over its lambda grid: one fused device launch when the grid is on the device, else the host expressions."""
+    grid = _GRID[name]
+    if _grid_device_wanted(int(y.shape[0]) * len(grid)):
+        try:
+            from ._target_transform_ll_gpu import param_forward_logjac_dev
+
+            import cupy as cp
+
+            f, j = param_forward_logjac_dev(name, y, grid, scale)
+            return cp.asnumpy(f), cp.asnumpy(j)
+        except Exception as exc:  # the device is an accelerator, never a failure of the search
+            log_throttle(logger, "target_transform.grid_device", logging.WARNING, "target_transform_search: the device grid failed (%r); the host grid runs", exc)
+    return _param_forward(name, y, grid, scale), _param_logjac(name, y, grid, scale)
 
 
 def _pick_lambda(fold: _Fold, name: str, Zg: np.ndarray, Jg: np.ndarray) -> float:

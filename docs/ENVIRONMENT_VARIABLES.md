@@ -465,6 +465,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_TRIPLE_MI_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_triple_mi_gpu.py](../src/mlframe/feature_selection/filters/_triple_mi_gpu.py#L169) |
 | `MLFRAME_TRUST_LGB_CUDA` | — | [src/mlframe/training/_gpu_probe.py](../src/mlframe/training/_gpu_probe.py#L66) |
 | `MLFRAME_TTR_DISABLE_PREDICT_CLIP` | — | [src/mlframe/training/targets/_ttr_eval_set_scaling.py](../src/mlframe/training/targets/_ttr_eval_set_scaling.py#L127) |
+| `MLFRAME_TT_GRID_DEVICE` | `'auto'` | [src/mlframe/feature_selection/filters/_target_transform_ll.py](../src/mlframe/feature_selection/filters/_target_transform_ll.py#L450) |
 | `MLFRAME_UNIVARIATE_CELLS_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/__init__.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/__init__.py#L472) |
 | `MLFRAME_USABILITY_CORR_F32` | `'1'` | [src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py](../src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py#L492) |
 | `MLFRAME_USABILITY_CORR_KERNEL` | `'fused'` | [src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py](../src/mlframe/feature_selection/filters/batch_pair_usability_corr_gpu.py#L541) |
