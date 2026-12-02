@@ -85,6 +85,10 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     One removal per round, the one that costs least; the design shrinks after every removal so a later column is judged against what is left."""
     n = columns.shape[0]
     folds = np.random.default_rng(seed).permutation(n) % FOLDS
+    # the target is bounded like the columns: a column clipped at 8 standard deviations cannot follow a target whose tail is 80 standard deviations out (``a ** 2 / b`` with b uniform on (0, 1): kurtosis 3560), so
+    # the out-of-fold error was the error on a few rows and ranked the columns by it, a composite that IS the signal (correlation 1.000) came out as removable. Unchanged when nothing is clipped: the losses are
+    # relative to the variance and the ridge solution is linear in the target.
+    y = _standardise(np.asarray(y, dtype=np.float64)[:, None])[:, 0]  # Intentional float64: held-out error statistics of the parsimony pass
     design = _standardise(columns)
     # the linear term of the column rides in its block, so the coarse hats are not asked to rebuild a straight line (without it a second column that merely re-orders the same variable looked useful by refining the hats)
     smooth = [np.hstack([design[:, [j]], rank_hats(columns[:, j])]) for j in range(columns.shape[1])]
@@ -135,9 +139,10 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         columns: list[Any] = []
         labels: list[Any] = []
         removable: list[Any] = []
+        drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
         for nm in raw_names:
             if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
-                if nm in credited_sources:
+                if drop_raw and nm in credited_sources:
                     removable.append(len(columns))
                 # Intentional float64: held-out error statistics of the parsimony pass
                 columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
@@ -179,6 +184,10 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
     self._engineered_recipes_ = [self._engineered_recipes_[i] for i in keep_pos]
     self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in drop_eng]
     new_selected = [v for v in selected_vars if str(cols[int(v)]) not in drop_raw]
-    self.support_ = np.array(new_selected, dtype=np.int64)
-    self.n_features_ = len(new_selected) + len(self._engineered_recipes_)
+    # the raw columns the passes before this one re-attached live in ``support_`` only (the list this pass is handed does not hold them): the support is edited, not replaced by that list, or every
+    # re-attached raw operand went with the first engineered column dropped here
+    current = getattr(self, "support_", None)
+    kept_support = new_selected if current is None else [int(v) for v in current if str(cols[int(v)]) not in drop_raw]
+    self.support_ = np.array(kept_support, dtype=np.int64)
+    self.n_features_ = len(kept_support) + len(self._engineered_recipes_)
     return True, new_selected
