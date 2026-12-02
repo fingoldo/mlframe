@@ -210,10 +210,17 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
     packed[2 : 2 + k_basis] = np.asarray(basis).T
     for i, m in enumerate(mains):
         packed[2 + k_basis + i] = m
-    for i, form in enumerate(forms):
-        packed[2 + k_basis + k_mains + i] = apply_form(form, x)
+    form_rows = 2 + k_basis + k_mains
+    on_device_forms = bool(forms) and all(np.isfinite(float(f.fill)) for f in forms)
+    if not on_device_forms:  # a legacy form without a fill keeps the host evaluation
+        for i, form in enumerate(forms):
+            packed[form_rows + i] = apply_form(form, x)
     block = cp.asarray(packed)
     yd, xd = block[0], block[1]
+    if on_device_forms:  # every form of the column in ONE fused launch, from the column already on the card (``_unary_form_apply_gpu``)
+        from ._unary_form_apply_gpu import apply_forms_dev
+
+        block[form_rows:] = apply_forms_dev(xd, forms, real="float" if single else "double").astype(dt)
     bd = cp.ascontiguousarray(block[2 : 2 + k_basis].T)
     extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
     parts = [cp.ones((n, 1), dtype=dt)]

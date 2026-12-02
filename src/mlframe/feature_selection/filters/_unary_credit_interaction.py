@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from ._fe_credit_parsimony import rank_hats
+from ._unary_credit_folds_gpu import folds_device_chosen
 from ._unary_credit_stats import (
     ALPHA,
     CANDIDATES,
@@ -177,6 +178,49 @@ def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: 
     return err
 
 
+def _fold_gains_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, bases: "list[np.ndarray]", forms: "list[UnaryForm]", partner_of: "list[int]") -> np.ndarray:
+    """``oof_fold_gains_interaction`` of every form, the forms of one partner solved together on the device; a form whose device solve is not finite is recomputed by the host function."""
+    import cupy as cp
+
+    from ._unary_credit_folds_gpu import fold_fits_dev, fold_gains_dev
+
+    out = np.empty((len(forms), OOF_FOLDS))
+    for j in dict.fromkeys(partner_of):
+        group = [f for f in range(len(forms)) if partner_of[f] == j]
+        base = _interaction_base(y, mains, bases[j])
+        mae_i, _s, ok_i = fold_fits_dev(y, base, np.stack([_block(x, bases[j])]))
+        if not bool(cp.asnumpy(ok_i)[0]):
+            mae_id_host = identity_fold_mae(y, mains, x, bases[j])
+            for f in group:
+                out[f] = oof_fold_gains_interaction(y, mains, x, bases[j], forms[f], mae_id_host)
+            continue
+        blocks = np.stack([_block(apply_form(forms[f], x), bases[j]) for f in group])
+        mae_f, _s, ok_f = fold_fits_dev(y, base, blocks)
+        gains = cp.asnumpy(fold_gains_dev(mae_i[0], mae_f))
+        ok = cp.asnumpy(ok_f)
+        for g, f in enumerate(group):
+            out[f] = gains[g] if ok[g] else oof_fold_gains_interaction(y, mains, x, bases[j], forms[f], identity_fold_mae(y, mains, x, bases[j]))
+    return out
+
+
+def _errors_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", usable: np.ndarray) -> np.ndarray:
+    """``(forms, rows)`` pointwise out-of-fold squared errors on ``basis`` for the usable forms (``inf`` elsewhere), the forms solved together on the device."""
+    import cupy as cp
+
+    from ._unary_credit_folds_gpu import fold_fits_dev
+
+    base = _interaction_base(y, mains, basis)
+    blocks = np.stack([_block(apply_form(f, x), basis) for f in forms])
+    _m, sq, ok = fold_fits_dev(y, base, blocks)
+    sq, ok = cp.asnumpy(sq), cp.asnumpy(ok)
+    out = np.full((y.size, len(forms)), np.inf)
+    for i, f in enumerate(forms):
+        if not usable[i]:
+            continue
+        out[:, i] = sq[i] if ok[i] else oof_squared_errors_interaction(y, mains, x, basis, f)
+    return out
+
+
 def _test_column(
     x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]", level: float, rng: np.random.Generator
 ) -> "tuple[int, float, float, int]":
@@ -204,6 +248,11 @@ def _test_column(
             signs = rng.choice([-1.0, 1.0], size=(n, k))
         else:
             signs = rng.choice([-1.0, 1.0], size=(n, k))
+        if all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") for d in designs):
+            # the host draw on device designs: the signs go up once (the card keeps the last upload) and the maxima come back in ONE copy, not one copy per design
+            on_device = null_max_over_designs(designs, signs, gate, gate_cache)
+            if on_device is not None:
+                return on_device
         null = np.array([d.null_scores(signs) for d in designs])  # (partners, forms, k)
         return np.asarray(null[:, gate].max(axis=(0, 1)))
 
@@ -212,15 +261,22 @@ def _test_column(
         best = int(np.argmax(per_form))
         return best, float(per_form[best]), p, int(np.argmax(observed[:, best]))
     partner_of = [int(np.argmax(observed[:, f])) for f in range(len(forms))]
-    reference = {j: identity_fold_mae(y, mains, x, bases[j]) for j in dict.fromkeys(partner_of)}  # the identity block's errors, once per partner
-    fold_gains = np.array([oof_fold_gains_interaction(y, mains, x, bases[partner_of[f]], forms[f], reference[partner_of[f]]) for f in range(len(forms))])
+    on_device = folds_device_chosen(n * len(forms))  # KTC: the batched device fold fits, or the host loops below (the reference, kept)
+    if on_device:
+        fold_gains = _fold_gains_device(y, mains, x, bases, forms, partner_of)
+    else:
+        reference = {j: identity_fold_mae(y, mains, x, bases[j]) for j in dict.fromkeys(partner_of)}  # the identity block's errors, once per partner
+        fold_gains = np.array([oof_fold_gains_interaction(y, mains, x, bases[partner_of[f]], forms[f], reference[partner_of[f]]) for f in range(len(forms))])
     usable = fold_gains.mean(axis=1) > 0.0
     if not usable.any():
         best = int(np.argmax(per_form))
         return best, float(per_form[best]), 1.0, int(np.argmax(observed[:, best]))
     masked = np.where(usable, per_form, -np.inf)
     which = int(np.argmax(observed[:, int(np.argmax(masked))]))
-    errors = stack_columns([oof_squared_errors_interaction(y, mains, x, bases[which], f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
+    if on_device:
+        errors = _errors_device(y, mains, x, bases[which], forms, usable)
+    else:
+        errors = stack_columns([oof_squared_errors_interaction(y, mains, x, bases[which], f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     best = simplest_tied(np.where(indistinguishable(errors, top, usable), per_form, -np.inf), [f.name for f in forms], float(per_form.max()))
     return best, float(per_form[best]), p, int(np.argmax(observed[:, best]))

@@ -29,6 +29,15 @@ from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 
 logger = logging.getLogger(__name__)
 
+
+def _host_column(values):
+    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
+    if hasattr(values, "__cuda_array_interface__"):
+        import cupy as cp
+
+        return cp.asnumpy(values)
+    return values
+
 #: The credit runs on at most this many selected numeric columns (the strongest by selection order); the family-wise correction counts exactly these.
 MAX_COLUMNS = 30
 #: The interaction credit tests at most this many columns (the most frequent sources of the engineered pair columns) against each other.
@@ -208,7 +217,7 @@ def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
             continue
         try:
             # Intentional float64: regression design of the credit test
-            values = np.asarray(replay_candidate_continuous(recipe, X, apply_recipe), dtype=np.float64).ravel()
+            values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
         except Exception as exc:  # an unreplayable column cannot condition the test
             logger.debug("unary credit: control %r not replayed (%s)", getattr(recipe, "name", "?"), exc)
             continue

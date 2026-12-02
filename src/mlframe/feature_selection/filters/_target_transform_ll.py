@@ -439,8 +439,32 @@ def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str
     """Forward values and log-Jacobians of the fixed candidates, and the lambda grids of the parametric ones."""
     Zf = stack_columns([_fixed_forward(n, y, spec.scale) for n in spec.fixed])
     Jf = stack_columns([_fixed_logjac(n, y, spec.scale) for n in spec.fixed])
-    grids = {n: _grid_tables(n, y, spec.scale) for n in spec.param}
+    grids = _grid_tables_batch(spec.param, y, spec.scale)
     return Zf, Jf, grids
+
+
+def _grid_tables_batch(names: "Sequence[str]", y: np.ndarray, scale: float) -> "dict[str, Tuple[np.ndarray, np.ndarray]]":
+    """The lambda-grid tables of every parametric ``names`` of one build. On the device they are computed by the fused launches and brought back in ONE copy (the tables concatenated on the card, split on the host), instead of two copies per grid; on the host the expressions run per grid."""
+    cells = int(y.shape[0]) * sum(len(_GRID[n]) for n in names)
+    if not names or not _grid_device_wanted(cells):
+        return {n: _grid_tables(n, y, scale) for n in names}
+    try:
+        import cupy as cp
+
+        from ._target_transform_ll_gpu import param_forward_logjac_dev
+
+        parts = [param_forward_logjac_dev(n, y, _GRID[n], scale) for n in names]
+        flat = cp.concatenate([t.ravel() for pair in parts for t in pair])
+        host = cp.asnumpy(flat)  # the one copy of the build
+    except Exception as exc:  # the device is an accelerator, never a failure of the search
+        log_throttle(logger, "target_transform.grid_device", logging.WARNING, "target_transform_search: the device grid failed (%r); the host grid runs", exc)
+        return {n: _grid_tables(n, y, scale) for n in names}
+    out, at = {}, 0
+    for name, (f, j) in zip(names, parts):
+        size_f = int(f.size)
+        out[name] = (host[at : at + size_f].reshape(f.shape), host[at + size_f : at + 2 * size_f].reshape(j.shape))
+        at += 2 * size_f
+    return out
 
 
 #: the fused grid launch pays its copy-back from about this many (row, lambda) cells: the floor of the device decision, read by ``ktc_device_chooser``

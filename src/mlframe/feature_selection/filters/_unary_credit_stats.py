@@ -169,20 +169,29 @@ class UnaryForm:
     fill: float = float("nan")
 
 
-def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0) -> "UnaryForm | None":
-    """The form ``name`` fitted on the column ``x`` (``None`` when its domain does not hold: log / reciprocal need a positive column, sqrt a non-negative one); ``scale_mult`` multiplies the scale of the forms that have one (``tanh``, ``asinh``)."""
+def _column_stats(x: np.ndarray) -> tuple:
+    """``(finite values, median, (q1, q3), std)`` of one column: the statistics every form of the column is fitted from, computed once per column."""
     # Intentional float64: regression sums of squares and p-values of the credit test
     x = np.asarray(x, dtype=np.float64)
     finite = x[np.isfinite(x)]
-    if finite.size < 8 or float(finite.std()) <= 0.0:
+    if finite.size == 0:
+        return finite, 0.0, (0.0, 0.0), 0.0
+    q1, q3 = np.percentile(finite, [25.0, 75.0])
+    return finite, float(np.median(finite)), (float(q1), float(q3)), float(finite.std())
+
+
+def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0, stats: "tuple | None" = None) -> "UnaryForm | None":
+    """The form ``name`` fitted on the column ``x`` (``None`` when its domain does not hold: log / reciprocal need a positive column, sqrt a non-negative one); ``scale_mult`` multiplies the scale of the forms that have one (``tanh``, ``asinh``).
+
+    ``stats`` is ``_column_stats(x)`` when the caller fits several forms of the same column: the sorts behind the median and the quartiles are then done once, not once per form."""
+    finite, median, (q1, q3), std = _column_stats(x) if stats is None else stats
+    if finite.size < 8 or std <= 0.0:
         return None
     if name in ("log", "recip") and not float(finite.min()) > 0.0:
         return None
     if name == "sqrt" and not float(finite.min()) >= 0.0:
         return None
-    median = float(np.median(finite))
-    q1, q3 = np.percentile(finite, [25.0, 75.0])
-    scale = (float(q3 - q1) if q3 - q1 > 1e-12 else float(finite.std())) * float(scale_mult)
+    scale = (float(q3 - q1) if q3 - q1 > 1e-12 else float(std)) * float(scale_mult)
     if name == "rankgauss":
         from scipy.special import ndtri
 
@@ -208,9 +217,10 @@ SCALED_FORMS = ("tanh", "asinh")
 def candidate_forms(x: np.ndarray, names: "tuple[str, ...]" = CANDIDATES) -> "list[UnaryForm]":
     """Every candidate form fitted on ``x`` (those whose domain holds), the scaled ones at each multiple of ``SCALE_MULTS``."""
     forms = []
+    stats = _column_stats(x)  # the column's sorts once, shared by every form and scale
     for name in names:
         for mult in SCALE_MULTS if name in SCALED_FORMS else (1.0,):
-            form = fit_form(name, x, mult)
+            form = fit_form(name, x, mult, stats)
             if form is not None:
                 forms.append(form if mult == 1.0 else dataclasses.replace(form, variant=True))
     return forms

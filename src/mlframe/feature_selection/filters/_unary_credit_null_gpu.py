@@ -78,6 +78,8 @@ def _signs_on_device(signs: np.ndarray) -> Any:
     """The sign matrix as a float32 device array, uploaded once per draw call (the partners of one call share the array object)."""
     import cupy as cp
 
+    if isinstance(signs, cp.ndarray):  # drawn on the card already (``device_signs``): no host round trip, the float32 copy is the array itself
+        return signs.astype(cp.float32, copy=False)
     last = getattr(_LAST_SIGNS, "pair", None)
     if last is None or last[0] is not signs:
         # the signs are +-1, exact in int8: the upload is a quarter of the float32 copy, and the card converts it once for the products (the values are the same)
