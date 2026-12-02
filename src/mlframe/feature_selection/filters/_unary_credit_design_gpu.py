@@ -91,19 +91,16 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
         # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double precision, on the device
         gram = cp.matmul(q.transpose(0, 2, 1), q).astype(cp.float64)
         w_d, v_d = cp.linalg.eigh(gram)  # ascending eigenvalues per form
-        # the rank of each form from its eigenvalues (a suffix of the ascending ones, as the host's boolean selection takes them) and one batched gather that builds every form's transform, the kept directions
-        # first (the r largest eigenvalues, in ascending order), zeros after: nothing leaves the device or comes back in a pass, the ranks are read once after the last one
+        # the rank of each form from its eigenvalues (a suffix of the ascending ones, as the host's boolean selection takes them); the kept directions are the LAST r columns of the scaled eigenvectors and the
+        # others are zeroed in place, so no gather moves them to the front (a zero column has a zero Gram eigenvalue and drops out of the next pass); the ranks are read once after the last pass
         top = w_d[:, -1]
         ranks_d = cp.where(top > 0.0, (w_d > ((tol * tol) * top)[:, None]).sum(axis=1), 0)
-        keep = columns < ranks_d[:, None]  # (forms, width): the first r columns of the transform hold a direction
-        source = cp.where(keep, (width - ranks_d)[:, None] + columns, 0)  # which eigenvector column the j-th kept direction is
-        scaled = v_d / cp.sqrt(w_d)[:, None, :]  # every eigenvector over the root of its eigenvalue (a non-positive one is never gathered)
-        gathered = cp.take_along_axis(scaled, cp.ascontiguousarray(cp.broadcast_to(source[:, None, :], (forms, width, width))), axis=2)
-        q = cp.matmul(q, cp.where(keep[:, None, :], gathered, 0.0).astype(q.dtype))
+        keep = columns >= (width - ranks_d)[:, None]  # (forms, width): the last r columns hold a direction
+        q = cp.matmul(q, cp.where(keep[:, None, :], v_d / cp.sqrt(w_d)[:, None, :], 0.0).astype(q.dtype))
     with audit_tag("credit_rank_eigenvalues"):  # the (forms,) ranks the slices below need on the host
         ranks = cp.asnumpy(ranks_d)
     # the blocks stay on the device: the observed and the null scores are products with them there, and a host reader takes a copy through ``host_blocks`` only if it runs
-    return [cp.ascontiguousarray(q[f, :, : int(ranks[f])]) for f in range(forms)]
+    return [cp.ascontiguousarray(q[f, :, width - int(ranks[f]) :]) for f in range(forms)]
 
 
 def host_array(a: Any) -> np.ndarray:

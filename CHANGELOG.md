@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- The batched orthonormalisation of the candidate blocks zeroes the dropped directions in place and slices the last `r` columns, instead of gathering the kept ones to the front (an index build, a broadcast and a gather per pass): the same blocks, 10000 x 5 credit 3.45 -> 3.25 s, wall 25.2 -> 24.9 s.
+
 - The credit design builder uploads the target, the column, the partner's basis, the other columns and the form values as one packed block instead of five arrays (about 80 designs a fit): host-to-device calls of a 10000 x 5 fit 2868 -> 2548, the same values.
 
 - Fewer transfers and syncs on the unary-credit device path: the rank decisions of the design orthonormalisation stay on the card (one read at the end instead of one a pass, no mask or index uploads, no boolean column selection), and the null maxima over all partner designs are taken on the card with one read a draw call instead of one read a design. One 10000 x 5 fit: host-to-device calls 3314 -> 2868, device-to-host 3744 -> 2821, implicit scalar syncs 584 -> 424; the scores and maxima are those of the per-design route (the device-versus-host oracle and a bitwise test of the maxima hold).
