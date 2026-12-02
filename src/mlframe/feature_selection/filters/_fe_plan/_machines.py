@@ -163,13 +163,15 @@ def link_bytes_per_s(direction: str) -> float:
         except ValueError:
             logger.warning("MLFRAME_FE_LINK_GBPS=%r is not a number; measuring the link", raw)
     with _LINK_LOCK:  # one probe per process: a second thread waits for it instead of copying 64 MB again
-        return _probe_link(direction)
-
-
-def _probe_link(direction: str) -> float:
-    """The cached bandwidth of ``direction``, measured first when the process has none (the caller holds ``_LINK_LOCK``)."""
-    if direction in _LINK:
+        if direction not in _LINK:
+            for key, value in _measure_link().items():
+                _LINK.setdefault(key, value)
         return _LINK[direction]
+
+
+def _measure_link() -> "dict[str, float]":
+    """The bandwidth of both directions of the first card, bytes per second: measured with raw runtime copies of a scratch buffer, ``DEFAULT_LINK_BYTES_PER_S`` for what could not be measured."""
+    out: "dict[str, float]" = {}
     try:
         import time
 
@@ -184,16 +186,16 @@ def _probe_link(direction: str) -> float:
         rt.memcpy(dev.ptr, host.ctypes.data, nbytes, rt.memcpyHostToDevice)
         t0 = time.perf_counter()
         rt.memcpy(dev.ptr, host.ctypes.data, nbytes, rt.memcpyHostToDevice)
-        _LINK["h2d"] = nbytes / max(1e-6, time.perf_counter() - t0)
+        out["h2d"] = nbytes / max(1e-6, time.perf_counter() - t0)
         t0 = time.perf_counter()
         rt.memcpy(host.ctypes.data, dev.ptr, nbytes, rt.memcpyDeviceToHost)
-        _LINK["d2h"] = nbytes / max(1e-6, time.perf_counter() - t0)
+        out["d2h"] = nbytes / max(1e-6, time.perf_counter() - t0)
         del dev
     except Exception as exc:  # no card or a failed copy: the assumed link
         logger.debug("planner: link bandwidth not measured (%r); assuming %.1f GB/s", exc, DEFAULT_LINK_BYTES_PER_S / 1e9)
-        _LINK.setdefault("h2d", DEFAULT_LINK_BYTES_PER_S)
-        _LINK.setdefault("d2h", DEFAULT_LINK_BYTES_PER_S)
-    return _LINK[direction]
+    out.setdefault("h2d", DEFAULT_LINK_BYTES_PER_S)
+    out.setdefault("d2h", DEFAULT_LINK_BYTES_PER_S)
+    return out
 
 
 def transfer_seconds(nbytes: float, residency_from: str, machine_to: str) -> float:

@@ -3,7 +3,7 @@
 The detector's `high` hits in the current source, one row per function. The baseline (`tests/test_meta/_tiny_cupy_loops_baseline.json`) holds these keys.
 Dispositions to fill in: **FALSE POSITIVE** (the loop is a chunk, fold or fallback loop with a few trips and real work per trip), **FALLBACK** (the cupy loop runs only when a batched path is not taken, measured), **REAL** (a launch-bound loop, to restructure), **OPEN** (not yet read).
 
-Rows: 125.
+Rows: 130.
 
 | file | function | line(s) | disposition |
 |---|---|---|---|
@@ -133,7 +133,6 @@ Rows: 125.
 | metrics/_gpu_metrics.py | compute_batch_aucs | 644 | FALLBACK: the per-column branch; the batched call over all columns is the default |
 | models/ensembling/_correlation.py | _probs_pairs | 94 | FALSE POSITIVE: loops over the classes on host numpy arrays |
 | feature_selection/filters/_binned_numeric_agg_redundancy.py | _build_binned_agg_recipes | 153, 201 | FALSE POSITIVE: the candidate loop does real work per trip (binning, the permutation null, the gate) and its device calls are already batched (the statistic CMI per group in `_group_cmis`, the null as one batched call per candidate); the loop at 201 is the host recomputation of that null, run only when the batched null is off or fails (a logged fallback) |
-| feature_selection/filters/_binned_numeric_agg_redundancy.py | _group_cmis | 119 | FALSE POSITIVE: the loop runs once per (group, aggregate) pair and each trip is ONE batched CMI call over all the candidates of the pair |
 | feature_selection/filters/_ksg_cd_gpu.py | mi_cd_columns_device | 214 | FALLBACK: the loop runs only over the blocks that hold columns float32 cannot represent (the double-precision redo); each trip is a batched block score, after one small read of the flags |
 | feature_selection/filters/_unary_credit_design_gpu.py | _orthonormal_blocks | 82 | FALSE POSITIVE: two trips (the rank tolerances), each a batched Gram product over every form with the decomposition on the host |
 | feature_selection/filters/_wavelet_basis_fe_batched.py | _collect_leg_blocks | 290, 295 | FALSE POSITIVE: the outer loop is a chunk loop over groups of at most 64 columns whose support counts are read once (`leg_support_counts_many`); the inner loop builds one fused leg matrix per column, a kernel launch with real work |
