@@ -40,6 +40,12 @@ def _placement(operands: Any, data_in_residency: "str | None", data_out_residenc
     return out
 
 
+def _operands_residency(operands: Any) -> str:
+    """``"device"`` when the first array of ``operands`` is a device array, else ``"host"``."""
+    first = operands[0] if isinstance(operands, (tuple, list)) and operands else operands
+    return "device" if hasattr(first, "__cuda_array_interface__") else "host"
+
+
 def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pairs: bool = False) -> Any:
     """The device-or-host decision of a kernel module whose ``kernel_tuner`` entry sits in ``_SPEC`` (module named ``owner``, pass ``__name__``).
 
@@ -52,8 +58,18 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
     def _decide(work: int, placement: "dict | None" = None) -> bool:
         """The decision of ``_decide_device``, noted on the open interval of the execution log (kernel label, work, device chosen)."""
+        from ._fit_residency import default_placement
+
+        placement = default_placement(placement)  # a resident fit asks for the device-in / device-out scenario when the caller named no placement
         answer = _decide_device(work, placement)
-        _note_ktc(label, work, answer)
+        p = placement or {}
+        data_in = p.get("data_in_residency")
+        if data_in is None:
+            data_in = _operands_residency(p["operands"]) if "operands" in p else "host"
+        data_out = p.get("data_out_residency")
+        if data_out is None:
+            data_out = "device" if (answer and data_in == "device") else "host"
+        _note_ktc(label, work, answer, data_in, data_out)
         return answer
 
     def _decide_device(work: int, placement: "dict | None" = None) -> bool:

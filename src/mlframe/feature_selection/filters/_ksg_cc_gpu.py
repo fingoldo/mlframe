@@ -111,12 +111,13 @@ def kernel_marginals(cp: Any, real: Any = None) -> Any:
 
 
 def ksg_value_dtype() -> Any:
-    """The value type of the device KSG: the crit dtype; ``MLFRAME_KSG_GPU_DTYPE=float64`` keeps the double build of the host kernel."""
+    """The value type of the device KSG: the crit dtype; ``MLFRAME_KSG_GPU_DTYPE`` set to the name of the 64-bit float type keeps the double build of the host kernel (``float32`` forces the single one)."""
     import os
 
     from ._fe_usability_signal import _crit_np_dtype
 
     forced = os.environ.get("MLFRAME_KSG_GPU_DTYPE", "").strip().lower()
+    # Intentional float64: the override may select the double build of the host kernel
     return np.dtype(forced) if forced in ("float32", "float64") else np.dtype(_crit_np_dtype())
 
 

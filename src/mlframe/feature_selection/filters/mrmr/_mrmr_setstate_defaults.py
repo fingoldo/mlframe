@@ -20,6 +20,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fe_fallback_to_all": True,  # legacy default
     "_engineered_features_": [],
     "_fe_escalation_nominal_target_": False,  # old fits never skipped escalation for a nominal target
+    "fit_residency_": None,  # fit-level device residency decision (``_fit_residency``): None on an estimator fitted before it existed
     "_unary_credit_form_objs_": None,  # forms found by the credit calls of a fit: empty on an estimator fitted before a later call reused them
     "_unary_credit_done_key_": None,  # fingerprint of the last unary-credit pass of a fit: None on an estimator fitted before the skip of an identical second pass
     "_unary_credit_fired_": False,  # whether the credit added a column: read by the parsimony pass; False on an estimator fitted before it

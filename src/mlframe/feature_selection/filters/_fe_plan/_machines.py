@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
@@ -149,6 +150,7 @@ def decision_rows(estimator: Any, n_rows: int) -> int:
 #: Host <-> device bandwidth assumed when it cannot be measured (bytes/s; PCIe 3.0 x16 effective, pageable memory).
 DEFAULT_LINK_BYTES_PER_S = 6.0e9
 _LINK: "dict[str, float]" = {}
+_LINK_LOCK = threading.Lock()
 
 
 def link_bytes_per_s(direction: str) -> float:
@@ -160,6 +162,12 @@ def link_bytes_per_s(direction: str) -> float:
             return max(1e6, float(raw) * 1e9)
         except ValueError:
             logger.warning("MLFRAME_FE_LINK_GBPS=%r is not a number; measuring the link", raw)
+    with _LINK_LOCK:  # one probe per process: a second thread waits for it instead of copying 64 MB again
+        return _probe_link(direction)
+
+
+def _probe_link(direction: str) -> float:
+    """The cached bandwidth of ``direction``, measured first when the process has none (the caller holds ``_LINK_LOCK``)."""
     if direction in _LINK:
         return _LINK[direction]
     try:

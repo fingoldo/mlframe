@@ -67,22 +67,21 @@ def _stacked_externals(cp, param_b_list, n, dtype, resident_operand):
     """The ``(n_ext, n)`` device matrix of the external columns, or ``None`` when one has the wrong length. Every candidate of a pair step validates against the SAME external
     columns: the matrix is built once per list of column objects (106 resident-operand lookups, each a content probe, per candidate before: 0.45 s of the binary 100000 x 100 pair search)."""
     key = (tuple(id(pb) for pb in param_b_list), int(n), str(np.dtype(dtype)))
-    with _STACKED_EXT_LOCK:
+    with _STACKED_EXT_LOCK:  # one lock across the lookup, the build and the store: a second thread asking for the same list waits for the matrix instead of building it again
         hit = _STACKED_EXT.get(key)
-    if hit is not None and all(ref() is pb for ref, pb in zip(hit[0], param_b_list)):
-        return hit[1]
-    bs = []
-    for _pb in param_b_list:
-        b = resident_operand(_pb, ("extval_ext",), dtype=dtype).ravel()  # the crit dtype of the candidate matrix (float32 by default)
-        if b.shape[0] != n:
-            return None
-        bs.append(b)
-    stacked = cp.stack(bs)
-    try:
-        refs = [weakref.ref(pb) for pb in param_b_list]
-    except TypeError:  # an operand that cannot be weakly referenced is not cached
-        return stacked
-    with _STACKED_EXT_LOCK:
+        if hit is not None and all(ref() is pb for ref, pb in zip(hit[0], param_b_list)):
+            return hit[1]
+        bs = []
+        for _pb in param_b_list:
+            b = resident_operand(_pb, ("extval_ext",), dtype=dtype).ravel()  # the crit dtype of the candidate matrix (float32 by default)
+            if b.shape[0] != n:
+                return None
+            bs.append(b)
+        stacked = cp.stack(bs)
+        try:
+            refs = [weakref.ref(pb) for pb in param_b_list]
+        except TypeError:  # best-effort: an operand that cannot be weakly referenced is not cached; the matrix is returned built
+            return stacked
         _STACKED_EXT[key] = (refs, stacked)
         while len(_STACKED_EXT) > _STACKED_EXT_MAX:
             _STACKED_EXT.pop(next(iter(_STACKED_EXT)))  # evict-ok: memo; a miss rebuilds the matrix

@@ -262,10 +262,10 @@ def _credit_products(
     from .engineered_recipes import build_unary_credit_product_recipe
 
     # a column with a missing or infinite value cannot stand in the regression designs of the interaction test (every other column's design holds it as a main effect, and its decomposition does not converge)
-    candidates = [nm for nm in pair_operand_names(mrmr, X) if np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()][:MAX_INTERACTION_COLUMNS]
+    candidates = [nm for nm in pair_operand_names(mrmr, X) if np.isfinite(np.asarray(X[nm].to_numpy())).all()][:MAX_INTERACTION_COLUMNS]
     if len(candidates) < 2:
         return {}, []
-    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()]
+    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or np.isfinite(np.asarray(X[nm].to_numpy())).all()]
     # Intentional float64: target and column statistics of the credit pass
     block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
     kept = credited_forms_in_use(mrmr, taken)

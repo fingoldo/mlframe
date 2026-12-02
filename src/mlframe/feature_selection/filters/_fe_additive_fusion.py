@@ -546,8 +546,8 @@ def oof_mae_sum(features: np.ndarray, y: np.ndarray, seed: int = 0) -> float:
 
 def _fusion_keeps(fused: np.ndarray, half_a: np.ndarray, half_b: np.ndarray, y: np.ndarray, seed: int) -> bool:
     """Whether the fused column is not worse out of fold than its two halves as separate columns (within ``FUSION_OOF_TOLERANCE``)."""
-    n = int(np.asarray(y).shape[0])
-    if not (np.asarray(fused).size == np.asarray(half_a).size == np.asarray(half_b).size == n):
+    n = int(np.shape(y)[0])
+    if not (int(np.prod(np.shape(fused))) == int(np.prod(np.shape(half_a))) == int(np.prod(np.shape(half_b))) == n):  # shapes only: no copy of a lazy column
         return True  # columns of another row set (a subsample decision): no check
     rows = np.arange(n) if n <= _FUSION_OOF_MAX_ROWS else np.sort(np.random.default_rng(seed).choice(n, _FUSION_OOF_MAX_ROWS, replace=False))
     f, a, b, t = (np.asarray(v, dtype=np.float64).ravel()[rows] for v in (fused, half_a, half_b, y))  # Intentional float64: regression check
@@ -574,7 +574,7 @@ def propose_additive_fusions(self, **kwargs) -> tuple:
         va = continuous.get(getattr(pa, "name", None))
         vb = continuous.get(getattr(pb, "name", None))
         try:
-            keep = va is None or vb is None or _fusion_keeps(fusion["values"], va, vb, y_cont, int(kwargs.get("seed", 0)))
+            keep = True if (va is None or vb is None) else _fusion_keeps(fusion["values"], va, vb, y_cont, int(kwargs.get("seed", 0)))
         except Exception as exc:  # the check is advisory: a failure keeps the fusion as before
             log_throttle(logger, "fusion_oof_gate_failed", logging.WARNING, "additive fusion: the out-of-fold check failed (%s: %s); the fusion is kept", type(exc).__name__, exc)
             keep = True

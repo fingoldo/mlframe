@@ -151,6 +151,7 @@ def _design_key(x: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, for
     """Content key of the target-free part of a partner design: the column, the main columns, the partner basis, the forms and the precision."""
     from mlframe.utils.disk_cache import hash_array_content
 
+    # Intentional float64: the content key of the other columns does not depend on the storage dtype of the caller
     mains_key = hash_array_content(np.ascontiguousarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]))) if mains else 0
     return (hash_array_content(np.ascontiguousarray(x)), tuple(x.shape), mains_key, hash_array_content(np.ascontiguousarray(basis)), tuple(str(getattr(f, "name", f)) for f in forms), bool(single))
 
@@ -193,11 +194,12 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
         if residual_host is None:  # the dry runs of the target-link choice ask with the same target again: the residual is read back once per (design, target)
             residual = yd - q0 @ (q0.T @ yd)
             with audit_tag("credit_residual_host"):
+                # Intentional float64: the shares computed from this residual are compared with the float64 null quantiles
                 residual_host = cp.asnumpy(residual).astype(np.float64)
             with _DESIGN_MEMO_LOCK:
                 _RESIDUAL_MEMO[(key, y_key)] = residual_host
                 while len(_RESIDUAL_MEMO) > _RESIDUAL_MEMO_MAX:
-                    _RESIDUAL_MEMO.popitem(last=False)
+                    _RESIDUAL_MEMO.popitem(last=False)  # evict-ok: memo of a pure function of (design, target); a miss recomputes the residual
         return q0, residual_host.copy(), list(blocks)
     xd = cp.asarray(x, dtype=dt)
     bd = cp.asarray(basis, dtype=dt)
@@ -219,14 +221,15 @@ def _design_arrays_device_impl(x: np.ndarray, y: np.ndarray, mains: "list[np.nda
     with _DESIGN_MEMO_LOCK:
         _DESIGN_MEMO[key] = (q0, list(blocks))  # device arrays nobody writes to: shared, not copied
         while len(_DESIGN_MEMO) > 1 and sum(_memo_bytes(v) for v in _DESIGN_MEMO.values()) > _DESIGN_MEMO_MAX_BYTES:
-            _DESIGN_MEMO.popitem(last=False)
+            _DESIGN_MEMO.popitem(last=False)  # evict-ok: memo of a pure function of the design content; a miss rebuilds it (a build in flight is tracked apart, in _DESIGN_PENDING)
     _release_pending(key)
     with audit_tag("credit_residual_host"):  # one column per partner: the residual whose shares the host test reads
+        # Intentional float64: the shares computed from this residual are compared with the float64 null quantiles
         residual_host = cp.asnumpy(residual).astype(np.float64)
     with _DESIGN_MEMO_LOCK:
         _RESIDUAL_MEMO[(key, hash(np.ascontiguousarray(y).tobytes()))] = residual_host.copy()
         while len(_RESIDUAL_MEMO) > _RESIDUAL_MEMO_MAX:
-            _RESIDUAL_MEMO.popitem(last=False)
+            _RESIDUAL_MEMO.popitem(last=False)  # evict-ok: memo of a pure function of (design, target); a miss recomputes the residual
     return q0, residual_host, blocks  # q0 and the blocks stay on the card (host readers copy them through host_blocks / host_array)
 
 

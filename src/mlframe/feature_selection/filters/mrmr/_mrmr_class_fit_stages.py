@@ -486,6 +486,14 @@ class _MRMRFitStagesMixin:
             int(_fit_shape[0]) if _fit_shape is not None else None,
             int(_fit_shape[1]) if _fit_shape is not None and len(_fit_shape) > 1 else None,
         )
+        # FIT RESIDENCY: a fit whose working set fits in a share of the free VRAM is planned device-resident (every kernel decision without a named placement is asked for device-in /
+        # device-out); the record is kept as ``fit_residency_`` and cleared with the auto-n gate below.
+        from mlframe.feature_selection.filters._fit_residency import clear_fit_residency as _clear_fit_residency, decide_fit_residency as _decide_fit_residency
+
+        self.fit_residency_ = _decide_fit_residency(
+            int(_fit_shape[0]) if _fit_shape is not None else 0,
+            int(_fit_shape[1]) if _fit_shape is not None and len(_fit_shape) > 1 else 1,
+        )
         try:
             # _fit_impl publishes the FE-enrichment wall-clock deadline (_fe_deadline.py) for the whole fit. The boundary starts a top-level fit from no deadline and removes the one it published
             # however _fit_impl exits; a fit nested in another keeps the enclosing deadline and hands it back (see fit_deadline_boundary).
@@ -493,6 +501,14 @@ class _MRMRFitStagesMixin:
                 result = self._fit_impl(X, y, groups, **fit_params)
         finally:
             _clear_auto_fit_n()
+            try:  # the walls of this fit's stages go back to the store the next plan reads (under the machine each was planned on)
+                from mlframe.feature_selection.filters import _fe_execution_log as _xlog_res
+                from mlframe.feature_selection.filters._fit_residency import record_realized as _record_realized
+
+                _record_realized(_xlog_res.since(int(getattr(self, "_exec_log_mark", 0))), int(_fit_shape[0]) if _fit_shape is not None else 0, int(_fit_shape[1]) if _fit_shape is not None and len(_fit_shape) > 1 else 1)
+            except Exception as _res_exc:  # best-effort bookkeeping never breaks a fit
+                logger.debug("fit residency: realized walls not recorded (%s)", _res_exc)
+            _clear_fit_residency()
             _clear_memo = getattr(getattr(self, "_honest_null_codes_fn", None), "clear_memo", None)
             if _clear_memo is not None:
                 _clear_memo()  # the memo of re-binned codes under permuted targets lives for one fit only

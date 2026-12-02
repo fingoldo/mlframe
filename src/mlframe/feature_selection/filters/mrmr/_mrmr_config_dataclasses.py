@@ -119,9 +119,9 @@ class HybridOrthScorersConfig(_MRMRSubConfig):
     tc_n_bins: int = Field(default=10, ge=2)
     cmim_enable: bool = True
     cmim_n_bins: int = Field(default=10, ge=2)
-    auto_scorer_enable: bool = True
+    auto_scorer_enable: bool = False
     auto_scorer_n_boot: int = Field(default=5, ge=1)
-    ensemble_enable: bool = True
+    ensemble_enable: bool = False
     ensemble_aggregator: Literal["mean_rank", "borda_count", "reciprocal_rank", "mutual_top_k"] = "mean_rank"
     ensemble_scorers: tuple[Literal["plug_in", "ksg", "copula", "dcor", "hsic", "xi", "tail_dep"], ...] = ("plug_in", "ksg", "copula", "dcor", "hsic")
     meta_enable: bool = True

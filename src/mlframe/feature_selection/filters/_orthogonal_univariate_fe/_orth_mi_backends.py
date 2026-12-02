@@ -391,7 +391,7 @@ def _resident_labels(y: Any, cp: Any) -> tuple:
 
 def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_device: bool = False) -> Any:
     """GPU-STRICT resident plug-in MI of a candidate batch; None when STRICT is off, cupy / the strict module is absent, or a genuine device fault occurred (caller runs the CPU path). ``return_device``:
-    the ``(K,)`` MI vector stays on the device (float64) for a caller that scores several blocks and reads them together."""
+    the ``(K,)`` MI vector stays on the device (double precision) for a caller that scores several blocks and reads them together."""
     # bench-attempt-rejected (2026-06-23, GTX 1050 Ti, F2 100k MRMR wall /loop "drive CPU share -> 0"):
     # tried routing this CPU njit batch-MI (the #1 mlframe CPU-compute kernel: cProfile tottime 3.05s of a
     # 34.8s warm F2 100k fit, 157 calls via plugin_mi_classif_batch_dispatch, callers = _conditional_gate_fe

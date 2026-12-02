@@ -9,10 +9,7 @@ import pytest
 def _cupy():
     """cupy with a usable device, else skip."""
     cp = pytest.importorskip("cupy")
-    try:
-        cp.cuda.runtime.getDeviceCount()
-        cp.zeros(1)
-    except Exception:  # no usable device
+    if not cp.cuda.is_available():
         pytest.skip("no CUDA device")
     return cp
 
