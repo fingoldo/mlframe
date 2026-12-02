@@ -749,9 +749,13 @@ def _score_one_pair_step5_any_error_leaves(
 
 def _zerofill_corr_dev(win_dev, _unused_win_host, operand_host) -> float:
     """``_abs_corr_zerofill_njit``-shaped callable that scores the DEVICE winner column against a host operand (the host winner slot is unused)."""
-    from ._pairs_abs_corr_gpu import abs_corr_zerofill_gpu
+    from ._pairs_abs_corr_gpu import abs_corr_zerofill_fused, abs_corr_zerofill_gpu
 
-    return abs_corr_zerofill_gpu(win_dev, operand_host)
+    try:
+        return abs_corr_zerofill_fused(win_dev, operand_host)  # one launch and one read; the cupy chain below is the reference and the fallback
+    except Exception as exc:
+        log_throttle(logger, "pairs_zerofill_fused_failed", logging.WARNING, "fused zero-fill |corr| failed (%s: %s); the cupy chain answers", type(exc).__name__, exc)
+        return abs_corr_zerofill_gpu(win_dev, operand_host)
 
 
 def _recomputed_winner_column(st, best_config, vars_transformations, binary_transformations, transformed_vars):

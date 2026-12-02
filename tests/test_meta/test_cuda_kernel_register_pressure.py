@@ -683,6 +683,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel",
         ("float32", "float64"),
     ),
+    "pairs_abs_corr_gpu.abs_corr_zerofill_stats": (
+        "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_abs_corr_gpu",
+        "kernel_zerofill",
+        ("float32", "float64"),
+    ),
     "fleuret_confirm_gpu.fleuret_cmi_blocks": (
         "mlframe.feature_selection.filters._fleuret_confirm_gpu",
         "kernel",
