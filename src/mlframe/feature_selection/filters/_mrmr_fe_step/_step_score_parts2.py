@@ -487,10 +487,11 @@ def _escalation_admitted_pool(self, st, prospective_additions, _esc_y_dense) -> 
     for _rp, (_tpf, _tvals, _ncols, _nnb, _msgs) in (() if _esc_batched_done else prospective_additions.items()):
         if not _tpf or _tvals is None or not _ncols:
             continue
+        _tv_host = np.asarray(_tvals, dtype=_crit_np_dtype()) if len(_ncols) > 1 and hasattr(_tvals, "host_as") else None  # the columns the loop reads, from one transfer of the matrix
         for _jc, _cname in enumerate(_ncols):
             if _tvals.shape[1] <= _jc:
                 continue
-            _cv = np.asarray(_tvals[:, _jc], dtype=_crit_np_dtype())
+            _cv = _tv_host[:, _jc] if _tv_host is not None else np.asarray(_tvals[:, _jc], dtype=_crit_np_dtype())
             # DEVICE-BORN admitted-pool marginal MI (same residency contract as the gate's _cmi_cands
             # build above): bin the admitted engineered column ONCE on device and score its marginal
             # MI from the RESIDENT codes so the candidate float + codes never re-cross H2D. Host

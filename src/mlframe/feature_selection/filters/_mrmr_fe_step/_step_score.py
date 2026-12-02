@@ -98,10 +98,11 @@ def _score_candidates_one_by_one(self, st, prospective_additions, _gate_stride, 
         # resident binner it replaces; None falls back to the per-column path below.
         _batch_codes = _batched_resident_codes(self, _tvals, len(_ncols), _gate_stride) if st._gate_resident else None
         _batch_margs = _batched_marginal_mi(self, _batch_codes, _y_dense_g) if _batch_codes is not None else None
+        _tv_host = np.asarray(_tvals, dtype=_crit_np_dtype()) if len(_ncols) > 1 and hasattr(_tvals, "host_as") else None  # the columns the loop reads, from one transfer of the matrix
         for _jc, _cname in enumerate(_ncols):
             if _tvals.shape[1] <= _jc:
                 continue
-            _vals = np.asarray(_tvals[:, _jc], dtype=_crit_np_dtype())
+            _vals = _tv_host[:, _jc] if _tv_host is not None else np.asarray(_tvals[:, _jc], dtype=_crit_np_dtype())
             if _gate_stride > 1:
                 _vals = _vals[::_gate_stride]
             _vb = None

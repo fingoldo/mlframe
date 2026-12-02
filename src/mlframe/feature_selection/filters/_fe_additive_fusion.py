@@ -597,6 +597,9 @@ def _collect_engineered_candidates(newly_engineered_names, engineered_recipes, e
     """Collect the newly engineered columns with their recipes and values."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin
 
+    from mlframe.feature_selection.filters._lazy_host_codes import prefetch_host
+
+    prefetch_host([engineered_continuous.get(nm) for nm in newly_engineered_names], _crit_np_dtype())  # the lazy candidate columns the loop reads, in one transfer
     for nm in newly_engineered_names:
         rec = engineered_recipes.get(nm)
         vals = engineered_continuous.get(nm)

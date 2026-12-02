@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- Candidate columns kept lazily on the device are read in one transfer where a loop used to read them one by one: the pair step reads the whole admitted matrix once, and the additive fusion prefetches its engineered candidates (`prefetch_host`, equal to the per-column copies). A 10000 x 5 fit: 43 fewer device-to-host reads.
+
 - The batched orthonormalisation of the candidate blocks zeroes the dropped directions in place and slices the last `r` columns, instead of gathering the kept ones to the front (an index build, a broadcast and a gather per pass): the same blocks, 10000 x 5 credit 3.45 -> 3.25 s, wall 25.2 -> 24.9 s.
 
 - The credit design builder uploads the target, the column, the partner's basis, the other columns and the form values as one packed block instead of five arrays (about 80 designs a fit): host-to-device calls of a 10000 x 5 fit 2868 -> 2548, the same values.
