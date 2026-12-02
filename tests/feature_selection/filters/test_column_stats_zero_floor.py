@@ -12,7 +12,7 @@ from mlframe.feature_selection.filters._column_stats import record_column_stats
 
 def _fit_meta(floor_attr):
     """Run the recorder on a one-column fit whose floor attribute is ``floor_attr`` (absent when ``None``)."""
-    self = SimpleNamespace(nbins_strategy=None, quantization_nbins=None)
+    self = SimpleNamespace(quantization_nbins=10)
     if floor_attr is not None:
         self.fe_interaction_ii_floor_ = floor_attr
     record_column_stats(
