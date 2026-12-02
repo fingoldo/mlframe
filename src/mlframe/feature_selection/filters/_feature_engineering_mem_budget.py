@@ -173,6 +173,8 @@ def _fe_hoist_headroom_overhead() -> float:
 # When the reserve cannot be met (available <= reserve) the budget collapses toward 0; callers floor the
 # chunk width to the hard minimum (>= one pair's worth) so the loop ALWAYS makes progress, never deadlocks.
 _FE_MIN_FREE_RAM_GB: float = 3.0
+#: Peak footprint (buffer x overhead x workers) up to which a hoisted buffer is accepted regardless of the relative budget (see ``_decide_hoist_shared_buffer``).
+_FE_TINY_BUFFER_BYTES: int = 64 * 2**20
 
 
 def _fe_min_free_ram_bytes() -> int:
@@ -386,6 +388,12 @@ def _decide_hoist_shared_buffer(
             buffer_bytes, _ceiling, available,
         )
         return False, buffer_bytes, available
+    # A buffer whose whole peak footprint is a few MiB fits whatever the relative budget says: with free RAM just under the reserve (2.9 of 3 GiB on an 8 GiB host) the budget is 0 and a 0.5-5 MB
+    # buffer of a 10000-row fit was declined into the per-candidate recompute. The disable knobs (a ratio of 0) still decline.
+    _tiny_peak = int(buffer_bytes) * (_fe_hoist_headroom_overhead() if overhead_aware else 1) * max(1, int(n_workers))
+    if _tiny_peak <= _FE_TINY_BUFFER_BYTES and available > 2 * _tiny_peak and budget_ratio > 0.0 and _get_live("_FE_BUFFER_RAM_BUDGET_RATIO") > 0.0:
+        logger.debug("_can_hoist_shared_buffer: buffer_bytes=%d, peak %d within the tiny-buffer allowance (available=%d) -- hoisting.", buffer_bytes, _tiny_peak, available)
+        return True, buffer_bytes, available
     if overhead_aware:
         budget = _fe_effective_buffer_budget_bytes(available, n_workers=n_workers)
     else:
