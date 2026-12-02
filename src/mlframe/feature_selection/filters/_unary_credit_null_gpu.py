@@ -80,7 +80,9 @@ def _signs_on_device(signs: np.ndarray) -> Any:
 
     last = getattr(_LAST_SIGNS, "pair", None)
     if last is None or last[0] is not signs:
-        last = (signs, cp.asarray(signs, dtype=cp.float32))
+        # the signs are +-1, exact in int8: the upload is a quarter of the float32 copy, and the card converts it once for the products (the values are the same)
+        small = cp.asarray(np.asarray(signs, dtype=np.int8))
+        last = (signs, small.astype(cp.float32))
         _LAST_SIGNS.pair = last
     return last[1]
 

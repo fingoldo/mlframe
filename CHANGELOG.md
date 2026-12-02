@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- Credit null signs are uploaded as int8 (exact for +-1) and converted once on the card: a quarter of the host-to-device bytes of the sign matrix, the same values.
+
 - Zero-fill |corr| of the pair veto runs as one fused kernel (one launch and one read of five values) instead of an eleven-launch cupy chain; float32 columns are read as float32 and summed in double, no widened copy; the chain remains the reference and fallback. Selection unchanged.
 
 - The unary credit on the plain target starts on a worker thread beside the target-link choice (an overlay of the estimator isolates what it writes) and is adopted when the choice keeps the plain target, which is the common answer; otherwise it is waited for and dropped and the credit runs on the linked target as before. Same selection (identical results on and off); 10000 x 5: wall about 25.1 -> 24.3 s, the credit stage 3.4 -> 0.2 s while the choice stage stretches 3.7 -> 5.9 s under the contention of three runs. `MLFRAME_CREDIT_SPECULATE=0` turns it off. The machine is idle during these steps (GPU about 8 percent busy, about two of eight cores), which is why overlapping serial steps is the lever, not fewer transfers.
