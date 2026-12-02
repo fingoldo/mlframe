@@ -370,7 +370,8 @@ def _test_column(
     if p > level:
         return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
     # only a form that also wins as a REPLACEMENT out of fold may be credited (the added-variable score keeps the raw column in the design and cannot see what a replacement throws away)
-    fold_gains = np.array([oof_fold_gains(yc, others, x, f) for f in forms])
+    mae_id = identity_fold_mae_single(yc, others, x)  # the identity's reference, once for all forms of the column
+    fold_gains = np.array([oof_fold_gains(yc, others, x, f, mae_id=mae_id) for f in forms])
     usable = fold_gains.mean(axis=1) > 0.0
     masked = np.where(usable, gains, -np.inf)
     if not np.isfinite(masked).any() or float(masked.max()) <= 0.0:
@@ -570,7 +571,17 @@ def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.nd
     return out
 
 
-def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
+def identity_fold_mae_single(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, folds: int = OOF_FOLDS) -> np.ndarray:
+    """Out-of-fold MAE per fold of ``[1, others, x]``: the reference of :func:`oof_fold_gains`, the same for every form of one column."""
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    y = np.asarray(y, dtype=np.float64)
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    base = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others]])
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    return np.asarray(fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds))
+
+
+def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS, mae_id: "np.ndarray | None" = None) -> np.ndarray:
     """Out-of-fold relative MAE reduction of ``[1, others, f(x)]`` against ``[1, others, x]``, one value per fold.
 
     The added-variable score keeps the column in the design and so cannot see what a REPLACEMENT loses: ``cbrt`` of a column that is a sine on [-1, 1] explains some of the leftover curvature and throws the
@@ -579,14 +590,15 @@ def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, for
     y = np.asarray(y, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
     base = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others]])
-    # Intentional float64: regression sums of squares and p-values of the credit test
-    mae_id = fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds)
+    if mae_id is None:  # the caller passes :func:`identity_fold_mae_single` when it scores several forms of the column
+        # Intentional float64: regression sums of squares and p-values of the credit test
+        mae_id = fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds)
     return np.asarray((mae_id - fold_mae(y, stack_columns([base, apply_form(form, x)]), folds)) / np.maximum(mae_id, 1e-300))
 
 
-def oof_replacement_gain(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> float:
+def oof_replacement_gain(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS, mae_id: "np.ndarray | None" = None) -> float:
     """Mean over the folds of :func:`oof_fold_gains`."""
-    return float(oof_fold_gains(y, others, x, form, folds).mean())
+    return float(oof_fold_gains(y, others, x, form, folds, mae_id=mae_id).mean())
 
 
 def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
@@ -606,7 +618,8 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
 
 def tied_form_names(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, forms: "list[UnaryForm]", chosen: int) -> "tuple[str, ...]":
     """Names of the forms (other than the chosen one's) that predict out of fold as well as the best predicting form, up to the noise of the paired test: the alternatives the data cannot rule out."""
-    usable = np.array([oof_replacement_gain(y, others, x, f) > 0.0 for f in forms])
+    mae_id = identity_fold_mae_single(y, others, x)
+    usable = np.array([oof_replacement_gain(y, others, x, f, mae_id=mae_id) > 0.0 for f in forms])
     if not usable.any():
         return ()
     errors = stack_columns([oof_squared_errors(y, others, x, f) if usable[i] else np.full(np.size(y), np.inf) for i, f in enumerate(forms)])
