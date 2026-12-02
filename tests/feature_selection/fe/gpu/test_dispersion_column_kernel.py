@@ -78,6 +78,7 @@ def test_bin_codes_kernel_equals_the_searchsorted_reference(real):
         edge_rows.append(edges)
     got = cp.asnumpy(dr._bin_codes_block(cp, [cp.asarray(c) for c in cols], edge_rows))
     for k, (x, e) in enumerate(zip(cols, edge_rows)):
-        # the host digitiser compares the value rounded to the criterion dtype with the stored float64 edges; the kernel and its cupy reference do the same
-        want = cp.asnumpy(dr._codes_from_edges_gpu(cp, cp.asarray(x), cp.asarray(e, dtype=cp.float64)))
+        # the value and the edges are compared at the criterion dtype (the production path rounds both before the launch); the cupy reference gets the same rounded operands
+        crit = dr._crit_np_dtype()
+        want = cp.asnumpy(dr._codes_from_edges_gpu(cp, cp.asarray(np.asarray(x, dtype=crit)), cp.asarray(np.asarray(e, dtype=crit))))
         np.testing.assert_array_equal(got[k], want)
