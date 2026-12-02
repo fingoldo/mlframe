@@ -152,7 +152,7 @@ def credit_unary_forms(
             verdicts = credit_columns_binary(block, (y == levels[1]).astype(np.float64), seed=seed)
         else:
             # Intentional float64: target and column statistics of the credit pass
-            verdicts = credit_columns(block, np.asarray(y, dtype=np.float64), seed=seed, controls=_engineered_controls(mrmr, X))
+            verdicts = credit_columns(block, np.asarray(y, dtype=np.float64), seed=seed, controls=_engineered_controls(mrmr, X), ties=bool(getattr(mrmr, "_credit_ties", True)))
         single_verdicts = {nm: v for nm, v in zip(names, verdicts) if v.form is not None}
     single_form = {nm: v.form for nm, v in single_verdicts.items()}
     # the interaction credit judges the sources of the pair columns, selected or not, with the main effect inside its block: where it credits a form it replaces the single-column form of the same column
@@ -272,7 +272,7 @@ def _credit_products(
     # a column an earlier call of the fit credited, whose form still stands in a surviving recipe, is not tested again (one bootstrap null per column is the cost of the stage): it enters the other columns' designs with that form
     skip = tuple(i for i, nm in enumerate(columns) if nm not in candidates or nm in kept)
     start = [kept.get(nm, single_form.get(nm)) for nm in columns]
-    verdicts, _partner_of = credit_interactions(block, y, start=start, skip=skip, seed=seed, passes=int(getattr(mrmr, "_credit_passes", 2)))
+    verdicts, _partner_of = credit_interactions(block, y, start=start, skip=skip, seed=seed, passes=int(getattr(mrmr, "_credit_passes", 2)), ties=bool(getattr(mrmr, "_credit_ties", True)))
     found_verdicts = {nm: v for nm, v in zip(columns, verdicts) if v.form is not None}
     found = {**{nm: f for nm, f in kept.items() if nm in candidates}, **{nm: v.form for nm, v in found_verdicts.items()}}
     form_of = {nm: found.get(nm, single_form.get(nm)) for nm in candidates}

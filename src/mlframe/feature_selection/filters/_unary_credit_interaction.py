@@ -254,6 +254,7 @@ def credit_interactions(
     alpha: float = ALPHA,
     seed: int = 0,
     passes: int = 2,
+    ties: bool = True,
 ) -> "tuple[list[ColumnVerdict], list[int | None]]":
     """``(verdicts, partners)`` of the columns of ``X``: the unary form each column's PRODUCT effect with the other columns calls for, and the index of the partner it showed in.
 
@@ -311,7 +312,7 @@ def credit_interactions(
                 verdicts[j], partner_of[j] = none, None
                 continue
             nats = -0.5 * float(np.log(max(1.0 - min(share, 0.999999), 1e-12)))
-            verdicts[j] = ColumnVerdict(form, nats, p_family, True, effect, 0.0, share, tied_form_names_interaction(y[disc], mains_disc, raw[disc], bases_disc[which], forms, best))
+            verdicts[j] = ColumnVerdict(form, nats, p_family, True, effect, 0.0, share, tied_form_names_interaction(y[disc], mains_disc, raw[disc], bases_disc[which], forms, best) if ties else ())
             partner_of[j] = partners[which]
             current[j] = apply_form(form, raw)
     return verdicts, partner_of

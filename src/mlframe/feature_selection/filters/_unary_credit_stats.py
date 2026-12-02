@@ -628,6 +628,7 @@ def credit_columns(
     seed: int = 0,
     passes: int = 2,
     controls: "np.ndarray | None" = None,
+    ties: bool = True,
 ) -> "list[ColumnVerdict]":
     """One verdict per column of ``X`` (the columns already selected, in the order of their rank): which unary form, if any, a linear model should use instead of the identity.
 
@@ -681,6 +682,6 @@ def credit_columns(
                 current[j], verdicts[j] = raw.copy(), none
                 continue
             nats = 0.5 * float(np.log((1.0 - min(s_id, 0.999999)) / (1.0 - min(s_best, 0.999999))))
-            verdicts[j] = ColumnVerdict(best_form, nats, p_family, True, effect, s_id, s_best, tied_form_names(y[disc], others_disc, raw[disc], forms, best))
+            verdicts[j] = ColumnVerdict(best_form, nats, p_family, True, effect, s_id, s_best, tied_form_names(y[disc], others_disc, raw[disc], forms, best) if ties else ())
             current[j] = apply_form(best_form, raw)
     return verdicts

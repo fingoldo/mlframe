@@ -39,7 +39,7 @@ def test_credit_interactions_called_without_the_kept_columns(monkeypatch):
     y = X.a**2 / X.b + np.log(X.c) * np.sin(X.d)
     seen = {}
 
-    def fake_credit(block, y, *, start, skip, seed, passes):
+    def fake_credit(block, y, *, start, skip, seed, passes, ties=True):
         """Records the skip and start lists, credits nothing."""
         seen["skip"], seen["start"] = skip, start
         return [inter_mod.ColumnVerdict(None, 0.0, 1.0, False, 0.0, 0.0, 0.0)] * block.shape[1], [None] * block.shape[1]
