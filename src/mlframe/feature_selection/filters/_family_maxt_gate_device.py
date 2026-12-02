@@ -66,8 +66,15 @@ def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]
         dtype = np.result_type(*[m.dtype for m in mats])
         if dtype not in _C_TYPES:
             return None
-        stacked = np.ascontiguousarray(np.concatenate([np.asarray(m, dtype=dtype) for m in mats], axis=1))
-        return [cp.asarray(stacked)], [int(m.shape[1]) for m in mats]
+        # the family is built column-major (one row per code column: each batch's columns are contiguous copies) and transposed on the device: concatenating ~1200 (n, 1) columns
+        # along axis 1 wrote one byte at a stride of the family width (35 ms a call at 10000 rows, against 10 ms for this)
+        widths = [int(m.shape[1]) for m in mats]
+        rows = np.empty((sum(widths), int(mats[0].shape[0])), dtype=dtype)
+        at = 0
+        for m, w in zip(mats, widths):
+            rows[at : at + w] = m.T
+            at += w
+        return [cp.ascontiguousarray(cp.asarray(rows).T)], widths
     except Exception as exc:  # no device or an upload failure: the host gate answers
         log_throttle(logger, "family_gate_upload_failed", logging.WARNING, "family gate: the host codes could not be uploaded (%s: %s); the host gate runs", type(exc).__name__, exc)
         return None
