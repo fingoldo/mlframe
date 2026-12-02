@@ -1,8 +1,8 @@
-"""The older Chao-Shen entropy forms agree with the shared estimator ``chao_shen_entropy_from_counts`` wherever a category repeats.
+"""The Chao-Shen entropy forms are one estimator: ``entropy_chao_shen`` and ``_chao_shen_entropy_from_counts`` evaluate the shared ``chao_shen_entropy_from_counts``.
 
-``entropy_chao_shen`` (info_theory, from a normalised frequency vector) and the private ``_chao_shen_entropy_from_counts`` (info_theory._class_mi_kernels) predate the shared estimator.
-They apply the same coverage correction, so on every count vector with at least one repeated category the three give the same entropy. They differ only when every observed category is a
-singleton: the shared estimator then falls back to the plug-in entropy, the older forms use the coverage ``(n - 1) / n`` (Chao and Shen's rule of lowering one singleton).
+``entropy_chao_shen`` (info_theory, from a normalised frequency vector) and the private ``_chao_shen_entropy_from_counts`` (info_theory._class_mi_kernels) used to carry their own copies. On a vector in which
+every observed category is a singleton the copies used the coverage ``(n - 1) / n`` (3.0040 for seven singletons) while the shared estimator, the one the selection uses, falls back to the plug-in entropy
+(``log 7``); they now all return the shared estimator's value.
 """
 
 import numpy as np
@@ -36,9 +36,10 @@ def test_the_older_forms_equal_the_shared_estimator_when_a_category_repeats():
         assert entropy_chao_shen(counts / n, n) == pytest.approx(shared, rel=1e-12, abs=1e-12)
 
 
-def test_the_forms_differ_only_when_every_category_is_a_singleton():
-    """All singletons: the shared estimator is the plug-in entropy log(k), the older forms apply the coverage (n-1)/n and give a larger value (the two conventions are listed for the owner)."""
+def test_the_forms_agree_when_every_category_is_a_singleton():
+    """All singletons: the coverage is zero, so every form is the plug-in entropy log(k) (the retired copies returned 3.0040 for seven singletons)."""
     counts = np.ones(7, dtype=np.int64)
-    assert chao_shen_entropy_from_counts(counts) == pytest.approx(np.log(7.0))
-    older = _chao_shen_entropy_from_counts(counts, 7)
-    assert older == pytest.approx(entropy_chao_shen(counts / 7.0, 7)) and older > np.log(7.0)
+    expected = np.log(7.0)
+    assert chao_shen_entropy_from_counts(counts) == pytest.approx(expected)
+    assert _chao_shen_entropy_from_counts(counts, 7) == pytest.approx(expected)
+    assert entropy_chao_shen(counts / 7.0, 7) == pytest.approx(expected)
