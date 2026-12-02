@@ -125,6 +125,7 @@
   "src/mlframe/feature_selection/filters/_resident_candidate_mi.py::gate_grid_mi_resident",
   "src/mlframe/feature_selection/filters/_triple_mi_gpu.py::_triple_mi_device",
   "src/mlframe/feature_selection/filters/_unary_credit_design_gpu.py::_orthonormal_blocks",
+  "src/mlframe/feature_selection/filters/_unary_credit_interaction.py::credit_interactions",
   "src/mlframe/feature_selection/filters/_unified_fe_gate.py::unified_second_pass_gate",
   "src/mlframe/feature_selection/filters/_usability_aware_selection.py::_build_usability_cand_step1_ua_codes_none",
   "src/mlframe/feature_selection/filters/_usability_aware_selection.py::_build_usability_cand_step2_sub_quantum_cpu",

@@ -189,9 +189,16 @@ def _test_column(
     per_form = observed.max(axis=0)
     gate = gate_mask(forms)
 
+    gate_cache: dict = {}  # the device copy of the gated form indices, uploaded once for this column
+
     def draw_maxima(k: int) -> np.ndarray:
         """``k`` null values of the maximum over forms and partners."""
         signs = rng.choice([-1.0, 1.0], size=(n, k))
+        from ._unary_credit_null_gpu import null_max_over_designs
+
+        on_device = null_max_over_designs(designs, signs, gate, gate_cache)  # the maxima taken on the card when every design is resident, one read for all of them
+        if on_device is not None:
+            return on_device
         null = np.array([d.null_scores(signs) for d in designs])  # (partners, forms, k)
         return np.asarray(null[:, gate].max(axis=(0, 1)))
 

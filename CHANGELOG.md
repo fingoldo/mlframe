@@ -11,6 +11,8 @@ history.
 
 ## [Unreleased]
 
+- Fewer transfers and syncs on the unary-credit device path: the rank decisions of the design orthonormalisation stay on the card (one read at the end instead of one a pass, no mask or index uploads, no boolean column selection), and the null maxima over all partner designs are taken on the card with one read a draw call instead of one read a design. One 10000 x 5 fit: host-to-device calls 3314 -> 2868, device-to-host 3744 -> 2821, implicit scalar syncs 584 -> 424; the scores and maxima are those of the per-design route (the device-versus-host oracle and a bitwise test of the maxima hold).
+
 - The credit verdict of a column takes its tied-form names from the single-column test that already made the out-of-fold fits (they were fitted a second time for every credited column); `tied_form_names`, left without a caller, is removed. 10000 x 5: the credit 3.7 -> 3.5 s.
 
 - Unary-credit design on the device: the transform of the orthonormal candidate blocks is one batched gather instead of four small launches per form and pass, and the observed shares of every form come from the stacked blocks of the null scorer (one product and one segment sum) instead of three launches per form. 10000 x 5: the credit target choice 4.5 -> 3.8 s and the credit 4.3 -> 3.7 s; the shares are those of the per-form loop up to float32 summation order (the device-versus-host oracle holds).

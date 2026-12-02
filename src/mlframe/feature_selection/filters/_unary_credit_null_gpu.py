@@ -22,7 +22,7 @@ from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["null_scores_dispatch", "null_scores_host", "null_scores_device", "credit_null_device_chosen"]
+__all__ = ["null_scores_dispatch", "null_scores_host", "null_scores_device", "null_max_over_designs", "credit_null_device_chosen"]
 
 #: rows x draws from which the device runs before a sweep has run: measured at 10000 rows, 15 + 20 x 9 columns, the device beats the host from 25 draws (4.8 against 18.8 ms a call), 100 draws 3.1 against 68.9 ms.
 DEVICE_FALLBACK_ROWS = 100_000
@@ -97,23 +97,64 @@ def _fits_device(design: Any, draws: int) -> bool:
     return bool(need <= _ROOM_SHARE * device_room(cp))
 
 
-def null_scores_device(design: Any, signs: np.ndarray) -> np.ndarray:
-    """Float32 device version of :func:`null_scores_host` for a design (``q0``, ``blocks``, ``residual``): ``(forms, draws)`` in double precision on the host."""
+def _null_scores_device_array(design: Any, signs: np.ndarray) -> Any:
+    """The ``(forms, draws)`` float32 null scores of a design as a DEVICE array (the draws projected off ``q0``, scored against the stacked blocks, summed per form by the segment map)."""
     import cupy as cp
 
     q0, q_all, seg, residual, n_forms = _state(design)
     s = _signs_on_device(signs)
     if q_all.shape[1] == 0:
-        return np.zeros((n_forms, signs.shape[1]))
+        return cp.zeros((n_forms, signs.shape[1]), dtype=cp.float32)
     draws = residual[:, None] * s
     draws -= q0 @ (q0.T @ draws)
     norms = cp.maximum((draws * draws).sum(axis=0), np.float32(1e-30))
     t = q_all.T @ draws
-    out = (seg.T @ (t * t)) / norms
+    return (seg.T @ (t * t)) / norms
+
+
+def null_scores_device(design: Any, signs: np.ndarray) -> np.ndarray:
+    """Float32 device version of :func:`null_scores_host` for a design (``q0``, ``blocks``, ``residual``): ``(forms, draws)`` in double precision on the host."""
+    import cupy as cp
+
+    out = _null_scores_device_array(design, signs)
     from ._gpu_strict_fe._audit import audit_tag
 
     with audit_tag("credit_null_scores_host"):  # the (forms, draws) result: the host quantile test reads it
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: the scores are compared with the float64 observed shares
+
+
+def null_max_over_designs(designs: "list[Any]", signs: np.ndarray, gate: np.ndarray, gate_cache: "dict | None" = None) -> "np.ndarray | None":
+    """``(draws,)`` maximum, over the designs and the forms of ``gate``, of the null scores; ``None`` when this route does not apply (a design built on the host, the device forced off, a design that does not fit
+    the card, any device failure: the caller scores design by design).
+
+    The designs are scored on the card and the maximum is taken there: the per-design ``(forms, draws)`` matrices were each copied back only for the host to take a maximum over them (one read a design and a
+    draw call, 700 in a 10000 x 5 fit). The values are those of the per-design route: the same float32 scores, and a maximum commutes with the widening to double.
+
+    ``gate_cache`` is a dict the caller keeps for one column test: the device copy of the gated form indices is uploaded once into it."""
+    if not designs or os.environ.get("MLFRAME_CREDIT_NULL_DEVICE", "").strip() == "0":
+        return None
+    if not all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") for d in designs):
+        return None
+    try:
+        import cupy as cp
+
+        draws = int(signs.shape[1])
+        if not all(_fits_device(d, draws) for d in designs):
+            return None
+        stacked = cp.stack([_null_scores_device_array(d, signs) for d in designs])  # (designs, forms, draws)
+        cache = gate_cache if gate_cache is not None else {}
+        if "index" not in cache:
+            cache["index"] = cp.asarray(np.flatnonzero(gate))
+        top = stacked[:, cache["index"]].max(axis=(0, 1))
+        from ._gpu_strict_fe._audit import audit_tag
+
+        with audit_tag("credit_null_scores_host"):  # the (draws,) maxima: the adaptive p-value reads them
+            return np.asarray(cp.asnumpy(top), dtype=np.float64)  # Intentional float64: the maxima are compared with the float64 observed shares
+    except Exception as exc:
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "credit_null_max_device_failed", logging.WARNING, "credit null maxima: the device path failed (%s: %s); the designs are scored one by one", type(exc).__name__, exc)
+        return None
 
 
 def _host_state(design: Any) -> tuple:

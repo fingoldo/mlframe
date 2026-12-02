@@ -3,7 +3,7 @@
 The detector's `high` hits in the current source, one row per function. The baseline (`tests/test_meta/_tiny_cupy_loops_baseline.json`) holds these keys.
 Dispositions to fill in: **FALSE POSITIVE** (the loop is a chunk, fold or fallback loop with a few trips and real work per trip), **FALLBACK** (the cupy loop runs only when a batched path is not taken, measured), **REAL** (a launch-bound loop, to restructure), **OPEN** (not yet read).
 
-Rows: 130.
+Rows: 131.
 
 | file | function | line(s) | disposition |
 |---|---|---|---|
@@ -100,6 +100,7 @@ Rows: 130.
 | feature_selection/filters/_resident_candidate_mi.py | _build_op_cands_block_cm | 220 | FALLBACK: accepted exception, see tests/test_meta/_tiny_cupy_loops_exceptions.json: The loop runs once per distinct operand count (arity) of the operand sets in a block, which is 2 and 3 in the search. Each arity has its own candidate-row layout |
 | feature_selection/filters/_resident_candidate_mi.py | gate_grid_mi_resident | 594 | REAL but small, measured: 120 specs x 16 taus at 100000 rows is 124 ms per call, of which 98 ms is the host waiting on the scoring kernels and about 25 ms the Python side of the builder (one fused tau-grid kernel, one cast and one tau upload per spec); fusing the builder could save at most that 25 ms, so it is not restructured |
 | feature_selection/filters/_unary_credit_design_gpu.py | _orthonormal_blocks | 82 | FALSE POSITIVE: the loop is `for tol in tols`, a 2-tuple (`tuple[float, float]`, `_RANK_TOLS`), so 2 trips; each trip is one batched Gram product over ALL forms, one host eigh, one batched transform product, and the per-form loop inside is host numpy only |
+| feature_selection/filters/_unary_credit_interaction.py | credit_interactions | 304, 305 | REAL: one trip per tested column (the pair operands, a few to a dozen), each building the partner designs and drawing the null on the card; sequential by construction (a column's verdict changes the current forms in the designs of the next one), so only the work inside a trip is batched: the designs' transforms and observed shares are single batched operations and the null maxima over all partners are taken on the card with one read a draw call |
 | feature_selection/filters/_unary_credit_logit.py | _newton_loglik | 87 | FALSE POSITIVE: the numpy reference of the logit null (a fixed 6 to 8 Newton steps, only run with xp=numpy); the device route is the fused kernel logit_null_loglik, one launch (an accepted exception with its reason) |
 | feature_selection/filters/_unary_credit_logit.py | credit_columns_binary | 200, 203 | REAL: a sequential loop over at most 30 columns whose test of a column conditions on the design the previous verdict left; one fused-kernel null per column, 0.6 s for the whole credit stage at 100000 x 100 (an accepted exception with its reason) |
 | feature_selection/filters/_unified_fe_gate.py | unified_second_pass_gate | 596 | REAL, measured 2026-11-16 (100000 x 100 all-families GPU fit, cProfile, 68.7 s): not reached in this fit (0 calls); one conditional MI per remaining candidate per greedy round |
