@@ -185,7 +185,62 @@ def heavy_tail_memo_scope() -> Iterator[None]:
                 _HEAVY_TAIL_MEMO["cache"] = None  # the outermost scope clears; an inner or concurrent one reuses the table
 
 
+#: Flags computed in one batch on the card, keyed by the content hash of the column (a miss runs the exact per-column gate below).
+_HEAVY_TAIL_FLAGS: "dict[tuple, bool]" = {}
+_HEAVY_TAIL_FLAGS_LOCK = _threading.Lock()
+
+
+def precompute_heavy_tail_flags(columns: "list[np.ndarray]") -> int:
+    """Flags of every column in ``columns`` in ONE device batch (median and MAD per column on the card, the same gap test as the exact gate), kept in the cache for the per-column callers.
+
+    Selection-equivalent: the decision is the gap test of :func:`_detect_heavy_tail_numpy`; a column the batch cannot decide (too few finite values, a collapsed scale) is left for the exact gate.
+    Returns the number of flags stored; 0 when no device is usable (the per-column gate then runs as before)."""
+    try:
+        import cupy as cp
+    except ImportError:
+        return 0
+    cols = [np.asarray(c) for c in columns]  # as given: the key is the dtype the per-column call sees
+    ok = [c for c in cols if c.ndim == 1 and c.size >= 8 and c.size == cols[0].size]
+    if not ok or len({c.size for c in ok}) != 1:
+        return 0
+    try:
+        X = cp.asarray(np.stack([c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.nan) for c in ok]))
+        med = cp.nanmedian(X, axis=1, keepdims=True)
+        mad = cp.nanmedian(cp.abs(X - med), axis=1, keepdims=True) * 1.4826
+        dev = cp.abs(X - med)
+        thr = _ROBUST_AXIS_OUTER_K * mad
+        outer = dev > thr
+        bulk_edge = cp.where(outer | cp.isnan(dev), -cp.inf, dev).max(axis=1)
+        outer_min = cp.where(outer, dev, cp.inf).min(axis=1)
+        n_outer = outer.sum(axis=1)
+        finite_n = cp.isfinite(X).sum(axis=1)
+        trip = (n_outer > 0) & (n_outer <= _ROBUST_AXIS_MAX_FRAC * finite_n) & ((outer_min / cp.maximum(bulk_edge, 1e-12)) >= _ROBUST_AXIS_GAP) & (mad[:, 0] > 1e-12)
+        flags = cp.asnumpy(trip).astype(bool)
+        stored = 0
+        with _HEAVY_TAIL_FLAGS_LOCK:
+            for c, f in zip(ok, flags):
+                _HEAVY_TAIL_FLAGS[_heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))] = bool(f)
+                stored += 1
+        return stored
+    except Exception as exc:  # a device failure leaves the exact per-column gate in charge
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "heavy_tail_batch_failed", logging.WARNING, "heavy-tail flags: the batch failed (%s: %s); the per-column gate runs", type(exc).__name__, exc)
+        return 0
+
+
 def _detect_heavy_tail(x: np.ndarray) -> bool:
+    """:func:`_detect_heavy_tail_exact`, answered from the batch cache when the column was precomputed."""
+    x = np.asarray(x)
+    if _HEAVY_TAIL_FLAGS:
+        with _HEAVY_TAIL_FLAGS_LOCK:
+            hit = _HEAVY_TAIL_FLAGS.get(_heavy_tail_key(x))
+        if hit is not None:
+            return hit
+    return _detect_heavy_tail_exact(x)
+
+
+def _detect_heavy_tail_exact(x: np.ndarray) -> bool:
     """Cheap per-column SPIKE-contamination gate (size-gated dispatcher). True iff a thin fraction of points sit beyond
     ``_ROBUST_AXIS_OUTER_K`` robust scales AND are separated from the bulk by a multiplicative GAP of >= ``_ROBUST_AXIS_GAP``.
 
