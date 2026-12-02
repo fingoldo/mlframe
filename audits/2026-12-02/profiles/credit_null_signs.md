@@ -22,3 +22,17 @@ The credit wall is in `_test_column` (about 14 s thread time in a 10000 x 5 fit)
 ## Equivalence
 
 Signs are +-1 i.i.d. on the card and on the host: same distribution, not the same values. Selection is compared, not bits: the strict composite pin, the F2 file and the credit suite (223) pass.
+
+## `_test_column` breakdown (10000 x 5 fit, thread time, 2 fits)
+
+| stage | calls | seconds |
+|---|---|---|
+| `_build_designs` (partner designs) | 74 | 7.75 |
+| of which `_orthonormal_blocks` | 160 | 7.85 (summed over design builds on threads) |
+| of which `_orthonormal_columns` (q0) | 160 | 4.85 |
+| `oof_fold_gains_interaction` | 546 | 2.58 |
+| `shortlist_forms` | 32 | 2.44 |
+| `oof_squared_errors_interaction` | 185 | 1.60 |
+| `identity_fold_mae` | 69 | 0.33 |
+
+The batched small eigendecompositions (about 9 wide per form, 6 to 12 forms) stay on the host: LAPACK on a 20 x 20 Gram is 0.06 ms against 0.77 ms for cuSOLVER on this card (measured earlier), so a device batch is not a win for these shapes. The fold checks are about 2 s of thread time and share the same small solves.
