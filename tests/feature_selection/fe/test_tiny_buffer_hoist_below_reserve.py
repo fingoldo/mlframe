@@ -11,6 +11,7 @@ def test_tiny_buffer_hoisted_below_reserve(monkeypatch):
         monkeypatch.setattr(mod, "_FE_MIN_FREE_RAM_GB", 3.0, raising=False)
     monkeypatch.delenv("MLFRAME_FE_MIN_FREE_RAM_GB", raising=False)
     assert mb._decide_hoist_shared_buffer(5_280_000)[0]
+    assert mb._decide_hoist_shared_buffer(48_000_000)[0]  # the pair-candidate buffer of a 10000-row fit: about 150 MB at peak, 5 percent of the free RAM
     assert not mb._decide_hoist_shared_buffer(2 * 2**30)[0]
 
 
