@@ -117,6 +117,16 @@ class _PartnerDesign:
         if self.blocks and hasattr(self.blocks[0], "__cuda_array_interface__"):  # a device-built design: the products run where the blocks are, only the (forms, vectors) shares come back
             import cupy as cp
 
+            if self.blocks[0].dtype == cp.float32:
+                # the stacked blocks of the null scorer: one product for every form and one segment sum, where the loop below made three small launches a form (2448 allocations of the 10000 x 5 fit)
+                from ._unary_credit_null_gpu import _state
+
+                _q0, q_all, seg, _residual, n_forms = _state(self)
+                if q_all.shape[1] == 0:
+                    return np.zeros((n_forms, residuals.shape[1]))
+                t = q_all.T @ cp.asarray(residuals, dtype=cp.float32)
+                # Intentional float64: the shares are compared with the float64 null quantiles
+                return cp.asnumpy(seg.T @ (t * t)).astype(np.float64) / norms
             r = cp.asarray(residuals, dtype=self.blocks[0].dtype)
             # Intentional float64: the shares are compared with the float64 null quantiles
             sums = cp.asnumpy(cp.stack([((q.T @ r) ** 2).sum(axis=0) for q in self.blocks])).astype(np.float64)

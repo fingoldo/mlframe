@@ -90,13 +90,16 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
         w_d, v_d = cp.linalg.eigh(gram)  # ascending eigenvalues per form
         with audit_tag("credit_rank_eigenvalues"):  # the (forms, width) eigenvalues the rank decisions read on the host
             w = cp.asnumpy(w_d)
-        transform = cp.zeros((forms, width, width), dtype=cp.float64)  # Intentional float64: as the host decomposition
-        for f in range(forms):
-            top = float(w[f, -1])
-            r = int((w[f] > (tol * tol) * top).sum()) if top > 0.0 else 0
-            ranks[f] = r
-            if r:  # the kept directions are the r largest eigenvalues, the last r columns in ascending order, as the host's boolean selection takes them
-                transform[f, :, :r] = v_d[f][:, width - r :] / cp.sqrt(w_d[f][width - r :])
+        # the rank of each form from its eigenvalues on the host (a suffix of the ascending eigenvalues, as the host's boolean selection takes them), and then one batched gather builds every form's transform: the
+        # kept directions first (the r largest eigenvalues, in ascending order), zeros after. A loop over the forms made four small device operations a form and a pass.
+        top = w[:, -1]
+        ranks = np.where(top > 0.0, (w > ((tol * tol) * top)[:, None]).sum(axis=1), 0).astype(np.int64)
+        columns = np.arange(width)[None, :]
+        keep = columns < ranks[:, None]  # (forms, width): the first r columns of the transform hold a direction
+        source = np.where(keep, (width - ranks)[:, None] + columns, 0)  # which eigenvector column the j-th kept direction is
+        scaled = v_d / cp.sqrt(w_d)[:, None, :]  # every eigenvector over the root of its eigenvalue (a non-positive one is never gathered)
+        gathered = cp.take_along_axis(scaled, cp.asarray(np.broadcast_to(source[:, None, :], (forms, width, width))), axis=2)
+        transform = cp.where(cp.asarray(keep)[:, None, :], gathered, 0.0)
         q = cp.matmul(q, transform.astype(q.dtype))
     # the blocks stay on the device: the observed and the null scores are products with them there, and a host reader takes a copy through ``host_blocks`` only if it runs
     return [cp.ascontiguousarray(q[f, :, : int(ranks[f])]) for f in range(forms)]

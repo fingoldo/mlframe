@@ -37,8 +37,9 @@ def test_second_target_reuses_the_blocks_and_gets_its_own_residual():
     assert len(D._DESIGN_MEMO) == 1
     q2, r2, b2 = D.design_arrays_device(x, y2, mains, basis, forms)
     assert len(D._DESIGN_MEMO) == 1
+    q1, q2 = D.host_array(q1), D.host_array(q2)  # the design stays on the card; a host reader takes a copy
     np.testing.assert_array_equal(q1, q2)
-    for u, v in zip(b1, b2):
+    for u, v in zip(D.host_blocks(b1), D.host_blocks(b2)):
         np.testing.assert_array_equal(u, v)
     assert not np.allclose(r1, r2)
     # the residual of the second target is the projection of y2 off q0, as a fresh computation gives it
