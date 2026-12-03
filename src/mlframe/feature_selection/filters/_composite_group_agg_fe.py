@@ -401,6 +401,38 @@ def _residual_recipe(group_cols: Sequence[str], num_col: str, op: str, lookup_me
     }
 
 
+_COLUMN_CACHE_MAX_BYTES = 256 * 1024 * 1024
+
+
+class _ColumnCache:
+    """Contiguous copies (in the crit dtype) and content hashes of the numeric columns of one generator call, shared by its (key set, column) tasks.
+
+    The copies are made once, in tiles (the columns of a frame built from an ``(n, k)`` array are strided), when together they fit ``_COLUMN_CACHE_MAX_BYTES``; a wider column set is left to
+    the tasks. The hash of a column is taken on first use; two pool threads asking at once only compute the same value twice."""
+
+    def __init__(self, X: pd.DataFrame, num_cols: Sequence[str]) -> None:
+        dtype = np.dtype(_crit_np_dtype())
+        cols = list(dict.fromkeys(num_cols))
+        self._rows: dict = {}
+        self._digests: dict = {}
+        if cols and len(cols) * len(X) * dtype.itemsize <= _COLUMN_CACHE_MAX_BYTES:
+            mat = fe_stack_rows([fe_column_values(X, c) for c in cols], dtype)
+            self._rows = {c: mat[j] for j, c in enumerate(cols)}
+
+    def values(self, col: str) -> "np.ndarray | None":
+        """The contiguous copy of ``col``, or ``None`` when the cache does not hold it."""
+        return self._rows.get(col)
+
+    def digest(self, col: str, x: np.ndarray) -> str:
+        """The content hash of column ``col`` (whose values are ``x``)."""
+        hit = self._digests.get(col)
+        if hit is None:
+            from mlframe.utils.disk_cache import hash_array_content
+
+            hit = self._digests[col] = hash_array_content(np.ascontiguousarray(x))
+        return str(hit)
+
+
 def _emit_num_col_features(
     X: pd.DataFrame,
     num_col: str,
