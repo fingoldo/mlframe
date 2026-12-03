@@ -15,7 +15,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 _LUT_SWEEP_K = [10, 40]
-_LUT_SWEEP_M = [65_536, 200_000, 1_048_576]
+_LUT_SWEEP_M = [1 << 20, 1 << 21]
 _LUT_SALT = 1
 _LUT_SPLIT_MIN_M = 1 << 20
 
@@ -57,7 +57,7 @@ def _run_lut_sweep():
         {"K": _LUT_SWEEP_K, "M": _LUT_SWEEP_M},
         _make_lut_inputs,
         reference="one",
-        repeats=3, equiv_rtol=0.0, equiv_atol=1e-12,
+        repeats=10, equiv_rtol=0.0, equiv_atol=1e-12,
     )
 
 
@@ -86,7 +86,7 @@ except Exception as e:
 
 def lut_variant(K: int, M: int) -> str:
     """``"split"`` or ``"one"`` for a count matrix of ``K`` rows and ``M`` cells: the measured crossover on this host, else the fallback rule."""
-    if _LUT_SPEC is None:
+    if _LUT_SPEC is None or int(M) < _LUT_SPLIT_MIN_M:
         return _lut_fallback_choice(K, M)
     try:
         return str(_LUT_SPEC.choose(K=int(K), M=int(M)))
