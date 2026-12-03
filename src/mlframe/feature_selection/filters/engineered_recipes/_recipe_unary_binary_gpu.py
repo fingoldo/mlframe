@@ -26,6 +26,7 @@ try/except logs debug + falls back. NEVER calls
 from __future__ import annotations
 
 from .._device_power import small_power
+from .._twin_launch import threads_for
 import logging
 from typing import Any, Optional
 
@@ -43,21 +44,55 @@ logger = logging.getLogger(__name__)
 # gate_med, handled closed-form on CPU from fit-time state) and the scipy.special
 # / sinc / arc* / hyperbolic-without-cupy families that the resident batch path
 # also leaves on host. ``log`` is handled separately (data-dependent shift).
-_GPU_UNARY = frozenset({
-    "identity", "neg", "abs", "sign", "rint",
-    "sqr", "qubed", "reciproc", "invsquared", "invqubed",
-    "cbrt", "sqrt", "invcbrt", "invsqrt",
-    "exp", "sin", "cos", "tan", "sinh", "cosh", "tanh",
-    "log",
-})
+_GPU_UNARY = frozenset(
+    {
+        "identity",
+        "neg",
+        "abs",
+        "sign",
+        "rint",
+        "sqr",
+        "qubed",
+        "reciproc",
+        "invsquared",
+        "invqubed",
+        "cbrt",
+        "sqrt",
+        "invcbrt",
+        "invsqrt",
+        "exp",
+        "sin",
+        "cos",
+        "tan",
+        "sinh",
+        "cosh",
+        "tanh",
+        "log",
+    }
+)
 
 # Binary names with an exact cupy elementwise equivalent (mirrors
 # ``create_binary_transformations``). ``div`` mirrors ``_safe_div`` exactly.
-_GPU_BINARY = frozenset({
-    "mul", "add", "sub", "div", "max", "min",
-    "abs_diff", "hypot", "signed", "ratio_abs",
-    "pow", "logaddexp", "heaviside", "greater", "less", "equal",
-})
+_GPU_BINARY = frozenset(
+    {
+        "mul",
+        "add",
+        "sub",
+        "div",
+        "max",
+        "min",
+        "abs_diff",
+        "hypot",
+        "signed",
+        "ratio_abs",
+        "pow",
+        "logaddexp",
+        "heaviside",
+        "greater",
+        "less",
+        "equal",
+    }
+)
 
 _PREWARP = "prewarp"
 _GATE_MED = "gate_med"
@@ -69,10 +104,13 @@ def _vram_f32() -> bool:
     ``MLFRAME_FE_VRAM_F32``, else f64)."""
     try:
         from .._fe_gpu_batch._devices import fe_gpu_f32_enabled
+
         return bool(fe_gpu_f32_enabled())
     except Exception as e:
         # fallback: a failing flag check keeps the f64 dtype discipline, the default path.
-        log_throttle(logger, "recipe_vram_f32_check_failed", logging.WARNING, "_vram_f32: fe_gpu_f32_enabled() check failed, staying on the f64 dtype discipline: %s", e)
+        log_throttle(
+            logger, "recipe_vram_f32_check_failed", logging.WARNING, "_vram_f32: fe_gpu_f32_enabled() check failed, staying on the f64 dtype discipline: %s", e
+        )
         return False
 
 
@@ -126,7 +164,15 @@ def _gpu_safe_pow(cp, name: str, x):
     # x is untouched.
     is_zero = x == 0.0
     safe_x = cp.where(is_zero, cp.asarray(1.0, dtype=x.dtype), x)
-    result = cp.power(safe_x, _GPU_SAFE_POW_EXPONENT[name])
+    # integer powers by division, the form of the fused batch kernel (and of ``small_power``); fractional ones by ``power``
+    if name == "reciproc":
+        result = 1.0 / safe_x
+    elif name == "invsquared":
+        result = 1.0 / (safe_x * safe_x)
+    elif name == "invqubed":
+        result = 1.0 / (safe_x * safe_x * safe_x)
+    else:
+        result = cp.power(safe_x, _GPU_SAFE_POW_EXPONENT[name])
     return cp.where(is_zero, cp.asarray(1e9, dtype=x.dtype), result)
 
 
@@ -212,6 +258,7 @@ def _materialise_recipe_gpu(recipe: EngineeredRecipe, X: Any, cp, dt, col_cache:
             _parent = nested_parent
             if getattr(_parent, "quantization", None) is not None:
                 import dataclasses as _dc
+
                 _parent = _dc.replace(_parent, quantization=None)
             return _materialise_recipe_gpu(_parent, X, cp, dt, col_cache=col_cache)
         vals = _extract_column(X, side_name, col_cache=col_cache)
@@ -252,6 +299,232 @@ def apply_unary_binary_gpu_resident(recipe: EngineeredRecipe, X: Any, col_cache:
     # Intentional float64: dtype choice, float32 under VRAM pressure and float64 otherwise, as at fit
     dt = cp.float32 if _vram_f32() else cp.float64
     return _materialise_recipe_gpu(recipe, X, cp, dt, col_cache=col_cache)
+
+
+def _flat_batchable(recipe: EngineeredRecipe) -> bool:
+    """Whether a recipe can join the batched replay: two raw operands (no nested-engineered parent), both unaries and the binary in the closed-form device maps."""
+    if len(recipe.src_names) != 2 or len(recipe.unary_names) != 2:
+        return False
+    u_a, u_b = recipe.unary_names
+    if u_a in _PSEUDO or u_b in _PSEUDO:
+        return False
+    if u_a not in _GPU_UNARY or u_b not in _GPU_UNARY or recipe.binary_name not in _GPU_BINARY:
+        return False
+    return recipe.extra.get("nested_parent_a") is None and recipe.extra.get("nested_parent_b") is None
+
+
+_BATCH_SRC = r"""
+typedef {REAL} rb_t;
+
+__device__ __forceinline__ rb_t rb_safe_pow(rb_t x, rb_t e) { return (x == (rb_t)0) ? (rb_t)1e9 : pow(x, e); }
+
+__device__ __forceinline__ rb_t rb_unary(int c, rb_t x, rb_t sh)
+{
+    const rb_t zero = (rb_t)0, one = (rb_t)1;
+    switch (c) {
+        case 0: return x;
+        case 1: return -x;
+        case 2: return fabs(x);
+        case 3: return (x > zero) ? one : ((x < zero) ? -one : x);
+        case 4: return rint(x);
+        case 5: return x * x;
+        case 6: return x * x * x;
+        case 7: return (x == zero) ? (rb_t)1e9 : one / x;
+        case 8: return (x == zero) ? (rb_t)1e9 : one / (x * x);
+        case 9: return (x == zero) ? (rb_t)1e9 : one / (x * x * x);
+        case 10: return cbrt(x);
+        case 11: return sqrt(fabs(x));
+        case 12: return rb_safe_pow(x, (rb_t)(-1.0 / 3.0));
+        case 13: return rb_safe_pow(x, (rb_t)(-0.5));
+        case 14: return exp(x);
+        case 15: return sin(x);
+        case 16: return cos(x);
+        case 17: return tan(x);
+        case 18: return sinh(x);
+        case 19: return cosh(x);
+        case 20: return tanh(x);
+        case 21: return log(x + sh);
+        default: return (rb_t)nan("");
+    }
+}
+
+__device__ __forceinline__ rb_t rb_binary(int c, rb_t a, rb_t b)
+{
+    const rb_t zero = (rb_t)0, one = (rb_t)1;
+    switch (c) {
+        case 0: return a * b;
+        case 1: return a + b;
+        case 2: return a - b;
+        case 3: return a / ((b == zero) ? (rb_t)1e-9 : b);
+        case 4: return (isnan(a) || isnan(b)) ? (rb_t)nan("") : (a > b ? a : b);
+        case 5: return (isnan(a) || isnan(b)) ? (rb_t)nan("") : (a < b ? a : b);
+        case 6: return fabs(a - b);
+        case 7: return hypot(a, b);
+        case 8: return ((a > zero) ? one : ((a < zero) ? -one : a)) * fabs(b);
+        case 9: return a / (fabs(b) + one);
+        case 10: return pow(a, b);
+        case 11:
+            if (isnan(a) || isnan(b)) return (rb_t)nan("");
+            if (a == b) return a + log((rb_t)2);
+            return fmax(a, b) + log1p(exp(-fabs(a - b)));
+        case 12: return isnan(a) ? a : ((a < zero) ? zero : ((a == zero) ? b : one));
+        case 13: return (a > b) ? one : zero;
+        case 14: return (a < b) ? one : zero;
+        case 15: return (a == b) ? one : zero;
+        default: return (rb_t)nan("");
+    }
+}
+
+// Pass 1: one unary transform per distinct (source column, unary code, log shift): T[u, i] = unary_code_u(ops[usrc_u, i], ushift_u).
+extern "C" __global__ void recipe_unary_transform_{REAL}(
+        const rb_t* __restrict__ ops, const long long n, const int* __restrict__ usrc, const int* __restrict__ ucode,
+        const rb_t* __restrict__ ushift, const long long U, rb_t* __restrict__ T)
+{
+    const long long u = blockIdx.x;
+    const long long i = (long long)blockIdx.y * blockDim.x + threadIdx.x;
+    if (u >= U || i >= n) return;
+    T[u * n + i] = rb_unary(ucode[u], ops[(long long)usrc[u] * n + i], ushift[u]);
+}
+
+// Pass 2: one recipe row per block row: out[r, i] = binary(T[ta[r], i], T[tb[r], i]), non-finite results set to 0.
+extern "C" __global__ void recipe_binary_batch_{REAL}(
+        const rb_t* __restrict__ T, const long long n, const int* __restrict__ ta, const int* __restrict__ tb,
+        const int* __restrict__ bcode, const long long R, rb_t* __restrict__ out)
+{
+    const long long r = blockIdx.x;
+    const long long i = (long long)blockIdx.y * blockDim.x + threadIdx.x;
+    if (r >= R || i >= n) return;
+    const rb_t v = rb_binary(bcode[r], T[(long long)ta[r] * n + i], T[(long long)tb[r] * n + i]);
+    out[r * n + i] = isfinite(v) ? v : (rb_t)0;
+}
+"""
+
+_UNARY_CODE = {
+    name: k
+    for k, name in enumerate(
+        [
+            "identity",
+            "neg",
+            "abs",
+            "sign",
+            "rint",
+            "sqr",
+            "qubed",
+            "reciproc",
+            "invsquared",
+            "invqubed",
+            "cbrt",
+            "sqrt",
+            "invcbrt",
+            "invsqrt",
+            "exp",
+            "sin",
+            "cos",
+            "tan",
+            "sinh",
+            "cosh",
+            "tanh",
+            "log",
+        ]
+    )
+}
+_BINARY_CODE = {
+    name: k
+    for k, name in enumerate(
+        ["mul", "add", "sub", "div", "max", "min", "abs_diff", "hypot", "signed", "ratio_abs", "pow", "logaddexp", "heaviside", "greater", "less", "equal"]
+    )
+}
+_LOG_CODE = _UNARY_CODE["log"]
+_BATCH_KERNELS: dict = {}
+
+
+def _batch_kernels(cp: Any, dt: Any) -> "tuple[Any, Any]":
+    """The two fused batch kernels (unary transform, binary combine) for the crit dtype ``dt``, compiled once per type."""
+    real = "float" if dt == cp.float32 else "double"
+    if real not in _BATCH_KERNELS:
+        mod = cp.RawModule(code=_BATCH_SRC.replace("{REAL}", real), options=("--std=c++14",))
+        _BATCH_KERNELS[real] = (mod.get_function(f"recipe_unary_transform_{real}"), mod.get_function(f"recipe_binary_batch_{real}"))
+    return _BATCH_KERNELS[real]
+
+
+def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]", X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> "dict[str, Any]":
+    """Batched resident replay of many ``unary_binary`` recipes -> ``{name: cupy 1-D | None}`` (None where the recipe is not batchable).
+
+    The distinct raw columns are stacked once and uploaded as one resident operand. Each distinct (source column, unary code, log shift) is
+    transformed once (pass 1), and every batchable recipe is one row of the output combining two of those transforms (pass 2). The log shifts
+    are resolved on the device: a stored ``log_shift_<side>`` anchor, else the ``smart_log`` shift of that column (``nanmin`` taken once per
+    distinct column)."""
+    out: dict = {name: None for name in recipes}
+    todo = {name: r for name, r in recipes.items() if _flat_batchable(r)}
+    if not todo:
+        return out
+
+    import cupy as cp
+
+    from .._fe_resident_operands import resident_operand
+
+    # Intentional float64: dtype choice, float32 under VRAM pressure and float64 otherwise, as at fit
+    dt = cp.float32 if _vram_f32() else cp.float64
+    names = sorted({s for r in todo.values() for s in r.src_names})
+    position = {s: i for i, s in enumerate(names)}
+    hosts = np.stack([np.ascontiguousarray(_extract_column(X, s, col_cache=col_cache)) for s in names])  # (distinct raw columns, n)
+    try:
+        operands = resident_operand(hosts, ("recipe_src_stack", tuple(names)), dtype=dt)
+    except Exception as e:
+        logger.debug("apply_unary_binary_gpu_resident_batch: resident-operand cache lookup failed, uploading directly: %s", e)
+        operands = cp.asarray(hosts, dtype=dt)
+    n = int(operands.shape[1])
+
+    keys = list(todo)
+    recs = [todo[k] for k in keys]
+    R = len(recs)
+    bcode_h = np.array([_BINARY_CODE[r.binary_name] for r in recs], dtype=np.int32)
+    # one slot per (recipe, side); the transform of a slot is identified by (column, unary code, log shift); a shift is only read by log
+    slot_key: dict = {}
+    usrc_l, ucode_l, uhas_l, ufrozen_l = [], [], [], []
+    slot_of = np.empty((R, 2), dtype=np.int32)
+    for ri, r in enumerate(recs):
+        for side, (s, u_name, sd) in enumerate(zip(r.src_names, r.unary_names, ("a", "b"))):
+            code = _UNARY_CODE[u_name]
+            has = r.extra.get(f"log_shift_{sd}") is not None
+            frozen = float(r.extra.get(f"log_shift_{sd}") or 0.0) if has and code == _LOG_CODE else 0.0
+            has = has and code == _LOG_CODE
+            k = (position[s], code, has, frozen)
+            if k not in slot_key:
+                slot_key[k] = len(usrc_l)
+                usrc_l.append(position[s])
+                ucode_l.append(code)
+                uhas_l.append(has)
+                ufrozen_l.append(frozen)
+            slot_of[ri, side] = slot_key[k]
+    U = len(usrc_l)
+
+    # Intentional float64: the log shifts and their anchors are kept in double on the host, then cast to the crit dtype on the device
+    frozen_u = np.asarray(ufrozen_l)
+    has_u = np.asarray(uhas_l, dtype=bool)
+    xmin = cp.nanmin(operands, axis=1).astype(dt)  # (distinct columns,)
+    smart = cp.where(xmin > 0.0, 0.0, 1e-5 - xmin).astype(dt)
+    usrc_d = cp.asarray(np.asarray(usrc_l, dtype=np.int32))
+    shift_d = cp.where(cp.asarray(has_u), cp.asarray(frozen_u).astype(dt), smart[usrc_d]).astype(dt)
+    transform, combine = _batch_kernels(cp, dt)
+    T = cp.empty((U, n), dtype=dt)
+    threads = threads_for(transform, n)
+    transform(
+        (U, (n + threads - 1) // threads),
+        (threads,),
+        (operands, np.int64(n), usrc_d, cp.asarray(np.asarray(ucode_l, dtype=np.int32)), shift_d, np.int64(U), T),
+    )
+    out_d = cp.empty((R, n), dtype=dt)
+    threads = threads_for(combine, n)
+    combine(
+        (R, (n + threads - 1) // threads),
+        (threads,),
+        (T, np.int64(n), cp.asarray(slot_of[:, 0].copy()), cp.asarray(slot_of[:, 1].copy()), cp.asarray(bcode_h), np.int64(R), out_d),
+    )
+    # the comparison operators return int64 0/1 on the per-recipe path: the same dtype here, one cast of the whole block
+    is_cmp = np.isin(bcode_h, [_BINARY_CODE["greater"], _BINARY_CODE["less"], _BINARY_CODE["equal"]])
+    out_int = out_d.astype(cp.int64) if is_cmp.any() else None
+    return {**out, **{k: (out_int[i] if is_cmp[i] else out_d[i]) for i, k in enumerate(keys)}}
 
 
 def apply_unary_binary_gpu(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> Optional[np.ndarray]:
