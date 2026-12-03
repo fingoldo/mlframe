@@ -23,6 +23,7 @@ from typing import Any, Optional
 import numpy as np
 
 from ._ktc_fallback import ktc_device_chooser
+from ._twin_launch import threads_for
 
 #: rows x candidates from which the device draws run by default (floor of the device decision). Set above the shapes of the 10000 x 5 fit
 #: until a KTC sweep measures the crossover on this kernel.
@@ -47,12 +48,58 @@ extern "C" __global__ void signed_draws(const double* __restrict__ r, const long
     out[t] = (z & 1ULL) ? r[i] : -r[i];
 }
 
+extern "C" __global__ void draw_products_fused(const double* __restrict__ WT, const long long n, const int R, const int S,
+                                               const unsigned long long seed, double* __restrict__ part)
+{
+    // coalescing-ok: the thread index is the unit-stride one (i = i0 + tid, the rows of the segment); f * n is uniform over the block. Kept as a
+    // measured-slower version (PRODUCTS_FUSED = False), so the GEMM path is the one that runs.
+    // block (j, s): the signs of draw j on the rows of segment s (the same hash as signed_draws) are written once to shared memory, then for
+    // each of the R rows of WT (the stacked products times r) the signed sum over the segment is reduced by warp shuffles:
+    // part[(j*S + s)*R + f] = sum_{i in s} sign(j, i) * WT[f*n + i]. The draw's products are the sum of its S segments.
+    // dynamic shared memory: seg signs, then R * nw warp partials (nw = blockDim / 32)
+    extern __shared__ double sh[];
+    const int j = blockIdx.x;
+    const int s = blockIdx.y;
+    const int tid = threadIdx.x;
+    const int nt = blockDim.x;
+    const long long seg = (n + S - 1) / S;
+    const long long i0 = (long long)s * seg;
+    const long long i1 = i0 + seg < n ? i0 + seg : n;
+    double* sg = sh;
+    const int nw = nt >> 5;
+    double* wpart = sh + seg;
+    for (long long i = i0 + tid; i < i1; i += nt) {
+        unsigned long long z = seed + 0x9E3779B97F4A7C15ULL * (unsigned long long)((long long)j * n + i + 1);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        z = z ^ (z >> 31);
+        sg[i - i0] = (z & 1ULL) ? 1.0 : -1.0;
+    }
+    __syncthreads();
+    const int lane = tid & 31;
+    const int warp = tid >> 5;
+    for (int f = 0; f < R; ++f) {
+        double acc = 0.0;
+        for (long long i = i0 + tid; i < i1; i += nt) acc += sg[i - i0] * WT[(long long)f * n + i];
+        for (int off = 16; off > 0; off >>= 1) acc += __shfl_down_sync(0xffffffffu, acc, off);
+        if (lane == 0) wpart[f * nw + warp] = acc;
+    }
+    __syncthreads();
+    for (int f = tid; f < R; f += nt) {
+        double t = 0.0;
+        for (int w = 0; w < nw; ++w) t += wpart[f * nw + w];
+        part[((long long)j * S + s) * R + f] = t;
+    }
+}
+
 extern "C" __global__ void column_null_fused(
         const double* __restrict__ Z, const double* __restrict__ cand_q, const double* __restrict__ curv_q,
         const double* __restrict__ norms, const unsigned char* __restrict__ ok, const int* __restrict__ gate_idx, const int n_gate,
         const int F1, const int c, const int m, const int rows, const double rr, const int k,
         double* __restrict__ max_gains, double* __restrict__ omnibus)
 {
+    // coalescing-ok: the forms are compacted on the host (gate_idx is arange), so thread g reads form g + 1 with unit stride in cand_q and Z; the
+    // draw offset j * rows is uniform over the block.
     // one block per draw j. Z stacks [candidates (F1); curvature (c); design (m)] rows of the signed-residual products; the projected
     // products are Z_row - part_row . P (P = the design rows of Z, length m), the norm of the draw is rr - P.P, and the candidate shares,
     // the max over the gated forms of s_f - s_identity and the omnibus are reduced in shared memory. One launch, no intermediate arrays.
@@ -112,32 +159,51 @@ extern "C" __global__ void column_null_fused(
 }"""
 
 _KERNEL: dict = {}
-_THREADS = 256
+#: draw_products_fused (signs generated and summed in one kernel) is measured slower than signed_draws + GEMM on this host (see the profile
+#: note); kept as a version, not the default
+PRODUCTS_FUSED = False
+#: the reduction on one warp when the gate has at most 32 forms: measured within noise of the 256-thread block (1.44 against 1.49 ms median),
+#: kept as a version, not the default
+REDUCE_SMALL_BLOCK = False
 
 
-def _modules(cp: Any) -> tuple:
-    """The generation and reduction kernels, compiled once (double precision; one module)."""
-    if "mod" not in _KERNEL:
-        mod = cp.RawModule(code=_SRC, options=("--std=c++14",))
-        _KERNEL["mod"] = (mod.get_function("signed_draws"), mod.get_function("column_null_fused"))
-    return _KERNEL["mod"]
+def _modules(cp: Any, real: str) -> tuple:
+    """The generation, product and reduction kernels, compiled once per criterion type (``real``: ``double`` or ``float``). The float module
+    replaces the double type and the two tiny/huge literals that would underflow or overflow in float32."""
+    key = ("mod", real)
+    if key not in _KERNEL:
+        src = _SRC if real == "double" else _SRC.replace("double", "float").replace("1e-300", "1e-30f").replace("1.0e300", "1.0e30f")
+        mod = cp.RawModule(code=src, options=("--std=c++14",))
+        _KERNEL[key] = (mod.get_function("signed_draws"), mod.get_function("draw_products_fused"), mod.get_function("column_null_fused"))
+    return _KERNEL[key]
 
 
 def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curvature: np.ndarray, gate: np.ndarray, seed: int) -> Any:
-    """``draw(k, signs=None)`` -> ``(max_gains (k,), omnibus (k,))`` as host float64 arrays, the device version of the batch draw of
+    """``draw(k, signs=None)`` -> ``(max_gains (k,), omnibus (k,))`` as host double arrays, the device version of the batch draw of
     ``_test_column``. ``partialled`` is ``_partialled(forms, x, q)`` (host). ``signs`` (``(n, k)`` of +-1) is given by the parity test, else the
     card draws the signs with the fused generator."""
     import cupy as cp
+    from ._fe_gpu_batch._devices import crit_float_dtype
+    # Intentional float64: statistic kept in double precision for the selection comparison
+    dt = crit_float_dtype()  # the criterion type: float32 by default, float64 when the relaxation is off
+    real = "float" if dt is cp.float32 else "double"
+    # Intentional float64: statistic kept in double precision for the selection comparison
+    NP = np.float32 if real == "float" else np.float64
 
     # Intentional float64: the null maxima and the omnibus are compared with float64 observed shares and p-values
-    cand = cp.asarray(np.asarray(partialled[0], dtype=np.float64))  # (n, 1 + forms), identity first, centred and partialled
-    norms = cp.asarray(np.asarray(partialled[1], dtype=np.float64))
-    ok = cp.asarray(np.asarray(partialled[2], dtype=np.uint8))
-    qd = cp.asarray(np.asarray(q, dtype=np.float64))  # (n, m), orthonormal
+    # only the identity and the gated forms enter the device products: the ungated columns were multiplied and never read (the GEMM is FP64,
+    # the GeForce card runs it at 1/32 of the single rate, so its cost is the column count), and the compacted layout makes the gated
+    # forms contiguous for the reduction (gate_idx becomes arange)
+    gate_b = np.asarray(gate, dtype=bool)
+    keep = np.concatenate([[0], 1 + np.flatnonzero(gate_b)]).astype(np.int64)
+    cand = cp.asarray(np.asarray(partialled[0], dtype=NP)[:, keep])  # (n, 1 + gated), identity first, centred and partialled
+    norms = cp.asarray(np.asarray(partialled[1], dtype=NP)[keep])
+    ok = cp.asarray(np.asarray(partialled[2], dtype=np.uint8)[keep])
+    qd = cp.asarray(np.asarray(q, dtype=NP))  # (n, m), orthonormal
     qT = cp.ascontiguousarray(qd.T)  # (m, n)
-    rd = cp.asarray(np.asarray(r, dtype=np.float64))
+    rd = cp.asarray(np.asarray(r, dtype=NP))
     rr = float(cp.dot(rd, rd))
-    curv = cp.asarray(np.asarray(curvature, dtype=np.float64))  # (n, c)
+    curv = cp.asarray(np.asarray(curvature, dtype=NP))  # (n, c)
     candT = cp.ascontiguousarray(cand.T)  # (1 + forms, n)
     curvT = cp.ascontiguousarray(curv.T)  # (c, n)
     stacked = cp.ascontiguousarray(cp.concatenate([candT, curvT, qT], axis=0))  # (1 + forms + c + m, n): one GEMM per batch over the signed residuals
@@ -146,26 +212,41 @@ def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curva
     cand_q = candT @ qd  # (1 + forms, m): the candidates' parts on the design, once per column
     cand_qT = cp.ascontiguousarray(cand_q.T)  # (m, 1 + forms): consecutive forms adjacent, so the reduction's loads coalesce
     curv_q = curvT @ qd  # (c, m)
-    gate_idx = cp.asarray(np.flatnonzero(np.asarray(gate, dtype=bool)).astype(np.int32))
+    gate_idx = cp.asarray(np.arange(int(gate_b.sum()), dtype=np.int32))
     n = int(rd.shape[0])
     F1 = int(cand.shape[1])
     n_curv = int(curv.shape[1])
     n_gate = int(gate_idx.shape[0])
-    gen, reduce_ = _modules(cp)
+    _gen, products, reduce_ = _modules(cp, real)  # _gen: signed_draws (the default sign draw feeds the GEMM); products: draw_products_fused
+    n_rows = int(stacked.shape[0])
+    # the card's own signs: the products of a draw are generated and summed in one kernel over segments of ~1024 rows, WT = stacked * r
+    seg_target = 1024
+    S = max(1, (n + seg_target - 1) // seg_target)
+    seg_len = (n + S - 1) // S
+    WT = cp.ascontiguousarray(stacked * rd[None, :])  # (rows, n)
+    seed_u = np.uint64(int(seed) & 0xFFFFFFFFFFFF)
 
     def draw(k: int, signs: Optional[np.ndarray] = None) -> tuple:
         """``k`` null draws: the residual times the signs, projected off ``q``, scored against the candidates and the curvature."""
         k = int(k)
-        if signs is None:
-            signed = cp.empty((k, n), dtype=cp.float64)
-            blocks = (n * k + _THREADS - 1) // _THREADS
-            gen((blocks,), (_THREADS,), (rd, np.int64(n), np.int64(k), np.uint64(int(seed) & 0xFFFFFFFFFFFF), signed))
+        if signs is None and PRODUCTS_FUSED:
+            part = cp.empty((k, S, n_rows), dtype=dt)
+            products_threads = threads_for(products, k * S)
+            products((k, S), (products_threads,), (WT, np.int64(n), np.int32(n_rows), np.int32(S), seed_u, part),
+                     shared_mem=8 * (seg_len + n_rows * (products_threads // 32)))
+            ZT = part.sum(axis=1)  # (k, rows): the segments of each draw added in the fixed order of the axis
         else:
-            signed = rd[None, :] * cp.asarray(np.asarray(signs, dtype=np.float64)).T  # (k, n), the same layout as the card draw
-        ZT = signed @ stacked_T  # (k, 1 + forms + c + m): the products of every draw, one row per draw (forms contiguous for the reduction)
-        max_gains = cp.empty(k, dtype=cp.float64)
-        omnibus = cp.empty(k, dtype=cp.float64)
-        threads = _THREADS
+            if signs is None:
+                signed = cp.empty((k, n), dtype=dt)
+                gen_threads = threads_for(_gen, n * k)
+                blocks = (n * k + gen_threads - 1) // gen_threads
+                _gen((blocks,), (gen_threads,), (rd, np.int64(n), np.int64(k), seed_u, signed))
+            else:
+                signed = rd[None, :] * cp.asarray(np.asarray(signs, dtype=NP)).T  # (k, n), the layout of the signs given by the parity test
+            ZT = signed @ stacked_T  # (k, 1 + gated + c + m): the products of every draw, one row per draw (forms contiguous for the reduction)
+        max_gains = cp.empty(k, dtype=dt)
+        omnibus = cp.empty(k, dtype=dt)
+        threads = 32 if (REDUCE_SMALL_BLOCK and n_gate <= 32) else threads_for(reduce_, k)
         reduce_(
             (k,),
             (threads,),
@@ -181,14 +262,15 @@ def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curva
                 np.int32(n_curv),
                 np.int32(m_design),
                 np.int32(int(stacked_T.shape[1])),
-                np.float64(rr),
+                NP(rr),
                 np.int32(k),
                 max_gains,
                 omnibus,
             ),
             shared_mem=8 * (m_design + threads),
         )
-        return cp.asnumpy(max_gains), cp.asnumpy(omnibus)
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        return cp.asnumpy(max_gains).astype(np.float64), cp.asnumpy(omnibus).astype(np.float64)
 
     return draw
 

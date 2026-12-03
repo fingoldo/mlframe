@@ -152,4 +152,5 @@ def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.nd
     psi_d = cp.asarray(psi, dtype=cp.float64)  # Intentional float64: digamma table
     kernel_marginals(cp, real)(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)
     mi = float(psi[n]) + float(psi[k]) - cp.asnumpy(out) / n
+    # Intentional float64: statistic kept in double precision for the selection comparison
     return np.asarray(np.maximum(mi, 0.0), dtype=np.float64)

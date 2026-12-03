@@ -364,7 +364,7 @@ def _batched_replay_codes(voted: dict, folds: list, X: Any, nbins: int, cache: d
         import cupy as cp
 
         from ._mi_greedy_cmi_fe_binning import _qbin_float_dtype
-        from .engineered_recipes import apply_unary_binary_gpu_resident
+        from .engineered_recipes._recipe_unary_binary_gpu import apply_unary_binary_gpu_resident_batch
 
         out: dict = {}
         for fold_no, idx in enumerate(folds):
@@ -374,7 +374,13 @@ def _batched_replay_codes(voted: dict, folds: list, X: Any, nbins: int, cache: d
             per_block = max(1, _BATCH_ELEMENTS // max(1, int(idx.shape[0])))
 
             n_fold = int(idx.shape[0])
-            replayed: dict = {name: apply_unary_binary_gpu_resident(recipe, X_fold) for name, recipe in voted.items()}
+            # the recipes of a fold are replayed in blocks: one batched device replay per block (the operand matrix holds the block's
+            # operands only), so the working set stays within _BATCH_ELEMENTS whatever the recipe count
+            replayed: dict = {}
+            items = list(voted.items())
+            step = max(1, _BATCH_ELEMENTS // max(1, n_fold))
+            for s0 in range(0, len(items), step):
+                replayed.update(apply_unary_binary_gpu_resident_batch(dict(items[s0 : s0 + step]), X_fold))
             host_names = [name for name, column in replayed.items() if column is None]
             for name, values in zip(host_names, _host_replays([voted[nm] for nm in host_names], X_fold, n_fold)):
                 replayed[name] = None if values is None else cp.asarray(values)

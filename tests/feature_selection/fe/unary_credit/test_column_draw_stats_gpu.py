@@ -44,5 +44,10 @@ def test_device_batch_equals_host_batch_for_the_same_signs(seed):
 
     draw = column_draw_stats_dev(partialled, q, r, curvature, gate, seed=0)
     dev_max, dev_omn = draw(40, signs=signs)
-    np.testing.assert_allclose(dev_max, host_max, rtol=1e-9, atol=1e-12)
-    np.testing.assert_allclose(dev_omn, host_omn, rtol=1e-9, atol=1e-12)
+    # the device draw runs at the criterion dtype: float32 by default (rounding of about 1e-6 relative, selection unchanged on the 10000x5 fit),
+    # float64 when MLFRAME_CRIT_DTYPE_RELAXED=0
+    from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
+
+    tol = 1e-5 if crit_float_dtype() is cp.float32 else 1e-9
+    np.testing.assert_allclose(dev_max, host_max, rtol=tol, atol=1e-12)
+    np.testing.assert_allclose(dev_omn, host_omn, rtol=tol, atol=1e-12)

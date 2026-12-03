@@ -192,6 +192,7 @@ def _fold_gains_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, 
     usable_device = ok[len(parts) :] & ok[[slot[j] for j in partner_of]]
     for i in np.flatnonzero(~usable_device):
         gains[i] = oof_fold_gains_interaction(y, mains, x, bases[partner_of[i]], forms[i], identity_fold_mae(y, mains, x, bases[partner_of[i]]))
+    # Intentional float64: statistic kept in double precision for the selection comparison
     return np.asarray(gains, dtype=np.float64)
 
 
@@ -220,18 +221,34 @@ def _observed_shares(designs: "list[_PartnerDesign]") -> np.ndarray:
 
         from ._unary_credit_null_gpu import _state
 
-        rows = []
-        for d in designs:
-            _q0, q_all, seg, _residual, _n_forms = _state(d)
-            r = cp.asarray(np.asarray(d.residual, dtype=np.float64).reshape(-1, 1), dtype=cp.float32)
-            norm = cp.maximum(cp.einsum("ij,ij->j", r, r).astype(cp.float64), 1e-300)
-            if q_all.shape[1] == 0:
-                rows.append(cp.zeros((seg.shape[1], 1), dtype=cp.float64))
-                continue
-            t = q_all.T @ r
-            rows.append((seg.T @ (t * t)).astype(cp.float64) / norm)
+        # every design's columns and residual at once: one GEMM of all columns against all residuals (the diagonal blocks are the projections
+        # of each design on its own residual), and one segment sum over the (design, form) pairs
+        states = [_state(d) for d in designs]
+        n_designs = len(designs)
+        n_forms = int(states[0][2].shape[1])
+        colform: list = []
+        owner: list = []
+        for i, d in enumerate(designs):
+            for f, q in enumerate(d.blocks):
+                w = int(q.shape[1])
+                colform.extend([i * n_forms + f] * w)
+                owner.extend([i] * w)
+        n_cols = len(colform)
+        if n_cols == 0:
+            # Intentional float64: statistic kept in double precision for the selection comparison
+            return np.zeros((n_designs, n_forms), dtype=np.float64)
+        q_cat = cp.concatenate([cp.asarray(s[1]) for s in states], axis=1)  # (n, columns of all designs)
+        resid = cp.stack([cp.asarray(s[3]).reshape(-1) for s in states], axis=1)  # (n, designs)
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        norm = cp.maximum(cp.einsum("ij,ij->j", resid, resid).astype(cp.float64), 1e-300)
+        cols = cp.arange(n_cols)
+        t = (q_cat.T @ resid)[cols, cp.asarray(np.asarray(owner, dtype=np.int64))]
+        seg = cp.zeros((n_cols, n_designs * n_forms), dtype=cp.float32)
+        seg[cols, cp.asarray(np.asarray(colform, dtype=np.int64))] = 1.0
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        sums = (((t * t) @ seg).astype(cp.float64)).reshape(n_designs, n_forms)
         # Intentional float64: the shares are compared with the float64 observed shares and null quantiles
-        return np.asarray(cp.asnumpy(cp.stack([row[:, 0] for row in rows])), dtype=np.float64)
+        return np.asarray(cp.asnumpy(sums / norm[:, None]), dtype=np.float64)
     return np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])
 
 

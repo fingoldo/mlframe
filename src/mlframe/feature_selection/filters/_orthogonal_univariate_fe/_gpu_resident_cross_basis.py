@@ -576,10 +576,10 @@ def _product_mi_blocked(cp: Any, raw_X: pd.DataFrame, specs: Sequence[dict], y: 
     from .._device_sort_safe import device_room
 
     n = len(raw_X)
-    block_cols = int(max(1, min(len(specs), (device_room(cp) // 4) // max(1, 3 * n * 8))))
+    block = int(max(1, min(len(specs), (device_room(cp) // 4) // max(1, 3 * n * 8))))
     parts = []
-    for c0 in range(0, len(specs), block_cols):
-        mat_gpu = build_leg_product_matrix_gpu(cp, raw_X, list(specs[c0 : c0 + block_cols]), basis=basis)
+    for c0 in range(0, len(specs), block):
+        mat_gpu = build_leg_product_matrix_gpu(cp, raw_X, list(specs[c0 : c0 + block]), basis=basis)
         parts.append(_resident_mi(cp, mat_gpu, y, nbins))
         del mat_gpu
     return np.concatenate(parts) if parts else np.empty((0,), dtype=np.float64)  # Intentional float64: host cross-basis output contract
