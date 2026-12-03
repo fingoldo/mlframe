@@ -17,3 +17,27 @@ would change the numerics the solve depends on; that needs a selection-equivalen
 
 Not profiled yet: counter metrics (`achieved_occupancy`, `gld_efficiency`, `shared_efficiency`) for `fold_gram` and `fold_errors`; the
 host here runs nvprof without elevated permission, so only the timing summary above is available.
+
+## After the optimization (same harness, counters with nvprof --metrics)
+
+| kernel | occupancy before -> after | gld efficiency before -> after | shared efficiency before -> after |
+|---|---|---|---|
+| fold_errors | 0.06 -> 0.54 | 3.8% -> 99.7% | 0.8% -> 45% |
+| fold_gram (float32 Gram) | 0.70 -> 0.68 | 67% -> 67% | 23% -> 21% |
+| fold_solve | 0.44 -> 0.46 | 98% -> 83% | 13% -> 13% |
+| fold_mae | 0.94 -> 0.94 | 25% -> 25% | 60% -> 60% |
+
+Median wall per `fold_fits_dev` call: 1.90 ms (start) -> 1.52 ms (`fold_errors` rewrite) -> 0.89 ms (float32 Gram).
+
+What changed and why:
+- `fold_errors`: the 16-column tile load strided over rows; each block now copies its two contiguous row chunks with unit-stride threads.
+  Same summation order as before (base columns, then block columns).
+- Base-by-base block shared across designs: tried, measured no gain (1.55 ms). Threads of one output set leave whole warps idle only when a
+  warp's outputs are all shared, which the layout does not give for p = 4, so the warp still runs. Reverted.
+- Float32 Gram partials (`GRAM_FLOAT32`, default on; `MLFRAME_CREDIT_GRAM_F32=0` restores double): fold_gram FP64 arithmetic is replaced by
+  FP32 (the card's FP32 rate is 32x the FP64 rate). The solve and errors stay double.
+  Selection gate, continuous target (the credit path needs one; a binary target skips it), device fold path forced, 116 device fold calls per run:
+  6 of 6 cases identical in the selected feature names (`D:/Temp/scratchpad/sel_credit_equiv.py`).
+  Host-parity tests of the fold errors (rtol 1e-6/1e-7) pin the double Gram; the float32 Gram has its own test with a 1e-4 bound.
+
+Not done: the Gram precision is a static default, not a KTC choice. The fold_gram launch shape (`gram_block`, `_ROW_SPLITS`) is not swept.

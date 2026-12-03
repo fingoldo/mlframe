@@ -13,6 +13,7 @@ ridged LU solve, out-of-fold errors per row, fold reduction); designs wider than
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from ._ktc_fallback import ktc_device_chooser
@@ -29,12 +30,17 @@ folds_device_chosen = ktc_device_chooser(__name__, "credit_folds_backend", env="
 _MAX_W = 40  # the Gram kernel runs one output per thread: K(K+1)/2 + K <= 1024 threads
 _ROW_BLOCK = 128  # threads per block of the row kernels (RB in _SRC)
 _CHUNK = 32  # rows staged in shared memory per step of the Gram kernel (CHUNK in _SRC)
+#: the Gram partials in float32 (the solve stays double). On by default: the selection of the continuous-target fits is identical to the
+#: double Gram on the 6 cases of the 2026-12-03 gate; ``MLFRAME_CREDIT_GRAM_F32=0`` restores the double Gram
+GRAM_FLOAT32 = os.environ.get("MLFRAME_CREDIT_GRAM_F32", "1") == "1"
 _ROW_SPLITS = 4  # row splits of the fold Gram (partials summed in fold_solve)
-_FOLD_ERROR_TILE_COLS = 16  # columns of the row tile of fold_errors (TC in _SRC)
 
 _SRC = r"""
 #define CHUNK 32
 #define RB 128
+#ifndef GT
+#define GT double  // type of the Gram and right-hand side partials: double, or float behind the selection gate
+#endif
 
 // Partial Gram matrix and right-hand side of every fold: grid (designs, folds, row splits), block of blockDim >= K(K+1)/2 + K threads,
 // one output per thread (a pair of columns, or a column against the target). The rows of fold k are k, k + folds, ...; split s takes
@@ -42,10 +48,10 @@ _SRC = r"""
 extern "C" __global__ void fold_gram(const double* __restrict__ base, const double* __restrict__ blocks, const double* __restrict__ y,
                                      const long long bstride, const int n, const int p, const int w, const int K, const int folds,
                                      const int m, const int per_split,
-                                     double* __restrict__ GP, double* __restrict__ RP)
+                                     GT* __restrict__ GP, GT* __restrict__ RP)
 {
-    extern __shared__ double sh[];
-    double* shy = sh + CHUNK * K;
+    extern __shared__ GT sh[];
+    GT* shy = sh + CHUNK * K;
     const int f = blockIdx.x, k = blockIdx.y, s = blockIdx.z, S = gridDim.z;
     const double* bf = base + (long long)f * bstride;
     const double* bl = blocks + (long long)f * n * w;
@@ -66,12 +72,12 @@ extern "C" __global__ void fold_gram(const double* __restrict__ base, const doub
             a = q - KK;
         }
     }
-    double acc = 0.0;
+    GT acc = 0.0;
     for (int c0 = i_lo; c0 < i_hi; c0 += CHUNK) {
         for (int idx = threadIdx.x; idx < CHUNK * K; idx += blockDim.x) {
             const int ii = idx / K, cc = idx - ii * K;
             const int i = c0 + ii;
-            double v = 0.0;
+            GT v = 0.0;
             if (i < i_hi) {
                 const int r = k + folds * i;
                 if (r < n) v = cc < p ? bf[(long long)r * p + cc] : bl[(long long)r * w + (cc - p)];
@@ -86,7 +92,7 @@ extern "C" __global__ void fold_gram(const double* __restrict__ base, const doub
         __syncthreads();
         const int lim = (i_hi - c0) < CHUNK ? (i_hi - c0) : CHUNK;
         if (active) {
-            double t = 0.0;
+            GT t = 0.0;
             if (b >= 0) {
                 for (int ii = 0; ii < lim; ++ii) t += sh[ii * K + a] * sh[ii * K + b];
             } else {
@@ -109,7 +115,7 @@ extern "C" __global__ void fold_gram(const double* __restrict__ base, const doub
 // Column-scaled, ridged training Gram of each fold (totals minus the fold's own) and its LU solve with partial pivoting: grid (designs, folds),
 // block RB threads. The scaling and the elimination of each column run on all threads; the pivot search and the back substitution on thread 0.
 // The arithmetic is the one of LAPACK's getrf/getrs on the host (same pivots, same order per entry).
-extern "C" __global__ void fold_solve(const double* __restrict__ GP, const double* __restrict__ RP, const int K, const int folds,
+extern "C" __global__ void fold_solve(const GT* __restrict__ GP, const GT* __restrict__ RP, const int K, const int folds,
                                       const int S, const double ridge, double* __restrict__ coef, unsigned char* __restrict__ okf)
 {
     extern __shared__ double sA[];
@@ -199,38 +205,31 @@ extern "C" __global__ void fold_solve(const double* __restrict__ GP, const doubl
 }
 
 // Pointwise out-of-fold absolute and squared errors: row r is predicted by the model of its own fold r % folds.
-// Grid (designs, ceil(n / RB)), one thread per row; the coefficients of the design are staged in shared memory (folds * K doubles), then the rows
-// of the block in column chunks of TC (a tile of RB * TC doubles): the tile load reads the row-major base and blocks with consecutive threads on
-// consecutive columns, and each thread takes the products of its own row from the tile.
+// Grid (designs, ceil(n / RB)), one thread per row. The coefficients of the design are staged in shared memory (folds * K doubles). The
+// rows of a block are contiguous in the row-major base (n, p) and blocks (n, w) arrays, so each block copies its two row chunks with
+// unit-stride threads, then every thread sums the products of its own row in column order (the summation order of the host).
 extern "C" __global__ void fold_errors(const double* __restrict__ base, const double* __restrict__ blocks, const double* __restrict__ y,
                                        const long long bstride, const int n, const int p, const int w, const int K, const int folds,
                                        const double* __restrict__ coef, double* __restrict__ AE, double* __restrict__ SE)
 {
-    constexpr int TC = 16;
     extern __shared__ double sc[];
-    double* tile = sc + folds * K;
+    double* sb = sc + folds * K;  // rows of base of this block: nb * p doubles
+    double* sl = sb + blockDim.x * p;  // rows of blocks of this block: nb * w doubles
     const int f = blockIdx.x;
     for (int i = threadIdx.x; i < folds * K; i += blockDim.x) sc[i] = coef[(long long)f * folds * K + i];
     const int r0 = blockIdx.y * blockDim.x;
+    const int nb = n - r0 < (int)blockDim.x ? n - r0 : (int)blockDim.x;  // rows of this block (the last block may be short)
+    const double* bf = base + (long long)f * bstride + (long long)r0 * p;
+    const double* bl = blocks + (long long)f * n * w + (long long)r0 * w;
+    for (int i = threadIdx.x; i < nb * p; i += blockDim.x) sb[i] = bf[i];
+    for (int i = threadIdx.x; i < nb * w; i += blockDim.x) sl[i] = bl[i];
+    __syncthreads();
+    if ((int)threadIdx.x >= nb) return;
     const int r = r0 + threadIdx.x;
-    const int k = r < n ? r % folds : 0;
-    const double* bf = base + (long long)f * bstride;
-    const double* bl = blocks + (long long)f * n * w;
+    const int k = r % folds;
     double pred = 0.0;
-    for (int c0 = 0; c0 < K; c0 += TC) {
-        const int cw = min(TC, K - c0);
-        __syncthreads();
-        for (int i = threadIdx.x; i < blockDim.x * cw; i += blockDim.x) {
-            const int rr = i / cw, cc = i - rr * cw;
-            const int idx = r0 + rr, col = c0 + cc;
-            double v = 0.0;
-            if (idx < n) v = col < p ? bf[(long long)idx * p + col] : bl[(long long)idx * w + (col - p)];
-            tile[rr * TC + cc] = v;
-        }
-        __syncthreads();
-        if (r < n) for (int cc = 0; cc < cw; ++cc) pred += tile[threadIdx.x * TC + cc] * sc[k * K + c0 + cc];
-    }
-    if (r >= n) return;
+    for (int c = 0; c < p; ++c) pred += sb[threadIdx.x * p + c] * sc[k * K + c];
+    for (int c = 0; c < w; ++c) pred += sl[threadIdx.x * w + c] * sc[k * K + p + c];
     const double e = y[r] - pred;
     AE[(long long)f * n + r] = fabs(e);
     SE[(long long)f * n + r] = e * e;
@@ -260,15 +259,17 @@ extern "C" __global__ void fold_mae(const double* __restrict__ AE, const int n, 
 _KERNELS: "dict[str, Any]" = {}
 
 
-def _kernel(name: str) -> Any:
-    """The compiled kernel ``name``, built once from ``_SRC``."""
+def _kernel(name: str, gram: str = "double") -> Any:
+    """The compiled kernel ``name`` for the Gram type ``gram`` (``double`` or ``float``), built once per type from ``_SRC``."""
     import cupy as cp
 
-    if name not in _KERNELS:
-        module = cp.RawModule(code=_SRC, options=("--std=c++11",))
+    key = (gram, name)
+    if key not in _KERNELS:
+        code = _SRC if gram == "double" else "#define GT float\n" + _SRC
+        module = cp.RawModule(code=code, options=("--std=c++11",))
         for kn in ("fold_gram", "fold_solve", "fold_errors", "fold_mae"):
-            _KERNELS[kn] = module.get_function(kn)
-    return _KERNELS[name]
+            _KERNELS[(gram, kn)] = module.get_function(kn)
+    return _KERNELS[key]
 
 
 def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int) -> tuple:
@@ -285,8 +286,9 @@ def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int) -> tuple:
     per_split = -(-m // S)
     # Intentional float64: statistic kept in double precision for the selection comparison
     dt = cp.float64
-    GP = cp.empty((F, folds, S, K, K), dtype=dt)
-    RP = cp.empty((F, folds, S, K), dtype=dt)
+    gram = "float" if GRAM_FLOAT32 else "double"  # the Gram partials; the solve and the errors stay in double
+    GP = cp.empty((F, folds, S, K, K), dtype=cp.float32 if GRAM_FLOAT32 else dt)
+    RP = cp.empty((F, folds, S, K), dtype=cp.float32 if GRAM_FLOAT32 else dt)
     coef = cp.empty((F, folds, K), dtype=dt)
     okf = cp.zeros((F, folds), dtype=cp.uint8)
     AE = cp.empty((F, n), dtype=dt)
@@ -296,19 +298,19 @@ def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int) -> tuple:
     nout = K * (K + 1) // 2 + K
     gram_block = max(32, -(-nout // 32) * 32)
     # shared memory: the staged row chunk and its targets (fold_gram); the matrix, the vectors of one solve (fold_solve)
-    _kernel("fold_gram")(
+    _kernel("fold_gram", gram)(
         (F, folds, S),
         (gram_block,),
         (base_d, blocks_d, y_d, np.int64(bstride), n, p, w, K, folds, m, per_split, GP, RP),
         shared_mem=(_CHUNK * K + _CHUNK) * 8,
     )
     # Intentional float64: statistic kept in double precision for the selection comparison
-    _kernel("fold_solve")((F, folds), (block,), (GP, RP, K, folds, S, np.float64(_GRAM_RIDGE), coef, okf), shared_mem=(K * K + 2 * K) * 8)
+    _kernel("fold_solve", gram)((F, folds), (block,), (GP, RP, K, folds, S, np.float64(_GRAM_RIDGE), coef, okf), shared_mem=(K * K + 2 * K) * 8)
     _kernel("fold_errors")(
         (F, -(-n // block)),
         (block,),
         (base_d, blocks_d, y_d, np.int64(bstride), n, p, w, K, folds, coef, AE, SE),
-        shared_mem=(folds * K + block * _FOLD_ERROR_TILE_COLS) * 8,
+        shared_mem=(folds * K + block * K) * 8,
     )
     _kernel("fold_mae")((F, folds), (block,), (AE, n, folds, mae), shared_mem=block * 8)
     finite = okf.astype(cp.bool_).all(axis=1)
