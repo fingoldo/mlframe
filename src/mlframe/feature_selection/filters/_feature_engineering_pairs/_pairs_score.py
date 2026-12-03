@@ -224,7 +224,7 @@ def _score_one_pair(
         fe_pair_usability_admission_enable, _corr_y_cont, pair_mi, st, final_transformed_vals, _this_chunk_deferred, _extval_raw_col, raw_vars_pair,
         fe_pair_usability_admission_min_corr, fe_pair_usability_admission_pairness_margin, _resolve_col, _safe_abs_corr, _raw_operand_abs_corr, _mi_band,
         verbose, vars_transformations, _transformed_operand_abs_corr, _NOISE_WRAP_MIN_OPERAND_CORR, _NOISE_WRAP_CORR_COLLAPSE_FRAC, transformed_vars,
-        fe_min_engineered_mi_prevalence, num_fs_steps, cols, rejection_records, rejection_ledger_out,
+        fe_min_engineered_mi_prevalence, num_fs_steps, cols, rejection_records, rejection_ledger_out, binary_transformations,
     )
     # the emission reads the leaders within ``fe_good_to_best_feature_mi_threshold`` of the best and, with multi-emit, the forms down to ``fe_multi_emit_mi_floor``: the family gate settles those
     _gate_window = min(float(fe_good_to_best_feature_mi_threshold), float(fe_multi_emit_mi_floor)) if int(fe_multi_emit_max_per_pair) > 1 else float(fe_good_to_best_feature_mi_threshold)
@@ -493,7 +493,7 @@ def _score_one_pair_part1(
     _extval_raw_col: Any, raw_vars_pair: Any, fe_pair_usability_admission_min_corr: Any, fe_pair_usability_admission_pairness_margin: Any, _resolve_col: Any,
     _safe_abs_corr: Any, _raw_operand_abs_corr: Any, _mi_band: Any, verbose: Any, vars_transformations: Any, _transformed_operand_abs_corr: Any,
     _NOISE_WRAP_MIN_OPERAND_CORR: Any, _NOISE_WRAP_CORR_COLLAPSE_FRAC: Any, transformed_vars: Any, fe_min_engineered_mi_prevalence: Any, num_fs_steps: Any,
-    cols: Any, rejection_records: Any, rejection_ledger_out: Any,
+    cols: Any, rejection_records: Any, rejection_ledger_out: Any, binary_transformations: Any = None,
 ) -> Any:
     """Extracted block of ``_score_one_pair`` (part 1); returns the names the caller still uses."""
     _score_one_pair_step5_any_error_leaves(
@@ -538,6 +538,7 @@ def _score_one_pair_part1(
         _NOISE_WRAP_CORR_COLLAPSE_FRAC,
         verbose,
         transformed_vars,
+        binary_transformations,
     )
 
     # REJECTION LEDGER (additive): record a pair the per-pair acceptance gate is about

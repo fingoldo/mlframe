@@ -311,13 +311,16 @@ def _device_min_elements() -> int:
     return DEVICE_MIN_ELEMENTS
 
 
-def quantile_codes_block_auto(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray, host_kernel: Any = None) -> None:
+def quantile_codes_block_auto(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray, host_kernel: Any = None, host_consumer: bool = False) -> None:
     """``quantile_codes_block`` on the device when the block is a large float32 one and the device is usable, else ``host_kernel`` (default: the njit kernel); any device fault returns to the host kernel."""
     if host_kernel is None:
         from ._numba_utils import quantile_codes_block as host_kernel
 
     forced = os.environ.get("MLFRAME_QUANTILE_CODES_DEVICE", "").strip()
-    use_device = (forced == "1") if forced in ("0", "1") else (v.dtype == np.float32 and int(v.shape[0]) * int(v.shape[1]) >= _device_min_elements())
+    # ``host_consumer``: the caller reads the codes on the host whatever path makes them, so the strict-resident bound (which keeps a bulk device-to-host copy out of a resident pipeline) does not
+    # apply and the measured crossover decides (384 x 30000: 0.26 s on the device against 0.68 s on the host kernel inside the grouped-quantile scorer)
+    bound = DEVICE_MIN_ELEMENTS if host_consumer else _device_min_elements()
+    use_device = (forced == "1") if forced in ("0", "1") else (v.dtype == np.float32 and int(v.shape[0]) * int(v.shape[1]) >= bound)
     if use_device:
         try:
             if quantile_codes_block_gpu(v, n_bins, codes, nx):

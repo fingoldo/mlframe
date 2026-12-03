@@ -68,6 +68,16 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_long",
         ("float32", "float64"),
     ),
+    "ksg_cc_gpu.marginals": (
+        "mlframe.feature_selection.filters._ksg_cc_gpu",
+        "kernel_marginals",
+        ("float32", "float64"),
+    ),
+    "ksg_cc_gpu.module": (
+        "mlframe.feature_selection.filters._ksg_cc_gpu",
+        "kernel_radii",
+        ("float32", "float64"),
+    ),
     "cmi_null_strata_gpu.strata_xy_entropy_rows": (
         "mlframe.feature_selection.filters._cmi_null_strata_gpu",
         "kernel_rows",
@@ -673,6 +683,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel",
         ("float32", "float64"),
     ),
+    "pairs_abs_corr_gpu.abs_corr_zerofill_stats": (
+        "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_abs_corr_gpu",
+        "kernel_zerofill",
+        ("float32", "float64"),
+    ),
     "fleuret_confirm_gpu.fleuret_cmi_blocks": (
         "mlframe.feature_selection.filters._fleuret_confirm_gpu",
         "kernel",
@@ -754,6 +769,10 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
 # it. Pack any thread-private triangular-matrix array (Hessian, Cholesky factor) before reaching for this dict - that
 # cut this kernel's spill from 1512 to 936 bytes/thread for free (see the reason string for what remains).
 _SPILL_EXEMPT: dict[str, str] = {
+    "ksg_cc_gpu.module": (
+        "the k-best distance array of a thread (up to 16 doubles, MAXK) is indexed by the data-dependent insertion position, so it lives in the stack frame (L1-resident), as the host kernel's array does; "
+        "no register spill of live values. 30000 x 210 columns: 0.53 s against 2.7 s for the 8-thread host kernel."
+    ),
     "cmi_null_strata_wide_gpu.strata_xy_entropy_sorted": (
         "64 bytes/thread: the thread-private array of up to 32 `x * Ky + y` keys of one short stratum, insertion-sorted with a data-dependent index, so it lives in the stack frame (L1-resident); no register spill of "
         "live values. It replaces the dense route, which zeroes and scans Kx * Kyz cells per permutation (29.6 ms against 4.05 ms per null of 25 permutations at 100000 rows, 11717 strata, 20 x 20 classes, "

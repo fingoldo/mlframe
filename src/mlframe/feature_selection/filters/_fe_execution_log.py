@@ -16,11 +16,14 @@ On by default (a few microseconds per interval; one list of at most ``MAX_EVENTS
 from __future__ import annotations
 
 import collections
+import logging
 import os
 import sys
 import threading
 import time
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 ENV = "MLFRAME_EXEC_LOG"
 MAX_EVENTS = 200_000
@@ -61,7 +64,8 @@ def _rss_mb() -> float:
 
             _PROCESS = psutil.Process()
         return float(_PROCESS.memory_info().rss) / 2**20
-    except Exception:  # best-effort diagnostics: psutil missing or the process handle failed
+    except Exception as exc:  # best-effort: psutil missing or the process handle failed; the log then carries nan, the fit is unaffected
+        logger.debug("execution log: resident memory unreadable (%s: %s)", type(exc).__name__, exc)
         return float("nan")
 
 
@@ -75,7 +79,8 @@ def _gpu_state() -> "tuple[Optional[int], float, float]":
         free = float(cp.cuda.runtime.memGetInfo()[0]) / 2**20
         pool = float(cp.get_default_memory_pool().used_bytes()) / 2**20
         return device, free, pool
-    except Exception:  # best-effort diagnostics: no usable device in this thread
+    except Exception as exc:  # best-effort: no usable device in this thread; the log then carries nan, the fit is unaffected
+        logger.debug("execution log: no device state in this thread (%s: %s)", type(exc).__name__, exc)
         return None, float("nan"), float("nan")
 
 
@@ -166,11 +171,23 @@ def annotate(**fields: Any) -> None:
         stack[-1]["info"].update(fields)
 
 
-def note_ktc(label: str, work: Any, device: bool) -> None:
-    """Record a kernel-tuning decision (kernel ``label``, ``work``, the device chosen or not) on the innermost open interval of the calling thread."""
+def note_ktc(label: str, work: Any, device: bool, data_in: "str | None" = None, data_out: "str | None" = None) -> None:
+    """Record a kernel-tuning decision (kernel ``label``, ``work``, the device chosen or not, and the residency of its input and output the decision was asked for when known) on the innermost
+    open interval of the calling thread."""
     stack = getattr(_TLS, "stack", None)
     if stack:
-        stack[-1]["ktc"].append({"label": str(label), "work": work, "device": bool(device)})
+        entry: "dict[str, Any]" = {"label": str(label), "work": work, "device": bool(device)}
+        if data_in is not None:
+            entry["data_in"] = data_in
+        if data_out is not None:
+            entry["data_out"] = data_out
+        stack[-1]["ktc"].append(entry)
+
+
+def open_names() -> "list[str]":
+    """The names of the intervals open on the calling thread, outermost first (empty on a thread with none, e.g. a worker of a stage)."""
+    stack = getattr(_TLS, "stack", None)
+    return [str(e.get("name", "")) for e in stack] if stack else []
 
 
 def mark() -> int:

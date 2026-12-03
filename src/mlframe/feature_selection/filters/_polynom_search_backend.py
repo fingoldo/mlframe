@@ -94,12 +94,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def polynom_device_chosen(n_rows: int) -> bool:
+def polynom_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether a generation of ``n_rows`` rows is scored on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "_polynom_search_backend.polynom_device_chosen", logging.WARNING, "polynom_generation_backend: KTC choose() failed, using the row floor of %d: %s", DEVICE_FALLBACK_ROWS, exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

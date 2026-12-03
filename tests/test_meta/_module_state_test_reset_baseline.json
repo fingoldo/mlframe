@@ -77,6 +77,10 @@
   "module-state-no-test-reset::feature_selection/filters/_supervised_collapse_refine.py::module-level `_FALLBACK_MEMO` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "bounded (256) memo keyed by the call's inputs; a hit returns the value computed for that key"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_family_maxt_cuda_bits.py::module-level `_kernels_v4` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compiled-kernel registry keyed by the tile width and element type; a kernel is a pure function of its key"
   }
  }
 }

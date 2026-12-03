@@ -70,7 +70,7 @@ def test_selection_is_the_same_on_both_backends(monkeypatch):
     yi = pm.encode_y_for_classif_mi(y)
     picks = {}
     for backend in ("cpu", "gpu"):
-        monkeypatch.setattr(rg, "rank_backend_choice", lambda n_work, _b=backend: _b)
+        monkeypatch.setattr(rg, "rank_backend_choice", lambda n_work, _b=backend, **_k: _b)
         picks[backend] = (
             pm._select_pairs_by_residue_score(cols, arrs, yi, pm.COARSE_MODULI, 0, 24),
             pm._select_triples_by_residue_score(cols[:20], arrs, yi, pm.COARSE_MODULI, 0, 50),

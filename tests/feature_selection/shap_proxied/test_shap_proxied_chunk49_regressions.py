@@ -56,7 +56,7 @@ def test_serial_su_marginal_accepts_a_negative_missing_code():
 def _force_gpu_gate(monkeypatch, free_bytes):
     """Make every gate before the memory check pass on a CPU-only host."""
     monkeypatch.setattr(su_mod, "cluster_su_gpu_available", lambda: True)
-    monkeypatch.setattr(su_mod, "su_gpu_pays_off", lambda f, n: True)
+    monkeypatch.setattr(su_mod, "su_gpu_pays_off", lambda f, n, **_k: True)
     monkeypatch.setattr(su_mod, "_gpu_free_memory_bytes", lambda: free_bytes)
     reset_throttle_counts()
 

@@ -46,7 +46,7 @@ def test_modular_prefetch_executor_is_shut_down_when_the_device_path_fails(monke
     fake_cp.empty = lambda *a, **k: None  # type: ignore[attr-defined]
     fake_cp.float32 = np.float32  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "cupy", fake_cp)
-    monkeypatch.setattr(mc, "_use_device", lambda n: True)
+    monkeypatch.setattr(mc, "_use_device", lambda n, **_k: True)
     monkeypatch.setattr(mc, "kernel_for_source", lambda cp, real: _raise_launch_failure)
     monkeypatch.setattr(mc, "_sources_per_block", lambda *a, **k: 1)
     monkeypatch.setattr(mc, "block_size_for", lambda *a, **k: 32)

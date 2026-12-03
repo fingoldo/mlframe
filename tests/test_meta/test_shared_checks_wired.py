@@ -487,6 +487,11 @@ def test_no_lock_held_across_io():
 # Accepted check-then-act sites: a cache read, an unlocked compute, then a locked write. A concurrent miss computes the same
 # pure value twice, which is the cost of not holding the lock across the compute. Each entry is (file suffix, function name).
 _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
+    ("filters/_unary_credit_design_gpu.py", "_design_arrays_device_impl"): (
+        "design and residual memos of pure functions of the design content and the target: the build is on the card and takes tens of milliseconds, so the lock covers each lookup and each "
+        "store-then-evict and is not held across it; a concurrent call for the same design waits on its per-key event (_DESIGN_PENDING) instead of building, and two calls that both miss the residual "
+        "memo compute the same vector and store an identical value."
+    ),
     ("reporting/diagnostics_dispatch.py", "_psi_heatmap_cached"): (
         "PSI heatmap memo keyed by the frame signature, the timestamp axis and the feature set: two targets that both miss build the same matrix and the "
         "last write stores an identical value; the lock covers each lookup and the evict-then-insert, and is deliberately not held across the build "

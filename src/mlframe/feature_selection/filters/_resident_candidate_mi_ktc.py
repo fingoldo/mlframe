@@ -34,7 +34,7 @@ _RESCAND_SWEEP_K = [16, 64, 128, 256]
 _RESCAND_SALT = 2  # 2: the sweep compares the selection view (best candidates) at the strict tolerance
 
 
-def rescand_use_resident(n: int, k: int) -> bool:
+def rescand_use_resident(n: int, k: int, *, operands: object = None) -> bool:
     """Per-host engage decision for the resident-GPU candidate-MI path, from the kernel_tuning_cache.
 
     Returns ``True`` (use the resident GPU gen+MI) only on a measured-faster cache hit; ``False`` on a miss /
@@ -58,7 +58,7 @@ def rescand_use_resident(n: int, k: int) -> bool:
         return False
     k_bucket = min(_RESCAND_SWEEP_K, key=lambda b: abs(b - int(k)))
     try:
-        choice = _RESCAND_SPEC.choose(n_samples=int(n), k=int(k_bucket))
+        choice = _RESCAND_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), k=int(k_bucket))
     except Exception as e:
         log_throttle(logger, "_resident_candidate_mi_ktc.rescand_use_resident", logging.WARNING, "rescand_use_resident: KTC choose() failed, caller stays on the exact host njit batch-MI: %s", e)
         return False
@@ -211,7 +211,7 @@ except Exception as e:
     _GRID_SPEC = None
 
 
-def gate_grid_use_device(n: int) -> bool:
+def gate_grid_use_device(n: int, *, operands: object = None) -> bool:
     """Whether the tau grid of a conditional-gate flush over ``n`` rows is built and scored on the device (outside STRICT, which forces the device): the per-host tuning cache, else the row mark.
     ``MLFRAME_FE_GATE_GRID_DEVICE=0|1`` forces a side."""
     import os
@@ -222,7 +222,7 @@ def gate_grid_use_device(n: int) -> bool:
     if _GRID_SPEC is None:
         return int(n) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_GRID_SPEC.choose(n_samples=int(n))) == "device"
+        return str(_GRID_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n))) == "device"
     except Exception as exc:
         log_throttle(logger, "_resident_candidate_mi_ktc.gate_grid_use_device", logging.WARNING, "gate_grid_use_device: KTC choose() failed, using the row mark: %s", exc)
         return int(n) >= DEVICE_FALLBACK_ROWS

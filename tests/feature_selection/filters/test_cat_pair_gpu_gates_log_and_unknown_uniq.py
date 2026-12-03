@@ -33,7 +33,7 @@ def test_weighted_dispatch_logs_pairs_left_to_the_host(monkeypatch, caplog):
     from mlframe.feature_selection.filters import _gpu_policy
 
     reset_throttle_counts()
-    monkeypatch.setattr(mod, "weighted_device_chosen", lambda n, p: True)
+    monkeypatch.setattr(mod, "weighted_device_chosen", lambda n, p, **_k: True)
     monkeypatch.setattr(_gpu_policy, "cuda_available_for_run", lambda: True)
     fits = np.array([True, False])
     monkeypatch.setattr(mod, "weighted_pair_search_gpu", lambda *a: (np.zeros(2), np.zeros(2), np.zeros(2, dtype=np.int64), fits))

@@ -385,7 +385,7 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def extra_basis_device_chosen(n_rows: int) -> bool:
+def extra_basis_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether the extra-basis scoring of ``n_rows`` rows is made on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     from .._fe_gpu_strict import fe_gpu_strict_forced
 
@@ -394,7 +394,7 @@ def extra_basis_device_chosen(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("extra_basis_gate_backend: KTC choose() failed, using the floor: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -429,7 +429,7 @@ def extra_basis_eng_mi_resident(
     try:
         import cupy as cp
 
-        if not extra_basis_device_chosen(len(raw_X)):
+        if not extra_basis_device_chosen(len(raw_X), operands=(raw_X,)):
             return None  # the kernel-tuning entry says the host scorer is faster at this row count: the caller runs it
         return _mi_by_name_blocks(cp, raw_X, names, meta, y, int(nbins))
     except Exception as _exc:

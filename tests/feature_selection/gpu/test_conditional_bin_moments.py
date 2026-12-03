@@ -61,9 +61,9 @@ def test_dispersion_generator_matches_the_per_pair_host_path(monkeypatch, seed):
     X = pd.DataFrame({f"x{i}": rng.standard_normal(6000) * (1 + i) for i in range(4)})
     X.iloc[::9, 1] = np.nan
     X["x2"] = X["x2"] * (1 + np.abs(X["x0"]))
-    monkeypatch.setattr(cbm, "moments_device_chosen", lambda n, p: False)
+    monkeypatch.setattr(cbm, "moments_device_chosen", lambda n, p, **_k: False)
     host, _ = disp.generate_conditional_dispersion_features(X, list(X.columns))
-    monkeypatch.setattr(cbm, "moments_device_chosen", lambda n, p: True)
+    monkeypatch.setattr(cbm, "moments_device_chosen", lambda n, p, **_k: True)
     dev, _ = disp.generate_conditional_dispersion_features(X, list(X.columns))
     assert list(host.columns) == list(dev.columns)
     np.testing.assert_allclose(dev.to_numpy(), host.to_numpy(), rtol=1e-9, atol=1e-9)

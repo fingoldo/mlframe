@@ -25,7 +25,7 @@ def test_host_choice_keeps_the_cpu_backend(monkeypatch):
     y = rng.standard_normal(400).astype(np.float32)
     ops = rng.standard_normal((6, 400)).astype(np.float32)
     a, b = np.array([0, 1, 2]), np.array([3, 4, 5])
-    monkeypatch.setattr(M, "_device_wins", lambda n_pairs: False)
+    monkeypatch.setattr(M, "_device_wins", lambda n_pairs, **_k: False)
     _table, backend = M._dispatch_batch_pair_usability_corr_uncached(y, ops, a, b)
     assert backend == "cpu"
 
@@ -36,7 +36,7 @@ def test_device_choice_runs_the_warp_backend(monkeypatch):
     rng = np.random.default_rng(2)
     y = rng.standard_normal(400).astype(np.float32)
     ops = rng.standard_normal((6, 400)).astype(np.float32)
-    monkeypatch.setattr(M, "_device_wins", lambda n_pairs: True)
+    monkeypatch.setattr(M, "_device_wins", lambda n_pairs, **_k: True)
     _table, backend = M._dispatch_batch_pair_usability_corr_uncached(y, ops, np.array([0, 1]), np.array([2, 3]))
     assert backend == "cuda_warp"
 

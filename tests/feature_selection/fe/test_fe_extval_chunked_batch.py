@@ -29,7 +29,9 @@ def _run(monkeypatch, budget_bytes):
             hoist = bound["_can_hoist_shared_buffer"]
             bound["_can_hoist_shared_buffer"] = lambda nbytes, n_workers=1: (False, 0, 0) if nbytes > budget_bytes else hoist(nbytes, n_workers=n_workers)
         out = real(**bound)
-        seen.update({str(k): v for k, v in bound["valid_pairs_perf"].items()})
+        # a candidate is keyed by its transformations and operator: the trailing running index depends on which enumeration path (hoisted buffer or recomputed blocks,
+        # chosen by the free memory of the moment) numbered the candidates of the earlier pairs, not on the candidate
+        seen.update({str(k[:-1] if isinstance(k, tuple) and len(k) == 3 else k): v for k, v in bound["valid_pairs_perf"].items()})
         return out
 
     monkeypatch.setattr(emit, "_emit_pair_features_step2_read_here_once", _wrapped)

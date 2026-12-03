@@ -169,20 +169,29 @@ class UnaryForm:
     fill: float = float("nan")
 
 
-def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0) -> "UnaryForm | None":
-    """The form ``name`` fitted on the column ``x`` (``None`` when its domain does not hold: log / reciprocal need a positive column, sqrt a non-negative one); ``scale_mult`` multiplies the scale of the forms that have one (``tanh``, ``asinh``)."""
+def _column_stats(x: np.ndarray) -> tuple:
+    """``(finite values, median, (q1, q3), std)`` of one column: the statistics every form of the column is fitted from, computed once per column."""
     # Intentional float64: regression sums of squares and p-values of the credit test
     x = np.asarray(x, dtype=np.float64)
     finite = x[np.isfinite(x)]
-    if finite.size < 8 or float(finite.std()) <= 0.0:
+    if finite.size == 0:
+        return finite, 0.0, (0.0, 0.0), 0.0
+    q1, q3 = np.percentile(finite, [25.0, 75.0])
+    return finite, float(np.median(finite)), (float(q1), float(q3)), float(finite.std())
+
+
+def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0, stats: "tuple | None" = None) -> "UnaryForm | None":
+    """The form ``name`` fitted on the column ``x`` (``None`` when its domain does not hold: log / reciprocal need a positive column, sqrt a non-negative one); ``scale_mult`` multiplies the scale of the forms that have one (``tanh``, ``asinh``).
+
+    ``stats`` is ``_column_stats(x)`` when the caller fits several forms of the same column: the sorts behind the median and the quartiles are then done once, not once per form."""
+    finite, median, (q1, q3), std = _column_stats(x) if stats is None else stats
+    if finite.size < 8 or std <= 0.0:
         return None
     if name in ("log", "recip") and not float(finite.min()) > 0.0:
         return None
     if name == "sqrt" and not float(finite.min()) >= 0.0:
         return None
-    median = float(np.median(finite))
-    q1, q3 = np.percentile(finite, [25.0, 75.0])
-    scale = (float(q3 - q1) if q3 - q1 > 1e-12 else float(finite.std())) * float(scale_mult)
+    scale = (float(q3 - q1) if q3 - q1 > 1e-12 else float(std)) * float(scale_mult)
     if name == "rankgauss":
         from scipy.special import ndtri
 
@@ -208,9 +217,10 @@ SCALED_FORMS = ("tanh", "asinh")
 def candidate_forms(x: np.ndarray, names: "tuple[str, ...]" = CANDIDATES) -> "list[UnaryForm]":
     """Every candidate form fitted on ``x`` (those whose domain holds), the scaled ones at each multiple of ``SCALE_MULTS``."""
     forms = []
+    stats = _column_stats(x)  # the column's sorts once, shared by every form and scale
     for name in names:
         for mult in SCALE_MULTS if name in SCALED_FORMS else (1.0,):
-            form = fit_form(name, x, mult)
+            form = fit_form(name, x, mult, stats)
             if form is not None:
                 forms.append(form if mult == 1.0 else dataclasses.replace(form, variant=True))
     return forms
@@ -322,9 +332,11 @@ def _partialled(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray) -> "tupl
     return cand, norms, norms > 1e-10 * np.maximum(raw_norms, 1e-300)
 
 
-def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray) -> np.ndarray:
-    """``s`` of every candidate against every residual vector (columns of ``residuals``: the observed one first, then the permuted ones): (1 + n_candidates, n_vectors), the identity in row 0."""
-    cand, norms, ok = _partialled(forms, x, q)
+def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray, partialled: "tuple[np.ndarray, np.ndarray, np.ndarray] | None" = None) -> np.ndarray:
+    """``s`` of every candidate against every residual vector (columns of ``residuals``: the observed one first, then the permuted ones): (1 + n_candidates, n_vectors), the identity in row 0.
+
+    ``partialled`` is :func:`_partialled` of ``(forms, x, q)`` when the caller holds it (it does not depend on the residuals: the null draws of one column reuse it)."""
+    cand, norms, ok = partialled if partialled is not None else _partialled(forms, x, q)
     res_norm = np.einsum("ij,ij->j", residuals, residuals)
     cross = cand.T @ residuals
     return np.where(ok[:, None], cross**2 / (np.where(ok, norms, 1.0)[:, None] * np.maximum(res_norm, 1e-300)[None, :]), 0.0)
@@ -332,8 +344,8 @@ def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: n
 
 def _test_column(
     x: np.ndarray, y: np.ndarray, others: "list[np.ndarray]", forms: "list[UnaryForm]", level: float, rng: np.random.Generator
-) -> "tuple[int, float, float, float, float, float]":
-    """``(best candidate index, T, p, s_id, s_best, residual share)`` of one column against the residual of ``y`` on the intercept and ``others``; p is the max-over-candidates permutation p-value decided at
+) -> "tuple[int, float, float, float, float, float, tuple[str, ...]]":
+    """``(best candidate index, T, p, s_id, s_best, residual share, tied form names)`` of one column against the residual of ``y`` on the intercept and ``others``; p is the max-over-candidates permutation p-value decided at
     ``level`` (see :func:`adaptive_max_pvalue`) and the residual share is the fraction of the variance of ``y`` the others leave. Among the candidates the null spread cannot tell from the best, the simplest is reported.
     """
     n = x.shape[0]
@@ -344,7 +356,8 @@ def _test_column(
     # Intentional float64: regression sums of squares and p-values of the credit test
     yc = np.asarray(y, dtype=np.float64)
     r = yc - q @ (q.T @ yc)
-    s_obs = _scores(forms, x, q, r[:, None])[:, 0]
+    partialled = _partialled(forms, x, q)  # the candidates partialled on the design, shared by the observed scores and every batch of null draws
+    s_obs = _scores(forms, x, q, r[:, None], partialled)[:, 0]
     gains = s_obs[1:] - s_obs[0]
     gate = gate_mask(forms)
     curvature = curvature_basis(x, q)
@@ -355,7 +368,7 @@ def _test_column(
         """``k`` null values of ``max_f (s_f - s_id)`` and of the omnibus statistic (the residual permuted and re-projected on the complement of the design)."""
         block = null_residuals(r, k, rng)
         block -= q @ (q.T @ block)
-        s = _scores(forms, x, q, block)
+        s = _scores(forms, x, q, block, partialled)
         null_gains = s[1:] - s[0][None, :]
         omnibus = ((curvature.T @ block) ** 2).sum(axis=0) / np.maximum(np.einsum("ij,ij->j", block, block), 1e-300) if curvature.shape[1] else np.zeros(k)
         return null_gains[gate].max(axis=0), omnibus
@@ -365,19 +378,22 @@ def _test_column(
     p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_stats, level / 2.0)
     p = min(1.0, 2.0 * min(p_forms, p_omnibus))
     if p > level:
-        return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
+        return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
     # only a form that also wins as a REPLACEMENT out of fold may be credited (the added-variable score keeps the raw column in the design and cannot see what a replacement throws away)
-    fold_gains = np.array([oof_fold_gains(yc, others, x, f) for f in forms])
+    mae_id = identity_fold_mae_single(yc, others, x)  # the identity's reference, once for all forms of the column
+    fold_gains = np.array([oof_fold_gains(yc, others, x, f, mae_id=mae_id) for f in forms])
     usable = fold_gains.mean(axis=1) > 0.0
     masked = np.where(usable, gains, -np.inf)
     if not np.isfinite(masked).any() or float(masked.max()) <= 0.0:
-        return int(np.argmax(gains)), float(gains.max()), 1.0, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
+        return int(np.argmax(gains)), float(gains.max()), 1.0, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
     # the form that PREDICTS best out of fold (squared error, as a replacement) is the reference; every form the paired test of the pointwise errors cannot tell from it is tied with it and the simplest closed form wins
     errors = stack_columns([oof_squared_errors(yc, others, x, f) if usable[i] else np.full(yc.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     best = simplest_tied(np.where(indistinguishable(errors, top, usable), gains, -np.inf), [f.name for f in forms], float(gains.max()))
     share = float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300)
-    return best, float(gains[best]), p, float(s_obs[0]), float(s_obs[1 + best]), share
+    # the forms the paired test cannot tell from the best predicting one: the verdict reads them from here, the out-of-fold fits behind them were just made
+    tied = tuple(sorted({forms[k].name for k in np.flatnonzero(indistinguishable(errors, top, usable))} - {forms[best].name}))
+    return best, float(gains[best]), p, float(s_obs[0]), float(s_obs[1 + best]), share, tied
 
 
 def heldout_mae_gain(
@@ -567,7 +583,17 @@ def fold_mae(y: np.ndarray, design: np.ndarray, folds: int = OOF_FOLDS) -> np.nd
     return out
 
 
-def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
+def identity_fold_mae_single(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, folds: int = OOF_FOLDS) -> np.ndarray:
+    """Out-of-fold MAE per fold of ``[1, others, x]``: the reference of :func:`oof_fold_gains`, the same for every form of one column."""
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    y = np.asarray(y, dtype=np.float64)
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    base = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others]])
+    # Intentional float64: regression sums of squares and p-values of the credit test
+    return np.asarray(fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds))
+
+
+def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS, mae_id: "np.ndarray | None" = None) -> np.ndarray:
     """Out-of-fold relative MAE reduction of ``[1, others, f(x)]`` against ``[1, others, x]``, one value per fold.
 
     The added-variable score keeps the column in the design and so cannot see what a REPLACEMENT loses: ``cbrt`` of a column that is a sine on [-1, 1] explains some of the leftover curvature and throws the
@@ -576,14 +602,10 @@ def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, for
     y = np.asarray(y, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the credit test
     base = stack_columns([np.ones(y.size), *[np.asarray(o, dtype=np.float64) for o in others]])
-    # Intentional float64: regression sums of squares and p-values of the credit test
-    mae_id = fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds)
+    if mae_id is None:  # the caller passes :func:`identity_fold_mae_single` when it scores several forms of the column
+        # Intentional float64: regression sums of squares and p-values of the credit test
+        mae_id = fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds)
     return np.asarray((mae_id - fold_mae(y, stack_columns([base, apply_form(form, x)]), folds)) / np.maximum(mae_id, 1e-300))
-
-
-def oof_replacement_gain(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> float:
-    """Mean over the folds of :func:`oof_fold_gains`."""
-    return float(oof_fold_gains(y, others, x, form, folds).mean())
 
 
 def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS) -> np.ndarray:
@@ -599,17 +621,6 @@ def oof_squared_errors(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray,
     for k, coef in enumerate(fold_coefficients(design, y, folds)):
         err[k::folds] = (y[k::folds] - design[k::folds] @ coef) ** 2
     return err
-
-
-def tied_form_names(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, forms: "list[UnaryForm]", chosen: int) -> "tuple[str, ...]":
-    """Names of the forms (other than the chosen one's) that predict out of fold as well as the best predicting form, up to the noise of the paired test: the alternatives the data cannot rule out."""
-    usable = np.array([oof_replacement_gain(y, others, x, f) > 0.0 for f in forms])
-    if not usable.any():
-        return ()
-    errors = stack_columns([oof_squared_errors(y, others, x, f) if usable[i] else np.full(np.size(y), np.inf) for i, f in enumerate(forms)])
-    top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
-    mask = indistinguishable(errors, top, usable)
-    return tuple(sorted({forms[i].name for i in np.flatnonzero(mask)} - {forms[chosen].name}))
 
 
 def _split(n: int, rng: np.random.Generator) -> "tuple[np.ndarray, np.ndarray]":
@@ -628,6 +639,7 @@ def credit_columns(
     seed: int = 0,
     passes: int = 2,
     controls: "np.ndarray | None" = None,
+    ties: bool = True,
 ) -> "list[ColumnVerdict]":
     """One verdict per column of ``X`` (the columns already selected, in the order of their rank): which unary form, if any, a linear model should use instead of the identity.
 
@@ -667,20 +679,20 @@ def credit_columns(
                 continue
             # a column with a non-finite value takes no part in the design of the others either
             others_disc = [current[k][disc] for k in range(m) if k != j and finite[k]] + [c[disc] for c in fixed]
-            best, gain, p_raw, s_id, s_best, _ = _test_column(raw[disc], y[disc], others_disc, forms, alpha / m, rng)
+            best, gain, p_raw, s_id, s_best, _, tied_names = _test_column(raw[disc], y[disc], others_disc, forms, alpha / m, rng)
             p_family = min(1.0, p_raw * m)
             if p_family > alpha or gain <= 0.0:
                 current[j], verdicts[j] = raw.copy(), none
                 continue
             best_form = forms[best]
             others_held = [current[k][held] for k in range(m) if k != j and finite[k]] + [c[held] for c in fixed]
-            _, gain_h, p_h, _, _, _ = _test_column(raw[held], y[held], others_held, [best_form], alpha, rng)
+            _, gain_h, p_h, _, _, _, _ = _test_column(raw[held], y[held], others_held, [best_form], alpha, rng)
             effect = heldout_mae_gain(y[disc], others_disc, raw[disc], y[held], others_held, raw[held], best_form)
             replicated = p_h <= alpha and gain_h > 0.0 and effect > 0.0
             if not replicated:
                 current[j], verdicts[j] = raw.copy(), none
                 continue
             nats = 0.5 * float(np.log((1.0 - min(s_id, 0.999999)) / (1.0 - min(s_best, 0.999999))))
-            verdicts[j] = ColumnVerdict(best_form, nats, p_family, True, effect, s_id, s_best, tied_form_names(y[disc], others_disc, raw[disc], forms, best))
+            verdicts[j] = ColumnVerdict(best_form, nats, p_family, True, effect, s_id, s_best, tied_names if ties else ())
             current[j] = apply_form(best_form, raw)
     return verdicts

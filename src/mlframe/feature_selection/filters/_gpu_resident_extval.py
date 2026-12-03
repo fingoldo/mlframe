@@ -24,6 +24,8 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
+import threading
+import weakref
 import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
@@ -56,6 +58,36 @@ def _extval_op_gpu(cp, op: int, a, b):
     return a / (cp.abs(b) + 1.0)
 
 
+_STACKED_EXT: dict = {}  # (ids of the external columns, n, dtype) -> (weak references to them, the stacked device matrix)
+_STACKED_EXT_LOCK = threading.Lock()
+_STACKED_EXT_MAX = 4
+
+
+def _stacked_externals(cp, param_b_list, n, dtype, resident_operand):
+    """The ``(n_ext, n)`` device matrix of the external columns, or ``None`` when one has the wrong length. Every candidate of a pair step validates against the SAME external
+    columns: the matrix is built once per list of column objects (106 resident-operand lookups, each a content probe, per candidate before: 0.45 s of the binary 100000 x 100 pair search)."""
+    key = (tuple(id(pb) for pb in param_b_list), int(n), str(np.dtype(dtype)))
+    with _STACKED_EXT_LOCK:  # one lock across the lookup, the build and the store: a second thread asking for the same list waits for the matrix instead of building it again
+        hit = _STACKED_EXT.get(key)
+        if hit is not None and all(ref() is pb for ref, pb in zip(hit[0], param_b_list)):
+            return hit[1]
+        bs = []
+        for _pb in param_b_list:
+            b = resident_operand(_pb, ("extval_ext",), dtype=dtype).ravel()  # the crit dtype of the candidate matrix (float32 by default)
+            if b.shape[0] != n:
+                return None
+            bs.append(b)
+        stacked = cp.stack(bs)
+        try:
+            refs = [weakref.ref(pb) for pb in param_b_list]
+        except TypeError:  # best-effort: an operand that cannot be weakly referenced is not cached; the matrix is returned built
+            return stacked
+        _STACKED_EXT[key] = (refs, stacked)
+        while len(_STACKED_EXT) > _STACKED_EXT_MAX:
+            _STACKED_EXT.pop(next(iter(_STACKED_EXT)))  # evict-ok: memo; a miss rebuilds the matrix
+    return stacked
+
+
 def _candidate_matrix(cp, pa, param_b_list, ops, n, n_ops, resident_operand):
     """The ``(n, n_ext * n_ops)`` device matrix (crit dtype) of ``op_o(pa, ext_e)`` (ext-outer / op-inner), or ``None`` when an external column has the wrong length.
 
@@ -65,16 +97,14 @@ def _candidate_matrix(cp, pa, param_b_list, ops, n, n_ops, resident_operand):
     n_ext*n_ops single-column kernel launches to n_ops broadcast launches -- was measured 0.85x (SLOWER) on n=1.62M/n_ext=20/n_ops=9 (2529ms -> 2967ms, warm,
     best-of-10): the stack itself costs n_ext column-assignment launches and the broadcast op does more elementwise work per launch. The fused kernel avoids both.
     """
-    bs = []
-    for _pb in param_b_list:
-        b = resident_operand(_pb, ("extval_ext",), dtype=pa.dtype).ravel()  # the crit dtype of the candidate matrix (float32 by default)
-        if b.shape[0] != n:
-            return None
-        bs.append(b)
+    stacked = _stacked_externals(cp, param_b_list, n, pa.dtype, resident_operand)
+    if stacked is None:
+        return None
     if env_flag("MLFRAME_EXTVAL_FUSED", True):
         from ._gpu_resident_extval_fused import fused_extval_candidates
 
-        return fused_extval_candidates(cp, pa, cp.stack(bs), cp.asarray(ops, dtype=cp.int32))
+        return fused_extval_candidates(cp, pa, stacked, cp.asarray(ops, dtype=cp.int32))
+    bs = list(stacked)
     out_dev = cp.empty((n, len(bs) * n_ops), dtype=pa.dtype)
     for _e, b in enumerate(bs):
         _base = _e * n_ops

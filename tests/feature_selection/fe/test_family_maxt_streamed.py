@@ -61,6 +61,7 @@ def test_streamed_null_maxima_equal_the_single_pass_and_leave_the_generator_in_t
 def test_streamed_flags_equal_single_pass_flags(seed, analytic, monkeypatch):
     """Same pass flag for every batch, with the analytic triage on (certified batches) and off (the permutation test decides everything)."""
     monkeypatch.setenv("MLFRAME_MI_ANALYTIC_NULL", analytic)
+    monkeypatch.setenv("MLFRAME_FAMILY_GATE_UPLOAD", "0")  # this test is about the host gate: host code batches would otherwise go to the device gate
     monkeypatch.setattr(gate, "_family_device_flags", lambda *a, **k: None, raising=False)
     y, batches = _family(seed=seed)
     single = gate.family_pass_batches(batches, y, alpha=0.05, n_perm=199, seed=5)

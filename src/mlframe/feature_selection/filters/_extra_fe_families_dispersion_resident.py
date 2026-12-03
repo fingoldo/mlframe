@@ -44,9 +44,9 @@ GATE: engages ONLY under ``fe_gpu_device_born_dispersion_enabled`` (DEFAULT ON u
 no cupy / non-strict it returns ``None`` and the caller takes the EXACT host ``local_mi_gate`` (byte-identical
 default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
 """
+
 from __future__ import annotations
 
-import threading
 
 import logging
 from typing import Any, Callable, Optional, Sequence
@@ -74,7 +74,7 @@ __all__ = [
 _DISPERSION_SIGMA_FLOOR: float = 1e-9
 
 
-def _codes_from_edges_gpu(cp, xj_g, edges_g):  # the cupy-op reference of ``disp_bin_codes`` (one column at a time)
+def _codes_from_edges_gpu(cp, xj_g, edges_g):  # the cupy-op reference of ``disp_bin_codes`` (one column at a time)  # the cupy-op reference of ``disp_bin_codes`` (one column at a time)
     """Device twin of ``_extra_fe_families._digitize_with_edges``: assign each ``x_j`` value to a bin in
     ``[0, len(edges)-2]`` using the INTERIOR edges (``edges[1:-1]``), side='right'; clip; NaN ``x_j`` -> bin 0.
 
@@ -140,19 +140,17 @@ void disp_columns(const {REAL}* __restrict__ xi_all, const long long* __restrict
 )
 _KIND_MODE = {"z": 0, "absz": 1, "z2": 2}
 _COLUMN_KERNELS: dict = {}
-_COLUMN_KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)
 
 
 def kernel(cp: Any, real: Any, out: Any = None) -> Any:
     """``disp_columns`` reading values of the dtype ``real`` and writing the dtype ``out`` (default ``real``); compiled once per pair of types."""
-    with _COLUMN_KERNELS_LOCK:
-        out = real if out is None else out
-        key = (np.dtype(real).str, np.dtype(out).str)
-        compiled = _COLUMN_KERNELS.get(key)
-        if compiled is None:
-            src = render(_COLUMN_SRC, real=real, edge=out).replace("{FABS}", "fabsf" if np.dtype(real) == np.float32 else "fabs")
-            compiled = _COLUMN_KERNELS[key] = cp.RawKernel(src, "disp_columns")
-        return compiled
+    out = real if out is None else out
+    key = (np.dtype(real).str, np.dtype(out).str)
+    compiled = _COLUMN_KERNELS.get(key)
+    if compiled is None:
+        src = render(_COLUMN_SRC, real=real, edge=out).replace("{FABS}", "fabsf" if np.dtype(real) == np.float32 else "fabs")
+        compiled = _COLUMN_KERNELS[key] = cp.RawKernel(src, "disp_columns")
+    return compiled
 
 
 def _fused_columns(cp: Any, out: Any, xi_all: Any, codes_all: Any, mean_tab: Any, std_tab: Any, xi_idx: Any, code_idx: Any, tab_idx: Any, mode: Any) -> None:
@@ -165,7 +163,11 @@ def _fused_columns(cp: Any, out: Any, xi_all: Any, codes_all: Any, mean_tab: Any
     threads = block_size_for(kern, work_items=K * n)
     sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
     grid = int(max(1, min((K * n + threads - 1) // threads, sms * 32)))
-    kern((grid,), (threads,), (xi_all, codes_all, mean_tab, std_tab, np.int32(int(mean_tab.shape[1])), xi_idx, code_idx, tab_idx, mode, np.int64(n), np.int64(K), xi_all.dtype.type(_DISPERSION_SIGMA_FLOOR), out))
+    kern(
+        (grid,),
+        (threads,),
+        (xi_all, codes_all, mean_tab, std_tab, np.int32(int(mean_tab.shape[1])), xi_idx, code_idx, tab_idx, mode, np.int64(n), np.int64(K), xi_all.dtype.type(_DISPERSION_SIGMA_FLOOR), out),
+    )
 
 
 def _fused_column(cp: Any, out_row: Any, xi_g: Any, codes_g: Any, mean_g: Any, std_g: Any, mode: int) -> None:
@@ -177,19 +179,20 @@ def _fused_column(cp: Any, out_row: Any, xi_g: Any, codes_g: Any, mean_g: Any, s
 _CODES_SRC = render(
     r"""
 extern "C" __global__
-void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {EDGE}* __restrict__ edges, const int* __restrict__ n_interior, const int emax, const long long n, const long long J,
+void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {REAL}* __restrict__ edges, const int* __restrict__ n_interior, const int emax, const long long n, const long long J,
                     long long* __restrict__ out) {
     // The bin codes of every distinct x_j in ONE launch over the (J, n) output (rows fastest): the number of interior edges (edges[1:-1] of the stored quantile edges) that are <= x, i.e.
-    // np.searchsorted(side="right"), clipped to the top bin, with a non-finite x in bin 0 (the host's _digitize_with_edges). The values are compared with the wide-type edges the host digitiser uses (x is rounded to the criterion dtype first, as there).
+    // np.searchsorted(side="right"), clipped to the top bin, with a non-finite x in bin 0 (the host's _digitize_with_edges). Edges and values are compared at the criterion dtype, as the host
+    // digitiser rounds x before it compares.
     for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < J * n; t += (long long)gridDim.x * blockDim.x) {
         const long long j = t / n;
         const {REAL} x = xj_all[t];
         const int m = n_interior[j];
-        const {EDGE}* e = edges + j * emax;
+        const {REAL}* e = edges + j * emax;
         int lo = 0, hi = m;
         while (lo < hi) {
             const int mid = (lo + hi) >> 1;
-            if (e[mid] <= ({EDGE})x) lo = mid + 1; else hi = mid;
+            if (e[mid] <= x) lo = mid + 1; else hi = mid;
         }
         out[t] = isfinite(x) ? (long long)lo : 0LL;
     }
@@ -197,17 +200,15 @@ void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {EDGE}* __restrict_
 """,
 )
 _CODES_KERNELS: dict = {}
-_CODES_KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)
 
 
 def kernel_codes(cp: Any, real: Any) -> Any:
     """``disp_bin_codes`` for values of the dtype ``real``; compiled once per type."""
-    with _CODES_KERNELS_LOCK:
-        key = np.dtype(real).str
-        compiled = _CODES_KERNELS.get(key)
-        if compiled is None:
-            compiled = _CODES_KERNELS[key] = cp.RawKernel(render(_CODES_SRC, real=real, edge=np.float64), "disp_bin_codes")  # Intentional float64: the host digitiser compares against float64 edges
-        return compiled
+    key = np.dtype(real).str
+    compiled = _CODES_KERNELS.get(key)
+    if compiled is None:
+        compiled = _CODES_KERNELS[key] = cp.RawKernel(render(_CODES_SRC, real=real), "disp_bin_codes")
+    return compiled
 
 
 def _bin_codes_block(cp: Any, xj_list: list, edge_rows: list) -> Any:
@@ -216,9 +217,9 @@ def _bin_codes_block(cp: Any, xj_list: list, edge_rows: list) -> Any:
 
     dt = crit_float_dtype()
     xj_all = cp.stack([cp.asarray(c, dtype=dt) for c in xj_list])
-    inner = [np.asarray(e, dtype=np.float64)[1:-1] for e in edge_rows]  # Intentional float64: the host digitiser compares against float64 edges
+    inner = [np.asarray(e, dtype=_crit_np_dtype())[1:-1] for e in edge_rows]
     emax = max(1, max(int(e.shape[0]) for e in inner))
-    tab = np.zeros((len(inner), emax), dtype=np.float64)  # Intentional float64: edge table
+    tab = np.zeros((len(inner), emax), dtype=_crit_np_dtype())
     for k, e in enumerate(inner):
         tab[k, : e.shape[0]] = e
     J, n = int(xj_all.shape[0]), int(xj_all.shape[1])
@@ -227,7 +228,7 @@ def _bin_codes_block(cp: Any, xj_list: list, edge_rows: list) -> Any:
     threads = block_size_for(kern, work_items=J * n)
     sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
     grid = int(max(1, min((J * n + threads - 1) // threads, sms * 32)))
-    kern((grid,), (threads,), (xj_all, cp.asarray(tab, dtype=cp.float64), cp.asarray(np.array([e.shape[0] for e in inner], dtype=np.int32)), np.int32(emax), np.int64(n), np.int64(J), out))  # Intentional float64: the edge table is the host's double-precision edges, so the device compares at double
+    kern((grid,), (threads,), (xj_all, cp.asarray(tab, dtype=dt), cp.asarray(np.array([e.shape[0] for e in inner], dtype=np.int32)), np.int32(emax), np.int64(n), np.int64(J), out))
     return out
 
 
@@ -247,10 +248,7 @@ def _stage_columns(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], table_ke
     edge_rows: list = []
     mean_rows: list = []
     std_rows: list = []
-    xi_idx: list = []
-    code_idx: list = []
-    tab_idx: list = []
-    modes: list = []
+    xi_idx, code_idx, tab_idx, modes = [], [], [], []
     for spec in col_specs:
         x_i, x_j = spec["x_i"], spec["x_j"]
         if table_keys[1] is not None:
@@ -264,7 +262,7 @@ def _stage_columns(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], table_ke
             xj = np.asarray(X[x_j].to_numpy(), dtype=_crit_np_dtype())
             xj_names[x_j] = len(xj_cols)
             xj_cols.append(resident_operand(np.ascontiguousarray(xj), ("disp_xj", x_j), dtype=crit_float_dtype()))
-            edge_rows.append(np.asarray(spec["edges"], dtype=np.float64))  # Intentional float64: host fit-time edges
+            edge_rows.append(np.asarray(spec["edges"], dtype=_crit_np_dtype()))
         if x_i not in xi_names:
             xi = np.asarray(X[x_i].to_numpy(), dtype=_crit_np_dtype())
             xi_names[x_i] = len(xi_cols)
@@ -285,8 +283,15 @@ def _stage_columns(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], table_ke
     dt = crit_float_dtype()
     out = cp.empty((len(col_specs), n), dtype=out_dtype)
     return (
-        out, cp.stack([cp.asarray(c, dtype=dt) for c in xi_cols]), _bin_codes_block(cp, xj_cols, edge_rows), cp.asarray(mean_h, dtype=dt), cp.asarray(std_h, dtype=dt),
-        cp.asarray(np.asarray(xi_idx, dtype=np.int32)), cp.asarray(np.asarray(code_idx, dtype=np.int32)), cp.asarray(np.asarray(tab_idx, dtype=np.int32)), cp.asarray(np.asarray(modes, dtype=np.int32)),
+        out,
+        cp.stack([cp.asarray(c, dtype=dt) for c in xi_cols]),
+        _bin_codes_block(cp, xj_cols, edge_rows),
+        cp.asarray(mean_h, dtype=dt),
+        cp.asarray(std_h, dtype=dt),
+        cp.asarray(np.asarray(xi_idx, dtype=np.int32)),
+        cp.asarray(np.asarray(code_idx, dtype=np.int32)),
+        cp.asarray(np.asarray(tab_idx, dtype=np.int32)),
+        cp.asarray(np.asarray(modes, dtype=np.int32)),
     )
 
 
@@ -351,10 +356,12 @@ def _mi_by_column_blocks(cp: Any, builder: Callable[..., Any], raw_X: pd.DataFra
         mat_gpu = builder(cp, raw_X, list(col_specs[c0 : c0 + block_cols]), column_major=True, out_dtype=dt)
         if mat_gpu.shape[0] == 0:
             continue
-        parts.append(np.asarray(
-            _plugin_mi_classif_batch_cuda_resident(mat_gpu, y_gpu, int(nbins), y_min=_ymin, n_classes=_ncls, relax_binning=True, keep_dtype=True, x_is_cm=True),
-            dtype=_crit_np_dtype(),
-        ))
+        parts.append(
+            np.asarray(
+                _plugin_mi_classif_batch_cuda_resident(mat_gpu, y_gpu, int(nbins), y_min=_ymin, n_classes=_ncls, relax_binning=True, keep_dtype=True, x_is_cm=True),
+                dtype=_crit_np_dtype(),
+            )
+        )
         del mat_gpu
     return np.concatenate(parts) if parts else np.empty((0,), dtype=_crit_np_dtype())
 
@@ -430,12 +437,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def dispersion_device_chosen(n_rows: int) -> bool:
+def dispersion_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether the dispersion gate of ``n_rows`` rows is scored on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("dispersion_gate_backend: KTC choose() failed, using the floor: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -503,7 +510,7 @@ def local_mi_gate_dispersion_resident(
         return None
     if not isinstance(enc_df, pd.DataFrame) or enc_df.shape[1] == 0:
         return []
-    if raw_X is not None and not dispersion_device_chosen(len(raw_X)):
+    if raw_X is not None and not dispersion_device_chosen(len(raw_X), operands=(raw_X,)):
         return None  # the kernel-tuning entry says the host gate scores this row count faster: the caller runs it
     cand_cols = [c for c in enc_df.columns if pd.api.types.is_numeric_dtype(enc_df[c])]
     if not cand_cols:
@@ -515,10 +522,17 @@ def local_mi_gate_dispersion_resident(
         r = recipes.get(c) if isinstance(recipes, dict) else None
         if not r or "x_i" not in r or "x_j" not in r or "edges" not in r or "bin_mean" not in r or "bin_std" not in r or "kind" not in r:
             return None
-        col_specs.append({
-            "name": c, "x_i": r["x_i"], "x_j": r["x_j"], "edges": r["edges"],
-            "bin_mean": r["bin_mean"], "bin_std": r["bin_std"], "kind": r["kind"],
-        })
+        col_specs.append(
+            {
+                "name": c,
+                "x_i": r["x_i"],
+                "x_j": r["x_j"],
+                "edges": r["edges"],
+                "bin_mean": r["bin_mean"],
+                "bin_std": r["bin_std"],
+                "kind": r["kind"],
+            }
+        )
 
     from ._unified_fe_gate import raw_mi_noise_floor, _coerce_y_classes
 

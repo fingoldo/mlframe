@@ -102,12 +102,12 @@ except Exception as e:  # the dispatcher falls back to the measured heuristic wh
     _GATE_BATCH_SPEC = None
 
 
-def _use_device(n_designs: int) -> bool:
+def _use_device(n_designs: int, *, operands: object = None) -> bool:
     """Whether ``n_designs`` candidates should take the fused device probe: the KTC's tuned choice, or the measured fallback when no entry exists yet."""
     if _GATE_BATCH_SPEC is None:
         return _gate_batch_fallback_choice(n_designs) == "device"
     try:
-        return str(_GATE_BATCH_SPEC.choose(n_designs=int(n_designs))) == "device"
+        return str(_GATE_BATCH_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_designs=int(n_designs))) == "device"
     except Exception as exc:
         log_throttle(logger, "_fe_accuracy_gate_batched.use_device", logging.WARNING, "fe_accuracy_gate_batch: KTC choose() failed (%s: %s); the measured crossover decides", type(exc).__name__, exc)
         return _gate_batch_fallback_choice(n_designs) == "device"

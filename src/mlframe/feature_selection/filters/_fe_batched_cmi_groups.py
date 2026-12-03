@@ -29,7 +29,7 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
     """``CMI(x; y | z)`` in nats (Miller-Madow plug-in, the value of ``batched_cmi_gpu`` per column) of every column of every group, concatenated in the order of the groups.
 
     ``groups`` is ``[(x_cols (n, m) codes, z (n,) codes, kz), ...]``: the candidate codes of the group, its conditioning code and the level count of ``z``; ``kx`` / ``ky`` are the level counts of the candidate
-    codes and of ``y`` for all groups. The codes must be non-negative and below their level counts (the caller checks them: no range guard runs here). Returns a host float64 vector; with ``return_cards`` a list with one
+    codes and of ``y`` for all groups. The codes must be non-negative and below their level counts (the caller checks them: no range guard runs here). Returns a host double-precision vector; with ``return_cards`` a list with one
     ``(cmi (m,), k_z, k_xz (m,), k_yz, k_xyz (m,))`` per group (the occupied-cell counts of the analytic null, the form of ``batched_cmi_gpu(..., return_cards=True)``) from the same one read."""
     import cupy as cp
 
@@ -56,9 +56,11 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
         # the assembly of ``_cmi_assemble`` with the y/z terms as device scalars: max((h_xz - h_xyz + (h_yz - h_z)) - ((k_xyz - k_xz) + (k_z - k_yz)) / 2n, 0)
         cmi = cp.maximum((h_xz - h_xyz + (h_yz - h_z)) - ((k_xyz - k_xz) + (k_z - k_yz)) * (1.0 / (2.0 * nf)), 0.0)
         if return_cards:
-            as_f64 = lambda v: v.astype(cp.float64).ravel()  # noqa: E731 - the counts are exact in double
+            # Intentional float64: the integer counts and their entropy sums are exact in double precision
+            as_f64 = lambda v: v.astype(cp.float64).ravel()  # noqa: E731
             outs.append(cp.concatenate([as_f64(cmi), as_f64(k_z), as_f64(k_xz), as_f64(k_yz), as_f64(k_xyz)]))
         else:
+            # Intentional float64: the CMI sums of the batch are returned in double precision, like the per-group kernels
             outs.append(cmi.astype(cp.float64).ravel())
     flat = np.asarray(cp.asnumpy(cp.concatenate(outs)), dtype=np.float64)  # Intentional float64: CMI statistic vector
     if not return_cards:

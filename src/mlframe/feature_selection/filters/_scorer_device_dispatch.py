@@ -70,7 +70,7 @@ def remember_scorer_spec(name: str, spec: Any) -> Any:
     return spec
 
 
-def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[], list] | None" = None) -> bool:
+def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[], list] | None" = None, *, operands: object = None) -> bool:
     """True when scorer ``name`` should run on the device for this size: the forced backend, else no usable GPU -> host, else the scorer's own
     kernel-tuning entry over (n_rows, n_cols) (async sweep ``sweep``), else the work fallback."""
     forced = _FORCED.get()
@@ -89,7 +89,7 @@ def scorer_device_choice(name: str, n_rows: int, n_cols: int, sweep: "Callable[[
         spec = _SPECS.get(name)
     if spec is not None:
         try:
-            return bool(str(spec.choose(n_rows=int(n_rows), n_cols=int(n_cols))) == "device")
+            return bool(str(spec.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_cols=int(n_cols))) == "device")
         except Exception as exc:
             log_throttle(logger, "_scorer_device_dispatch.spec_choose_failed", logging.WARNING, "scorer %s: tuning-entry choice failed (%r); work-size fallback %s", name, exc, fallback)
             return fallback == "device"

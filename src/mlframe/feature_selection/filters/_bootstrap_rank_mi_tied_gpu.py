@@ -176,7 +176,7 @@ extern "C" __global__ void tied_replicate_mi(const short* __restrict__ rk, const
 _MODULE = RawModuleCache(render(_SRC))
 
 
-def use_device_tied(n_rows: int) -> bool:
+def use_device_tied(n_rows: int, *, operands: object = None) -> bool:
     """Whether ``n_rows`` rows take the device counting sort: ``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path, else the per-host tuner (fallback: the device
     from ``DEVICE_TIED_MIN_ROWS`` rows)."""
     from ._gpu_policy import gpu_globally_disabled
@@ -189,7 +189,7 @@ def use_device_tied(n_rows: int) -> bool:
     if _SPEC is None:
         return _bootstrap_tied_fallback_choice(int(n_rows)) == "device"
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_bootstrap_rank_tied_device: KTC choose() failed, using the fallback: %s", exc)
         return _bootstrap_tied_fallback_choice(int(n_rows)) == "device"

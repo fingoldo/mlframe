@@ -44,6 +44,6 @@ def test_oversize_pairs_use_the_host(monkeypatch):
     _needs_gpu()
     fd, a, b, nb = _data()
     monkeypatch.setattr(g, "_MAX_CELLS", 40)
-    monkeypatch.setattr(g, "entropy_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(g, "entropy_device_chosen", lambda n, k, **_k: True)
     assert np.isnan(g.joint_entropies_gpu(fd, a, b, nb)).any()
     np.testing.assert_allclose(M.joint_entropies_of_pairs(fd, a, b, nb), M._joint_entropies_host(fd, a, b, nb), rtol=1e-12, atol=1e-12)

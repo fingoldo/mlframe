@@ -292,7 +292,7 @@ def test_interaction_backend_choice_follows_the_tuner_entry(monkeypatch):
     assert ktc._SPEC is not None and set(ktc._SPEC.axes) == {"cells", "trees"}
     assert ktc._fallback(900_000, 100) == "numba" and ktc._fallback(3_600_000, 100) == "gpu"
     seen = []
-    monkeypatch.setattr(ktc, "use_gpu", lambda cells, trees: (seen.append((cells, trees)), True)[1])
+    monkeypatch.setattr(ktc, "use_gpu", lambda cells, trees, **_k: (seen.append((cells, trees)), True)[1])
     assert mod._interaction_gpu_pays(800, 20, 30) is True
     assert seen == [(800 * 20 * 20, 30)]
 

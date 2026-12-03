@@ -239,13 +239,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def added_device_chosen(n: int, k: int) -> bool:
+def added_device_chosen(n: int, k: int, *, operands: object = None) -> bool:
     """Whether ``k`` candidates over ``n`` rows take their G statistics on the device: the per-host cache by rows x candidates, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(k)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         logger.debug("added_information_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS
@@ -259,7 +259,7 @@ def added_information_p_multi(groups: "list[tuple[list[np.ndarray], np.ndarray, 
 
     total = sum(len(c) for c, _s, _d in groups)
     n = int(length_of(y))
-    if len(groups) > 1 and total > 1 and n > 0 and added_device_chosen(n, total):
+    if len(groups) > 1 and total > 1 and n > 0 and added_device_chosen(n, total, operands=(y,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 
@@ -332,7 +332,7 @@ def added_information_p_many(candidates: "list[np.ndarray]", source: "np.ndarray
         s, bs = source_dense if source_dense is not None else _dense_codes(source)
     p: "list[float]" = [float("nan")] * k
     todo = list(range(k))
-    if k > 1 and n > 0 and added_device_chosen(n, k):
+    if k > 1 and n > 0 and added_device_chosen(n, k, operands=(candidates[0],)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

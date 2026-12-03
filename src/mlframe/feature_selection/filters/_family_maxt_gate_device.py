@@ -39,6 +39,47 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     return out
 
 
+#: Bytes of host codes the device gate uploads for one family; a larger family keeps the host gate (its streamed path bounds host memory).
+_UPLOAD_MAX_BYTES = 256 << 20
+
+
+def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
+    """``([device matrix], widths)`` of a family of plain host integer code matrices, uploaded as one stacked device array; ``None`` when a batch is not a 2-D integer host
+    array of the code types the bit-set pack reads, the rows differ, the family is above ``_UPLOAD_MAX_BYTES``, no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
+    try:
+        from ._batch_mi_noise_gate_bits import _C_TYPES
+        from ._gpu_policy import cuda_available_for_run
+
+        import os
+
+        if not batches or not cuda_available_for_run() or os.environ.get("MLFRAME_FAMILY_GATE_UPLOAD", "1").strip().lower() in ("0", "false", "off", "no"):
+            return None
+        mats = []
+        for b in batches:
+            if type(b).__module__.split(".", 1)[0] != "numpy" or getattr(b, "ndim", 0) != 2 or b.dtype not in _C_TYPES:
+                return None
+            mats.append(b)
+        if len({int(m.shape[0]) for m in mats}) != 1 or sum(int(m.nbytes) for m in mats) > _UPLOAD_MAX_BYTES:
+            return None
+        import cupy as cp
+
+        dtype = np.result_type(*[m.dtype for m in mats])
+        if dtype not in _C_TYPES:
+            return None
+        # the family is built column-major (one row per code column: each batch's columns are contiguous copies) and transposed on the device: concatenating ~1200 (n, 1) columns
+        # along axis 1 wrote one byte at a stride of the family width (35 ms a call at 10000 rows, against 10 ms for this)
+        widths = [int(m.shape[1]) for m in mats]
+        rows = np.empty((sum(widths), int(mats[0].shape[0])), dtype=dtype)
+        at = 0
+        for m, w in zip(mats, widths):
+            rows[at : at + w] = m.T
+            at += w
+        return [cp.ascontiguousarray(cp.asarray(rows).T)], widths
+    except Exception as exc:  # no device or an upload failure: the host gate answers
+        log_throttle(logger, "family_gate_upload_failed", logging.WARNING, "family gate: the host codes could not be uploaded (%s: %s); the host gate runs", type(exc).__name__, exc)
+        return None
+
+
 def _merged_device_codes(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
     """``(parts, widths)`` of a family made only of lazy columns of resident chunks: every run of consecutive columns of one chunk is ONE slice of its device matrix, cut by index arithmetic (no per-column
     view is made or inspected). ``None`` when a batch is not such a column or a chunk has no device copy."""
@@ -199,7 +240,7 @@ class _FamilyOnDevice:
     """The column bit sets of one family on the device, with the observed-MI and null-maximum evaluations over them."""
 
     def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
-        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module
+        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module, pack_tiles
         from ._family_maxt_cuda_bits import null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
@@ -256,37 +297,39 @@ class _FamilyOnDevice:
             px = cp.zeros((kg, cap), dtype=cp.int64)
             if layout is not None:
                 # every batch of the group in ONE launch: the group's columns are the threads, the batch of each found by binary search; 101591 launches of 3 to 10 threads each before
-                _pack_multi = _pack_module(cp, cap, self.n_y, layout[0]).get_function("pack_bins_multi")
-                _bb = block_size_for(_pack_multi, work_items=kg)
-                _pack_multi(
-                    ((kg + _bb - 1) // _bb, words),
-                    (_bb,),
-                    (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
-                )
+                for _b0, _capt in pack_tiles(cap):  # a column of more than PACK_TILE_BINS bins is packed one bin tile per launch
+                    _pack_multi = _pack_module(cp, cap, self.n_y, layout[0], _b0, _capt).get_function("pack_bins_multi")
+                    _bb = block_size_for(_pack_multi, work_items=kg)
+                    _pack_multi(
+                        ((kg + _bb - 1) // _bb, words),
+                        (_bb,),
+                        (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
+                    )
             else:
                 for codes, p0, p1 in zip(parts, starts[:-1], starts[1:]):
                     lo, hi = max(g0, int(p0)), min(g1, int(p1))
                     if lo >= hi:
                         continue
-                    pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype]).get_function("pack_bins")
                     width = hi - lo
-                    bins_block = block_size_for(pack_bins, work_items=width)
-                    pack_bins(
-                        ((width + bins_block - 1) // bins_block, words),
-                        (bins_block,),
-                        (
-                            codes,
-                            np.int64(n),
-                            np.int32(codes.shape[1]),
-                            np.int32(lo - int(p0)),
-                            np.int32(width),
-                            np.int32(words),
-                            np.int32(kg),
-                            np.int32(lo - g0),
-                            bits,
-                            px,
-                        ),
-                    )
+                    for _b0, _capt in pack_tiles(cap):
+                        pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype], _b0, _capt).get_function("pack_bins")
+                        bins_block = block_size_for(pack_bins, work_items=width)
+                        pack_bins(
+                            ((width + bins_block - 1) // bins_block, words),
+                            (bins_block,),
+                            (
+                                codes,
+                                np.int64(n),
+                                np.int32(codes.shape[1]),
+                                np.int32(lo - int(p0)),
+                                np.int32(width),
+                                np.int32(words),
+                                np.int32(kg),
+                                np.int32(lo - g0),
+                                bits,
+                                px,
+                            ),
+                        )
             self.groups.append((g0, g1, bits, px, self.table[px].sum(axis=1)))
             occupied.append((px > 0).sum(axis=1))
         self.nx_occ = cp.asnumpy(cp.concatenate(occupied).astype(cp.int16)).astype(np.int64)  # occupied-level counts are at most MAX_BINS: int16 over the bus
@@ -340,8 +383,13 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
     """Family-wise pass flags of resident device batches (see ``family_pass_batches``), or ``None`` when the device path does not apply. ``decide`` limits the exact test to the batches whose flag is read."""
     merged = _merged_device_codes(batches)
     devs = None if merged is not None else _device_codes(batches)
+    uploaded = None
     if merged is None and devs is None:
-        return None
+        # host integer code batches: one upload of the family (2000 columns x 5000 rows of int8 is 10 MB) instead of the host permutation gate (about 120 s a pair at 5000 rows)
+        uploaded = _uploaded_host_family(batches)
+        if uploaded is None:
+            return None
+        merged = uploaded
     try:
         import cupy as cp
 
@@ -356,7 +404,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             widths = [int(d.shape[1]) for d in devs]
             devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
-        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="device")
+        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="host-uploaded" if uploaded is not None else "device")
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:

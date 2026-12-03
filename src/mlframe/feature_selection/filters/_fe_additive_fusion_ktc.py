@@ -89,7 +89,7 @@ except Exception as e:
     _SPEC = None
 
 
-def fusion_use_device(n: int) -> bool:
+def fusion_use_device(n: int, *, operands: object = None) -> bool:
     """Whether the additive-fusion proposal over ``n`` rows runs resident (outside STRICT-resident, which forces it): the per-host tuning cache, else the row mark. ``MLFRAME_FE_FUSION_DEVICE=0|1`` forces a side."""
     import os
 
@@ -99,7 +99,7 @@ def fusion_use_device(n: int) -> bool:
     if _SPEC is None:
         return _fallback_choice(n) == "device"
     try:
-        return str(_SPEC.choose(n_samples=int(n))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n))) == "device"
     except Exception as exc:
         log_throttle(logger, "_fe_additive_fusion_ktc.fusion_use_device", logging.WARNING, "fusion_use_device: KTC choose() failed, using the row mark: %s", exc)
         return _fallback_choice(n) == "device"

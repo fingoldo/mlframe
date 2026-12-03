@@ -426,14 +426,14 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def operand_table_device_chosen(n_rows: int, n_operands: int = 0) -> bool:
+def operand_table_device_chosen(n_rows: int, n_operands: int = 0, *, operands: object = None) -> bool:
     """Whether the plain columns of the operand table are rebuilt on the device (else the host table is uploaded): the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _FORCE_DEVICE:
         return True
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(
             logger,

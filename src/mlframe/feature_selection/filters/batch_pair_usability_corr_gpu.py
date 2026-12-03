@@ -851,12 +851,12 @@ except Exception as e:  # best-effort: without a tuner entry the dispatcher keep
     _SPEC = None
 
 
-def _device_wins(n_pairs: int) -> bool:
+def _device_wins(n_pairs: int, *, operands: object = None) -> bool:
     """Whether ``n_pairs`` pairs take the warp kernel: the per-host kernel-tuning cache decides, the fallback is the device."""
     if _SPEC is None:
         return True
     try:
-        return str(_SPEC.choose(n_samples=int(n_pairs))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_pairs))) == "device"
     except Exception as exc:
         log_throttle(
             logger, "fe_pair_usability_corr_backend_choose_failed", logging.WARNING,

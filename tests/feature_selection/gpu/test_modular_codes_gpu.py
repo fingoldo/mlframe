@@ -82,7 +82,7 @@ def test_the_pool_choice_asks_the_tuner_outside_the_strict_path_and_keeps_the_st
     monkeypatch.setattr("mlframe.feature_selection.filters._gpu_policy.gpu_globally_disabled", lambda: False)
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_usability_signal._crit_np_dtype", lambda: np.float32)
     asked = []
-    monkeypatch.setattr(M, "modular_device_chosen", lambda n: asked.append(n) or True)
+    monkeypatch.setattr(M, "modular_device_chosen", lambda n, **_k: asked.append(n) or True)
     monkeypatch.setattr(Q, "_device_min_elements", lambda: Q.DEVICE_MIN_ELEMENTS)
     assert M._use_device(2_000_000) is True and asked == [2_000_000]
     monkeypatch.setattr(Q, "_device_min_elements", lambda: Q.STRICT_DEVICE_MIN_ELEMENTS)

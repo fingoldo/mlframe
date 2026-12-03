@@ -35,7 +35,7 @@ _PERMNULL_SWEEP_NPERM = [25, 200]
 _PERMNULL_SALT = 2  # bumped to invalidate any region tuned under the old (far too loose) 5e-2 equivalence tol
 
 
-def permnull_use_resident(n: int, ncand: int, nperm: int) -> bool:
+def permnull_use_resident(n: int, ncand: int, nperm: int, *, operands: object = None) -> bool:
     """Per-host engage decision for the resident-GPU permutation-null floor, from the kernel_tuning_cache.
 
     Returns ``True`` (use the resident GPU path) only on a measured-faster cache hit; ``False`` on a miss /
@@ -60,7 +60,7 @@ def permnull_use_resident(n: int, ncand: int, nperm: int) -> bool:
     nb = min(_PERMNULL_SWEEP_NCAND, key=lambda b: abs(b - int(ncand)))
     pb = min(_PERMNULL_SWEEP_NPERM, key=lambda b: abs(b - int(nperm)))
     try:
-        choice = _PERMNULL_SPEC.choose(n_samples=int(n), ncand=int(nb), nperm=int(pb))
+        choice = _PERMNULL_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), ncand=int(nb), nperm=int(pb))
     except Exception as e:
         log_throttle(logger, "_permutation_null_resident_ktc.permnull_use_resident", logging.WARNING, "permnull_use_resident: KTC choose() failed, caller stays on the exact host njit kernel: %s", e)
         return False

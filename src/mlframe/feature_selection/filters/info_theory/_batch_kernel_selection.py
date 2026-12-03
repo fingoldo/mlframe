@@ -36,7 +36,7 @@ def _batch_mi_kernel_fallback_choice(n_rows: int, n_cols: int) -> str:
     return "v3"
 
 
-def select_batch_mi_kernel(n_rows: int, n_cols: int) -> Callable:
+def select_batch_mi_kernel(n_rows: int, n_cols: int, *, operands: object = None) -> Callable:
     """Return the batched FE-candidate MI kernel (``batch_mi_with_noise_gate`` v1 or the fused v2) for this
     (n_rows, n_cols) on this host. Routed through ``pyutilz.system.kernel_tuning_cache`` (per-host cache,
     code-version checked, async background sweep, measurement-backed fallback) - NOT a hardcoded threshold.
@@ -51,7 +51,7 @@ def select_batch_mi_kernel(n_rows: int, n_cols: int) -> Callable:
         return cast(Callable, batch_mi_with_noise_gate_v3)
     choice = "v3"
     try:
-        choice = str(_BATCH_MI_SPEC.choose(n_rows=int(n_rows), n_cols=int(n_cols))) if _BATCH_MI_SPEC is not None else "v3"
+        choice = str(_BATCH_MI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_cols=int(n_cols))) if _BATCH_MI_SPEC is not None else "v3"
     except Exception as exc:
         # a genuine kernel-selection bug silently degrades
         # every fit to the hardcoded v2 default with no diagnostic trail.

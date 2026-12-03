@@ -422,7 +422,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
     if try_tied_device and arr.dtype == np.float32 and arr.shape[1] > 0:
         from ._bootstrap_rank_mi_tied_gpu import use_device_tied
 
-        if use_device_tied(n):
+        if use_device_tied(n, operands=(arr,)):
             tied = _tied_on_device(arr, prep, int(n_bins), n_rep)
             if tied is not None:
                 mi_t, done_t, ok_t = tied
@@ -436,7 +436,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
     if arr.dtype == np.float32:
         from ._bootstrap_rank_mi_gpu import distinct_walk_gpu, use_device_walk
 
-        if use_device_walk(n):
+        if use_device_walk(n, operands=(arr,)):
             on_device = distinct_walk_gpu(arr, prep, int(n_bins))  # the fully distinct finite columns; the others stay on the host walk below
             if on_device is not None:
                 mi_dev, done = on_device

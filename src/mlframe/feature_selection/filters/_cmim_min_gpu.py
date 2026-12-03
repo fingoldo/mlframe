@@ -298,7 +298,7 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def cmim_min_on_device(n_rows: int) -> bool:
+def cmim_min_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a block of candidates of ``n_rows`` rows is scored on the device: ``MLFRAME_CMIM_MIN_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_CMIM_MIN_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -306,7 +306,7 @@ def cmim_min_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("cmim_min_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -327,7 +327,7 @@ def cmim_min_scores(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], allo
     :func:`candidate_block_width`. ``None`` when the codes are out of range or the joint table is too large (the caller keeps its older paths)."""
     n = int(x.shape[1]) if x.ndim == 2 else 0
     width = candidate_block_width(n)
-    on_device = cmim_min_on_device(n)
+    on_device = cmim_min_on_device(n, operands=(x,))
     parts = []
     for a in range(0, int(x.shape[0]), width):
         block, mask = x[a : a + width], allowed[:, a : a + width]

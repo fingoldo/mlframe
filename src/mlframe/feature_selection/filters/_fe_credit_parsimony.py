@@ -30,6 +30,16 @@ from ._unary_credit_stats import has_continuous_target_values
 
 logger = logging.getLogger(__name__)
 
+
+def _host_column(values):
+    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
+    if hasattr(values, "__cuda_array_interface__"):
+        import cupy as cp
+
+        return cp.asnumpy(values)
+    return values
+
+
 #: A column is removable when its removal costs less than this share of the variance of ``y`` in out-of-fold R^2, on both legs.
 R2_DROP = 0.003
 #: Rows of the design (a seeded draw above it), ridge folds and strength (per row, relative to the column count), hat functions per column of the smooth leg.
@@ -85,6 +95,10 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     One removal per round, the one that costs least; the design shrinks after every removal so a later column is judged against what is left."""
     n = columns.shape[0]
     folds = np.random.default_rng(seed).permutation(n) % FOLDS
+    # the target is bounded like the columns: a column clipped at 8 standard deviations cannot follow a target whose tail is 80 standard deviations out (``a ** 2 / b`` with b uniform on (0, 1): kurtosis 3560), so
+    # the out-of-fold error was the error on a few rows and ranked the columns by it, a composite that IS the signal (correlation 1.000) came out as removable. Unchanged when nothing is clipped: the losses are
+    # relative to the variance and the ridge solution is linear in the target.
+    y = _standardise(np.asarray(y, dtype=np.float64)[:, None])[:, 0]  # Intentional float64: held-out error statistics of the parsimony pass
     design = _standardise(columns)
     # the linear term of the column rides in its block, so the coarse hats are not asked to rebuild a straight line (without it a second column that merely re-orders the same variable looked useful by refining the hats)
     smooth = [np.hstack([design[:, [j]], rank_hats(columns[:, j])]) for j in range(columns.shape[1])]
@@ -135,9 +149,10 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         columns: list[Any] = []
         labels: list[Any] = []
         removable: list[Any] = []
+        drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
         for nm in raw_names:
             if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
-                if nm in credited_sources:
+                if drop_raw and nm in credited_sources:
                     removable.append(len(columns))
                 # Intentional float64: held-out error statistics of the parsimony pass
                 columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
@@ -145,11 +160,9 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         for recipe in recipes:
             try:
                 # Intentional float64: held-out error statistics of the parsimony pass
-                values = np.asarray(replay_candidate_continuous(recipe, X, apply_recipe), dtype=np.float64).ravel()
+                values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
             except Exception as exc:  # an unreplayable column stays, untouched
-                log_throttle(
-                    logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc
-                )
+                log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
                 continue
             if values.shape[0] != len(X) or not np.isfinite(values).all():
                 continue
@@ -171,14 +184,18 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         return False, selected_vars
     if not dropped:
         return False, selected_vars
-    drop_raw = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
-    drop_eng = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
+    raw_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
+    eng_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
     if verbose:
-        logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(drop_raw | drop_eng))
-    keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in drop_eng]
+        logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(raw_to_drop | eng_to_drop))
+    keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in eng_to_drop]
     self._engineered_recipes_ = [self._engineered_recipes_[i] for i in keep_pos]
-    self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in drop_eng]
-    new_selected = [v for v in selected_vars if str(cols[int(v)]) not in drop_raw]
-    self.support_ = np.array(new_selected, dtype=np.int64)
-    self.n_features_ = len(new_selected) + len(self._engineered_recipes_)
+    self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in eng_to_drop]
+    new_selected = [v for v in selected_vars if str(cols[int(v)]) not in raw_to_drop]
+    # the raw columns the passes before this one re-attached live in ``support_`` only (the list this pass is handed does not hold them): the support is edited, not replaced by that list, or every
+    # re-attached raw operand went with the first engineered column dropped here
+    current = getattr(self, "support_", None)
+    kept_support = new_selected if current is None else [int(v) for v in current if str(cols[int(v)]) not in raw_to_drop]
+    self.support_ = np.array(kept_support, dtype=np.int64)
+    self.n_features_ = len(kept_support) + len(self._engineered_recipes_)
     return True, new_selected

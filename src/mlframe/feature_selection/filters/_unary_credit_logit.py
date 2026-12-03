@@ -149,7 +149,7 @@ def _test_column(
     rows = np.ascontiguousarray(np.vstack([z_gate.T, zero_row]).astype(crit))  # (candidates + the zero row, n)
     offset_c = offset.astype(crit)
 
-    cp = _device_module() if backend_choice(n, rows.shape[0]) == "cuda" else None
+    cp = _device_module() if backend_choice(n, rows.shape[0], operands=(rows,)) == "cuda" else None
     device: "dict[str, Any]" = {}
     if cp is not None and fits_device(cp, n, rows.shape[0], BATCH, np.dtype(crit).itemsize):
         try:

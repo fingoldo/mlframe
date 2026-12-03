@@ -34,7 +34,7 @@ def test_extra_basis_resident_failure_warns(monkeypatch: pytest.MonkeyPatch, cap
 
     monkeypatch.setattr(strict, "fe_gpu_device_born_extra_basis_enabled", lambda: True)
     monkeypatch.setitem(sys.modules, "cupy", types.ModuleType("cupy"))
-    monkeypatch.setattr(mod, "extra_basis_device_chosen", lambda n: True)
+    monkeypatch.setattr(mod, "extra_basis_device_chosen", lambda n, **_k: True)
 
     def _boom(*_a, **_k):
         """Raise like a failing launch."""
@@ -59,7 +59,7 @@ def test_fourier_batch_device_fault_warns(monkeypatch: pytest.MonkeyPatch, caplo
 
     monkeypatch.setattr(entry, "fe_gpu_strict_resident_enabled", lambda: True)
     monkeypatch.setattr(env_switch, "fused_switch_enabled", lambda _name: True)
-    monkeypatch.setattr(mod, "fourier_device_chosen", lambda n: True)
+    monkeypatch.setattr(mod, "fourier_device_chosen", lambda n, **_k: True)
 
     def _fault(*_a, **_k):
         """Raise a linear-algebra fault."""

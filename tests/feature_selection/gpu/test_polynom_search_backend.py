@@ -54,7 +54,7 @@ def test_pair_search_route_follows_the_choice(monkeypatch, device):
 
     monkeypatch.setattr(cpo, "run_cupy_kernel_search", cupy_spy)
     monkeypatch.setattr(ho, "_run_random_batch_search", random_spy)
-    monkeypatch.setattr(pb, "polynom_device_chosen", lambda n: device)  # device_search_preferred imports it at call time
+    monkeypatch.setattr(pb, "polynom_device_chosen", lambda n, **_k: device)  # device_search_preferred imports it at call time
     rng = np.random.default_rng(0)
     x_a = rng.standard_normal(2000)
     x_b = rng.standard_normal(2000)

@@ -12,6 +12,7 @@ The estimate of a stage is, in order: the store's entry; a time the KTC holds fo
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 from typing import Any, Callable, Optional
@@ -63,8 +64,14 @@ class StageDurationStore:
 
     @staticmethod
     def key(stage: str, kind: str) -> str:
-        """The entry name of ``stage`` run on a machine of ``kind``."""
+        """The entry name of ``stage`` run on a machine of ``kind`` (the name a store written before the shape buckets holds its only entry under)."""
         return f"{stage}@{kind}"
+
+    @staticmethod
+    def bucket_key(stage: str, kind: str, rows: int, cols: int) -> str:
+        """The entry name of ``stage`` on ``kind`` for frames of about ``rows x cols``: the two sizes rounded to a power of two. A wall per cell is not constant over shapes (a warm-up fit of 20000 x 30 costs
+        4 times more per cell than 100000 x 100: fixed overheads), so an average that mixes shapes mis-plans both; each shape class keeps its own."""
+        return f"{stage}@{kind}#{round(math.log2(max(1, int(rows))))}x{round(math.log2(max(1, int(cols))))}"
 
     def _load(self) -> None:
         """Read the persisted entries; a missing or corrupt file starts empty."""
@@ -100,7 +107,7 @@ class StageDurationStore:
             return
         rate = float(wall_s) / cells
         with self._lock:
-            k = self.key(stage, kind)
+            k = self.bucket_key(stage, kind, rows, cols)
             e = self._entries.get(k)
             if e is None:
                 e = {"rate": rate, "n": 0.0}
@@ -114,10 +121,29 @@ class StageDurationStore:
     def estimate(self, stage: str, kind: str, rows: int, cols: int) -> Optional[float]:
         """The average wall per cell of ``stage`` on ``kind`` times the cells of ``rows x cols``, or ``None`` when nothing was recorded."""
         with self._lock:
-            e = self._entries.get(self.key(stage, kind))
+            e = self._entries.get(self.bucket_key(stage, kind, rows, cols))
+            if e is None:
+                e = self._nearest_locked(stage, kind, rows, cols)
         if e is None:
             return None
         return float(e["rate"]) * float(max(1, int(rows))) * float(max(1, int(cols)))
+
+    def _nearest_locked(self, stage: str, kind: str, rows: int, cols: int) -> "Optional[dict[str, float]]":
+        """The entry of the shape class nearest to ``rows x cols`` (in powers of two) for ``stage`` on ``kind``, else the unbucketed entry of an older store, else ``None``. The caller holds the lock."""
+        prefix = f"{self.key(stage, kind)}#"
+        want = (math.log2(max(1, int(rows))), math.log2(max(1, int(cols))))
+        best, best_distance = None, float("inf")
+        for name, entry in self._entries.items():
+            if not name.startswith(prefix):
+                continue
+            try:
+                r, c = name[len(prefix) :].split("x")
+                distance = abs(float(r) - want[0]) + abs(float(c) - want[1])
+            except ValueError:
+                continue
+            if distance < best_distance:
+                best, best_distance = entry, distance
+        return best if best is not None else self._entries.get(self.key(stage, kind))
 
     def entries(self) -> "dict[str, dict[str, float]]":
         """A copy of the entries."""

@@ -82,6 +82,82 @@ def kernel(cp: Any, real: Any) -> Any:
     return _MODULES["float" if np.dtype(real) == np.float32 else "double"].get(cp).get_function("abs_corr_finite_stats")
 
 
+# The zero-fill statistic (every non-finite entry of EITHER column read as 0, every row kept) in ONE block: the cupy chain of ``abs_corr_zerofill_gpu`` (two ``where``, two sums, four products, two maxima, a
+# stack and a read) is about eleven launches and a sync a call, and the pair path makes one call per operand of every scored pair. The sums are reduced in a fixed tree like the kernel above; the chain stays as
+# ``abs_corr_zerofill_gpu``, the reference of the equivalence test and the fallback.
+_SRC_ZEROFILL = render(
+    r"""
+extern "C" __global__ void abs_corr_zerofill_stats(const {REAL}* __restrict__ a, const {REAL}* __restrict__ b, const long long n, {ACC}* __restrict__ out) {
+    __shared__ {ACC} red[4][256];
+    const int t = threadIdx.x;
+    {ACC} sa = 0.0, sb = 0.0, amax = 0.0, bmax = 0.0;
+    for (long long i = t; i < n; i += blockDim.x) {
+        const {ACC} av = isfinite(({ACC})a[i]) ? ({ACC})a[i] : 0.0, bv = isfinite(({ACC})b[i]) ? ({ACC})b[i] : 0.0;
+        sa += av; sb += bv; amax = fmax(amax, fabs(av)); bmax = fmax(bmax, fabs(bv));
+    }
+    red[0][t] = sa; red[1][t] = sb; red[2][t] = amax; red[3][t] = bmax;
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {
+        if (t < s) { red[0][t] += red[0][t + s]; red[1][t] += red[1][t + s]; red[2][t] = fmax(red[2][t], red[2][t + s]); red[3][t] = fmax(red[3][t], red[3][t + s]); }
+        __syncthreads();
+    }
+    const {ACC} ma = red[0][0] / (({ACC})n), mb = red[1][0] / (({ACC})n), amax_all = red[2][0], bmax_all = red[3][0];
+    __syncthreads();
+    {ACC} saa = 0.0, sbb = 0.0, sab = 0.0;
+    for (long long i = t; i < n; i += blockDim.x) {
+        const {ACC} da = (isfinite(({ACC})a[i]) ? ({ACC})a[i] : 0.0) - ma, db = (isfinite(({ACC})b[i]) ? ({ACC})b[i] : 0.0) - mb;
+        saa += da * da; sbb += db * db; sab += da * db;
+    }
+    red[0][t] = saa; red[1][t] = sbb; red[2][t] = sab;
+    __syncthreads();
+    for (int s = blockDim.x >> 1; s > 0; s >>= 1) {
+        if (t < s) { red[0][t] += red[0][t + s]; red[1][t] += red[1][t + s]; red[2][t] += red[2][t + s]; }
+        __syncthreads();
+    }
+    if (t == 0) { out[0] = red[0][0]; out[1] = red[1][0]; out[2] = red[2][0]; out[3] = amax_all; out[4] = bmax_all; }
+}
+""",
+)
+_ZEROFILL_MODULES = {"float": RawModuleCache(_SRC_ZEROFILL.replace("{REAL}", "float")), "double": RawModuleCache(_SRC_ZEROFILL.replace("{REAL}", "double"))}
+
+
+def kernel_zerofill(cp: Any, real: Any) -> Any:
+    """``abs_corr_zerofill_stats`` for a column of dtype ``real`` (float32 or double precision); compile point of :func:`abs_corr_zerofill_fused` and of the register-pressure registry."""
+    return _ZEROFILL_MODULES["float" if np.dtype(real) == np.float32 else "double"].get(cp).get_function("abs_corr_zerofill_stats")
+
+
+def abs_corr_zerofill_fused(a_dev: Any, b: np.ndarray) -> float:
+    """:func:`abs_corr_zerofill_gpu` in one launch and one read of five doubles.
+
+    Both columns stay in their own precision on the card: two float32 columns (the criterion dtype of the pair path) are read as float32 and widened only inside the kernel, where the sums run in double
+    precision (a float32 running sum of a column at offset 1e7 keeps no variance); a pair that is not float32 on both sides is read as double, as the reference chain does. No widened copy is made."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters._fe_resident_operands import resident_operand
+
+    a = a_dev.ravel()
+    host_b = np.asarray(b)
+    if a.dtype == cp.float32 and host_b.dtype == np.float32:
+        bd = resident_operand(np.ascontiguousarray(host_b), ("zerofill_operand_f32",), dtype=np.float32).ravel()
+    else:
+        # Intentional float64: a pair that is not float32 on both sides is reduced from double storage, like the reference chain
+        a = a.astype(cp.float64, copy=False)
+        # Intentional float64: the second operand of that pair, for the same reason
+        bd = resident_operand(np.ascontiguousarray(np.asarray(host_b, dtype=np.float64)), ("zerofill_operand_f64",), dtype=np.float64).ravel()
+    n = int(a.shape[0])
+    if n == 0:
+        return 0.0
+    out = cp.empty(5, dtype=cp.float64)  # Intentional float64: the five reduced statistics are accumulated and kept in double precision
+    kernel_zerofill(cp, a.dtype)((1,), (256,), (a, bd, np.int64(n), out))  # launch-ok: one block reduces both columns in a fixed tree
+    va, vb, cab, amax, bmax = (float(v) for v in out.get())
+    if va <= n * (_DEGENERATE_REL_TOL * amax) ** 2 or vb <= n * (_DEGENERATE_REL_TOL * bmax) ** 2:
+        return 0.0
+    denom = (va * vb) ** 0.5
+    if denom <= 0.0:
+        return 0.0
+    return float(abs(cab / denom))
+
+
 def _check_target_rows(n: int, y: np.ndarray, y_finite: np.ndarray) -> None:
     """Raise when the target or its finite mask does not have the ``n`` rows of the device column: the kernel reads both at every row index."""
     if int(np.shape(y)[0]) != n or int(np.shape(y_finite)[0]) != n:

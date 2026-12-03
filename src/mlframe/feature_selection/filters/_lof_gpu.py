@@ -157,7 +157,7 @@ def lof_transform_gpu(X_new: np.ndarray, X_ref: np.ndarray, lrd_ref: np.ndarray,
         return None
 
 
-def use_device_lof(n_rows: int) -> bool:
+def use_device_lof(n_rows: int, *, operands: object = None) -> bool:
     """Whether ``n_rows`` rows are scored on the device: env override, else the per-host kernel-tuning cache, else the measured fallback."""
     forced = os.environ.get("MLFRAME_LOF_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -165,7 +165,7 @@ def use_device_lof(n_rows: int) -> bool:
     if _SPEC is None:
         return n_rows >= LOF_DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "_lof_gpu.ktc_choose", logging.WARNING, "fe_lof_device: KTC choose() failed (%s: %s); using the row-count fallback", type(exc).__name__, exc)
         return n_rows >= LOF_DEVICE_FALLBACK_ROWS

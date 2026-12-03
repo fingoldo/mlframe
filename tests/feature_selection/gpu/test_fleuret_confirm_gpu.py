@@ -102,7 +102,7 @@ def test_screen_selection_is_the_same_on_the_device_and_on_the_host(monkeypatch)
     monkeypatch.setattr(mod, "fleuret_confirm_batch", lambda *a, **k: calls.append(1) or real(*a, **k))
     chosen = {}
     for label, on_device in (("device", True), ("host", False)):
-        monkeypatch.setattr(mod, "fleuret_confirm_on_device", lambda n_rows, on=on_device: on)
+        monkeypatch.setattr(mod, "fleuret_confirm_on_device", lambda n_rows, on=on_device, **_k: on)
         MRMR._FIT_CACHE.clear()
         sel = MRMR(verbose=0, random_seed=0, n_jobs=1, fe_max_steps=0, full_npermutations=3).fit(X, y)
         chosen[label] = list(sel.get_feature_names_out())

@@ -392,7 +392,7 @@ def is_escalation_name(name: Any) -> bool:
     return text.startswith("esc_") or "esc_poly_" in text or "esc_fourier_" in text or "esc_chirp_" in text
 
 
-def propose_additive_fusions(
+def _propose_additive_fusions_unchecked(
     self,
     *,
     engineered_recipes: dict,
@@ -512,10 +512,94 @@ def propose_additive_fusions(
     return admitted, subsumed, subsumed_raws
 
 
+#: Relative slack of the out-of-fold check: the fused sum is kept unless its summed MAE exceeds the separate halves' by more than this share.
+FUSION_OOF_TOLERANCE = 0.01
+_FUSION_OOF_MAX_ROWS = 30_000
+
+
+def fusion_oof_gate_enabled() -> bool:
+    """Whether a fused sum must not worsen the out-of-fold error against its two halves (default on, owner decision 2026-12-02; ``MLFRAME_FE_FUSION_OOF_GATE=0`` turns it off)."""
+    import os
+
+    return os.environ.get("MLFRAME_FE_FUSION_OOF_GATE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def oof_mae_sum(features: np.ndarray, y: np.ndarray, seed: int = 0) -> float:
+    """Five-fold out-of-fold MAE of a ridge regression plus that of a 15-nearest-neighbour regression on standardised ``features`` (n, k): a linear and a local judge, the
+    pair the owner chose the NT_F2 contract with."""
+    from sklearn.linear_model import Ridge
+    from sklearn.model_selection import KFold
+    from sklearn.neighbors import KNeighborsRegressor
+
+    X = np.asarray(features, dtype=np.float64)  # Intentional float64: regression design of the out-of-fold check
+    X = (X - X.mean(axis=0)) / np.where(X.std(axis=0) > 0, X.std(axis=0), 1.0)
+    y = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: regression target
+    total = 0.0
+    for model in (Ridge(alpha=1.0), KNeighborsRegressor(n_neighbors=15)):
+        err = 0.0
+        for train, test in KFold(5, shuffle=True, random_state=int(seed)).split(X):
+            model.fit(X[train], y[train])
+            err += float(np.abs(model.predict(X[test]) - y[test]).sum())
+        total += err / y.size
+    return total
+
+
+def _fusion_keeps(fused: np.ndarray, half_a: np.ndarray, half_b: np.ndarray, y: np.ndarray, seed: int) -> bool:
+    """Whether the fused column is not worse out of fold than its two halves as separate columns (within ``FUSION_OOF_TOLERANCE``)."""
+    n = int(np.shape(y)[0])
+    if not (int(np.prod(np.shape(fused))) == int(np.prod(np.shape(half_a))) == int(np.prod(np.shape(half_b))) == n):  # shapes only: no copy of a lazy column
+        return True  # columns of another row set (a subsample decision): no check
+    rows = np.arange(n) if n <= _FUSION_OOF_MAX_ROWS else np.sort(np.random.default_rng(seed).choice(n, _FUSION_OOF_MAX_ROWS, replace=False))
+    f, a, b, t = (np.asarray(v, dtype=np.float64).ravel()[rows] for v in (fused, half_a, half_b, y))  # Intentional float64: regression check
+    finite = np.isfinite(f) & np.isfinite(a) & np.isfinite(b) & np.isfinite(t)
+    if finite.sum() < 50:
+        return True
+    fused_err = oof_mae_sum(f[finite, None], t[finite], seed)
+    split_err = oof_mae_sum(np.column_stack([a[finite], b[finite]]), t[finite], seed)
+    return fused_err <= split_err * (1.0 + FUSION_OOF_TOLERANCE)
+
+
+def propose_additive_fusions(self, **kwargs) -> tuple:
+    """:func:`_propose_additive_fusions_unchecked`, and with ``MLFRAME_FE_FUSION_OOF_GATE=1`` on a continuous target each fused sum is kept only when it does not worsen the
+    out-of-fold error of a ridge plus a nearest-neighbour regression against its two halves as separate columns; a refused fusion leaves its halves selected."""
+    admitted, subsumed, subsumed_raws = _propose_additive_fusions_unchecked(self, **kwargs)
+    y_cont = getattr(self, "_fe_prewarp_y_continuous_", None)
+    if not admitted or not fusion_oof_gate_enabled() or y_cont is None:
+        return admitted, subsumed, subsumed_raws
+    continuous = kwargs.get("engineered_continuous") or {}
+    kept, released = [], set()
+    for fusion in admitted:
+        recipe = fusion.get("recipe")
+        pa, pb = getattr(recipe, "nested_parent_a", None), getattr(recipe, "nested_parent_b", None)
+        va = continuous.get(getattr(pa, "name", None))
+        vb = continuous.get(getattr(pb, "name", None))
+        try:
+            keep = True if (va is None or vb is None) else _fusion_keeps(fusion["values"], va, vb, y_cont, int(kwargs.get("seed", 0)))
+        except Exception as exc:  # the check is advisory: a failure keeps the fusion as before
+            log_throttle(logger, "fusion_oof_gate_failed", logging.WARNING, "additive fusion: the out-of-fold check failed (%s: %s); the fusion is kept", type(exc).__name__, exc)
+            keep = True
+        if keep:
+            kept.append(fusion)
+        else:
+            released |= {getattr(pa, "name", None), getattr(pb, "name", None)}
+            if kwargs.get("verbose"):
+                logger.info("MRMR FE additive-fusion: %r refused by the out-of-fold check (the separate halves predict better)", fusion.get("name"))
+    if not released:
+        return admitted, subsumed, subsumed_raws
+    released.discard(None)
+    if not kept:
+        return [], set(), set()  # every fusion refused: no half and no raw operand is subsumed
+    # the raw operands a refused fusion would have subsumed are not attributed per fusion: none is dropped when any fusion is refused (they stay selectable)
+    return kept, subsumed - released, set()
+
+
 def _collect_engineered_candidates(newly_engineered_names, engineered_recipes, engineered_continuous, n_rows, raw_name_set, nbins, _pre):
     """Collect the newly engineered columns with their recipes and values."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin
 
+    from mlframe.feature_selection.filters._lazy_host_codes import prefetch_host
+
+    prefetch_host([engineered_continuous.get(nm) for nm in newly_engineered_names], _crit_np_dtype())  # the lazy candidate columns the loop reads, in one transfer
     for nm in newly_engineered_names:
         rec = engineered_recipes.get(nm)
         vals = engineered_continuous.get(nm)

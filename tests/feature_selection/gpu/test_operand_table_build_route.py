@@ -27,7 +27,7 @@ def test_rebuild_equals_the_cupy_unary_chain_exactly(monkeypatch):
     """Every batched column equals ``_unary_apply(cp, ...)`` cast to float32, value for value (NaN in the same cells), whatever the op-code order in the specs."""
     cp = _cp()
     table, specs = _inputs()
-    monkeypatch.setattr(ob, "operand_table_device_chosen", lambda n, p=0: True)
+    monkeypatch.setattr(ob, "operand_table_device_chosen", lambda n, p=0, **_k: True)
     dev, n_gpu, _n_cpu = ob.build_resident_operand_table(table, specs)
     assert n_gpu == len(specs)
     got = cp.asnumpy(dev)
@@ -42,7 +42,7 @@ def test_host_route_uploads_the_host_table(monkeypatch):
     """With the host chosen the builder returns the uploaded host table (no column built on the device)."""
     cp = _cp()
     table, specs = _inputs()
-    monkeypatch.setattr(ob, "operand_table_device_chosen", lambda n, p=0: False)
+    monkeypatch.setattr(ob, "operand_table_device_chosen", lambda n, p=0, **_k: False)
     dev, n_gpu, n_cpu = ob.build_resident_operand_table(table, specs)
     assert (n_gpu, n_cpu) == (0, table.shape[1])
     np.testing.assert_array_equal(cp.asnumpy(dev), table)
@@ -52,7 +52,7 @@ def test_spec_blocks_give_the_one_block_table(monkeypatch):
     """A budget of one raw operand per block cuts the specs into several blocks; the table equals the single-block table."""
     cp = _cp()
     table, specs = _inputs()
-    monkeypatch.setattr(ob, "operand_table_device_chosen", lambda n, p=0: True)
+    monkeypatch.setattr(ob, "operand_table_device_chosen", lambda n, p=0, **_k: True)
     whole, _, _ = ob.build_resident_operand_table(table, specs)
     blocks = ob._spec_blocks(specs, set(), table.shape[0], table.shape[0] * 8)
     assert len(blocks) > 1 and sum(len(b) for b in blocks) == len(specs)

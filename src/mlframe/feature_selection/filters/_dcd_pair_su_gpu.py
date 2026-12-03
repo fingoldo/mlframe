@@ -201,13 +201,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def entropy_device_chosen(n: int, k: int) -> bool:
+def entropy_device_chosen(n: int, k: int, *, operands: object = None) -> bool:
     """Whether ``k`` pairs over ``n`` rows take their joint entropies on the device: the per-host cache by rows x pairs, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(k)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         from mlframe.utils.log_throttle import log_throttle
 
@@ -217,7 +217,7 @@ def entropy_device_chosen(n: int, k: int) -> bool:
 
 def joint_entropies_dispatch(fd: np.ndarray, a_arr: np.ndarray, b_arr: np.ndarray, nb_arr: np.ndarray, host: Any) -> np.ndarray:
     """The joint entropies of the pairs: on the device when the tuned choice says so and a device is usable (pairs over the shared-memory limit, and every pair after a device fault, from ``host``), else ``host``."""
-    if a_arr.shape[0] and entropy_device_chosen(fd.shape[0], a_arr.shape[0]):
+    if a_arr.shape[0] and entropy_device_chosen(fd.shape[0], a_arr.shape[0], operands=(fd,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

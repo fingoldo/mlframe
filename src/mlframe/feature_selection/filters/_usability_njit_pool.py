@@ -459,7 +459,7 @@ _USABILITY_PARALLELISM_SPEC = kernel_tuner(
 )
 
 
-def _usability_backend_choice(n_rows: int, n_combos: int) -> str:
+def _usability_backend_choice(n_rows: int, n_combos: int, *, operands: object = None) -> str:
     """Per-host backend ('serial'/'parallel'/'gpu') for this (n_rows, n_combos) via the spec's
     choose(). Env override ``MLFRAME_USABILITY_POOL_BACKEND`` (njit|njit_parallel|gpu) forces a
     backend for testing (mirrors ``MLFRAME_MI_BACKEND``). The GPU choice is gated downstream on live
@@ -472,7 +472,7 @@ def _usability_backend_choice(n_rows: int, n_combos: int) -> str:
     if forced == "gpu":
         return "gpu"
     try:
-        return str(_USABILITY_PARALLELISM_SPEC.choose(n_rows=int(n_rows), n_combos=int(n_combos)))
+        return str(_USABILITY_PARALLELISM_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_combos=int(n_combos)))
     except Exception as e:
         log_throttle(logger, "_usability_njit_pool.choose", logging.WARNING, "kernel_tuning_cache choose() failed, using the size-based fallback: %s", e)
         return _usability_fallback_choice(int(n_rows), int(n_combos))

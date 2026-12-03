@@ -27,7 +27,8 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 logger = logging.getLogger(__name__)
 
 MAX_CLASSES = 25  # one class is the remainder of the others; the shared-memory kernel holds up to ``_MAX_CLASSES_V2`` stored classes
-MAX_BINS = 32  # the bin bit sets of one (column, word) are held in registers: ``MAX_BINS`` words per thread
+PACK_TILE_BINS = 32  # the bin bit sets of one (column, word) a pack launch holds in registers
+MAX_BINS = 128  # bins of a column the bit-set gates take, packed in tiles of PACK_TILE_BINS (the rice / knuth rules give 34 to 60 bins at 5000 to 20000 rows; above 32 the pair family gate ran on the host, 120 s a pair)
 _C_TYPES = {
     np.dtype(np.int8): "signed char",
     np.dtype(np.uint8): "unsigned char",
@@ -41,6 +42,12 @@ _BUDGET_CAP_BYTES = 768 * 1024 * 1024  # bit sets of one column group, at most
 _MIN_GROUP_COLUMNS = 1024
 
 _PACK_SRC = r"""
+#ifndef CAPT
+#define CAPT CAP
+#endif
+#ifndef B0
+#define B0 0
+#endif
 // coalescing-ok: the strided access is the per-column bin count px[kl * CAP + a], updated once per bin after the word loop: CAP atomics per thread against CAP times words coalesced bit-set writes
 extern "C" __global__ void pack_bins(const {DT}* __restrict__ disc, const long long n, const int k_total, const int k0, const int kg, const int words,
                                      const int kout, const int o0, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
@@ -48,21 +55,21 @@ extern "C" __global__ void pack_bins(const {DT}* __restrict__ disc, const long l
     const int w = blockIdx.y;
     if (kl >= kg) return;
     const int col = k0 + kl;
-    unsigned long long acc[CAP];
+    unsigned long long acc[CAPT];
     #pragma unroll
-    for (int a = 0; a < CAP; ++a) acc[a] = 0ull;
+    for (int a = 0; a < CAPT; ++a) acc[a] = 0ull;
     const long long r0 = (long long)w * 64;
     for (int r = 0; r < 64; ++r) {
         const long long row = r0 + r;
         if (row >= n) break;
         const int code = (int)disc[row * k_total + col];
         #pragma unroll
-        for (int a = 0; a < CAP; ++a) acc[a] |= ((unsigned long long)(code == a)) << r;
+        for (int a = 0; a < CAPT; ++a) acc[a] |= ((unsigned long long)(code == a + B0)) << r;
     }
     #pragma unroll
-    for (int a = 0; a < CAP; ++a) {
-        bits[((long long)a * words + w) * kout + o0 + kl] = acc[a];  // kout columns per bit-set row, this launch fills columns o0 .. o0 + kg
-        atomicAdd((unsigned long long*)&px[(long long)(o0 + kl) * CAP + a], (unsigned long long)__popcll(acc[a]));
+    for (int a = 0; a < CAPT; ++a) {
+        bits[((long long)(a + B0) * words + w) * kout + o0 + kl] = acc[a];  // kout columns per bit-set row, this launch fills columns o0 .. o0 + kg
+        atomicAdd((unsigned long long*)&px[(long long)(o0 + kl) * CAP + a + B0], (unsigned long long)__popcll(acc[a]));
     }
 }
 extern "C" __global__ void pack_cls(const int* __restrict__ y_all, const long long n, const int words, const int n_y,
@@ -108,21 +115,21 @@ extern "C" __global__ void pack_bins_multi(const unsigned long long* __restrict_
     const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
     const long long ldb = ld[b];
     const int col = g - bstart[b];
-    unsigned long long acc[CAP];
+    unsigned long long acc[CAPT];
     #pragma unroll
-    for (int a = 0; a < CAP; ++a) acc[a] = 0ull;
+    for (int a = 0; a < CAPT; ++a) acc[a] = 0ull;
     const long long r0 = (long long)w * 64;
     for (int r = 0; r < 64; ++r) {
         const long long row = r0 + r;
         if (row >= n) break;
         const int code = (int)disc[row * ldb + col];
         #pragma unroll
-        for (int a = 0; a < CAP; ++a) acc[a] |= ((unsigned long long)(code == a)) << r;
+        for (int a = 0; a < CAPT; ++a) acc[a] |= ((unsigned long long)(code == a + B0)) << r;
     }
     #pragma unroll
-    for (int a = 0; a < CAP; ++a) {
-        bits[((long long)a * words + w) * kg + kl] = acc[a];
-        atomicAdd((unsigned long long*)&px[(long long)kl * CAP + a], (unsigned long long)__popcll(acc[a]));
+    for (int a = 0; a < CAPT; ++a) {
+        bits[((long long)(a + B0) * words + w) * kg + kl] = acc[a];
+        atomicAdd((unsigned long long*)&px[(long long)kl * CAP + a + B0], (unsigned long long)__popcll(acc[a]));
     }
 }
 // coalescing-ok: lanes of a warp read adjacent columns of one batch row (disc[row * ld + col]); one thread walks the rows of its column with four independent loads in flight
@@ -153,15 +160,27 @@ _modules: dict = {}
 _LOCK = threading.Lock()
 
 
-def _pack_module(cp: Any, cap: int, n_y: int, c_type: str) -> Any:
-    """The compiled packing kernels for ``cap`` bins, ``n_y`` classes and one code type, built once per process."""
-    key = (cap, n_y, c_type)
+def _pack_module(cp: Any, cap: int, n_y: int, c_type: str, b0: int = 0, capt: "int | None" = None) -> Any:
+    """The compiled packing kernels for ``cap`` bins, ``n_y`` classes and one code type, built once per process. ``b0`` / ``capt``: the tile of bins ``b0 .. b0 + capt`` one launch
+    packs (the bit sets of a thread are registers, so a column of more than ``PACK_TILE_BINS`` bins is packed in tiles; the default packs all ``cap`` bins at once)."""
+    capt = int(cap) if capt is None else int(capt)
+    key = (cap, n_y, c_type, int(b0), capt)
     with _LOCK:
         mod = _modules.get(key)
         if mod is None:
-            mod = cp.RawModule(code=_PACK_SRC.replace("{DT}", c_type), options=(f"-DCAP={int(cap)}", f"-DNYC={int(n_y)}"))
+            opts = [f"-DCAP={int(cap)}", f"-DNYC={int(n_y)}"]
+            if b0 or capt != int(cap):
+                opts += [f"-DB0={int(b0)}", f"-DCAPT={capt}"]
+            mod = cp.RawModule(code=_PACK_SRC.replace("{DT}", c_type), options=tuple(opts))
             _modules[key] = mod
     return mod
+
+
+def pack_tiles(cap: int) -> "list[tuple[int, int]]":
+    """``(b0, capt)`` bin tiles of a ``cap``-bin pack: one tile up to ``PACK_TILE_BINS`` bins, else tiles of that width."""
+    if int(cap) <= PACK_TILE_BINS:
+        return [(0, int(cap))]
+    return [(b0, min(PACK_TILE_BINS, int(cap) - b0)) for b0 in range(0, int(cap), PACK_TILE_BINS)]
 
 
 _TYPED_MODULES: dict = {}
@@ -268,14 +287,15 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
         free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
         group = max(_MIN_GROUP_COLUMNS, min(_BUDGET_CAP_BYTES, free_bytes // 4) // (cap * words * 8))
         out = cp.empty((n_perm, k_total), dtype=table.dtype)
-        pack_bins = mod.get_function("pack_bins")
         for lo in range(0, k_total, group):
             hi = min(lo + group, k_total)
             kg = hi - lo
             bits = cp.empty((cap, words, kg), dtype=cp.uint64)
             px = cp.zeros((kg, cap), dtype=cp.int64)
-            bins_block = block_size_for(pack_bins, work_items=kg)
-            pack_bins(((kg + bins_block - 1) // bins_block, words), (bins_block,), (codes, np.int64(n), np.int32(k_total), np.int32(lo), np.int32(kg), np.int32(words), np.int32(kg), np.int32(0), bits, px))
+            for b0, capt in pack_tiles(cap):
+                pack_bins = (mod if (b0, capt) == (0, cap) else _pack_module(cp, cap, n_y, _C_TYPES[codes.dtype], b0, capt)).get_function("pack_bins")
+                bins_block = block_size_for(pack_bins, work_items=kg)
+                pack_bins(((kg + bins_block - 1) // bins_block, words), (bins_block,), (codes, np.int64(n), np.int32(k_total), np.int32(lo), np.int32(kg), np.int32(words), np.int32(kg), np.int32(0), bits, px))
             c_a = table[px].sum(axis=1)
             part = cp.empty((n_perm, kg), dtype=table.dtype)
             launch_family_null(cp, n_y, words, bits, n_x_all[lo:hi], cls, table, c_a, px, const_b, n, cap, kg, n_perm, part)
@@ -394,10 +414,10 @@ def _register_spec() -> Any:
 _SPEC = _register_spec()
 
 
-def noise_gate_backend_choice(n_samples: int, n_cols: int, n_classes: int, nbins: int) -> str:
+def noise_gate_backend_choice(n_samples: int, n_cols: int, n_classes: int, nbins: int, *, operands: object = None) -> str:
     """``"bits"`` or ``"hist"`` for this shape: the tuning-cache choice, or the measured-crossover fallback when the cache has no entry or fails."""
     try:
-        choice = str(_SPEC.choose(n_samples=int(n_samples), n_cols=int(n_cols), n_classes=int(n_classes), nbins=int(nbins)))
+        choice = str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_cols=int(n_cols), n_classes=int(n_classes), nbins=int(nbins)))
         if choice in ("bits", "hist"):
             return choice
     except Exception as exc:  # nosec B110 - a failed lookup takes the measured fallback

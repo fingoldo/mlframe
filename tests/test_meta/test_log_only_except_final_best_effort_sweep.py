@@ -159,11 +159,11 @@ def test_main_train_suite_target_distribution_site_marked_best_effort():
 
 
 def test_predict_main_from_models_sites_marked_best_effort():
-    """Both back-merge/quantile-crossing except handlers carry a marker."""
+    """The back-merge, quantile-alpha probe and quantile-crossing except handlers each carry a marker."""
     import mlframe.training.core._predict_main_from_models as predict_main
 
     src = comment_text(predict_main)
-    assert src.count("# best-effort:") == 2
+    assert src.count("# best-effort:") == 3
 
 
 def test_evaluation_calibration_policy_site_marked_best_effort():

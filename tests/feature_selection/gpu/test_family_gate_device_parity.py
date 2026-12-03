@@ -35,10 +35,12 @@ def test_device_flags_equal_host_flags(seed):
     assert host[0] and not host[1], host
 
 
-def test_the_device_gate_copies_back_no_codes_and_declines_host_batches():
-    """Scoring resident batches does not materialise their host copy; plain host batches make the device path decline (the host gate answers)."""
+def test_the_device_gate_copies_back_no_codes_and_uploads_host_batches(monkeypatch):
+    """Scoring resident batches does not materialise their host copy; plain host batches are uploaded in one transfer and scored on the device, unless the upload is switched off."""
     batches, y = _family(3)
     lazy = [LazyHostCodes(cp.asarray(b), np.int8) for b in batches]
     assert family_pass_batches_device(lazy, y, 0.01, 999, 0) is not None
     assert len(lazy) > 0 and all(lz._host is None for lz in lazy)
+    assert family_pass_batches_device(batches, y, 0.01, 999, 0) == family_pass_batches_device(lazy, y, 0.01, 999, 0)
+    monkeypatch.setenv("MLFRAME_FAMILY_GATE_UPLOAD", "0")
     assert family_pass_batches_device(batches, y, 0.01, 999, 0) is None

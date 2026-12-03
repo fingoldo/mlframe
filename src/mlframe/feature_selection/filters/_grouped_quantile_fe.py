@@ -691,7 +691,7 @@ def _prebinned_codes(frame: pd.DataFrame, cols: list, n_bins: int) -> dict:
         v = np.ascontiguousarray(np.stack(arrs[i : i + step]))
         codes = np.empty(v.shape, dtype=np.int16)
         nx = np.empty(v.shape[0], dtype=np.int64)
-        quantile_codes_block_auto(v, int(n_bins), codes, nx)
+        quantile_codes_block_auto(v, int(n_bins), codes, nx, host_consumer=True)  # the codes go to host dicts below
         out.update({c: codes[j].astype(np.int64) for j, c in enumerate(keep[i : i + step])})
     return out
 

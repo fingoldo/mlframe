@@ -124,7 +124,7 @@ def unique_columns_device(cp: Any, columns_first: Any) -> "tuple[np.ndarray, np.
         rep[order] = order[new_group][group_of_sorted]
         bad = cp.zeros(k, dtype=cp.int32)
         mod.get_function("same_partition")((k,), (_THREADS,), (columns_first, cp.asarray(rep), np.int64(n), np.int32(n_codes), bad), shared_mem=2 * n_codes * 4)  # launch-ok: one block per column, a stride loop over its rows
-        if bool(cp.asnumpy(bad).any()):
+        if bool(cp.asnumpy(bad.any())):  # one scalar read: the flag vector is all zeros in nearly every call
             return None
         keep = np.flatnonzero(rep == np.arange(k))
         slot = np.full(k, -1, dtype=np.int64)

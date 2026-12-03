@@ -95,10 +95,10 @@ def test_the_builder_follows_the_tuner_verdict(monkeypatch):
     called = []
     real = F.build_basis_fused
     monkeypatch.setattr(F, "build_basis_fused", lambda *a, **k: called.append(1) or real(*a, **k))
-    monkeypatch.setattr(F, "basis_fused_chosen", lambda n: False)
+    monkeypatch.setattr(F, "basis_fused_chosen", lambda n, **_k: False)
     loop = pw._build_basis_matrix_gpu(cp, "hermite", z, 4)
     assert not called
-    monkeypatch.setattr(F, "basis_fused_chosen", lambda n: True)
+    monkeypatch.setattr(F, "basis_fused_chosen", lambda n, **_k: True)
     fused = pw._build_basis_matrix_gpu(cp, "hermite", z, 4)
     assert called
     np.testing.assert_array_equal(cp.asnumpy(fused), cp.asnumpy(loop))

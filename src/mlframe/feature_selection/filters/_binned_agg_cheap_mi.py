@@ -77,12 +77,12 @@ except Exception as e:  # best-effort: without a tuner entry the row threshold d
     _SPEC = None
 
 
-def device_quantile_chosen(n_rows: int) -> bool:
+def device_quantile_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether a column of ``n_rows`` rows takes the device quantile: the per-host kernel-tuning cache, else ``_DEVICE_QUANTILE_MIN_N``."""
     if _SPEC is None:
         return int(n_rows) >= _DEVICE_QUANTILE_MIN_N
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "binagg_quantile_backend_choose_failed", logging.WARNING, "binagg_quantile_edges_backend: KTC choose() failed (%s: %s), using the row threshold.", type(exc).__name__, exc)
         return int(n_rows) >= _DEVICE_QUANTILE_MIN_N
@@ -92,7 +92,7 @@ def quantile_edges(x: np.ndarray, nbins: int) -> np.ndarray:
     """Inner quantile cut points (unique-deduped); code = searchsorted(edges, v, side='right')."""
     qs = np.linspace(0.0, 1.0, nbins + 1)[1:-1]
     x = np.asarray(x, dtype=np.float64)  # Intentional float64: the group and operand columns are binned by exact quantile edges from the host float64 values
-    if device_quantile_chosen(x.size):
+    if device_quantile_chosen(x.size, operands=(x,)):
         # Large column under the strict-resident path: one device sort + the order statistics numpy would read, bit-identical to np.quantile (~115 ms
         # per 1M-row column on the host).
         try:

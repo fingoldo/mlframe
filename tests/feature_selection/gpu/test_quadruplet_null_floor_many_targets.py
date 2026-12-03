@@ -56,7 +56,7 @@ def test_the_floor_with_one_product_build_equals_the_per_permutation_loop(monkey
 
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _gpu_resident_cross_basis as cb
 
-    monkeypatch.setattr(cb, "crossbasis_device_chosen", lambda n_rows: True)
+    monkeypatch.setattr(cb, "crossbasis_device_chosen", lambda n_rows, **_k: True)
     monkeypatch.setattr(Q, "_null_maxima_device", counting)
     fast = Q._quadruplet_null_engineered_mi_floor(raw, eng, y, **kw)
     assert calls["many"] > 0, "the device-born path declined although its per-host choice was forced to device"

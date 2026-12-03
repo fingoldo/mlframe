@@ -189,13 +189,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def moments_device_chosen(n: int, p: int) -> bool:
+def moments_device_chosen(n: int, p: int, *, operands: object = None) -> bool:
     """Whether ``p`` columns over ``n`` rows take their moments on the device: the per-host cache by the work ``n * p``, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(p)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         logger.debug("cond_bin_moments_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS
@@ -203,7 +203,7 @@ def moments_device_chosen(n: int, p: int) -> bool:
 
 def bin_moments_dispatch(codes: np.ndarray, cols: Sequence[np.ndarray], n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(count, mean, css)`` per column and bin: on the device when the tuned choice says so and a device is usable, else the numba loops. A device fault falls back to the host."""
-    if len(cols) and (hasattr(cols, "device") or moments_device_chosen(codes.shape[0], len(cols))):  # data already on the device never pays the upload
+    if len(cols) and (hasattr(cols, "device") or moments_device_chosen(codes.shape[0], len(cols), operands=(codes,))):  # data already on the device never pays the upload
         try:
             from ._gpu_policy import cuda_available_for_run
 

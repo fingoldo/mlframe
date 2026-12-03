@@ -591,7 +591,7 @@ def _pooled_shuffle_maxima(factors_data, pa, pb, nb, classes_y, fy, K, random_se
     y_perms = _sequential_label_shuffles(classes_y, K, random_seed)
     # One device launch replays all K shuffles for every pair when the host's tuning-cache entry prefers it (and the shape fits); the shuffles above are the same host draws either way.
     all_mis = None
-    if floor_backend_choice(n, n_pairs) == "cuda":
+    if floor_backend_choice(n, n_pairs, operands=(factors_data,)) == "cuda":
         all_mis = pair_mi_perm_matrix_cuda(factors_data, pa, pb, nb, y_perms, fy, cap)
     if all_mis is None:
         if device_only:

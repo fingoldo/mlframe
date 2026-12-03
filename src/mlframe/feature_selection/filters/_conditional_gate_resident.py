@@ -82,7 +82,7 @@ def _argmax_resident(arrs, tri):
             _h = np.ascontiguousarray(np.asarray(arrs[c], dtype=_crit_np_dtype()))
             if not all_finite_cached(_h):
                 return None  # host np.argmax NaN semantics differ -> keep the host path for a non-finite operand
-            if not _ops and not row_argmax_on_device(int(_h.shape[0])):
+            if not _ops and not row_argmax_on_device(int(_h.shape[0]), operands=(_h,)):
                 return None  # the per-host kernel-tuning cache prefers the host numba kernel at this row count
             _ops.append(resident_operand(_h, ("argmax_op", str(c)), dtype=_crit_np_dtype()))
         return row_argmax_cm(cp, _ops)  # first-max index as double, one launch (cp.argmax over the interleaved stack ran a 15 ms cub reduction)

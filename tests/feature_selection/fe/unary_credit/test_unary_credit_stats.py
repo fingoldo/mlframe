@@ -16,7 +16,7 @@ from mlframe.feature_selection.filters._unary_credit_stats import (
     curvature_basis,
     fit_form,
     has_continuous_target_values,
-    oof_replacement_gain,
+    oof_fold_gains,
     robust_scaled,
 )
 
@@ -99,8 +99,8 @@ def test_a_replacement_that_throws_the_linear_signal_away_is_not_a_candidate():
     """``cbrt`` of a sine on [-1, 1] explains some of the leftover curvature in an added-variable score and loses 8 percent of the held-out MAE as a replacement: the out-of-fold check refuses it, ``sin`` passes."""
     X, y = _sin_narrow(6000, 0)
     others = [X[:, 1]]
-    assert oof_replacement_gain(y, others, X[:, 0], fit_form("sin", X[:, 0])) > 0.0
-    assert oof_replacement_gain(y, others, X[:, 0], fit_form("cbrt", X[:, 0])) < 0.0
+    assert oof_fold_gains(y, others, X[:, 0], fit_form("sin", X[:, 0])).mean() > 0.0
+    assert oof_fold_gains(y, others, X[:, 0], fit_form("cbrt", X[:, 0])).mean() < 0.0
 
 
 def test_the_curvature_basis_is_orthonormal_to_the_design_and_empty_for_a_constant_column():

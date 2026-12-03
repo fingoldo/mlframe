@@ -445,7 +445,7 @@ def _materialise_one_unary(var, tr_name, tr_func, vals, transformed_vars, i, key
             from mlframe.feature_selection.filters._unary_elementwise_tuning import unary_elementwise_backend_choice
             # residency-aware: VRAM-resident input skips H2D, which flips the
             # numpy/cupy crossover (measured), so pass where ``vals`` lives.
-            _want_gpu = unary_elementwise_backend_choice(int(vals.size), array_location(vals)) == "cupy"
+            _want_gpu = unary_elementwise_backend_choice(int(vals.size), array_location(vals), operands=(vals,)) == "cupy"
             if _want_gpu and tr_name in gpu_compatible_unary_names():
                 try:
                     from mlframe.feature_selection.filters._gpu_policy import cuda_available_for_run

@@ -177,6 +177,41 @@ class LazyHostCodes:
         return getattr(self.host(), name)
 
 
+def prefetch_host(values: Any, dtype: Any) -> int:
+    """Host copies at ``dtype`` of the lazy float arrays among ``values`` in ONE device-to-host transfer; returns how many were read.
+
+    A loop that reads many lazy columns one by one (``np.asarray(lazy, dtype=...)``) made one blocking transfer each (24 to 29 a call site in a 10000 x 5 fit). The columns that qualify (float on the device,
+    one value per row, the same length, ``dtype`` a float not wider than the device one, no host copy of that dtype yet) are cast on the device exactly as ``host_as`` casts one, stacked and copied once, and
+    each gets the row that ``host_as`` would have produced; everything else is left to the per-array path."""
+    want = np.dtype(dtype)
+    if want.kind != "f":
+        return 0
+    pending = []
+    for a in values:
+        if not isinstance(a, LazyHostCodes) or a._host is not None or (a._cast is not None and want in a._cast):
+            continue
+        dev = a._dev
+        if dev.dtype.kind != "f" or want.itemsize > dev.dtype.itemsize or int(np.prod(a.shape, dtype=np.int64)) != int(a.shape[0]):
+            continue
+        if want == a._dtype and dev.dtype != want:
+            continue  # the host copy of the array's own dtype goes through the narrow-copy path of ``host``
+        pending.append(a)
+    if len(pending) < 2 or len({int(a.shape[0]) for a in pending}) != 1:
+        return 0
+    import cupy as cp
+
+    rows = np.asarray(cp.asnumpy(cp.stack([a._dev.reshape(-1).astype(want) for a in pending])))
+    for a, row in zip(pending, rows):
+        got = row.reshape(a.shape)
+        if want == a._dtype:
+            a._host = got
+        else:
+            if a._cast is None:
+                a._cast = {}
+            a._cast[want] = got
+    return len(pending)
+
+
 def host_as(values: Any, dtype: Any) -> np.ndarray:
     """``values`` as a host array of ``dtype``: a lazy device-backed array goes through its cached, possibly narrowed copy (``LazyHostCodes.host_as``), anything else through ``np.asarray``."""
     if isinstance(values, LazyHostCodes):

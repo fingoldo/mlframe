@@ -60,6 +60,6 @@ def test_dispatch_falls_back_to_the_host_when_the_device_raises(monkeypatch):
     rng = np.random.default_rng(1)
     d = _Design(2000, rng, False)
     signs = rng.choice([-1.0, 1.0], size=(2000, 16))
-    monkeypatch.setattr(G, "credit_null_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(G, "credit_null_device_chosen", lambda n, k, **_k: True)
     monkeypatch.setattr(G, "_fits_device", lambda design, k: (_ for _ in ()).throw(RuntimeError("no card")))
     np.testing.assert_allclose(G.null_scores_dispatch(d, signs), G.null_scores_host(d.residual, d.q0, d.blocks, signs), rtol=1e-9, atol=1e-12)

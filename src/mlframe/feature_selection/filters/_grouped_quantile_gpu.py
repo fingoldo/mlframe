@@ -229,7 +229,7 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def grouped_stats_on_device(n_rows: int) -> bool:
+def grouped_stats_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a block of columns of ``n_rows`` rows is ranked on the device: ``MLFRAME_GROUPED_QUANTILE_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_GROUPED_QUANTILE_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -237,7 +237,7 @@ def grouped_stats_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "grouped_quantile_stats_ktc_choose_failed", logging.WARNING, "grouped_quantile_stats_backend: KTC choose() failed (%s: %s), using the row-count fallback", type(exc).__name__, exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -251,7 +251,7 @@ def grouped_stats_block(xs: np.ndarray, codes: np.ndarray, n_groups: int) -> Opt
         return None
     if codes.size != xs.shape[1] or int(codes.min()) < 0 or int(codes.max()) >= n_groups:
         return None
-    if grouped_stats_on_device(int(xs.shape[1])):
+    if grouped_stats_on_device(int(xs.shape[1]), operands=(xs,)):
         got = _stats_device(xs, codes, n_groups)
         if got is not None:
             return got

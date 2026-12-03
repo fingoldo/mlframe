@@ -30,12 +30,19 @@ from __future__ import annotations
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import dataclasses
+import logging
 import math
 import time
 from typing import Dict, List, Optional, Tuple
 from collections.abc import Sequence
 
 import numpy as np
+
+from mlframe.utils.log_throttle import log_throttle
+
+from ._ktc_fallback import ktc_device_chooser
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEFAULT_CANDIDATES",
@@ -432,8 +439,60 @@ def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str
     """Forward values and log-Jacobians of the fixed candidates, and the lambda grids of the parametric ones."""
     Zf = stack_columns([_fixed_forward(n, y, spec.scale) for n in spec.fixed])
     Jf = stack_columns([_fixed_logjac(n, y, spec.scale) for n in spec.fixed])
-    grids = {n: (_param_forward(n, y, _GRID[n], spec.scale), _param_logjac(n, y, _GRID[n], spec.scale)) for n in spec.param}
+    grids = _grid_tables_batch(spec.param, y, spec.scale)
     return Zf, Jf, grids
+
+
+def _grid_tables_batch(names: "Sequence[str]", y: np.ndarray, scale: float) -> "dict[str, Tuple[np.ndarray, np.ndarray]]":
+    """The lambda-grid tables of every parametric ``names`` of one build. On the device they are computed by the fused launches and brought back in ONE copy (the tables concatenated on the card, split on the host), instead of two copies per grid; on the host the expressions run per grid."""
+    cells = int(y.shape[0]) * sum(len(_GRID[n]) for n in names)
+    if not names or not _grid_device_wanted(cells):
+        return {n: _grid_tables(n, y, scale) for n in names}
+    try:
+        import cupy as cp
+
+        from ._target_transform_ll_gpu import param_forward_logjac_dev
+
+        parts = [param_forward_logjac_dev(n, y, _GRID[n], scale) for n in names]
+        flat = cp.concatenate([t.ravel() for pair in parts for t in pair])
+        host = cp.asnumpy(flat)  # the one copy of the build
+    except Exception as exc:  # the device is an accelerator, never a failure of the search
+        log_throttle(logger, "target_transform.grid_device", logging.WARNING, "target_transform_search: the device grid failed (%r); the host grid runs", exc)
+        return {n: _grid_tables(n, y, scale) for n in names}
+    out, at = {}, 0
+    for name, (f, j) in zip(names, parts):
+        size_f = int(f.size)
+        out[name] = (host[at : at + size_f].reshape(f.shape), host[at + size_f : at + 2 * size_f].reshape(j.shape))
+        at += 2 * size_f
+    return out
+
+
+#: the fused grid launch pays its copy-back from about this many (row, lambda) cells: the floor of the device decision, read by ``ktc_device_chooser``
+DEVICE_FALLBACK_ROWS = 50_000
+#: the kernel-tuning entry of this module (none yet: the floor above decides, as for the other modules without a tuned entry)
+_SPEC = None
+_grid_device_chooser = ktc_device_chooser(__name__, "target_transform_grid", env="MLFRAME_TT_GRID_DEVICE")
+
+
+def _grid_device_wanted(cells: int) -> bool:
+    """Whether the parametric grid tables run on the device, decided by the fit's placement (``default_placement``: device when the stage is planned on a card), the GPU switch, ``MLFRAME_TT_GRID_DEVICE`` (``1`` / ``0``) and the cell floor."""
+    return bool(_grid_device_chooser(int(cells), operands=None))
+
+
+def _grid_tables(name: str, y: np.ndarray, scale: float) -> Tuple[np.ndarray, np.ndarray]:
+    """``(forward, log-Jacobian)`` tables of the parametric ``name`` over its lambda grid: one fused device launch when the grid is on the device, else the host expressions."""
+    grid = _GRID[name]
+    if _grid_device_wanted(int(y.shape[0]) * len(grid)):
+        try:
+            from ._target_transform_ll_gpu import param_forward_logjac_dev
+
+            import cupy as cp
+
+            f, j = param_forward_logjac_dev(name, y, grid, scale)
+            return cp.asnumpy(f), cp.asnumpy(j)
+        except Exception as exc:  # the device is an accelerator, never a failure of the search
+            log_throttle(logger, "target_transform.grid_device", logging.WARNING, "target_transform_search: the device grid failed (%r); the host grid runs", exc)
+    return _param_forward(name, y, grid, scale), _param_logjac(name, y, grid, scale)
 
 
 def _pick_lambda(fold: _Fold, name: str, Zg: np.ndarray, Jg: np.ndarray) -> float:

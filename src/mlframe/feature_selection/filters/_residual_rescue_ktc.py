@@ -73,13 +73,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def score_device_chosen(n: int, p: int) -> bool:
+def score_device_chosen(n: int, p: int, *, operands: object = None) -> bool:
     """Whether ``p`` columns over ``n`` rows are scored on the device: the per-host kernel-tuning cache by the work ``n * p``, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(p)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "residual_rescue.score_choose_failed", logging.WARNING, "residual_rescue_score_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= DEVICE_FALLBACK_ROWS
@@ -88,7 +88,7 @@ def score_device_chosen(n: int, p: int) -> bool:
 def score_columns_dispatch(host_score: Any, Q: np.ndarray, resid: np.ndarray, even: np.ndarray, n_bins: int, shrink: float) -> "tuple[np.ndarray, np.ndarray]":
     """``(t, gain)`` of the pool columns ``Q``: on the device when the tuned choice says so and a device is usable, else with ``host_score`` (the numba loop). A device fault falls back to the host."""
     p, n = Q.shape
-    if p and score_device_chosen(n, p):
+    if p and score_device_chosen(n, p, operands=(Q,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 
@@ -178,13 +178,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _CODES_SPEC = None
 
 
-def codes_device_chosen(n: int, p: int) -> bool:
+def codes_device_chosen(n: int, p: int, *, operands: object = None) -> bool:
     """Whether the ``p x n`` pool matrix is coded on the device: the per-host cache by its cell count, else the ``CODES_DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(p)
     if _CODES_SPEC is None:
         return work >= CODES_DEVICE_FALLBACK_ROWS
     try:
-        return str(_CODES_SPEC.choose(n_samples=work)) == "device"
+        return str(_CODES_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "residual_rescue.codes_choose_failed", logging.WARNING, "residual_rescue_codes_backend: KTC choose() failed, using the floor: %s", exc)
         return work >= CODES_DEVICE_FALLBACK_ROWS
@@ -193,7 +193,7 @@ def codes_device_chosen(n: int, p: int) -> bool:
 def codes_matrix_dispatch(host_codes: Any, M: np.ndarray, n_bins: int, sample: int, min_finite: int, few_classes: int) -> "tuple[np.ndarray, np.ndarray]":
     """``(codes, ok)`` of the rows of ``M``: on the device when the tuned choice says so, else with ``host_codes`` (the numba loop). A device fault falls back to the host."""
     p, n = M.shape
-    if p and M.dtype in (np.float32, np.float64) and int(n_bins) <= 127 and codes_device_chosen(n, p):  # Intentional float64: dtype check: float64 is a supported column type here, nothing is computed in it
+    if p and M.dtype in (np.float32, np.float64) and int(n_bins) <= 127 and codes_device_chosen(n, p, operands=(M,)):  # Intentional float64: dtype check: float64 is a supported column type here, nothing is computed in it
         try:
             from ._gpu_policy import cuda_available_for_run
 

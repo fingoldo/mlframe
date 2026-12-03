@@ -91,7 +91,7 @@ def replay_candidate_continuous(recipe: Any, X: Any, apply_fn: Any) -> Any:
                 return dev.ravel()
     except Exception as e:
         log_throttle(logger, "_fe_retention_subsumption.device_replay", logging.WARNING, "device replay of the retention candidate failed, using the host replay: %s", e)
-    host = np.asarray(apply_fn(recipe, X), dtype=_crit_np_dtype()).ravel()
+    host = _to_host(apply_fn(recipe, X)).ravel()  # a replay that yields a card column is read back here (np.asarray cannot take a cupy array)
     return np.nan_to_num(host, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
 
 

@@ -118,6 +118,33 @@ def _mi_cc_columns(X, y, n_neighbors):
     return out
 
 
+#: Cells (rows x columns) from which the device route runs (30000 x 210: 0.53 s against 2.7 s on 8 host threads; one column of 30000 rows costs a few ms either way).
+KSG_GPU_MIN_CELLS = 200_000
+
+
+def _mi_cc_columns_dispatch(X: np.ndarray, y: np.ndarray, n_neighbors: int) -> np.ndarray:
+    """``_mi_cc_columns`` on the device (``_ksg_cc_gpu``: the same k-th radii, marginal counts by binary search) when a card is present and the block is large enough, else on the host;
+    ``MLFRAME_KSG_GPU=0`` keeps the host. A device failure falls back to the host kernel with a warning."""
+    import os
+
+    if os.environ.get("MLFRAME_KSG_GPU", "1").strip().lower() not in ("0", "false", "off", "no") and X.shape[0] * X.shape[1] >= KSG_GPU_MIN_CELLS and int(n_neighbors) <= 16:
+        try:
+            from ._gpu_policy import cuda_available_for_run
+
+            if cuda_available_for_run():
+                from ._ksg_cc_gpu import mi_cc_columns_gpu
+
+                return mi_cc_columns_gpu(X, y, int(n_neighbors), np.asarray(_psi_table(X.shape[0])))
+        except Exception as exc:
+            import logging
+
+            from mlframe.utils.log_throttle import log_throttle
+
+            log_throttle(logging.getLogger(__name__), "ksg_cc_gpu_failed", logging.WARNING, "device KSG failed (%s: %s); host kernel", type(exc).__name__, exc)
+    # Intentional float64: nearest-neighbour distances and digamma terms of the KSG estimator
+    return np.asarray(_mi_cc_columns(X, y, int(n_neighbors)), dtype=np.float64)
+
+
 def ksg_mi_continuous_target(X: np.ndarray, y: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
     """Drop-in for ``mutual_info_regression(X, y, discrete_features=False)``: double MI per column, nats."""
     # Intentional float64: reproduces sklearn mutual_info_regression, which scales and adds the noise in double precision
@@ -140,7 +167,7 @@ def ksg_mi_continuous_target(X: np.ndarray, y: np.ndarray, *, n_neighbors: int, 
     y += 1e-10 * max(1.0, float(np.mean(np.abs(y)))) * rng.standard_normal(size=n)
     with parallel_kernel_entry():
         # Intentional float64: nearest-neighbour distances and digamma terms of the KSG estimator
-        return np.asarray(_mi_cc_columns(np.ascontiguousarray(X), np.ascontiguousarray(y), int(n_neighbors)), dtype=np.float64)
+        return _mi_cc_columns_dispatch(np.ascontiguousarray(X), np.ascontiguousarray(y), int(n_neighbors))
 
 
 def ksg_mi_continuous_target_columns(X: np.ndarray, y: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
@@ -167,7 +194,7 @@ def ksg_mi_continuous_target_columns(X: np.ndarray, y: np.ndarray, *, n_neighbor
     y += 1e-10 * max(1.0, float(np.mean(np.abs(y)))) * draw_y
     with parallel_kernel_entry():
         # Intentional float64: nearest-neighbour distances and digamma terms of the KSG estimator
-        return np.asarray(_mi_cc_columns(np.ascontiguousarray(X), np.ascontiguousarray(y), int(n_neighbors)), dtype=np.float64)
+        return _mi_cc_columns_dispatch(np.ascontiguousarray(X), np.ascontiguousarray(y), int(n_neighbors))
 
 
 @njit(parallel=True, cache=True, nogil=True)
