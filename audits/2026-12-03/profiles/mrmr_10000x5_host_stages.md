@@ -16,3 +16,11 @@ without it against 4.13 s with it. It runs on a daemon thread and only its CPU s
 Reading: the cascades already run on a thread pool (`run_stages_concurrently`, `run_planned_lanes`), so the fit wall is set by how the
 lanes overlap, not by the sum of the rows above. Reducing the wall to 1 s needs the cascades' own work reduced or moved to the device,
 without removing a family from the selection (the user's constraint).
+
+## Main-thread own time (cProfile, sorted by tottime)
+
+The top own-time entries of the main thread are all below 0.1 s: `warm_start_als_seed` 0.097 s (37 calls), `_als_solve` 0.097 s (259),
+`_power_centered_batch_njit` 0.066 s, `_newton_kernel` 0.059 s, `lstsq` 0.055 s (104), `_var` 0.055 s (1065 calls), and a long tail of
+small kernels. The 4.1 s fit is spread over hundreds of small costs with no single hotspot; a local optimization of one function cannot
+reach 1 s. Reaching the target needs a structural change in how the stages are scheduled or how many FE candidates they evaluate, and
+removing a family is ruled out by the selection constraint.
