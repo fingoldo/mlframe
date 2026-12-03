@@ -213,6 +213,28 @@ def _errors_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basi
     return out
 
 
+def _observed_shares(designs: "list[_PartnerDesign]") -> np.ndarray:
+    """``(partners, forms)`` observed shares of every design's own residual, one host copy for all of them when every design is on the card (each design's ``scores`` read back separately before)."""
+    if designs and all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") and d.blocks[0].dtype == np.float32 for d in designs):
+        import cupy as cp
+
+        from ._unary_credit_null_gpu import _state
+
+        rows = []
+        for d in designs:
+            _q0, q_all, seg, _residual, _n_forms = _state(d)
+            r = cp.asarray(np.asarray(d.residual, dtype=np.float64).reshape(-1, 1), dtype=cp.float32)
+            norm = cp.maximum(cp.einsum("ij,ij->j", r, r).astype(cp.float64), 1e-300)
+            if q_all.shape[1] == 0:
+                rows.append(cp.zeros((seg.shape[1], 1), dtype=cp.float64))
+                continue
+            t = q_all.T @ r
+            rows.append((seg.T @ (t * t)).astype(cp.float64) / norm)
+        # Intentional float64: the shares are compared with the float64 observed shares and null quantiles
+        return np.asarray(cp.asnumpy(cp.stack([row[:, 0] for row in rows])), dtype=np.float64)
+    return np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])
+
+
 def _test_column(
     x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]", level: float, rng: np.random.Generator
 ) -> "tuple[int, float, float, int]":
@@ -221,7 +243,7 @@ def _test_column(
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     x = np.asarray(x, dtype=np.float64)
     designs = _build_designs(x, y, mains, bases, forms)
-    observed = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])  # (partners, forms)
+    observed = _observed_shares(designs)  # (partners, forms)
     per_form = observed.max(axis=0)
     gate = gate_mask(forms)
 
