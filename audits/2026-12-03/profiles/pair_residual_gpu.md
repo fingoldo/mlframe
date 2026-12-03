@@ -1,0 +1,13 @@
+# pair residual screen: nvprof counters (2026-12-03, GTX 1050 Ti, sm_61)
+
+Harness: `score_pairs_gpu` on n = 10000 rows, 40 bin-code columns with 8 bins, 780 pairs (one block per pair), 15 timed calls after 3 warm-up.
+Wall per call (no profiler): median 4.40 ms, min 4.19 ms.
+
+| kernel | achieved occupancy | gld efficiency | shared efficiency |
+|---|---|---|---|
+| pair_residual_t | 0.72 | 82% | 5.3% |
+
+Reading: occupancy is not the limit. The shared-efficiency figure comes from the per-cell `atomicAdd` into 64 shared cells (sum and count),
+where the rows of a warp hit the same cell and serialize. Pascal (sm_61) has no warp-match intrinsic, so the cheap fix of aggregating equal
+cells inside a warp is not available. Candidate levers, not yet tried: a per-warp private table (8 warps x 64 cells, 8 KB), which removes
+the cross-warp contention but not the in-warp one; or a fixed-point accumulation in one 64-bit word per cell to halve the atomics.
