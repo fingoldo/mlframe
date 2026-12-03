@@ -17,3 +17,8 @@ the cross-warp contention but not the in-warp one; or a fixed-point accumulation
 Eight private (sum, count) tables per block, summed when the cell means are formed (integer sums are exact modulo 2^64, so the result is
 unchanged; the parity tests pass). Median 4.42 ms against 4.40 ms: no gain, so the contention between warps was not the limit. The
 remaining cost is the row reads through `row_of` (gld 82%) and the serialization of rows of one warp on the same cell. The change is not in the tree.
+
+## Tried and rejected: host-side row permutation instead of the device gather
+
+Permuting the code rows on the host (`Q[used][:, perm]`) so that the kernel reads row i directly, dropping the `row_of` gather: parity
+tests pass, but the median is 7.52 ms against 4.40 ms. The host fancy-index copy costs more than the device gather it removes. Reverted.
