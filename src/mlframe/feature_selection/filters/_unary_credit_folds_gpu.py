@@ -32,7 +32,18 @@ _ROW_BLOCK = 128  # threads per block of the row kernels (RB in _SRC)
 _CHUNK = 32  # rows staged in shared memory per step of the Gram kernel (CHUNK in _SRC)
 #: the Gram partials in float32 (the solve stays double). On by default: the selection of the continuous-target fits is identical to the
 #: double Gram on the 6 cases of the 2026-12-03 gate; ``MLFRAME_CREDIT_GRAM_F32=0`` restores the double Gram
-GRAM_FLOAT32 = os.environ.get("MLFRAME_CREDIT_GRAM_F32", "1") == "1"
+_GRAM_ENV = os.environ.get("MLFRAME_CREDIT_GRAM_F32")
+#: the forced Gram precision (``MLFRAME_CREDIT_GRAM_F32=1`` float32, ``0`` double), or None: the per-host KTC choice decides (float32 when untuned)
+GRAM_FLOAT32 = None if _GRAM_ENV is None else _GRAM_ENV == "1"
+
+
+def gram_is_float32(n: int, designs: int) -> bool:
+    """Whether the Gram partials of this fit run in float32: the forced side, else the KTC choice for ``(n, designs)``."""
+    if GRAM_FLOAT32 is not None:
+        return GRAM_FLOAT32
+    from ._fold_gram_precision_ktc import gram_variant
+
+    return gram_variant(n, designs) == "float"
 _ROW_SPLITS = 4  # row splits of the fold Gram (partials summed in fold_solve)
 
 _SRC = r"""
@@ -272,7 +283,7 @@ def _kernel(name: str, gram: str = "double") -> Any:
     return _KERNELS[key]
 
 
-def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int) -> tuple:
+def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int, gram_float32: Any = None) -> tuple:
     """The four fused kernels of the device fold fits (see ``_SRC``); the same statistics as ``_fold_fits_cupy``."""
     import cupy as cp
     import numpy as np
@@ -286,9 +297,10 @@ def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int) -> tuple:
     per_split = -(-m // S)
     # Intentional float64: statistic kept in double precision for the selection comparison
     dt = cp.float64
-    gram = "float" if GRAM_FLOAT32 else "double"  # the Gram partials; the solve and the errors stay in double
-    GP = cp.empty((F, folds, S, K, K), dtype=cp.float32 if GRAM_FLOAT32 else dt)
-    RP = cp.empty((F, folds, S, K), dtype=cp.float32 if GRAM_FLOAT32 else dt)
+    use_f32 = gram_is_float32(n, F) if gram_float32 is None else bool(gram_float32)
+    gram = "float" if use_f32 else "double"  # the Gram partials; the solve and the errors stay in double
+    GP = cp.empty((F, folds, S, K, K), dtype=cp.float32 if use_f32 else dt)
+    RP = cp.empty((F, folds, S, K), dtype=cp.float32 if use_f32 else dt)
     coef = cp.empty((F, folds, K), dtype=dt)
     okf = cp.zeros((F, folds), dtype=cp.uint8)
     AE = cp.empty((F, n), dtype=dt)
@@ -360,7 +372,7 @@ def _fold_fits_cupy(y_d: Any, base_d: Any, blocks_d: Any, folds: int) -> tuple:
     return mae, sqerr, finite
 
 
-def fold_fits_dev(y_d: Any, base_d: Any, blocks_d: Any, folds: int = OOF_FOLDS) -> tuple:
+def fold_fits_dev(y_d: Any, base_d: Any, blocks_d: Any, folds: int = OOF_FOLDS, gram_float32: Any = None) -> tuple:
     """``(mae, sqerr, ok)`` of the out-of-fold fits of ``F`` designs ``[base, blocks[f]]`` on the device.
 
     ``y_d`` ``(n,)``, ``base_d`` ``(n, p)`` shared by every form or ``(F, n, p)`` per design, ``blocks_d`` ``(F, n, w)``. Returns ``mae`` ``(F, folds)`` (the mean absolute out-of-fold error per fold, rows ``r`` with ``r % folds == f`` are fold ``f``),
@@ -375,7 +387,7 @@ def fold_fits_dev(y_d: Any, base_d: Any, blocks_d: Any, folds: int = OOF_FOLDS) 
     blocks_d = cp.ascontiguousarray(cp.asarray(blocks_d, dtype=cp.float64))
     K = int(base_d.shape[-1]) + int(blocks_d.shape[2])
     if K <= _MAX_W:
-        return _fold_fits_fused(y_d, base_d, blocks_d, folds)
+        return _fold_fits_fused(y_d, base_d, blocks_d, folds, gram_float32)
     return _fold_fits_cupy(y_d, base_d, blocks_d, folds)
 
 
