@@ -1,0 +1,321 @@
+"""GPU twin of ``_fe_accuracy_gate_newton.fit_logistic_ridge_newton_numpy``: the binary L2 logistic fit by damped Newton, on the device.
+
+One Newton iteration is five launches and no host branch: the accumulators are zeroed, the row kernel adds the penalised-loss gradient, the
+lower triangle of the Hessian and the loss (``atomicAdd`` in double), one block solves the ``(p, p)`` system by Gaussian elimination with
+partial pivoting and tests the stop rule, the row kernel evaluates the objective at the 12 backtracking steps ``1, 1/2, 1/4, ...`` in one
+pass, and one thread takes the first step that decreases the objective. The host reads one 3-value state vector per iteration. The stop
+test, the line search and the finiteness checks are the host's, so the weights match the host fit within solver tolerance.
+
+Type-generic source: ``{REAL}`` is the input column type, one module per type; the Newton solve itself is always in double.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pyutilz.performance.gpu_hw_launch import block_size_for
+
+from ._twin_launch import threads_for
+
+_MAX_ITER = 30
+_GRAD_TOL = 1e-8
+_LINE_SEARCH_STEPS = 12
+#: the backtracking steps are evaluated in chunks of this many: the first chunk decides almost every iteration
+_TRIAL_CHUNK = 4
+
+_SRC = r"""
+extern "C" __global__ void nw_zero(double* buf, const long long m)
+{
+    const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    if (i < m) buf[i] = 0.0;
+}
+
+__device__ __forceinline__ double warp_sum(double v)
+{
+    for (int off = 16; off > 0; off >>= 1) v += __shfl_down_sync(0xffffffffu, v, off);
+    return v;
+}
+
+// One row per thread. Each statistic entry is summed over the warp first (shuffles), then one atomicAdd per warp: the global atomics drop by
+// the warp size. Every lane runs every entry (no early return), so the shuffles see the full mask.
+extern "C" __global__ void newton_stats_{REAL}(
+        const {REAL}* __restrict__ A, const double* __restrict__ y, const double* __restrict__ w,
+        const long long n, const int p, double* __restrict__ grad, double* __restrict__ hess, double* __restrict__ loss)
+{
+    const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    const bool live = i < n;
+    const int lane = threadIdx.x & 31;
+    const {REAL}* row = live ? A + i * p : A;
+    double z = 0.0, r = 0.0, s = 0.0, lse = 0.0, yi = 0.0;
+    if (live) {
+        for (int a = 0; a < p; ++a) z += (double)row[a] * w[a];
+        const double mu = 1.0 / (1.0 + exp(-z));
+        yi = y[i];
+        r = mu - yi;
+        s = mu * (1.0 - mu);
+        lse = (z > 0.0) ? z + log1p(exp(-z)) : log1p(exp(z));
+    }
+    const double lv = warp_sum(live ? lse - yi * z : 0.0);
+    if (lane == 0) atomicAdd(loss, lv);
+    for (int a = 0; a < p; ++a) {
+        const double xa = live ? (double)row[a] : 0.0;
+        const double gv = warp_sum(xa * r);
+        if (lane == 0) atomicAdd(&grad[a], gv);
+        for (int b = 0; b <= a; ++b) {
+            const double hv = warp_sum(live ? s * xa * (double)row[b] : 0.0);
+            if (lane == 0) atomicAdd(&hess[a * p + b], hv);
+        }
+    }
+}
+
+// Solve (H + reg) step = g_pen in one block, where g_pen = grad + reg * w and H is the symmetrised lower triangle; state[0]: 0 running,
+// 1 converged, 2 failed; state[1]: the objective at w; state[2]: 1 when the step is finite. M is the augmented matrix, p rows of p + 1
+// columns (the last one is the penalised gradient), in a scratch buffer of the card.
+extern "C" __global__ void nw_solve(const double* __restrict__ grad, const double* __restrict__ hess, const double* __restrict__ loss,
+                                    const double* __restrict__ w, const double lam, const int p, const double tol,
+                                    double* __restrict__ step, double* __restrict__ state, double* __restrict__ M)
+{
+    const int tid = threadIdx.x;
+    const int nt = blockDim.x;
+    const int W = p + 1;
+    // the lower triangle, row-major: thread idx reads entry idx (consecutive threads read consecutive entries) and writes its mirror
+    // coalescing-ok: hess[idx] is read at the thread's own flat index (unit stride across the block); the mirror is a shared-memory write
+    for (int idx = tid; idx < p * p; idx += nt) {
+        const int a = idx / p;
+        const int b = idx - a * p;
+        if (b <= a) {
+            double h = hess[idx];
+            if (a == b) h += ((a < p - 1) ? lam : 0.0) + 1e-12;
+            M[a * W + b] = h;
+            M[b * W + a] = h;
+        }
+    }
+    for (int a = tid; a < p; a += nt) M[a * W + p] = grad[a] + ((a < p - 1) ? lam : 0.0) * w[a];
+    __syncthreads();
+    __shared__ int bad;
+    __shared__ int done;
+    if (tid == 0) {
+        bad = 0;
+        double gmax = 0.0, pen = 0.0;
+        int wfin = 1;
+        for (int a = 0; a < p; ++a) {
+            if (!isfinite(w[a])) wfin = 0;
+            gmax = fmax(gmax, fabs(M[a * W + p]));
+            if (a < p - 1) pen += w[a] * w[a];
+        }
+        state[1] = loss[0] + 0.5 * lam * pen;
+        state[2] = 1.0;
+        done = 0;
+        if (!wfin) { state[0] = 2.0; done = 1; }
+        else if (gmax < tol) { state[0] = 1.0; done = 1; }
+    }
+    __syncthreads();
+    if (done) return;
+    for (int k = 0; k < p; ++k) {
+        if (tid == 0) {
+            int piv = k;
+            for (int i = k + 1; i < p; ++i) if (fabs(M[i * W + k]) > fabs(M[piv * W + k])) piv = i;
+            if (piv != k) for (int j = 0; j <= p; ++j) { const double t = M[k * W + j]; M[k * W + j] = M[piv * W + j]; M[piv * W + j] = t; }
+            if (!(fabs(M[k * W + k]) > 1e-300)) bad = 1;
+        }
+        __syncthreads();
+        if (bad) break;
+        for (int i = k + 1 + tid; i < p; i += nt) {
+            const double f = M[i * W + k] / M[k * W + k];
+            for (int j = k; j <= p; ++j) M[i * W + j] -= f * M[k * W + j];
+        }
+        __syncthreads();
+    }
+    if (tid == 0) {
+        if (bad) {
+            state[2] = 0.0;
+        } else {
+            for (int i = p - 1; i >= 0; --i) {
+                double s = M[i * W + p];
+                for (int j = i + 1; j < p; ++j) s -= M[i * W + j] * step[j];
+                step[i] = s / M[i * W + i];
+            }
+            for (int i = 0; i < p; ++i) if (!isfinite(step[i])) state[2] = 0.0;
+        }
+    }
+}
+
+// Objective at the backtracking steps t_k = 2^-k (k < K): one pass over the rows, the k sums in shared memory, one atomic per block and step.
+// The objective at the K backtracking steps t_k = 2^-k (K <= NW_KMAX): z(t) = row . (w - t step) is linear in t, so the two dot products
+// are taken once per row and each step is z0 - t dz. Each thread keeps its K sums in registers; a warp reduces each sum, a block reduces
+// the warps through shared memory, and one atomicAdd per block and step lands in loss_t.
+extern "C" __global__ void nw_trials_{REAL}(
+        const {REAL}* __restrict__ A, const double* __restrict__ y, const double* __restrict__ w, const double* __restrict__ step,
+        const long long n, const int p, const int K, const int k0, double* __restrict__ loss_t)
+{
+    __shared__ double part[32 * 16];
+    const int lane = threadIdx.x & 31;
+    const int warp = threadIdx.x >> 5;
+    const int nw = (blockDim.x + 31) >> 5;
+    double acc[16];
+    #pragma unroll
+    for (int k = 0; k < 16; ++k) acc[k] = 0.0;
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        const {REAL}* row = A + i * p;
+        double z0 = 0.0, dz = 0.0;
+        for (int a = 0; a < p; ++a) {
+            const double xa = (double)row[a];
+            z0 += xa * w[a];
+            dz += xa * step[a];
+        }
+        const double yi = y[i];
+        #pragma unroll
+        for (int k = 0; k < 16; ++k) {
+            if (k < K) {
+                const double z = z0 - ldexp(1.0, -(k0 + k)) * dz;
+                const double lse = (z > 0.0) ? z + log1p(exp(-z)) : log1p(exp(z));
+                acc[k] += lse - yi * z;
+            }
+        }
+    }
+    #pragma unroll
+    for (int k = 0; k < 16; ++k) {
+        if (k < K) {
+            const double v = warp_sum(acc[k]);
+            if (lane == 0) part[warp * 16 + k] = v;
+        }
+    }
+    __syncthreads();
+    if (warp == 0 && lane < K) {
+        double s = 0.0;
+        for (int q = 0; q < nw; ++q) s += part[q * 16 + lane];
+        atomicAdd(&loss_t[k0 + lane], s);
+    }
+}
+
+// The first backtracking step of the chunk [k0, k0 + K) whose objective does not exceed the objective at w; w moves to it and state[1] takes its
+// objective. No step in the chunk: state[0] = 3 when steps remain (the host runs the next chunk), else 2 (failed).
+extern "C" __global__ void nw_select(const double* __restrict__ loss_t, const double* __restrict__ step, double* __restrict__ w,
+                                     const double lam, const int p, const int K, const int k0, const int total, double* __restrict__ state)
+{
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+    if (state[0] == 1.0 || state[0] == 2.0) return;
+    if (state[2] == 0.0) { state[0] = 2.0; return; }
+    const double f = state[1];
+    for (int k = 0; k < K; ++k) {
+        const int kk = k0 + k;
+        const double t = ldexp(1.0, -kk);
+        double pen = 0.0;
+        for (int a = 0; a < p - 1; ++a) { const double v = w[a] - t * step[a]; pen += v * v; }
+        const double fk = loss_t[kk] + 0.5 * lam * pen;
+        if (fk <= f) {
+            for (int a = 0; a < p; ++a) w[a] -= t * step[a];
+            state[1] = fk;
+            state[0] = 0.0;
+            return;
+        }
+    }
+    state[0] = (k0 + K < total) ? 3.0 : 2.0;
+}
+"""
+
+_MODULES_BY_REAL: dict = {}
+
+
+def _kernels(cp: Any, real: str) -> dict:
+    """The module's kernels for ``real`` (``"double"`` or ``"float"``), compiled once per type."""
+    if real not in _MODULES_BY_REAL:
+        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+        _MODULES_BY_REAL[real] = {
+            "zero": mod.get_function("nw_zero"),
+            "stats": mod.get_function(f"newton_stats_{real}"),
+            "solve": mod.get_function("nw_solve"),
+            "trials": mod.get_function(f"nw_trials_{real}"),
+            "select": mod.get_function("nw_select"),
+        }
+    return _MODULES_BY_REAL[real]
+
+
+def _fit_device(cp: Any, ks: dict, A: Any, y: Any, lam: float, n: int, p: int) -> "tuple[Any, float] | None":
+    """The device Newton loop: the iteration is the five launches above, the host reads the state once per iteration."""
+    K = _LINE_SEARCH_STEPS
+    # one accumulator buffer, zeroed each iteration: grad (p), hess (p * p), loss (1), the K trial objectives, the state (3)
+    n_acc = p + p * p + 1 + K + 3
+    acc = cp.zeros(n_acc, dtype=cp.float64)  # Intentional float64: the Newton statistics accumulate in double
+    grad = acc[:p]
+    hess = acc[p : p + p * p]
+    loss = acc[p + p * p : p + p * p + 1]
+    loss_t = acc[p + p * p + 1 : p + p * p + 1 + K]
+    state = acc[n_acc - 3 :]
+    w = cp.zeros(p, dtype=cp.float64)  # Intentional float64: the weights are solved in double precision
+    # Intentional float64: the Newton step and the augmented solve are double precision, as the host solve
+    step = cp.zeros(p, dtype=cp.float64)
+    # Intentional float64: the augmented solve is double precision, as the host solve
+    scratch = cp.empty(p * (p + 1), dtype=cp.float64)  # the augmented matrix of the solve
+    tol = _GRAD_TOL * max(1.0, float(n)) ** 0.5
+    t_stats = block_size_for(ks["stats"], work_items=n)
+    g_stats = ((n + t_stats - 1) // t_stats,)
+    t_solve = min(256, max(32, p))
+    t_trials = block_size_for(ks["trials"], work_items=n)
+    g_trials = (min((n + t_trials - 1) // t_trials, 1024),)
+    t_zero = threads_for(ks["zero"], n_acc)
+    zero_blocks = (n_acc + t_zero - 1) // t_zero
+    for _ in range(_MAX_ITER):
+        _newton_iteration(ks, A, y, w, step, acc, grad, hess, loss, loss_t, state, scratch, lam, n, p, K, tol, (zero_blocks, t_zero), g_stats, t_stats, t_solve, g_trials, t_trials)
+        status = int(state.get()[0])  # one transfer per iteration
+        k0 = _TRIAL_CHUNK
+        while status == 3:  # no step of the first chunk decreased the objective: the next chunk of steps (rare)
+            _trial_chunk(ks, A, y, w, step, loss_t, state, lam, n, p, k0, g_trials, t_trials)
+            k0 += _TRIAL_CHUNK
+            status = int(state.get()[0])
+        if status == 1:
+            return w[:-1].copy(), float(w[-1])
+        if status == 2:
+            return None
+    return None
+
+
+def _newton_iteration(ks, A, y, w, step, acc, grad, hess, loss, loss_t, state, scratch, lam, n, p, K, tol, zero_blocks, g_stats, t_stats, t_solve, g_trials, t_trials) -> None:
+    """One Newton iteration as five launches: zero the accumulators, the statistics at ``w``, the solve and the stop test, the objective at the
+    K backtracking steps, the step choice (state[0] becomes 1 on convergence, 2 on failure)."""
+    ks["zero"]((zero_blocks[0],), (zero_blocks[1],), (acc, np_int64(acc.shape[0])))
+    ks["stats"](g_stats, (t_stats,), (A, y, w, np_int64(n), np_int32(p), grad, hess, loss))
+    ks["solve"]((1,), (t_solve,), (grad, hess, loss, w, float(lam), np_int32(p), float(tol), step, state, scratch))
+    _trial_chunk(ks, A, y, w, step, loss_t, state, lam, n, p, 0, g_trials, t_trials)
+
+
+def _trial_chunk(ks, A, y, w, step, loss_t, state, lam, n, p, k0, g_trials, t_trials) -> None:
+    """The objective at the backtracking steps ``k0 .. k0 + _TRIAL_CHUNK`` and the first accepted of them (see ``nw_select``)."""
+    ks["trials"](g_trials, (t_trials,), (A, y, w, step, np_int64(n), np_int32(p), np_int32(_TRIAL_CHUNK), np_int32(k0), loss_t))
+    ks["select"]((1,), (1,), (loss_t, step, w, float(lam), np_int32(p), np_int32(_TRIAL_CHUNK), np_int32(k0), np_int32(_LINE_SEARCH_STEPS), state))
+
+
+def np_int64(v: int) -> Any:
+    """A 64-bit kernel scalar (the launch arguments are typed)."""
+    import numpy as np
+
+    return np.int64(v)
+
+
+def np_int32(v: int) -> Any:
+    """A 32-bit kernel scalar (the launch arguments are typed)."""
+    import numpy as np
+
+    return np.int32(v)
+
+
+def fit_logistic_ridge_newton_dev(X: Any, y01: Any, C: float = 1.0, real: str = "double") -> "tuple[Any, float] | None":
+    """``(weights, intercept)`` of the L2 logistic fit with inverse strength ``C``, equal to ``fit_logistic_ridge_newton_numpy(X, y01, C)``.
+
+    ``weights`` is a device array; ``None`` when Newton does not converge to a finite optimum, as on the host."""
+    import cupy as cp
+
+    ks = _kernels(cp, real)
+    # Intentional float64: the design of the Newton solve is double; the float module reads the float32 columns
+    dtype = cp.float64 if real == "double" else cp.float32
+    X_d = cp.asarray(X, dtype=dtype)
+    n = int(X_d.shape[0])
+    X_d = X_d.reshape(n, -1)
+    p0 = int(X_d.shape[1])
+    A = cp.ascontiguousarray(cp.concatenate([X_d, cp.ones((n, 1), dtype=dtype)], axis=1))
+    p = p0 + 1
+    # Intentional float64: the labels and the solve are double precision
+    # Intentional float64: the labels are double precision for the Newton statistics
+    y = cp.ascontiguousarray(cp.asarray(y01, dtype=cp.float64).ravel())
+    lam = 1.0 / float(C)
+    return _fit_device(cp, ks, A, y, lam, n, p)

@@ -1,0 +1,139 @@
+﻿git : [WARNING] Unstaged files detected.
+At line:1 char:1003
++ ...  -- $paths; git commit -o -m "Wire the device column null draws behin ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([WARNING] Unstaged files detected.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+[INFO] Stashing unstaged files to C:\Users\TheLocalCommander\.cache\pre-commit\patch1796264532-21144.
+check for merge conflicts..................................................................Passed
+check for added large files................................................................Passed
+mixed line ending..........................................................................Passed
+check yaml.............................................................(no files to check)Skipped
+check toml.............................................................(no files to check)Skipped
+check json.............................................................(no files to check)Skipped
+fix end of files...........................................................................Passed
+trim trailing whitespace...................................................................Passed
+Detect secrets.............................................................................Passed
+pinned tool versions (ruff) match py-ci-shared.............................................Passed
+ruff (real bugs block).....................................................................Passed
+codespell prose typo check (blocking)......................................................Passed
+actionlint.............................................................(no files to check)Skipped
+shellcheck.............................................................(no files to check)Skipped
+black (filtered, blocking) -- mirrors CI black-filtered.yml................................Passed
+mypy...................................................................(no files to check)Skipped
+ruff format + style lint (warn-only).......................................................Passed
+- hook id: format-lint-warn
+- duration: 0.59s
+
+--- src\mlframe\feature_selection\filters\_unary_credit_stats.py
++++ src\mlframe\feature_selection\filters\_unary_credit_stats.py
+@@ -332,7 +332,9 @@
+     return cand, norms, norms > 1e-10 * np.maximum(raw_norms, 1e-300)
+
+
+-def _scores(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray, partialled: "tuple[np.ndarr
+ay, np.ndarray, np.ndarray] | None" = None) -> np.ndarray:
++def _scores(
++    forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, residuals: np.ndarray, partialled: "tuple[np.ndarray, np.n
+darray, np.ndarray] | None" = None
++) -> np.ndarray:
+     """``s`` of every candidate against every residual vector (columns of ``residuals``: the observed one first, then
+the permuted ones): (1 + n_candidates, n_vectors), the identity in row 0.
+
+     ``partialled`` is :func:`_partialled` of ``(forms, x, q)`` when the caller holds it (it does not depend on the res
+iduals: the null draws of one column reuse it)."""
+@@ -384,14 +386,30 @@
+     p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_batch, level / 2.0)
+     p = min(1.0, 2.0 * min(p_forms, p_omnibus))
+     if p > level:
+-        return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]),
+ float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
++        return (
++            int(np.argmax(gains)),
++            float(gains.max()),
++            p,
++            float(s_obs[0]),
++            float(s_obs[1 + int(np.argmax(gains))]),
++            float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300),
++            (),
++        )
+     # only a form that also wins as a REPLACEMENT out of fold may be credited (the added-variable score keeps the raw
+column in the design and cannot see what a replacement throws away)
+     mae_id = identity_fold_mae_single(yc, others, x)  # the identity's reference, once for all forms of the column
+     fold_gains = np.array([oof_fold_gains(yc, others, x, f, mae_id=mae_id) for f in forms])
+     usable = fold_gains.mean(axis=1) > 0.0
+     masked = np.where(usable, gains, -np.inf)
+     if not np.isfinite(masked).any() or float(masked.max()) <= 0.0:
+-        return int(np.argmax(gains)), float(gains.max()), 1.0, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]
+), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
++        return (
++            int(np.argmax(gains)),
++            float(gains.max()),
++            1.0,
++            float(s_obs[0]),
++            float(s_obs[1 + int(np.argmax(gains))]),
++            float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300),
++            (),
++        )
+     # the form that PREDICTS best out of fold (squared error, as a replacement) is the reference; every form the paire
+d test of the pointwise errors cannot tell from it is tied with it and the simplest closed form wins
+     errors = stack_columns([oof_squared_errors(yc, others, x, f) if usable[i] else np.full(yc.size, np.inf) for i, f i
+n enumerate(forms)])
+     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
+@@ -599,7 +617,9 @@
+     return np.asarray(fold_mae(y, stack_columns([base, np.asarray(x, dtype=np.float64)]), folds))
+
+
+-def oof_fold_gains(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS,
+mae_id: "np.ndarray | None" = None) -> np.ndarray:
++def oof_fold_gains(
++    y: np.ndarray, others: "list[np.ndarray]", x: np.ndarray, form: UnaryForm, folds: int = OOF_FOLDS, mae_id: "np.nda
+rray | None" = None
++) -> np.ndarray:
+     """Out-of-fold relative MAE reduction of ``[1, others, f(x)]`` against ``[1, others, x]``, one value per fold.
+
+     The added-variable score keeps the column in the design and so cannot see what a REPLACEMENT loses: ``cbrt`` of a
+column that is a sine on [-1, 1] explains some of the leftover curvature and throws the
+@@ -674,7 +694,11 @@
+     verdicts = [none] * m
+     current = [X[:, j].copy() for j in range(m)]
+     finite = [bool(np.isfinite(X[:, j]).all()) for j in range(m)]
+-    fixed = [] if controls is None else [controls[:, k] for k in range(controls.shape[1]) if np.isfinite(controls[:, k
+]).all() and float(controls[:, k].std()) > 0.0]
++    fixed = (
++        []
++        if controls is None
++        else [controls[:, k] for k in range(controls.shape[1]) if np.isfinite(controls[:, k]).all() and float(controls
+[:, k].std()) > 0.0]
++    )
+     for _ in range(max(1, passes)):
+         for j in range(m):
+             raw = X[:, j]
+
+1 file would be reformatted
+All checks passed!
+[format-warn] skipped --config: --config is not installed (pip install --config); nothing was checked.
+
+[format-warn] The diffs / lint issues above are WARNINGS ONLY -- nothing was rewritten and the commit is NOT blocked. R
+un 'ruff format' / 'ruff check --fix' / 'python -m py_ci_shared.black_filtered_apply --config pyproject.toml --write <f
+iles>' manually to apply.
+
+bandit security scan (blocking)............................................................Passed
+interrogate docstring coverage (blocking, 100%)............................................Passed
+deptry dependency check (blocking).........................................................Passed
+ruff tests/ (real bugs block)..............................................................Passed
+black tests/ (filtered, blocking) -- mirrors CI tests-black-filtered...(no files to check)Skipped
+bandit security scan tests/ (blocking).................................(no files to check)Skipped
+interrogate docstring coverage tests/ (blocking, 100%).................(no files to check)Skipped
+codespell prose typo check tests/ (blocking)...........................(no files to check)Skipped
+yamllint workflow files (blocking).....................................(no files to check)Skipped
+zizmor workflow security scan (blocking)...............................(no files to check)Skipped
+pydoclint (docstring-vs-signature consistency, blocking)...................................Passed
+[INFO] Restored changes from C:\Users\TheLocalCommander\.cache\pre-commit\patch1796264532-21144.
+[gpu-phase-20261101 61d224ccf] Wire the device column null draws behind KTC and record the 2026-12-02 device profiles
+ 5 files changed, 65 insertions(+), 1 deletion(-)
+ create mode 100644 audits/2026-12-02/profiles/cmi_null_host_vs_device.md
+ create mode 100644 audits/2026-12-02/profiles/d2h_census_10000x5.md
+ create mode 100644 audits/2026-12-02/profiles/nsys_fit10k.md
+ create mode 100644 audits/2026-12-02/profiles/stratified_null_call_profile.md

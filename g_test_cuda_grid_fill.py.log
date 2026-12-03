@@ -1,0 +1,326 @@
+﻿python : [hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_t
+he_device[8-1000000-24]
+At line:1 char:603
++ ... ) + '.log'; python -m pytest $g -n 0 -q -p no:cacheprovider > $log 2> ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([hang-watchdog]...e[8-1000000-24]:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-40-100-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[25-1000000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-20-60-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-20-60-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[25-100000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-40-100-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-40-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-5000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-99-200-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-256-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-99-200-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[25-100000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-40-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-20-60-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-99-200-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-40-100-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-40-100-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[100-30000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[100-100000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-40-100-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-40-25-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-20-60-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[8-30000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-40-25-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-99-200-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-20-60-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-256-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-256-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-40-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-5000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[100-1000000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[400-100000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-40-25-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-40-25-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[400-100000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-300-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[8-100000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-256-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-40-100-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-40-25-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-40000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-40-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-40000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-40-25-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[400-1000000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[100-100000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-40-25-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-40000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-300-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-20-60-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[100-30000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[100-1000000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-40-25-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-40-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-20-60-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-20-60-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-40-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-40-25-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[25-30000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-99-200-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-40-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-5000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-5000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-99-200-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-40-100-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-40-100-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-40-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-40000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-20-60-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[8-1000000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-99-200-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-20-60-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-40-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[25-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-40-100-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-20-60-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[25-30000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[25-1000000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-20-60-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-40-100-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-300-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-99-200-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[8-30000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-40-25-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-40-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-40-100-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-99-200-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-40-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-300-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-25
+6-40-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[400-1000000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[8-100000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_fill_width_only_narrows_and_keeps_warp
+_multiples
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-12
+8-99-200-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-12
+8-40-25-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-40-25-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-1000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-25
+6-99-200-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64
+-99-200-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_devic
+e[99-1000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[400-30000-6]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device
+[400-30000-24]
+[hang-watchdog] arming 600s for tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64
+-40-100-6]
+.........................................................................................................
+============================ slowest 200 durations ============================
+1.83s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[8-1000000-24]
+0.02s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-40-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-5000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-40-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-5000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[8-1000000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[25-1000000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-40-25-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-40-25-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-40-100-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[400-30000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-20-60-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-40-25-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-40-100-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-300-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-40-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-20-60-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-40000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[8-30000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-40-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-256-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-40-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-40-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-99-200-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-20-60-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[400-1000000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-99-200-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-99-200-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-99-200-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-20-60-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-20-60-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[8-100000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-99-200-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-40-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-300-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-40-25-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-40-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-20-60-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-40-100-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[25-30000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[25-100000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[8-100000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-256-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-99-200-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-40-25-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[8-30000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-40-100-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-40-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-99-200-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[100-100000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[400-100000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-300-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[25-30000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-40-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-40-25-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[25-1000000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[400-100000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-99-200-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[400-1000000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-40-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-20-60-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-40-25-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-40-25-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-20-60-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-20-60-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-40-100-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-20-60-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-5000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-256-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-20-60-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[100-1000000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[100-30000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_fill_width_only_narrows_and_keeps_warp_multiples
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-40-100-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[400-30000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-99-200-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-40000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-40000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-40-100-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-40-25-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-1000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-40-25-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-40000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-40-100-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-99-200-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-99-200-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-40-1000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-64-40-25-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-64-20-60-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[25-100000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-256-40-100-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-40-25-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-99-200-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[100-1000000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-300-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-128-40-100-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[1-256-40-100-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[100-100000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_family_null_grid_fills_the_device[4-128-40-100-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[99-5000-24]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_shared_histogram_grid_fills_the_device[100-30000-6]
+0.01s setup    tests/test_meta/test_cuda_grid_fill.py::test_the_per_stratum_count_grid_fills_the_device[25-256-6]
+
+(95 durations < 0.005s hidden.  Use -vv to show these durations.)
+105 passed in 7.93s
