@@ -11,3 +11,9 @@ Reading: occupancy is not the limit. The shared-efficiency figure comes from the
 where the rows of a warp hit the same cell and serialize. Pascal (sm_61) has no warp-match intrinsic, so the cheap fix of aggregating equal
 cells inside a warp is not available. Candidate levers, not yet tried: a per-warp private table (8 warps x 64 cells, 8 KB), which removes
 the cross-warp contention but not the in-warp one; or a fixed-point accumulation in one 64-bit word per cell to halve the atomics.
+
+## Tried and rejected: one shared table per warp
+
+Eight private (sum, count) tables per block, summed when the cell means are formed (integer sums are exact modulo 2^64, so the result is
+unchanged; the parity tests pass). Median 4.42 ms against 4.40 ms: no gain, so the contention between warps was not the limit. The
+remaining cost is the row reads through `row_of` (gld 82%) and the serialization of rows of one warp on the same cell. The change is not in the tree.
