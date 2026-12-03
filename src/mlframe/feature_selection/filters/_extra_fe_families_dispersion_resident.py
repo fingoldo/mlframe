@@ -44,6 +44,7 @@ GATE: engages ONLY under ``fe_gpu_device_born_dispersion_enabled`` (DEFAULT ON u
 no cupy / non-strict it returns ``None`` and the caller takes the EXACT host ``local_mi_gate`` (byte-identical
 default path untouched). NEVER ``free_all_blocks`` (mempool teardown owns that).
 """
+
 from __future__ import annotations
 
 
@@ -162,7 +163,11 @@ def _fused_columns(cp: Any, out: Any, xi_all: Any, codes_all: Any, mean_tab: Any
     threads = block_size_for(kern, work_items=K * n)
     sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
     grid = int(max(1, min((K * n + threads - 1) // threads, sms * 32)))
-    kern((grid,), (threads,), (xi_all, codes_all, mean_tab, std_tab, np.int32(int(mean_tab.shape[1])), xi_idx, code_idx, tab_idx, mode, np.int64(n), np.int64(K), xi_all.dtype.type(_DISPERSION_SIGMA_FLOOR), out))
+    kern(
+        (grid,),
+        (threads,),
+        (xi_all, codes_all, mean_tab, std_tab, np.int32(int(mean_tab.shape[1])), xi_idx, code_idx, tab_idx, mode, np.int64(n), np.int64(K), xi_all.dtype.type(_DISPERSION_SIGMA_FLOOR), out),
+    )
 
 
 def _fused_column(cp: Any, out_row: Any, xi_g: Any, codes_g: Any, mean_g: Any, std_g: Any, mode: int) -> None:
@@ -238,7 +243,11 @@ def _stage_columns(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], table_ke
     xi_names: dict = {}
     xj_names: dict = {}
     pair_names: dict = {}
-    xi_cols, xj_cols, edge_rows, mean_rows, std_rows = [], [], [], [], []
+    xi_cols: list = []
+    xj_cols: list = []
+    edge_rows: list = []
+    mean_rows: list = []
+    std_rows: list = []
     xi_idx, code_idx, tab_idx, modes = [], [], [], []
     for spec in col_specs:
         x_i, x_j = spec["x_i"], spec["x_j"]
@@ -274,8 +283,15 @@ def _stage_columns(cp: Any, X: pd.DataFrame, col_specs: Sequence[dict], table_ke
     dt = crit_float_dtype()
     out = cp.empty((len(col_specs), n), dtype=out_dtype)
     return (
-        out, cp.stack([cp.asarray(c, dtype=dt) for c in xi_cols]), _bin_codes_block(cp, xj_cols, edge_rows), cp.asarray(mean_h, dtype=dt), cp.asarray(std_h, dtype=dt),
-        cp.asarray(np.asarray(xi_idx, dtype=np.int32)), cp.asarray(np.asarray(code_idx, dtype=np.int32)), cp.asarray(np.asarray(tab_idx, dtype=np.int32)), cp.asarray(np.asarray(modes, dtype=np.int32)),
+        out,
+        cp.stack([cp.asarray(c, dtype=dt) for c in xi_cols]),
+        _bin_codes_block(cp, xj_cols, edge_rows),
+        cp.asarray(mean_h, dtype=dt),
+        cp.asarray(std_h, dtype=dt),
+        cp.asarray(np.asarray(xi_idx, dtype=np.int32)),
+        cp.asarray(np.asarray(code_idx, dtype=np.int32)),
+        cp.asarray(np.asarray(tab_idx, dtype=np.int32)),
+        cp.asarray(np.asarray(modes, dtype=np.int32)),
     )
 
 
@@ -340,10 +356,12 @@ def _mi_by_column_blocks(cp: Any, builder: Callable[..., Any], raw_X: pd.DataFra
         mat_gpu = builder(cp, raw_X, list(col_specs[c0 : c0 + block_cols]), column_major=True, out_dtype=dt)
         if mat_gpu.shape[0] == 0:
             continue
-        parts.append(np.asarray(
-            _plugin_mi_classif_batch_cuda_resident(mat_gpu, y_gpu, int(nbins), y_min=_ymin, n_classes=_ncls, relax_binning=True, keep_dtype=True, x_is_cm=True),
-            dtype=_crit_np_dtype(),
-        ))
+        parts.append(
+            np.asarray(
+                _plugin_mi_classif_batch_cuda_resident(mat_gpu, y_gpu, int(nbins), y_min=_ymin, n_classes=_ncls, relax_binning=True, keep_dtype=True, x_is_cm=True),
+                dtype=_crit_np_dtype(),
+            )
+        )
         del mat_gpu
     return np.concatenate(parts) if parts else np.empty((0,), dtype=_crit_np_dtype())
 
@@ -504,10 +522,17 @@ def local_mi_gate_dispersion_resident(
         r = recipes.get(c) if isinstance(recipes, dict) else None
         if not r or "x_i" not in r or "x_j" not in r or "edges" not in r or "bin_mean" not in r or "bin_std" not in r or "kind" not in r:
             return None
-        col_specs.append({
-            "name": c, "x_i": r["x_i"], "x_j": r["x_j"], "edges": r["edges"],
-            "bin_mean": r["bin_mean"], "bin_std": r["bin_std"], "kind": r["kind"],
-        })
+        col_specs.append(
+            {
+                "name": c,
+                "x_i": r["x_i"],
+                "x_j": r["x_j"],
+                "edges": r["edges"],
+                "bin_mean": r["bin_mean"],
+                "bin_std": r["bin_std"],
+                "kind": r["kind"],
+            }
+        )
 
     from ._unified_fe_gate import raw_mi_noise_floor, _coerce_y_classes
 

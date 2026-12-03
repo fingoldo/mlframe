@@ -5,6 +5,7 @@ marginal neighbours by walks over the sorted values. Here one thread owns one (c
 marginal counts as two binary searches over the sorted values (the number of values within ``<= r`` of the point's own value, which is what the walks count). Radii are equal; the digamma sums differ from
 the host only by summation order.
 """
+
 from __future__ import annotations
 
 import threading
@@ -151,4 +152,4 @@ def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.nd
     psi_d = cp.asarray(psi, dtype=cp.float64)  # Intentional float64: digamma table
     kernel_marginals(cp, real)(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)
     mi = float(psi[n]) + float(psi[k]) - cp.asnumpy(out) / n
-    return np.maximum(mi, 0.0)
+    return np.asarray(np.maximum(mi, 0.0), dtype=np.float64)

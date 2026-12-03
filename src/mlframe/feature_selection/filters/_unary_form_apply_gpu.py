@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
+from pyutilz.performance.gpu_hw_launch import block_size_for
+
 import numpy as np
 
 #: Family codes of the kernel (``rankgauss`` is code 11: an interpolation of the form's table).
@@ -78,7 +80,6 @@ extern "C" __global__ void unary_forms_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
-_BLOCK = 256
 
 
 def _kernel(cp: Any, real: str) -> Any:
@@ -128,13 +129,25 @@ def apply_forms_dev(x: Any, forms: Sequence[Any], real: str = "double") -> Any:
             # Intentional float64: the credit regression and its fold statistics are kept in double precision
             values[k, : counts[k]] = np.asarray(f.grid_scores, dtype=np.float64)
     total = K * n
-    grid = ((total + _BLOCK - 1) // _BLOCK,)
-    _kernel(cp, real)(
+    kern = _kernel(cp, real)
+    threads = block_size_for(kern, work_items=total)  # from the device (registers and shared memory of this kernel), not a literal
+    grid = ((total + threads - 1) // threads,)
+    kern(
         grid,
-        (_BLOCK,),
+        (threads,),
         (
-            x_d, cp.int64(n), cp.int64(K), cp.int64(L), cp.asarray(fam), cp.asarray(med.astype(dtype)), cp.asarray(sc.astype(dtype)), cp.asarray(fill.astype(dtype)),
-            cp.asarray(knots.astype(dtype)), cp.asarray(values.astype(dtype)), cp.asarray(counts), out,
+            x_d,
+            cp.int64(n),
+            cp.int64(K),
+            cp.int64(L),
+            cp.asarray(fam),
+            cp.asarray(med.astype(dtype)),
+            cp.asarray(sc.astype(dtype)),
+            cp.asarray(fill.astype(dtype)),
+            cp.asarray(knots.astype(dtype)),
+            cp.asarray(values.astype(dtype)),
+            cp.asarray(counts),
+            out,
         ),
     )
     return out

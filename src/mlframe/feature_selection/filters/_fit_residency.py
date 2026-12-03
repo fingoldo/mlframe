@@ -97,7 +97,7 @@ def current_stage_machine() -> "str | None":
         for name in xlog.open_names():
             stage = stage_of_interval(name)
             if stage is not None and stage.name in machines:
-                return machines[stage.name]
+                return str(machines[stage.name])
     return "gpu" if record.get("resident") else None
 
 

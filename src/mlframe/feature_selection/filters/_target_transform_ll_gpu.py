@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pyutilz.performance.gpu_hw_launch import block_size_for
+
 from ._target_transform_ll import _PARAMETRIC
 
 # Family codes of the kernel, in the order of ``_PARAMETRIC``.
@@ -63,7 +65,6 @@ extern "C" __global__ void param_forward_logjac_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
-_BLOCK = 256
 
 
 def _kernel(cp: Any, real: str) -> Any:
@@ -88,8 +89,10 @@ def param_forward_logjac_dev(name: str, y: Any, lam: Any, s: float = 1.0, real: 
     out_f = cp.empty((n, L), dtype=dtype)
     out_j = cp.empty((n, L), dtype=dtype)
     total = n * L
-    grid = ((total + _BLOCK - 1) // _BLOCK,)
-    _kernel(cp, real)(grid, (_BLOCK,), (y_d, lam_d, cp.int64(n), cp.int64(L), cp.int32(_FAMILY_CODE[name]), dtype(s), out_f, out_j))
+    kern = _kernel(cp, real)
+    threads = block_size_for(kern, work_items=total)  # from the device (registers and shared memory of this kernel), not a literal
+    grid = ((total + threads - 1) // threads,)
+    kern(grid, (threads,), (y_d, lam_d, cp.int64(n), cp.int64(L), cp.int32(_FAMILY_CODE[name]), dtype(s), out_f, out_j))
     return out_f, out_j
 
 

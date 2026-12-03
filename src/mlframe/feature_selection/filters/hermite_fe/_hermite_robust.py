@@ -29,6 +29,7 @@ so the clean common case is byte-identical to legacy:
 The two gates are deliberately ORTHOGONAL knobs (a user can robustify the axis
 scale without changing the loss, or vice-versa) - not folded onto one flag.
 """
+
 from __future__ import annotations
 
 
@@ -59,6 +60,7 @@ _ROBUST_AXIS_MAX_FRAC = 0.20
 def _robust_axis_enabled() -> bool:
     """Default ON. ``MLFRAME_ROBUST_AXIS=0`` forces the legacy raw-scale path for replay / A-B compare."""
     import os as _os
+
     flag = _os.environ.get("MLFRAME_ROBUST_AXIS", "").strip().lower()
     return flag not in ("0", "false", "off", "no")
 
@@ -219,8 +221,10 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]") -> int:
         stored = 0
         with _HEAVY_TAIL_FLAGS_LOCK:
             for c, f in zip(ok, flags):
-                _HEAVY_TAIL_FLAGS[_heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))] = bool(f)
-                stored += 1
+                key = _heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))
+                if key is not None:
+                    _HEAVY_TAIL_FLAGS[key] = bool(f)
+                    stored += 1
         return stored
     except Exception as exc:  # a device failure leaves the exact per-column gate in charge
         from mlframe.utils.log_throttle import log_throttle
@@ -234,7 +238,8 @@ def _detect_heavy_tail(x: np.ndarray) -> bool:
     x = np.asarray(x)
     if _HEAVY_TAIL_FLAGS:
         with _HEAVY_TAIL_FLAGS_LOCK:
-            hit = _HEAVY_TAIL_FLAGS.get(_heavy_tail_key(x))
+            key = _heavy_tail_key(x)
+            hit = _HEAVY_TAIL_FLAGS.get(key) if key is not None else None
         if hit is not None:
             return hit
     return _detect_heavy_tail_exact(x)
@@ -351,6 +356,7 @@ def _robust_warp_fit_enabled() -> bool:
     for replay / A-B compare. Independent of ``MLFRAME_ROBUST_AXIS`` (orthogonal knob:
     axis-scale robustness vs loss robustness)."""
     import os as _os
+
     flag = _os.environ.get("MLFRAME_ROBUST_WARP_FIT", "").strip().lower()
     return flag not in ("0", "false", "off", "no")
 

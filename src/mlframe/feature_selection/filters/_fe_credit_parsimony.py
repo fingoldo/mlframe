@@ -39,6 +39,7 @@ def _host_column(values):
         return cp.asnumpy(values)
     return values
 
+
 #: A column is removable when its removal costs less than this share of the variance of ``y`` in out-of-fold R^2, on both legs.
 R2_DROP = 0.003
 #: Rows of the design (a seeded draw above it), ridge folds and strength (per row, relative to the column count), hat functions per column of the smooth leg.
@@ -161,9 +162,7 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
                 # Intentional float64: held-out error statistics of the parsimony pass
                 values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
             except Exception as exc:  # an unreplayable column stays, untouched
-                log_throttle(
-                    logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc
-                )
+                log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
                 continue
             if values.shape[0] != len(X) or not np.isfinite(values).all():
                 continue
@@ -185,18 +184,18 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         return False, selected_vars
     if not dropped:
         return False, selected_vars
-    drop_raw = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
-    drop_eng = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
+    raw_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
+    eng_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
     if verbose:
-        logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(drop_raw | drop_eng))
-    keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in drop_eng]
+        logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(raw_to_drop | eng_to_drop))
+    keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in eng_to_drop]
     self._engineered_recipes_ = [self._engineered_recipes_[i] for i in keep_pos]
-    self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in drop_eng]
-    new_selected = [v for v in selected_vars if str(cols[int(v)]) not in drop_raw]
+    self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in eng_to_drop]
+    new_selected = [v for v in selected_vars if str(cols[int(v)]) not in raw_to_drop]
     # the raw columns the passes before this one re-attached live in ``support_`` only (the list this pass is handed does not hold them): the support is edited, not replaced by that list, or every
     # re-attached raw operand went with the first engineered column dropped here
     current = getattr(self, "support_", None)
-    kept_support = new_selected if current is None else [int(v) for v in current if str(cols[int(v)]) not in drop_raw]
+    kept_support = new_selected if current is None else [int(v) for v in current if str(cols[int(v)]) not in raw_to_drop]
     self.support_ = np.array(kept_support, dtype=np.int64)
     self.n_features_ = len(kept_support) + len(self._engineered_recipes_)
     return True, new_selected
