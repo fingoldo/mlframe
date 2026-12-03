@@ -704,6 +704,7 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "precompute_heavy_tail_flags",  # the batched heavy-tail flags precompute; not connected to the fit yet (its own commit says so), test_heavy_tail_batch_flags pins its output
     "_hats",  # the dense hat basis of the pair sufficiency test; production builds the sparse twin (_hat_cells), test_pairs_sufficiency_sparse_bases compares the two element for element
     "_scan_freqs",  # the host scan grid of the Fourier refinement; production builds it on the device (_scan_freqs_dev), test_fourier_scan_freqs_device checks the values are equal
     "_argmax_freq",  # the host argmax of the Fourier power; production reads the device twin (_argmax_freq_dev), the same test compares them

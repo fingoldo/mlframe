@@ -52,15 +52,3 @@ def double_block_width_of(owner: str, name: str = "_BLOCK_BYTES") -> "Callable[[
         return int(max(1, getattr(sys.modules[owner], name) // max(1, 8 * int(n_rows))))
 
     return column_block_width
-
-
-# Intentional float64: the byte budget is sized for 8-byte rows, the width of the blocks the kernels hold on the device
-def float64_block_width_of(owner: str, name: str = "_BLOCK_BYTES") -> "Callable[[int], int]":
-    """The column-block width function of a module that bounds a block of 8-byte rows by a byte constant: ``width(n_rows)`` is as many columns as the constant ``name`` of the module named
-    ``owner`` (pass ``__name__``) holds at ``n_rows`` rows of 8-byte values, at least one. The constant is read at call time, so a test or an operator replacing it takes effect."""
-
-    def column_block_width(n_rows: int) -> int:
-        """Columns per column block: as many as the owner's byte budget holds at ``n_rows`` rows of 8-byte values (at least one)."""
-        return int(max(1, getattr(sys.modules[owner], name) // max(1, 8 * int(n_rows))))
-
-    return column_block_width
