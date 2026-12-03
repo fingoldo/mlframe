@@ -71,10 +71,11 @@ def _orthonormal_columns(cp: Any, block: Any, tols: "tuple[float, float]" = _RAN
             break
         # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double precision, on the device; only the eigenvalues are read
         w_d, v_d = cp.linalg.eigh((q.T @ q).astype(cp.float64))
-        with audit_tag("credit_rank_eigenvalues"):
-            w = cp.asnumpy(w_d)
-        r = int((w > (tol * tol) * float(w[-1])).sum())  # a suffix of the ascending eigenvalues, the host's boolean selection
-        q = q @ (v_d[:, w.size - r :] / cp.sqrt(w_d[w.size - r :])).astype(q.dtype)
+        # the directions under the tolerance get a zero coefficient instead of being cut off: the width stays fixed, so no eigenvalue is read back
+        # to the host (a zero column adds nothing to a projection, and its share is zero as for a dropped direction)
+        keep = w_d > (tol * tol) * w_d[-1]
+        scale = cp.where(keep, 1.0 / cp.sqrt(cp.maximum(w_d, 1e-300)), 0.0)
+        q = q @ (v_d * scale[None, :]).astype(q.dtype)
     return q
 
 

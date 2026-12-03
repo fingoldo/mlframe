@@ -32,9 +32,11 @@ def test_blocks_residual_and_scores_agree(monkeypatch, n, count, relaxed, tol):
     q0_h, res_h, blocks_h = design.design_arrays_host(x, y, mains, basis, forms)
     q0_d, res_d, blocks_d = design.design_arrays_device(x, y, mains, basis, forms)
     blocks_d = design.host_blocks(blocks_d)  # a device-built design keeps its blocks on the card
-    assert q0_h.shape == q0_d.shape
+    assert int((np.linalg.norm(q0_d, axis=0) > 1e-8).sum()) == q0_h.shape[1]  # the device basis is fixed-width: its non-zero columns are the kept directions
+    assert q0_d.shape[0] == q0_h.shape[0]
     np.testing.assert_allclose(res_d, res_h, rtol=0, atol=max(1e-9, tol * 1e-1))
-    assert [q.shape[1] for q in blocks_d] == [q.shape[1] for q in blocks_h]
+    # the device keeps a fixed width and zeroes the directions under the tolerance: its non-zero columns are the host's kept directions
+    assert [int((np.linalg.norm(q, axis=0) > 1e-8).sum()) for q in blocks_d] == [q.shape[1] for q in blocks_h]
     probe = np.random.default_rng(5).standard_normal(n)
     probe = probe - q0_h @ (q0_h.T @ probe)
     for qh, qd in zip(blocks_h, blocks_d):
