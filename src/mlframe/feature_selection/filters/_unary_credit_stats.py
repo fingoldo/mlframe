@@ -375,7 +375,13 @@ def _test_column(
 
     # two tests of the same hypothesis ("the column itself leaves curvature"), each at half the level: the max over the candidate forms (best when one form is exact and strong), and an omnibus on the second and
     # third powers (best when the curvature is faint, as the cubic term of a sine on [-1, 1]: credited in 8 of 12 seeds at 3600 rows against 3 of 12 by the candidates alone)
-    p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_stats, level / 2.0)
+    draw_batch = draw_stats  # the host batch; the card runs the same products when the KTC chooser says so (sign-flip null only)
+    if NULL_KIND == "signflip":
+        from ._unary_credit_stats_gpu import column_draw_stats_dev, column_null_device_chosen
+
+        if column_null_device_chosen(n * len(forms)):
+            draw_batch = column_draw_stats_dev(partialled, q, r, curvature, gate, seed=int(rng.integers(0, 2**31 - 1)))
+    p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_batch, level / 2.0)
     p = min(1.0, 2.0 * min(p_forms, p_omnibus))
     if p > level:
         return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
