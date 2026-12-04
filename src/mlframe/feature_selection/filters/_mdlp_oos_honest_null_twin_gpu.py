@@ -37,6 +37,11 @@ _SHARED_LIMIT = 48 * 1024
 LAST_LAUNCHES = 0
 
 _SRC = r"""
+// HN_STOP = k ends every block after phase k (a per-phase profiling build, the cumulative time of a phase is the difference of two builds): 1 holdout selection, 2 holdout gather,
+// 25 train compaction, 3 tie order, 4 cut search and sorted cuts, 5 edges, 99 the whole kernel (the default)
+#ifndef HN_STOP
+#define HN_STOP 99
+#endif
 __device__ unsigned long long splitmix64(unsigned long long z)
 {
     z += 0x9E3779B97F4A7C15ULL;
@@ -185,6 +190,7 @@ extern "C" __global__ void honest_null_fused(
             pmask |= 255ULL << sh;
             __syncthreads();
         }
+        if (HN_STOP == 1) return;
         if (tid == 0) sv[0] = 0;
         __syncthreads();
         for (int i = tid; i < n; i += bd) {
@@ -197,7 +203,9 @@ extern "C" __global__ void honest_null_fused(
             }
         }
         __syncthreads();
+        if (HN_STOP == 2) return;
         {
+#ifdef HN_COMPACT_ROWS
             const long long ch0 = (n + bd - 1) / bd;
             const long long plo = (long long)tid * ch0;
             const long long phi = (plo + ch0 < n) ? plo + ch0 : n;
@@ -212,6 +220,32 @@ extern "C" __global__ void honest_null_fused(
                 if (!hold[r]) { xt_w[base] = xcol[r]; yt_w[base] = (int)yr[r]; ++base; }
             }
             __syncthreads();
+#else
+            // the train rows in the order of the pre-sorted column: tiles of blockDim.x consecutive positions, each lane reads one position (coalesced), a warp ballot ranks the kept rows
+            // inside the warp and the warp counts give the offsets inside the tile, so a tile costs two barriers instead of a strided walk of a private chunk per thread
+            const int lane = tid & 31, wid = tid >> 5, nwarp = bd >> 5;
+            long long cbase = 0;
+            for (long long p0 = 0; p0 < n; p0 += bd) {
+                const long long p = p0 + tid;
+                long long r = 0;
+                bool keep = false;
+                if (p < n) { r = ordc[p]; keep = hold[r] == 0; }
+                const unsigned int ball = __ballot_sync(0xffffffffu, keep);
+                if (lane == 0) si[wid] = __popc(ball);
+                __syncthreads();
+                int wbase = 0, tile_tot = 0;
+                for (int q = 0; q < nwarp; ++q) { const int v = si[q]; if (q < wid) wbase += v; tile_tot += v; }
+                if (keep) {
+                    const long long pos = cbase + wbase + __popc(ball & ((1u << lane) - 1u));
+                    xt_w[pos] = xcol[r];
+                    yt_w[pos] = (int)yr[r];
+                }
+                cbase += tile_tot;
+                __syncthreads();
+            }
+#endif
+            if (HN_STOP == 25) return;
+#ifdef HN_TIES_SERIAL
             int* cc0 = hcnt + (long long)tid * cs;
             for (long long i = tid; i < nt; i += bd) {
                 if (i > 0 && xt_w[i] == xt_w[i - 1]) continue;
@@ -225,7 +259,52 @@ extern "C" __global__ void honest_null_fused(
                 }
             }
             __syncthreads();
+#else
+            // tie runs ordered by class: a short run is counted and rewritten by the thread that finds it; a run of 256 rows or more is queued (in the mbuf scratch of the block, which the cut search has not
+            // used yet) and handled by the whole block afterwards (class counts by atomics, then every thread writes its positions of the class-ordered run)
+            int* cc0 = hcnt + (long long)tid * cs;
+            long long* long_runs = (long long*)mb;
+            if (tid == 0) sv[1] = 0;
+            __syncthreads();
+            for (long long i = tid; i < nt; i += bd) {
+                if (i > 0 && xt_w[i] == xt_w[i - 1]) continue;
+                long long lo_e = i + 1, hi_e = nt;  // the end of the run of equal values: the column is ascending, so a bisection finds it
+                while (lo_e < hi_e) { const long long mid = (lo_e + hi_e) >> 1; if (xt_w[mid] == xt_w[i]) lo_e = mid + 1; else hi_e = mid; }
+                const long long e = lo_e;
+                if (e - i > 1) {
+                    if (e - i >= 256) {
+                        const int slot_r = atomicAdd(&sv[1], 1);
+                        long_runs[2 * slot_r] = i;
+                        long_runs[2 * slot_r + 1] = e;
+                        continue;
+                    }
+                    for (int c = 0; c < C; ++c) cc0[c] = 0;
+                    for (long long q = i; q < e; ++q) cc0[yt_w[q]] += 1;
+                    long long q = i;
+                    for (int c = 0; c < C; ++c) for (int u = cc0[c]; u > 0; --u) yt_w[q++] = c;
+                }
+            }
+            __syncthreads();
+            const int n_long = sv[1];
+            for (int lr = 0; lr < n_long; ++lr) {
+                const long long i0 = long_runs[2 * lr], e0 = long_runs[2 * lr + 1];
+                for (int c = tid; c < C; c += bd) tot[c] = 0;
+                __syncthreads();
+                for (long long q = i0 + tid; q < e0; q += bd) atomicAdd(&tot[yt_w[q]], 1);
+                __syncthreads();
+                if (tid == 0) { int run = 0; for (int c = 0; c < C; ++c) { cl[c] = run; run += tot[c]; } }
+                __syncthreads();
+                for (long long q = i0 + tid; q < e0; q += bd) {
+                    const int pos = (int)(q - i0);
+                    int c = C - 1;
+                    while (c > 0 && cl[c] > pos) --c;
+                    yt_w[q] = c;
+                }
+                __syncthreads();
+            }
+#endif
         }
+        if (HN_STOP == 3) return;
         {REAL}* Sl_w = Sl + (long long)w * ntA;
         {REAL}* Sr_w = Sr + (long long)w * ntA;
         long long* st_ts = st + (long long)w * 5 * max_nodes;
@@ -402,6 +481,7 @@ extern "C" __global__ void honest_null_fused(
         if (tid == 0) nout[w] = 0;
     }
 
+    if (HN_STOP == 4) return;
     // edges: _supervised_edges. Bin counts of the continuous column against the cuts, then the merge with the fallback cuts
     const int nc = cont ? nout[w] : 0;
     for (int c = tid; c <= Nm; c += bd) cb[c] = 0;
@@ -444,6 +524,7 @@ extern "C" __global__ void honest_null_fused(
         bitonic_f64(mb, sn);
     }
 
+    if (HN_STOP == 5) return;
     // codes and the contingency table of the evaluation rows; the MI of the permuted target
     const int elen = sv[7];
     const int Xn = cont ? elen + 2 : Nx;  // the codes of a continuous column are at most elen + 1
@@ -525,13 +606,17 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any) -> Any:
-    """The fused kernel, compiled once. Values and MI sums are float64 (``Intentional float64``), as the host cut search and MI are."""
+def _kernel(cp: Any, stop: int = 99, reference: bool = False) -> Any:
+    """The fused kernel, compiled once per build. Values and MI sums are float64 (``Intentional float64``), as the host cut search and MI are. ``stop`` other than 99 builds the per-phase profiling variant
+    that ends after that phase (see ``HN_STOP`` in the source); ``reference`` builds the earlier forms of the train-row compaction (a strided chunk per thread) and of the tie ordering (one thread per run), which
+    give the same cuts."""
     with _CACHE_LOCK:
-        if "k" not in _MODULES:
+        key = ("k" if stop == 99 else f"k{stop}") + ("r" if reference else "")
+        if key not in _MODULES:
             src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
-            _MODULES["k"] = cp.RawModule(code=src, options=("--std=c++14",)).get_function("honest_null_fused")
-        return _MODULES["k"]
+            options = ("--std=c++14",) + ((f"-DHN_STOP={stop}",) if stop != 99 else ()) + (("-DHN_COMPACT_ROWS", "-DHN_TIES_SERIAL") if reference else ())
+            _MODULES[key] = cp.RawModule(code=src, options=options).get_function("honest_null_fused")
+        return _MODULES[key]
 
 
 def _block(threads: int) -> int:
@@ -626,7 +711,7 @@ def honest_validated_null_columns_fused_dev(
     yraw_full = cp.asarray(yr_all_h)[perms_d]
 
     cs = C if C % 2 else C + 1
-    bd = _block(threads_for(K, max(n, 1)))
+    bd = max(32, _block(threads_for(K, max(n, 1))))  # the tiled train-row compaction ranks rows by warp ballots: a block is whole warps
     while bd > 32 and bd * 8 + 64 + bd * 4 + 32 + 12 * C + 1024 + 4 * bd * cs + 8 > _SHARED_LIMIT:
         bd //= 2
     shared = bd * 8 + 64 + bd * 4 + 32 + 12 * C + 1024 + 4 * bd * cs + 8

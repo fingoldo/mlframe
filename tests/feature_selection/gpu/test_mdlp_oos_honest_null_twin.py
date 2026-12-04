@@ -92,3 +92,32 @@ def test_fused_null_matches_hashed_reference(seed):
     assert err_plain <= 1e-9
     assert err_corr <= 1e-9
     assert cut_mismatch == 0
+
+
+def _tied_fixture(seed: int, n: int = 4_000) -> dict:
+    """The fixture with every continuous column rounded to a few values, so the sorted train rows hold tie runs of hundreds of rows (the block-wide path of the tie ordering) and short ones."""
+    fx = _fixture(seed, n=n)
+    raw = fx["raw_cont"]
+    raw[:, 0] = np.round(raw[:, 0], 0)
+    raw[:, 2] = np.round(raw[:, 2] * 2.0, 0) / 2.0
+    for j in range(3):
+        fx["q_fallback"][j] = np.quantile(raw[:, j], [0.25, 0.5, 0.75])
+        fx["q_refine"][j] = np.quantile(raw[:, j], np.linspace(0.1, 0.9, 9))
+    return fx
+
+
+@pytest.mark.parametrize("n,tied", [(700, False), (4_000, True)])
+def test_tiled_compaction_and_block_tie_order_equal_the_reference_forms(monkeypatch, n, tied):
+    """The warp-ballot train-row compaction and the block-wide tie ordering give the plain and corrected null MI and the cuts of the earlier per-thread forms, exactly."""
+    _needs_gpu()
+    fx = _tied_fixture(11, n) if tied else _fixture(11, n=n)
+    new = tw.honest_validated_null_columns_fused_dev(seed=11, **fx)
+    real_kernel = tw._kernel
+    monkeypatch.setattr(tw, "_kernel", lambda cp, *a, **k: real_kernel(cp, reference=True))
+    old = tw.honest_validated_null_columns_fused_dev(seed=11, **fx)
+    assert new is not None and old is not None
+    np.testing.assert_array_equal(new[0], old[0])
+    np.testing.assert_array_equal(new[1], old[1])
+    for b in range(len(new[2])):
+        for j in range(4):
+            np.testing.assert_array_equal(np.asarray(new[2][b][j]), np.asarray(old[2][b][j]))
