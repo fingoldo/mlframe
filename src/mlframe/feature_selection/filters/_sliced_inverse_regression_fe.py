@@ -30,6 +30,7 @@ import pandas as pd
 import scipy.linalg
 from numba import get_num_threads
 
+from ._fast_host_ops import dense_relabel
 from ._mi_greedy_cmi_fe import _quantile_bin
 import logging
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -75,14 +76,14 @@ def _sir_fit(X: np.ndarray, y: np.ndarray, n_slices: int, n_directions: int, cal
     ``1e-8`` trace-scaled ridge (below float32 resolution), so the solve ran on a matrix that was neither regularised nor accurate."""
     n, p = X.shape
     slice_ids = _quantile_bin(y, nbins=n_slices)
-    uniq_slices = np.unique(slice_ids)
+    uniq_slices, slice_labels = dense_relabel(slice_ids)
     if uniq_slices.size < 2:
         return None
     X64 = np.asarray(X, dtype=np.float64)  # Intentional float64: the generalized eigenproblem of a covariance needs double precision
     if p <= _NJIT_MAX_COLUMNS:
         from ._numba_utils_fe_kernels import sir_moments_njit
 
-        x_mean, Sigma, M = sir_moments_njit(np.ascontiguousarray(X64), np.ascontiguousarray(np.searchsorted(uniq_slices, slice_ids), dtype=np.int64), int(uniq_slices.size), 4 * get_num_threads())
+        x_mean, Sigma, M = sir_moments_njit(np.ascontiguousarray(X64), np.ascontiguousarray(slice_labels, dtype=np.int64), int(uniq_slices.size), 4 * get_num_threads())
     else:
         x_mean = X64.mean(axis=0)
         Xc = X64 - x_mean

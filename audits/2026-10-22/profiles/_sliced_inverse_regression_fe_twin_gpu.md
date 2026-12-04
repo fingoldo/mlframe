@@ -184,3 +184,17 @@ Launches per call: 136.0 kernel launches (1360 over 10 calls; the copies are lis
 | `void lansy_M_stage2<double, int=8>(__int64, double*)` | 0.122973 | 6.39% | 100.00% | 25.00% | 1.1562GB/s | 145.72MB/s |
 
 Device peak 112 GB/s (GTX 1050 Ti, sm_61).
+
+## Host partition floor (2026-12-04)
+
+The slice partition of `y` was the floor of both the host and the device paths (about 50 ms at 1M rows). Three costs, all on the host: `np.quantile` (introselect on one core, 29 ms), `np.unique(slice_ids)` (36 ms) and `np.searchsorted(uniq, slice_ids)` (40 ms). `_fast_host_quantile.finite_quantile` takes the same order statistics by two parallel passes (a 16-bit order-key histogram, then a gather of the few wanted bins) and returns numpy's values exactly (continuous, tied, heavy-tailed, signed-zero and constant columns, float32 and float64; a column whose wanted bins hold more than half the rows is left to numpy); `dense_relabel` replaces the sort and the binary search by an occupancy count and a table lookup for a small id range.
+
+| 1M rows | numpy | new |
+|---|---|---|
+| `np.quantile`, 11 points, float32 | 28 ms | 4.2 ms |
+| `np.quantile`, 11 points, float64 | 30 ms | 6.7 ms |
+| `np.unique` + `np.searchsorted` of the slice ids | 76 ms | 4 ms |
+| host `_sir_fit`, 8 columns | 145.6 ms | 93.0 ms |
+| host `_sir_fit`, 24 columns | 354.4 ms | 302.4 ms |
+
+Constant and heavily tied columns pay one wasted histogram pass before numpy serves them (9 to 15 ms against 9 ms at 1M rows). `_quantile_bin` shares the quantile kernel, so every host equi-frequency binning of a large all-finite column gets it.

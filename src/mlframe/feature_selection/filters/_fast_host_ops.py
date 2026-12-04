@@ -68,6 +68,22 @@ def count_distinct_int(a: np.ndarray) -> int:
     return int(np.unique(a).size)
 
 
+def dense_relabel(ids: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+    """``(np.unique(ids), np.searchsorted(np.unique(ids), ids))`` for an integer vector: an O(n) occupancy count and one table lookup for a small value range (a 1M-row sort and a binary search
+    take 76 ms, the lookup 4 ms), the two numpy calls otherwise (identical results)."""
+    ids = np.asarray(ids).ravel()
+    if ids.size and ids.dtype.kind in "iu":
+        lo = int(ids.min())
+        span = int(ids.max()) - lo + 1
+        if span <= (1 << 22):
+            shifted = ids.astype(np.int64, copy=False) - lo
+            present = np.bincount(shifted, minlength=span) > 0
+            table = np.cumsum(present) - 1
+            return np.flatnonzero(present).astype(ids.dtype) + ids.dtype.type(lo), table[shifted].astype(np.int64, copy=False)
+    uniq = np.unique(ids)
+    return uniq, np.searchsorted(uniq, ids)
+
+
 class ContentMemo:
     """Small thread-safe LRU of derived arrays keyed by the CONTENT of the input column (+ a caller tag). Fit-constant columns (the target above all) are
     re-derived by many stages with a fresh copy each time; the result is cached on a content hash and returned as a private copy so a caller can mutate it.

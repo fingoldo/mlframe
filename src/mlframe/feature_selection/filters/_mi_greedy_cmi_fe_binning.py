@@ -218,7 +218,9 @@ def _quantile_bin(col: np.ndarray, nbins: int, *, host_only: bool = False) -> np
             _g = _quantile_bin_gpu(a, nbins)
             if _g is not None:
                 return np.asarray(_g)
-        edges = np.unique(np.quantile(a, qs))
+        from ._fast_host_quantile import finite_quantile
+
+        edges = np.unique(finite_quantile(a, qs))  # multi-core order statistics for a large column, the values np.quantile gives
         out = np.zeros(a.size, dtype=np.int64)
         if edges.size <= 2:
             if edges.size == 2:
