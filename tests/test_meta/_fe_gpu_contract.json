@@ -256,6 +256,7 @@
     "_wavelet_basis_fe",
     "_wavelet_basis_fe_batched",
     "_wavelet_basis_fe_recipes_twin_gpu",
+    "_wavelet_basis_fe_twin_gpu",
     "_wavelet_legs_fused_gpu",
     "batch_mi_noise_gate_gpu",
     "batch_pair_mi_gpu",
@@ -458,8 +459,7 @@
     "_hermite_robust_twin_gpu",
     "_residual_rescue_fe_twin_gpu",
     "_sliced_inverse_regression_fe_twin_gpu",
-    "_target_encoding_order_stats_twin_gpu",
-    "_wavelet_basis_fe_twin_gpu"
+    "_target_encoding_order_stats_twin_gpu"
   ],
   "pending_notes": {
     "_fe_accuracy_gate_newton_twin_gpu": [
@@ -492,9 +492,6 @@
     "_target_encoding_order_stats_twin_gpu": [
       "no numba CPU kernel",
       "no profile record"
-    ],
-    "_wavelet_basis_fe_twin_gpu": [
-      "no numba CPU kernel"
     ]
   }
 }

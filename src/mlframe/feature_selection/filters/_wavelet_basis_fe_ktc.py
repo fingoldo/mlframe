@@ -7,6 +7,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._ktc_entry import column_entry
+from ._numba_utils_fe_kernels import x_codes_host
 from ._wavelet_basis_fe import _x_codes
 from ._wavelet_basis_fe_twin_gpu import x_codes_dev as _dev_fn
 
@@ -15,8 +16,11 @@ _SWEEP_ROWS = [10_000, 100_000, 1_000_000]
 
 
 def _host(v, nbins) -> np.ndarray:
-    """The host codes of the column ``v``."""
-    return _x_codes(np.asarray(v), int(nbins))
+    """The host codes of the column ``v``: the njit kernels for a finite column, the numpy form when it holds NaN or inf (``np.unique`` collapses NaN, the distinct scan does not)."""
+    v = np.asarray(v)
+    if not np.isfinite(v).all():
+        return _x_codes(v, int(nbins))
+    return x_codes_host(v, int(nbins))
 
 
 def _dev(v, nbins):
@@ -31,7 +35,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     return np.random.default_rng(0).standard_normal(int(dims["n_samples"])), 10
 
 
-_SPEC, _auto = column_entry(__name__, "wavelet_x_codes_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0, salt=1)
+_SPEC, _auto = column_entry(__name__, "wavelet_x_codes_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0, salt=2)
 
 
 def x_codes_auto(v: np.ndarray, nbins: int = 10) -> np.ndarray:

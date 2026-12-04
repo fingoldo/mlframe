@@ -280,3 +280,56 @@ def _abs_col_corr_njit(M: np.ndarray, v: np.ndarray) -> np.ndarray:
                 if np.isfinite(r):
                     out[j] = abs(r)
     return out
+
+
+@njit(cache=True, nogil=True, inline="always")
+def _count_below(a, x, inclusive):
+    """The number of entries of the sorted ``a`` below ``x`` (at or below when ``inclusive``): ``searchsorted`` left (right) by bisection."""
+    lo = 0
+    hi = a.shape[0]
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] < x or (inclusive and a[mid] == x):
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+@njit(cache=True, nogil=True)
+def _distinct_capped(v, cap):
+    """The sorted distinct values of ``v`` when there are at most ``cap`` of them, else an empty array (the scan stops at the first value past the cap)."""
+    seen = np.empty(cap, dtype=np.float64)  # Intentional float64: distinct values of the float64 column
+    d = 0
+    for i in range(v.shape[0]):
+        x = v[i]
+        j = 0
+        while j < d and seen[j] != x:
+            j += 1
+        if j == d:
+            if d == cap:
+                return seen[:0]
+            seen[d] = x
+            d += 1
+    return np.sort(seen[:d])
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _codes_by_bisection(v, a, inclusive):
+    """``searchsorted(a, v)`` of every element (side right when ``inclusive``, else left), in parallel over the elements."""
+    out = np.empty(v.shape[0], dtype=np.int64)
+    for i in prange(v.shape[0]):
+        out[i] = _count_below(a, v[i], inclusive)
+    return out
+
+
+def x_codes_host(v: np.ndarray, nbins: int = 10) -> np.ndarray:
+    """Host codes of a finite float64 column, equal to ``_wavelet_basis_fe._x_codes``: the rank among the distinct values when there are at most ``nbins`` of them, else the digitize code against the
+    ``nbins - 1`` interior linear quantiles. The distinct count stops at the first value past the cap (no full sort of a continuous column); the quantile edges stay numpy's (one partition); the per-element
+    code is a parallel bisection.
+    """
+    v = np.ascontiguousarray(v, dtype=np.float64)  # Intentional float64: the codes are derived from float64 values, as the numpy path does
+    u = _distinct_capped(v, int(nbins))
+    if u.shape[0]:
+        return _codes_by_bisection(v, u, False)  # type: ignore[no-any-return]
+    return _codes_by_bisection(v, np.quantile(v, np.linspace(0.0, 1.0, nbins + 1)[1:-1]), True)  # type: ignore[no-any-return]
