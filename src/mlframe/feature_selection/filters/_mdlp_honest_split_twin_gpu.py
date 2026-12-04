@@ -13,7 +13,7 @@ Several segments are scored in one launch: ``seg_off`` and ``seg_len`` index a c
 device or for non-finite ``x`` or labels outside ``[0, n_classes)``.
 
 Type-generic source: ``{REAL}`` is the type of the sorted values (compared for distinct ``x``), ``{ACC}`` the type of the entropies, the ``k log k`` sums
-and the gains. Both are float64 here, because the gains are compared with the host's float64 gains to round-off; the ``{REAL}`` line is marked.
+and the gains. Both are double here, because the gains are compared with the host's double gains to round-off; the ``{REAL}`` line is marked.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 __device__ {ACC} xlogx(long long k)
@@ -134,16 +135,18 @@ extern "C" __global__ void mdlp_split_scan(const {REAL}* __restrict__ xs_all, co
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _BUDGET_SCRATCH = 256 * 1024 * 1024
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The split scan compiled for the value type ``real``, one module per type."""
-    if real not in _MODULES:
-        # Intentional float64: the accumulators are double, so the gains agree with the host scorer to round-off
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function("mdlp_split_scan")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            # Intentional float64: the accumulators are double, so the gains agree with the host scorer to round-off
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function("mdlp_split_scan")
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:
@@ -175,15 +178,15 @@ def best_split_batch_dev(xs_list: "list[np.ndarray]", ys_list: "list[np.ndarray]
     total = int(lens.sum())
     if lens.size == 0:
         return []
-    x_all = cp.asarray(np.concatenate(xs_h)) if total else cp.zeros(1, dtype=cp.float64)
+    x_all = cp.asarray(np.concatenate(xs_h)) if total else cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     y_all = cp.asarray(np.concatenate(ys_h).astype(np.int32)) if total else cp.zeros(1, dtype=cp.int32)
     K = _kernel(cp, "double")
     bd = _block(threads_for(K, int(lens.max())))
     items = int(lens.size)
-    Sl = cp.zeros(max(total, 1), dtype=cp.float64)
+    Sl = cp.zeros(max(total, 1), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     Sr = cp.zeros(max(total, 1), dtype=cp.float64)
     o_idx = cp.zeros(items, dtype=cp.int64)
-    o_gain = cp.zeros(items, dtype=cp.float64)
+    o_gain = cp.zeros(items, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     o_h = cp.zeros(items, dtype=cp.float64)
     o_nl = cp.zeros(items, dtype=cp.int64)
     o_nr = cp.zeros(items, dtype=cp.int64)

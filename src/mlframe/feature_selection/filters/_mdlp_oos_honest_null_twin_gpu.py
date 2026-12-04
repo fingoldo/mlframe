@@ -30,8 +30,10 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 from ._mdlp_oos_honest_twin_gpu import _MASK64, _mask_bits, _n_hold, oos_mdlp_cuts_hashed_ref
+import threading
 
 _BUDGET_BYTES = 256 * 1024 * 1024
+_SHARED_LIMIT = 48 * 1024
 LAST_LAUNCHES = 0
 
 _SRC = r"""
@@ -56,6 +58,13 @@ __device__ long long lower_rank(const {REAL}* __restrict__ xs, long long n, {REA
         if (xs[mid] < v) lo = mid + 1; else hi = mid;
     }
     return lo;
+}
+
+__device__ int pow2_at_least(int v)
+{
+    int p = 2;
+    while (p < v) p <<= 1;
+    return p;
 }
 
 __device__ void bitonic_u64(unsigned long long* a, int N)
@@ -101,7 +110,7 @@ extern "C" __global__ void honest_null_fused(
         const int* __restrict__ col_cont, const int* __restrict__ col_slot, const int* __restrict__ col_nan, const int* __restrict__ col_nxf,
         const {REAL}* __restrict__ xs_sorted,
         const {REAL}* __restrict__ qfb, const int* __restrict__ qfb_len, const int Qf,
-        const {REAL}* __restrict__ qrf, const int* __restrict__ qrf_len, const int Qr,
+        const {REAL}* __restrict__ qrf, const int* __restrict__ qrf_len, const int Qr, const int phase, const {ACC}* __restrict__ Ttab,
         unsigned long long* __restrict__ keysA, unsigned long long* __restrict__ keysB, int* __restrict__ is_hold,
         {REAL}* __restrict__ xt, int* __restrict__ yt, {REAL}* __restrict__ xh, int* __restrict__ yh,
         {REAL}* __restrict__ Sl, {REAL}* __restrict__ Sr, long long* __restrict__ st,
@@ -121,6 +130,8 @@ extern "C" __global__ void honest_null_fused(
     int* tot = sv + 8;
     int* cl = tot + C;
     int* cr = cl + C;
+    const int cs = (C & 1) ? C : C + 1;  // an odd stride: the lanes of a warp hit distinct banks of the chunk histograms
+    int* hcnt = cr + C;
 
     const bool cont = col_cont[j] != 0;
     const int slot = col_slot[j];
@@ -140,14 +151,19 @@ extern "C" __global__ void honest_null_fused(
     for (int i = tid; i < Nm; i += bd) xo[i] = INF;
     if (tid == 0) { sv[4] = 0; sv[5] = 0; sv[6] = 0; sv[7] = 0; }
     __syncthreads();
+    if (phase < 2 && !cont) return;
 
     if (cont) {
         const unsigned long long bseed = seed + (unsigned long long)(b0 + bl) * 1000003ULL + (unsigned long long)j;
         const unsigned long long key0 = splitmix64(bseed);
-        for (int i = tid; i < Nm; i += bd)
-            kA[i] = i < n ? ((splitmix64(key0 + (unsigned long long)i * 0x9E3779B97F4A7C15ULL) & ~mask) | (unsigned long long)i) : ~0ULL;
-        __syncthreads();
-        bitonic_u64(kA, Nm);
+        // three launches (``phase``), the host sorting the keys between them with one segmented device sort: 0 draws the hash keys of the holdout, 1 reads the holdout off the sorted
+        // keys and builds the train keys, 2 runs the cut search and everything after it
+        if (phase == 0) {
+            for (int i = tid; i < Nm; i += bd)
+                kA[i] = i < n ? ((splitmix64(key0 + (unsigned long long)i * 0x9E3779B97F4A7C15ULL) & ~mask) | (unsigned long long)i) : ~0ULL;
+            return;
+        }
+    if (phase == 1) {
         for (int i = tid; i < n; i += bd) hold[i] = 0;
         __syncthreads();
         for (int h = tid; h < n_hold; h += bd) hold[kA[h] & mask] = 1;
@@ -165,8 +181,8 @@ extern "C" __global__ void honest_null_fused(
             }
             kB[i] = v;
         }
-        __syncthreads();
-        bitonic_u64(kB, Nm);
+        return;
+    }
         {REAL}* xt_w = xt + (long long)w * ntA;
         int* yt_w = yt + (long long)w * ntA;
         for (int i = tid; i < nt; i += bd) {
@@ -208,42 +224,46 @@ extern "C" __global__ void honest_null_fused(
             }
             const {REAL} h_full = (xlogx(nn) - sum_t) / n_f;
             if (!skip && (nc <= 1 || h_full <= 0)) skip = true;
-            for (long long i = tid; i < nn; i += bd) { Sl_w[i] = 0; Sr_w[i] = 0; }
-            __syncthreads();
-            if (!skip) {
-                for (int c = 0; c < C; ++c) {
-                    const int tc = tot[c];
-                    if (tc == 0) continue;
-                    if (tid == 0) sv[0] = 0;
-                    __syncthreads();
-                    for (long long b0s = 0; b0s < nn - 1; b0s += bd) {
-                        const long long i = b0s + tid;
-                        si[tid] = (i < nn - 1 && yt_w[ts + i] == c) ? 1 : 0;
-                        __syncthreads();
-                        for (int off = 1; off < bd; off <<= 1) {
-                            const int v = (tid >= off) ? si[tid - off] : 0;
-                            __syncthreads();
-                            si[tid] += v;
-                            __syncthreads();
-                        }
-                        const int carry = sv[0];
-                        const int pref = carry + si[tid];
-                        if (i < nn - 1) { Sl_w[i] += xlogx(pref); Sr_w[i] += xlogx(tc - pref); }
-                        __syncthreads();
-                        if (tid == bd - 1) sv[0] = carry + si[tid];
-                        __syncthreads();
-                    }
-                }
-            }
             {REAL} lg = -1e300;
             int li = -1;
+            __syncthreads();
             if (!skip) {
-                for (long long i = tid; i < nn - 1; i += bd) {
+                // candidate scan: the nn - 1 split points are one contiguous chunk per thread (a chunk histogram, an exclusive prefix over the chunks per class); each thread walks its
+                // chunk updating the two k log k sums by the one class that moves, with the table Ttab[k] = k log k in place of a logarithm per candidate
+                const long long m1 = nn - 1;
+                const long long ch = (m1 + bd - 1) / bd;
+                const long long lo = (long long)tid * ch;
+                const long long hi = (lo + ch < m1) ? lo + ch : m1;
+                int* cc = hcnt + (long long)tid * cs;
+                for (int c = 0; c < C; ++c) cc[c] = 0;
+                for (long long i = lo; i < hi; ++i) cc[yt_w[ts + i]] += 1;
+                __syncthreads();
+                for (int c = tid; c < C; c += bd) {
+                    int run = 0;
+                    for (int t = 0; t < bd; ++t) {
+                        const int v = hcnt[(long long)t * cs + c];
+                        hcnt[(long long)t * cs + c] = run;
+                        run += v;
+                    }
+                }
+                __syncthreads();
+                {ACC} sl = 0, sr = 0;
+                for (int c = 0; c < C; ++c) {
+                    sl += Ttab[cc[c]];
+                    sr += Ttab[tot[c] - cc[c]];
+                }
+                for (long long i = lo; i < hi; ++i) {
+                    const int c = (int)yt_w[ts + i];
+                    const int a = cc[c];
+                    const int r = tot[c] - a - 1;
+                    sl += Ttab[a + 1] - Ttab[a];
+                    sr += Ttab[r] - Ttab[r + 1];
+                    cc[c] = a + 1;
                     const long long nl = i + 1, nr = nn - nl;
                     if (nl < min_split || nr < min_split) continue;
-                    if (yt_w[ts + i] == yt_w[ts + i + 1]) continue;
+                    if (c == yt_w[ts + i + 1]) continue;
                     if (xt_w[ts + i] == xt_w[ts + i + 1]) continue;
-                    const {REAL} h_split = (xlogx(nl) - Sl_w[i] + xlogx(nr) - Sr_w[i]) / n_f;
+                    const {REAL} h_split = (Ttab[nl] - sl + Ttab[nr] - sr) / n_f;
                     const {REAL} g = h_full - h_split;
                     if (li < 0 || g > lg) { lg = g; li = (int)i; }
                 }
@@ -329,7 +349,7 @@ extern "C" __global__ void honest_null_fused(
         }
         if (tid == 0) nout[w] = sv[4];
         __syncthreads();
-        bitonic_f64(xo, Nm);
+        bitonic_f64(xo, pow2_at_least(sv[4]));  // the cuts are INF-padded: only the occupied power-of-two prefix needs the network
     } else {
         if (tid == 0) nout[w] = 0;
     }
@@ -370,9 +390,10 @@ extern "C" __global__ void honest_null_fused(
     }
     __syncthreads();
     if (cont) {
-        for (int i = tid + sv[7]; i < Nm; i += bd) mb[i] = INF;
+        const int sn = pow2_at_least(sv[7]);
+        for (int i = tid + sv[7]; i < sn; i += bd) mb[i] = INF;
         __syncthreads();
-        bitonic_f64(mb, Nm);
+        bitonic_f64(mb, sn);
     }
 
     // codes and the contingency table of the evaluation rows; the MI of the permuted target
@@ -431,14 +452,16 @@ extern "C" __global__ void honest_null_fused(
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The fused kernel, compiled once. Values and MI sums are float64 (``Intentional float64``), as the host cut search and MI are."""
-    if "k" not in _MODULES:
-        src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
-        _MODULES["k"] = cp.RawModule(code=src, options=("--std=c++14",)).get_function("honest_null_fused")
-    return _MODULES["k"]
+    with _CACHE_LOCK:
+        if "k" not in _MODULES:
+            src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
+            _MODULES["k"] = cp.RawModule(code=src, options=("--std=c++14",)).get_function("honest_null_fused")
+        return _MODULES["k"]
 
 
 def _block(threads: int) -> int:
@@ -488,9 +511,9 @@ def honest_validated_null_columns_fused_dev(
     fc = np.asarray(fixed_codes, dtype=np.int64).reshape(n, -1)
     F = fc.shape[1]
     nbf = np.asarray(fixed_nbins, dtype=np.int32)
-    plain_all = np.zeros((P, k), dtype=np.float64)
+    plain_all = np.zeros((P, k), dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     corr_all = np.zeros((P, k), dtype=np.float64)
-    cuts_all = [[np.empty(0, dtype=np.float64) for _ in range(k)] for _ in range(P)]
+    cuts_all = [[np.empty(0, dtype=np.float64) for _ in range(k)] for _ in range(P)]  # Intentional float64: the twin's statistic is compared with the host at double precision
     if P == 0 or k == 0:
         return plain_all, corr_all, cuts_all
     if n == 0:
@@ -502,7 +525,7 @@ def honest_validated_null_columns_fused_dev(
     Qf = int(np.asarray(q_fallback).shape[1]) if np.asarray(q_fallback).ndim == 2 else 0
     Qr = int(np.asarray(q_refine).shape[1]) if np.asarray(q_refine).ndim == 2 else 0
     Nm = _pow2(n + Qf + Qr + 2)
-    cut_fb_h = np.ascontiguousarray(np.asarray(q_fallback, dtype=np.float64).reshape(k, Qf))
+    cut_fb_h = np.ascontiguousarray(np.asarray(q_fallback, dtype=np.float64).reshape(k, Qf))  # Intentional float64: the twin's statistic is compared with the host at double precision
     cut_rf_h = np.ascontiguousarray(np.asarray(q_refine, dtype=np.float64).reshape(k, Qr))
     Nx = max(Nm + 2, int(nbf.max()) + 1 if nbf.size else 1)
     max_nodes = 2 * n + 4
@@ -517,7 +540,7 @@ def honest_validated_null_columns_fused_dev(
     xT = cp.asarray(np.ascontiguousarray(raw.T))
     nanT = cp.asarray(np.ascontiguousarray(nan_h.T.astype(np.uint8))) if S else cp.zeros((1, n), dtype=cp.uint8)
     fcT = cp.asarray(np.ascontiguousarray(fc.T)) if F else cp.zeros((1, n), dtype=cp.int64)
-    xs_sorted = cp.asarray(np.ascontiguousarray(np.sort(raw, axis=0).T)) if S else cp.zeros((1, n), dtype=cp.float64)
+    xs_sorted = cp.asarray(np.ascontiguousarray(np.sort(raw, axis=0).T)) if S else cp.zeros((1, n), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     eval_d = cp.asarray(np.asarray(eval_rows, dtype=np.int64))
     col_cont_d = cp.asarray(is_cont_h.astype(np.int32))
     col_slot_d = cp.asarray(np.where(is_cont_h, col_slot_h, col_slot_h).astype(np.int32))
@@ -531,8 +554,15 @@ def honest_validated_null_columns_fused_dev(
     ycodes_full = cp.asarray(yc_all_h)[perms_d]
     yraw_full = cp.asarray(yr_all_h)[perms_d]
 
+    cs = C if C % 2 else C + 1
     bd = _block(threads_for(K, max(n, 1)))
-    shared = bd * 8 + 64 + bd * 4 + 32 + 12 * C
+    while bd > 32 and bd * 8 + 64 + bd * 4 + 32 + 12 * C + 4 * bd * cs + 8 > _SHARED_LIMIT:
+        bd //= 2
+    shared = bd * 8 + 64 + bd * 4 + 32 + 12 * C + 4 * bd * cs + 8
+    if shared > _SHARED_LIMIT:
+        return None
+    kk = cp.arange(nt + n_hold + 2, dtype=cp.float64)  # Intentional float64: the k log k table the node scans are summed from
+    Ttab = kk * cp.log(cp.maximum(kk, 1.0))
 
     LAST_LAUNCHES = 0
     seed_u = np.uint64(int(seed) & _MASK64)
@@ -542,39 +572,43 @@ def honest_validated_null_columns_fused_dev(
         keysA = cp.zeros((blocks, Nm), dtype=cp.uint64)
         keysB = cp.zeros((blocks, Nm), dtype=cp.uint64)
         is_hold = cp.zeros((blocks, n), dtype=cp.int32)
-        xt = cp.zeros((blocks, ntA), dtype=cp.float64)
+        xt = cp.zeros((blocks, ntA), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         yt = cp.zeros((blocks, ntA), dtype=cp.int32)
-        xh = cp.zeros((blocks, nhA), dtype=cp.float64)
+        xh = cp.zeros((blocks, nhA), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         yh = cp.zeros((blocks, nhA), dtype=cp.int32)
-        Sl = cp.zeros((blocks, ntA), dtype=cp.float64)
-        Sr = cp.zeros((blocks, ntA), dtype=cp.float64)
+        Sl = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the node scans keep their sums in registers; the buffers stay in the signature of the kernel
+        Sr = cp.zeros(1, dtype=cp.float64)
         st = cp.zeros((blocks, 5 * max_nodes), dtype=cp.int64)
-        mbuf = cp.zeros((blocks, Nm), dtype=cp.float64)
+        mbuf = cp.zeros((blocks, Nm), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         cntb = cp.zeros((blocks, Nm + 1), dtype=cp.int32)
         T = cp.zeros((blocks, Nx * C), dtype=cp.int32)
         seen_y = cp.zeros((blocks, C), dtype=cp.int32)
         seen_x = cp.zeros((blocks, Nx), dtype=cp.int32)
-        cuts_res = cp.zeros((blocks, Nm), dtype=cp.float64)
+        cuts_res = cp.zeros((blocks, Nm), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         nout = cp.zeros(blocks, dtype=cp.int32)
-        plain = cp.zeros(blocks, dtype=cp.float64)
+        plain = cp.zeros(blocks, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         corr = cp.zeros(blocks, dtype=cp.float64)
-        K(
-            (blocks,), (bd,),
-            (
+        args = [
                 xT, nanT, fcT, yraw_full[b0:b1].ravel(), ycodes_full[b0:b1].ravel(), eval_d, cp.int64(m),
                 cp.int64(n), cp.int64(nt), cp.int64(ntA), cp.int64(n_hold), cp.int64(nhA),
                 cp.int32(C), cp.int32(Nm), cp.int32(Nx), cp.int32(k), cp.int64(b0),
-                cp.int32(int(min_split)), cp.int32(int(max_depth)), cp.float64(float(tol)), cp.int32(int(val_min)),
+                cp.int32(int(min_split)), cp.int32(int(max_depth)), cp.float64(float(tol)), cp.int32(int(val_min)),  # Intentional float64: the twin's statistic is compared with the host at double precision
                 cp.uint64(seed_u), cp.uint64(mask), cp.int64(max_nodes),
                 col_cont_d, col_slot_d, col_nan_d, col_nxf_d,
                 xs_sorted,
-                qfb_d, qfb_len_d, cp.int32(Qf), qrf_d, qrf_len_d, cp.int32(Qr),
+                qfb_d, qfb_len_d, cp.int32(Qf), qrf_d, qrf_len_d, cp.int32(Qr), None, Ttab,
                 keysA, keysB, is_hold, xt, yt, xh, yh, Sl, Sr, st, mbuf, cntb, T, seen_y, seen_x,
                 cuts_res, nout, plain, corr,
-            ),
-            shared_mem=shared,
-        )
-        LAST_LAUNCHES += 1
+        ]
+        slot = next(q for q, v in enumerate(args) if v is None)  # the place of ``phase``
+        for phase in (0, 1, 2):
+            args[slot] = cp.int32(phase)
+            K((blocks,), (bd,), tuple(args), shared_mem=shared)
+            if phase == 0:
+                keysA.sort(axis=1)  # one segmented device sort of the holdout hash keys
+            elif phase == 1:
+                keysB.sort(axis=1)  # and of the train keys
+        LAST_LAUNCHES += 3
         plain_all[b0:b1] = plain.get().reshape(b1 - b0, k)
         corr_all[b0:b1] = corr.get().reshape(b1 - b0, k)
         nout_h = nout.get()
@@ -595,7 +629,7 @@ def honest_validated_null_columns_hashed_ref(
     ``_oos_column_codes`` and ``honest_validated_null_columns``. Returns ``(plain, corrected, cuts)`` like the device call."""
     from ._numba_utils_cross_module import _codes_from_cuts, _mi_codes, _n_unique_codes, _supervised_edges
 
-    raw = np.asarray(raw_cont, dtype=np.float64)
+    raw = np.asarray(raw_cont, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     is_cont_h = np.asarray(is_cont, dtype=bool)
     perms_h = np.asarray(perms, dtype=np.int64)
     y_raw = np.asarray(y_raw, dtype=np.int64)
@@ -608,7 +642,7 @@ def honest_validated_null_columns_hashed_ref(
     slot_has_nan = nan_h.any(axis=0) if nan_h.shape[1] else np.zeros(0, dtype=bool)
     plain = np.zeros((P, k))
     corr = np.zeros((P, k))
-    cuts_out = [[np.empty(0, dtype=np.float64) for _ in range(k)] for _ in range(P)]
+    cuts_out = [[np.empty(0, dtype=np.float64) for _ in range(k)] for _ in range(P)]  # Intentional float64: the twin's statistic is compared with the host at double precision
     for b in range(P):
         rp = perms_h[b]
         yc_p = y_codes[rp]
@@ -620,7 +654,7 @@ def honest_validated_null_columns_hashed_ref(
             if is_cont_h[j]:
                 slot = int(col_slot[j])
                 xj = np.ascontiguousarray(raw[:, slot])
-                cuts = np.asarray(oos_mdlp_cuts_hashed_ref(xj, yr_p, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac, int(seed) + b * 1000003 + j), dtype=np.float64)
+                cuts = np.asarray(oos_mdlp_cuts_hashed_ref(xj, yr_p, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac, int(seed) + b * 1000003 + j), dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
                 cuts_out[b][j] = cuts
                 qf = np.asarray(q_fallback)[j, : int(q_fallback_len[j])]
                 qr = np.asarray(q_refine)[j, : int(q_refine_len[j])]

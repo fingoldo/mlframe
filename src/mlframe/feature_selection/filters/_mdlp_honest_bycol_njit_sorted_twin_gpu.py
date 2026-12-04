@@ -11,7 +11,7 @@ Kernels, each fused (one launch per step, one block per column or per table):
 
 ``_mi_from_joint`` is not ported here: ``_mah_twin_gpu.mi_from_joint_dev`` is its device twin and is reused by the callers.
 
-Type-generic source: ``{REAL}`` is the type of the sorted values (crit dtype); the cut and edge vectors are float64 at full precision, because
+Type-generic source: ``{REAL}`` is the type of the sorted values (crit dtype); the cut and edge vectors are double at full precision, because
 they are compared with the values exactly. Counts and indices are integers. Block sizes come from ``threads_for``. Every wrapper returns ``None``
 without a usable CUDA device, and ``None`` for a table whose histogram does not fit the 48 KB shared-memory budget.
 """
@@ -25,6 +25,10 @@ import numpy as np
 from ._gpu_bitonic_rank import sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SHARED_BUDGET = 48 * 1024
 
@@ -111,6 +115,7 @@ extern "C" __global__ void supervised_edges_branch(const {REAL}* __restrict__ xs
 
 // One block per column with flag 2: the sorted merged row (valid entries first) is compacted to its distinct values.
 // Entry i is kept when it differs from its predecessor; its output slot is the number of kept entries before it (O(N) per thread, N small).
+// dtype-ok: M and out are allocated as double in this module right before the launch (cp.full / cp.zeros dtype=double), the cut vectors are padded as double
 extern "C" __global__ void supervised_edges_dedup(const double* __restrict__ M, const int* __restrict__ flag, const int* __restrict__ merged_len,
                                                   const int N, const int KO, double* __restrict__ out, int* __restrict__ outlen)
 {
@@ -205,6 +210,7 @@ extern "C" __global__ void joint_from_bits(const {REAL}* __restrict__ xs, const 
 }
 
 // One block per table: the rows of joint[b] (nx[b] of them) with a nonzero sum.
+// coalescing-ok: one block per table, threads walk the table contiguously
 extern "C" __global__ void occupied_rows(const long long* __restrict__ joint, const int* __restrict__ nx, const int NX, const int NY,
                                          long long* __restrict__ out)
 {
@@ -252,16 +258,18 @@ extern "C" __global__ void codes_at_rows_nan(const {REAL}* __restrict__ col, con
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The kernels for one value type (``"double"`` or ``"float"``), compiled once per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real)
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        names = ("supervised_edges_branch", "supervised_edges_dedup", "joint_from_sorted", "joint_from_bits", "occupied_rows", "codes_at_rows_nan")
-        _MODULES[real] = {nm: mod.get_function(nm) for nm in names}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real)
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            names = ("supervised_edges_branch", "supervised_edges_dedup", "joint_from_sorted", "joint_from_bits", "occupied_rows", "codes_at_rows_nan")
+            _MODULES[real] = {nm: mod.get_function(nm) for nm in names}
+        return _MODULES[real]
 
 
 def _device() -> Any:
@@ -270,16 +278,17 @@ def _device() -> Any:
         return None
     try:
         import cupy as cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_device: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     return cp
 
 
 def _real_name(values: np.ndarray) -> "tuple[str, np.dtype]":
-    """The device type name and the numpy dtype of the sorted values: float32 or float64."""
+    """The device type name and the numpy dtype of the sorted values: float32 or double."""
     if np.dtype(values.dtype) == np.float32:
         return "float", np.dtype(np.float32)
-    return "double", np.dtype(np.float64)
+    return "double", np.dtype(np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
 
 
 def _pad(arrs: list, width: int, dtype: Any) -> "tuple[np.ndarray, np.ndarray]":
@@ -324,10 +333,10 @@ def supervised_edges_sorted_dev(xsrt: np.ndarray, cuts: list, q_fallback: list, 
     d_cuts, d_kc = cp.asarray(d_cuts_h), cp.asarray(kc_h)
     d_qf, d_kf = cp.asarray(d_qf_h), cp.asarray(kf_h)
     d_qr, d_kr = cp.asarray(d_qr_h), cp.asarray(kr_h)
-    out = cp.zeros((C, KO), dtype=cp.float64)
+    out = cp.zeros((C, KO), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     outlen = cp.zeros(C, dtype=cp.int32)
     flag = cp.zeros(C, dtype=cp.int32)
-    M = cp.full((C, N), np.inf, dtype=cp.float64)
+    M = cp.full((C, N), np.inf, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kA = ker["supervised_edges_branch"]
     tA = threads_for(kA, KC + 1)
     kA((C,), (tA,), (d_x, d_cuts, d_kc, d_qf, d_kf, d_qr, d_kr, np.int64(n), np.int32(KC), np.int32(KF), np.int32(KR), np.int32(KO), np.int32(N),

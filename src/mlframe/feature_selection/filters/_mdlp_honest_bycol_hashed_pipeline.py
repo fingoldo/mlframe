@@ -12,7 +12,7 @@ Reference: every node gain runs in numba, and the root is tested without the pre
 Device path, per column: the root precheck is ``root_decision_packed_dev`` over the permutations (packed labels and dedup on the host, no draws); the
 node tests of the tree are ``perm_gain_hashed`` launches (one per node test, host-driven DFS); the supervised edges are ``supervised_edges_branch`` /
 ``supervised_edges_dedup`` through ``supervised_edges_sorted_dev``; the joint counts are ``joint_from_sorted`` through ``joint_from_sorted_dev``; the
-occupied X bins are ``occupied_rows_dev``. The MI and corrected value are computed on the host from the device joint tables (``_mi_from_joint``).
+occupied X bins are ``occupied_rows_dev``. The MI and corrected value are computed on the host from the device joint tables (``mi_from_joint_batch_auto``).
 The device path is not one fused launch: its launch count is reported.
 """
 
@@ -24,12 +24,13 @@ import numpy as np
 from numba import njit
 
 from ._mdlp_honest_bycol_hashed_gpu import TIE_TOL, node_key, perm_gains_hashed_dev
-from ._mdlp_honest_bycol_njit import _mi_from_joint, _supervised_edges_sorted
+from ._mah_ktc import mi_from_joint_batch_auto
+from ._mdlp_honest_bycol_njit import _supervised_edges_sorted
 from ._mdlp_honest_bycol_njit_sorted_twin_gpu import joint_from_sorted_dev, occupied_rows_dev, supervised_edges_sorted_dev
 from ._numba_utils_cross_module import _analytic_p_value, _compact_labels, _count_candidates_njit, _mi_codes, _n_unique_codes
 from ._numba_utils_root_decision import column_tie_runs, dedup_label_bits, pack_label_rows, pack_sorted_labels_from_bits
 from ._numba_utils_root_decision_twin_gpu import root_decision_packed_dev
-from .supervised_binning import _mdlp_best_split_inc_njit
+from ._numba_utils_cross_module import _mdlp_best_split_njit
 
 _OUTER_NODE = 1 << 62
 _GOLDEN = np.uint64(0x9E3779B97F4A7C15)
@@ -69,7 +70,7 @@ def _perm_gains_njit(x, y, n_classes, min_split, n_perm, nk):
     gains = np.empty(n_perm, dtype=np.float64)  # Intentional float64: null gain vector
     for p in range(n_perm):
         lab = _shuffled_labels(y, nk, p)
-        _, g, _, _, _ = _mdlp_best_split_inc_njit(x, lab, n_classes, min_split)
+        _, g, _, _, _ = _mdlp_best_split_njit(x, lab, n_classes, min_split)
         gains[p] = g
     return gains
 
@@ -106,7 +107,7 @@ def _tree_cuts(xs, ys, n_classes, min_split, max_depth, alpha, n_perm, seed, a_m
         yc, nc = _compact_labels(ys[s:e].astype(np.int64), n_classes)
         if nc <= 1:
             continue
-        bi, g, _, _, _ = _mdlp_best_split_inc_njit(x, yc, nc, min_split)
+        bi, g, _, _, _ = _mdlp_best_split_njit(x, yc, nc, min_split)
         if bi < 0 or g <= 0.0:
             continue
         split = 0.5 * (x[bi] + x[bi + 1])
@@ -134,7 +135,7 @@ def _host_gains(x, yc, nc, min_split, n_perm, seed, node):
 def _dev_gains(x, yc, nc, min_split, n_perm, seed, node, counter_ref):
     """Device counterpart of ``_host_gains``: calls ``perm_gains_hashed_dev`` for one node and increments ``counter_ref[0]`` to count the launches."""
     counter_ref[0] += 1
-    return perm_gains_hashed_dev(np.ascontiguousarray(x, dtype=np.float64), yc.astype(np.int32), nc, min_split, n_perm, seed, node)
+    return perm_gains_hashed_dev(np.ascontiguousarray(x, dtype=np.float64), yc.astype(np.int32), nc, min_split, n_perm, seed, node)  # Intentional float64: the statistic runs in double precision, as the host reference
 
 
 def _ref_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, seed, min_split, max_depth, alpha, a_min_n, a_min_cell):
@@ -149,7 +150,7 @@ def _ref_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
     nan_none = np.zeros(n, dtype=np.bool_)
     counter = [0]
     for j in range(k):
-        col = np.ascontiguousarray(raw_cont[:, j], dtype=np.float64)
+        col = np.ascontiguousarray(raw_cont[:, j], dtype=np.float64)  # Intentional float64: the statistic runs in double precision, as the host reference
         order = np.argsort(col, kind="stable")
         xsrt = col[order]
         qf = q_fb[j, : q_fb_len[j]]
@@ -223,7 +224,7 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
     cuts_out, gains_out = {}, {}
     launches = [0]
     for j in range(k):
-        col = np.ascontiguousarray(raw_cont[:, j], dtype=np.float64)
+        col = np.ascontiguousarray(raw_cont[:, j], dtype=np.float64)  # Intentional float64: the statistic runs in double precision, as the host reference
         order = np.argsort(col, kind="stable")
         xsrt = col[order]
         ysrt_all = np.ascontiguousarray(yb_all[:, order])
@@ -255,8 +256,9 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
             joint_pad[b, : nx[b]] = joints[b]
         occ = occupied_rows_dev(joint_pad, nx)
         launches[0] += 1
+        mi_all = mi_from_joint_batch_auto(joint_pad, np.full(n_perm, n, dtype=np.int64))
         for b in range(n_perm):
-            mi = _mi_from_joint(joints[b].astype(np.int64), nx[b], n_classes, n)
+            mi = float(mi_all[b])
             kx = float(occ[b])
             plain[b, j] = mi
             corrected[b, j] = mi - (kx - 1.0) * (ky_eff[b] - 1.0) / (2.0 * n)

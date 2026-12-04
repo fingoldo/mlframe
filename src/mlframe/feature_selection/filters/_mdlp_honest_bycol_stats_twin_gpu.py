@@ -12,6 +12,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 __device__ long long block_isum(long long v, long long* red)
@@ -87,14 +88,16 @@ extern "C" __global__ void perm_occupied(const int* __restrict__ y_codes_perm, c
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any) -> dict:
     """The two kernels, compiled once (integer-only, so no type module)."""
-    if "k" not in _MODULES:
-        mod = cp.RawModule(code=_SRC, options=("--std=c++14",))
-        _MODULES["k"] = {n: mod.get_function(n) for n in ("perm_top", "perm_occupied")}
-    return _MODULES["k"]
+    with _CACHE_LOCK:
+        if "k" not in _MODULES:
+            mod = cp.RawModule(code=_SRC, options=("--std=c++14",))
+            _MODULES["k"] = {n: mod.get_function(n) for n in ("perm_top", "perm_occupied")}
+        return _MODULES["k"]
 
 
 def _block(threads: int) -> int:
@@ -108,7 +111,7 @@ def _block(threads: int) -> int:
 def bycol_perm_label_stats_dev(n_perm_rows: int, y_codes_perm: np.ndarray, m: int, eval_rows: np.ndarray, n: int, y_raw_perm: np.ndarray) -> "tuple | None":
     """Device twin of ``_bycol_perm_label_stats``: ``(ky_eff_perm, ny_perm, same_labels)``, or ``None`` without a usable device.
 
-    ``ky_eff_perm`` is float64 (the host's dtype), ``ny_perm`` is int64, ``same_labels`` is a bool.
+    ``ky_eff_perm`` is double (the host's dtype), ``ny_perm`` is int64, ``same_labels`` is a bool.
     """
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None

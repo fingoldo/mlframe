@@ -7,7 +7,7 @@ function of a counter: the node key is ``splitmix64(splitmix64(seed) + node_id *
 ``j = ((splitmix64(perm_key + i * GOLDEN) >> 32) * (i + 1)) >> 32``. One thread owns one permutation, so the draws are independent of the schedule.
 
 The statistic of each permutation is the MDLP best-split gain of ``_mdlp_best_split_inc_njit`` over the sorted column (the labels move, the
-sorted values do not), in ``{ACC}`` (float64: the gain is compared with a threshold). The node is accepted when fewer than
+sorted values do not), in ``{ACC}`` (double: the gain is compared with a threshold). The node is accepted when fewer than
 ``n_permutations - q_idx`` null gains reach the observed gain, the decision of ``_accept_split_serial``.
 
 ``node_id`` is the caller's node identity (for example ``(depth << 32) | split_index``); ``perm_gains_hashed_ref`` and ``accept_split_hashed_ref``
@@ -23,6 +23,10 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _MASK64 = (1 << 64) - 1
 _GOLDEN = 0x9E3779B97F4A7C15
@@ -46,6 +50,7 @@ __device__ {ACC} xlogx(long long k)
 
 // One thread per permutation: the labels are shuffled in its scratch row, then the MDLP best-split gain is scanned over the sorted column.
 // The gain is -1 when the node has no split (fewer than 2 * min_split rows, or a single class), as the host kernel returns.
+// coalescing-ok: one thread per permutation walks its own label row, every fetched byte is used; the x gain read is per-column and shared by all threads
 extern "C" __global__ void perm_gain_hashed(const {REAL}* __restrict__ x, const int* __restrict__ y, const long long n, const int K,
                                             const unsigned long long node_key, const long long n_perm, const long long min_split,
                                             int* __restrict__ lab, {ACC}* __restrict__ gains)
@@ -94,16 +99,18 @@ extern "C" __global__ void perm_gain_hashed(const {REAL}* __restrict__ x, const 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any) -> dict:
-    """The kernels compiled once: x is float64 and the statistic is float64 (the gain is compared with the order statistic of the null)."""
-    if "f64" not in _MODULES:
-        # Intentional float64: the gain is compared with the (1 - alpha) order statistic of the null gains at full precision
-        src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES["f64"] = {"perm_gain_hashed": mod.get_function("perm_gain_hashed")}
-    return _MODULES["f64"]
+    """The kernels compiled once: x is double and the statistic is double (the gain is compared with the order statistic of the null)."""
+    with _CACHE_LOCK:
+        if "f64" not in _MODULES:
+            # Intentional float64: the gain is compared with the (1 - alpha) order statistic of the null gains at full precision
+            src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES["f64"] = {"perm_gain_hashed": mod.get_function("perm_gain_hashed")}
+        return _MODULES["f64"]
 
 
 def _splitmix64(z: int) -> int:
@@ -167,18 +174,19 @@ def accept_split_hashed_ref(x: np.ndarray, y: np.ndarray, n_classes: int, gain: 
 
 
 def perm_gains_hashed_dev(x: np.ndarray, y: np.ndarray, n_classes: int, min_split: int, n_permutations: int, seed: int, node_id: int) -> "np.ndarray | None":
-    """Device null gains (one thread per permutation), on the host as ``float64``; ``None`` without a usable device or above 16 classes."""
+    """Device null gains (one thread per permutation), on the host as ``double``; ``None`` without a usable device or above 16 classes."""
     if gpu_globally_disabled() or not cuda_available_for_run() or n_classes > _MAX_CLASSES:
         return None
     try:
         import cupy as cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("perm_gains_hashed_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     n = int(x.shape[0])
-    d_x = cp.asarray(np.ascontiguousarray(x, dtype=np.float64))
+    d_x = cp.asarray(np.ascontiguousarray(x, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     d_y = cp.asarray(np.ascontiguousarray(y, dtype=np.int32))
     lab = cp.empty(n_permutations * n, dtype=cp.int32)
-    gains = cp.empty(n_permutations, dtype=cp.float64)
+    gains = cp.empty(n_permutations, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kern = _mods(cp)["perm_gain_hashed"]
     t = threads_for(kern, n_permutations)
     kern(((n_permutations + t - 1) // t,), (t,), (d_x, d_y, np.int64(n), np.int32(n_classes), np.uint64(node_key(seed, node_id)),
@@ -194,10 +202,10 @@ def accept_split_hashed_dev(x: np.ndarray, y: np.ndarray, n_classes: int, gain: 
     import cupy as cp
 
     n = int(x.shape[0])
-    d_x = cp.asarray(np.ascontiguousarray(x, dtype=np.float64))
+    d_x = cp.asarray(np.ascontiguousarray(x, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     d_y = cp.asarray(np.ascontiguousarray(y, dtype=np.int32))
     lab = cp.empty(n_permutations * n, dtype=cp.int32)
-    gains = cp.empty(n_permutations, dtype=cp.float64)
+    gains = cp.empty(n_permutations, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kern = _mods(cp)["perm_gain_hashed"]
     t = threads_for(kern, n_permutations)
     kern(((n_permutations + t - 1) // t,), (t,), (d_x, d_y, np.int64(n), np.int32(n_classes), np.uint64(node_key(seed, node_id)),

@@ -24,6 +24,7 @@ import numpy as np
 from ._gpu_bitonic_rank import pad_rows, sort_rows, sort_u64_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _MASK64 = (1 << 64) - 1
 _GOLDEN = 0x9E3779B97F4A7C15
@@ -280,15 +281,17 @@ extern "C" __global__ void oos_cuts_split_par(const {REAL}* __restrict__ xt, con
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any, real: str) -> dict:
     """The kernels compiled for ``real``, one module per type."""
-    if real not in _MODULES:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        names = ("holdout_keys", "lower_rank", "pair_keys", "mark_hold", "hold_gather", "decode_keys", "unique_flags", "oos_cuts_split_par")
-        _MODULES[real] = {n: mod.get_function(n) for n in names}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            names = ("holdout_keys", "lower_rank", "pair_keys", "mark_hold", "hold_gather", "decode_keys", "unique_flags", "oos_cuts_split_par")
+            _MODULES[real] = {n: mod.get_function(n) for n in names}
+        return _MODULES[real]
 
 
 def _splitmix64(z: int) -> int:
@@ -325,7 +328,7 @@ def oos_mdlp_cuts_hashed_ref(x: np.ndarray, y: np.ndarray, n_classes_total: int,
     ``oos_cuts_from_split_njit`` (the host path, unchanged) on that split."""
     from ._mdlp_oos_honest_njit import oos_cuts_from_split_njit
 
-    x = np.asarray(x, dtype=np.float64)
+    x = np.asarray(x, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     y = np.asarray(y, dtype=np.int64)
     n = x.shape[0]
     n_hold = _n_hold(n, holdout_frac)
@@ -349,7 +352,7 @@ def _device_prep(cp: Any, x: np.ndarray, y: np.ndarray, K: dict):
     n = x.shape[0]
     M, _lens, N = pad_rows(cp, [x])
     xs = sort_rows(cp, M, N)[0]
-    d_x = cp.asarray(np.ascontiguousarray(x, dtype=np.float64))
+    d_x = cp.asarray(np.ascontiguousarray(x, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     d_y = cp.asarray(np.ascontiguousarray(y, dtype=np.int32))
     rank = cp.empty(n, dtype=cp.int64)
     t = threads_for(K["lower_rank"], n)
@@ -371,7 +374,7 @@ def oos_mdlp_cuts_dev(x: np.ndarray, y: np.ndarray, n_classes_total: int, min_sp
         return None
     n = xh_.shape[0]
     if n == 0:
-        return np.empty(0, dtype=np.float64)
+        return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     real = "double"
     K = _mods(cp, real)
     n_hold = _n_hold(n, holdout_frac)
@@ -393,12 +396,12 @@ def oos_mdlp_cuts_dev(x: np.ndarray, y: np.ndarray, n_classes_total: int, min_sp
     K["pair_keys"](((n + t - 1) // t,), (t,), (rank, d_y, is_hold, cp.int64(n), tkeys[0]))
     sort_u64_rows(cp, tkeys, Nk)
     nt = n - n_hold
-    xt = cp.empty(max(nt, 1), dtype=cp.float64)
+    xt = cp.empty(max(nt, 1), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     yt = cp.empty(max(nt, 1), dtype=cp.int32)
     if nt:
         t = threads_for(K["decode_keys"], nt)
         K["decode_keys"](((nt + t - 1) // t,), (t,), (xs, tkeys[0], cp.int64(nt), xt, yt))
-    xh = cp.empty(n_hold, dtype=cp.float64)
+    xh = cp.empty(n_hold, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     yh = cp.empty(n_hold, dtype=cp.int32)
     t = threads_for(K["hold_gather"], n_hold)
     K["hold_gather"](((n_hold + t - 1) // t,), (t,), (d_x, d_y, keys[0], cp.int64(n_hold), np.uint64(mask), xh, yh))
@@ -408,18 +411,18 @@ def oos_mdlp_cuts_dev(x: np.ndarray, y: np.ndarray, n_classes_total: int, min_sp
     cnt_t = cp.zeros(max(C, 1), dtype=cp.int32)
     cnt_l = cp.zeros(max(C, 1), dtype=cp.int32)
     cnt_r = cp.zeros(max(C, 1), dtype=cp.int32)
-    Sl = cp.zeros(max(nt, 1), dtype=cp.float64)
+    Sl = cp.zeros(max(nt, 1), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     Sr = cp.zeros(max(nt, 1), dtype=cp.float64)
-    out = cp.full(Nk, cp.inf, dtype=cp.float64)
+    out = cp.full(Nk, cp.inf, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     n_out = cp.zeros(1, dtype=cp.int32)
     bd = _block(threads_for(K["oos_cuts_split_par"], max(nt, 1)))
     shared = bd * 8 + bd * 4 + 32 + 8 * 8
     K["oos_cuts_split_par"]((1,), (bd,), (xt, yt, cp.int64(nt), xh, yh, cp.int64(n_hold), cp.int32(C), cp.int32(min_split), cp.int32(max_depth),
-                                          cp.float64(tol), cp.int32(val_min), st, cp.int64(max_nodes), cnt_t, cnt_l, cnt_r, Sl, Sr, out, n_out),
+                                          cp.float64(tol), cp.int32(val_min), st, cp.int64(max_nodes), cnt_t, cnt_l, cnt_r, Sl, Sr, out, n_out),  # Intentional float64: the twin's statistic is compared with the host at double precision
              shared_mem=shared)
     k_out = int(n_out.get()[0])
     if k_out == 0:
-        return np.empty(0, dtype=np.float64)
+        return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     sort_rows(cp, out.reshape(1, Nk), Nk)
     return out.get()[:k_out]
 
@@ -455,8 +458,80 @@ def oos_dedupe_dev(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarra
     sel = cp.flatnonzero(flags)
     m = int(sel.size)
     ku = cp.ascontiguousarray(keys[0][sel])
-    xo = cp.empty(m, dtype=cp.float64)
+    xo = cp.empty(m, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     yo = cp.empty(m, dtype=cp.int32)
     t = threads_for(K["decode_keys"], m)
     K["decode_keys"](((m + t - 1) // t,), (t,), (xs, ku, cp.int64(m), xo, yo))
     return xo.get(), yo.get().astype(np.int64)
+
+
+def oos_mdlp_cuts_dev_hold(x: np.ndarray, y: np.ndarray, hold_idx: np.ndarray, n_classes_total: int, min_split: int, max_depth: int, tol: float,
+                           val_min: int) -> "np.ndarray | None":
+    """Device cut search on a holdout given by the caller: ``hold_idx`` are the holdout row indices (the production split from
+    ``_mdlp_oos_honest_njit.holdout_perm_njit``), so the device sees the same split as the host path. Train rows are sorted by ``(x, y)`` on the
+    device as in :func:`oos_mdlp_cuts_dev`; returns the sorted accepted cuts, or ``None`` without a usable device."""
+    if gpu_globally_disabled() or not cuda_available_for_run():
+        return None
+    import cupy as cp
+
+    xh_ = np.asarray(x, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    yh_ = np.asarray(y, dtype=np.int64)
+    if not np.isfinite(xh_).all() or (yh_ < 0).any():
+        return None
+    n = xh_.shape[0]
+    if n == 0:
+        return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    hold_idx = np.asarray(hold_idx, dtype=np.int64)
+    n_hold = int(hold_idx.size)
+    is_hold_h = np.zeros(n, dtype=np.int32)
+    is_hold_h[hold_idx] = 1
+    K = _mods(cp, "double")
+    xs, _d_x, d_y, rank = _device_prep(cp, xh_, yh_, K)
+    Nk = 2
+    while Nk < n:
+        Nk *= 2
+    is_hold = cp.asarray(is_hold_h)
+    tkeys = cp.full((1, Nk), ~0, dtype=cp.uint64)
+    t = threads_for(K["pair_keys"], n)
+    K["pair_keys"](((n + t - 1) // t,), (t,), (rank, d_y, is_hold, cp.int64(n), tkeys[0]))
+    sort_u64_rows(cp, tkeys, Nk)
+    nt = n - n_hold
+    xt = cp.empty(max(nt, 1), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    yt = cp.empty(max(nt, 1), dtype=cp.int32)
+    if nt:
+        t = threads_for(K["decode_keys"], nt)
+        K["decode_keys"](((nt + t - 1) // t,), (t,), (xs, tkeys[0], cp.int64(nt), xt, yt))
+    xh = cp.asarray(xh_[hold_idx])
+    yh = cp.asarray(yh_[hold_idx].astype(np.int32))
+    C = int(n_classes_total)
+    max_nodes = 2 * n + 4
+    st = cp.zeros(5 * max_nodes, dtype=cp.int64)
+    cnt_t = cp.zeros(max(C, 1), dtype=cp.int32)
+    cnt_l = cp.zeros(max(C, 1), dtype=cp.int32)
+    cnt_r = cp.zeros(max(C, 1), dtype=cp.int32)
+    Sl = cp.zeros(max(nt, 1), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    Sr = cp.zeros(max(nt, 1), dtype=cp.float64)
+    out = cp.full(Nk, cp.inf, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    n_out = cp.zeros(1, dtype=cp.int32)
+    bd = _block(threads_for(K["oos_cuts_split_par"], max(nt, 1)))
+    shared = bd * 8 + bd * 4 + 32 + 8 * 8
+    K["oos_cuts_split_par"]((1,), (bd,), (xt, yt, cp.int64(nt), xh, yh, cp.int64(n_hold), cp.int32(C), cp.int32(min_split), cp.int32(max_depth),
+                                          cp.float64(tol), cp.int32(val_min), st, cp.int64(max_nodes), cnt_t, cnt_l, cnt_r, Sl, Sr, out, n_out),  # Intentional float64: the twin's statistic is compared with the host at double precision
+             shared_mem=shared)
+    k_out = int(n_out.get()[0])
+    if k_out == 0:
+        return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    sort_rows(cp, out.reshape(1, Nk), Nk)
+    return out.get()[:k_out]
+
+
+def oos_cuts_dev_if_tie_free(x: np.ndarray, y: np.ndarray, hold_idx: np.ndarray, n_classes_total: int, min_split: int, max_depth: int, tol: float,
+                             val_min: int) -> "np.ndarray | None":
+    """:func:`oos_mdlp_cuts_dev_hold` for a column whose values are all distinct, else ``None``.
+
+    With repeated values the production CPU search depends on the (unstable) row order inside each tie group, so the device
+    cannot reproduce it; those columns stay on the CPU path. For tie-free columns the device equals the CPU path (verified)."""
+    xv = np.asarray(x, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    if xv.size != np.unique(xv).size:
+        return None
+    return oos_mdlp_cuts_dev_hold(x, y, hold_idx, n_classes_total, min_split, max_depth, tol, val_min)

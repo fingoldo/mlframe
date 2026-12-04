@@ -135,7 +135,9 @@ def _bycol_null_block(args: Any, nan_cont: np.ndarray):
     """``(plain, corrected)`` of one block of permutations: the device path when it applies, else the column-parallel host kernel."""
     from ._mdlp_honest_bycol_njit import honest_null_columns_bycol
 
-    if _device_honest_null_enabled():
+    from ._honest_null_ktc import honest_null_prefers_device
+
+    if _device_honest_null_enabled() and honest_null_prefers_device(int(np.shape(args[0])[0])):
         from ._honest_null_device import honest_null_columns_device
 
         full_args: Any = (*args, nan_cont)
@@ -316,7 +318,12 @@ def _njit_null_columns_block(spec: dict, factors_data: np.ndarray, factors_nbins
         return np.concatenate([p[0] for p in parts], axis=0), np.concatenate([p[1] for p in parts], axis=0)
     perms = np.stack([rng.permutation(n) for _ in range(int(n_permutations))]).astype(np.int64)
     if spec.get("method") == "oos":
-        return honest_validated_null_columns(
+        # the cut search runs on the device only where the kernel tuning cache says it wins; the njit prange kernel cannot call device code, so that case takes the Python loop
+        from ._mdlp_oos_null_pyloop import cpu_cuts, cuts_provider_for, honest_null_columns_pyloop
+
+        _provider = cuts_provider_for(int(n))
+        _null_fn = honest_validated_null_columns if _provider is cpu_cuts else (lambda *a: honest_null_columns_pyloop(*a, cuts_provider=_provider))
+        _null_args = (
             raw_cont,
             is_cont,
             fixed,
@@ -339,6 +346,15 @@ def _njit_null_columns_block(spec: dict, factors_data: np.ndarray, factors_nbins
             col_slot,
             nan_cont,
         )
+        from ._mdlp_oos_honest_null_ktc import fused_null_chosen
+
+        if fused_null_chosen(int(n)):
+            from ._mdlp_oos_honest_null_twin_gpu import honest_validated_null_columns_fused_dev
+
+            fused = honest_validated_null_columns_fused_dev(*_null_args)  # the whole null in three launches; the host kernel and the Python loop stand when it does not answer
+            if fused is not None:
+                return fused[0], fused[1]
+        return _null_fn(*_null_args)
 
 
 def _njit_null_matrices(spec: dict, factors_data: np.ndarray, factors_nbins, y_idx: int, pool, n_permutations: int, seed, eval_rows=None):
