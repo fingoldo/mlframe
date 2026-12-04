@@ -61,7 +61,9 @@ def _host(*args):
     """The host null level (numba-RNG holdouts)."""
     from ._mdlp_oos_honest_njit import honest_validated_null_columns
 
-    cast = [np.ascontiguousarray(a) if isinstance(a, np.ndarray) else (float(a) if isinstance(a, np.floating) else int(a)) for a in args]
+    # the sweep hands every argument over as an array: a 0-d one is a scalar of the kernel (np.ascontiguousarray would make it 1-d)
+    scalars = [a.item() if isinstance(a, np.ndarray) and a.ndim == 0 else a for a in args]
+    cast = [np.ascontiguousarray(a) if isinstance(a, np.ndarray) else (float(a) if isinstance(a, np.floating) else int(a)) for a in scalars]
     return _level(honest_validated_null_columns(*cast)[1])
 
 
@@ -73,8 +75,8 @@ def _dev(*args):
     return None if got is None else _level(got[1])
 
 
-# the means of 64 permutations differ by their sampling noise (a few percent of the level); the columns of a real null are ranked far apart from that
-_SPEC, _auto = column_entry(__name__, "mdlp_oos_honest_null_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.25, atol=2e-4)
+# the null levels are means over 64 permutations whose holdouts come from different generators on the two sides: they differ by the sampling noise (a few 1e-4 of MI), far below the gaps the null levels are compared at
+_SPEC, _auto = column_entry(__name__, "mdlp_oos_honest_null_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.25, atol=1e-3)
 
 
 def fused_null_chosen(n_rows: int) -> bool:
