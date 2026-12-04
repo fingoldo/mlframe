@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from numba import njit
+from numba import get_num_threads, njit, prange
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,34 @@ def _gradient_and_hessian(A: np.ndarray, y: np.ndarray, z: np.ndarray, w: np.nda
     return grad, hess
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _gradient_and_hessian_par(A: np.ndarray, y: np.ndarray, z: np.ndarray, w: np.ndarray, lam: float, nchunk: int) -> tuple:
+    """:func:`_gradient_and_hessian` with the rows split into ``nchunk`` chunks accumulated in parallel (lower triangle per chunk, summed and mirrored at the end)."""
+    n, p = A.shape
+    step_rows = (n + nchunk - 1) // nchunk
+    gc = np.zeros((nchunk, p))
+    hc = np.zeros((nchunk, p, p))
+    for c in prange(nchunk):
+        for i in range(c * step_rows, min(n, (c + 1) * step_rows)):
+            mu = 1.0 / (1.0 + np.exp(-z[i]))
+            r = mu - y[i]
+            s = mu * (1.0 - mu)
+            for a in range(p):
+                gc[c, a] += A[i, a] * r
+                sa = s * A[i, a]
+                for b in range(a + 1):
+                    hc[c, a, b] += sa * A[i, b]
+    grad = gc.sum(0)
+    hess = hc.sum(0)
+    for a in range(p - 1):
+        grad[a] += lam * w[a]
+    for a in range(p):
+        for b in range(a):
+            hess[b, a] = hess[a, b]
+        hess[a, a] += 1e-12 + (lam if a < p - 1 else 0.0)
+    return grad, hess
+
+
 @njit(cache=True, nogil=True)
 def _penalised_loss(z: np.ndarray, y: np.ndarray, w: np.ndarray, lam: float) -> float:
     """Penalised negative log-likelihood at the scores ``z`` (intercept not penalised)."""
@@ -61,15 +89,19 @@ def _penalised_loss(z: np.ndarray, y: np.ndarray, w: np.ndarray, lam: float) -> 
 
 
 @njit(cache=True, nogil=True)
-def _newton_kernel(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_tol: float, w_out: np.ndarray) -> bool:
-    """The Newton iteration of :func:`fit_logistic_ridge_newton` in one GIL-free kernel; the optimum is written to ``w_out`` (weights, then the intercept); False when it does not converge."""
+def _newton_kernel(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_tol: float, w_out: np.ndarray, nchunk: int = 1) -> bool:
+    """The Newton iteration of :func:`fit_logistic_ridge_newton` in one GIL-free kernel; the optimum is written to ``w_out`` (weights, then the intercept); False when it does not converge.
+    ``nchunk > 1`` forms the gradient and the Hessian by that many parallel row chunks."""
     n, p = A.shape
     w = np.zeros(p)
     z: np.ndarray = np.zeros(n)
     f = n * np.log(2.0)  # sum of log(1 + e^0) - y * 0 at w = 0
     tol = grad_tol * max(1.0, float(n)) ** 0.5
     for _ in range(max_iter):
-        grad, hess = _gradient_and_hessian(A, y, z, w, lam)
+        if nchunk > 1:
+            grad, hess = _gradient_and_hessian_par(A, y, z, w, lam, nchunk)
+        else:
+            grad, hess = _gradient_and_hessian(A, y, z, w, lam)
         if np.max(np.abs(grad)) < tol:
             w_out[:] = w
             return True
@@ -141,8 +173,10 @@ def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_t
     return False
 
 
-_BLAS_MIN_WORK = 1e8
-"""``n p^2`` from which the BLAS Hessian beats the scalar kernel (measured: the kernel wins at 20000 x 50 = 5e7, the BLAS form from 30000 x 100 = 3e8; 1e8 is between)."""
+_BLAS_MIN_COLUMNS = 200
+"""From this many columns the BLAS Hessian beats the parallel row-chunk kernel (measured on a 4-core / 8-thread host: 30000 x 200 takes 543 ms by BLAS against 673 ms, 10000 x 300 ties, 100000 x 150 takes 1051 ms against 1378 ms)."""
+_PARALLEL_MIN_WORK = 5e5
+"""``n p^2`` from which the parallel kernel beats the serial one (5000 x 5 = 1.2e5 ties, 20000 x 5 = 5e5 is 12% faster, 20000 x 20 is 2 times faster)."""
 
 
 def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) -> "tuple[np.ndarray, float] | None":
@@ -152,10 +186,11 @@ def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) ->
     y = np.ascontiguousarray(y01, dtype=np.float64)  # Intentional float64: the Newton solve is in double precision
     w = np.zeros(A.shape[1])
     try:
-        if float(A.shape[0]) * float(A.shape[1]) ** 2 >= _BLAS_MIN_WORK:
+        if A.shape[1] >= _BLAS_MIN_COLUMNS:
             converged = _newton_blas(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w)
         else:
-            converged = _newton_kernel(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w)
+            nchunk = 4 * get_num_threads() if float(A.shape[0]) * float(A.shape[1]) ** 2 >= _PARALLEL_MIN_WORK else 1
+            converged = _newton_kernel(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w, nchunk)
     except np.linalg.LinAlgError:
         logger.debug("logistic Newton probe: singular Hessian, the scikit-learn fit decides")
         return None

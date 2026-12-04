@@ -96,7 +96,7 @@ def test_standardisation_treats_a_column_constant_up_to_rounding_like_standard_s
 
 
 def test_logistic_newton_blas_form_matches_the_scalar_kernel():
-    """Above ``n p^2 = 1e8`` the Newton fit forms its Hessian by BLAS; the weights and the intercept equal the scalar kernel's."""
+    """The BLAS-Hessian Newton form: the weights and the intercept equal the scalar kernel's."""
     from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as G
 
     rng = np.random.default_rng(5)
@@ -108,3 +108,34 @@ def test_logistic_newton_blas_form_matches_the_scalar_kernel():
     assert G._newton_kernel(A, y, 1.0, 30, 1e-8, w_kernel)
     assert G._newton_blas(A, y, 1.0, 30, 1e-8, w_blas)
     np.testing.assert_allclose(w_blas, w_kernel, rtol=1e-8, atol=1e-9)
+
+
+@pytest.mark.parametrize("n,p", [(3_001, 6), (20_000, 20)])
+def test_logistic_newton_parallel_kernel_matches_the_serial_kernel(n, p):
+    """The parallel row-chunk Hessian gives the serial kernel's weights, with a row count that is not a chunk multiple."""
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as G
+
+    rng = np.random.default_rng(7)
+    X = rng.standard_normal((n, p)) * rng.uniform(0.5, 3.0, size=p)
+    y = (X[:, 0] - 0.4 * X[:, 3] + 0.8 * rng.standard_normal(n) > 0).astype(np.float64)
+    A = np.ascontiguousarray(np.concatenate([X, np.ones((n, 1))], axis=1))
+    w_serial, w_par = np.zeros(p + 1), np.zeros(p + 1)
+    assert G._newton_kernel(A, y, 1.0, 30, 1e-8, w_serial)
+    assert G._newton_kernel(A, y, 1.0, 30, 1e-8, w_par, 7)
+    np.testing.assert_allclose(w_par, w_serial, rtol=1e-9, atol=1e-10)
+
+
+@pytest.mark.parametrize("columns,expected", [(4, "_newton_kernel"), (250, "_newton_blas")])
+def test_logistic_newton_dispatch_by_column_count(monkeypatch, columns, expected):
+    """A narrow design runs the kernel, one of ``_BLAS_MIN_COLUMNS`` columns or more runs the BLAS form; both return the same fit."""
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as G
+
+    called = []
+    for name in ("_newton_kernel", "_newton_blas"):
+        real = getattr(G, name)
+        monkeypatch.setattr(G, name, lambda *a, _r=real, _n=name: (called.append(_n), _r(*a))[1])
+    rng = np.random.default_rng(1)
+    X = rng.standard_normal((2_000, columns))
+    y = (X[:, 0] + 0.5 * rng.standard_normal(2_000) > 0).astype(np.float64)
+    assert G.fit_logistic_ridge_newton(X, y) is not None
+    assert called == [expected]

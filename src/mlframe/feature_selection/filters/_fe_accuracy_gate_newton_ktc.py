@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [20_000, 200_000, 1_000_000]
 DEVICE_FALLBACK_ROWS = 10**12
-_SALT = 2
+_SALT = 3
 _P = 16
 
 

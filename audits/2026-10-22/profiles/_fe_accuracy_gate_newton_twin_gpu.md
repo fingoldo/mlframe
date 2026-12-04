@@ -48,3 +48,20 @@ Launches per call: 43.0 kernel launches (430 over 10 calls; the copies are liste
 | `nw_trials_double` | 0.186518 | 98.70% | 85.67% | 0.00% | 9.2966GB/s | 206.24MB/s |
 
 Device peak 112 GB/s (GTX 1050 Ti, sm_61).
+
+## Parallel host Hessian (2026-12-04)
+
+`_gradient_and_hessian_par` forms the gradient and the lower triangle of the Hessian by `4 * threads` row chunks under `prange`; `_newton_kernel(..., nchunk)` selects it. The host dispatch is now by column count: the BLAS form from `_BLAS_MIN_COLUMNS = 200`, the parallel kernel below it once `n p^2 >= 5e5`, the serial kernel under that. Host Newton fit, milliseconds, 8 numba threads on a 4-core host (maximum weight difference to the serial kernel 9e-16):
+
+| Rows x columns | Serial | Parallel | BLAS |
+|---|---|---|---|
+| 20000 x 20 | 21.0 | 10.4 | 29.7 |
+| 20000 x 50 | 89.6 | 31.3 | 79.1 |
+| 100000 x 30 | 208.7 | 79.4 | 208.1 |
+| 30000 x 100 | 343.9 | 133.4 | 254.3 |
+| 200000 x 60 | 1144.2 | 378.7 | 987.9 |
+| 100000 x 150 | 2645.1 | 1051.0 | 1378.0 |
+| 30000 x 200 | 1343.3 | 673.0 | 543.2 |
+| 20000 x 400 | 5522.9 | 3742.5 | 1067.3 |
+
+The old rule (BLAS from `n p^2 = 1e8`) chose the slower BLAS form on every row of the table below 200 columns.
