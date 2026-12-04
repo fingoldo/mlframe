@@ -54,7 +54,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 def _level(corrected: np.ndarray) -> np.ndarray:
     """The null level of each column: the mean corrected null MI over the permutations."""
-    return np.asarray(corrected, dtype=np.float64).mean(axis=0)  # Intentional float64: statistic vector compared between the host and the device
+    return np.asarray(corrected, dtype=np.float64).mean(axis=0)  # type: ignore[no-any-return]  # Intentional float64: statistic vector compared between the host and the device
 
 
 def _host(*args):

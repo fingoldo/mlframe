@@ -85,7 +85,7 @@ def _rbf_gram(x: np.ndarray, sigma: Optional[float] = None) -> np.ndarray:
     # carries a rounding error that scales with the offset squared against a spread-sized bandwidth, corrupting the Gram matrix.
     x = x - x.mean(axis=0, keepdims=True)
     sq = np.sum(x * x, axis=1)
-    return _gram_exp_njit(np.ascontiguousarray(x @ x.T), sq, 1.0 / (2.0 * sigma * sigma))
+    return _gram_exp_njit(np.ascontiguousarray(x @ x.T), sq, 1.0 / (2.0 * sigma * sigma))  # type: ignore[no-any-return]
 
 
 @njit(cache=True, nogil=True, parallel=True)

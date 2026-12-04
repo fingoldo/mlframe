@@ -84,7 +84,7 @@ def _kernels(cp: Any) -> tuple:
             src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES["k"] = (mod.get_function("proposer_counts"), mod.get_function("proposer_mi"))
-        return _MODULES["k"]
+        return _MODULES["k"]  # type: ignore[no-any-return]
 
 
 def proposer_scores_dev(X: np.ndarray, zc: np.ndarray, kz: np.ndarray, n_bins: int) -> "np.ndarray | None":

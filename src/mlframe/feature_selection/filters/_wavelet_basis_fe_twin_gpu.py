@@ -93,7 +93,7 @@ def x_codes_dev(v: Any, nbins: int = 10, real: str = "double") -> Optional[Any]:
         strict = 1
     else:
         qs = np.linspace(0.0, 1.0, nbins + 1)[1:-1]
-        ranks_needed = set()
+        ranks_needed: set[int] = set()
         spans = []
         for q in qs:
             h = (n - 1) * float(q)

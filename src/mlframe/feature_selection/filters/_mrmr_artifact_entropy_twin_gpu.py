@@ -89,7 +89,7 @@ def column_histograms_dev(data: Any, col_indices: Sequence[int], width: int, var
     if variant == "shared" and 4 * width <= 48 * 1024:
         # per-block shared counts replace one global atomic per cell visit (a few cells took every row)
         T = 256
-        _MODULES["shared"]((max(1, min(32, (n + T - 1) // T)), k), (T,), (d_data, cp.int64(n), cp.int32(P), d_cols, cp.int32(width), counts, err), shared_mem=4 * width)
+        _MODULES["shared"]((max(1, min(32, (n + T - 1) // T)), k), (T,), (d_data, cp.int64(n), cp.int32(P), d_cols, cp.int32(width), counts, err), shared_mem=4 * width)  # launch-ok: block size T is the shared-histogram design width of the kernel
         if int(err.get()[0]):
             raise IndexError("column_histograms_dev: a code lies outside [0, width)")
         return cast(np.ndarray, counts.get().astype(np.int64).reshape(k, width))

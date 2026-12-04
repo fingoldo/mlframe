@@ -34,7 +34,7 @@ extern "C" __global__ void small_power_{REAL}(const {REAL}* __restrict__ x, cons
 
 _MODULES_BY_REAL: dict = {}
 _CACHE_LOCK = threading.RLock()
-_MULTIPLY_EXPONENTS = {2: 2, 3: 3, -1: -1, -2: -2, -3: -3}
+_MULTIPLY_EXPONENTS: dict[float, int] = {2: 2, 3: 3, -1: -1, -2: -2, -3: -3}
 
 
 def _kernel(cp: Any, real: str) -> Any:

@@ -128,7 +128,7 @@ def _scratch(cp: Any, Kx: int, Ky: int) -> tuple:
         key = (Kx, Ky)
         if key not in _SCRATCH:
             _SCRATCH[key] = (cp.zeros(Kx, dtype=cp.int64), cp.zeros(Ky, dtype=cp.int64), cp.zeros(1, dtype=cp.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
-        return _SCRATCH[key]
+        return _SCRATCH[key]  # type: ignore[no-any-return]
 
 
 def mi_from_joint_batch_dev(joints, ns):

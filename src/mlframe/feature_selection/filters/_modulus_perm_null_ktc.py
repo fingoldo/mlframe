@@ -41,7 +41,7 @@ _SPEC, _auto = column_entry(__name__, "residue_mi_per_perm_backend", _host, _dev
 
 def residue_mi_per_perm_auto(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) -> np.ndarray:
     """``MI(r; yi_perms[p])`` for every permutation on the side the cache picks for the row count."""
-    return _auto(r, yi_perms, n_bins)
+    return _auto(r, yi_perms, n_bins)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "residue_mi_per_perm_auto"]

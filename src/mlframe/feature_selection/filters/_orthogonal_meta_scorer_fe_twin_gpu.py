@@ -110,7 +110,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("pearson_rows", "abs_centered", "combine_best")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _block(threads: int) -> int:
@@ -147,7 +147,7 @@ def pearson_columns_dev(A: np.ndarray, b: np.ndarray, real: str = "double") -> "
         Am = cp.asarray(A_h[:, c0:c1], dtype=_NP_REAL[real])
         X = cp.ascontiguousarray(Am.T).astype(cp.float64)  # Intentional float64: moments in double
         pieces.append(_pearson(cp, K, X, m, yb, m, c1 - c0).get())
-    return np.concatenate(pieces)
+    return np.concatenate(pieces)  # type: ignore[no-any-return]
 
 
 def dcor_proxy_columns_dev(A: np.ndarray, y_sub: np.ndarray, real: str = "double") -> "np.ndarray | None":
@@ -190,4 +190,4 @@ def dcor_proxy_columns_dev(A: np.ndarray, y_sub: np.ndarray, real: str = "double
         K["combine_best"](((w + t - 1) // t,), (t,), (r_sp, r_sym, cp.int32(w), best))
         pieces.append(best.get())
     host = np.concatenate(pieces)
-    return host[np.isfinite(host)]
+    return host[np.isfinite(host)]  # type: ignore[no-any-return]

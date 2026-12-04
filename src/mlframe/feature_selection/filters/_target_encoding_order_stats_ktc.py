@@ -37,6 +37,8 @@ def _sweep_host(y: np.ndarray) -> np.ndarray:
 def _sweep_device(y: Any) -> np.ndarray:
     """The device twin on the column as placed; the same seven values, returned on the host (the sweep converts the result to its scenario's side)."""
     d = global_order_stats_dev(y, list(ORDER_STATS))
+    if d is None:
+        raise RuntimeError("global_order_stats_dev declined: no usable device")
     return np.asarray([d[s] for s in ORDER_STATS], dtype=np.float64)  # Intentional float64: the sweep compares host and device at double precision, so the result vector is double
 
 

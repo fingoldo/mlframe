@@ -39,7 +39,7 @@ _SPEC, _auto = column_entry(__name__, "abs_col_corr_backend", _host, _dev, _swee
 
 def abs_col_corr_auto(M: np.ndarray, v: np.ndarray) -> np.ndarray:
     """``|corr|`` of every column of ``M`` against ``v`` on the side the cache picks for the row count."""
-    return _auto(M, v, int(M.dtype.itemsize == 4 and v.dtype.itemsize == 4))
+    return _auto(M, v, int(M.dtype.itemsize == 4 and v.dtype.itemsize == 4))  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "abs_col_corr_auto"]

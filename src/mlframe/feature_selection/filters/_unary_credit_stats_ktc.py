@@ -48,7 +48,7 @@ def _host(x: np.ndarray) -> np.ndarray:
     med = 0.5 * (part[mid - 1] + part[mid]) if n % 2 == 0 else part[mid]
     spread = float(q75 - q25) / 1.349
     scale = spread if spread > SPREAD_FLOOR else max(float(a.std()), SPREAD_FLOOR)
-    return _clip_scale_njit(a, float(med), float(scale))
+    return _clip_scale_njit(a, float(med), float(scale))  # type: ignore[no-any-return]
 
 
 _SPEC, robust_scaled_auto = column_entry(__name__, "robust_scaled_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, salt=2)

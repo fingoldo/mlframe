@@ -131,7 +131,7 @@ def rolling_stat_past_only_dev(times: Any, vals: Any, group_codes: Any, td: int,
     t_block = max(32, int(threads_for(kern, max(1, n))))
     t_block = min(1024, 1 << (t_block.bit_length() - 1))
     kern(((n + t_block - 1) // t_block,), (t_block,), (t, v, p, td_arg, cp.int32(int(stat_code)), cp.int64(n), out))
-    return cp.asnumpy(out)
+    return cp.asnumpy(out)  # type: ignore[no-any-return]
 
 
 __all__ = ["rolling_stat_past_only_dev", "previous_same_group"]

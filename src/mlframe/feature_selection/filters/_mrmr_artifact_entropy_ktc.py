@@ -35,13 +35,13 @@ def _dev(data, cols, width=_WIDTH):
 _SPEC, _auto = column_entry(__name__, "column_histograms_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0)
 
 
-def column_histograms_auto(data: np.ndarray, col_indices: Sequence[int], width: int) -> np.ndarray:
+def column_histograms_auto(data: np.ndarray, col_indices: "Sequence[int] | np.ndarray", width: int) -> np.ndarray:
     """``column_histograms`` on the side the cache picks for the row count; an empty column list or a non-matrix stays on the host."""
     d = np.asarray(data)
     cols = np.asarray(col_indices, dtype=np.int64)
     if d.ndim != 2 or cols.size == 0 or not d.shape[0]:
         return _host_fn(data, col_indices, width)
-    return _auto(d, cols, int(width))
+    return _auto(d, cols, int(width))  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "column_histograms_auto"]

@@ -23,7 +23,7 @@ _PERM_BYTES_MAX = 1 << 30
 
 def _host(y, cand, n_x, n_y, base_seed, n_perm) -> np.ndarray:
     """The host per-permutation maxima."""
-    return _host_fn(
+    return _host_fn(  # type: ignore[no-any-return]
         np.ascontiguousarray(cand, dtype=np.int64),
         np.ascontiguousarray(n_x, dtype=np.int64).reshape(-1),
         np.ascontiguousarray(y, dtype=np.int64),

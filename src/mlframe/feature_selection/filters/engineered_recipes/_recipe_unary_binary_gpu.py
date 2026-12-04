@@ -448,7 +448,7 @@ def _batch_kernels(cp: Any, dt: Any) -> "tuple[Any, Any]":
         if real not in _BATCH_KERNELS:
             mod = cp.RawModule(code=_BATCH_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _BATCH_KERNELS[real] = (mod.get_function(f"recipe_unary_transform_{real}"), mod.get_function(f"recipe_binary_batch_{real}"))
-        return _BATCH_KERNELS[real]
+        return _BATCH_KERNELS[real]  # type: ignore[no-any-return]
 
 
 def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]", X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> "dict[str, Any]":
@@ -485,7 +485,10 @@ def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]"
     bcode_h = np.array([_BINARY_CODE[r.binary_name] for r in recs], dtype=np.int32)
     # one slot per (recipe, side); the transform of a slot is identified by (column, unary code, log shift); a shift is only read by log
     slot_key: dict = {}
-    usrc_l, ucode_l, uhas_l, ufrozen_l = [], [], [], []
+    usrc_l: list = []
+    ucode_l: list = []
+    uhas_l: list = []
+    ufrozen_l: list = []
     slot_of = np.empty((R, 2), dtype=np.int32)
     for ri, r in enumerate(recs):
         for side, (s, u_name, sd) in enumerate(zip(r.src_names, r.unary_names, ("a", "b"))):
@@ -528,7 +531,7 @@ def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]"
     # the comparison operators return int64 0/1 on the per-recipe path: the same dtype here, one cast of the whole block
     is_cmp = np.isin(bcode_h, [_BINARY_CODE["greater"], _BINARY_CODE["less"], _BINARY_CODE["equal"]])
     out_int = out_d.astype(cp.int64) if is_cmp.any() else None
-    return {**out, **{k: (out_int[i] if is_cmp[i] else out_d[i]) for i, k in enumerate(keys)}}
+    return {**out, **{k: (out_int[i] if (out_int is not None and is_cmp[i]) else out_d[i]) for i, k in enumerate(keys)}}
 
 
 def apply_unary_binary_gpu(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> Optional[np.ndarray]:

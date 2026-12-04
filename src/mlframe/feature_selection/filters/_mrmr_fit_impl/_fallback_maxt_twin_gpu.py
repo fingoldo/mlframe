@@ -119,7 +119,7 @@ def plain_null_maxima_dev(cand: np.ndarray, n_x: np.ndarray, y: np.ndarray, n_y:
     )
     best = cp.max(out.reshape(int(n_perm), k), axis=1)
     # Intentional float64: statistic vector (MI / null max), exact permutation ties decide the floor
-    return cp.asnumpy(cp.maximum(best, 0.0)).astype(np.float64)
+    return cp.asnumpy(cp.maximum(best, 0.0)).astype(np.float64)  # type: ignore[no-any-return]
 
 
 __all__ = ["plain_null_maxima_dev"]

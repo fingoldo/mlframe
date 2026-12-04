@@ -15,7 +15,7 @@ _SWEEP_HARMONICS = 6
 
 def _host(z: np.ndarray, c: np.ndarray) -> np.ndarray:
     """The host Fourier sum of the rescaled input ``z`` with the packed coefficients ``c``."""
-    return _host_fn(np.ascontiguousarray(z, dtype=np.float64), np.ascontiguousarray(c, dtype=np.float64))  # Intentional float64: the njit evaluator accumulates in double
+    return _host_fn(np.ascontiguousarray(z, dtype=np.float64), np.ascontiguousarray(c, dtype=np.float64))  # type: ignore[no-any-return]  # Intentional float64: the njit evaluator accumulates in double
 
 
 def _dev(z, c):

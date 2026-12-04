@@ -104,4 +104,4 @@ def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
     m = sorted_vals.size
     if m == 0:
         return np.full(x.shape, 0.5, dtype=_crit_np_dtype())
-    return _pct_rank_njit(np.ascontiguousarray(sorted_vals, dtype=np.float64), np.ascontiguousarray(x, dtype=np.float64).ravel()).reshape(x.shape)  # Intentional float64: ranks of double keys
+    return _pct_rank_njit(np.ascontiguousarray(sorted_vals, dtype=np.float64), np.ascontiguousarray(x, dtype=np.float64).ravel()).reshape(x.shape)  # type: ignore[no-any-return]  # Intentional float64: ranks of double keys

@@ -68,7 +68,7 @@ def _mods(cp: Any, acc: str) -> dict:
         if acc not in _MODULES:
             mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
             _MODULES[acc] = {"joint": mod.get_function("mm_joint_counts"), "reduce": mod.get_function("mm_mi_reduce")}
-        return _MODULES[acc]
+        return _MODULES[acc]  # type: ignore[no-any-return]
 
 
 def mm_mi_dev(codes: np.ndarray, k: int, y: np.ndarray, ky: int) -> "float | None":

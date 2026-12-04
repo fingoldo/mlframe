@@ -110,7 +110,6 @@ def gate_from_mi_dev(original_mi, perm_mat, npermutations, max_failed):
         kernel((w,), (threads,), (om, pm.ravel(), cp.int64(P), cp.int32(w), cp.int64(int(max_failed)), out), shared_mem=threads * 8)
         result[c0:c1] = out.get()
     return result
-    return out.get()
 
 
 __all__ = ["gate_from_mi_dev"]

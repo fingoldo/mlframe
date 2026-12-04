@@ -210,4 +210,4 @@ def oof_fold_gains_batch(y: np.ndarray, others: "list[np.ndarray]", x: np.ndarra
         pred = base[ii] @ coef[:, f0, :b].T + V[ii] * coef[:, f0, b][None, :]
         mae[:, f0] = np.abs(y[ii][:, None] - pred).mean(axis=0)
     mae_id = np.asarray(mae_id, dtype=np.float64)  # Intentional float64: the statistic runs in double precision, as the host reference
-    return (mae_id[None, :] - mae) / np.maximum(mae_id[None, :], 1e-300)
+    return (mae_id[None, :] - mae) / np.maximum(mae_id[None, :], 1e-300)  # type: ignore[no-any-return]

@@ -283,7 +283,7 @@ def _kernels(cp: Any, real: str, fit: str = "double") -> dict:
             src = _SRC.replace("{REAL}", real).replace("{FIT}", fit).replace("{ACC}", "double")  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[(real, fit)] = {n: mod.get_function(n) for n in ("knuth_best_M", "knuth_scores_multi", "bayesian_blocks_inner", "bayesian_blocks_inner_warp")}
-        return _MODULES[(real, fit)]
+        return _MODULES[(real, fit)]  # type: ignore[no-any-return]
 
 
 def _block(threads: int) -> int:
@@ -343,7 +343,7 @@ def bayesian_blocks_inner_dev(t_sorted: np.ndarray, ncp_prior: float, real: str 
     t = cp.asarray(np.ascontiguousarray(t_sorted, dtype=_NP_REAL[real]))
     cps, cnt = _bb_dp(cp, t, int(t.shape[0]), ncp_prior, real, fit, variant)
     collected = cps[:cnt].get().astype(np.int64)
-    return collected[::-1].copy()
+    return collected[::-1].copy()  # type: ignore[no-any-return]
 
 
 _EDGE_SRC = r"""
@@ -446,7 +446,7 @@ def _edge_kernels(cp: Any) -> dict:
         if "k" not in _EDGE_MODULE:
             mod = cp.RawModule(code=_EDGE_SRC.replace("{ACC}", "double"), options=("--std=c++14",))
             _EDGE_MODULE["k"] = {n: mod.get_function(n) for n in _EDGE_NAMES}
-        return _EDGE_MODULE["k"]
+        return _EDGE_MODULE["k"]  # type: ignore[no-any-return]
 
 
 def _scan(cp: Any, E: dict, flag: Any, n: int) -> tuple:
@@ -567,5 +567,5 @@ def bayesian_blocks_bin_edges_dev(
         u_n += 1
     if u_n < 3:
         med = float(a_sorted[m // 2].get()) if m % 2 else (float(a_sorted[m // 2 - 1].get()) + float(a_sorted[m // 2].get())) / 2.0
-        return np.unique(np.array([a_min, med, a_max]))
-    return edges.get()
+        return np.unique(np.array([a_min, med, a_max]))  # type: ignore[no-any-return]
+    return edges.get()  # type: ignore[no-any-return]

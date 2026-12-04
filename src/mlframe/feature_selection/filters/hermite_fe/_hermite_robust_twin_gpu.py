@@ -307,11 +307,11 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
         coef = new
     if keep_prev:
         # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-        return cp.asnumpy(prev).astype(np.float64)
+        return cp.asnumpy(prev).astype(np.float64)  # type: ignore[no-any-return]
     if not bool(cp.all(cp.isfinite(coef))):
         return None
     # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; coefficient output
-    return cp.asnumpy(coef).astype(np.float64)
+    return cp.asnumpy(coef).astype(np.float64)  # type: ignore[no-any-return]
 
 
 __all__ = ["huber_irls_lstsq_dev"]

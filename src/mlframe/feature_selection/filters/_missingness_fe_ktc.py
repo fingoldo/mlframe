@@ -30,7 +30,7 @@ _SPEC, _auto = column_entry(__name__, "bitpack_rows_backend", _host, _dev_fn, _s
 
 def bitpack_rows_auto(arr: np.ndarray) -> np.ndarray:
     """The per-row bit-pack of an ``(n, k)`` block with ``k <= 63`` on the side the cache picks for the row count."""
-    return _auto(arr)
+    return _auto(arr)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "bitpack_rows_auto"]

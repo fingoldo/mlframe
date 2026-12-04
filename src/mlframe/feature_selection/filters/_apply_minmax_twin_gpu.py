@@ -60,4 +60,4 @@ def apply_minmax_dev(x: np.ndarray, lo: float, span: float, has_clip: bool, clip
     out = cp.empty(n, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(kern, n)
     kern(((n + t - 1) // t,), (t,), (dev_x, cp.int64(n), cp.float64(lo), cp.float64(span), cp.int32(int(bool(has_clip))), cp.float64(clip_val), out))  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

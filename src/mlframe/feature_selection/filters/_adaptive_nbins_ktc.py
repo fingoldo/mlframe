@@ -83,7 +83,7 @@ def edges_from_quantiles_auto(x: np.ndarray, n_bins: int, facts: "tuple[np.ndarr
 def edges_from_uniform_auto(x: np.ndarray, n_bins: int) -> np.ndarray:
     """``_edges_from_uniform`` on the side the cache picks for the row count."""
     if int(n_bins) < 2:
-        return _u_host(x, int(n_bins))
+        return _u_host(x, int(n_bins))  # type: ignore[no-any-return]
     return np.asarray(_u_auto(x, int(n_bins)), dtype=np.float64)  # Intentional float64: bin-edge output contract
 
 

@@ -206,7 +206,7 @@ def _run_multi(freqs, min_occupancy, cp: Any) -> "tuple[float, float] | None":
     kernel = _kernel(cp, "entropy_parts_multi")
     threads = 256
     blocks = max(1, min(96, (K + threads - 1) // threads))
-    kernel((blocks,), (threads,), (f, cp.int64(K), cp.float64(float(min_occupancy)), cp.int32(use_mo), cp.float64(mass), out), shared_mem=threads * 8)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    kernel((blocks,), (threads,), (f, cp.int64(K), cp.float64(float(min_occupancy)), cp.int32(use_mo), cp.float64(mass), out), shared_mem=threads * 8)  # launch-ok: the block reduction of the kernel assumes 256 threads; Intentional float64: the twin's statistic is compared with the host at double precision
     h, k = out.get()
     return float(h), float(k)
 
@@ -222,7 +222,8 @@ def entropy_dev(freqs, min_occupancy=0, variant="multi") -> "float | None":
     if variant == "single":
         use_mo = 1 if min_occupancy else 0
         return _run_one("entropy_freqs", freqs, (cp.float64(float(min_occupancy)), cp.int32(use_mo)), cp)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return _run_multi(freqs, min_occupancy, cp)[0]
+    multi = _run_multi(freqs, min_occupancy, cp)
+    return None if multi is None else multi[0]
 
 
 def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0, variant="multi") -> "float | None":
@@ -236,7 +237,10 @@ def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0, variant="multi")
     if variant == "single":
         use_mo = 1 if min_occupancy else 0
         return _run_one("entropy_mm_freqs", freqs, (cp.float64(float(min_occupancy)), cp.int32(use_mo), cp.float64(float(n_samples))), cp)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    h, k = _run_multi(freqs, min_occupancy, cp)
+    multi = _run_multi(freqs, min_occupancy, cp)
+    if multi is None:
+        return None
+    h, k = multi
     return h if k <= 1.0 else h + (k - 1.0) / (2.0 * float(n_samples))
 
 

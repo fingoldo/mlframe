@@ -89,7 +89,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", real)
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {name: mod.get_function(f"{name}_{real}") for name in _KERNEL_NAMES}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def ledoit_wolf_fit_dev(X: Any, variant: str = "blas") -> "tuple[np.ndarray, np.ndarray, np.ndarray, float] | None":

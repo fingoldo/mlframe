@@ -377,7 +377,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {"shuffle": mod.get_function("fy_shuffle"), "scan": mod.get_function("perm_null_gain_scan")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def permutation_null_gain_dev(
@@ -423,7 +423,7 @@ def permutation_null_gain_dev(
     for p0 in range(0, P, chunk):
         cnt = min(chunk, P - p0)
         ybuf[:cnt] = y
-        K["shuffle"](((cnt + 31) // 32,), (32,), (ybuf, cp.int64(n), cp.int32(cnt), cp.uint64(seed_u), cp.int32(p0)))
+        K["shuffle"](((cnt + 31) // 32,), (32,), (ybuf, cp.int64(n), cp.int32(cnt), cp.uint64(seed_u), cp.int32(p0)))  # launch-ok: one thread per permutation; a warp-sized block keeps the serial shuffle chains independent
         K["scan"]((cnt,), (bd,), (x, ybuf, T, cp.int64(n), cp.int32(C), cp.int32(min_split_size), gains), shared_mem=shared)
         out[p0 : p0 + cnt] = gains[:cnt].get()
     return out

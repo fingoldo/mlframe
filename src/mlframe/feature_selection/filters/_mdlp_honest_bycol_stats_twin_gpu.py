@@ -97,7 +97,7 @@ def _kernels(cp: Any) -> dict:
         if "k" not in _MODULES:
             mod = cp.RawModule(code=_SRC, options=("--std=c++14",))
             _MODULES["k"] = {n: mod.get_function(n) for n in ("perm_top", "perm_occupied")}
-        return _MODULES["k"]
+        return _MODULES["k"]  # type: ignore[no-any-return]
 
 
 def _block(threads: int) -> int:

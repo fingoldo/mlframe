@@ -56,8 +56,8 @@ def _standardise_cols_njit(x, rel_tol):
 def _host_fast(arr: np.ndarray) -> np.ndarray:
     """``standardise`` on the host: the fused parallel column kernel for a finite-or-not double matrix, the numpy form for every other input."""
     if arr.ndim == 2 and arr.dtype == np.float64 and arr.shape[0] > 1:  # Intentional float64: the fused kernel is typed for double, other dtypes keep the numpy form
-        return _standardise_cols_njit(np.ascontiguousarray(arr), _REL_TOL)
-    return _host_standardise(arr)
+        return _standardise_cols_njit(np.ascontiguousarray(arr), _REL_TOL)  # type: ignore[no-any-return]
+    return _host_standardise(arr)  # type: ignore[no-any-return]
 
 
 def _sweep_inputs(dims: dict) -> tuple:

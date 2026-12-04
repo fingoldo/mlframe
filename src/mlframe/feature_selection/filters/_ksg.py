@@ -198,7 +198,7 @@ def _count_within_eps_host(arr_1d: np.ndarray, eps: np.ndarray) -> np.ndarray:
     """For each point i, count other points j with ``|x_j - x_i| < eps[i]``: the numpy sort, then the fused parallel band search (same bounds, sides, self-subtraction and clamp as the numpy form)."""
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
     arr = np.ascontiguousarray(arr_1d, dtype=np.float64).ravel()
-    return _band_counts_njit(arr, np.sort(arr), np.ascontiguousarray(eps, dtype=np.float64).ravel())  # Intentional float64: the statistic runs in double precision, as the host reference
+    return _band_counts_njit(arr, np.sort(arr), np.ascontiguousarray(eps, dtype=np.float64).ravel())  # type: ignore[no-any-return]  # Intentional float64: the statistic runs in double precision, as the host reference
 
 
 def _jitter_ties(v: np.ndarray, intens: float, rng: np.random.Generator) -> np.ndarray:

@@ -37,7 +37,7 @@ def gather_columns_cm_auto(data: np.ndarray, cols: np.ndarray, *, pad_to: int = 
     d = np.asarray(data)
     if np.dtype(dtype) != np.uint8 or d.ndim != 2 or d.dtype != np.uint8 or not d.shape[0]:
         return _host_fn(data, cols, pad_to=pad_to, dtype=dtype)
-    return _auto(d, np.asarray(cols, dtype=np.int64), int(pad_to))
+    return _auto(d, np.asarray(cols, dtype=np.int64), int(pad_to))  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "gather_columns_cm_auto"]

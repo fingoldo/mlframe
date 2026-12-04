@@ -67,7 +67,7 @@ def _mods(cp: Any, acc: str) -> dict:
         if acc not in _MODULES:
             mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
             _MODULES[acc] = {"densify": mod.get_function("densify_joint"), "reduce": mod.get_function("relevance_reduce")}
-        return _MODULES[acc]
+        return _MODULES[acc]  # type: ignore[no-any-return]
 
 
 def densify_and_relevance_dev(col: np.ndarray, lookup: np.ndarray, freqs_dense_k: np.ndarray, K_x: int, classes_y: np.ndarray,

@@ -30,7 +30,7 @@ def _host(mi, quantum=_MI_TIEBREAK_QUANTUM) -> np.ndarray:
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 
     with parallel_kernel_entry():
-        return _quantize_njit(np.ascontiguousarray(mi, dtype=np.float64).ravel(), float(quantum))  # Intentional float64: MI statistic grid snap
+        return _quantize_njit(np.ascontiguousarray(mi, dtype=np.float64).ravel(), float(quantum))  # type: ignore[no-any-return]  # Intentional float64: MI statistic grid snap
 
 
 def _dev(mi, quantum=_MI_TIEBREAK_QUANTUM):
@@ -52,7 +52,7 @@ _SPEC, _auto = column_entry(__name__, "quantize_mi_tiebreak_backend", _host, _de
 
 def quantize_mi_tiebreak_auto(mi: np.ndarray, quantum: float = _MI_TIEBREAK_QUANTUM) -> np.ndarray:
     """The MI values snapped to the tiebreaker grid, on the side the cache picks for their count."""
-    return _auto(mi, quantum)
+    return _auto(mi, quantum)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "quantize_mi_tiebreak_auto"]

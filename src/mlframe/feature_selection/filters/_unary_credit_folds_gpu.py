@@ -272,7 +272,7 @@ extern "C" __global__ void fold_mae(const double* __restrict__ AE, const int n, 
 }
 """
 
-_KERNELS: "dict[str, Any]" = {}
+_KERNELS: "dict[Any, Any]" = {}
 _CACHE_LOCK = threading.RLock()
 
 

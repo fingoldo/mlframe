@@ -127,4 +127,4 @@ def tail_dep_columns_dev(cols_rows: np.ndarray, y: np.ndarray, q: float = 0.95, 
     bd = _block(threads_for(K, n))
     dev_out = cp.zeros(k, dtype=dt)
     K((k,), (bd,), (R, Rv[0], cp.int32(n), cp.int32(N), dt(q), dev_out), shared_mem=np.dtype(dt_np).itemsize * bd)
-    return dev_out.get()
+    return dev_out.get()  # type: ignore[no-any-return]

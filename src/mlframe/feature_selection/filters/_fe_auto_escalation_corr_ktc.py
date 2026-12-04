@@ -90,7 +90,7 @@ def _host_pairs(pairs: Sequence[tuple]) -> np.ndarray:
     """The host |Spearman| per jointly finite pair: the parallel njit form for pairs of one length, the numpy loop otherwise."""
     if len(pairs) and len({len(a) for a, _ in pairs} | {len(b) for _, b in pairs}) == 1:
         f = np.float64  # Intentional float64: rank statistic
-        return _rank_corr_njit(np.ascontiguousarray(np.stack([np.asarray(a, dtype=f) for a, _ in pairs], axis=1)), np.ascontiguousarray(np.stack([np.asarray(b, dtype=f) for _, b in pairs], axis=1)))
+        return _rank_corr_njit(np.ascontiguousarray(np.stack([np.asarray(a, dtype=f) for a, _ in pairs], axis=1)), np.ascontiguousarray(np.stack([np.asarray(b, dtype=f) for _, b in pairs], axis=1)))  # type: ignore[no-any-return]
     return _host_pairs_numpy(pairs)
 
 

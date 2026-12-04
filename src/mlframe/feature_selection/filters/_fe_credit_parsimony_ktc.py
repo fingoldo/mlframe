@@ -39,7 +39,7 @@ _SPEC, _auto = column_entry(__name__, "oof_squared_error_backend", _host, _dev, 
 
 def oof_squared_error_auto(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
     """Per-row out-of-fold squared error on the side the cache picks for the row count."""
-    return _auto(design, y, folds)
+    return _auto(design, y, folds)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "oof_squared_error_auto"]

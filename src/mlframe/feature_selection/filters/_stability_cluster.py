@@ -132,7 +132,7 @@ def _marginal_abs_corr_host(sub: np.ndarray, y: np.ndarray, dtype: type) -> np.n
     _ysd = float(_yv.std())
     if _ysd > 0.0:
         out = _marginal_corr_njit(np.ascontiguousarray(sub), np.ascontiguousarray(_yv, dtype=np.float64), _ysd, 32.0 * float(np.finfo(sub.dtype).eps))  # Intentional float64: sums run in double
-        return out.astype(sub.dtype, copy=False)
+        return out.astype(sub.dtype, copy=False)  # type: ignore[no-any-return]
     return np.zeros(sub.shape[1], dtype=_stability_corr_dtype())
 
 

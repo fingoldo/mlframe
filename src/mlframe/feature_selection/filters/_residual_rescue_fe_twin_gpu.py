@@ -128,7 +128,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double").replace("{SWEEPS}", str(_MAX_SWEEPS))  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("gram_rhs", "jacobi_eig", "coef_from_eig")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _solve_from_gram(cp: Any, K: dict, G: Any, R: Any, p: int, t: int) -> "np.ndarray | None":
@@ -144,7 +144,7 @@ def _solve_from_gram(cp: Any, K: dict, G: Any, R: Any, p: int, t: int) -> "np.nd
     n_e = p * t
     tb = threads_for(K["coef_from_eig"], n_e)
     K["coef_from_eig"](((n_e + tb - 1) // tb,), (tb,), (V, w, R, cp.int32(p), cp.int32(t), info, coef))
-    return coef.get().reshape(p, t)
+    return coef.get().reshape(p, t)  # type: ignore[no-any-return]
 
 
 def ols_solve_dev(A: np.ndarray, B: np.ndarray, real: str = "double") -> "np.ndarray | None":

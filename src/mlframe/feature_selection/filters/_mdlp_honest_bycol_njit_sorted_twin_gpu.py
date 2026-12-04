@@ -269,7 +269,7 @@ def _kernels(cp: Any, real: str) -> dict:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             names = ("supervised_edges_branch", "supervised_edges_dedup", "joint_from_sorted", "joint_from_bits", "occupied_rows", "codes_at_rows_nan")
             _MODULES[real] = {nm: mod.get_function(nm) for nm in names}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _device() -> Any:
@@ -416,7 +416,7 @@ def occupied_rows_dev(joint: np.ndarray, n_x: np.ndarray) -> "np.ndarray | None"
     k = ker["occupied_rows"]
     t = threads_for(k, NX)
     k((B,), (t,), (cp.asarray(j_h), cp.asarray(nx_h), np.int32(NX), np.int32(NY), out))
-    return cp.asnumpy(out)
+    return cp.asnumpy(out)  # type: ignore[no-any-return]
 
 
 def codes_at_rows_nan_dev(col: np.ndarray, nan_rows: np.ndarray, rows: np.ndarray, cuts: list, nb_reg: np.ndarray) -> "np.ndarray | None":
@@ -441,7 +441,7 @@ def codes_at_rows_nan_dev(col: np.ndarray, nan_rows: np.ndarray, rows: np.ndarra
     t = threads_for(k, m)
     k((B,), (t,), (cp.asarray(col_h), cp.asarray(nan_h), cp.asarray(rows_h), np.int64(m), np.int64(n), cp.asarray(c_h), cp.asarray(ne_h),
                    np.int32(EK), cp.asarray(nb_h), out))
-    return cp.asnumpy(out)
+    return cp.asnumpy(out)  # type: ignore[no-any-return]
 
 
 __all__ = [

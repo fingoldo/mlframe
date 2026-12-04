@@ -68,7 +68,7 @@ def _cuda_ok() -> bool:
     try:
         import cupy as cp
 
-        return cp.cuda.runtime.getDeviceCount() >= 1
+        return cp.cuda.runtime.getDeviceCount() >= 1  # type: ignore[no-any-return]
     except Exception:
         return False
 

@@ -92,4 +92,4 @@ def residue_mi_per_perm_dev(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) ->
     t = threads_for(kern, n)
     out = cp.empty(n_perm, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kern((n_perm,), (t,), (cp.asarray(x_binned), yp32, cp.int64(n), cp.int32(nb), cp.int32(y_min), cp.int32(n_classes), out), shared_mem=shared_bytes)
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

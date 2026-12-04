@@ -78,7 +78,7 @@ def column_entry(
                         return _to_host(dev)
             except Exception as exc:  # the cache is optional
                 logger.debug("%s KTC choose failed (%s); host path", kernel_name, exc)
-        return host_fn(arr, *args)
+        return host_fn(arr, *args)  # type: ignore[no-any-return]
 
     auto._owner = owner  # type: ignore[attr-defined]
     auto._sweep_host = _sweep_host  # type: ignore[attr-defined]

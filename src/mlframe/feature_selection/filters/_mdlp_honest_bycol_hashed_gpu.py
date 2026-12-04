@@ -110,7 +110,7 @@ def _mods(cp: Any) -> dict:
             src = _SRC.replace("{REAL}", "double").replace("{ACC}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES["f64"] = {"perm_gain_hashed": mod.get_function("perm_gain_hashed")}
-        return _MODULES["f64"]
+        return _MODULES["f64"]  # type: ignore[no-any-return]
 
 
 def _splitmix64(z: int) -> int:
@@ -191,7 +191,7 @@ def perm_gains_hashed_dev(x: np.ndarray, y: np.ndarray, n_classes: int, min_spli
     t = threads_for(kern, n_permutations)
     kern(((n_permutations + t - 1) // t,), (t,), (d_x, d_y, np.int64(n), np.int32(n_classes), np.uint64(node_key(seed, node_id)),
                                                   np.int64(n_permutations), np.int64(min_split), lab, gains))
-    return cp.asnumpy(gains)
+    return cp.asnumpy(gains)  # type: ignore[no-any-return]
 
 
 def accept_split_hashed_dev(x: np.ndarray, y: np.ndarray, n_classes: int, gain: float, min_split: int, n_permutations: int, seed: int, node_id: int,

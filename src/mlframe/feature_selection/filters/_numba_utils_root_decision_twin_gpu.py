@@ -243,7 +243,7 @@ def _mods(cp: Any, max_threads: int) -> dict:
             src = src.replace("ACCEPTED", str(ACCEPTED)).replace("REJECTED", str(REJECTED)).replace("UNDECIDED", str(UNDECIDED))
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES["f64"] = {"root_decision_packed": mod.get_function("root_decision_packed"), "root_decision_packed_dyn": mod.get_function("root_decision_packed_dyn")}
-        return _MODULES["f64"]
+        return _MODULES["f64"]  # type: ignore[no-any-return]
 
 
 def _pow2_threads(kern: Any, work_items: int) -> int:
@@ -286,7 +286,7 @@ def root_decision_packed_dev(bits: np.ndarray, m: np.ndarray, forb: np.ndarray, 
     shared = 0 if variant == "static" else 24 * t  # three per-thread arrays of 8 bytes each, sized by the launched block
     kern((n_cols,), (t,), (d_bits, np.int64(W), d_m, d_forb, np.int64(forb_h.shape[1]), d_nf, np.int64(min_split_size),
                            np.float64(alpha), np.int64(analytic_min_n), np.float64(analytic_min_cell), out), shared_mem=shared)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return cp.asnumpy(out)
+    return cp.asnumpy(out)  # type: ignore[no-any-return]
 
 
 __all__ = ["root_decision_packed_dev", "ACCEPTED", "REJECTED", "UNDECIDED"]

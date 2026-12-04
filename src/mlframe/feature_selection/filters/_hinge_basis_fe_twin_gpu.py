@@ -83,4 +83,4 @@ def segmented_sse_dev(x: np.ndarray, y: np.ndarray, taus: "np.ndarray | list") -
     out = cp.empty(T, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(kern, T)
     kern(((T + t - 1) // t,), (t,), (cp.asarray(xh), cp.asarray(yh), cp.int64(n), cp.asarray(th), cp.int32(T), out))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

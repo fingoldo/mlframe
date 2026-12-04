@@ -177,7 +177,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("kl_from_bin_counts", "wasserstein_keys", "group_w1")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _block(threads: int) -> int:
@@ -201,7 +201,7 @@ def kl_from_bin_counts_dev(g_counts: np.ndarray, global_hist: np.ndarray, real: 
     out = cp.zeros(G, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
     bd = _block(threads_for(K["kl_from_bin_counts"], B))
     K["kl_from_bin_counts"]((G,), (bd,), (gc, gh, cp.int32(B), cp.float64(_KL_EPS), out), shared_mem=8 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 def wasserstein1_groups_dev(x: np.ndarray, gid: np.ndarray, n_groups: int, global_sorted: np.ndarray, real: str = "double") -> "np.ndarray | None":
@@ -222,7 +222,7 @@ def wasserstein1_groups_dev(x: np.ndarray, gid: np.ndarray, n_groups: int, globa
     n = int(xd.shape[0])
     out = cp.zeros(int(n_groups), dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
     if n == 0 or nv == 0:
-        return out.get()
+        return out.get()  # type: ignore[no-any-return]
     gd = cp.ascontiguousarray(cp.asarray(gid, dtype=cp.int32))
     Nk = 2
     while Nk < n:
@@ -233,4 +233,4 @@ def wasserstein1_groups_dev(x: np.ndarray, gid: np.ndarray, n_groups: int, globa
     sort_u64_rows(cp, keys, Nk)
     bd = _block(threads_for(K["group_w1"], nv))
     K["group_w1"]((int(n_groups),), (bd,), (keys[0], cp.int64(n), cp.int64(nv), gs, cp.int32(n_groups), out), shared_mem=8 * bd)
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

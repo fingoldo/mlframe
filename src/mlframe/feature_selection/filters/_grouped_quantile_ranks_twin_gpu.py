@@ -70,4 +70,4 @@ def pct_rank_in_sorted_dev(sorted_vals: np.ndarray, x: np.ndarray) -> "np.ndarra
     if nq:
         t = threads_for(kern, nq)
         kern(((nq + t - 1) // t,), (t,), (sv, cp.int64(m), xq, cp.int64(nq), out))
-    return out.get().astype(out_dtype).reshape(np.shape(x))
+    return out.get().astype(out_dtype).reshape(np.shape(x))  # type: ignore[no-any-return]

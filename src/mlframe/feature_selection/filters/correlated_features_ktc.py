@@ -22,7 +22,7 @@ def _host(codes: np.ndarray, ncats: np.ndarray, h: np.ndarray) -> np.ndarray:
     """The host SU matrix: the parallel njit loop (upper triangle, symmetrised) or the Python loop without numba."""
     if _HAVE_NUMBA and codes.shape[1] > 1:
         su = np.ascontiguousarray(_su_pairs_njit(np.ascontiguousarray(codes), ncats, h))
-        return su + su.T
+        return su + su.T  # type: ignore[no-any-return]
     return _su_pairs_python(codes, ncats, h)
 
 

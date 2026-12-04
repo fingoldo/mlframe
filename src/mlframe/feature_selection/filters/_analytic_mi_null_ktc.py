@@ -16,7 +16,7 @@ _SWEEP_COLS = 64
 
 def _host(disc_2d, nt) -> np.ndarray:
     """The host occupied-bin counts per column."""
-    return _host_fn(np.ascontiguousarray(disc_2d), int(nt))
+    return _host_fn(np.ascontiguousarray(disc_2d), int(nt))  # type: ignore[no-any-return]
 
 
 def _dev(disc_2d, nt):
@@ -38,7 +38,7 @@ _SPEC, _auto = column_entry(__name__, "occupied_bins_per_col_backend", _host, _d
 
 def occupied_bins_per_col_auto(disc_2d: np.ndarray, nt: int) -> np.ndarray:
     """Occupied bin counts per column of ``disc_2d`` on the side the cache picks for the row count."""
-    return _auto(disc_2d, int(nt))
+    return _auto(disc_2d, int(nt))  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "occupied_bins_per_col_auto"]

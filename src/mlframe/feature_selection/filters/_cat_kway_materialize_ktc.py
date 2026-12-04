@@ -39,7 +39,7 @@ _SPEC, _auto = column_entry(__name__, "scatter_factorize_lookup_backend", _host,
 
 def scatter_factorize_lookup_auto(factors_data: np.ndarray, idx_a: int, idx_b: int, nbins_a: int, nbins_b: int, classes_pair_post: np.ndarray) -> np.ndarray:
     """The pre-prune joint-code lookup on the side the cache picks for the row count; the host function's argument order."""
-    return _auto(factors_data, int(idx_a), int(idx_b), int(nbins_a), int(nbins_b), classes_pair_post)
+    return _auto(factors_data, int(idx_a), int(idx_b), int(nbins_a), int(nbins_b), classes_pair_post)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "scatter_factorize_lookup_auto"]

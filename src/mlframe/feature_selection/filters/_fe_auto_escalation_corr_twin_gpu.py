@@ -163,7 +163,6 @@ def duplicate_operand_rank_corr_dev(pairs: list, real: str = "double") -> "np.nd
         Rb = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Mb.copy(), N), Mb, lens, N).astype(dtype))
         result[p0:p1] = masked_corr_rows_dev(cp, Ra, Rb, lens, N, real).get()
     return result
-    return masked_corr_rows_dev(cp, Ra, Rb, lens, N, real).get()
 
 
 __all__ = ["duplicate_operand_rank_corr_dev", "masked_corr_rows_dev"]

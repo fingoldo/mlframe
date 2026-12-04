@@ -46,7 +46,7 @@ def _kl_host(g_counts: np.ndarray, global_hist: np.ndarray) -> np.ndarray:
 
     f = np.float64  # Intentional float64: KL divergence statistic input
     with parallel_kernel_entry():
-        return _kl_rows_njit(np.ascontiguousarray(g_counts, dtype=f), np.ascontiguousarray(global_hist, dtype=f), _KL_EPS)
+        return _kl_rows_njit(np.ascontiguousarray(g_counts, dtype=f), np.ascontiguousarray(global_hist, dtype=f), _KL_EPS)  # type: ignore[no-any-return]
 
 
 def _kl_dev(g_counts, global_hist):

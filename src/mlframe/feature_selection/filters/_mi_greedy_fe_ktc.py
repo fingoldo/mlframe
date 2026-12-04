@@ -76,7 +76,7 @@ _SPEC, _auto = column_entry(__name__, "binary_transform_backend", _host, _dev, _
 
 def binary_transform_auto(a: np.ndarray, b: np.ndarray, name: str) -> np.ndarray:
     """The binary form ``name`` of two columns on the side the cache picks for the row count."""
-    return _auto(a, b, name)
+    return _auto(a, b, name)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "binary_transform_auto"]

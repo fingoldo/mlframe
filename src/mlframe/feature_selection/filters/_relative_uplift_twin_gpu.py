@@ -65,11 +65,11 @@ def relative_uplift_array_gpu(engineered_mi: Any, baseline_mi: Any) -> "np.ndarr
     n = int(e.size)
     out = cp.empty(n, dtype=dtype)
     if n == 0:
-        return out.get()
+        return out.get()  # type: ignore[no-any-return]
     k = _kernel(cp, real)
     threads = threads_for(k, n)
     k(((n + threads - 1) // threads,), (threads,), (e, b, out, np.int64(n)))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 __all__ = ["relative_uplift_array_gpu"]

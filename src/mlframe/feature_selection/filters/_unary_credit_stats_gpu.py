@@ -179,7 +179,7 @@ def _modules(cp: Any, real: str) -> tuple:
                 src = src.replace("1e-300", "1e-30f").replace("1.0e300", "1.0e30f")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _KERNEL[key] = (mod.get_function("signed_draws"), mod.get_function("draw_products_fused"), mod.get_function("column_null_fused"))
-        return _KERNEL[key]
+        return _KERNEL[key]  # type: ignore[no-any-return]
 
 
 def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curvature: np.ndarray, gate: np.ndarray, seed: int) -> Any:

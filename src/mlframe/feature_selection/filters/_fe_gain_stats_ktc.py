@@ -42,7 +42,7 @@ def pointwise_mi_auto(codes: np.ndarray, n_codes: int, y_codes: np.ndarray, ky: 
     c = np.asarray(codes)
     if c.ndim != 1 or c.dtype.kind not in "iu" or not c.size:
         return _host_fn(codes, n_codes, y_codes, ky)
-    return _auto(c, y_codes, int(n_codes), int(ky))
+    return _auto(c, y_codes, int(n_codes), int(ky))  # type: ignore[no-any-return]
 
 
 def _mi_host(codes, y, n_codes=10, ky=2):

@@ -95,7 +95,7 @@ def rbf_gram_gpu(x: Any, sigma: Optional[float] = None) -> "np.ndarray | None":
     total = n * n
     threads = threads_for(k, total)
     k(((total + threads - 1) // threads,), (threads,), (Xd, K, np.int64(n), np.int32(d), np.float64(1.0 / (2.0 * sigma * sigma))))  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return K.get()
+    return K.get()  # type: ignore[no-any-return]
 
 
 __all__ = ["rbf_gram_gpu"]

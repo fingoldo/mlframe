@@ -110,7 +110,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("joint_counts", "joint_counts_cm", "joint_entropy_reduce", "joint_compact")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _block(threads: int) -> int:
@@ -169,4 +169,4 @@ def joint_freqs_2var_dev(factors_data: np.ndarray, ia: int, ib: int, nb_a: int, 
     freqs = cp.zeros(max(size, 1), dtype=_NP_REAL[real])
     n_nz = cp.zeros(1, dtype=cp.int32)
     K["joint_compact"]((1,), (1,), (counts, cp.int64(n), cp.int32(size), freqs, n_nz))
-    return freqs[: int(n_nz.get()[0])].get()
+    return freqs[: int(n_nz.get()[0])].get()  # type: ignore[no-any-return]

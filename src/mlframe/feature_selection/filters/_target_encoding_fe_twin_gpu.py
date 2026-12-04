@@ -56,7 +56,7 @@ def _kernels(cp: Any, real: str) -> tuple:
         if real not in _MODULES_BY_REAL:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("{ACC}", "double"), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function(f"te_sums_{real}"), mod.get_function(f"te_centered_{real}"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def per_cat_centered_moments_dev(inverse: Any, y: Any, n_cats: int, real: str = "double") -> tuple:

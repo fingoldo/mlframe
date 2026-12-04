@@ -146,7 +146,8 @@ def _ref_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
     ky_eff = np.array([len(np.unique(yb_all[b])) for b in range(n_perm)], dtype=np.float64)  # Intentional float64: statistic input
     plain = np.zeros((n_perm, k), dtype=np.float64)  # Intentional float64: MI statistic
     corrected = np.zeros((n_perm, k), dtype=np.float64)  # Intentional float64: corrected MI statistic
-    cuts_out, gains_out = {}, {}
+    cuts_out: dict = {}
+    gains_out: dict = {}
     nan_none = np.zeros(n, dtype=np.bool_)
     counter = [0]
     for j in range(k):
@@ -221,7 +222,8 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
     ky_eff = np.array([len(np.unique(yb_all[b])) for b in range(n_perm)], dtype=np.float64)  # Intentional float64: statistic input
     plain = np.zeros((n_perm, k), dtype=np.float64)  # Intentional float64: MI statistic
     corrected = np.zeros((n_perm, k), dtype=np.float64)  # Intentional float64: corrected MI statistic
-    cuts_out, gains_out = {}, {}
+    cuts_out: dict = {}
+    gains_out: dict = {}
     launches = [0]
     for j in range(k):
         col = np.ascontiguousarray(raw_cont[:, j], dtype=np.float64)  # Intentional float64: the statistic runs in double precision, as the host reference
@@ -234,7 +236,7 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
         bits, m, forb, nf = _precheck_bits(xsrt, yb_all, order, n_classes, min_split, alpha, a_min_n, a_min_cell)
         verdict = root_decision_packed_dev(bits, m, forb, nf, min_split, alpha, a_min_n, a_min_cell)
         launches[0] += 1
-        rejected = verdict == REJECTED
+        rejected = np.asarray(verdict == REJECTED)
         # 2. tree of each permutation, node gains on the device (one launch per node test)
         counter = [0]
         cuts_list = []
@@ -246,9 +248,13 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
         # 3. supervised edges on the device, one launch over the permutations
         edges = supervised_edges_sorted_dev(np.broadcast_to(xsrt, (n_perm, n)), cuts_list, [qf] * n_perm, [qr] * n_perm)
         launches[0] += 1
+        if edges is None:
+            raise RuntimeError("supervised_edges_sorted_dev declined: the device pipeline is unavailable")
         # 4. joint counts on the device, one launch over the permutations
         joints = joint_from_sorted_dev(np.broadcast_to(xsrt, (n_perm, n)), ysrt_all, edges, n_classes)
         launches[0] += 1
+        if joints is None:
+            raise RuntimeError("joint_from_sorted_dev declined: the device pipeline is unavailable")
         NX = max(j_.shape[0] for j_ in joints)
         joint_pad = np.zeros((n_perm, NX, n_classes), dtype=np.int64)
         nx = np.array([j_.shape[0] for j_ in joints], dtype=np.int64)
@@ -256,6 +262,8 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
             joint_pad[b, : nx[b]] = joints[b]
         occ = occupied_rows_dev(joint_pad, nx)
         launches[0] += 1
+        if occ is None:
+            raise RuntimeError("occupied_rows_dev declined: the device pipeline is unavailable")
         mi_all = mi_from_joint_batch_auto(joint_pad, np.full(n_perm, n, dtype=np.int64))
         for b in range(n_perm):
             mi = float(mi_all[b])

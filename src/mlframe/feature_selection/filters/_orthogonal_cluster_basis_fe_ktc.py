@@ -18,7 +18,7 @@ def _host(block, mean, std, signs, weights) -> np.ndarray:
     """The host replay aggregate of the raw member block."""
     f8 = np.float64  # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
     std_h = np.asarray(std, dtype=f8).ravel()
-    return _linear_replay_njit(
+    return _linear_replay_njit(  # type: ignore[no-any-return]
         np.ascontiguousarray(np.asarray(block), dtype=f8), np.asarray(mean, dtype=f8).ravel(), np.where(std_h > 0.0, std_h, 1.0),
         np.asarray(signs, dtype=f8).ravel(), np.asarray(weights, dtype=f8).ravel(),
     )
@@ -45,7 +45,7 @@ _SPEC, _auto = column_entry(__name__, "cluster_linear_aggregate_backend", _host,
 
 def cluster_linear_aggregate_auto(block: np.ndarray, mean, std, signs, weights) -> np.ndarray:
     """The linear replay aggregate of the raw ``(n, m)`` member block on the side the cache picks for the row count."""
-    return _auto(block, mean, std, signs, weights)
+    return _auto(block, mean, std, signs, weights)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "cluster_linear_aggregate_auto"]

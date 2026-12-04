@@ -91,7 +91,7 @@ def quantile_edges_dev(x: np.ndarray, n_bins: int) -> "np.ndarray | None":
     out = cp.empty(nb - 1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(K["quantile"], nb)
     K["quantile"](((nb + t - 1) // t,), (t,), (s, cp.int64(n), cp.int32(nb), out))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 def uniform_edges_dev(x: np.ndarray, n_bins: int) -> "np.ndarray | None":
@@ -113,4 +113,4 @@ def uniform_edges_dev(x: np.ndarray, n_bins: int) -> "np.ndarray | None":
     out = cp.empty(nb - 1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(K["uniform"], nb)
     K["uniform"](((nb + t - 1) // t,), (t,), (s, cp.int64(n), cp.int32(nb), out))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

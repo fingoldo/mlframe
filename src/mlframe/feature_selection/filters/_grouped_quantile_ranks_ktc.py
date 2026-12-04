@@ -38,7 +38,7 @@ _SPEC, _auto = column_entry(__name__, "pct_rank_in_sorted_backend", _host, _dev,
 
 def pct_rank_in_sorted_auto(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
     """The CDF position of each ``x`` in ``sorted_vals`` on the side the cache picks for the query count."""
-    return _auto(x, sorted_vals)
+    return _auto(x, sorted_vals)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "pct_rank_in_sorted_auto"]

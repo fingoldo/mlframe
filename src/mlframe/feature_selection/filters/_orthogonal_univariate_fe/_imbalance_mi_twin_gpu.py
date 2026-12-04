@@ -110,7 +110,7 @@ def _cuda_ok() -> bool:
     try:
         import cupy as cp
 
-        return cp.cuda.runtime.getDeviceCount() >= 1
+        return cp.cuda.runtime.getDeviceCount() >= 1  # type: ignore[no-any-return]
     except Exception:
         return False
 
@@ -121,7 +121,7 @@ def _kernels(cp: Any, real: str) -> tuple:
         if real not in _MODULES_BY_REAL:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function(f"balanced_bins_{real}"), mod.get_function(f"balanced_mi_{real}"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def class_balanced_mi_batch_dev(

@@ -75,7 +75,7 @@ def compute_mi_from_classes_auto(classes_x: Any, freqs_x: Any, classes_y: Any, f
                     return float(dev)
         except Exception as exc:  # the cache is optional: the host answer stands
             logger.debug("class MI KTC choose failed (%s); host path", exc)
-    return _host_mi(np.asarray(classes_x), np.asarray(freqs_x), np.asarray(classes_y), np.asarray(freqs_y), dtype)
+    return _host_mi(np.asarray(classes_x), np.asarray(freqs_x), np.asarray(classes_y), np.asarray(freqs_y), dtype)  # type: ignore[no-any-return]
 
 
 __all__ = ["DEVICE_FALLBACK_ROWS", "_SPEC", "_SWEEP_ROWS", "compute_mi_from_classes_auto"]
@@ -112,7 +112,7 @@ _WCF_SPEC, _wcf_auto = _column_entry(__name__, "weighted_class_freqs_backend", _
 
 def weighted_class_freqs_auto(classes: Any, weights: Any, n_classes: int) -> np.ndarray:
     """``weighted_class_freqs`` on the side the cache picks for the row count."""
-    return _wcf_auto(classes, weights, int(n_classes))
+    return _wcf_auto(classes, weights, int(n_classes))  # type: ignore[no-any-return]
 
 
 from ._class_mi_kernels import compute_relevance_score as _host_rel

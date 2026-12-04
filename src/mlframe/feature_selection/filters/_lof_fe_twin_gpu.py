@@ -92,7 +92,7 @@ def _kernels(cp: Any, real: str, acc: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", acc)
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[key] = {name: mod.get_function(f"{name}_{real if name == 'lof_score' else acc}") for name in ("lof_knn", "lof_lrd", "lof_score")}
-        return _MODULES[key]
+        return _MODULES[key]  # type: ignore[no-any-return]
 
 
 def _knn_lrd(cp: Any, K: dict, d_X: Any, n: int, p: int, k_eff: int) -> tuple:
@@ -154,4 +154,4 @@ def lof_scores_dev(X: np.ndarray, *, k: int = 20) -> "np.ndarray | None":
     out = cp.empty(n, dtype=cp.float64 if real == "double" else cp.float32)  # Intentional float64: the double module writes double scores, as the host at the double criterion
     t = threads_for(K["lof_score"], n)
     K["lof_score"](((n + t - 1) // t,), (t,), (nn_idx, lrd, cp.int64(n), cp.int32(k_eff), out))
-    return out.get().astype(out_dtype, copy=False)
+    return out.get().astype(out_dtype, copy=False)  # type: ignore[no-any-return]

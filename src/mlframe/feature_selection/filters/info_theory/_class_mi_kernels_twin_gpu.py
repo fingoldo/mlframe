@@ -241,7 +241,7 @@ def weighted_class_freqs_dev(classes, weights, n_classes) -> "np.ndarray | None"
     out = cp.zeros(nc, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     total = cp.zeros(1, dtype=cp.float64)
     if n == 0 or nc == 0:
-        return out.get()
+        return out.get()  # type: ignore[no-any-return]
     if nc <= 128:
         # a block-local histogram absorbs the per-row atomics (the global form serialised every row on the same few words)
         acc = _kernel(cp, "weighted_accum_shared")
@@ -254,7 +254,7 @@ def weighted_class_freqs_dev(classes, weights, n_classes) -> "np.ndarray | None"
     norm = _kernel(cp, "weighted_normalise")
     threads = threads_for(norm, nc)
     norm(((nc + threads - 1) // threads,), (threads,), (total, cp.int32(nc), out))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 __all__ = ["compute_mi_from_classes_dev", "compute_su_from_classes_dev", "compute_relevance_score_dev", "weighted_class_freqs_dev"]

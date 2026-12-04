@@ -96,7 +96,7 @@ def _scores_njit(cols, y):
 def _host(cols: np.ndarray, y: np.ndarray) -> np.ndarray:
     """``(C, 2)`` signed scores of the ``(n, C)`` columns by the parallel njit loop."""
     f = np.float64  # Intentional float64: correlation sums run in double precision
-    return _scores_njit(np.ascontiguousarray(cols, dtype=f), np.ascontiguousarray(y, dtype=f).ravel())
+    return _scores_njit(np.ascontiguousarray(cols, dtype=f), np.ascontiguousarray(y, dtype=f).ravel())  # type: ignore[no-any-return]
 
 
 def _dev(cols, y):

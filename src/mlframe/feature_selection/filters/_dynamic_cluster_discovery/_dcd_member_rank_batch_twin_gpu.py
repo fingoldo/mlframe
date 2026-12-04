@@ -85,7 +85,7 @@ def _mods(cp: Any, acc: str) -> dict:
         if acc not in _MODULES:
             mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
             _MODULES[acc] = {"radix": mod.get_function("mixed_radix_y"), "loop": mod.get_function("mi_loop_blocks")}
-        return _MODULES[acc]
+        return _MODULES[acc]  # type: ignore[no-any-return]
 
 
 def mi_loop_parallel_dev(factors_data: np.ndarray, cand_indices: np.ndarray, y: Sequence[int], factors_nbins: np.ndarray) -> "np.ndarray | None":
@@ -123,4 +123,4 @@ def mi_loop_parallel_dev(factors_data: np.ndarray, cand_indices: np.ndarray, y: 
     out = cp.empty(cand.size, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     K["loop"]((cand.size,), (bd,), (d_fd, cp.int64(F), cp.int64(n), cp.asarray(cand), cp.asarray(nbins), ycode, cp.int32(ky), cp.int32(nx_max), out),
              shared_mem=shared)
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

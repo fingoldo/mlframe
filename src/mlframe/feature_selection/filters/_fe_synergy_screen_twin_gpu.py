@@ -67,7 +67,7 @@ def _kernels(cp: Any, real: str) -> "tuple[Any, Any]":
         if real not in _MODULES_BY_REAL:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("mm_count"), mod.get_function(f"mm_terms_{real}"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def _cuda_available() -> bool:

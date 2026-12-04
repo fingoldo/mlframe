@@ -124,7 +124,7 @@ def count_le(cp: Any, keys: Any, n: int, targets: Sequence[int], real: str = "do
     out = cp.empty(len(targets), dtype=cp.int64)
     T = _block(k, n)
     k((len(targets),), (T,), (keys, cp.int64(n), tg, out), shared_mem=8 * T)
-    return cp.asnumpy(out)
+    return cp.asnumpy(out)  # type: ignore[no-any-return]
 
 
 def sorted_keys(cp: Any, keys: Any, n: int) -> Any:
@@ -164,7 +164,7 @@ def key_to_double(key: int) -> float:
     """Exact double whose order-preserving key is ``key`` (inverse of the device key map)."""
     k = int(key)
     bits = k if k >= 0 else ((-k) | (1 << 63))
-    return struct.unpack("<d", struct.pack("<Q", bits))[0]
+    return struct.unpack("<d", struct.pack("<Q", bits))[0]  # type: ignore[no-any-return]
 
 
 def global_order_stats_dev(y_arr: Any, stats: Sequence[str], real: str = "double") -> Optional[dict]:
@@ -215,7 +215,7 @@ def _assemble_stats(cp: Any, wanted: Sequence[str], keys: Any, vals: Any, n: int
     def quant(q: float) -> float:
         """Linear-method quantile ``q``, interpolated from the selected order statistics of its two neighbouring ranks."""
         lo, hi, frac = _lin_ranks(n, q)
-        return val[lo] + frac * (val[hi] - val[lo])
+        return val[lo] + frac * (val[hi] - val[lo])  # type: ignore[no-any-return]
 
     g: dict = {}
     for stat in wanted:

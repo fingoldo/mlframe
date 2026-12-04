@@ -105,11 +105,11 @@ def gather_columns_cm_dev(data: np.ndarray, cols: np.ndarray, *, pad_to: int = 1
         plain, tiled = _kernel(cp, dt)
         if variant != "plain" and _TILE_ROWS * k * dt.itemsize <= 48 * 1024:
             # the plain form read one element per row at a stride of the matrix width (5% load efficiency)
-            tiled(((n_pad + _TILE_ROWS - 1) // _TILE_ROWS,), (256,), (src, cp.int64(n), cp.int64(k), dcols, cp.int64(m), cp.int64(n_pad), out), shared_mem=_TILE_ROWS * k * dt.itemsize)
+            tiled(((n_pad + _TILE_ROWS - 1) // _TILE_ROWS,), (256,), (src, cp.int64(n), cp.int64(k), dcols, cp.int64(m), cp.int64(n_pad), out), shared_mem=_TILE_ROWS * k * dt.itemsize)  # launch-ok: the tile kernel reads a fixed 256-thread tile (rows per tile is a compile-time constant)
         else:
             threads = threads_for(plain, n_pad)
             plain(((n_pad + threads - 1) // threads, m), (threads,), (src, cp.int64(n), cp.int64(k), dcols, cp.int64(m), cp.int64(n_pad), out))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 __all__ = ["gather_columns_cm_dev"]

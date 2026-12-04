@@ -36,7 +36,7 @@ _SPEC, _auto = column_entry(__name__, "ordinal_pattern_ids_backend", _host, _dev
 
 def ordinal_pattern_ids_auto(x_cols: np.ndarray, tie_policy: str = "nan") -> np.ndarray:
     """The row-wise permutation ids of an ``(n, K)`` block on the side the cache picks for the row count."""
-    return _auto(x_cols, tie_policy)
+    return _auto(x_cols, tie_policy)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "ordinal_pattern_ids_auto"]

@@ -76,7 +76,7 @@ def _kernels_pairsort(cp: Any, real: str) -> dict:
         if real not in _MODULES_PAIRSORT:
             mod = cp.RawModule(code=_SRC_PAIRSORT.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_PAIRSORT[real] = {"pairs": mod.get_function("hsic_pair_distances"), "hsic": mod.get_function("hsic_biased_columns")}
-        return _MODULES_PAIRSORT[real]
+        return _MODULES_PAIRSORT[real]  # type: ignore[no-any-return]
 
 
 def hsic_biased_columns_pairsort_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float) -> "np.ndarray | None":
@@ -111,7 +111,7 @@ def hsic_biased_columns_pairsort_dev(xs_rows: np.ndarray, lc: np.ndarray, denom:
     out = cp.empty(k, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(K["hsic"], m)
     K["hsic"]((k,), (t,), (d_x, d_lc, D, cp.int64(k), cp.int64(m), cp.int64(N), cp.float64(diag), cp.float64(denom), out), shared_mem=t * 8)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 _SRC = r"""
@@ -228,7 +228,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {"bandwidth": mod.get_function("hsic_bandwidth"), "sum": mod.get_function("hsic_sum_columns")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, real: "str | None" = None) -> "np.ndarray | None":
@@ -267,8 +267,8 @@ def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, r
         d_x = cp.ascontiguousarray(cp.asarray(X[c0:c1]).astype(dt))
         d_sorted = cp.sort(d_x, axis=1)
         sigma = cp.empty(w, dtype=dt)
-        K["bandwidth"]((w,), (_BLOCK,), (d_sorted, cp.int64(w), cp.int32(m), sigma), shared_mem=_BLOCK * (8 + 8))
+        K["bandwidth"]((w,), (_BLOCK,), (d_sorted, cp.int64(w), cp.int32(m), sigma), shared_mem=_BLOCK * (8 + 8))  # launch-ok: the block-wide reductions and shared arrays of the kernel are sized by the compile-time _BLOCK
         res = cp.empty(w, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
-        K["sum"]((w,), (_BLOCK,), (d_x, d_lc, sigma, cp.int64(w), cp.int32(m), cp.float64(diag), cp.float64(denom), res), shared_mem=_BLOCK * 8)
+        K["sum"]((w,), (_BLOCK,), (d_x, d_lc, sigma, cp.int64(w), cp.int32(m), cp.float64(diag), cp.float64(denom), res), shared_mem=_BLOCK * 8)  # launch-ok: the block-wide reduction tree of the kernel is sized by the compile-time _BLOCK
         out[c0:c1] = res.get()
     return out

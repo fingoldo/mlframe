@@ -41,7 +41,7 @@ _SPEC, _auto = column_entry(__name__, "mahalanobis_scores_backend", _host, _dev,
 def mahalanobis_scores_auto(X_cols: np.ndarray, mu: np.ndarray, sigma_inv: np.ndarray) -> np.ndarray:
     """``(n,)`` Mahalanobis distances of the rows from the frozen ``mu`` / ``sigma_inv`` on the side the cache picks for ``n``, at the policy dtype."""
     if np.ndim(X_cols) != 2 or not np.size(X_cols):
-        return _host(X_cols, mu, sigma_inv)
+        return _host(X_cols, mu, sigma_inv)  # type: ignore[no-any-return]
     return np.asarray(_auto(X_cols, mu, sigma_inv))
 
 

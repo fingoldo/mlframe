@@ -28,7 +28,7 @@ def _sweep_state() -> tuple:
             X = pd.DataFrame({"g": rng.standard_normal(n), "a": rng.standard_normal(n)})
             st = _pair_state(X, ["g", "a"], rng.integers(0, 3, n), rng.integers(0, _SWEEP_CELLS, n), "ktc_sweep")
             _STATE["v"] = (st["prep"], st["sums"], rng.standard_normal((_SWEEP_CANDS, st["n_cells"])), st["n_cells"])
-        return _STATE["v"]
+        return _STATE["v"]  # type: ignore[no-any-return]
 
 
 def _host_numpy(uniforms, prep, sums, means):

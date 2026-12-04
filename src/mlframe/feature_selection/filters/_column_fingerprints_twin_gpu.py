@@ -88,8 +88,8 @@ def column_fingerprints_dev(bits: np.ndarray, variant: str = "unrolled") -> "np.
     n, k = int(mat.shape[0]), int(mat.shape[1])
     out = cp.zeros((k, 2), dtype=cp.uint64)
     if k == 0:
-        return out.get()
+        return out.get()  # type: ignore[no-any-return]
     kern = _kernel(cp, variant)
     t = threads_for(kern, k)
     kern(((k + t - 1) // t,), (t,), (mat, cp.int64(n), cp.int64(k), out))
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

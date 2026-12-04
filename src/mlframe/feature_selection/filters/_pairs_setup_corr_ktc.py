@@ -70,7 +70,7 @@ def _pairs_njit(wa, wb, y):
 def _host(wa: np.ndarray, wb: np.ndarray, y: np.ndarray) -> np.ndarray:
     """``(P, 3)`` host correlations of the ``(n, P)`` operand columns by the parallel njit loop."""
     f = np.float64  # Intentional float64: correlation sums run in double precision
-    return _pairs_njit(np.ascontiguousarray(wa, dtype=f), np.ascontiguousarray(wb, dtype=f), np.ascontiguousarray(y, dtype=f).ravel())
+    return _pairs_njit(np.ascontiguousarray(wa, dtype=f), np.ascontiguousarray(wb, dtype=f), np.ascontiguousarray(y, dtype=f).ravel())  # type: ignore[no-any-return]
 
 
 def _dev(wa, wb, y):

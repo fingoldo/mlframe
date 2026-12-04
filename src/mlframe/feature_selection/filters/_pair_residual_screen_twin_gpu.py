@@ -128,7 +128,7 @@ def score_pairs_gpu(Q: Any, resid: Any, even: Any, pairs: Any, n_bins: int, shri
         (threads,),
         (Qd, np.int64(Q_h.shape[1]), rd, ed, pd, np.int64(P), np.int64(n_bins), np.float64(shrink), scratch, out),  # Intentional float64: the twin's statistic is compared with the host at double precision
     )
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 __all__ = ["score_pairs_gpu"]

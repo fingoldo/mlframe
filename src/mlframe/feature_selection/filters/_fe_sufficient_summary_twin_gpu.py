@@ -52,7 +52,7 @@ def _kernels(cp: Any, real: str) -> tuple:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("hist_codes"), mod.get_function("entropy_bins"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def shannon_entropy_nats_dev(codes: Any, nbins_hint: int = 0, real: str = "double") -> float:

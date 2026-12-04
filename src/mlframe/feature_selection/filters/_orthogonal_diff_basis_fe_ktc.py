@@ -32,7 +32,7 @@ def _host_ints(v) -> list:
 
 def _pair_diff_host(x_a, x_b) -> np.ndarray:
     """Host pair difference (compiled parallel pass)."""
-    return _pair_diff_njit(np.ascontiguousarray(x_a, dtype=np.float64), np.ascontiguousarray(x_b, dtype=np.float64))  # Intentional float64: the diff feeds the basis fit
+    return _pair_diff_njit(np.ascontiguousarray(x_a, dtype=np.float64), np.ascontiguousarray(x_b, dtype=np.float64))  # type: ignore[no-any-return]  # Intentional float64: the diff feeds the basis fit
 
 
 def _pair_diff_dev(x_a, x_b):

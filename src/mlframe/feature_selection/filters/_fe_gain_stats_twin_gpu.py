@@ -69,7 +69,7 @@ def _kernels(cp: Any, real: str) -> "tuple[Any, Any, Any]":
         if real not in _MODULES_BY_REAL:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("pmi_count"), mod.get_function(f"pmi_rows_{real}"), mod.get_function(f"pmi_diff_{real}"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def _cuda_available() -> bool:
@@ -82,7 +82,7 @@ def _cuda_available() -> bool:
         return False
 
 
-def _counts(cp: Any, count_k: Any, codes: Any, n_codes: int, y_codes: Any, ky: int) -> "tuple[Any, Any, Any, Any, int]":
+def _counts(cp: Any, count_k: Any, codes: Any, n_codes: int, y_codes: Any, ky: int) -> "tuple[Any, Any, Any, Any, Any, int]":
     """``(codes, y, joint, px, py, n)`` device arrays of one code set after the count kernel; raises ``ValueError`` on an out-of-range code."""
     c = cp.ascontiguousarray(cp.asarray(codes, dtype=cp.int64).ravel())
     t = cp.ascontiguousarray(cp.asarray(y_codes, dtype=cp.int64).ravel())

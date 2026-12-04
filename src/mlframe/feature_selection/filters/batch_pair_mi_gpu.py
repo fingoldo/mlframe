@@ -614,30 +614,6 @@ def _shared_fit_mask(pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray, 
     return fits if bool(fits.any()) and not bool(fits.all()) else None
 
 
-def _shared_fit_mask(pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray, n_classes_y: int) -> "np.ndarray | None":
-    """``True`` for the pairs whose joint histogram (``nbins[a] * nbins[b]`` cells times the target classes) fits the dynamic shared memory of the feature-major / shared-fused kernels, when the set MIXES
-    pairs that fit with pairs that do not; ``None`` when every pair fits, none does, or the set is empty.
-
-    The kernels size one shared histogram for the LARGEST pair of the launch, so a single wide pair (two columns of 48 bins against 10 classes) used to send the whole chunk of tens of thousands of
-    pairs to the row-chunked kernel that reads the row-major matrix with a stride (25.0 s for 79800 pairs of 100000 rows against 0.6 s when the 66 wide pairs are set apart; the counts are exact
-    integers, so the MI of every pair is the same double either way)."""
-    if pair_a.shape[0] < 2:
-        return None
-    joint = np.asarray(nbins)[pair_a].astype(np.int64) * np.asarray(nbins)[pair_b].astype(np.int64)
-    widest = int(joint.max())
-    if shared_fused_kernel_fits_budget(widest, n_classes_y) > 0 or shared_fused_kernel_fits_budget(1, n_classes_y) == 0:
-        return None
-    low, high = 1, widest
-    while low < high:  # the largest joint cardinality that fits: the budget is monotone in it
-        mid = (low + high + 1) // 2
-        if shared_fused_kernel_fits_budget(mid, n_classes_y) > 0:
-            low = mid
-        else:
-            high = mid - 1
-    fits = joint <= low
-    return fits if bool(fits.any()) and not bool(fits.all()) else None
-
-
 def dispatch_batch_pair_mi(
     factors_data: np.ndarray,
     pair_a: np.ndarray,

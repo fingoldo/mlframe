@@ -36,7 +36,7 @@ def _host(k_vars) -> np.ndarray:
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 
     with parallel_kernel_entry():
-        return _pairs_njit(np.ascontiguousarray(k_vars, dtype=np.int64).ravel())
+        return _pairs_njit(np.ascontiguousarray(k_vars, dtype=np.int64).ravel())  # type: ignore[no-any-return]
 
 
 def _dev(k_vars):

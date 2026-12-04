@@ -219,7 +219,7 @@ def standardise_dev(values: Any, axis: int = 0, real: str = "double", variant: s
         blocks = ((step + T - 1) // T,)
         _kernel(cp, real, "colscale_flat_sum")(blocks, (T,), (X2, cp.int64(total0), cp.int32(p), cp.int64(step), sums, magbits))
         _kernel(cp, real, "colscale_flat_sq")(blocks, (T,), (X2, cp.int64(total0), cp.int32(p), cp.int64(step), sums, cp.int64(n), sq))
-        _kernel(cp, real, "colscale_flat_fin")(((p + 255) // 256,), (256,), (cp.int32(p), cp.int64(n), sums, sq, mean, sd))
+        _kernel(cp, real, "colscale_flat_fin")(((p + 255) // 256,), (256,), (cp.int32(p), cp.int64(n), sums, sq, mean, sd))  # launch-ok: one thread per column of a 1-D finishing kernel; 256 is its design size
         mag = magbits.view(cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     else:
         stats = _kernel(cp, real, "colscale_stats")

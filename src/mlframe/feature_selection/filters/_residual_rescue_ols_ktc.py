@@ -39,12 +39,12 @@ _SPEC_GRAM, _auto_gram = column_entry(__name__, "residual_rescue_gram_backend", 
 
 def ols_solve_auto(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     """Least-squares coefficients of the design ``A`` for ``B`` on the side the cache picks for the row count."""
-    return _auto(A, B)
+    return _auto(A, B)  # type: ignore[no-any-return]
 
 
 def solve_normal_equations_auto(G: np.ndarray, rhs: np.ndarray) -> np.ndarray:
     """Solution of the Gram system ``G w = rhs`` on the side the cache picks for its order."""
-    return _auto_gram(G, rhs)
+    return _auto_gram(G, rhs)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SPEC_GRAM", "_SWEEP_ROWS", "_SWEEP_ORDERS", "ols_solve_auto", "solve_normal_equations_auto"]

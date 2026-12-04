@@ -102,7 +102,7 @@ def mean_fill_nonfinite_gpu(x: Any, dtype: Any = None) -> "np.ndarray | None":
     threads = 1 << (int(threads).bit_length() - 1)
     out = cp.empty(n, dtype=dtype)
     k((1,), (threads,), (a, out, np.int64(n)), shared_mem=2 * 8 * threads)
-    return out.get().reshape(shape)
+    return out.get().reshape(shape)  # type: ignore[no-any-return]
 
 
 __all__ = ["mean_fill_nonfinite_gpu"]

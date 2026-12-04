@@ -92,7 +92,7 @@ def _mods(cp: Any) -> dict:
             src = _SRC.replace("{REAL}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES["f64"] = {"analytic_p_value": mod.get_function("analytic_p_value")}
-        return _MODULES["f64"]
+        return _MODULES["f64"]  # type: ignore[no-any-return]
 
 
 def analytic_p_value_dev(mi: np.ndarray, n: int, n_classes: int) -> "np.ndarray | None":
@@ -113,7 +113,7 @@ def analytic_p_value_dev(mi: np.ndarray, n: int, n_classes: int) -> "np.ndarray 
     kern = _mods(cp)["analytic_p_value"]
     t = threads_for(kern, n_cand)
     kern(((n_cand + t - 1) // t,), (t,), (d_mi, np.int64(n_cand), np.int64(n), np.int64(n_classes), out))
-    return cp.asnumpy(out)
+    return cp.asnumpy(out)  # type: ignore[no-any-return]
 
 
 __all__ = ["analytic_p_value_dev", "GAMMA_SRC"]

@@ -63,7 +63,7 @@ def _kernels(cp: Any, real: str) -> tuple:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function(f"parsimony_fold_gram_{real}"), mod.get_function(f"parsimony_row_sqerr_{real}"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def _launch(kern: Any, total: int) -> tuple:

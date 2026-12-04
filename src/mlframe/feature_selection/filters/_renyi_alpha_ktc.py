@@ -36,7 +36,7 @@ _SPEC, _auto = column_entry(__name__, "rbf_gram_backend", _host, _dev, _sweep_in
 def rbf_gram_auto(x: np.ndarray, sigma: "float | None" = None) -> np.ndarray:
     """``_rbf_gram(x, sigma)`` on the side the cache picks for the row count."""
     if np.ndim(x) == 0 or not np.size(x):
-        return _host(x, sigma)
+        return _host(x, sigma)  # type: ignore[no-any-return]
     return np.asarray(_auto(x, sigma), dtype=np.float64)  # Intentional float64: the Gram matrix feeds an entropy with a 1e-9 contract
 
 

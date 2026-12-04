@@ -51,10 +51,10 @@ def gather_code_columns_dev(table: np.ndarray, slots: np.ndarray, out: np.ndarra
     result = cp.zeros(out.shape, dtype=out.dtype)
     total = m * row_bytes
     if total == 0:
-        return result.get()
+        return result.get()  # type: ignore[no-any-return]
     tbl = cp.ascontiguousarray(cp.asarray(table)).view(cp.uint8).reshape(-1)
     sl = cp.ascontiguousarray(cp.asarray(slots, dtype=cp.int64))
     kern = _kernel(cp)
     t = threads_for(kern, total)
     kern(((total + t - 1) // t,), (t,), (tbl, sl, cp.int64(m), cp.int64(row_bytes), result.view(cp.uint8).reshape(-1)))
-    return result.get()
+    return result.get()  # type: ignore[no-any-return]

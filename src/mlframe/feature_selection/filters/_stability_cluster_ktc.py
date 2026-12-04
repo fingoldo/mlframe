@@ -40,7 +40,7 @@ _SPEC, _auto = column_entry(__name__, "stability_marginal_corr_backend", _host, 
 
 def marginal_abs_corr_auto(x_sub: np.ndarray, y: np.ndarray, dtype: type) -> np.ndarray:
     """Marginal ``|corr|`` of the columns of ``x_sub`` against ``y`` on the side the cache picks for the row count."""
-    return _auto(x_sub, y, int(np.dtype(dtype).itemsize == 4))
+    return _auto(x_sub, y, int(np.dtype(dtype).itemsize == 4))  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "marginal_abs_corr_auto"]

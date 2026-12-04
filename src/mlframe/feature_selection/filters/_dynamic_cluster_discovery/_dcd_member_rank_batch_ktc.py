@@ -41,7 +41,7 @@ _SPEC, _auto = column_entry(__name__, "mi_loop_parallel_backend", _host, _dev, _
 
 def mi_loop_parallel_auto(factors_data: np.ndarray, cand: np.ndarray, y: np.ndarray, nbins: np.ndarray) -> np.ndarray:
     """``I(X_j; Y)`` of every candidate column on the side the cache picks for the row count."""
-    return _auto(factors_data, cand, y, nbins)
+    return _auto(factors_data, cand, y, nbins)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "mi_loop_parallel_auto"]

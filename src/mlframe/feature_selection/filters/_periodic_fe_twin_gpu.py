@@ -88,11 +88,11 @@ def apply_modular_gpu(x: Any, period: float, op: str) -> "np.ndarray | None":
     n = int(arr.size)
     out = cp.empty(n, dtype=dtype)
     if n == 0:
-        return out.get()
+        return out.get()  # type: ignore[no-any-return]
     k = _kernel(cp, real)
     threads = threads_for(k, n)
     k(((n + threads - 1) // threads,), (threads,), (arr, out, np.int64(n), np.float64(p), np.int32(_OP_CODES[op])))  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]
 
 
 __all__ = ["apply_modular_gpu"]

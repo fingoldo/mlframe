@@ -21,7 +21,7 @@ def _host(original_mi, perm_mat, npermutations, max_failed) -> np.ndarray:
     """The host gated MI vector."""
     om = np.ascontiguousarray(original_mi, dtype=np.float64)  # Intentional float64: the MI statistic is compared at double precision
     pm = np.ascontiguousarray(perm_mat, dtype=np.float64)  # Intentional float64: the MI statistic is compared at double precision
-    return _gate_from_mi_njit(om, pm, int(npermutations), int(max_failed))
+    return _gate_from_mi_njit(om, pm, int(npermutations), int(max_failed))  # type: ignore[no-any-return]
 
 
 def _dev(original_mi, perm_mat, npermutations, max_failed):

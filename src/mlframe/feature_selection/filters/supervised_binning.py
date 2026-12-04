@@ -891,6 +891,6 @@ def apply_bin_edges_host(
             )
     arr = np.asarray(x, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
     # NaN rows get a dedicated sentinel at n_codes (one past the max real bin); the alternative (silent aliasing with the top bin) produced wrong MI / WoE downstream.
-    codes = np.empty(arr.shape, dtype=dtype)
+    codes: np.ndarray = np.empty(arr.shape, dtype=dtype)
     _codes_from_edges_njit(np.ascontiguousarray(arr.ravel()), np.ascontiguousarray(np.asarray(edges, dtype=np.float64)[1:-1]), n_codes, codes.reshape(-1))  # Intentional float64: edges are the fit-time contract
     return codes

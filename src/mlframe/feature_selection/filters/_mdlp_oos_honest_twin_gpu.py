@@ -291,7 +291,7 @@ def _mods(cp: Any, real: str) -> dict:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             names = ("holdout_keys", "lower_rank", "pair_keys", "mark_hold", "hold_gather", "decode_keys", "unique_flags", "oos_cuts_split_par")
             _MODULES[real] = {n: mod.get_function(n) for n in names}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _splitmix64(z: int) -> int:
@@ -424,7 +424,7 @@ def oos_mdlp_cuts_dev(x: np.ndarray, y: np.ndarray, n_classes_total: int, min_sp
     if k_out == 0:
         return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     sort_rows(cp, out.reshape(1, Nk), Nk)
-    return out.get()[:k_out]
+    return out.get()[:k_out]  # type: ignore[no-any-return]
 
 
 def oos_dedupe_dev(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
@@ -522,7 +522,7 @@ def oos_mdlp_cuts_dev_hold(x: np.ndarray, y: np.ndarray, hold_idx: np.ndarray, n
     if k_out == 0:
         return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     sort_rows(cp, out.reshape(1, Nk), Nk)
-    return out.get()[:k_out]
+    return out.get()[:k_out]  # type: ignore[no-any-return]
 
 
 def oos_cuts_dev_if_tie_free(x: np.ndarray, y: np.ndarray, hold_idx: np.ndarray, n_classes_total: int, min_split: int, max_depth: int, tol: float,

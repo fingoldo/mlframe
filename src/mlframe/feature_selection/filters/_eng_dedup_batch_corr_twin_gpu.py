@@ -150,7 +150,7 @@ def _kernels(cp: Any, real: str) -> dict:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("masked_compact", "masked_spearman_stats")}
-        return _MODULES[real]
+        return _MODULES[real]  # type: ignore[no-any-return]
 
 
 def _block(threads: int) -> int:
@@ -188,7 +188,7 @@ def average_ranks_many_dev(cols: Any, real: str = "double", variant: str = "bito
         rank_sorted = 0.5 * (first + last + 2).astype(cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         out = cp.empty(X.shape, dtype=cp.float64)
         out[cp.arange(k_rows)[:, None], order] = rank_sorted
-        return out.get()
+        return out.get()  # type: ignore[no-any-return]
     if hasattr(cols[0], "__cuda_array_interface__"):
         # columns already on the device: the padded matrix is filled there, nothing goes through the host
         N = 2
@@ -204,7 +204,7 @@ def average_ranks_many_dev(cols: Any, real: str = "double", variant: str = "bito
     orig = M.copy()
     sort_rows(cp, M, N)
     ranks = rank_rows(cp, M, orig, lens, N)
-    return ranks[:, :n].get()
+    return ranks[:, :n].get()  # type: ignore[no-any-return]
 
 
 def masked_abs_spearman_many_dev(a: np.ndarray, fin_a: np.ndarray, others: Any, rel_tol: float, real: str = "double") -> "np.ndarray | None":
@@ -239,4 +239,4 @@ def masked_abs_spearman_many_dev(a: np.ndarray, fin_a: np.ndarray, others: Any, 
     out = cp.empty(K, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
     bd = _block(threads_for(K_["masked_spearman_stats"], N))
     K_["masked_spearman_stats"]((K,), (bd,), (AMO, BMO, RA, RB, lens, cp.int32(N), cp.float64(rel_tol), out), shared_mem=8 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    return out.get()
+    return out.get()  # type: ignore[no-any-return]

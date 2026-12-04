@@ -325,6 +325,8 @@ def analytic_batch_noise_gate(
         # Reached from the FE pair sweep's threaded pipeline; see mlframe._numba_parallel_guard.
         from ._analytic_mi_null_ktc import occupied_bins_per_col_auto
 
+        if disc_2d is None:
+            raise ValueError("either disc_2d or bx_per_col is required")
         with parallel_kernel_entry():
             bx_per_col = occupied_bins_per_col_auto(disc_2d, numba.get_num_threads())
     else:

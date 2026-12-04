@@ -108,7 +108,7 @@ def _mods(cp: Any, acc: str) -> dict:
         if acc not in _MODULES:
             mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
             _MODULES[acc] = {"blocks": mod.get_function("group_mi_blocks"), "combine": mod.get_function("group_blocked_combine")}
-        return _MODULES[acc]
+        return _MODULES[acc]  # type: ignore[no-any-return]
 
 
 def group_blocked_mi_dev(codes_x: np.ndarray, codes_y: np.ndarray, sort_idx: np.ndarray, group_offsets: np.ndarray, K_x: int, K_y: int, min_rows: int,

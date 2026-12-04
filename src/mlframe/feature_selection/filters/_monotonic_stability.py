@@ -177,7 +177,7 @@ def _spearman_corr(x: np.ndarray, y: np.ndarray) -> float:
 
 def _ranks_columns(x: np.ndarray) -> np.ndarray:
     """Average ranks (ties share the mean position) of every column of ``x`` (n, p), the columns ranked in parallel."""
-    return _ranks_columns_njit(np.ascontiguousarray(x.T))
+    return _ranks_columns_njit(np.ascontiguousarray(x.T))  # type: ignore[no-any-return]
 
 
 @njit(cache=True, nogil=True, parallel=True)

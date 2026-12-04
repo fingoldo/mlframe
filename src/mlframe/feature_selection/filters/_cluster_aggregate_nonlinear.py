@@ -82,7 +82,7 @@ def apply_method_nonlinear_host(Z: np.ndarray, method: str) -> np.ndarray:
     if z.dtype.kind != "f":
         z = z.astype(np.float64)  # Intentional float64: integer input is reduced at double precision, as the numpy reducers do
     with parallel_kernel_entry():
-        return _nonlinear_rows_njit(z, NONLINEAR_CODES[method])
+        return _nonlinear_rows_njit(z, NONLINEAR_CODES[method])  # type: ignore[no-any-return]
 
 
 __all__ = ["NONLINEAR_CODES", "apply_method_nonlinear_host"]

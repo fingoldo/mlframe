@@ -39,7 +39,7 @@ def apply_method_nonlinear_auto(Z: np.ndarray, method: str) -> np.ndarray:
     """Row-reduce ``Z`` with ``method`` on the side the cache picks for the row count; a floating input keeps its dtype."""
     z = np.asarray(Z)
     out = _auto(z, method)
-    return out.astype(z.dtype, copy=False) if z.dtype.kind == "f" else out
+    return out.astype(z.dtype, copy=False) if z.dtype.kind == "f" else out  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "apply_method_nonlinear_auto"]

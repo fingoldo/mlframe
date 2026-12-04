@@ -96,7 +96,7 @@ def _kernels(cp: Any, real: str) -> tuple:
         if real not in _MODULES_BY_REAL:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("ii3_count"), mod.get_function("ii3_mi"))
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def _dense_k(*codes: Any) -> int:

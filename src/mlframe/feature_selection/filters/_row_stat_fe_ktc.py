@@ -45,8 +45,8 @@ _SPEC, _auto = column_entry(__name__, "row_stat_standardised_block_backend", _ho
 def standardised_block_auto(A: np.ndarray, mu: np.ndarray, sd: np.ndarray) -> np.ndarray:
     """``_standardised_block(A, mu, sd)`` on the side the cache picks for the row count."""
     if np.ndim(A) != 2 or not np.size(A):
-        return _host(A, mu, sd)
-    return _auto(A, mu, sd)
+        return _host(A, mu, sd)  # type: ignore[no-any-return]
+    return _auto(A, mu, sd)  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "standardised_block_auto"]

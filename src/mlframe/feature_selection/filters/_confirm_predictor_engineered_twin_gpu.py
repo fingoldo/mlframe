@@ -61,7 +61,7 @@ def _kernels(cp: Any) -> tuple:
         if "mod" not in _MODULE:
             mod = cp.RawModule(code=_SRC.replace("{XT}", "long long"), options=("--std=c++14",))
             _MODULE["mod"] = (mod.get_function("occ_mark"), mod.get_function("occ_popcount"))
-        return _MODULE["mod"]
+        return _MODULE["mod"]  # type: ignore[no-any-return]
 
 
 def occupied_cells_dev(base_classes: Any, factors_data: Any, vars_indices: Any, factors_nbins: Any, span: int) -> int:

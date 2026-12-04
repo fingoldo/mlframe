@@ -40,8 +40,8 @@ _SPEC, _auto = column_entry(__name__, "apply_modular_backend", _host, _dev, _swe
 def apply_modular_auto(x: np.ndarray, period: float, op: str) -> np.ndarray:
     """``apply_modular(x, period, op)`` on the side the cache picks for the row count."""
     if np.ndim(x) != 1 or not np.size(x):
-        return _host(x, period, op)
-    return _auto(x, float(period), str(op))
+        return _host(x, period, op)  # type: ignore[no-any-return]
+    return _auto(x, float(period), str(op))  # type: ignore[no-any-return]
 
 
 __all__ = ["_SPEC", "_SWEEP_ROWS", "apply_modular_auto"]

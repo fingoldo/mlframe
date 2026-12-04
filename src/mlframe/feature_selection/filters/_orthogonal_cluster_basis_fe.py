@@ -328,7 +328,7 @@ def compute_cluster_aggregate(
         M = stack_columns(cols)
         std_safe = np.where(member_std > 0.0, member_std, 1.0)
         Z = ((M - member_mean) / std_safe) * signs
-        out: np.ndarray = _apply_nl(Z, method)  # stored weights are None here: the linear replay is served above
+        out = _apply_nl(Z, method)  # stored weights are None here: the linear replay is served above
         out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
         return (out, stats) if return_stats else out
     # FIT path. (audit gap-03): use the canonical SIGN-ALIGNED

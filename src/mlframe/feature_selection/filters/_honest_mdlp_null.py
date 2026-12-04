@@ -319,10 +319,12 @@ def _njit_null_columns_block(spec: dict, factors_data: np.ndarray, factors_nbins
     perms = np.stack([rng.permutation(n) for _ in range(int(n_permutations))]).astype(np.int64)
     if spec.get("method") == "oos":
         # the cut search runs on the device only where the kernel tuning cache says it wins; the njit prange kernel cannot call device code, so that case takes the Python loop
+        from functools import partial
+
         from ._mdlp_oos_null_pyloop import cpu_cuts, cuts_provider_for, honest_null_columns_pyloop
 
         _provider = cuts_provider_for(int(n))
-        _null_fn = honest_validated_null_columns if _provider is cpu_cuts else (lambda *a: honest_null_columns_pyloop(*a, cuts_provider=_provider))
+        _null_fn = honest_validated_null_columns if _provider is cpu_cuts else partial(honest_null_columns_pyloop, cuts_provider=_provider)
         _null_args = (
             raw_cont,
             is_cont,

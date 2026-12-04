@@ -234,7 +234,7 @@ def _kernels(cp: Any, real: str) -> dict:
                 "trials": mod.get_function(f"nw_trials_{real}"),
                 "select": mod.get_function("nw_select"),
             }
-        return _MODULES_BY_REAL[real]
+        return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def _fit_device(cp: Any, ks: dict, A: Any, y: Any, lam: float, n: int, p: int) -> "tuple[Any, float] | None":

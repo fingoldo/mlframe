@@ -208,7 +208,7 @@ def diff_basis_cells_dev(z: Any, degrees: Sequence[int], basis: str, real: str =
     return out
 
 
-def nonpoly_cells_dev(M: Any, basis: str, degrees: Sequence[int]) -> tuple:
+def nonpoly_cells_dev(M: Any, basis: str, degrees: Sequence[int]) -> "tuple | None":
     """``(cells (n, C), [(column, degree)] * C)`` of the non-polynomial ``basis`` on the device matrix ``M`` (n, K): the existing
     ``hermite_fe._nonpoly_cells_gpu.nonpoly_block_gpu`` (its cell kernel and parameter build are the device path; no second copy lives here)."""
     import cupy as cp

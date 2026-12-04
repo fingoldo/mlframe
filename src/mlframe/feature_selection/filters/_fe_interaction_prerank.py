@@ -64,7 +64,7 @@ def _abs_col_corr(M: np.ndarray, v: np.ndarray) -> np.ndarray:
 
     Returns a length-p array; a constant column (zero variance) scores 0 (its corr is undefined)."""
     with parallel_kernel_entry():
-        return _abs_col_corr_njit(np.ascontiguousarray(M), np.ascontiguousarray(v))
+        return _abs_col_corr_njit(np.ascontiguousarray(M), np.ascontiguousarray(v))  # type: ignore[no-any-return]
 
 
 _NOMINAL_MAX_CLASSES = 64  # at/below this many distinct y values, treat y as discrete (one-hot, relabel-invariant)
