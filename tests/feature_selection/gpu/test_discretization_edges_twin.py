@@ -116,3 +116,29 @@ def test_bayesian_blocks_edges_ties_and_nonfinite_exact(placement):
     err_n = float(np.max(np.abs(host - dev)))
     print(f"nonfinite {placement} device-edges max abs error {err_n}")
     assert np.array_equal(host, dev)
+
+
+@pytest.mark.parametrize("kind", ["mixture", "tie_heavy", "uniform"])
+def test_bayesian_blocks_float_fit_and_both_argmax_forms_pick_the_host_change_points(kind):
+    """The block term in single precision, and the warp-shuffle argmax against the shared-memory tree, choose the host's change points on a column with real structure."""
+    _needs_gpu()
+    from mlframe.feature_selection.filters.discretization._discretization_edges import _bayesian_blocks_inner
+    from mlframe.feature_selection.filters._discretization_edges_twin_gpu import bayesian_blocks_inner_dev
+
+    rng = np.random.default_rng(11)
+    if kind == "mixture":
+        a = np.concatenate([rng.standard_normal(1200), 4 + 0.3 * rng.standard_normal(800)])
+    elif kind == "tie_heavy":
+        a = np.round(np.concatenate([rng.standard_normal(1500), 3 + 0.2 * rng.standard_normal(500)]), 2)
+    else:
+        a = rng.random(2000)
+    t = np.unique(a)
+    prior = 4 - np.log(73.53 * 0.05 * len(t) ** -0.478)
+    host = np.asarray(_bayesian_blocks_inner(t, prior))
+    for variant in ("warp", "tree"):
+        for fit in ("float", "double"):
+            dev = bayesian_blocks_inner_dev(t, prior, "double", fit, variant)
+            assert dev is not None and len(dev) == len(host), (variant, fit)
+            # a near-tie of two start points may resolve differently in single precision: the cut must stay within one point of the host's
+            assert np.abs(dev - host).max() <= 1, (variant, fit, dev, host)
+        assert np.array_equal(bayesian_blocks_inner_dev(t, prior, "double", "double", variant), host)

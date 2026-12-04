@@ -4,7 +4,9 @@
 
 ``bayesian_blocks_inner_dev`` is the O(N^2) dynamic programme. Its dependence is sequential in ``R``, so one block walks ``R`` in order and reduces the candidate start points ``cp`` of each ``R`` in parallel with the same tie rule (the smallest ``cp`` wins). The backtrack runs on thread 0.
 
-Type-generic source: ``{REAL}`` is the type of the sorted data. The posterior, the block likelihoods and the edges are float64 (``acc_t``), since they are compared against each other at full precision.
+Device memory: a call handles one column, a column block of one: the sorted values, the edges and the dynamic-programme arrays are O(N) of that column (the caller's subsample bounds N), so the footprint does not grow with the number of columns the caller loops over.
+
+Type-generic source: ``{REAL}`` is the type of the sorted data. The posterior, the block likelihoods and the edges are double (``acc_t``), since they are compared against each other at full precision.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import numpy as np
 from ._gpu_bitonic_rank import sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the lgamma posterior, the block likelihoods and the edges are compared at full precision
@@ -99,6 +102,27 @@ extern "C" __global__ void knuth_best_M(const {REAL}* __restrict__ a, const long
     if (tid == 0) out_M[0] = redM[0];
 }
 
+extern "C" __global__ void knuth_scores_multi(const {REAL}* __restrict__ a, const long long n, const acc_t a_min, const acc_t a_max,
+        acc_t* __restrict__ scores)
+{
+    // one block per candidate M = 2 + blockIdx.x; the threads split the M bin edges
+    extern __shared__ unsigned char smem[];
+    acc_t* red = (acc_t*)smem;
+    const int M = 2 + blockIdx.x, tid = threadIdx.x;
+    const acc_t width = (a_max - a_min) / (acc_t)M;
+    acc_t part = 0;
+    for (int j = tid; j < M; j += blockDim.x) {
+        const long long lo_i = (j == 0) ? 0 : lower_bound_real(a, n, a_min + (acc_t)j * width);
+        const long long hi_i = (j == M - 1) ? n : lower_bound_real(a, n, a_min + (acc_t)(j + 1) * width);
+        part += lgamma((acc_t)(hi_i - lo_i) + (acc_t)0.5);
+    }
+    const acc_t tot = block_sum(part, red);
+    if (tid == 0) {
+        const acc_t nn = (acc_t)n;
+        scores[blockIdx.x] = nn * log((acc_t)M) + lgamma((acc_t)M / (acc_t)2) - (acc_t)M * lgamma((acc_t)0.5) - lgamma(nn + (acc_t)M / (acc_t)2) + tot;
+    }
+}
+
 extern "C" __global__ void bayesian_blocks_inner(const {REAL}* __restrict__ t, const long long N, const acc_t ncp_prior, acc_t* __restrict__ edges,
         acc_t* __restrict__ best, int* __restrict__ last, int* __restrict__ cps, int* __restrict__ n_out)
 {
@@ -126,7 +150,7 @@ extern "C" __global__ void bayesian_blocks_inner(const {REAL}* __restrict__ t, c
             const long long N_cp = R - cp + 1;
             if (T <= 0 || N_cp <= 0) continue;
             if (T < t_floor) T = t_floor;
-            const acc_t fit = (acc_t)N_cp * log((acc_t)N_cp / T);
+            const acc_t fit = (acc_t)(({FIT})N_cp * log(({FIT})N_cp / ({FIT})T));
             const acc_t prev = cp > 0 ? best[cp - 1] : (acc_t)0;
             const acc_t score = prev + fit - ncp_prior;
             if (score > s) {
@@ -164,19 +188,102 @@ extern "C" __global__ void bayesian_blocks_inner(const {REAL}* __restrict__ t, c
         n_out[0] = cnt;
     }
 }
+
+// the same dynamic programme with a warp-shuffle argmax: two block barriers per R instead of one per level of a shared-memory tree. The tie rule is unchanged (the smallest cp wins).
+extern "C" __global__ void bayesian_blocks_inner_warp(const {REAL}* __restrict__ t, const long long N, const acc_t ncp_prior, acc_t* __restrict__ edges,
+        acc_t* __restrict__ best, int* __restrict__ last, int* __restrict__ cps, int* __restrict__ n_out)
+{
+    extern __shared__ unsigned char smem[];
+    const int tid = threadIdx.x, bd = blockDim.x;
+    acc_t* red = (acc_t*)smem;
+    int* redC = (int*)(red + 32);
+    if (blockIdx.x != 0) return;
+    edges[0] = (acc_t)t[0];
+    for (long long i = 1 + tid; i < N; i += bd) edges[i] = (acc_t)0.5 * ((acc_t)t[i - 1] + (acc_t)t[i]);
+    if (tid == 0) edges[N] = (acc_t)t[N - 1];
+    for (long long i = tid; i < N; i += bd) {
+        best[i] = (acc_t)-1e300;
+        last[i] = 0;
+    }
+    __syncthreads();
+    const acc_t span = edges[N] - edges[0];
+    const acc_t t_floor = span > 0 ? (acc_t)1e-12 * span : (acc_t)0;
+    const int lane = tid & 31, warp = tid >> 5, n_warps = bd >> 5;
+    for (long long R = 0; R < N; ++R) {
+        acc_t s = (acc_t)-1e300;
+        int c = 0;
+        const acc_t bl_R1 = edges[N] - edges[R + 1];
+        for (long long cp = tid; cp <= R; cp += bd) {
+            acc_t T = (edges[N] - edges[cp]) - bl_R1;
+            const long long N_cp = R - cp + 1;
+            if (T <= 0 || N_cp <= 0) continue;
+            if (T < t_floor) T = t_floor;
+            const acc_t fit = (acc_t)(({FIT})N_cp * log(({FIT})N_cp / ({FIT})T));
+            const acc_t prev = cp > 0 ? best[cp - 1] : (acc_t)0;
+            const acc_t score = prev + fit - ncp_prior;
+            if (score > s) {
+                s = score;
+                c = (int)cp;
+            }
+        }
+        for (int off = 16; off > 0; off >>= 1) {
+            const acc_t s2 = __shfl_down_sync(0xffffffffu, s, off);
+            const int c2 = __shfl_down_sync(0xffffffffu, c, off);
+            if (s2 > s || (s2 == s && c2 < c)) {
+                s = s2;
+                c = c2;
+            }
+        }
+        if (lane == 0) {
+            red[warp] = s;
+            redC[warp] = c;
+        }
+        __syncthreads();
+        if (warp == 0) {
+            s = lane < n_warps ? red[lane] : (acc_t)-1e300;
+            c = lane < n_warps ? redC[lane] : 0;
+            for (int off = 16; off > 0; off >>= 1) {
+                const acc_t s2 = __shfl_down_sync(0xffffffffu, s, off);
+                const int c2 = __shfl_down_sync(0xffffffffu, c, off);
+                if (s2 > s || (s2 == s && c2 < c)) {
+                    s = s2;
+                    c = c2;
+                }
+            }
+            if (lane == 0 && s > best[R]) {
+                best[R] = s;
+                last[R] = c;
+            }
+        }
+        __syncthreads();
+    }
+    if (tid == 0) {
+        int cnt = 0;
+        long long R = N - 1;
+        while (R >= 0) {
+            cps[cnt++] = last[R];
+            R = (long long)last[R] - 1;
+        }
+        n_out[0] = cnt;
+    }
+}
 """
 
 _MODULES: dict = {}
+_BB_BLOCK = 512  # threads of the dynamic-programme block: the argmax over the start points of one R is spread over them
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 
 
-def _kernels(cp: Any, real: str) -> dict:
-    """The two kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {n: mod.get_function(n) for n in ("knuth_best_M", "bayesian_blocks_inner")}
-    return _MODULES[real]
+def _kernels(cp: Any, real: str, fit: str = "double") -> dict:
+    """The kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per (value type, block-fit type): ``fit`` is the type of the ``N log(N / T)`` term of the dynamic
+    programme, whose sums stay 64-bit."""
+    with _CACHE_LOCK:
+        if (real, fit) not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{FIT}", fit).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[(real, fit)] = {n: mod.get_function(n) for n in ("knuth_best_M", "knuth_scores_multi", "bayesian_blocks_inner", "bayesian_blocks_inner_warp")}
+        return _MODULES[(real, fit)]
 
 
 def _block(threads: int) -> int:
@@ -187,44 +294,60 @@ def _block(threads: int) -> int:
     return b
 
 
-def knuth_best_M_dev(a_sorted: np.ndarray, a_min: float, a_max: float, M_max: int, real: str = "double") -> "int | None":
-    """Device twin of ``_knuth_best_M``: the optimal bin count in ``[2, M_max]`` for the sorted column, or ``None`` without a usable device."""
+def knuth_best_M_dev(a_sorted: np.ndarray, a_min: float, a_max: float, M_max: int, real: str = "double", variant: str = "multi") -> "int | None":
+    """Device twin of ``_knuth_best_M``: the optimal bin count in ``[2, M_max]`` for the sorted column, or ``None`` without a usable device.
+
+    ``variant="multi"`` (default) scores every candidate ``M`` in its own block; ``"single"`` is the one-block kernel (kept). A tie keeps the smallest ``M`` in both."""
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
     import cupy as cp
 
     K = _kernels(cp, real)
-    a = cp.asarray(np.ascontiguousarray(a_sorted, dtype=_NP_REAL[real]))
+    a = cp.asarray(a_sorted, dtype=_NP_REAL[real])
     n = int(a.shape[0])
-    bd = _block(threads_for(K["knuth_best_M"], max(n, int(M_max))))
-    out = cp.zeros(1, dtype=cp.int32)
-    K["knuth_best_M"]((1,), (bd,), (a, cp.int64(n), cp.float64(a_min), cp.float64(a_max), cp.int32(M_max), out), shared_mem=12 * bd)
-    return int(out.get()[0])
+    if variant == "single":
+        bd = _block(threads_for(K["knuth_best_M"], max(n, int(M_max))))
+        out = cp.zeros(1, dtype=cp.int32)
+        K["knuth_best_M"]((1,), (bd,), (a, cp.int64(n), cp.float64(a_min), cp.float64(a_max), cp.int32(M_max), out), shared_mem=12 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
+        return int(out.get()[0])
+    if n < 1 or not (a_max > a_min):
+        return 2
+    n_distinct = 1 + int(cp.count_nonzero(a[1:] != a[:-1])) if n > 1 else 1
+    eff = n_distinct if (n_distinct >= 2 and n_distinct < M_max) else int(M_max)
+    if eff < 2:
+        return 2
+    scores = cp.empty(eff - 1, dtype=cp.float64)  # Intentional float64: posterior scores
+    bd = 64
+    K["knuth_scores_multi"]((eff - 1,), (bd,), (a, cp.int64(n), cp.float64(a_min), cp.float64(a_max), scores), shared_mem=8 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    return 2 + int(cp.argmax(scores))  # argmax returns the first maximum: the smallest M on a tie
 
 
-def bayesian_blocks_inner_dev(t_sorted: np.ndarray, ncp_prior: float, real: str = "double") -> "np.ndarray | None":
-    """Device twin of ``_bayesian_blocks_inner``: change-point indices of the sorted unique points ``t_sorted``, or ``None`` without a usable device."""
+def _crit_fit(cp: Any) -> str:
+    """The type of the block-fit term: ``float`` under the relaxed criterion dtype (the default), ``double`` otherwise."""
+    from ._fe_gpu_batch._devices import crit_float_dtype
+
+    return "float" if crit_float_dtype() == cp.float32 else "double"
+
+
+def bayesian_blocks_inner_dev(t_sorted: np.ndarray, ncp_prior: float, real: str = "double", fit: "str | None" = None, variant: str = "warp") -> "np.ndarray | None":
+    """Device twin of ``_bayesian_blocks_inner``: change-point indices of the sorted unique points ``t_sorted``, or ``None`` without a usable device.
+
+    ``fit`` types the block term ``N log(N / T)`` (``None``: the criterion type of ``crit_float_dtype``, float32 by default; the interval ``T`` is still the double difference of the
+    edges, and the sums and the argmax stay double). ``"double"`` is the host's arithmetic. ``variant``: ``"warp"`` reduces the argmax of each ``R`` by warp shuffles (two barriers
+    per ``R``), ``"tree"`` is the first form with a shared-memory tree.
+    """
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
     import cupy as cp
 
-    K = _kernels(cp, real)
     t = cp.asarray(np.ascontiguousarray(t_sorted, dtype=_NP_REAL[real]))
-    N = int(t.shape[0])
-    edges = cp.zeros(N + 1, dtype=cp.float64)  # Intentional float64: block edges and likelihoods are float64
-    best = cp.zeros(max(N, 1), dtype=cp.float64)  # Intentional float64: as above
-    last = cp.zeros(max(N, 1), dtype=cp.int32)
-    cps = cp.zeros(max(N, 1), dtype=cp.int32)
-    n_out = cp.zeros(1, dtype=cp.int32)
-    bd = _block(threads_for(K["bayesian_blocks_inner"], N))
-    K["bayesian_blocks_inner"]((1,), (bd,), (t, cp.int64(N), cp.float64(ncp_prior), edges, best, last, cps, n_out), shared_mem=12 * bd)
-    cnt = int(n_out.get()[0])
+    cps, cnt = _bb_dp(cp, t, int(t.shape[0]), ncp_prior, real, fit, variant)
     collected = cps[:cnt].get().astype(np.int64)
     return collected[::-1].copy()
 
 
 _EDGE_SRC = r"""
-typedef double acc_t; // Intentional float64: edge values and midpoints are compared at full precision against the data
+typedef {ACC} acc_t; // Intentional float64: edge values and midpoints are compared at full precision against the data
 
 extern "C" __global__ void finite_flag(const acc_t* __restrict__ x, const long long n, int* __restrict__ flag)
 {
@@ -278,6 +401,7 @@ extern "C" __global__ void scatter_flagged(const acc_t* __restrict__ x, const in
     if (flag[i]) out[pos[i]] = x[i];
 }
 
+// coalescing-ok: gather with a caller-chosen step: the stride is the operation itself, a subsample of every step-th element, nothing to coalesce
 extern "C" __global__ void gather_stride(const acc_t* __restrict__ src, const long long step, const long long nout, acc_t* __restrict__ out)
 {
     const long long j = (long long)blockDim.x * blockIdx.x + threadIdx.x;
@@ -318,10 +442,11 @@ _EDGE_NAMES = ("finite_flag", "unique_flag", "scan_flags", "scatter_flagged", "g
 
 def _edge_kernels(cp: Any) -> dict:
     """The edge-assembly kernels, compiled once."""
-    if "k" not in _EDGE_MODULE:
-        mod = cp.RawModule(code=_EDGE_SRC, options=("--std=c++14",))
-        _EDGE_MODULE["k"] = {n: mod.get_function(n) for n in _EDGE_NAMES}
-    return _EDGE_MODULE["k"]
+    with _CACHE_LOCK:
+        if "k" not in _EDGE_MODULE:
+            mod = cp.RawModule(code=_EDGE_SRC.replace("{ACC}", "double"), options=("--std=c++14",))
+            _EDGE_MODULE["k"] = {n: mod.get_function(n) for n in _EDGE_NAMES}
+        return _EDGE_MODULE["k"]
 
 
 def _scan(cp: Any, E: dict, flag: Any, n: int) -> tuple:
@@ -341,16 +466,17 @@ def _flags_of(cp: Any, E: dict, kern: str, x: Any, n: int) -> Any:
     return flag
 
 
-def _bb_dp(cp: Any, t_d: Any, N: int, ncp_prior: float) -> tuple:
+def _bb_dp(cp: Any, t_d: Any, N: int, ncp_prior: float, real: str = "double", fit: "str | None" = None, variant: str = "warp") -> tuple:
     """The Bayesian Blocks DP on the device: ``(collected, count)`` with the change points in backtrack order (the host reverses them)."""
-    D = _kernels(cp, "double")
+    D = _kernels(cp, real, fit or _crit_fit(cp))
     edges = cp.zeros(N + 1, dtype=cp.float64)  # Intentional float64: block edges and likelihoods are float64
     best = cp.zeros(max(N, 1), dtype=cp.float64)  # Intentional float64: as above
     last = cp.zeros(max(N, 1), dtype=cp.int32)
     cps = cp.zeros(max(N, 1), dtype=cp.int32)
     n_out = cp.zeros(1, dtype=cp.int32)
-    bd = _block(threads_for(D["bayesian_blocks_inner"], N))
-    D["bayesian_blocks_inner"]((1,), (bd,), (t_d, cp.int64(N), cp.float64(ncp_prior), edges, best, last, cps, n_out), shared_mem=12 * bd)
+    kern = D["bayesian_blocks_inner_warp" if variant == "warp" else "bayesian_blocks_inner"]
+    bd = max(32, _block(min(_BB_BLOCK, int(kern.max_threads_per_block), max(32, N))))
+    kern((1,), (bd,), (t_d, cp.int64(N), cp.float64(ncp_prior), edges, best, last, cps, n_out), shared_mem=12 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
     return cps, int(n_out.get()[0])
 
 
@@ -436,7 +562,7 @@ def bayesian_blocks_bin_edges_dev(
     if float(edges[0].get()) > a_min:
         pre = cp.empty(u_n + 1, dtype=cp.float64)  # Intentional float64: edge values
         t = threads_for(E["prefix_copy"], u_n + 1)
-        E["prefix_copy"](((u_n + 1 + t - 1) // t,), (t,), (edges, cp.int64(u_n), cp.float64(a_min), pre))
+        E["prefix_copy"](((u_n + 1 + t - 1) // t,), (t,), (edges, cp.int64(u_n), cp.float64(a_min), pre))  # Intentional float64: the twin's statistic is compared with the host at double precision
         edges = pre
         u_n += 1
     if u_n < 3:
