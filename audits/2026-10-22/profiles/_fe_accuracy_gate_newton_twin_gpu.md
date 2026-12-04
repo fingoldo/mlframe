@@ -4,17 +4,17 @@ Measured 2026-12-04, GTX 1050 Ti (4 GB, 112 GB/s, sm_61), one entry per kernel-t
 
 ## Entry `newton` (1000000 rows)
 
-Device 428.18 ms per call (call returns after the result copy to the host), host kernel 1329.04 ms per call; host / device = 3.10.
+Device 459.99 ms per call (call returns after the result copy to the host), host kernel 688.35 ms per call; host / device = 1.50.
 
 ### cProfile (main thread, 4 calls after warm-up)
 
 ```
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-       36    1.648    0.046    1.649    0.046 {method 'get' of 'cupy._core.core._ndarray_base' objects}
-        8    0.051    0.006    0.051    0.006 {built-in method cupy._core.core.array}
-       28    0.006    0.000    0.009    0.000 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:284(_newton_iteration)
-       36    0.003    0.000    0.004    0.000 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:294(_trial_chunk)
-        4    0.001    0.000    1.661    0.415 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:247(_fit_device)
+       36    1.787    0.050    1.787    0.050 {method 'get' of 'cupy._core.core._ndarray_base' objects}
+        8    0.058    0.007    0.058    0.007 {built-in method cupy._core.core.array}
+       28    0.007    0.000    0.011    0.000 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:284(_newton_iteration)
+       36    0.004    0.000    0.005    0.000 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:294(_trial_chunk)
+        4    0.001    0.000    1.802    0.450 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:247(_fit_device)
        92    0.001    0.000    0.001    0.000 D:\Temp\wt2\src\mlframe\feature_selection\filters\_fe_accuracy_gate_newton_twin_gpu.py:301(np_int64)
 ```
 
@@ -22,16 +22,16 @@ Device 428.18 ms per call (call returns after the result copy to the host), host
 
 | | calls | avg | share |
 |---|---:|---:|---:|
-| `newton_stats_double` | 70 | 35.376ms | 59.9 % |
-| `nw_trials_double` | 90 | 14.731ms | 32.1 % |
-| `cupy_copy__float64_float64` | 30 | 3.4535ms | 2.5 % |
-| `nw_solve` | 70 | 97.065us | 0.2 % |
-| `cupy_fill` | 10 | 78.787us | 0.0 % |
-| `nw_select` | 90 | 8.4940us | 0.0 % |
-| `nw_zero` | 70 | 1.2310us | 0.0 % |
-| `[CUDA memcpy HtoD]` | 20 | 11.075ms | 5.4 % |
-| `[CUDA memcpy DtoH]` | 90 | 1.0270us | 0.0 % |
-| `[CUDA memset]` | 30 | 1.0860us | 0.0 % |
+| `newton_stats_double` | 70 | 38.194ms | 60.1 % |
+| `nw_trials_double` | 90 | 15.837ms | 32.0 % |
+| `cupy_copy__float64_float64` | 30 | 3.8010ms | 2.6 % |
+| `nw_solve` | 70 | 112.85us | 0.2 % |
+| `cupy_fill` | 10 | 87.392us | 0.0 % |
+| `nw_select` | 90 | 8.6910us | 0.0 % |
+| `nw_zero` | 70 | 1.2280us | 0.0 % |
+| `[CUDA memcpy HtoD]` | 20 | 11.430ms | 5.1 % |
+| `[CUDA memcpy DtoH]` | 90 | 1.1860us | 0.0 % |
+| `[CUDA memset]` | 30 | 907ns | 0.0 % |
 
 Launches per call: 43.0 kernel launches (430 over 10 calls; the copies are listed above).
 
@@ -39,13 +39,13 @@ Launches per call: 43.0 kernel launches (430 over 10 calls; the copies are liste
 
 | kernel | achieved occupancy | multiprocessor activity | global load efficiency | global store efficiency | device-memory read throughput | device-memory write throughput |
 |---|---:|---:|---:|---:|---:|---:|
-| `cupy_fill` | 0.833981 | 95.97% | 0.00% | 100.00% | 20.665MB/s | 92.690GB/s |
-| `nw_solve` | 0.015625 | 16.21% | 26.08% | 26.27% | 212.93MB/s | 79.119MB/s |
-| `nw_zero` | 0.122451 | 7.42% | 0.00% | 99.38% | 790.78MB/s | 804.36MB/s |
-| `nw_select` | 0.015625 | 12.85% | 25.00% | 25.00% | 776.70MB/s | 155.64MB/s |
-| `cupy_copy__float64_float64` | 0.874254 | 99.09% | 75.00% | 71.16% | 61.243GB/s | 27.517GB/s |
-| `newton_stats_double` | 0.972597 | 98.99% | 99.16% | 0.00% | 22.148GB/s | 303.12MB/s |
-| `nw_trials_double` | 0.186518 | 98.70% | 85.67% | 0.00% | 9.2966GB/s | 206.24MB/s |
+| `cupy_fill` | 0.840177 | 95.77% | 0.00% | 100.00% | 1.3728GB/s | 88.054GB/s |
+| `nw_solve` | 0.015625 | 16.12% | 26.08% | 26.27% | 1.6814GB/s | 42.176MB/s |
+| `nw_zero` | 0.122563 | 7.45% | 0.00% | 99.38% | 2.7879GB/s | 337.36MB/s |
+| `nw_select` | 0.015625 | 12.26% | 25.00% | 25.00% | 5.3033GB/s | 96.966MB/s |
+| `cupy_copy__float64_float64` | 0.876215 | 98.62% | 75.00% | 70.95% | 58.819GB/s | 25.811GB/s |
+| `newton_stats_double` | 0.971377 | 97.24% | 99.16% | 0.00% | 20.665GB/s | 748.43MB/s |
+| `nw_trials_double` | 0.186546 | 97.13% | 85.67% | 0.00% | 11.107GB/s | 553.61MB/s |
 
 Device peak 112 GB/s (GTX 1050 Ti, sm_61).
 
