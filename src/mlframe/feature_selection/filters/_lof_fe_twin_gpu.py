@@ -3,7 +3,9 @@
 Kernels: ``lof_knn_{ACC}`` (one thread per row: the distances to every other row by direct squared differences, kept in a sorted top-k list in
 registers, which also writes the k-distance), ``lof_lrd_{ACC}`` (one thread per row: the local reachability density from the neighbour table) and
 ``lof_score_{REAL}`` (one thread per row: the LOF ratio). The neighbour table is ``n x k``. ``k`` is capped at 64 (the register list); a larger k
-returns ``None`` and the host keeps the call. Block sizes come from ``threads_for``. Degenerate input gives all-NaN as on the host.
+returns ``None`` and the host keeps the call. Block sizes come from ``threads_for``.
+
+Device memory: the neighbour table and the reference matrix are ``n x k`` and ``n x p``; the ``n^2`` distance work of the k-nearest-neighbour kernel is launched in row blocks of query rows (``_PAIR_BUDGET`` row pairs per launch), so one launch never runs longer than the display watchdog allows and the table is filled block by block. Degenerate input gives all-NaN as on the host.
 """
 
 from __future__ import annotations
@@ -18,24 +20,26 @@ from ._twin_launch import threads_for
 import threading
 
 _MAX_K = 64
+_PAIR_BUDGET = 1 << 31  # row pairs (query row x reference row) per launch of the k-nearest-neighbour kernel
 
 _SRC = r"""
 extern "C" __global__ void lof_knn_{ACC}(const {ACC}* __restrict__ X, const long long n, const int p, const int k,
-        int* __restrict__ nn_idx, {ACC}* __restrict__ nn_dist, {ACC}* __restrict__ kdist)
+        int* __restrict__ nn_idx, {ACC}* __restrict__ nn_dist, {ACC}* __restrict__ kdist, const long long i0, const long long i1)
 {
-    const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
-    if (i >= n) return;
+    const long long i = i0 + (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    if (i >= i1) return;
     {ACC} bd[64];
     int bi[64];
     int cnt = 0;
+    {ACC} worst = ({ACC})1e300;  // the k-th best distance once the list is full, kept in a register: the common case of a candidate that does not enter reads no local memory
     for (long long j = 0; j < n; ++j) {
         if (j == i) continue;
         {ACC} d2 = 0;
         for (int c = 0; c < p; ++c) {
-            const {ACC} diff = X[i * p + c] - X[j * p + c];
+            const {ACC} diff = ({ACC})X[i * p + c] - ({ACC})X[j * p + c];
             d2 += diff * diff;
         }
-        if (cnt == k && d2 >= bd[k - 1]) continue;
+        if (d2 >= worst) continue;
         int pos = (cnt < k) ? cnt : k - 1;
         while (pos > 0 && bd[pos - 1] > d2) {
             bd[pos] = bd[pos - 1];
@@ -45,10 +49,11 @@ extern "C" __global__ void lof_knn_{ACC}(const {ACC}* __restrict__ X, const long
         bd[pos] = d2;
         bi[pos] = (int)j;
         if (cnt < k) ++cnt;
+        if (cnt == k) worst = bd[k - 1];
     }
     for (int t = 0; t < k; ++t) {
         nn_idx[i * k + t] = bi[t];
-        nn_dist[i * k + t] = sqrt(bd[t]);
+        nn_dist[i * k + t] = sqrt(({ACC})bd[t]);
     }
     kdist[i] = nn_dist[i * k + k - 1];
 }
@@ -101,8 +106,11 @@ def _knn_lrd(cp: Any, K: dict, d_X: Any, n: int, p: int, k_eff: int) -> tuple:
     nn_dist = cp.empty((n, k_eff), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kdist = cp.empty(n, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     lrd = cp.empty(n, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
-    t = threads_for(K["lof_knn"], n)
-    K["lof_knn"](((n + t - 1) // t,), (t,), (d_X, cp.int64(n), cp.int32(p), cp.int32(k_eff), nn_idx, nn_dist, kdist))
+    rows = int(max(1, min(n, _PAIR_BUDGET // max(1, n))))
+    for i0 in range(0, n, rows):
+        i1 = min(n, i0 + rows)
+        t = threads_for(K["lof_knn"], i1 - i0)
+        K["lof_knn"](((i1 - i0 + t - 1) // t,), (t,), (d_X, cp.int64(n), cp.int32(p), cp.int32(k_eff), nn_idx, nn_dist, kdist, cp.int64(i0), cp.int64(i1)))
     t = threads_for(K["lof_lrd"], n)
     K["lof_lrd"](((n + t - 1) // t,), (t,), (nn_idx, nn_dist, kdist, cp.int64(n), cp.int32(k_eff), lrd))
     return nn_idx, kdist, lrd

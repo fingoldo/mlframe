@@ -38,3 +38,18 @@ def test_lof_device_degenerate_is_nan():
     _needs_gpu()
     out = lof_scores_dev(np.ones((2, 3)), k=5)
     assert out is not None and np.isnan(out).all()
+
+
+@pytest.mark.parametrize("budget", [1000, 40000])
+def test_lof_query_row_blocks_equal_unblocked(monkeypatch, budget):
+    """Launching the neighbour search in several blocks of query rows gives exactly the scores of one launch."""
+    _needs_gpu()
+    import mlframe.feature_selection.filters._lof_fe_twin_gpu as twin
+
+    rng = np.random.default_rng(11)
+    X = rng.standard_normal((700, 3))
+    X[:4] += 6.0
+    whole = lof_scores_dev(X, k=12)
+    monkeypatch.setattr(twin, "_PAIR_BUDGET", budget)
+    blocked = lof_scores_dev(X, k=12)
+    np.testing.assert_array_equal(blocked, whole)
