@@ -409,3 +409,49 @@ def oof_squared_error_njit(design, y, folds, ridge, n_folds, nchunk):
         e = y[r] - pred
         out[r] = e * e
     return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def sir_moments_njit(X, lab, n_slices, nchunk):
+    """Mean, covariance and between-slice covariance of a float64 matrix ``X`` (rows, p) whose rows carry slice labels ``lab`` in ``0..n_slices-1``: ``(mean, Sigma, M)`` as the SIR fit forms them.
+
+    Two parallel passes over row chunks: the column sums per slice (the mean, the slice means and counts), then the centred cross-products of the upper triangle (mirrored at the end), so the covariance is
+    centred before it is summed, as the host's ``Xc.T @ Xc`` is. ``M = sum_h (n_h / n) (mean_h - mean)(mean_h - mean)'`` over the non-empty slices.
+    """
+    n, p = X.shape
+    step = (n + nchunk - 1) // nchunk
+    Sc = np.zeros((nchunk, n_slices, p))  # Intentional float64: column sums per slice in double precision
+    Cc = np.zeros((nchunk, n_slices))  # Intentional float64: slice counts
+    for c in prange(nchunk):
+        for r in range(c * step, min(n, (c + 1) * step)):
+            h = lab[r]
+            Cc[c, h] += 1.0
+            for i in range(p):
+                Sc[c, h, i] += X[r, i]
+    S = Sc.sum(0)
+    cnt = Cc.sum(0)
+    mean = S.sum(0) / n
+    Gc = np.zeros((nchunk, p, p))  # Intentional float64: centred cross-products in double precision
+    for c in prange(nchunk):
+        z = np.empty(p)  # Intentional float64: one centred row
+        for r in range(c * step, min(n, (c + 1) * step)):
+            for i in range(p):
+                z[i] = X[r, i] - mean[i]
+            for i in range(p):
+                a = z[i]
+                for j in range(i, p):
+                    Gc[c, i, j] += a * z[j]
+    Sigma = Gc.sum(0) / n
+    for i in range(p):
+        for j in range(i):
+            Sigma[i, j] = Sigma[j, i]
+    M = np.zeros((p, p))  # Intentional float64: between-slice covariance in double precision
+    for h in range(n_slices):
+        if cnt[h] < 1.0:
+            continue
+        w = cnt[h] / n
+        for i in range(p):
+            di = S[h, i] / cnt[h] - mean[i]
+            for j in range(p):
+                M[i, j] += w * di * (S[h, j] / cnt[h] - mean[j])
+    return mean, Sigma, M

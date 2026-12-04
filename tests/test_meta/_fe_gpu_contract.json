@@ -247,6 +247,7 @@
     "_shap_proxy_treeshap_interactions_gpu",
     "_shap_proxy_treeshap_interactions_table_gpu",
     "_shap_proxy_treeshap_table_gpu",
+    "_sliced_inverse_regression_fe_twin_gpu",
     "_synergy_combo_gpu",
     "_tail_dependence_gpu",
     "_target_encoding_fe_twin_gpu",
@@ -458,8 +459,7 @@
   "pending": [
     "_fe_accuracy_gate_newton_twin_gpu",
     "_fe_probe_ridge_twin_gpu",
-    "_hermite_robust_twin_gpu",
-    "_sliced_inverse_regression_fe_twin_gpu"
+    "_hermite_robust_twin_gpu"
   ],
   "pending_notes": {
     "_fe_accuracy_gate_newton_twin_gpu": [
@@ -477,10 +477,6 @@
       "no column-block streaming",
       "profile record has no occupancy",
       "profile record has no whole-GPU throughput / utilization figures"
-    ],
-    "_sliced_inverse_regression_fe_twin_gpu": [
-      "no numba CPU kernel",
-      "no column-block streaming"
     ]
   }
 }

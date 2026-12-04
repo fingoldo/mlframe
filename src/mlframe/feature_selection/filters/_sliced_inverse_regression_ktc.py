@@ -49,7 +49,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     return X, y, 10, 1, "sir_fit_ktc"
 
 
-_SPEC, _auto = column_entry(__name__, "sir_fit_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-4, atol=1e-6, salt=1)
+_SPEC, _auto = column_entry(__name__, "sir_fit_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-4, atol=1e-6, salt=2)
 
 
 def sir_fit_auto(X: np.ndarray, y: np.ndarray, n_slices: int, n_directions: int, caller: str) -> Optional[tuple]:
