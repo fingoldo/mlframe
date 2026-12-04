@@ -7,7 +7,7 @@ host path stays.
 
 The kernel is integer-only, so it has no ``{REAL}`` placeholder; the index type is ``long long`` on both sides.
 
-Device memory: the two int64 index vectors of the pairs of k variables, k (k - 1) / 2 entries each; the result is the answer, so it is not blocked, and the caller bounds k.
+Device memory: the pairs are produced in row blocks of ``_BLOCK_PAIRS`` pairs (a block of pair indices at a time, copied to the host result) so the device holds two int64 vectors of one block, never the whole k (k - 1) / 2 triangle.
 
 Criterion dtype: none, the kernel is integer-only (no float operand, so no ``crit_float_dtype`` choice applies).
 """
@@ -25,10 +25,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 _SRC = r"""
-extern "C" __global__ void pair_operands(const {XT}* __restrict__ kv, const long long k, {XT}* __restrict__ pa, {XT}* __restrict__ pb, const long long m_total)
+extern "C" __global__ void pair_operands(const {XT}* __restrict__ kv, const long long k, {XT}* __restrict__ pa, {XT}* __restrict__ pb, const long long m_total, const long long m_off)
 {
-    const long long m = (long long)blockIdx.x * blockDim.x + threadIdx.x;
-    if (m >= m_total) return;
+    const long long q = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (q >= m_total) return;
+    const long long m = m_off + q;  // the pair index in the whole triangle; the outputs hold one block of pairs
     // start of row i in the upper triangle: S(i) = i*k - i*(i+1)/2; find the largest i with S(i) <= m
     long long lo = 0, hi = k - 2;
     while (lo < hi) {
@@ -39,11 +40,12 @@ extern "C" __global__ void pair_operands(const {XT}* __restrict__ kv, const long
     const long long i = lo;
     const long long s_i = i * k - i * (i + 1) / 2;
     const long long j = i + 1 + (m - s_i);
-    pa[m] = kv[i];
-    pb[m] = kv[j];
+    pa[q] = kv[i];
+    pb[q] = kv[j];
 }
 """
 
+_BLOCK_PAIRS = 1 << 22  # pairs per launch: two int64 vectors of 32 MiB each
 _MODULE: dict = {}
 _CACHE_LOCK = threading.RLock()
 
@@ -77,12 +79,19 @@ def pair_operand_arrays_gpu(k_vars: Any) -> "tuple[np.ndarray, np.ndarray] | Non
     m_total = k * (k - 1) // 2
     if m_total == 0:
         return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
-    pa = cp.empty(m_total, dtype=cp.int64)
-    pb = cp.empty(m_total, dtype=cp.int64)
+    out_a = np.empty(m_total, dtype=np.int64)
+    out_b = np.empty(m_total, dtype=np.int64)
     k_fn = _kernel(cp)
-    threads = threads_for(k_fn, m_total)
-    k_fn(((m_total + threads - 1) // threads,), (threads,), (kd, np.int64(k), pa, pb, np.int64(m_total)))
-    return pa.get(), pb.get()
+    width = min(m_total, _BLOCK_PAIRS)
+    pa = cp.empty(width, dtype=cp.int64)
+    pb = cp.empty(width, dtype=cp.int64)
+    threads = threads_for(k_fn, width)
+    for m0 in range(0, m_total, width):
+        cnt = min(width, m_total - m0)
+        k_fn(((cnt + threads - 1) // threads,), (threads,), (kd, np.int64(k), pa, pb, np.int64(cnt), np.int64(m0)))
+        pa[:cnt].get(out=out_a[m0 : m0 + cnt])
+        pb[:cnt].get(out=out_b[m0 : m0 + cnt])
+    return out_a, out_b
 
 
 __all__ = ["pair_operand_arrays_gpu"]

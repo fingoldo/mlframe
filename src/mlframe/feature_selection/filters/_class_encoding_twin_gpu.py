@@ -2,6 +2,8 @@
 
 Three kernels, one module per type. ``joint_counts`` counts every row into the ``nb_a * nb_b`` cells with 64-bit global atomics, so the pair never gets a merged class array. An out-of-range class id sets a flag that the wrapper turns into the same ``ValueError`` the host raises. ``joint_entropy_reduce`` is a block reduction of ``-p log p`` over the cells in double precision, and ``joint_compact`` writes the non-empty normalised frequencies in ascending class-id order, which is the order the host entropy reads them in.
 
+Device memory: the row-major form streams the pair in row blocks (at most ``_BLOCK_BYTES`` of the two class columns per launch, counts accumulated across blocks); a matrix of at most ``_BLOCK_BYTES`` is read through the resident column-major copy of the resident-operand cache (one copy for every pair of the matrix), a larger one always streams. The histogram itself is nb_a * nb_b cells.
+
 Type-generic source: ``{REAL}`` is the type of the returned frequencies. Selection equivalence is the bar: the device reduction order differs from the host's sequential sum by round-off only.
 """
 
@@ -13,6 +15,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._fe_resident_operands import resident_column_major
+from ._device_blocks import item_blocks
 from ._twin_launch import threads_for
 import threading
 
@@ -101,6 +104,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 _SHARED_BYTES = 8 * 256
+_BLOCK_BYTES = 256 << 20  # device bytes of the two class columns of one row block
 
 
 def _kernels(cp: Any, real: str) -> dict:
@@ -127,14 +131,16 @@ def _counts(cp: Any, K: dict, factors_data: np.ndarray, ia: int, ib: int, nb_a: 
     size = int(nb_a) * int(nb_b)
     counts = cp.zeros(max(size, 1), dtype=cp.uint64)
     err = cp.zeros(1, dtype=cp.int32)
-    if col_major:
+    resident = col_major and int(np.asarray(factors_data).size) * 4 <= _BLOCK_BYTES  # a matrix that fits is cached once for every pair; a larger one streams the two columns of the pair
+    if resident:
         ft = resident_column_major(factors_data, "class_encoding_factors", dtype=np.int32)
         t = threads_for(K["joint_counts_cm"], n)
         K["joint_counts_cm"](((n + t - 1) // t,), (t,), (ft, cp.int64(n), cp.int32(ia), cp.int32(ib), cp.int32(nb_a), cp.int32(nb_b), counts, err))
     else:
-        f = cp.ascontiguousarray(cp.asarray(factors_data, dtype=cp.int32))
-        t = threads_for(K["joint_counts"], n)
-        K["joint_counts"](((n + t - 1) // t,), (t,), (f, cp.int64(n), cp.int32(f.shape[1]), cp.int32(ia), cp.int32(ib), cp.int32(nb_a), cp.int32(nb_b), counts, err))
+        for r0, r1 in item_blocks(cp, n, 8, _BLOCK_BYTES):
+            f = cp.ascontiguousarray(cp.asarray(np.asarray(factors_data)[r0:r1][:, [ia, ib]], dtype=cp.int32))
+            t = threads_for(K["joint_counts"], r1 - r0)
+            K["joint_counts"](((r1 - r0 + t - 1) // t,), (t,), (f, cp.int64(r1 - r0), cp.int32(2), cp.int32(0), cp.int32(1), cp.int32(nb_a), cp.int32(nb_b), counts, err))
     if int(err.get()[0]):
         raise ValueError("2-var joint kernel: class id out of range for the declared number of bins")
     return counts, n, size

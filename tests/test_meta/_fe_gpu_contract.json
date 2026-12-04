@@ -35,6 +35,7 @@
     "_cat_triple_fe_twin_gpu",
     "_cat_weighted_pair_gpu",
     "_class_encoding",
+    "_class_encoding_twin_gpu",
     "_composite_group_agg_fe_twin_gpu",
     "_conditional_bin_moments",
     "_conditional_gate_fe",
@@ -187,6 +188,7 @@
     "_orthogonal_xi_gpu",
     "_pair_mi_perm_cuda",
     "_pair_mi_perm_cuda_bin",
+    "_pair_operand_arrays_twin_gpu",
     "_pair_residual_gpu",
     "_pair_residual_screen",
     "_pair_usability_fused",
@@ -449,30 +451,21 @@
     "_numba_utils_fe_kernels": "the host njit kernels the _ktc entries run as their host side (moved out of numba_utils to keep it under the size ceiling): it owns no device kernel and no tuner entry; each kernel's device twin is in the family's _twin_gpu module, tracked in this registry"
   },
   "pending": [
-    "_class_encoding_twin_gpu",
     "_fe_accuracy_gate_newton_twin_gpu",
     "_fe_credit_parsimony_twin_gpu",
     "_fe_probe_ridge_twin_gpu",
     "_hermite_robust_twin_gpu",
     "_lof_fe_twin_gpu",
-    "_pair_operand_arrays_twin_gpu",
     "_residual_rescue_fe_twin_gpu",
     "_sliced_inverse_regression_fe_twin_gpu",
     "_target_encoding_order_stats_twin_gpu",
     "_wavelet_basis_fe_twin_gpu"
   ],
   "pending_notes": {
-    "_class_encoding_twin_gpu": [
-      "no column-block streaming"
-    ],
     "_fe_accuracy_gate_newton_twin_gpu": [
       "no numba CPU kernel",
       "no column-block streaming",
-      "profile record has no cProfile",
-      "profile record has no GPU profiler (nsys / ncu / nvprof)",
-      "profile record does not state the kernel launches per call (fusion)",
-      "profile record has no occupancy",
-      "profile record has no whole-GPU throughput / utilization figures"
+      "no profile record"
     ],
     "_fe_credit_parsimony_twin_gpu": [
       "no numba CPU kernel",
@@ -481,11 +474,7 @@
     "_fe_probe_ridge_twin_gpu": [
       "no numba CPU kernel",
       "no column-block streaming",
-      "profile record has no cProfile",
-      "profile record has no GPU profiler (nsys / ncu / nvprof)",
-      "profile record does not state the kernel launches per call (fusion)",
-      "profile record has no occupancy",
-      "profile record has no whole-GPU throughput / utilization figures"
+      "no profile record"
     ],
     "_hermite_robust_twin_gpu": [
       "no numba CPU kernel",
@@ -494,9 +483,6 @@
       "profile record has no whole-GPU throughput / utilization figures"
     ],
     "_lof_fe_twin_gpu": [
-      "no column-block streaming"
-    ],
-    "_pair_operand_arrays_twin_gpu": [
       "no column-block streaming"
     ],
     "_residual_rescue_fe_twin_gpu": [
@@ -508,11 +494,7 @@
     ],
     "_target_encoding_order_stats_twin_gpu": [
       "no numba CPU kernel",
-      "profile record has no cProfile",
-      "profile record has no GPU profiler (nsys / ncu / nvprof)",
-      "profile record does not state the kernel launches per call (fusion)",
-      "profile record has no occupancy",
-      "profile record has no whole-GPU throughput / utilization figures"
+      "no profile record"
     ],
     "_wavelet_basis_fe_twin_gpu": [
       "no numba CPU kernel"

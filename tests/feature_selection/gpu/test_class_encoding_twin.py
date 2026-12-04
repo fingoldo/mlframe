@@ -57,3 +57,29 @@ def test_joint_freqs_device_matches_host(seed):
     max_err = max(errs)
     print(f"seed {seed} joint freqs max abs error {max_err}")
     assert max_err < 1e-12
+
+
+@pytest.mark.parametrize("block_bytes", [16, 4096])
+def test_row_block_streaming_matches_host(monkeypatch, block_bytes):
+    """A matrix above the resident budget streams the two class columns in row blocks (several launches) and gives the host's entropy and frequencies."""
+    _needs_gpu()
+    import mlframe.feature_selection.filters._class_encoding_twin_gpu as twin
+
+    monkeypatch.setattr(twin, "_BLOCK_BYTES", block_bytes)
+    X, nb = _data(5)
+    for ia, ib in [(0, 1), (2, 3)]:
+        host_h = float(joint_entropy_2var(X, ia, ib, int(nb[ia]), int(nb[ib])))
+        assert abs(host_h - joint_entropy_2var_dev(X, ia, ib, int(nb[ia]), int(nb[ib]))) < 1e-9
+        host_f = joint_freqs_2var(X, ia, ib, int(nb[ia]), int(nb[ib]))
+        np.testing.assert_allclose(joint_freqs_2var_dev(X, ia, ib, int(nb[ia]), int(nb[ib])), host_f, rtol=0, atol=1e-12)
+
+
+def test_out_of_range_class_id_raises_when_streaming(monkeypatch):
+    """The streamed path raises on a class id outside its declared range, as the host does."""
+    _needs_gpu()
+    import mlframe.feature_selection.filters._class_encoding_twin_gpu as twin
+
+    monkeypatch.setattr(twin, "_BLOCK_BYTES", 16)
+    X, nb = _data(6)
+    with pytest.raises(ValueError):
+        joint_entropy_2var_dev(X, 0, 1, 2, int(nb[1]))
