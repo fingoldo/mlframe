@@ -86,6 +86,7 @@
     "_fe_interaction_prerank_kernels",
     "_fe_interaction_prerank_twin_gpu",
     "_fe_mi_contract_twin_gpu",
+    "_fe_probe_ridge_twin_gpu",
     "_fe_pure_form_retention",
     "_fe_pure_form_retention_gpu_resident",
     "_fe_pure_form_sides",
@@ -458,16 +459,10 @@
   },
   "pending": [
     "_fe_accuracy_gate_newton_twin_gpu",
-    "_fe_probe_ridge_twin_gpu",
     "_hermite_robust_twin_gpu"
   ],
   "pending_notes": {
     "_fe_accuracy_gate_newton_twin_gpu": [
-      "no numba CPU kernel",
-      "no column-block streaming",
-      "no profile record"
-    ],
-    "_fe_probe_ridge_twin_gpu": [
       "no numba CPU kernel",
       "no column-block streaming",
       "no profile record"

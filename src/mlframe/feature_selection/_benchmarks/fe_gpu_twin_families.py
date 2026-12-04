@@ -27,7 +27,7 @@ TWIN_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     '_fe_gain_stats_twin_gpu': ('_fe_gain_stats_ktc', ('_fe_gain_stats._pointwise_mi_njit',)),
     '_fe_interaction_prerank_twin_gpu': ('_fe_interaction_prerank_ktc', ('_numba_utils_fe_kernels._abs_col_corr_njit',)),
     '_fe_mi_contract_twin_gpu': ('_fe_mi_contract_ktc', ('_fe_mi_contract_ktc._quantize_njit',)),
-    '_fe_probe_ridge_twin_gpu': ('_fe_probe_ridge_ktc', ()),
+    '_fe_probe_ridge_twin_gpu': ('_fe_probe_ridge_ktc', ('_fe_probe_ridge._centred_normal_equations_njit',)),
     '_fe_sufficient_summary_twin_gpu': ('_fe_sufficient_summary_ktc', ('_numba_utils_fe_kernels._code_entropy_njit',)),
     '_fe_synergy_screen_twin_gpu': ('_fe_synergy_screen_ktc', ('_fe_synergy_screen._combo_mm_mi_njit',)),
     '_fe_usability_signal_twin_gpu': ('_fe_usability_signal_ktc', ('_fe_usability_signal._abs_pearson_njit',)),

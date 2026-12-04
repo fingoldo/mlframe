@@ -5,6 +5,10 @@ twin takes the column means on the device, then one fused kernel fills the ``p x
 summing over the rows. The solve and the finiteness test follow the host: a singular system or a non-finite weight gives ``None``.
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type. Selection equivalence is the bar.
+
+The design and the target go up in row blocks of at most ``_BLOCK_BYTES``: the column sums and the split kernel's centred products add over the blocks (the kernel merges into a double buffer already), so a
+design larger than the device is not held whole; a single block is uploaded once and reused by both passes. The one-thread-per-entry kernel writes its entries (it does not add), so it runs only when the
+design is one block.
 """
 
 from __future__ import annotations
@@ -13,11 +17,14 @@ from typing import Any
 
 import numpy as np
 
+from ._device_blocks import item_blocks
 from ._twin_launch import threads_for
 import threading
 import logging
 
 logger = logging.getLogger(__name__)
+
+_BLOCK_BYTES = 256 << 20  # device bytes of one row block of the design and the target
 
 _SRC = r"""
 // block (i, j), j < p: centred Gram entry plus alpha on the diagonal; j == p: the centred right-hand side against the centred target
@@ -78,29 +85,58 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double"
     import cupy as cp
 
     # Intentional float64: the normal equations square the conditioning of the columns, so they are formed and solved in double precision
-    A = cp.ascontiguousarray(cp.asarray(X, dtype=cp.float64 if real == "double" else cp.float32))
-    if A.ndim == 1:
-        A = A[:, None]
-    # Intentional float64: the target is centred and solved in double precision
-    t = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64 if real == "double" else cp.float32).ravel())
-    n, p = int(A.shape[0]), int(A.shape[1])
-    mu = cp.ascontiguousarray(A.mean(axis=0))
-    ym = A.dtype.type(float(t.mean()))
-    if variant == "split" or (variant == "auto" and p * (p + 1) <= 1024):
-        # row chunks across blocks: the serial form launches 272 threads that each walk every row
-        # Intentional float64: partial products merge into a double buffer
-        Bd = cp.zeros(p * (p + 1), dtype=cp.float64)
-        _kernel(cp, real, "ridge_centred_gram_split")((256,), (p * (p + 1),), (A, t, cp.int64(n), cp.int32(p), mu, ym, Bd))
-        B = Bd.reshape(p, p + 1)
-        B[cp.arange(p), cp.arange(p)] += float(alpha)
-        B = B.astype(A.dtype)
+    dtype = cp.float64 if real == "double" else cp.float32
+    X2 = X if len(X.shape) == 2 else X[:, None]
+    y1 = y.ravel()
+    n, p = int(X2.shape[0]), int(X2.shape[1])
+    blocks = item_blocks(cp, n, (p + 1) * np.dtype(dtype).itemsize, _BLOCK_BYTES)
+    kept: dict = {}  # a single block stays on the device between the two passes
+
+    def block_of(r0: int, r1: int) -> tuple:
+        """Rows ``r0:r1`` of the design and the target on the device in the value type (the one resident block when there is just one)."""
+        if kept:
+            return kept[0]
+        A = cp.ascontiguousarray(cp.asarray(X2[r0:r1], dtype=dtype))
+        tt = cp.ascontiguousarray(cp.asarray(y1[r0:r1], dtype=dtype))
+        if len(blocks) == 1:
+            kept[0] = (A, tt)
+        return A, tt
+
+    # One pass over the row blocks: the products are centred on a pivot (the mean of the first block, a close estimate of the column means), and the exact centred system follows from the pivoted one:
+    # sum (x - m)(x - m)' = sum (x - c)(x - c)' - n (m - c)(m - c)' with m the exact mean, so the design is uploaded once whatever its size.
+    one_block = len(blocks) == 1
+    col_sum = cp.zeros(p, dtype=cp.float64)  # Intentional float64: sums in double precision
+    y_sum = 0.0
+    pivot_x = pivot_y = None
+    split = variant == "split" or not one_block or (variant == "auto" and p * (p + 1) <= 1024)
+    Bd = cp.zeros(p * (p + 1), dtype=cp.float64) if split else None  # Intentional float64: partial products merge into a double buffer
+    B = None
+    for r0, r1 in blocks:
+        A, tt = block_of(r0, r1)
+        if pivot_x is None:
+            pivot_x = cp.ascontiguousarray(A.mean(axis=0))
+            pivot_y = dtype(float(tt.mean()))
+        col_sum += A.sum(axis=0, dtype=cp.float64)
+        y_sum += float(tt.sum(dtype=cp.float64))
+        if split:
+            # row chunks across blocks: the serial form launches 272 threads that each walk every row
+            _kernel(cp, real, "ridge_centred_gram_split")((256,), (p * (p + 1),), (A, tt, cp.int64(r1 - r0), cp.int32(p), pivot_x, pivot_y, Bd))  # launch-ok: one thread per (i, j) entry, rows split over 256 blocks; the kernel keeps no per-block layout
+        else:
+            B = cp.empty((p, p + 1), dtype=dtype)
+            total = p * (p + 1)
+            threads = threads_for(_kernel(cp, real), total)
+            _kernel(cp, real)(((total + threads - 1) // threads,), (threads,), (A, tt, cp.int64(n), cp.int32(p), pivot_x, pivot_y, dtype(float(alpha)), B))
+    mu64 = col_sum / n  # Intentional float64: the means are carried in double precision
+    ym = y_sum / n
+    if split:
+        B64 = Bd.reshape(p, p + 1)
+        B64[cp.arange(p), cp.arange(p)] += float(alpha)
     else:
-        B = cp.empty((p, p + 1), dtype=A.dtype)
-        total = p * (p + 1)
-        threads = threads_for(_kernel(cp, real), total)
-        _kernel(cp, real)(((total + threads - 1) // threads,), (threads,), (A, t, cp.int64(n), cp.int32(p), mu, ym, A.dtype.type(float(alpha)), B))
-    # Intentional float64: the solve runs in double precision
-    B64 = B.astype(cp.float64)
+        B64 = B.astype(cp.float64)  # Intentional float64: the solve runs in double precision
+    shift = mu64 - pivot_x.astype(cp.float64)  # Intentional float64: pivot offset of the column means
+    B64[:, :p] -= n * cp.outer(shift, shift)
+    B64[:, p] -= n * shift * (ym - float(pivot_y))
+    mu = mu64
     try:
         w = cp.linalg.solve(B64[:, :p], B64[:, p])
     except (np.linalg.LinAlgError, cp.linalg.LinAlgError) as exc:
@@ -109,5 +145,5 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double"
     if not bool(cp.isfinite(w).all()):
         return None
     # Intentional float64: statistic kept in double precision for the selection comparison
-    intercept = float(ym) - float(mu.astype(cp.float64) @ w)
+    intercept = ym - float(mu @ w)
     return w, intercept
