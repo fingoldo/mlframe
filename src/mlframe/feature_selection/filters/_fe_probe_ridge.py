@@ -54,14 +54,22 @@ def _centred_normal_equations_njit(A, T, nchunk):
     return gram, R.sum(0), x_mean, y_mean
 
 
-def _centred_normal_equations(A: np.ndarray, T: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
-    """``(gram, rhs, x_mean, y_mean)`` of float64 columns ``A`` (rows, p) and targets ``T`` (rows, t): the njit passes up to ``NJIT_MAX_COLUMNS`` columns, BLAS beyond."""
-    if A.shape[1] <= NJIT_MAX_COLUMNS:
-        return _centred_normal_equations_njit(np.ascontiguousarray(A), np.ascontiguousarray(T), 4 * get_num_threads())  # type: ignore[no-any-return]
+def _centred_normal_equations_blas(A: np.ndarray, T: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
+    """BLAS form of :func:`_centred_normal_equations`: the centred columns, then one matrix product for the Gram and one for the right-hand sides."""
     x_mean = A.mean(axis=0)
     y_mean = T.mean(axis=0)
     Ac = A - x_mean
     return Ac.T @ Ac, Ac.T @ (T - y_mean), x_mean, y_mean
+
+
+def _centred_normal_equations(A: np.ndarray, T: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
+    """``(gram, rhs, x_mean, y_mean)`` of float64 columns ``A`` (rows, p) and targets ``T`` (rows, t): the parallel njit passes or BLAS, as the machine's measured route says
+    (``_fe_probe_ridge_route_ktc``; until it is measured, the njit passes up to ``NJIT_MAX_COLUMNS`` columns)."""
+    from ._fe_probe_ridge_route_ktc import normal_equations_route
+
+    if normal_equations_route(A.shape[0], A.shape[1]) == "njit":
+        return _centred_normal_equations_njit(np.ascontiguousarray(A), np.ascontiguousarray(T), 4 * get_num_threads())  # type: ignore[no-any-return]
+    return _centred_normal_equations_blas(A, T)
 
 
 def fit_ridge_closed_form(X: np.ndarray, y: np.ndarray, alpha: float) -> "tuple[np.ndarray, float] | None":

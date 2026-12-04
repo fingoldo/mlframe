@@ -186,10 +186,13 @@ def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) ->
     y = np.ascontiguousarray(y01, dtype=np.float64)  # Intentional float64: the Newton solve is in double precision
     w = np.zeros(A.shape[1])
     try:
-        if A.shape[1] >= _BLAS_MIN_COLUMNS:
+        from ._fe_accuracy_gate_newton_route_ktc import newton_route
+
+        route = newton_route(A.shape[0], A.shape[1])  # the machine's measured route; until it is measured, the two constants below decide
+        if route == "blas":
             converged = _newton_blas(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w)
         else:
-            nchunk = 4 * get_num_threads() if float(A.shape[0]) * float(A.shape[1]) ** 2 >= _PARALLEL_MIN_WORK else 1
+            nchunk = 4 * get_num_threads() if route == "parallel" else 1
             converged = _newton_kernel(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w, nchunk)
     except np.linalg.LinAlgError:
         logger.debug("logistic Newton probe: singular Hessian, the scikit-learn fit decides")

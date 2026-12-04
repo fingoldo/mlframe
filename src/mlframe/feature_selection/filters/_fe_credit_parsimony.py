@@ -68,10 +68,12 @@ def _standardise(matrix: np.ndarray) -> np.ndarray:
 def oof_squared_error(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
     """Per-row out-of-fold squared error of a ridge fit of ``y`` on the intercept and the (standardised) ``design`` columns.
 
-    Up to ``_NJIT_MAX_COLUMNS`` design columns the parallel njit pass (8 to 10 times faster than the BLAS form at 6 columns, 2 times at 48); wider designs take the BLAS form, which wins from about 90 columns.
+    The parallel njit pass (8 to 10 times faster than the BLAS form at 6 columns, 2 times at 48) or the BLAS form (which wins from about 90 columns) runs as the machine's measured route says (``_fe_credit_parsimony_route_ktc``); until it is measured, ``_NJIT_MAX_COLUMNS`` columns is the crossover.
     """
     k = design.shape[1]
-    if k <= _NJIT_MAX_COLUMNS:
+    from ._fe_credit_parsimony_route_ktc import oof_route
+
+    if oof_route(k) == "njit":
         from ._numba_utils_fe_kernels import oof_squared_error_njit
 
         # Intentional float64: the ridge system is formed and solved in double precision, as the BLAS form does

@@ -1,6 +1,6 @@
 # Host-route thresholds are constants, not measured per machine
 
-Status: proposal, revised after review by two read-only agents (2026-12-04). Not implemented.
+Status: implemented 2026-12-05 (pyutilz `host_route` + `TunerSpec.sweep_at_fit`, five mlframe routes). Reviewed by two read-only agents on 2026-12-04; results and decisions at the end.
 
 ## Problem
 
@@ -78,3 +78,27 @@ Measurement note: the development PC has 4 physical cores and 8 logical CPUs (`o
 - Should the BLAS thread count go into pyutilz's fingerprint for every KTC entry, or only into host-route entries? (the first changes all caches)
 - Is the memoisation of the untuned path worth it? (measure first)
 - Should the route choice be in the pre-push sweep, or only in the one-time CLI?
+
+## Implemented 2026-12-05
+
+- pyutilz (commits `kernel_tuning: host_route ...` and `TunerSpec.sweep_at_fit=False ...`): `pyutilz.performance.kernel_tuning.host_route(name, variants, axes, make_inputs, fallback, reference, salt, ...)` returns a `HostRoute`; `choose(**dims)` reads the stored tuning, falls back to the caller's rule on a miss, a failed lookup or an answer naming no registered form, and logs the route at debug level. The salt carries the logical and physical CPU counts and the BLAS thread pools (`host_signature`, `signature_salt`), which resolves the open question about the BLAS thread count: it is in the salt of host-route entries only, so no other cache changes. `sweep_at_fit=False` makes `choose` a pure read (no background sweep beside the fit's own threads); the offline sweep (`tune_spec`, `retune_all`, the tuning CLI) measures.
+- mlframe: `_fe_credit_parsimony_route_ktc`, `_fe_probe_ridge_route_ktc`, `_sliced_inverse_regression_route_ktc`, `_residual_rescue_gram_route_ktc`, `_fe_accuracy_gate_newton_route_ktc`. The BLAS or njit form of SIR moments, the residual-rescue Gram and the probe-ridge normal equations were inline and are now named functions. Tests: `tests/feature_selection/test_host_routes.py` (fallback equals the old constant rule on both sides of every cutoff and follows a changed constant, forced routes agree, the site asks the route with the expected dims, no sweep starts).
+- The untuned lookup costs 28 microseconds per call (measured on the credit-parsimony route), against milliseconds for the calls it guards: no memoisation of the untuned path is needed.
+- Sweep cost on this PC with no other load: credit parsimony 2.6 s, probe ridge 43 s, SIR 41 s; the rescue Gram and Newton sweeps ran inside one 10-minute call together with the others.
+
+### What the sweep found on this PC (4 physical / 8 logical cores, numpy 1.26.4)
+
+| Site | Constant | Measured crossover |
+|---|---|---|
+| credit parsimony (6000 rows) | njit up to 64 columns | njit up to 90 columns, BLAS from 128 |
+| probe ridge | njit up to 24 columns | njit up to 32 columns at every row count (20k to 1M), BLAS from 48 |
+| SIR moments | njit up to 32 columns | njit up to 32 columns at 20k rows, up to 48 at 200k and 1M rows, BLAS from 64 |
+| residual-rescue Gram | njit for p <= 16 and n <= 20000 | BLAS wins from 20000 rows at every p (20000 x 16: 1.1 ms by BLAS against 5.9 ms by njit); njit wins only at 5000 rows with 4 columns |
+| Newton probe | BLAS from 200 columns, parallel from n p^2 of 5e5 | parallel up to 150 columns at 100k rows, BLAS from 150 at 20k rows and from 250 at 5k and 100k rows: the constants agree |
+
+The rescue constant was the one that sent a measurable share of calls to the slower form on this machine (20000 rows, 8 to 16 columns). The stored measurement overrides it here; the constants stay the fallback on machines that have not been swept. The route entries are `host_route_*` in the tuning cache and are re-measured by the same offline sweep as the other entries.
+
+### Still open
+
+- A pyutilz release (and the pin in `pyproject.toml`) before the mlframe wrappers can be pushed: they import `pyutilz.performance.kernel_tuning.host_routing`.
+- The extra sites of the scope list (`_LBFGS_MIN_WORK`, `_GRAM_MAX_COLUMNS`, the gate-build row threshold, the heavy-tail detection and the sin/cos row thresholds) are not routed yet.

@@ -147,7 +147,7 @@ def _standardised(v: np.ndarray) -> Optional[np.ndarray]:
     return (v - v.mean()) / sd if sd > 0 else None
 
 
-_NJIT_GRAM_MAX_P = 16  # widest design the njit Gram pass serves; BLAS wins from there (p=80 at 100k rows: 34 ms against 110 ms)
+_NJIT_GRAM_MAX_P = 16  # widest design the njit Gram pass serves until the machine's route is measured (``_residual_rescue_gram_route_ktc``); BLAS wins from there (p=80 at 100k rows: 34 ms against 110 ms)
 _NJIT_GRAM_MAX_ROWS = 20_000  # at 10k rows p=8: 0.5 ms against 0.8 ms for BLAS; at 100k rows the two tie
 _GRAM_MIN_CONDITION = (
     1e-6  # smallest eigenvalue over the largest of A'A for which the normal equations stand in for lstsq: the solve then loses at most ~1e-10 relative
@@ -155,6 +155,13 @@ _GRAM_MIN_CONDITION = (
 _GRAM_RANK_CUTOFF = (
     1e-13  # eigenvalues of A'A below this share of the largest are numerically empty directions (singular values below ~3e-7 of the largest) and are dropped
 )
+
+
+def _gram_rhs_njit_form(A64: np.ndarray, B: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
+    """``(A'A, A'B)`` of the float64 design ``A64`` by the parallel njit pass; the right-hand side comes back two-dimensional."""
+    from ._numba_utils_fe_kernels import gram_rhs_njit
+
+    return gram_rhs_njit(np.ascontiguousarray(A64), np.ascontiguousarray(B, dtype=np.float64).reshape(A64.shape[0], -1), 4 * get_num_threads())  # type: ignore[no-any-return]  # Intentional float64: as above
 
 
 def _ols_solve(A: np.ndarray, B: np.ndarray) -> np.ndarray:
@@ -166,10 +173,10 @@ def _ols_solve(A: np.ndarray, B: np.ndarray) -> np.ndarray:
     # Intentional float64: the Gram matrix squares the condition number, so it is formed and solved in double precision whatever the criterion dtype of the columns is
     A64 = A if A.dtype == np.float64 else A.astype(np.float64)
     try:
-        if A64.shape[1] <= _NJIT_GRAM_MAX_P and A64.shape[0] <= _NJIT_GRAM_MAX_ROWS:  # a narrow design on few rows: the parallel njit pass beats BLAS
-            from ._numba_utils_fe_kernels import gram_rhs_njit
+        from ._residual_rescue_gram_route_ktc import gram_route
 
-            G, rhs = gram_rhs_njit(np.ascontiguousarray(A64), np.ascontiguousarray(B, dtype=np.float64).reshape(A64.shape[0], -1), 4 * get_num_threads())  # Intentional float64: as above
+        if gram_route(A64.shape[0], A64.shape[1]) == "njit":  # the parallel njit pass or BLAS, as the machine's measured route says
+            G, rhs = _gram_rhs_njit_form(A64, B)
             return _solve_normal_equations(G, rhs[:, 0] if B.ndim == 1 else rhs)
         return _solve_normal_equations(A64.T @ A64, A64.T @ B)
     except np.linalg.LinAlgError:
