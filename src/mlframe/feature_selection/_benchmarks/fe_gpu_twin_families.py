@@ -18,7 +18,7 @@ TWIN_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     '_composite_group_agg_fe_twin_gpu': ('_composite_group_agg_fe_ktc', ('_composite_group_agg_fe_ktc._residuals_njit',)),
     '_conditional_gate_kernels_twin_gpu': ('_conditional_gate_kernels_ktc', ('_conditional_gate_kernels._gate_mask_grid_njit',)),
     '_confirm_predictor_engineered_twin_gpu': ('_confirm_predictor_engineered_ktc', ('_numba_utils_fe_kernels._occupied_cells_over',)),
-    '_fe_accuracy_gate_newton_twin_gpu': ('_fe_accuracy_gate_newton_ktc', ()),
+    '_fe_accuracy_gate_newton_twin_gpu': ('_fe_accuracy_gate_newton_ktc', ('_fe_accuracy_gate_newton._newton_kernel',)),
     '_fe_auto_escalation_corr_twin_gpu': ('_fe_auto_escalation_corr_ktc', ('_fe_auto_escalation_corr_ktc._rank_corr_njit',)),
     '_fe_auto_escalation_proposers_twin_gpu': ('_fe_auto_escalation_proposers_ktc', ('_fe_auto_escalation_proposers_ktc._abs_corr_njit',)),
     '_fe_batched_mi_guards_twin_gpu': ('_fe_batched_mi_guards_ktc', ('_fe_batched_mi_guards_ktc._range_njit',)),

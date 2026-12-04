@@ -7,17 +7,24 @@ pass, and one thread takes the first step that decreases the objective. The host
 test, the line search and the finiteness checks are the host's, so the weights match the host fit within solver tolerance.
 
 Type-generic source: ``{REAL}`` is the input column type, one module per type; the Newton solve itself is always in double.
+
+A design that fits the device in one row block stays resident for all iterations. A larger one is fed in row blocks of at most ``_BLOCK_BYTES``, uploaded again for every pass: the gradient, the
+Hessian, the loss and the trial objectives are sums over the rows that every launch adds into the same accumulators, so the blocks of one pass simply add up and the solve and the step choice
+(one block each) run once per iteration.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
+from ._device_blocks import item_blocks
 from ._twin_launch import threads_for
 import threading
 
+_BLOCK_BYTES = 256 << 20  # device bytes of one row block of the design (column-major, with its intercept column) and the labels
 _MAX_ITER = 30
 _GRAD_TOL = 1e-8
 _LINE_SEARCH_STEPS = 12
@@ -237,8 +244,8 @@ def _kernels(cp: Any, real: str) -> dict:
         return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
-def _fit_device(cp: Any, ks: dict, A: Any, y: Any, lam: float, n: int, p: int) -> "tuple[Any, float] | None":
-    """The device Newton loop: the iteration is the five launches above, the host reads the state once per iteration."""
+def _fit_device(cp: Any, ks: dict, feed: Any, lam: float, n: int, p: int) -> "tuple[Any, float] | None":
+    """The device Newton loop: the iteration is the five launches above, the host reads the state once per iteration. ``feed()`` yields the row blocks ``(A, y, rows)`` of one pass."""
     K = _LINE_SEARCH_STEPS
     # one accumulator buffer, zeroed each iteration: grad (p), hess (p * p), loss (1), the K trial objectives, the state (3)
     n_acc = p + p * p + 1 + K + 3
@@ -255,18 +262,16 @@ def _fit_device(cp: Any, ks: dict, A: Any, y: Any, lam: float, n: int, p: int) -
     scratch = cp.empty(p * (p + 1), dtype=cp.float64)  # the augmented matrix of the solve
     tol = _GRAD_TOL * max(1.0, float(n)) ** 0.5
     t_stats = block_size_for(ks["stats"], work_items=n)
-    g_stats = ((n + t_stats - 1) // t_stats,)
     t_solve = min(256, max(32, p))
     t_trials = block_size_for(ks["trials"], work_items=n)
-    g_trials = (min((n + t_trials - 1) // t_trials, 1024),)
     t_zero = threads_for(ks["zero"], n_acc)
     zero_blocks = (n_acc + t_zero - 1) // t_zero
     for _ in range(_MAX_ITER):
-        _newton_iteration(ks, A, y, w, step, acc, grad, hess, loss, loss_t, state, scratch, lam, n, p, K, tol, (zero_blocks, t_zero), g_stats, t_stats, t_solve, g_trials, t_trials)
+        _newton_iteration(ks, feed, w, step, acc, grad, hess, loss, loss_t, state, scratch, lam, n, p, tol, (zero_blocks, t_zero), t_stats, t_solve, t_trials)
         status = int(state.get()[0])  # one transfer per iteration
         k0 = _TRIAL_CHUNK
         while status == 3:  # no step of the first chunk decreased the objective: the next chunk of steps (rare)
-            _trial_chunk(ks, A, y, w, step, loss_t, state, lam, n, p, k0, g_trials, t_trials)
+            _trial_chunk(ks, feed, w, step, loss_t, state, lam, p, k0, t_trials)
             k0 += _TRIAL_CHUNK
             status = int(state.get()[0])
         if status == 1:
@@ -276,32 +281,30 @@ def _fit_device(cp: Any, ks: dict, A: Any, y: Any, lam: float, n: int, p: int) -
     return None
 
 
-def _newton_iteration(ks, A, y, w, step, acc, grad, hess, loss, loss_t, state, scratch, lam, n, p, K, tol, zero_blocks, g_stats, t_stats, t_solve, g_trials, t_trials) -> None:
-    """One Newton iteration as five launches: zero the accumulators, the statistics at ``w``, the solve and the stop test, the objective at the
+def _newton_iteration(ks, feed, w, step, acc, grad, hess, loss, loss_t, state, scratch, lam, n, p, tol, zero_blocks, t_stats, t_solve, t_trials) -> None:
+    """One Newton iteration as five launches (the statistics and the trial objectives once per row block): zero the accumulators, the statistics at ``w``, the solve and the stop test, the objective at the
     K backtracking steps, the step choice (state[0] becomes 1 on convergence, 2 on failure)."""
     ks["zero"]((zero_blocks[0],), (zero_blocks[1],), (acc, np_int64(acc.shape[0])))
-    ks["stats"](g_stats, (t_stats,), (A, y, w, np_int64(n), np_int32(p), grad, hess, loss))
+    for A, y, rows in feed():
+        ks["stats"](((rows + t_stats - 1) // t_stats,), (t_stats,), (A, y, w, np_int64(rows), np_int32(p), grad, hess, loss))
     ks["solve"]((1,), (t_solve,), (grad, hess, loss, w, float(lam), np_int32(p), float(tol), step, state, scratch))
-    _trial_chunk(ks, A, y, w, step, loss_t, state, lam, n, p, 0, g_trials, t_trials)
+    _trial_chunk(ks, feed, w, step, loss_t, state, lam, p, 0, t_trials)
 
 
-def _trial_chunk(ks, A, y, w, step, loss_t, state, lam, n, p, k0, g_trials, t_trials) -> None:
-    """The objective at the backtracking steps ``k0 .. k0 + _TRIAL_CHUNK`` and the first accepted of them (see ``nw_select``)."""
-    ks["trials"](g_trials, (t_trials,), (A, y, w, step, np_int64(n), np_int32(p), np_int32(_TRIAL_CHUNK), np_int32(k0), loss_t))
+def _trial_chunk(ks, feed, w, step, loss_t, state, lam, p, k0, t_trials) -> None:
+    """The objective at the backtracking steps ``k0 .. k0 + _TRIAL_CHUNK`` (summed over the row blocks) and the first accepted of them (see ``nw_select``)."""
+    for A, y, rows in feed():
+        ks["trials"]((min((rows + t_trials - 1) // t_trials, 1024),), (t_trials,), (A, y, w, step, np_int64(rows), np_int32(p), np_int32(_TRIAL_CHUNK), np_int32(k0), loss_t))
     ks["select"]((1,), (1,), (loss_t, step, w, float(lam), np_int32(p), np_int32(_TRIAL_CHUNK), np_int32(k0), np_int32(_LINE_SEARCH_STEPS), state))
 
 
 def np_int64(v: int) -> Any:
     """A 64-bit kernel scalar (the launch arguments are typed)."""
-    import numpy as np
-
     return np.int64(v)
 
 
 def np_int32(v: int) -> Any:
     """A 32-bit kernel scalar (the launch arguments are typed)."""
-    import numpy as np
-
     return np.int32(v)
 
 
@@ -314,15 +317,30 @@ def fit_logistic_ridge_newton_dev(X: Any, y01: Any, C: float = 1.0, real: str = 
     ks = _kernels(cp, real)
     # Intentional float64: the design of the Newton solve is double; the float module reads the float32 columns
     dtype = cp.float64 if real == "double" else cp.float32
-    X_d = cp.asarray(X, dtype=dtype)
-    n = int(X_d.shape[0])
-    X_d = X_d.reshape(n, -1)
-    p0 = int(X_d.shape[1])
-    # column-major (p x n): the row-per-thread kernels then read each column coalesced
-    A = cp.ascontiguousarray(cp.concatenate([X_d, cp.ones((n, 1), dtype=dtype)], axis=1).T)
-    p = p0 + 1
-    # Intentional float64: the labels and the solve are double precision
-    # Intentional float64: the labels are double precision for the Newton statistics
-    y = cp.ascontiguousarray(cp.asarray(y01, dtype=cp.float64).ravel())
-    lam = 1.0 / float(C)
-    return _fit_device(cp, ks, A, y, lam, n, p)
+    n = int(X.shape[0])
+    X2 = X.reshape(n, -1)
+    p = int(X2.shape[1]) + 1
+    labels = y01.ravel()
+    blocks = item_blocks(cp, n, (p + 1) * np.dtype(dtype).itemsize + 8, _BLOCK_BYTES)
+
+    def build(r0: int, r1: int) -> tuple:
+        """The design of the rows ``r0:r1`` column-major (``p x rows``, the intercept column last: the row-per-thread kernels then read each column coalesced) and their labels."""
+        Xb = cp.asarray(X2[r0:r1], dtype=dtype)
+        A = cp.ascontiguousarray(cp.concatenate([Xb, cp.ones((r1 - r0, 1), dtype=dtype)], axis=1).T)
+        # Intentional float64: the labels are double precision for the Newton statistics
+        return A, cp.ascontiguousarray(cp.asarray(labels[r0:r1], dtype=cp.float64)), r1 - r0
+
+    if len(blocks) == 1:
+        resident = [build(0, n)]
+
+        def feed() -> Any:
+            """The one resident block."""
+            return resident
+
+    else:
+
+        def feed() -> Any:
+            """The row blocks of one pass, uploaded as they are reached."""
+            return (build(r0, r1) for r0, r1 in blocks)
+
+    return _fit_device(cp, ks, feed, 1.0 / float(C), n, p)

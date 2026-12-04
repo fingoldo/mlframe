@@ -57,6 +57,7 @@
     "_fe_accuracy_gate_batched",
     "_fe_accuracy_gate_kernel",
     "_fe_accuracy_gate_newton",
+    "_fe_accuracy_gate_newton_twin_gpu",
     "_fe_additive_fusion",
     "_fe_additive_fusion_gpu_resident",
     "_fe_auto_escalation",
@@ -458,15 +459,9 @@
     "_numba_utils_fe_kernels": "the host njit kernels the _ktc entries run as their host side (moved out of numba_utils to keep it under the size ceiling): it owns no device kernel and no tuner entry; each kernel's device twin is in the family's _twin_gpu module, tracked in this registry"
   },
   "pending": [
-    "_fe_accuracy_gate_newton_twin_gpu",
     "_hermite_robust_twin_gpu"
   ],
   "pending_notes": {
-    "_fe_accuracy_gate_newton_twin_gpu": [
-      "no numba CPU kernel",
-      "no column-block streaming",
-      "no profile record"
-    ],
     "_hermite_robust_twin_gpu": [
       "no numba CPU kernel",
       "no column-block streaming",
