@@ -76,7 +76,7 @@ def _dev(*args):
 
 
 # the null levels are means over 64 permutations whose holdouts come from different generators on the two sides: they differ by the sampling noise (a few 1e-4 of MI), far below the gaps the null levels are compared at
-_SPEC, _auto = column_entry(__name__, "mdlp_oos_honest_null_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.25, atol=1e-3)
+_SPEC, _auto = column_entry(__name__, "mdlp_oos_honest_null_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.25, atol=1e-3, salt=2)
 
 
 def fused_null_chosen(n_rows: int) -> bool:
