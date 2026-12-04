@@ -217,7 +217,7 @@ def _differs(a: Any, b: Any) -> bool:
 def test_semantic_generators_move_every_registered_field_off_its_default(monkeypatch):
     """Each semantic field takes a non-default, assignment-validated value on some real combo: a generator that always returns ``{}``, or whose
     value never validates, cannot pass for coverage."""
-    from tests.training._fuzz_combo import enumerate_combos
+    from tests.training._fuzz_combo.enum_cache import enumerate_combos_cached as enumerate_combos
     from tests.training._fuzz_combo.semantic_fields import randomize_semantic_fields
 
     monkeypatch.setenv("MLFRAME_FUZZ_RANDOMIZE_ALL_FIELDS", "1")

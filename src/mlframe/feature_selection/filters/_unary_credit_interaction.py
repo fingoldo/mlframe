@@ -192,8 +192,7 @@ def _fold_gains_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, 
     usable_device = ok[len(parts) :] & ok[[slot[j] for j in partner_of]]
     for i in np.flatnonzero(~usable_device):
         gains[i] = oof_fold_gains_interaction(y, mains, x, bases[partner_of[i]], forms[i], identity_fold_mae(y, mains, x, bases[partner_of[i]]))
-    # Intentional float64: statistic kept in double precision for the selection comparison
-    return np.asarray(gains, dtype=np.float64)
+    return np.asarray(gains, dtype=np.float64)  # Intentional float64: credit gains are compared with float64 p-values and null quantiles
 
 
 def _errors_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", usable: np.ndarray) -> np.ndarray:

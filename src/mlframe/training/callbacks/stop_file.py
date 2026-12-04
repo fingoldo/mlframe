@@ -14,6 +14,7 @@ raise ImportError with a helpful message.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 from typing import Callable
 
@@ -27,12 +28,8 @@ def stop_file(fpath: str) -> Callable[[], bool]:
 # CatBoost
 # ----------------------------------------------------------------------------------------------------------------------------
 
-try:
-    import catboost  # noqa: F401
-
-    _HAS_CATBOOST = True
-except ImportError:
-    _HAS_CATBOOST = False
+# find_spec, not an import: the callback below never touches catboost, and importing it costs about 2.5 s on every process that loads training.
+_HAS_CATBOOST = importlib.util.find_spec("catboost") is not None
 
 
 if _HAS_CATBOOST:
