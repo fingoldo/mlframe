@@ -88,7 +88,7 @@ def _reach_rule(gains: np.ndarray, gain: float, alpha: float) -> bool:
     """Accepted when at most ``B - 1 - q_idx`` null gains reach the observed gain (within ``TIE_TOL``): the ``_accept_split_serial`` rule."""
     n_perm = gains.shape[0]
     q_idx = max(0, min(math.ceil((1.0 - alpha) * n_perm) - 1, n_perm - 1))
-    return int(np.count_nonzero(gains >= gain - TIE_TOL * max(1.0, abs(gain)))) <= n_perm - 1 - q_idx
+    return bool(int(np.count_nonzero(gains >= gain - TIE_TOL * max(1.0, abs(gain)))) <= n_perm - 1 - q_idx)
 
 
 def _tree_cuts(xs, ys, n_classes, min_split, max_depth, alpha, n_perm, seed, a_min_n, a_min_cell, gains_of, skip_root, counter, rec, key):

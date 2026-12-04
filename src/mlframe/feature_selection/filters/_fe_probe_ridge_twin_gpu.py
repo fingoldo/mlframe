@@ -90,7 +90,7 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double"
     y1 = y.ravel()
     n, p = int(X2.shape[0]), int(X2.shape[1])
     blocks = item_blocks(cp, n, (p + 1) * np.dtype(dtype).itemsize, _BLOCK_BYTES)
-    kept: dict = {}  # a single block stays on the device between the two passes
+    kept: "dict[int, tuple]" = {}  # a single block stays on the device between the two passes
 
     def block_of(r0: int, r1: int) -> tuple:
         """Rows ``r0:r1`` of the design and the target on the device in the value type (the one resident block when there is just one)."""
@@ -107,10 +107,11 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double"
     one_block = len(blocks) == 1
     col_sum = cp.zeros(p, dtype=cp.float64)  # Intentional float64: sums in double precision
     y_sum = 0.0
-    pivot_x = pivot_y = None
+    pivot_x: Any = None
+    pivot_y: Any = None
     split = variant == "split" or not one_block or (variant == "auto" and p * (p + 1) <= 1024)
-    Bd = cp.zeros(p * (p + 1), dtype=cp.float64) if split else None  # Intentional float64: partial products merge into a double buffer
-    B = None
+    Bd: Any = cp.zeros(p * (p + 1), dtype=cp.float64) if split else None  # Intentional float64: partial products merge into a double buffer
+    B: Any = None
     for r0, r1 in blocks:
         A, tt = block_of(r0, r1)
         if pivot_x is None:

@@ -147,7 +147,7 @@ def pearson_columns_dev(A: np.ndarray, b: np.ndarray, real: str = "double") -> "
         Am = cp.asarray(A_h[:, c0:c1], dtype=_NP_REAL[real])
         X = cp.ascontiguousarray(Am.T).astype(cp.float64)  # Intentional float64: moments in double
         pieces.append(_pearson(cp, K, X, m, yb, m, c1 - c0).get())
-    return np.concatenate(pieces)  # type: ignore[no-any-return]
+    return np.concatenate(pieces)  # type: ignore[no-any-return,unused-ignore]
 
 
 def dcor_proxy_columns_dev(A: np.ndarray, y_sub: np.ndarray, real: str = "double") -> "np.ndarray | None":

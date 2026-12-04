@@ -41,7 +41,7 @@ def _host(x) -> np.ndarray:
     flat = np.array(x, dtype=work, order="C").reshape(-1)
     with parallel_kernel_entry():
         _fill_njit(flat)
-    return flat.reshape(x.shape)
+    return np.asarray(flat.reshape(x.shape))
 
 
 def _dev(x):

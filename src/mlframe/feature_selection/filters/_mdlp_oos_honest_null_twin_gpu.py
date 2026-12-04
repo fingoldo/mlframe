@@ -576,7 +576,7 @@ def honest_validated_null_columns_fused_dev(
     col_slot_h = np.asarray(col_slot, dtype=np.int32)
     nan_h = np.asarray(nan_cont, dtype=bool)
     S = raw.shape[1]
-    has_nan_h = nan_h.any(axis=0).astype(np.int32) if S else np.zeros(0, dtype=np.int32)
+    has_nan_h = np.asarray(nan_h.any(axis=0), dtype=np.int32) if S else np.zeros(0, dtype=np.int32)
     col_nan_h = np.where(is_cont_h, has_nan_h[np.minimum(col_slot_h, max(S - 1, 0))] if S else 0, 0).astype(np.int32)
     fc = np.asarray(fixed_codes, dtype=np.int64).reshape(n, -1)
     F = fc.shape[1]
@@ -703,7 +703,7 @@ def honest_validated_null_columns_hashed_ref(
     fc = np.asarray(fixed_codes, dtype=np.int64)
     P, k = perms_h.shape[0], is_cont_h.shape[0]
     m = eval_rows.shape[0]
-    slot_has_nan = nan_h.any(axis=0) if nan_h.shape[1] else np.zeros(0, dtype=bool)
+    slot_has_nan = np.asarray(nan_h.any(axis=0), dtype=bool) if nan_h.shape[1] else np.zeros(0, dtype=bool)
     plain = np.zeros((P, k))
     corr = np.zeros((P, k))
     cuts_out = [[np.empty(0, dtype=np.float64) for _ in range(k)] for _ in range(P)]  # Intentional float64: the twin's statistic is compared with the host at double precision

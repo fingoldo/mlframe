@@ -354,7 +354,7 @@ def compute_cluster_aggregate(
     weights = _dw(Z, method)
     # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
     out = _apply_nl(Z, method) if weights is None else (Z @ np.asarray(weights, dtype=np.float64))
-    out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
+    out = np.asarray(np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0))
     if return_stats:
         fit_stats = {
             "member_mean": [float(v) for v in np.asarray(mean).ravel()],

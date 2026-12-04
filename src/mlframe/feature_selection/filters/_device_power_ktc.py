@@ -28,7 +28,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 def _sweep_host(x: np.ndarray) -> np.ndarray:
     """The host cube."""
-    return np.power(np.asarray(x), _EXPONENT)
+    return np.asarray(np.power(np.asarray(x), _EXPONENT))
 
 
 def _sweep_device(x: Any) -> np.ndarray:

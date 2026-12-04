@@ -567,5 +567,5 @@ def bayesian_blocks_bin_edges_dev(
         u_n += 1
     if u_n < 3:
         med = float(a_sorted[m // 2].get()) if m % 2 else (float(a_sorted[m // 2 - 1].get()) + float(a_sorted[m // 2].get())) / 2.0
-        return np.unique(np.array([a_min, med, a_max]))  # type: ignore[no-any-return]
+        return np.unique(np.array([a_min, med, a_max]))  # type: ignore[no-any-return,unused-ignore]
     return edges.get()  # type: ignore[no-any-return]

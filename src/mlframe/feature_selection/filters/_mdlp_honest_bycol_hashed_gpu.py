@@ -165,7 +165,7 @@ def _order_statistic_index(n_permutations: int, alpha: float) -> int:
 def accept_decision(gains: np.ndarray, gain: float, alpha: float) -> bool:
     """The node decision on the null gains: accepted when at most ``B - 1 - q_idx`` draws reach the observed gain (the ``_accept_split_serial`` rule)."""
     max_reach = gains.shape[0] - 1 - _order_statistic_index(gains.shape[0], alpha)
-    return int(np.count_nonzero(gains >= gain - TIE_TOL * max(1.0, abs(gain)))) <= max_reach
+    return bool(int(np.count_nonzero(gains >= gain - TIE_TOL * max(1.0, abs(gain)))) <= max_reach)
 
 
 def accept_split_hashed_ref(x: np.ndarray, y: np.ndarray, n_classes: int, gain: float, min_split: int, n_permutations: int, seed: int, node_id: int, alpha: float) -> bool:

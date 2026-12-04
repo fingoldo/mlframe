@@ -68,7 +68,7 @@ def apply_bin_edges_dev(x: Any, edges: Any, dtype: type | None = None, real: str
         else:
             dtype = np.int32
     else:
-        info_max = int(np.iinfo(np.dtype(dtype)).max)
+        info_max = int(np.iinfo(np.dtype(dtype)).max)  # type: ignore[type-var,unused-ignore]
         if n_codes > info_max:
             raise ValueError(f"apply_bin_edges_dev: n_codes={n_codes} exceeds dtype {dtype} range (max {info_max})")
     # Intentional float64: the value cast follows the host, which compares in double; ``real`` selects the device compare type

@@ -75,8 +75,10 @@ def oof_squared_error(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> n
         from ._numba_utils_fe_kernels import oof_squared_error_njit
 
         # Intentional float64: the ridge system is formed and solved in double precision, as the BLAS form does
-        return oof_squared_error_njit(
-            np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), np.ascontiguousarray(folds, dtype=np.int64), RIDGE, FOLDS, 4 * get_num_threads()
+        return np.asarray(
+            oof_squared_error_njit(
+                np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), np.ascontiguousarray(folds, dtype=np.int64), RIDGE, FOLDS, 4 * get_num_threads()
+            )
         )
     return _oof_squared_error_blas(design, y, folds)
 

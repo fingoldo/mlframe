@@ -359,7 +359,7 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
             rw_dev = cp.ascontiguousarray(rw)
     ks = _kernels(cp, "double")
     blocks = item_blocks(cp, n, (d + 1) * 8, _BLOCK_BYTES)
-    kept: list = []  # a single block stays on the device for every pass
+    kept: "list[tuple]" = []  # a single block stays on the device for every pass
 
     def block_of(r0: int, r1: int) -> tuple:
         """The design block and the target of rows ``r0:r1`` on the device (the one resident block when there is just one)."""
