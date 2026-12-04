@@ -326,7 +326,7 @@ def _radix_median(ks: dict, buf: Any, n: int, slot: int, scal: Any, st: Any, his
     ranks = [(n - 1) // 2] if n % 2 == 1 else [n // 2 - 1, n // 2]
     grid = (max(1, min(_RS_BLOCKS, (n + 255) // 256)),)
     for idx, rank in enumerate(ranks):
-        ks["rs_init"]((1,), (256,), (st, np.int64(rank), hist))
+        ks["rs_init"]((1,), (256,), (st, np.int64(rank), hist))  # launch-ok: a one-block reset of 256 histogram bins
         for pass_ in range(8):
             ks["rs_hist"](grid, (256,), (buf, np.int64(n), np.int32(pass_), st, hist))  # launch-ok: grid-stride over the rows with a 256-bin shared histogram; the block size is the bin count's multiple
             ks["rs_step"]((1,), (1,), (hist, st))
@@ -345,6 +345,63 @@ def _median_and_mad_radix(ks: dict, resid: Any, buf_a: Any, buf_b: Any, scal: An
     return float(med), float(mad)
 
 
+def _warm_start(cp: Any, G: Any, bvec: Any, svd_start: Any) -> Any:
+    """The warm-start coefficients from the plain normal equations ``G c = bvec`` while ``G`` is well conditioned, else from ``svd_start()``; ``None`` when the result is not finite."""
+    coef = None
+    try:
+        if float(cp.linalg.cond(G)) <= 1e11:
+            coef = cp.linalg.solve(G, bvec)
+    except Exception as exc:  # singular warm start: the SVD least-squares decides
+        logger.debug("huber_irls_lstsq_dev: normal-equation warm start failed (%s: %s)", type(exc).__name__, exc)
+    if coef is None or not bool(cp.all(cp.isfinite(coef))):
+        coef = svd_start()
+    return coef if bool(cp.all(cp.isfinite(coef))) else None
+
+
+def _svd_start(cp: Any, B: Any, y: Any, rw_dev: Any) -> Any:
+    """The SVD least-squares coefficients of the (row-weighted) design: the warm start of an ill-conditioned problem."""
+    Bf = cp.ascontiguousarray(cp.asarray(B, dtype=cp.float64))  # Intentional float64: least-squares solve kept double
+    yf = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64))  # Intentional float64: same precision
+    if rw_dev is not None:
+        return cp.linalg.lstsq(Bf * rw_dev[:, None], yf * rw_dev, rcond=None)[0]
+    return cp.linalg.lstsq(Bf, yf, rcond=None)[0]
+
+
+def _robust_scale(cp: Any, ks: dict, resid: Any, sort_a: Any, sort_b: Any, scal: Any, n: int, N: int, st: Any, hist: Any, t_sort: int, t_fill: int, order: str) -> float:
+    """The Huber scale ``1.4826 * MAD`` of the residuals (one read), with the standard deviation, then ``1e-12``, as the fallback of a degenerate MAD."""
+    if order == "bitonic":
+        _, mad = _median_and_mad(ks, resid, sort_a, sort_b, scal, n, N, t_sort)
+    else:
+        _, mad = _median_and_mad_radix(ks, resid, sort_a, sort_b, scal, n, st, hist, t_fill)
+    s = 1.4826 * mad
+    if s <= 1e-12:
+        ks["moments"]((1,), (1,), (resid, np.int64(n), scal))
+        sd = float(scal.get()[2])
+        s = sd if sd > 1e-12 else 1e-12
+    return s
+
+
+def _row_weight_device(cp: Any, row_weight: Any, n: int) -> Any:
+    """The row weights as a contiguous device array, or ``None`` when there are none or their length is not ``n`` (as the host ignores them)."""
+    if row_weight is None:
+        return None
+    rw = cp.asarray(row_weight, dtype=cp.float64).reshape(-1)  # Intentional float64: row weights enter the normal equations, same precision as the host solve
+    return cp.ascontiguousarray(rw) if int(rw.shape[0]) == n else None
+
+
+def _irls_step(cp: Any, ks: dict, G: Any, bvec: Any, coef: Any, d: int, out3: Any) -> "tuple[Any, bool]":
+    """Solve the weighted normal equations and test the stop rule (one read): ``(new coefficients, converged)``, or ``(None, False)`` when the solve is singular or its result not finite."""
+    try:
+        new = cp.linalg.solve(G, bvec)
+    except Exception:  # singular re-solve
+        return None, False
+    ks["check"]((1,), (1,), (new, coef, np.int32(d), out3))
+    finite, change, scale = (float(v) for v in out3.get())
+    if not finite:
+        return None, False
+    return new, change <= _IRLS_TOL * (1.0 + scale)
+
+
 def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[np.ndarray] = None, order: str = "radix") -> Optional[np.ndarray]:
     """Device twin of ``_huber_irls_lstsq``: same arguments, same return (coefficient vector or None). ``order="bitonic"`` runs the earlier sort-based medians."""
     import cupy as cp
@@ -352,11 +409,7 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
     n, d = int(B.shape[0]), int(B.shape[1]) if len(B.shape) == 2 else 0
     if len(B.shape) != 2 or n != int(y.shape[0]) or n < d:
         return None
-    rw_dev = None
-    if row_weight is not None:
-        rw = cp.asarray(row_weight, dtype=cp.float64).reshape(-1)  # Intentional float64: row weights enter the normal equations, same precision as the host solve
-        if int(rw.shape[0]) == n:
-            rw_dev = cp.ascontiguousarray(rw)
+    rw_dev = _row_weight_device(cp, row_weight, n)
     ks = _kernels(cp, "double")
     blocks = item_blocks(cp, n, (d + 1) * 8, _BLOCK_BYTES)
     kept: "list[tuple]" = []  # a single block stays on the device for every pass
@@ -404,49 +457,24 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
             ks["normal"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, resid_arg[r0:r1], weights[r0:r1] if use_weights else weights, use_weights, float(thr), np.int64(r1 - r0), np.int64(d), G, bvec))
 
     # Warm start: OLS with rows scaled by the row weight itself (not its root), as the host ``_ols_lstsq`` call does: the plain normal equations carry its square.
-    coef = None
     Bd0, yd0 = block_of(*blocks[0])
     normal_equations(float("inf"), rw_arg * rw_arg if rw_dev is not None else rw_arg, has_rw, resid)
-    try:
-        if float(cp.linalg.cond(G)) <= 1e11:
-            coef = cp.linalg.solve(G, bvec)
-    except Exception as exc:  # singular warm start: the SVD least-squares below decides
-        logger.debug("huber_irls_lstsq_dev: normal-equation warm start failed (%s: %s)", type(exc).__name__, exc)
-    if coef is None or not bool(cp.all(cp.isfinite(coef))):
-        Bfull = Bd0 if len(blocks) == 1 else cp.ascontiguousarray(cp.asarray(B, dtype=cp.float64))  # Intentional float64: least-squares solve kept double
-        yfull = yd0 if len(blocks) == 1 else cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64))  # Intentional float64: same precision
-        coef = cp.linalg.lstsq(Bfull * rw_dev[:, None], yfull * rw_dev, rcond=None)[0] if rw_dev is not None else cp.linalg.lstsq(Bfull, yfull, rcond=None)[0]
-        if not bool(cp.all(cp.isfinite(coef))):
-            return None
+    coef = _warm_start(cp, G, bvec, lambda: _svd_start(cp, Bd0 if len(blocks) == 1 else B, yd0 if len(blocks) == 1 else y, rw_dev))
+    if coef is None:
+        return None
     prev = coef
     keep_prev = False  # a failed re-solve or a non-finite iterate hands back the last good coefficient
     for _ in range(_IRLS_MAX_ITER):
         for r0, r1 in blocks:
             Bb, yb = block_of(r0, r1)
             ks["resid"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, coef, np.int64(r1 - r0), np.int64(d), resid[r0:r1]))
-        # the robust scale: one read of the median and the MAD
-        if order == "bitonic":
-            _, mad = _median_and_mad(ks, resid, sort_a, sort_b, scal, n, N, t_sort)
-        else:
-            _, mad = _median_and_mad_radix(ks, resid, sort_a, sort_b, scal, n, st, hist, t_fill)
-        s = 1.4826 * mad
-        if s <= 1e-12:
-            ks["moments"]((1,), (1,), (resid, np.int64(n), scal))
-            sd = float(scal.get()[2])
-            s = sd if sd > 1e-12 else 1e-12
+        s = _robust_scale(cp, ks, resid, sort_a, sort_b, scal, n, N, st, hist, t_sort, t_fill, order)
         normal_equations(_HUBER_C * s, rw_arg, has_rw, resid)
-        try:
-            new = cp.linalg.solve(G, bvec)
-        except Exception:  # singular re-solve: host keeps the last good coefficient
+        new, converged = _irls_step(cp, ks, G, bvec, coef, d, out3)
+        if new is None:  # singular re-solve or a non-finite iterate: host keeps the last good coefficient
             keep_prev = True
             break
-        # one read per iteration: whether the new coefficients are finite, their change and the scale of the old ones
-        ks["check"]((1,), (1,), (new, coef, np.int32(d), out3))
-        finite, change, scale = (float(v) for v in out3.get())
-        if not finite:
-            keep_prev = True
-            break
-        if change <= _IRLS_TOL * (1.0 + scale):
+        if converged:
             coef = new
             break
         prev = coef

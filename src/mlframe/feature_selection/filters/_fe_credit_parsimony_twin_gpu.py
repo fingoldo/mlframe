@@ -102,7 +102,7 @@ def _fold_sums(cp: Any, kernels: tuple, Zb: Any, fb: Any, nb: int, p1: int, F: i
     if gram == "serial":
         Tb = cp.empty((F, p1, p1), dtype=cp.float64)  # Intentional float64: per-fold training sums in double precision
         threads = 128  # launch-ok: one thread per (fold, i, j) entry; the kernel has no per-block layout, any multiple of the warp size works
-        k_gram(((F * pp + threads - 1) // threads,), (threads,), (Zb, fb, cp.int64(nb), cp.int32(p1), cp.int32(F), Tb))
+        k_gram(((F * pp + threads - 1) // threads,), (threads,), (Zb, fb, cp.int64(nb), cp.int32(p1), cp.int32(F), Tb))  # launch-ok: one thread per (fold, i, j) entry; no per-block layout
         T += Tb
         return
     chunks = (nb + _ROWS_PER_CHUNK - 1) // _ROWS_PER_CHUNK
