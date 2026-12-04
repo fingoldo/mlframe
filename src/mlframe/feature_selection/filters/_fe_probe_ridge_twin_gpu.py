@@ -28,8 +28,8 @@ _BLOCK_BYTES = 256 << 20  # device bytes of one row block of the design and the 
 
 _SRC = r"""
 // block (i, j), j < p: centred Gram entry plus alpha on the diagonal; j == p: the centred right-hand side against the centred target
-extern "C" __global__ void ridge_centred_gram_{REAL}(const {REAL}* __restrict__ X, const {REAL}* __restrict__ y, const long long n, const int p,
-        const {REAL}* __restrict__ mu, const {REAL} ym, const {REAL} alpha, {REAL}* __restrict__ B)
+extern "C" __global__ void ridge_centred_gram_{REAL}(const {REAL}* __restrict__ X, const {ACC}* __restrict__ y, const long long n, const int p,
+        const {REAL}* __restrict__ mu, const {ACC} ym, const {ACC} alpha, {ACC}* __restrict__ B)
 {
     const long long idx = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     const long long total = (long long)p * (p + 1);
@@ -42,23 +42,23 @@ extern "C" __global__ void ridge_centred_gram_{REAL}(const {REAL}* __restrict__ 
         for (long long r = 0; r < n; ++r) acc += (({ACC})X[r * p + i] - ({ACC})mu[i]) * (({ACC})X[r * p + j] - ({ACC})mu[j]);
         if (i == j) acc += ({ACC})alpha;
     } else {
-        for (long long r = 0; r < n; ++r) acc += (({ACC})X[r * p + i] - ({ACC})mu[i]) * (({ACC})y[r] - ({ACC})ym);
+        for (long long r = 0; r < n; ++r) acc += (({ACC})X[r * p + i] - ({ACC})mu[i]) * (y[r] - ym);
     }
-    B[idx] = ({REAL})acc;
+    B[idx] = acc;
 }
 
 // grid S row chunks, block p*(p+1) threads (i, j): each accumulates its chunk of the centred products and merges into the 64-bit buffer by atomicAdd
-extern "C" __global__ void ridge_centred_gram_split_{REAL}(const {REAL}* __restrict__ X, const {REAL}* __restrict__ y, const long long n, const int p,
-        const {REAL}* __restrict__ mu, const {REAL} ym, {ACC}* __restrict__ B)
+extern "C" __global__ void ridge_centred_gram_split_{REAL}(const {REAL}* __restrict__ X, const {ACC}* __restrict__ y, const long long n, const int p,
+        const {REAL}* __restrict__ mu, const {ACC} ym, {ACC}* __restrict__ B)
 {
     const int idx = threadIdx.x;
     if (idx >= p * (p + 1)) return;
     const int i = idx / (p + 1), j = idx - i * (p + 1);
-    const {ACC} mi = ({ACC})mu[i], mj = (j < p) ? ({ACC})mu[j] : ({ACC})ym;
+    const {ACC} mi = ({ACC})mu[i], mj = (j < p) ? ({ACC})mu[j] : ym;
     {ACC} acc = 0.0;
     for (long long r = blockIdx.x; r < n; r += gridDim.x) {
         const {ACC} a = ({ACC})X[r * p + i] - mi;
-        const {ACC} b = (j < p) ? (({ACC})X[r * p + j] - mj) : (({ACC})y[r] - mj);
+        const {ACC} b = (j < p) ? (({ACC})X[r * p + j] - mj) : (y[r] - mj);
         acc += a * b;
     }
     atomicAdd(&B[idx], acc);
@@ -80,16 +80,21 @@ def _kernel(cp: Any, real: str, name: str = "ridge_centred_gram") -> Any:
         return _MODULES_BY_REAL[(real, name)]
 
 
-def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double", variant: str = "auto") -> "tuple[Any, float] | None":
-    """Device twin of ``fit_ridge_closed_form(X, y, alpha)``: ``(weights, intercept)`` as a device array and a float, or ``None`` on a singular or non-finite fit."""
+def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "auto", variant: str = "auto") -> "tuple[Any, float] | None":
+    """Device twin of ``fit_ridge_closed_form(X, y, alpha)``: ``(weights, intercept)`` as a device array and a float, or ``None`` on a singular or non-finite fit.
+
+    ``real`` is the value type of the design on the device: ``"auto"`` keeps a float32 design in float32 (half the bytes over the bus; the kernels widen every value to 64 bits, which is what the host
+    does to the same values), anything else is carried as float64. The target is always float64."""
     import cupy as cp
 
+    if real == "auto":
+        real = "float" if np.dtype(getattr(X, "dtype", np.float64)) == np.float32 else "double"
     # Intentional float64: the normal equations square the conditioning of the columns, so they are formed and solved in double precision
     dtype = cp.float64 if real == "double" else cp.float32
     X2 = X if len(X.shape) == 2 else X[:, None]
     y1 = y.ravel()
     n, p = int(X2.shape[0]), int(X2.shape[1])
-    blocks = item_blocks(cp, n, (p + 1) * np.dtype(dtype).itemsize, _BLOCK_BYTES)
+    blocks = item_blocks(cp, n, p * np.dtype(dtype).itemsize + 8, _BLOCK_BYTES)
     kept: "dict[int, tuple]" = {}  # a single block stays on the device between the two passes
 
     def block_of(r0: int, r1: int) -> tuple:
@@ -97,7 +102,7 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double"
         if kept:
             return kept[0]
         A = cp.ascontiguousarray(cp.asarray(X2[r0:r1], dtype=dtype))
-        tt = cp.ascontiguousarray(cp.asarray(y1[r0:r1], dtype=dtype))
+        tt = cp.ascontiguousarray(cp.asarray(y1[r0:r1], dtype=cp.float64))  # Intentional float64: the target stays in double precision
         if len(blocks) == 1:
             kept[0] = (A, tt)
         return A, tt
@@ -116,27 +121,27 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "double"
         A, tt = block_of(r0, r1)
         if pivot_x is None:
             pivot_x = cp.ascontiguousarray(A.mean(axis=0))
-            pivot_y = dtype(float(tt.mean()))
+            pivot_y = float(tt.mean())
         col_sum += A.sum(axis=0, dtype=cp.float64)
         y_sum += float(tt.sum(dtype=cp.float64))
         if split:
             # row chunks across blocks: the serial form launches 272 threads that each walk every row
-            _kernel(cp, real, "ridge_centred_gram_split")((256,), (p * (p + 1),), (A, tt, cp.int64(r1 - r0), cp.int32(p), pivot_x, pivot_y, Bd))  # launch-ok: one thread per (i, j) entry, rows split over 256 blocks; the kernel keeps no per-block layout
+            _kernel(cp, real, "ridge_centred_gram_split")((256,), (p * (p + 1),), (A, tt, cp.int64(r1 - r0), cp.int32(p), pivot_x, np.float64(pivot_y), Bd))  # launch-ok: one thread per (i, j) entry, rows split over 256 blocks; the kernel keeps no per-block layout
         else:
-            B = cp.empty((p, p + 1), dtype=dtype)
+            B = cp.empty((p, p + 1), dtype=cp.float64)  # Intentional float64: the Gram entries are written in double precision
             total = p * (p + 1)
             threads = threads_for(_kernel(cp, real), total)
-            _kernel(cp, real)(((total + threads - 1) // threads,), (threads,), (A, tt, cp.int64(n), cp.int32(p), pivot_x, pivot_y, dtype(float(alpha)), B))
+            _kernel(cp, real)(((total + threads - 1) // threads,), (threads,), (A, tt, cp.int64(n), cp.int32(p), pivot_x, np.float64(pivot_y), np.float64(alpha), B))
     mu64 = col_sum / n  # Intentional float64: the means are carried in double precision
     ym = y_sum / n
     if split:
         B64 = Bd.reshape(p, p + 1)
         B64[cp.arange(p), cp.arange(p)] += float(alpha)
     else:
-        B64 = B.astype(cp.float64)  # Intentional float64: the solve runs in double precision
+        B64 = B  # the Gram entries are already double precision
     shift = mu64 - pivot_x.astype(cp.float64)  # Intentional float64: pivot offset of the column means
     B64[:, :p] -= n * cp.outer(shift, shift)
-    B64[:, p] -= n * shift * (ym - float(pivot_y))
+    B64[:, p] -= n * shift * (ym - pivot_y)
     mu = mu64
     try:
         w = cp.linalg.solve(B64[:, :p], B64[:, p])

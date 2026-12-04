@@ -103,3 +103,14 @@ Launches per call: 59.0 kernel launches (590 over 10 calls; the copies are liste
 | `dtrsv_init_up(int*, int)` | 0.015627 | 3.23% | 0.00% | 12.50% | 777.96MB/s | 225.34MB/s |
 
 Device peak 112 GB/s (GTX 1050 Ti, sm_61).
+
+## Float32 design over the bus (2026-12-04)
+
+HtoD was 35.6% of the device time. `fit_ridge_closed_form_dev(real="auto")` keeps a float32 design in float32 on the device (cupy converted it to float64 on the host first, doubling the bytes) and always carries the target in float64; the kernels widen each value to 64 bits, which is what the host does to the same float32 values, so the fit is unchanged (agreement 1e-6 relative in the test). The Gram buffer of the serial kernel is double precision. Float32 design, 16 columns, whole call:
+
+| Rows | float64 upload | float32 upload |
+|---|---|---|
+| 200000 | 26.4 ms | 18.5 ms |
+| 2000000 | 238.1 ms | 163.1 ms |
+
+A float64 design (the probe classes standardise in float64 on purpose) is unchanged. Credit parsimony keeps its float64 target in the same `[1, design, y]` block, so it has no float32 path; its other re-upload (a new column subset per elimination call) needs a resident design shared by the calls and is left open.

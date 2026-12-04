@@ -104,3 +104,27 @@ def test_device_fit_with_large_offset_and_blocks(monkeypatch):
     w_d, b_d = D.fit_ridge_closed_form_dev(X, y, 1.0)
     np.testing.assert_allclose(cp.asnumpy(w_d), w_h, rtol=1e-5, atol=1e-7)
     assert b_d == pytest.approx(b_h, rel=1e-5, abs=1e-5)
+
+
+@pytest.mark.parametrize("variant", ["split", "serial"])
+@pytest.mark.parametrize("n,p", [(3_000, 4), (5_000, 16)])
+def test_float32_design_is_carried_as_float32_and_equals_host(monkeypatch, variant, n, p):
+    """A float32 design goes up as float32 (``real="auto"``) with a float64 target, and the fit equals the host fit of the same float32 values."""
+    cp = _device_or_skip()
+    X, y = _problem(n, p)
+    X32 = X.astype(np.float32)
+    uploaded: list = []
+    real_asarray = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the dtype each upload asks for, then upload."""
+        uploaded.append(np.dtype(kw.get("dtype", getattr(a, "dtype", None))).name)
+        return real_asarray(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    got = D.fit_ridge_closed_form_dev(X32, y, 1.0, variant=variant)
+    monkeypatch.undo()
+    assert uploaded[:2] == ["float32", "float64"]
+    ref = R.fit_ridge_closed_form(X32, y, 1.0)
+    np.testing.assert_allclose(cp.asnumpy(got[0]), ref[0], rtol=1e-6, atol=1e-9)
+    assert got[1] == pytest.approx(ref[1], rel=1e-6, abs=1e-9)
