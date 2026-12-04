@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 _SWEEP_ROWS = [20_000, 100_000, 400_000, 1_600_000]
 #: pre-sweep floor of the row-count fallback (the measured crossover)
 DEVICE_FALLBACK_ROWS = 100_000
-_SALT = 1
+_SALT = 2
 
 
 def _sweep_inputs(dims: dict) -> tuple:

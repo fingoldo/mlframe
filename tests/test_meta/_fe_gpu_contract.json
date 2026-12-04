@@ -250,6 +250,7 @@
     "_tail_dependence_gpu",
     "_target_encoding_fe_twin_gpu",
     "_target_encoding_order_stats",
+    "_target_encoding_order_stats_twin_gpu",
     "_target_mix_gate",
     "_temporal_agg_fe_rolling",
     "_temporal_agg_fe_twin_gpu",
@@ -458,8 +459,7 @@
     "_fe_credit_parsimony_twin_gpu",
     "_fe_probe_ridge_twin_gpu",
     "_hermite_robust_twin_gpu",
-    "_sliced_inverse_regression_fe_twin_gpu",
-    "_target_encoding_order_stats_twin_gpu"
+    "_sliced_inverse_regression_fe_twin_gpu"
   ],
   "pending_notes": {
     "_fe_accuracy_gate_newton_twin_gpu": [
@@ -485,10 +485,6 @@
     "_sliced_inverse_regression_fe_twin_gpu": [
       "no numba CPU kernel",
       "no column-block streaming"
-    ],
-    "_target_encoding_order_stats_twin_gpu": [
-      "no numba CPU kernel",
-      "no profile record"
     ]
   }
 }

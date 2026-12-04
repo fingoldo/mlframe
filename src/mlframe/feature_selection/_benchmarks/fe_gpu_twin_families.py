@@ -52,7 +52,7 @@ TWIN_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     '_row_stat_fe_twin_gpu': ('_row_stat_fe_ktc', ('_row_stat_fe._standardise_t_njit',)),
     '_sliced_inverse_regression_fe_twin_gpu': ('_sliced_inverse_regression_ktc', ()),
     '_target_encoding_fe_twin_gpu': ('_target_encoding_fe_ktc', ('_numba_utils_fe_kernels._per_cat_centered_moments_njit',)),
-    '_target_encoding_order_stats_twin_gpu': ('_target_encoding_order_stats_ktc', ()),
+    '_target_encoding_order_stats_twin_gpu': ('_target_encoding_order_stats_ktc', ('_target_encoding_order_stats._global_order_stats_njit',)),
     '_temporal_agg_fe_twin_gpu': ('_temporal_agg_fe_ktc', ('_temporal_agg_fe._expanding_stat_past_only_njit', '_welford_njit.welford_push', '_welford_njit.welford_std')),
     '_wavelet_basis_fe_recipes_twin_gpu': ('_wavelet_basis_fe_recipes_ktc', ('_wavelet_basis_fe_recipes_ktc._r2_njit',)),
     '_wavelet_basis_fe_twin_gpu': ('_wavelet_basis_fe_ktc', ('_numba_utils_fe_kernels._codes_by_bisection',)),
