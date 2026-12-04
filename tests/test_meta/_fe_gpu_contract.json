@@ -127,6 +127,7 @@
     "_hermite_prewarp",
     "_hermite_prewarp_gpu_resident",
     "_hermite_robust",
+    "_hermite_robust_twin_gpu",
     "_hinge_basis_fe",
     "_hsic_gpu",
     "_lof_fe",
@@ -458,15 +459,6 @@
     "_wavelet_basis_fe_recipes_ktc": "the tuner entry wavelet_heldout_r2_backend (host_device_sweep over the row count through _ktc_entry, host against device at the recorded equivalence, the host answer stands when the device declines): it holds the sweep inputs and the call-site dispatcher, it owns no kernel; the kernels are in _wavelet_basis_fe_recipes_twin_gpu, tracked in this registry",
     "_numba_utils_fe_kernels": "the host njit kernels the _ktc entries run as their host side (moved out of numba_utils to keep it under the size ceiling): it owns no device kernel and no tuner entry; each kernel's device twin is in the family's _twin_gpu module, tracked in this registry"
   },
-  "pending": [
-    "_hermite_robust_twin_gpu"
-  ],
-  "pending_notes": {
-    "_hermite_robust_twin_gpu": [
-      "no numba CPU kernel",
-      "no column-block streaming",
-      "profile record has no occupancy",
-      "profile record has no whole-GPU throughput / utilization figures"
-    ]
-  }
+  "pending": [],
+  "pending_notes": {}
 }

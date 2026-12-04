@@ -1,14 +1,19 @@
 """GPU twin of ``_hermite_robust._huber_irls_lstsq``: the Huber IRLS loop with every row-wise pass and every order statistic on the device.
 
-Each IRLS iteration is: the residual ``r = y - B c`` (one kernel), the robust scale ``1.4826 * MAD(r)`` (two exact medians, each a bitonic sort
-of the residuals or of their absolute deviations from the median, run as kernel passes), the Huber-weighted normal equations
-``G = B^T diag(w) B`` and ``b = B^T (w y)`` with ``w = rw * min(1, thr / |r|)`` (one kernel, atomics in double), the ``d x d`` solve
-(``cupy.linalg.solve``), and the stop test (one kernel). The host reads one small vector for the scale and one for the stop test per
-iteration. The standard deviation fallback of a degenerate scale is one kernel and read only when the scale is zero.
+Each IRLS iteration is: the residual ``r = y - B c`` (one kernel), the robust scale ``1.4826 * MAD(r)`` (two exact medians, each by radix selection of the residuals or of their absolute deviations from
+the median: eight passes of a 256-bin histogram over the 64-bit order-preserving keys, each followed by a one-thread digit choice, no sort), the Huber-weighted normal equations
+``G = B^T diag(w) B`` and ``b = B^T (w y)`` with ``w = rw * min(1, thr / |r|)`` (one kernel, atomics in double), the ``d x d`` solve (``cupy.linalg.solve``), and the stop test (one kernel). The warm start is
+the plain normal equations of the same kernel (``thr = inf``) while their condition number is moderate, ``cupy.linalg.lstsq`` otherwise. The host reads one small vector for the scale and one for the stop
+test per iteration. The standard deviation fallback of a degenerate scale is one kernel and read only when the scale is zero.
+
+The earlier order statistic, a bitonic sort of the residuals padded to a power of two (50 launches per sort, 63 ms of the 106 ms call at 400k rows), stays as ``order="bitonic"``.
 
 Type-generic source: ``{REAL}`` is the input value type, one compiled module per type. Accumulation and the order statistics are always double.
 Selection equivalence is the bar: the normal equations square the condition number relative to the host ``lstsq``, which is within the
 coefficient tolerance the robust gate uses. The host function stays the fallback for a degenerate solve.
+
+The design goes up in row blocks of at most ``_BLOCK_BYTES`` (the residual vector and the row weights stay resident, 8 bytes a row each): every pass over the design adds into the same accumulators
+or writes its own rows of the residual, so a design larger than the device is re-uploaded block by block per pass; one that fits stays resident.
 """
 
 from __future__ import annotations
@@ -18,10 +23,16 @@ from typing import Any, Optional
 import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
+from .._device_blocks import item_blocks
 from .._twin_launch import threads_for
 from ._hermite_robust import _HUBER_C, _IRLS_MAX_ITER, _IRLS_TOL
 import threading
+import logging
 
+logger = logging.getLogger(__name__)
+
+_BLOCK_BYTES = 256 << 20  # device bytes of one row block of the design block and the target
+_RS_BLOCKS = 240  # blocks of the radix-selection histogram kernel (grid-stride over the rows)
 _SRC = r"""
 extern "C" __global__ void huber_resid_{REAL}(
         const {REAL}* __restrict__ B, const {REAL}* __restrict__ y, const {ACC}* __restrict__ coef,
@@ -74,6 +85,81 @@ extern "C" __global__ void huber_zero({ACC}* __restrict__ buf, const long long m
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i < m) buf[i] = 0.0;
+}
+
+// Radix selection of the element of rank st[1] (0-based, ascending) of the n doubles in a: eight passes over the 64-bit order-preserving keys, the top byte first. st[0] is the key prefix chosen so far,
+// st[1] the rank within the elements that carry it. hist is the 256-bin histogram of the current byte among the elements that carry the prefix.
+__device__ __forceinline__ unsigned long long order_key(const {ACC} v)
+{
+    const unsigned long long u = (unsigned long long)__double_as_longlong(v);
+    return (u >> 63) ? ~u : (u | 0x8000000000000000ULL);
+}
+
+extern "C" __global__ void huber_rs_init(unsigned long long* __restrict__ st, const long long rank, unsigned int* __restrict__ hist)
+{
+    const int t = threadIdx.x;
+    for (int b = t; b < 256; b += blockDim.x) hist[b] = 0u;
+    if (t == 0) { st[0] = 0ULL; st[1] = (unsigned long long)rank; }
+}
+
+extern "C" __global__ void huber_rs_hist(const {ACC}* __restrict__ a, const long long n, const int pass,
+                                          const unsigned long long* __restrict__ st, unsigned int* __restrict__ hist)
+{
+    __shared__ unsigned int sh[256];
+    for (int b = threadIdx.x; b < 256; b += blockDim.x) sh[b] = 0u;
+    __syncthreads();
+    const unsigned long long prefix = st[0];
+    const int shift = 56 - 8 * pass;
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
+        const unsigned long long key = order_key(a[i]);
+        if (pass == 0 || (key >> (shift + 8)) == prefix) atomicAdd(&sh[(unsigned int)((key >> shift) & 255ULL)], 1u);
+    }
+    __syncthreads();
+    for (int b = threadIdx.x; b < 256; b += blockDim.x) if (sh[b]) atomicAdd(&hist[b], sh[b]);
+}
+
+// One thread: the digit that holds the rank, the prefix and the rank within it for the next pass; the histogram is cleared for it.
+extern "C" __global__ void huber_rs_step(unsigned int* __restrict__ hist, unsigned long long* __restrict__ st)
+{
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+    const unsigned long long rank = st[1];
+    unsigned long long cum = 0ULL;
+    int d = 0;
+    for (; d < 255; ++d) {
+        const unsigned long long c = hist[d];
+        if (cum + c > rank) break;
+        cum += c;
+    }
+    st[0] = (st[0] << 8) | (unsigned long long)d;
+    st[1] = rank - cum;
+    for (int b = 0; b < 256; ++b) hist[b] = 0u;
+}
+
+// The selected key, turned back into its value, into scal[slot].
+extern "C" __global__ void huber_rs_store(const unsigned long long* __restrict__ st, const int slot, {ACC}* __restrict__ scal)
+{
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+    const unsigned long long key = st[0];
+    const unsigned long long u = (key >> 63) ? (key & 0x7FFFFFFFFFFFFFFFULL) : ~key;
+    scal[slot] = __longlong_as_double((long long)u);
+}
+
+// The median into scal[slot] from the two middle order statistics scal[4], scal[5] (the same one for an odd n); NaN when any residual is NaN, as the host median.
+extern "C" __global__ void huber_rs_pick(const long long n, const int slot, {ACC}* __restrict__ scal)
+{
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+    if (scal[3] > 0.0) { scal[slot] = __longlong_as_double(0x7FF8000000000000LL); return; }
+    scal[slot] = (n % 2 == 1) ? scal[4] : 0.5 * (scal[4] + scal[5]);
+}
+
+// The buffer of the order statistic, n entries without padding: the residuals (absmode 0) or their absolute deviations from the median scal[0] (absmode 1); NaN residuals counted in scal[3] (absmode 0).
+extern "C" __global__ void huber_rs_fill_{REAL}(const {REAL}* __restrict__ resid, const long long n, {ACC}* __restrict__ scal, const int absmode, {ACC}* __restrict__ a)
+{
+    const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    if (i >= n) return;
+    const {ACC} r = ({ACC})resid[i];
+    if (!absmode && isnan(r)) atomicAdd(&scal[3], 1.0);
+    a[i] = absmode ? fabs(r - scal[0]) : r;
 }
 
 // The sort buffer of the order statistic: the residuals (absmode 0) or their absolute deviations from the median med[0] (absmode 1),
@@ -191,6 +277,12 @@ def _kernels(cp: Any, real: str) -> dict:
                 "pick": mod.get_function("huber_pick"),
                 "moments": mod.get_function(f"huber_moments_{real}"),
                 "check": mod.get_function("huber_check"),
+                "rs_init": mod.get_function("huber_rs_init"),
+                "rs_hist": mod.get_function("huber_rs_hist"),
+                "rs_step": mod.get_function("huber_rs_step"),
+                "rs_store": mod.get_function("huber_rs_store"),
+                "rs_pick": mod.get_function("huber_rs_pick"),
+                "rs_fill": mod.get_function(f"huber_rs_fill_{real}"),
             }
         return _KERNELS[real]
 
@@ -229,66 +321,120 @@ def _sort_on_device(ks: dict, buf: Any, src: Any, n: int, N: int, absmode: int, 
         k <<= 1
 
 
-def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
-    """Device twin of ``_huber_irls_lstsq``: same arguments, same return (coefficient vector or None)."""
+def _radix_median(ks: dict, buf: Any, n: int, slot: int, scal: Any, st: Any, hist: Any) -> None:
+    """The median of the ``n`` entries of ``buf`` into ``scal[slot]`` by radix selection of the one (odd ``n``) or two (even ``n``) middle order statistics."""
+    ranks = [(n - 1) // 2] if n % 2 == 1 else [n // 2 - 1, n // 2]
+    grid = (max(1, min(_RS_BLOCKS, (n + 255) // 256)),)
+    for idx, rank in enumerate(ranks):
+        ks["rs_init"]((1,), (256,), (st, np.int64(rank), hist))
+        for pass_ in range(8):
+            ks["rs_hist"](grid, (256,), (buf, np.int64(n), np.int32(pass_), st, hist))  # launch-ok: grid-stride over the rows with a 256-bin shared histogram; the block size is the bin count's multiple
+            ks["rs_step"]((1,), (1,), (hist, st))
+        ks["rs_store"]((1,), (1,), (st, np.int32(4 + idx), scal))
+    ks["rs_pick"]((1,), (1,), (np.int64(n), np.int32(slot), scal))
+
+
+def _median_and_mad_radix(ks: dict, resid: Any, buf_a: Any, buf_b: Any, scal: Any, n: int, st: Any, hist: Any, t_fill: int) -> "tuple[float, float]":
+    """The median of the residuals and the median of their absolute deviations from it, both exact (radix selection on the device, no sort); one read."""
+    ks["zero"]((1,), (1,), (scal[3:], np.int64(1)))
+    ks["rs_fill"](_blocks(n, t_fill), (t_fill,), (resid, np.int64(n), scal, np.int32(0), buf_a))
+    _radix_median(ks, buf_a, n, 0, scal, st, hist)
+    ks["rs_fill"](_blocks(n, t_fill), (t_fill,), (resid, np.int64(n), scal, np.int32(1), buf_b))
+    _radix_median(ks, buf_b, n, 1, scal, st, hist)
+    med, mad = scal.get()[:2]
+    return float(med), float(mad)
+
+
+def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[np.ndarray] = None, order: str = "radix") -> Optional[np.ndarray]:
+    """Device twin of ``_huber_irls_lstsq``: same arguments, same return (coefficient vector or None). ``order="bitonic"`` runs the earlier sort-based medians."""
     import cupy as cp
 
-    Bd = cp.ascontiguousarray(cp.asarray(B, dtype=cp.float64))  # Intentional float64: least-squares solve kept double for conditioning, as the host
-    yd = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64))  # Intentional float64: same precision as the design block
-    if Bd.ndim != 2 or Bd.shape[0] != yd.shape[0] or Bd.shape[0] < Bd.shape[1]:
+    n, d = int(B.shape[0]), int(B.shape[1]) if len(B.shape) == 2 else 0
+    if len(B.shape) != 2 or n != int(y.shape[0]) or n < d:
         return None
-    n, d = (int(v) for v in Bd.shape)
     rw_dev = None
     if row_weight is not None:
         rw = cp.asarray(row_weight, dtype=cp.float64).reshape(-1)  # Intentional float64: row weights enter the normal equations, same precision as the host solve
         if int(rw.shape[0]) == n:
             rw_dev = cp.ascontiguousarray(rw)
     ks = _kernels(cp, "double")
-    threads = block_size_for(ks["resid"], work_items=n)
-    grid_n = _blocks(n, threads)
+    blocks = item_blocks(cp, n, (d + 1) * 8, _BLOCK_BYTES)
+    kept: list = []  # a single block stays on the device for every pass
+
+    def block_of(r0: int, r1: int) -> tuple:
+        """The design block and the target of rows ``r0:r1`` on the device (the one resident block when there is just one)."""
+        if kept:
+            return kept[0]
+        Bb = cp.ascontiguousarray(cp.asarray(B[r0:r1], dtype=cp.float64))  # Intentional float64: least-squares solve kept double for conditioning, as the host
+        yb = cp.ascontiguousarray(cp.asarray(y[r0:r1], dtype=cp.float64))  # Intentional float64: same precision as the design block
+        if len(blocks) == 1:
+            kept.append((Bb, yb))
+        return Bb, yb
+
+    threads = block_size_for(ks["resid"], work_items=min(n, blocks[0][1] - blocks[0][0]))
     N = 1 << max(1, (n - 1).bit_length())
     t_sort = threads_for(ks["fill"], N)
+    t_fill = threads_for(ks["rs_fill"], n)
     t_zero = threads_for(ks["zero"], d * d + d)
     # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
     rw_arg = rw_dev if rw_dev is not None else cp.zeros(1, dtype=cp.float64)
     has_rw = np.int32(1 if rw_dev is not None else 0)
     # buffers of one solve, reused by every iteration
-    # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-    resid = cp.empty(n, dtype=cp.float64)
-    # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-    sort_a = cp.empty(N, dtype=cp.float64)
-    # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-    sort_b = cp.empty(N, dtype=cp.float64)
-    # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-    scal = cp.zeros(4, dtype=cp.float64)  # median, MAD, standard deviation (the fallback scale), NaN count of the residuals
-    # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-    gb = cp.zeros(d * d + d, dtype=cp.float64)  # the Gram matrix (row-major) then the right-hand side
-    # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-    out3 = cp.zeros(3, dtype=cp.float64)
+    resid = cp.empty(n, dtype=cp.float64)  # Intentional float64: residuals of the double precision solve
+    if order == "bitonic":
+        sort_a = cp.empty(N, dtype=cp.float64)  # Intentional float64: order-statistic buffer padded to a power of two
+        sort_b = cp.empty(N, dtype=cp.float64)  # Intentional float64: as above
+    else:
+        sort_a = cp.empty(n, dtype=cp.float64)  # Intentional float64: order-statistic buffer, the residuals
+        sort_b = cp.empty(n, dtype=cp.float64)  # Intentional float64: order-statistic buffer, their absolute deviations
+    scal = cp.zeros(6, dtype=cp.float64)  # median, MAD, standard deviation (the fallback scale), NaN count of the residuals, the two middle order statistics
+    st = cp.zeros(2, dtype=cp.uint64)  # radix selection state: key prefix, rank within it
+    hist = cp.zeros(256, dtype=cp.uint32)
+    gb = cp.zeros(d * d + d, dtype=cp.float64)  # Intentional float64: the Gram matrix (row-major) then the right-hand side
+    out3 = cp.zeros(3, dtype=cp.float64)  # Intentional float64: stop-test scalars
     G = gb[: d * d].reshape(d, d)
     bvec = gb[d * d :]
-
-    # Warm start: OLS with rows scaled by the row weight itself (not its root), as the host ``_ols_lstsq`` call does.
-    if rw_dev is not None:
-        coef = cp.linalg.lstsq(Bd * rw_dev[:, None], yd * rw_dev, rcond=None)[0]
-    else:
-        coef = cp.linalg.lstsq(Bd, yd, rcond=None)[0]
-    if not bool(cp.all(cp.isfinite(coef))):
-        return None
-    prev = coef
     gb_grid = _blocks(d * d + d, t_zero)
+
+    def normal_equations(thr: float, weights: Any, use_weights: Any, resid_arg: Any) -> None:
+        """Zero the accumulators and add the Huber-weighted normal equations of every row block."""
+        ks["zero"](gb_grid, (t_zero,), (gb, np.int64(d * d + d)))
+        for r0, r1 in blocks:
+            Bb, yb = block_of(r0, r1)
+            ks["normal"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, resid_arg[r0:r1], weights[r0:r1] if use_weights else weights, use_weights, float(thr), np.int64(r1 - r0), np.int64(d), G, bvec))
+
+    # Warm start: OLS with rows scaled by the row weight itself (not its root), as the host ``_ols_lstsq`` call does: the plain normal equations carry its square.
+    coef = None
+    Bd0, yd0 = block_of(*blocks[0])
+    normal_equations(float("inf"), rw_arg * rw_arg if rw_dev is not None else rw_arg, has_rw, resid)
+    try:
+        if float(cp.linalg.cond(G)) <= 1e11:
+            coef = cp.linalg.solve(G, bvec)
+    except Exception as exc:  # singular warm start: the SVD least-squares below decides
+        logger.debug("huber_irls_lstsq_dev: normal-equation warm start failed (%s: %s)", type(exc).__name__, exc)
+    if coef is None or not bool(cp.all(cp.isfinite(coef))):
+        Bfull = Bd0 if len(blocks) == 1 else cp.ascontiguousarray(cp.asarray(B, dtype=cp.float64))  # Intentional float64: least-squares solve kept double
+        yfull = yd0 if len(blocks) == 1 else cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64))  # Intentional float64: same precision
+        coef = cp.linalg.lstsq(Bfull * rw_dev[:, None], yfull * rw_dev, rcond=None)[0] if rw_dev is not None else cp.linalg.lstsq(Bfull, yfull, rcond=None)[0]
+        if not bool(cp.all(cp.isfinite(coef))):
+            return None
+    prev = coef
     keep_prev = False  # a failed re-solve or a non-finite iterate hands back the last good coefficient
     for _ in range(_IRLS_MAX_ITER):
-        ks["resid"](grid_n, (threads,), (Bd, yd, coef, np.int64(n), np.int64(d), resid))
+        for r0, r1 in blocks:
+            Bb, yb = block_of(r0, r1)
+            ks["resid"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, coef, np.int64(r1 - r0), np.int64(d), resid[r0:r1]))
         # the robust scale: one read of the median and the MAD
-        _, mad = _median_and_mad(ks, resid, sort_a, sort_b, scal, n, N, t_sort)
+        if order == "bitonic":
+            _, mad = _median_and_mad(ks, resid, sort_a, sort_b, scal, n, N, t_sort)
+        else:
+            _, mad = _median_and_mad_radix(ks, resid, sort_a, sort_b, scal, n, st, hist, t_fill)
         s = 1.4826 * mad
         if s <= 1e-12:
             ks["moments"]((1,), (1,), (resid, np.int64(n), scal))
             sd = float(scal.get()[2])
             s = sd if sd > 1e-12 else 1e-12
-        ks["zero"](gb_grid, (t_zero,), (gb, np.int64(d * d + d)))
-        ks["normal"](grid_n, (threads,), (Bd, yd, resid, rw_arg, has_rw, float(_HUBER_C * s), np.int64(n), np.int64(d), G, bvec))
+        normal_equations(_HUBER_C * s, rw_arg, has_rw, resid)
         try:
             new = cp.linalg.solve(G, bvec)
         except Exception:  # singular re-solve: host keeps the last good coefficient
@@ -306,12 +452,10 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
         prev = coef
         coef = new
     if keep_prev:
-        # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
-        return cp.asnumpy(prev).astype(np.float64)  # type: ignore[no-any-return]
+        return cp.asnumpy(prev).astype(np.float64)  # type: ignore[no-any-return]  # Intentional float64: coefficient output of the double precision solve
     if not bool(cp.all(cp.isfinite(coef))):
         return None
-    # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; coefficient output
-    return cp.asnumpy(coef).astype(np.float64)  # type: ignore[no-any-return]
+    return cp.asnumpy(coef).astype(np.float64)  # type: ignore[no-any-return]  # Intentional float64: coefficient output of the double precision solve
 
 
 __all__ = ["huber_irls_lstsq_dev"]

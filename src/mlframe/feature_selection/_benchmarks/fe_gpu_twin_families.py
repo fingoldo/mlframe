@@ -32,7 +32,7 @@ TWIN_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     '_fe_synergy_screen_twin_gpu': ('_fe_synergy_screen_ktc', ('_fe_synergy_screen._combo_mm_mi_njit',)),
     '_fe_usability_signal_twin_gpu': ('_fe_usability_signal_ktc', ('_fe_usability_signal._abs_pearson_njit',)),
     '_group_distance_fe_twin_gpu': ('_group_distance_fe_ktc', ('_group_distance_fe._wasserstein1_groups_kernel', '_group_distance_fe_ktc._kl_rows_njit')),
-    '_hermite_robust_twin_gpu': ('_hermite_robust_ktc', ()),
+    '_hermite_robust_twin_gpu': ('_hermite_robust_ktc', ('_numba_utils_fe_kernels.huber_normal_njit',)),
     '_lof_fe_twin_gpu': ('_lof_scores_ktc', ('_lof_fe._lof_density_njit',)),
     '_mahalanobis_density_fe_twin_gpu': ('_mahalanobis_density_fe_ktc', ('_mahalanobis_density_fe._mahalanobis_d2_njit',)),
     '_mi_greedy_fe_twin_gpu': ('_mi_greedy_fe_ktc', ('_mi_greedy_fe_ktc._binary_njit',)),

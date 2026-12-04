@@ -46,7 +46,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     return B, y, np.empty(0)
 
 
-_SPEC, _auto = column_entry(__name__, "huber_irls_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-5, atol=1e-7, salt=1)
+_SPEC, _auto = column_entry(__name__, "huber_irls_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-5, atol=1e-7, salt=2)
 
 
 def huber_irls_auto(B: np.ndarray, y: np.ndarray, row_weight: "np.ndarray | None" = None) -> "np.ndarray | None":

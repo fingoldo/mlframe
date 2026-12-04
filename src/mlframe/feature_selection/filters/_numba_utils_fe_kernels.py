@@ -455,3 +455,45 @@ def sir_moments_njit(X, lab, n_slices, nchunk):
             for j in range(p):
                 M[i, j] += w * di * (S[h, j] / cnt[h] - mean[j])
     return mean, Sigma, M
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def huber_residual_njit(B, y, coef):
+    """``y - B @ coef`` of a float64 design ``B`` (rows, d), summed column by column per row, in parallel over the rows."""
+    n, d = B.shape
+    out = np.empty(n)  # Intentional float64: residuals of a double precision solve
+    for i in prange(n):
+        s = y[i]
+        for k in range(d):
+            s -= B[i, k] * coef[k]
+        out[i] = s
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def huber_normal_njit(B, y, resid, rw, has_rw, thr, nchunk):
+    """Huber-weighted normal equations ``(G, b)`` of a float64 design ``B`` (rows, d): ``G = sum w x x'`` and ``b = sum w x y`` with ``w = min(1, thr / |resid|) * rw`` (``rw`` read only when ``has_rw``), the
+    upper triangle summed over row chunks in parallel and mirrored at the end. ``thr = inf`` gives the plain (``rw``-weighted) normal equations."""
+    n, d = B.shape
+    step = (n + nchunk - 1) // nchunk
+    Gc = np.zeros((nchunk, d, d))  # Intentional float64: weighted Gram in double precision
+    bc = np.zeros((nchunk, d))  # Intentional float64: weighted moment in double precision
+    for c in prange(nchunk):
+        for i in range(c * step, min(n, (c + 1) * step)):
+            a = abs(resid[i])
+            w = thr / a if a > thr else 1.0
+            if has_rw:
+                w *= rw[i]
+            if not w > 0.0:
+                w = 0.0
+            wy = w * y[i]
+            for p in range(d):
+                wp = w * B[i, p]
+                bc[c, p] += B[i, p] * wy
+                for q in range(p, d):
+                    Gc[c, p, q] += wp * B[i, q]
+    G = Gc.sum(0)
+    for p in range(d):
+        for q in range(p):
+            G[p, q] = G[q, p]
+    return G, bc.sum(0)
