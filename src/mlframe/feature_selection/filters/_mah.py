@@ -547,7 +547,9 @@ def mah_mi(x: np.ndarray, y: np.ndarray, *, initial_k: int = 16, return_sci: boo
         marg_y = merged.sum(axis=0)
         sci_marg = _stochastic_complexity(marg_x) + _stochastic_complexity(marg_y)
         return max(0.0, float(sci_marg - sci_joint) / float(n))
-    return max(0.0, float(_mi_from_joint(merged)))
+    from ._mah_ktc import mi_from_joint_auto
+
+    return max(0.0, mi_from_joint_auto(merged))
 
 
 __all__ = ["mah_mi", "mah_bin_edges"]

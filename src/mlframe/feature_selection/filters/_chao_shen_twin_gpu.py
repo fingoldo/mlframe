@@ -15,6 +15,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} block_sum_cs({ACC} v, {ACC}* red)
@@ -115,15 +119,17 @@ extern "C" __global__ void chao_shen_mi_{REAL}(const long long* __restrict__ joi
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The fused kernel, compiled once; the accumulator is double on every device."""
-    if "double" not in _MODULES:
-        _MODULES["double"] = cp.RawModule(code=_SRC.replace("{ACC}", "double").replace("{REAL}", "double"), options=("--std=c++14",)).get_function(
-            "chao_shen_mi_double"
-        )
-    return _MODULES["double"]
+    with _CACHE_LOCK:
+        if "double" not in _MODULES:
+            _MODULES["double"] = cp.RawModule(code=_SRC.replace("{ACC}", "double").replace("{REAL}", "double"), options=("--std=c++14",)).get_function(
+                "chao_shen_mi_double"
+            )
+        return _MODULES["double"]
 
 
 def chao_shen_mi_dev(joint: np.ndarray) -> "float | None":
@@ -138,16 +144,17 @@ def chao_shen_mi_dev(joint: np.ndarray) -> "float | None":
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception:
+    except Exception as exc:
+        logger.debug("chao_shen_mi_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
-    joint = np.ascontiguousarray(joint, dtype=np.int64)
+    joint = cp.ascontiguousarray(cp.asarray(joint, dtype=cp.int64))
     kx, ky = int(joint.shape[0]), int(joint.shape[1])
     if kx < 1 or ky < 1:
         return 0.0
-    dev = cp.asarray(joint.ravel())
+    dev = joint.ravel()
     rows = cp.zeros(kx, dtype=cp.int64)
     cols = cp.zeros(ky, dtype=cp.int64)
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kernel = _kernel(cp)
     threads = threads_for(kernel, kx * ky)
     kernel((1,), (threads,), (dev, cp.int32(kx), cp.int32(ky), rows, cols, out), shared_mem=threads * 8)

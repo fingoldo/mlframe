@@ -205,6 +205,15 @@ def _wasserstein1_all_groups(x: np.ndarray, fin_order: np.ndarray, gid: np.ndarr
         return out
 
 
+def _group_bin_counts(bin_idx: np.ndarray, group_rows: dict, n_bins: int) -> np.ndarray:
+    """``(groups, n_bins)`` per-bin counts of the rows of every group, the rows outside the global bins (index -1) left out."""
+    counts = np.zeros((len(group_rows), n_bins), dtype=np.int64)
+    for gi, rows in enumerate(group_rows.values()):
+        rb = bin_idx[rows]
+        counts[gi] = np.bincount(rb[rb >= 0], minlength=n_bins)
+    return counts
+
+
 def _wasserstein1(group_vals: np.ndarray, global_sorted: np.ndarray) -> float:
     """Wasserstein-1 (earth-mover) distance between the group's empirical
     distribution and the global one, via the integral of |CDF_group - CDF_global|.
@@ -339,6 +348,31 @@ def _lookups_from_device(dev: tuple, gi: int, key: str, global_mean: float, glob
         z_lookup[key] = kl_lookup[key] = w_lookup[key] = 0.0
 
 
+def _w1_all_groups(x, group_rows: dict, global_sorted, num_col: str, fin_order: dict, order_lock) -> "np.ndarray | None":
+    """Wasserstein-1 of every group against the global column in one batch call, or ``None`` when the batch path is off (no numba, empty column, env switch)."""
+    if not (_HAVE_NUMBA and global_sorted.size and os.environ.get("MLFRAME_GROUP_DISTANCE_W1_BATCH", "1").strip() != "0"):
+        return None
+    # one parallel W1 call for every group of the pair instead of a sort + merge per group; the output is identical. Alone it tied the per-group
+    # path (100k rows x 5 group x 20 numeric columns: 0.94-0.97 s vs 0.96 s), but in a full fit the per-group sorts compete with the
+    # other FE stages for the cores: warm all-families 100k x 100 fits, one process, 80.8 / 93.6 s batched against 84.4 s (seed 10) and
+    # 101.4-102.6 s (seed 11, earlier runs; one outlier at 146.7 s) per group. MLFRAME_GROUP_DISTANCE_W1_BATCH=0 turns it off.
+    gid = np.empty(x.size, dtype=np.int64)
+    for gi, rows in enumerate(group_rows.values()):
+        gid[rows] = gi
+    with order_lock:
+        order = fin_order.get(num_col)
+    if order is None:
+        # the finite rows in ascending value order, ties in row order: a radix order of the finite values (3x a stable comparison argsort, NaN and inf never enter it)
+        finite_rows = np.flatnonzero(np.isfinite(x))
+        order = finite_rows[radix_order_f64(np.ascontiguousarray(x[finite_rows], dtype=np.float64))]  # Intentional float64: radix_order_f64 takes float64 keys
+        with order_lock:
+            fin_order[num_col] = order
+    from ._group_distance_fe_ktc import wasserstein1_groups_auto
+
+    w_all = wasserstein1_groups_auto(x, gid, len(group_rows), global_sorted, order)
+    return w_all
+
+
 @fe_timed("group_distance")
 def generate_group_distance_features(
     X: pd.DataFrame,
@@ -394,24 +428,12 @@ def generate_group_distance_features(
         z_lookup: dict[str, float] = {}
         kl_lookup: dict[str, float] = {}
         w_lookup: dict[str, float] = {}
-        w_all = None
-        if dev is None and _HAVE_NUMBA and global_sorted.size and os.environ.get("MLFRAME_GROUP_DISTANCE_W1_BATCH", "1").strip() != "0":
-            # one parallel W1 call for every group of the pair instead of a sort + merge per group; the output is identical. Alone it tied the per-group
-            # path (100k rows x 5 group x 20 numeric columns: 0.94-0.97 s vs 0.96 s), but in a full fit the per-group sorts compete with the
-            # other FE stages for the cores: warm all-families 100k x 100 fits, one process, 80.8 / 93.6 s batched against 84.4 s (seed 10) and
-            # 101.4-102.6 s (seed 11, earlier runs; one outlier at 146.7 s) per group. MLFRAME_GROUP_DISTANCE_W1_BATCH=0 turns it off.
-            gid = np.empty(x.size, dtype=np.int64)
-            for gi, rows in enumerate(group_rows.values()):
-                gid[rows] = gi
-            with _ORDER_LOCK:
-                order = _fin_order.get(num_col)
-            if order is None:
-                # the finite rows in ascending value order, ties in row order: a radix order of the finite values (3x a stable comparison argsort, NaN and inf never enter it)
-                finite_rows = np.flatnonzero(np.isfinite(x))
-                order = finite_rows[radix_order_f64(np.ascontiguousarray(x[finite_rows], dtype=np.float64))]  # Intentional float64: radix_order_f64 takes float64 keys
-                with _ORDER_LOCK:
-                    _fin_order[num_col] = order
-            w_all = _wasserstein1_all_groups(x, order, gid, len(group_rows), global_sorted)
+        w_all = None if dev is not None else _w1_all_groups(x, group_rows, global_sorted, num_col, _fin_order, _ORDER_LOCK)
+        kl_all = None
+        if dev is None and _bin_idx is not None:
+            from ._group_distance_fe_ktc import kl_from_bin_counts_auto
+
+            kl_all = kl_from_bin_counts_auto(_group_bin_counts(_bin_idx, group_rows, global_edges.size - 1), global_hist)
         for gi_key, (key, rows) in enumerate(group_rows.items()):
             if dev is not None:
                 _lookups_from_device(dev, gi_key, key, global_mean, global_std, global_hist, z_lookup, kl_lookup, w_lookup)
@@ -420,11 +442,10 @@ def generate_group_distance_features(
             fin = vals[np.isfinite(vals)]
             if fin.size >= _MIN_GROUP_SIZE:
                 z_lookup[key] = float((np.mean(fin) - global_mean) / global_std)
-                if _bin_idx is None:
+                if kl_all is None:
                     kl_lookup[key] = _kl_divergence(fin, global_edges, global_hist)
                 else:
-                    _rb = _bin_idx[rows]
-                    kl_lookup[key] = _kl_from_bin_counts(np.bincount(_rb[_rb >= 0], minlength=global_edges.size - 1), global_hist)
+                    kl_lookup[key] = float(kl_all[gi_key])
                 w_lookup[key] = float(w_all[gi_key]) if w_all is not None else _wasserstein1(fin, global_sorted)
             else:
                 z_lookup[key] = 0.0

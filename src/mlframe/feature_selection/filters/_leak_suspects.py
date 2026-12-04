@@ -59,6 +59,8 @@ def leak_score(column: np.ndarray, y: np.ndarray) -> float:
 
 def record_leak_suspects(estimator: Any, X: Any, y: Any) -> list:
     """Score the selected raw numeric columns of the fitted ``estimator`` against ``y``, store the suspects in ``estimator.leak_suspects_`` and warn once naming them; returns the suspects."""
+    from ._leak_suspects_ktc import leak_score_auto
+
     suspects: list = []
     try:
         names = [str(c) for c in estimator.feature_names_in_]
@@ -69,7 +71,7 @@ def record_leak_suspects(estimator: Any, X: Any, y: Any) -> list:
             values = np.asarray(col.to_numpy() if hasattr(col, "to_numpy") else col)
             if values.dtype.kind not in "fiub":
                 continue
-            score = leak_score(values.astype(np.float64), y_arr)  # Intentional float64: rank-based, ties detected on the exact values
+            score = leak_score_auto(values.astype(np.float64), y_arr)  # Intentional float64: rank-based, ties detected on the exact values
             if score >= SUSPECT_SCORE:
                 suspects.append((name, round(score, 4)))
     except Exception as e:  # nosec B110 - a diagnostic must never break a fit

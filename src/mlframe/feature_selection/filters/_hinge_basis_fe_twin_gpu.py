@@ -15,6 +15,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void segmented_sse(const {ACC}* __restrict__ x, const {ACC}* __restrict__ y, const long long n, const {ACC}* __restrict__ taus,
@@ -55,14 +56,16 @@ extern "C" __global__ void segmented_sse(const {ACC}* __restrict__ x, const {ACC
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The segmented SSE kernel, compiled once for double precision."""
-    if "sse" not in _MODULES:
-        # Intentional float64: the normal equations and the residual are formed in double precision
-        _MODULES["sse"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("segmented_sse")
-    return _MODULES["sse"]
+    with _CACHE_LOCK:
+        if "sse" not in _MODULES:
+            # Intentional float64: the normal equations and the residual are formed in double precision
+            _MODULES["sse"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("segmented_sse")
+        return _MODULES["sse"]
 
 
 def segmented_sse_dev(x: np.ndarray, y: np.ndarray, taus: "np.ndarray | list") -> "np.ndarray | None":
@@ -73,11 +76,11 @@ def segmented_sse_dev(x: np.ndarray, y: np.ndarray, taus: "np.ndarray | list") -
 
     # Intentional float64: the fit is evaluated at double precision on the host path too
     xh = np.ascontiguousarray(np.asarray(x, dtype=np.float64).ravel())
-    yh = np.ascontiguousarray(np.asarray(y, dtype=np.float64).ravel())
+    yh = np.ascontiguousarray(np.asarray(y, dtype=np.float64).ravel())  # Intentional float64: the twin's statistic is compared with the host at double precision
     th = np.ascontiguousarray(np.asarray(taus, dtype=np.float64).ravel())
     n, T = xh.size, th.size
     kern = _kernel(cp)
-    out = cp.empty(T, dtype=cp.float64)
+    out = cp.empty(T, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(kern, T)
     kern(((T + t - 1) // t,), (t,), (cp.asarray(xh), cp.asarray(yh), cp.int64(n), cp.asarray(th), cp.int32(T), out))
     return out.get()

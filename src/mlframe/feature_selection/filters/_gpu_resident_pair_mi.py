@@ -633,9 +633,9 @@ def grand_fused_pair_mi_fused(
     Returns ``(names, fe_mi)``. Raises if cupy is unavailable (caller gates)."""
     import cupy as cp
 
+    from ._batch_mi_noise_gate_ktc import gate_from_mi_auto
     from .batch_mi_noise_gate_gpu import (
         _build_shuffle_matrix,
-        _gate_from_mi,
         _mi_columns_from_counts_cpu,
     )
 
@@ -649,7 +649,7 @@ def grand_fused_pair_mi_fused(
     )
     original_mi = np.concatenate(original_mi_parts) if original_mi_parts else np.empty(0)
     perm_mis = [np.concatenate(perm_mi_parts[p]) for p in range(nperm)] if original_mi_parts else []
-    fe_mi = _gate_from_mi(original_mi, perm_mis, nperm, float(min_nonzero_confidence))
+    fe_mi = gate_from_mi_auto(original_mi, perm_mis, nperm, float(min_nonzero_confidence))
     return _candidate_names(), fe_mi
 
 

@@ -66,7 +66,7 @@ from mlframe.feature_selection.filters._internals import unique_inverse_dense
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 
-from ._fold_cell_stats import fold_cell_sum_cnt
+from ._fold_cell_stats_ktc import fold_cell_sum_cnt_auto as fold_cell_sum_cnt
 from ._target_encoding_fe import _column_to_str, _smooth, column_string_codes, sorted_string_codes
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed

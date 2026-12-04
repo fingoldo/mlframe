@@ -2,12 +2,14 @@
 
 The host keeps the distinct values as their ranks when the column has at most ``nbins`` distinct values (``searchsorted`` left), and
 otherwise bins by the ``nbins - 1`` interior linear quantiles (``np.digitize``, right open). The distinct values and the quantile edges come
-from the fused rank selection of ``_target_encoding_order_stats_twin_gpu`` (keys and bisection, no sort), and one fused kernel counts, for
+from the fused rank selection of ``_target_encoding_order_stats_twin_gpu`` (keys and one device sort of the keys), and one fused kernel counts, for
 each element, the edges below it (strict for the rank codes, at or below for the digitize codes).
 
 ``{REAL}`` is the value type (``real`` argument, default float64); the edges and accumulators are ``{ACC}`` (Intentional float64: the
 quantile edges are interpolated at double resolution, as the host does). Block size from ``threads_for``. Returns an int64 device array, or
 ``None`` without CUDA.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it.
 """
 
 from __future__ import annotations
@@ -16,8 +18,12 @@ from typing import Any, Optional
 
 import numpy as np
 
-from ._target_encoding_order_stats_twin_gpu import count_le, key_to_double, keys_of, select_keys
+from ._target_encoding_order_stats_twin_gpu import count_le, key_to_double, keys_of, select_keys, sorted_keys
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void xcodes_count_{REAL}(const {REAL}* __restrict__ x, const long long n, const {ACC}* __restrict__ edges,
@@ -33,6 +39,7 @@ extern "C" __global__ void xcodes_count_{REAL}(const {REAL}* __restrict__ x, con
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _cupy() -> Any:
@@ -43,16 +50,18 @@ def _cupy() -> Any:
         if cp.cuda.runtime.getDeviceCount() < 1:
             return None
         return cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
 def _module(cp: Any, real: str) -> Any:
     """Compile the fused source once per value type and cache the RawModule in _MODULES."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
+        return _MODULES[real]
 
 
 def x_codes_dev(v: Any, nbins: int = 10, real: str = "double") -> Optional[Any]:
@@ -69,8 +78,9 @@ def x_codes_dev(v: Any, nbins: int = 10, real: str = "double") -> Optional[Any]:
 
     distinct: list = []
     rank = 0
+    sk = sorted_keys(cp, keys, n)  # one sort serves every round of the distinct-value walk
     while len(distinct) <= nbins and rank < n:
-        key = select_keys(cp, keys, n, [rank], real)[0]
+        key = select_keys(cp, keys, n, [rank], real, sorted_keys=sk)[0]
         distinct.append(key)
         c = int(count_le(cp, keys, n, [key], real)[0])
         rank = c
@@ -92,7 +102,7 @@ def x_codes_dev(v: Any, nbins: int = 10, real: str = "double") -> Optional[Any]:
             spans.append((lo, hi, h - lo))
             ranks_needed.update((lo, hi))
         ranks = sorted(ranks_needed)
-        kv = dict(zip(ranks, select_keys(cp, keys, n, ranks, real)))
+        kv = dict(zip(ranks, select_keys(cp, keys, n, ranks, real, sorted_keys=sk)))
         vals = {r: key_to_double(kv[r]) for r in ranks}
         edges_vals = [vals[lo] + frac * (vals[hi] - vals[lo]) for lo, hi, frac in spans]
         strict = 0

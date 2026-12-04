@@ -11,6 +11,8 @@ import os
 
 import numpy as np
 
+from ._fe_dominant_candidate_ktc import entropy_and_bias_auto
+from ._numba_utils_fe_kernels import _code_entropy_njit
 from ._fe_frame_ops import fe_columns, fe_extract_columns, fe_is_numeric_col, fe_stack_columns, fe_subsample_to_pandas
 from typing import Any
 
@@ -80,9 +82,8 @@ def _column_mis(X: Any, names: "list[str]", codes: np.ndarray) -> np.ndarray:
 
 def _entropy_and_bias(codes: np.ndarray) -> "tuple[float, float]":
     """``(H(y), bias of the plug-in MI)`` of the target ``codes`` in nats."""
-    counts = np.bincount(codes)
-    p = counts[counts > 0] / len(codes)
-    return float(-(p * np.log(p)).sum()), (_N_BINS - 1) * (len(p) - 1) / (2.0 * len(codes))
+    h, occupied, _ = _code_entropy_njit(np.ascontiguousarray(codes, dtype=np.int64))
+    return float(h), (_N_BINS - 1) * (occupied - 1) / (2.0 * len(codes))
 
 
 def _screened(X: Any, names: "list[str]", codes: np.ndarray, sample_idx: "np.ndarray | None" = None) -> "list[str]":
@@ -100,7 +101,7 @@ def _screened(X: Any, names: "list[str]", codes: np.ndarray, sample_idx: "np.nda
     else:
         rows = np.linspace(0, n - 1, _SCREEN_ROWS).astype(np.int64)
     sample_codes = codes[rows]
-    h_sample, bias_sample = _entropy_and_bias(sample_codes)
+    h_sample, bias_sample = entropy_and_bias_auto(sample_codes)
     if h_sample <= 0 or h_sample < _SCREEN_MIN_ENTROPY_OVER_BIAS * bias_sample:
         return names
     mi_sample = _column_mis(fe_subsample_to_pandas(X, rows), names, sample_codes)
@@ -116,7 +117,7 @@ def dominant_candidate(X: Any, y: Any, n_rows_min: int = _MIN_ROWS, sample_idx: 
     n = 0 if codes is None else len(codes)
     if codes is None or n < n_rows_min:
         return None
-    h_y, bias = _entropy_and_bias(codes)
+    h_y, bias = entropy_and_bias_auto(codes)
     if h_y <= 0:
         return None
     names = [c for c in fe_columns(X) if fe_is_numeric_col(X, c)]

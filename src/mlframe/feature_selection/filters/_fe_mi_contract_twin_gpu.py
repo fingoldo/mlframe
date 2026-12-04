@@ -4,6 +4,8 @@ One thread per value computes ``rint(mi / quantum) * quantum``. ``rint`` rounds 
 or a non-finite value is returned unchanged. Returns ``None`` without CUDA.
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void quantize_mi_{REAL}(const {REAL}* __restrict__ mi, const long long n, const {REAL} quantum, {REAL}* __restrict__ out)
@@ -24,14 +27,16 @@ extern "C" __global__ void quantize_mi_{REAL}(const {REAL}* __restrict__ mi, con
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The elementwise quantisation kernel compiled for ``real`` (``"double"`` or ``"float"``)."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = mod.get_function(f"quantize_mi_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = mod.get_function(f"quantize_mi_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_available() -> bool:
@@ -50,7 +55,7 @@ def quantize_mi_tiebreak_dev(mi: Any, quantum: float, real: str = "double") -> "
         return None
     import cupy as cp
 
-    dt = cp.float64 if real == "double" else cp.float32
+    dt = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
     m = cp.ascontiguousarray(cp.asarray(mi, dtype=dt).ravel())
     n = int(m.shape[0])
     out = cp.empty(n, dtype=dt)

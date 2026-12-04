@@ -20,6 +20,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _MASK64 = (1 << 64) - 1
 _MAX_GRID = 64
@@ -95,15 +96,17 @@ extern "C" __global__ void parallel_mi_prange_perm(const int* __restrict__ cx, c
 """
 
 _MODULE: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The fused permutation-MI kernel, compiled once (double only, see the module docstring)."""
-    if "k" not in _MODULE:
-        # Intentional float64: the only compiled type, since the statistic is compared at double precision
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", "double"), options=("--std=c++14",))
-        _MODULE["k"] = mod.get_function("parallel_mi_prange_perm")
-    return _MODULE["k"]
+    with _CACHE_LOCK:
+        if "k" not in _MODULE:
+            # Intentional float64: the only compiled type, since the statistic is compared at double precision
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", "double"), options=("--std=c++14",))
+            _MODULE["k"] = mod.get_function("parallel_mi_prange_perm")
+        return _MODULE["k"]
 
 
 def _block(threads: int) -> int:
@@ -127,20 +130,20 @@ def parallel_mi_prange_dev(classes_x: np.ndarray, freqs_x: np.ndarray, classes_y
         return None
     npermutations = int(npermutations)
     if npermutations == 0:
-        return (0, 0, np.empty(0, dtype=np.float64)) if return_stats else (0, 0)
+        return (0, 0, np.empty(0, dtype=np.float64)) if return_stats else (0, 0)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    import cupy as cp
+
+    cx = cp.ascontiguousarray(cp.asarray(classes_x, dtype=cp.int32))
+    cy = cp.ascontiguousarray(cp.asarray(classes_y, dtype=cp.int32))
     # Intentional float64: the statistic is compared with the observed value at double precision
-    cx = np.ascontiguousarray(classes_x, dtype=np.int32)
-    cy = np.ascontiguousarray(classes_y, dtype=np.int32)
-    fx = np.ascontiguousarray(freqs_x, dtype=np.float64)
-    fy = np.ascontiguousarray(freqs_y, dtype=np.float64)
+    fx = cp.ascontiguousarray(cp.asarray(freqs_x, dtype=cp.float64))
+    fy = cp.ascontiguousarray(cp.asarray(freqs_y, dtype=cp.float64))  # Intentional float64: same reason as fx
     n, nx, ny = int(cy.shape[0]), int(fx.shape[0]), int(fy.shape[0])
     if n == 0 or nx == 0 or ny == 0 or int(cx.shape[0]) != n:
         return None
     if int(cx.min()) < 0 or int(cx.max()) >= nx or int(cy.min()) < 0 or int(cy.max()) >= ny:
         return None
     cells = nx * ny
-    import cupy as cp
-
     k = _kernel(cp)
     bd = _block(threads_for(k, n))
     shared = ((cells * 4 + 7) // 8) * 8 + bd * 8
@@ -148,10 +151,10 @@ def parallel_mi_prange_dev(classes_x: np.ndarray, freqs_x: np.ndarray, classes_y
         return None
     G = min(npermutations, _MAX_GRID)
     scratch = cp.empty((G, n), dtype=cp.int32)
-    stat_out = cp.zeros(npermutations, dtype=cp.float64)
+    stat_out = cp.zeros(npermutations, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     nfailed = cp.zeros(1, dtype=cp.int32)
-    k((G,), (bd,), (cp.asarray(cx), cp.asarray(fx), cp.asarray(cy), cp.asarray(fy), cp.int64(n), cp.int32(nx), cp.int32(ny),
-                    cp.uint64(int(base_seed) & _MASK64), cp.int32(npermutations), cp.float64(float(original_mi)),
+    k((G,), (bd,), (cx, fx, cy, fy, cp.int64(n), cp.int32(nx), cp.int32(ny),
+                    cp.uint64(int(base_seed) & _MASK64), cp.int32(npermutations), cp.float64(float(original_mi)),  # Intentional float64: the twin's statistic is compared with the host at double precision
                     cp.int32(1 if use_su else 0), scratch, stat_out, nfailed), shared_mem=shared)
     n_failed = int(nfailed.get()[0])
     if return_stats:

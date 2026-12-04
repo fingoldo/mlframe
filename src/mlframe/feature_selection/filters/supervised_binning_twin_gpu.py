@@ -14,6 +14,7 @@ from typing import Any
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 import numpy as np
+import threading
 
 _SRC = r"""
 extern "C" __global__ void apply_bin_edges_{REAL}(
@@ -38,14 +39,16 @@ extern "C" __global__ void apply_bin_edges_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"apply_bin_edges_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"apply_bin_edges_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def apply_bin_edges_dev(x: Any, edges: Any, dtype: type | None = None, real: str = "double") -> Any:

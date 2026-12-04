@@ -18,6 +18,7 @@ import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from .._mdlp_honest_bycol_njit import seeded_permutation
+import threading
 
 _SRC = r"""
 extern "C" __global__ void plain_null_mi_maxt(
@@ -71,15 +72,17 @@ extern "C" __global__ void plain_null_mi_maxt(
 """
 
 _KERNEL: dict[str, Any] = {}
+_CACHE_LOCK = threading.RLock()
 #: Largest joint table (cells) one block holds in shared memory (48 KiB of int32).
 _MAX_SHARED_CELLS = 12288
 
 
 def _kernel(cp: Any, real: str = "double") -> Any:
     """Compile the permutation-MI kernel once per value type and cache it in _KERNEL."""
-    if real not in _KERNEL:
-        _KERNEL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real)).get_function("plain_null_mi_maxt")
-    return _KERNEL[real]
+    with _CACHE_LOCK:
+        if real not in _KERNEL:
+            _KERNEL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real)).get_function("plain_null_mi_maxt")
+        return _KERNEL[real]
 
 
 def plain_null_maxima_dev(cand: np.ndarray, n_x: np.ndarray, y: np.ndarray, n_y: int, base_seed: int, n_perm: int) -> np.ndarray:
@@ -89,11 +92,11 @@ def plain_null_maxima_dev(cand: np.ndarray, n_x: np.ndarray, y: np.ndarray, n_y:
     """
     import cupy as cp
 
-    cand_np = np.ascontiguousarray(cand, dtype=np.int32)
-    n_x_np = np.ascontiguousarray(n_x, dtype=np.int32).reshape(-1)
-    y_np = np.ascontiguousarray(y, dtype=np.int32)
-    k, n = cand_np.shape
-    n_x_max = int(n_x_np.max()) if k else 0
+    cand_d = cp.ascontiguousarray(cp.asarray(cand, dtype=cp.int32))
+    n_x_d = cp.ascontiguousarray(cp.asarray(n_x, dtype=cp.int32).reshape(-1))
+    y_d = cp.ascontiguousarray(cp.asarray(y, dtype=cp.int32))
+    k, n = cand_d.shape
+    n_x_max = int(n_x_d.max()) if k else 0
     if n_x_max * int(n_y) > _MAX_SHARED_CELLS or n_x_max > 64 or int(n_y) > 64:
         raise ValueError("joint table exceeds the per-block shared-memory budget")
     if n_perm == 0 or k == 0:
@@ -109,9 +112,9 @@ def plain_null_maxima_dev(cand: np.ndarray, n_x: np.ndarray, y: np.ndarray, n_y:
     threads = block_size_for(kern, work_items=int(n_perm) * k)
     shared = n_x_max * int(n_y) * 4
     kern(
-        (int(n_perm) * k,), (threads,),
-        (cp.asarray(cand_np), cp.asarray(n_x_np), cp.asarray(perm), cp.asarray(y_np), np.int64(n), np.int64(k),
-         np.int32(n_y), np.int32(n_x_max), np.int64(n_perm), out),
+        (int(n_perm) * k,),
+        (threads,),
+        (cand_d, n_x_d, cp.asarray(perm), y_d, np.int64(n), np.int64(k), np.int32(n_y), np.int32(n_x_max), np.int64(n_perm), out),
         shared_mem=shared,
     )
     best = cp.max(out.reshape(int(n_perm), k), axis=1)

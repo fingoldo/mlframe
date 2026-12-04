@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void small_power_{REAL}(const {REAL}* __restrict__ x, const long long n, const int mode, const {REAL} p, {REAL}* __restrict__ out)
@@ -32,15 +33,17 @@ extern "C" __global__ void small_power_{REAL}(const {REAL}* __restrict__ x, cons
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 _MULTIPLY_EXPONENTS = {2: 2, 3: 3, -1: -1, -2: -2, -3: -3}
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The elementwise power kernel compiled for ``real`` (``"double"`` or ``"float"``)."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = mod.get_function(f"small_power_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = mod.get_function(f"small_power_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_available() -> bool:
@@ -59,7 +62,7 @@ def small_power_dev(x: Any, p: float, real: str = "double") -> "Optional[Any]":
         return None
     import cupy as cp
 
-    dt = cp.float64 if real == "double" else cp.float32
+    dt = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
     v = cp.ascontiguousarray(cp.asarray(x, dtype=dt).ravel())
     n = int(v.shape[0])
     out = cp.empty(n, dtype=dt)

@@ -11,7 +11,8 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
-from ._fe_gain_stats import plugin_mi_of_codes, pointwise_mi
+from ._fe_gain_stats import plugin_mi_of_codes
+from ._fe_gain_stats_ktc import pointwise_mi_auto as pointwise_mi
 
 _FINE_BINS = 1024  # fine equal-frequency bins of the source the partition is cut from
 _MAX_LEVELS = 64  # cap of the intervals of the partition (the dynamic programme costs levels x fine bins squared x classes)
@@ -64,6 +65,13 @@ def _best_interval_cuts(cnt: np.ndarray, n_levels: int) -> np.ndarray:
 
 
 def _mm_mi(codes: np.ndarray, k: int, y: np.ndarray, ky: int) -> float:
+    """``_mm_mi_host`` on the side the kernel tuning cache picks for the row count."""
+    from ._mm_mi_ktc import mm_mi_auto
+
+    return mm_mi_auto(codes, k, y, ky)
+
+
+def _mm_mi_host(codes: np.ndarray, k: int, y: np.ndarray, ky: int) -> float:
     """Plug-in MI with the Miller-Madow bias removed, ``(occupied codes - 1)(occupied classes - 1) / 2n``."""
     n = max(1, int(codes.shape[0]))
     kx = int(np.count_nonzero(np.bincount(codes, minlength=int(k))))

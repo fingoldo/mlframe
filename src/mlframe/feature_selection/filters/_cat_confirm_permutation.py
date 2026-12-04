@@ -25,7 +25,8 @@ import numpy as np
 from numba import njit, prange
 
 from .cat_fe_state import CatFEConfig
-from .info_theory import compute_mi_from_classes, merge_vars, weighted_class_freqs
+from .info_theory import compute_mi_from_classes, merge_vars
+from .info_theory.shared import weighted_class_freqs_auto as weighted_class_freqs
 from ._cat_confirm_shufflers import _conditional_shuffle_within_strata, _full_conditional_shuffle_ipf
 from mlframe.utils.log_throttle import log_throttle
 

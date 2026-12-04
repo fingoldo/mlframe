@@ -16,6 +16,7 @@ from typing import Any
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._twin_launch import threads_for
+import threading
 
 _MAX_ITER = 30
 _GRAD_TOL = 1e-8
@@ -24,13 +25,14 @@ _LINE_SEARCH_STEPS = 12
 _TRIAL_CHUNK = 4
 
 _SRC = r"""
-extern "C" __global__ void nw_zero(double* buf, const long long m)
+// dtype-ok: every buffer this kernel reads is created in this module as 64-bit (the Newton accumulators, weights, step and loss); only the design columns follow the module's real type, and they go to other kernels
+extern "C" __global__ void nw_zero({ACC}* buf, const long long m)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i < m) buf[i] = 0.0;
 }
 
-__device__ __forceinline__ double warp_sum(double v)
+__device__ __forceinline__ {ACC} warp_sum({ACC} v)
 {
     for (int off = 16; off > 0; off >>= 1) v += __shfl_down_sync(0xffffffffu, v, off);
     return v;
@@ -39,30 +41,30 @@ __device__ __forceinline__ double warp_sum(double v)
 // One row per thread. Each statistic entry is summed over the warp first (shuffles), then one atomicAdd per warp: the global atomics drop by
 // the warp size. Every lane runs every entry (no early return), so the shuffles see the full mask.
 extern "C" __global__ void newton_stats_{REAL}(
-        const {REAL}* __restrict__ A, const double* __restrict__ y, const double* __restrict__ w,
-        const long long n, const int p, double* __restrict__ grad, double* __restrict__ hess, double* __restrict__ loss)
+        const {REAL}* __restrict__ A, const {ACC}* __restrict__ y, const {ACC}* __restrict__ w,
+        const long long n, const int p, {ACC}* __restrict__ grad, {ACC}* __restrict__ hess, {ACC}* __restrict__ loss)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     const bool live = i < n;
     const int lane = threadIdx.x & 31;
-    const {REAL}* row = live ? A + i * p : A;
-    double z = 0.0, r = 0.0, s = 0.0, lse = 0.0, yi = 0.0;
+    const {REAL}* row = live ? A + i : A;
+    {ACC} z = 0.0, r = 0.0, s = 0.0, lse = 0.0, yi = 0.0;
     if (live) {
-        for (int a = 0; a < p; ++a) z += (double)row[a] * w[a];
-        const double mu = 1.0 / (1.0 + exp(-z));
+        for (int a = 0; a < p; ++a) z += ({ACC})row[(long long)a * n] * w[a];
+        const {ACC} mu = 1.0 / (1.0 + exp(-z));
         yi = y[i];
         r = mu - yi;
         s = mu * (1.0 - mu);
         lse = (z > 0.0) ? z + log1p(exp(-z)) : log1p(exp(z));
     }
-    const double lv = warp_sum(live ? lse - yi * z : 0.0);
+    const {ACC} lv = warp_sum(live ? lse - yi * z : 0.0);
     if (lane == 0) atomicAdd(loss, lv);
     for (int a = 0; a < p; ++a) {
-        const double xa = live ? (double)row[a] : 0.0;
-        const double gv = warp_sum(xa * r);
+        const {ACC} xa = live ? ({ACC})row[(long long)a * n] : 0.0;
+        const {ACC} gv = warp_sum(xa * r);
         if (lane == 0) atomicAdd(&grad[a], gv);
         for (int b = 0; b <= a; ++b) {
-            const double hv = warp_sum(live ? s * xa * (double)row[b] : 0.0);
+            const {ACC} hv = warp_sum(live ? s * xa * ({ACC})row[(long long)b * n] : 0.0);
             if (lane == 0) atomicAdd(&hess[a * p + b], hv);
         }
     }
@@ -71,9 +73,10 @@ extern "C" __global__ void newton_stats_{REAL}(
 // Solve (H + reg) step = g_pen in one block, where g_pen = grad + reg * w and H is the symmetrised lower triangle; state[0]: 0 running,
 // 1 converged, 2 failed; state[1]: the objective at w; state[2]: 1 when the step is finite. M is the augmented matrix, p rows of p + 1
 // columns (the last one is the penalised gradient), in a scratch buffer of the card.
-extern "C" __global__ void nw_solve(const double* __restrict__ grad, const double* __restrict__ hess, const double* __restrict__ loss,
-                                    const double* __restrict__ w, const double lam, const int p, const double tol,
-                                    double* __restrict__ step, double* __restrict__ state, double* __restrict__ M)
+// dtype-ok: every buffer this kernel reads is created in this module as 64-bit (the Newton accumulators, weights, step and loss); only the design columns follow the module's real type, and they go to other kernels
+extern "C" __global__ void nw_solve(const {ACC}* __restrict__ grad, const {ACC}* __restrict__ hess, const {ACC}* __restrict__ loss,
+                                    const {ACC}* __restrict__ w, const {ACC} lam, const int p, const {ACC} tol,
+                                    {ACC}* __restrict__ step, {ACC}* __restrict__ state, {ACC}* __restrict__ M)
 {
     const int tid = threadIdx.x;
     const int nt = blockDim.x;
@@ -84,7 +87,7 @@ extern "C" __global__ void nw_solve(const double* __restrict__ grad, const doubl
         const int a = idx / p;
         const int b = idx - a * p;
         if (b <= a) {
-            double h = hess[idx];
+            {ACC} h = hess[idx];
             if (a == b) h += ((a < p - 1) ? lam : 0.0) + 1e-12;
             M[a * W + b] = h;
             M[b * W + a] = h;
@@ -96,7 +99,7 @@ extern "C" __global__ void nw_solve(const double* __restrict__ grad, const doubl
     __shared__ int done;
     if (tid == 0) {
         bad = 0;
-        double gmax = 0.0, pen = 0.0;
+        {ACC} gmax = 0.0, pen = 0.0;
         int wfin = 1;
         for (int a = 0; a < p; ++a) {
             if (!isfinite(w[a])) wfin = 0;
@@ -115,13 +118,13 @@ extern "C" __global__ void nw_solve(const double* __restrict__ grad, const doubl
         if (tid == 0) {
             int piv = k;
             for (int i = k + 1; i < p; ++i) if (fabs(M[i * W + k]) > fabs(M[piv * W + k])) piv = i;
-            if (piv != k) for (int j = 0; j <= p; ++j) { const double t = M[k * W + j]; M[k * W + j] = M[piv * W + j]; M[piv * W + j] = t; }
+            if (piv != k) for (int j = 0; j <= p; ++j) { const {ACC} t = M[k * W + j]; M[k * W + j] = M[piv * W + j]; M[piv * W + j] = t; }
             if (!(fabs(M[k * W + k]) > 1e-300)) bad = 1;
         }
         __syncthreads();
         if (bad) break;
         for (int i = k + 1 + tid; i < p; i += nt) {
-            const double f = M[i * W + k] / M[k * W + k];
+            const {ACC} f = M[i * W + k] / M[k * W + k];
             for (int j = k; j <= p; ++j) M[i * W + j] -= f * M[k * W + j];
         }
         __syncthreads();
@@ -131,7 +134,7 @@ extern "C" __global__ void nw_solve(const double* __restrict__ grad, const doubl
             state[2] = 0.0;
         } else {
             for (int i = p - 1; i >= 0; --i) {
-                double s = M[i * W + p];
+                {ACC} s = M[i * W + p];
                 for (int j = i + 1; j < p; ++j) s -= M[i * W + j] * step[j];
                 step[i] = s / M[i * W + i];
             }
@@ -145,30 +148,30 @@ extern "C" __global__ void nw_solve(const double* __restrict__ grad, const doubl
 // are taken once per row and each step is z0 - t dz. Each thread keeps its K sums in registers; a warp reduces each sum, a block reduces
 // the warps through shared memory, and one atomicAdd per block and step lands in loss_t.
 extern "C" __global__ void nw_trials_{REAL}(
-        const {REAL}* __restrict__ A, const double* __restrict__ y, const double* __restrict__ w, const double* __restrict__ step,
-        const long long n, const int p, const int K, const int k0, double* __restrict__ loss_t)
+        const {REAL}* __restrict__ A, const {ACC}* __restrict__ y, const {ACC}* __restrict__ w, const {ACC}* __restrict__ step,
+        const long long n, const int p, const int K, const int k0, {ACC}* __restrict__ loss_t)
 {
-    __shared__ double part[32 * 16];
+    __shared__ {ACC} part[32 * 16];
     const int lane = threadIdx.x & 31;
     const int warp = threadIdx.x >> 5;
     const int nw = (blockDim.x + 31) >> 5;
-    double acc[16];
+    {ACC} acc[16];
     #pragma unroll
     for (int k = 0; k < 16; ++k) acc[k] = 0.0;
     for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
-        const {REAL}* row = A + i * p;
-        double z0 = 0.0, dz = 0.0;
+        const {REAL}* row = A + i;
+        {ACC} z0 = 0.0, dz = 0.0;
         for (int a = 0; a < p; ++a) {
-            const double xa = (double)row[a];
+            const {ACC} xa = ({ACC})row[(long long)a * n];
             z0 += xa * w[a];
             dz += xa * step[a];
         }
-        const double yi = y[i];
+        const {ACC} yi = y[i];
         #pragma unroll
         for (int k = 0; k < 16; ++k) {
             if (k < K) {
-                const double z = z0 - ldexp(1.0, -(k0 + k)) * dz;
-                const double lse = (z > 0.0) ? z + log1p(exp(-z)) : log1p(exp(z));
+                const {ACC} z = z0 - ldexp(1.0, -(k0 + k)) * dz;
+                const {ACC} lse = (z > 0.0) ? z + log1p(exp(-z)) : log1p(exp(z));
                 acc[k] += lse - yi * z;
             }
         }
@@ -176,13 +179,13 @@ extern "C" __global__ void nw_trials_{REAL}(
     #pragma unroll
     for (int k = 0; k < 16; ++k) {
         if (k < K) {
-            const double v = warp_sum(acc[k]);
+            const {ACC} v = warp_sum(acc[k]);
             if (lane == 0) part[warp * 16 + k] = v;
         }
     }
     __syncthreads();
     if (warp == 0 && lane < K) {
-        double s = 0.0;
+        {ACC} s = 0.0;
         for (int q = 0; q < nw; ++q) s += part[q * 16 + lane];
         atomicAdd(&loss_t[k0 + lane], s);
     }
@@ -190,19 +193,20 @@ extern "C" __global__ void nw_trials_{REAL}(
 
 // The first backtracking step of the chunk [k0, k0 + K) whose objective does not exceed the objective at w; w moves to it and state[1] takes its
 // objective. No step in the chunk: state[0] = 3 when steps remain (the host runs the next chunk), else 2 (failed).
-extern "C" __global__ void nw_select(const double* __restrict__ loss_t, const double* __restrict__ step, double* __restrict__ w,
-                                     const double lam, const int p, const int K, const int k0, const int total, double* __restrict__ state)
+// dtype-ok: every buffer this kernel reads is created in this module as 64-bit (the Newton accumulators, weights, step and loss); only the design columns follow the module's real type, and they go to other kernels
+extern "C" __global__ void nw_select(const {ACC}* __restrict__ loss_t, const {ACC}* __restrict__ step, {ACC}* __restrict__ w,
+                                     const {ACC} lam, const int p, const int K, const int k0, const int total, {ACC}* __restrict__ state)
 {
     if (threadIdx.x != 0 || blockIdx.x != 0) return;
     if (state[0] == 1.0 || state[0] == 2.0) return;
     if (state[2] == 0.0) { state[0] = 2.0; return; }
-    const double f = state[1];
+    const {ACC} f = state[1];
     for (int k = 0; k < K; ++k) {
         const int kk = k0 + k;
-        const double t = ldexp(1.0, -kk);
-        double pen = 0.0;
-        for (int a = 0; a < p - 1; ++a) { const double v = w[a] - t * step[a]; pen += v * v; }
-        const double fk = loss_t[kk] + 0.5 * lam * pen;
+        const {ACC} t = ldexp(1.0, -kk);
+        {ACC} pen = 0.0;
+        for (int a = 0; a < p - 1; ++a) { const {ACC} v = w[a] - t * step[a]; pen += v * v; }
+        const {ACC} fk = loss_t[kk] + 0.5 * lam * pen;
         if (fk <= f) {
             for (int a = 0; a < p; ++a) w[a] -= t * step[a];
             state[1] = fk;
@@ -215,20 +219,22 @@ extern "C" __global__ void nw_select(const double* __restrict__ loss_t, const do
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The module's kernels for ``real`` (``"double"`` or ``"float"``), compiled once per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = {
-            "zero": mod.get_function("nw_zero"),
-            "stats": mod.get_function(f"newton_stats_{real}"),
-            "solve": mod.get_function("nw_solve"),
-            "trials": mod.get_function(f"nw_trials_{real}"),
-            "select": mod.get_function("nw_select"),
-        }
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("{ACC}", "double"), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = {
+                "zero": mod.get_function("nw_zero"),
+                "stats": mod.get_function(f"newton_stats_{real}"),
+                "solve": mod.get_function("nw_solve"),
+                "trials": mod.get_function(f"nw_trials_{real}"),
+                "select": mod.get_function("nw_select"),
+            }
+        return _MODULES_BY_REAL[real]
 
 
 def _fit_device(cp: Any, ks: dict, A: Any, y: Any, lam: float, n: int, p: int) -> "tuple[Any, float] | None":
@@ -312,7 +318,8 @@ def fit_logistic_ridge_newton_dev(X: Any, y01: Any, C: float = 1.0, real: str = 
     n = int(X_d.shape[0])
     X_d = X_d.reshape(n, -1)
     p0 = int(X_d.shape[1])
-    A = cp.ascontiguousarray(cp.concatenate([X_d, cp.ones((n, 1), dtype=dtype)], axis=1))
+    # column-major (p x n): the row-per-thread kernels then read each column coalesced
+    A = cp.ascontiguousarray(cp.concatenate([X_d, cp.ones((n, 1), dtype=dtype)], axis=1).T)
     p = p0 + 1
     # Intentional float64: the labels and the solve are double precision
     # Intentional float64: the labels are double precision for the Newton statistics

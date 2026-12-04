@@ -511,7 +511,9 @@ def _build_factorize_lookup(
     # fancy-index assignment did. Bit-identical by construction; ~4.5-16x faster
     # at n=10k..200k (this runs ``top_k_pairs`` times per fit). Bench:
     # _benchmarks/bench_factorize_lookup_njit_scatter.py.
-    lookup = _scatter_factorize_lookup(
+    from ._cat_kway_materialize_ktc import scatter_factorize_lookup_auto
+
+    lookup = scatter_factorize_lookup_auto(
         factors_data, int(idx_a), int(idx_b), int(nbins_a), int(nbins_b),
         classes_pair_post,
     )

@@ -7,7 +7,7 @@ computed on the device with ``cupy.nanmean``; the same kernel then centres the m
 
 A column with fewer than two jointly finite rows, or a constant side, gives NaN, which the host treats as undefined. The caller keeps the host's ``max(|r_sp|, |r_sym|)`` rule.
 
-Type-generic source: ``{REAL}`` is the type of the masked columns, one compiled module per type; the Pearson sums are float64 (``{ACC}``), since the proxy is compared with a threshold.
+Type-generic source: ``{REAL}`` is the type of the masked columns, one compiled module per type; the Pearson sums are double (``{ACC}``), since the proxy is compared with a threshold.
 Selection equivalence is the bar.
 """
 
@@ -17,12 +17,16 @@ from typing import Any
 
 import numpy as np
 
+from ._device_blocks import item_blocks
 from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+
+_BLOCK_BYTES = 256 << 20  # device bytes of the padded, sorted and ranked tables of one column block
 
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the Pearson sums are accumulated in double, and the proxy is compared with a threshold
+typedef {ACC} acc_t; // Intentional float64: the Pearson sums are accumulated in 64-bit, and the proxy is compared with a threshold
 
 __device__ acc_t block_sum(acc_t v, acc_t* red)
 {
@@ -79,15 +83,17 @@ extern "C" __global__ void masked_corr_rows_{REAL}(const {REAL}* __restrict__ A,
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The correlation kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = mod.get_function(f"masked_corr_rows_{real}")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = mod.get_function(f"masked_corr_rows_{real}")
+        return _MODULES[real]
 
 
 def _block(kern: Any, work: int) -> int:
@@ -100,7 +106,7 @@ def nonfinite_column_scores_dev(columns: list, y: np.ndarray, real: str = "doubl
     """Device twin of the host loop over the non-finite columns: ``out[c] = [spearman(x_c, y), pearson(|x_c - mean(x_c)|, y)]`` on the rows where both are finite.
 
     ``columns`` are equal-length ``(n,)`` arrays, ``y`` the ``(n,)`` target. Both entries are signed, as pandas returns them; the host takes the absolute values.
-    Returns ``(len(columns), 2)`` float64 with NaN where the host's pandas call would give NaN, or ``None`` without a usable device.
+    Returns ``(len(columns), 2)`` double with NaN where the host's pandas call would give NaN, or ``None`` without a usable device.
     """
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
@@ -110,27 +116,32 @@ def nonfinite_column_scores_dev(columns: list, y: np.ndarray, real: str = "doubl
     if C == 0:
         return np.zeros((0, 2), dtype=np.float64)  # Intentional float64: statistic output kept in double precision
     dtype = cp.float64 if real == "double" else cp.float32
-    full = np.column_stack([np.asarray(c, dtype=np.float64) for c in columns])  # Intentional float64: the column means are formed in double
+    full = np.column_stack([np.asarray(c.get() if hasattr(c, "get") else c, dtype=np.float64) for c in columns])  # Intentional float64: the column means are formed in double
     y64 = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: the target is formed in double before the device cast
-    cen = cp.nanmean(cp.asarray(full), axis=0).astype(dtype)
-    cen = cp.ascontiguousarray(cen)
-    xs, ys = [], []
-    for j in range(C):
-        ok = np.isfinite(full[:, j]) & np.isfinite(y64)
-        xs.append(full[ok, j])
-        ys.append(y64[ok])
-    Mx, lens, N = pad_rows(cp, xs)
-    My, _, _ = pad_rows(cp, ys)
-    Rx = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Mx.copy(), N), Mx, lens, N).astype(dtype))
-    Ry = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, My.copy(), N), My, lens, N).astype(dtype))
+    result = np.empty((C, 2), dtype=np.float64)  # Intentional float64: statistic output kept in double precision
     kern = _kernel(cp, real)
-    t = _block(kern, N)
-    zero = cp.zeros(C, dtype=dtype)
-    out_sp = cp.empty(C, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
-    out_sym = cp.empty(C, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
-    kern((C,), (t,), (Rx, Ry, lens, zero, cp.int32(0), cp.int64(N), out_sp), shared_mem=t * 8)  # Intentional float64: shared accumulators are 8 bytes
-    kern((C,), (t,), (Mx.astype(dtype), My.astype(dtype), lens, cen, cp.int32(1), cp.int64(N), out_sym), shared_mem=t * 8)  # Intentional float64: shared accumulators are 8 bytes
-    return cp.stack([out_sp, out_sym], axis=1).get()
+    padded = 1 << max(1, (int(full.shape[0]) - 1).bit_length())
+    # column blocks: the columns are independent, so the device pads, sorts and ranks at most _BLOCK_BYTES of them at once whatever C is
+    for c0, c1 in item_blocks(cp, C, 10 * 8 * padded, _BLOCK_BYTES):
+        w = c1 - c0
+        cen = cp.ascontiguousarray(cp.nanmean(cp.asarray(full[:, c0:c1]), axis=0).astype(dtype))
+        xs, ys = [], []
+        for j in range(c0, c1):
+            ok = np.isfinite(full[:, j]) & np.isfinite(y64)
+            xs.append(full[ok, j])
+            ys.append(y64[ok])
+        Mx, lens, N = pad_rows(cp, xs)
+        My, _, _ = pad_rows(cp, ys)
+        Rx = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Mx.copy(), N), Mx, lens, N).astype(dtype))
+        Ry = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, My.copy(), N), My, lens, N).astype(dtype))
+        t = _block(kern, N)
+        zero = cp.zeros(w, dtype=dtype)
+        out_sp = cp.empty(w, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
+        out_sym = cp.empty(w, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
+        kern((w,), (t,), (Rx, Ry, lens, zero, cp.int32(0), cp.int64(N), out_sp), shared_mem=t * 8)  # Intentional float64: shared accumulators are 8 bytes
+        kern((w,), (t,), (Mx.astype(dtype), My.astype(dtype), lens, cen, cp.int32(1), cp.int64(N), out_sym), shared_mem=t * 8)  # Intentional float64: shared accumulators are 8 bytes
+        result[c0:c1] = cp.stack([out_sp, out_sym], axis=1).get()
+    return result
 
 
 __all__ = ["nonfinite_column_scores_dev"]

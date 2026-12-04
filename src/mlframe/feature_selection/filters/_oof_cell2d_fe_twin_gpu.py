@@ -6,6 +6,8 @@ and writes ``-1`` for a non-finite row. The comparison is on the staged values, 
 a value across an edge that the host places differently. Returns None when no CUDA device is available, so the host path stays.
 
 Type-generic source: ``{REAL}`` is the type of the values and the edges; it is double for the reason above.
+
+Device memory: two columns and their edge vectors per call (a column block of width two) and the cell id column; the caller's row block bounds n.
 """
 
 from __future__ import annotations
@@ -15,6 +17,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ long long upper_bound_{REAL}(const {REAL}* __restrict__ e, const long long ne, const {REAL} v)
@@ -45,13 +51,15 @@ extern "C" __global__ void cells_{REAL}(const {REAL}* __restrict__ a, const {REA
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real``; only ``"double"`` is requested (see the module docstring)."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"cells_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"cells_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cupy_or_none() -> Any:
@@ -60,7 +68,8 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
@@ -70,16 +79,12 @@ def cells_gpu(a: Any, b: Any, ea: Any, eb: Any) -> "tuple[np.ndarray, np.int64] 
     if cp is None:
         return None
     real = "double"
-    # Intentional float64: the edge comparisons must place each value in the same cell as the host searchsorted, so the values are staged in double
-    a_h = np.ascontiguousarray(np.asarray(a, dtype=np.float64).ravel())
-    # Intentional float64: the edge comparisons must place each value in the same cell as the host searchsorted, so the values are staged in double
-    b_h = np.ascontiguousarray(np.asarray(b, dtype=np.float64).ravel())
-    # Intentional float64: the edges are compared in double, as the host searchsorted compares them
-    ea_h = np.ascontiguousarray(np.asarray(ea, dtype=np.float64).ravel())
-    # Intentional float64: the edges are compared in double, as the host searchsorted compares them
-    eb_h = np.ascontiguousarray(np.asarray(eb, dtype=np.float64).ravel())
-    n = int(a_h.shape[0])
-    n_cells = np.int64((ea_h.shape[0] + 1) * (eb_h.shape[0] + 1))
+    a_d = cp.ascontiguousarray(cp.asarray(a, dtype=cp.float64).ravel())  # Intentional float64: values are staged in double to place each in the host's cell
+    b_d = cp.ascontiguousarray(cp.asarray(b, dtype=cp.float64).ravel())  # Intentional float64: values are staged in double to place each in the host's cell
+    ea_d = cp.ascontiguousarray(cp.asarray(ea, dtype=cp.float64).ravel())  # Intentional float64: the edges are compared in double, as the host does
+    eb_d = cp.ascontiguousarray(cp.asarray(eb, dtype=cp.float64).ravel())  # Intentional float64: the edges are compared in double, as the host does
+    n = int(a_d.shape[0])
+    n_cells = np.int64((ea_d.shape[0] + 1) * (eb_d.shape[0] + 1))
     if n == 0:
         return np.empty(0, dtype=np.int64), n_cells
     cell = cp.empty(n, dtype=cp.int64)
@@ -88,7 +93,7 @@ def cells_gpu(a: Any, b: Any, ea: Any, eb: Any) -> "tuple[np.ndarray, np.int64] 
     k(
         ((n + threads - 1) // threads,),
         (threads,),
-        (cp.asarray(a_h), cp.asarray(b_h), cp.asarray(ea_h), np.int64(ea_h.shape[0]), cp.asarray(eb_h), np.int64(eb_h.shape[0]), cell, np.int64(n)),
+        (a_d, b_d, ea_d, np.int64(ea_d.shape[0]), eb_d, np.int64(eb_d.shape[0]), cell, np.int64(n)),
     )
     return cell.get(), n_cells
 

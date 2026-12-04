@@ -6,7 +6,7 @@ then runs the same Welford pass over the odd rows as the host, and writes the t 
 standard error scores ``mean * 1e300``, as on the host. Returns None when no CUDA device is available, so the host path stays.
 
 Type-generic source: ``{REAL}`` is the type of the residual, the cell sums and the statistic; it is double because the statistic is compared with a
-threshold that the host decides in double (``_score_pairs`` is float64 throughout).
+threshold that the host decides in double (``_score_pairs`` is double throughout).
 """
 
 from __future__ import annotations
@@ -16,6 +16,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void score_pairs_{REAL}(const long long* __restrict__ Q, const long long nrows, const {REAL}* __restrict__ resid,
@@ -66,13 +70,15 @@ extern "C" __global__ void score_pairs_{REAL}(const long long* __restrict__ Q, c
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real``; only ``"double"`` is requested (see the module docstring)."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"score_pairs_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"score_pairs_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cupy_or_none() -> Any:
@@ -81,7 +87,8 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
@@ -101,7 +108,7 @@ def score_pairs_gpu(Q: Any, resid: Any, even: Any, pairs: Any, n_bins: int, shri
     P = int(pairs_h.shape[0])
     nb2 = int(n_bins) * int(n_bins)
     if P == 0:
-        return np.zeros(0, dtype=np.float64)
+        return np.zeros(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     free_bytes, _ = cp.cuda.runtime.memGetInfo()
     # Intentional float64: the scratch holds the cell sums and counts in double, as the host does
     if P * 2 * nb2 * 8 > free_bytes // 2:
@@ -119,7 +126,7 @@ def score_pairs_gpu(Q: Any, resid: Any, even: Any, pairs: Any, n_bins: int, shri
     k(
         ((P + threads - 1) // threads,),
         (threads,),
-        (Qd, np.int64(Q_h.shape[1]), rd, ed, pd, np.int64(P), np.int64(n_bins), np.float64(shrink), scratch, out),
+        (Qd, np.int64(Q_h.shape[1]), rd, ed, pd, np.int64(P), np.int64(n_bins), np.float64(shrink), scratch, out),  # Intentional float64: the twin's statistic is compared with the host at double precision
     )
     return out.get()
 

@@ -428,7 +428,7 @@ def raw_is_tail_concentrated_subsumed(
     subsumed - the caller's own verdict stands) on any degenerate input or when the
     signature does not fire; best-effort, never raises."""
     from ._fe_usability_signal import _crit_np_dtype
-    from ._fe_usability_signal import abs_pearson as _abs_pearson
+    from ._fe_usability_signal_ktc import abs_pearson_auto as _abs_pearson
 
     try:
         _uc_dt = _crit_np_dtype()

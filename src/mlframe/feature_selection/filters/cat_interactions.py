@@ -33,7 +33,7 @@ from numba import njit, prange
 
 from .cat_fe_state import CatFEConfig, CatFEState
 from .info_theory import (
-    compute_mi_from_classes,
+    compute_mi_from_classes_auto,
     compute_mi_from_classes_weighted,
     merge_vars,
 )
@@ -243,7 +243,7 @@ def _marginal_screen_njit(
             factors_nbins=nbins,
             dtype=dtype,
         )
-        out[k] = compute_mi_from_classes(
+        out[k] = compute_mi_from_classes_auto(
             classes_x=classes_x,
             freqs_x=freqs_x,
             classes_y=classes_y,

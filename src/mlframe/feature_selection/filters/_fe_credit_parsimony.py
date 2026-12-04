@@ -105,16 +105,18 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     variance = max(float(np.var(y)), 1e-300)
     alive = list(range(columns.shape[1]))
     dropped: "list[int]" = []
+    from ._fe_credit_parsimony_ktc import oof_squared_error_auto
+
     while len(alive) > 1:
-        base_lin = oof_squared_error(design[:, alive], y, folds).mean()
-        base_smooth = oof_squared_error(np.hstack([smooth[j] for j in alive]), y, folds).mean()
+        base_lin = oof_squared_error_auto(design[:, alive], y, folds).mean()
+        base_smooth = oof_squared_error_auto(np.hstack([smooth[j] for j in alive]), y, folds).mean()
         best = None
         for j in removable:
             if j not in alive:
                 continue
             rest = [a for a in alive if a != j]
-            loss_lin = (oof_squared_error(design[:, rest], y, folds).mean() - base_lin) / variance
-            loss_smooth = (oof_squared_error(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
+            loss_lin = (oof_squared_error_auto(design[:, rest], y, folds).mean() - base_lin) / variance
+            loss_smooth = (oof_squared_error_auto(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
             logger.debug("credit parsimony: column %d without it loses %.5f (linear head), %.5f (smooth head) of the variance; the limit is %.5f", j, loss_lin, loss_smooth, R2_DROP)
             if loss_lin < R2_DROP and loss_smooth < R2_DROP and (best is None or loss_lin + loss_smooth < best[0]):
                 best = (loss_lin + loss_smooth, j)

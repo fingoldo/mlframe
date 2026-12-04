@@ -4,8 +4,8 @@ One fused kernel covers the three margins by index range, one thread per output 
 cell over ``b`` and each ``(b, t)`` cell over ``a``, so every output is written by a single thread with a fixed summation order (no atomics,
 deterministic). The table index is ``(a * kb + b) * kt + t`` as on the host.
 
-``{REAL}`` is the table value type (``real`` argument, default float64); the margins are accumulated in ``{ACC}``, float64 (Intentional
-float64: the margins feed the deviance and the iterative fit, which is compared at double resolution). Block size from ``threads_for``.
+``{REAL}`` is the table value type (``real`` argument, default double); the margins are accumulated in ``{ACC}``, double (Intentional
+double: the margins feed the deviance and the iterative fit, which is compared at double resolution). Block size from ``threads_for``.
 Returns ``(nab, nat, nbt)`` as host numpy arrays, or ``None`` without CUDA.
 """
 
@@ -16,6 +16,10 @@ from typing import Any, Optional
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void two_way_margins_{REAL}(const {REAL}* __restrict__ tab, const int ka, const int kb, const int kt,
@@ -45,6 +49,7 @@ extern "C" __global__ void two_way_margins_{REAL}(const {REAL}* __restrict__ tab
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _cupy() -> Any:
@@ -55,16 +60,18 @@ def _cupy() -> Any:
         if cp.cuda.runtime.getDeviceCount() < 1:
             return None
         return cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
 def _module(cp: Any, real: str) -> Any:
     """Compile and cache the CUDA raw module for the value type ``real``, substituting ``{REAL}`` and ``{ACC}`` into the source."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
+        return _MODULES[real]
 
 
 def two_way_margins_dev(tab: Any, ka: int, kb: int, kt: int, real: str = "double") -> Optional[tuple]:
@@ -76,9 +83,9 @@ def two_way_margins_dev(tab: Any, ka: int, kb: int, kt: int, real: str = "double
     tb = cp.ascontiguousarray(cp.asarray(tab, dtype=cp.float64 if real == "double" else cp.float32).ravel())
     if int(tb.size) != ka * kb * kt:
         raise ValueError("table size must be ka * kb * kt")
-    nab = cp.zeros((ka, kb), dtype=cp.float64)
+    nab = cp.zeros((ka, kb), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     nat = cp.zeros((ka, kt), dtype=cp.float64)
-    nbt = cp.zeros((kb, kt), dtype=cp.float64)
+    nbt = cp.zeros((kb, kt), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     total = ka * kb + ka * kt + kb * kt
     kern = _module(cp, real).get_function(f"two_way_margins_{real}")
     t = max(32, int(threads_for(kern, max(1, total))))

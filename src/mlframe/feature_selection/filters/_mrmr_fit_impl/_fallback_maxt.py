@@ -71,7 +71,9 @@ def fallback_maxt_floor(
         null_max[:] = 0.0
         return observed, null_max
     base_seed = int(rng.integers(0, 2**31 - 1))
-    null_max = _plain_null_maxima(np.stack(cand), np.asarray(n_x, dtype=np.int64), y, n_y, base_seed, int(n_perm))
+    from ._fallback_maxt_ktc import plain_null_maxima_auto
+
+    null_max = plain_null_maxima_auto(np.stack(cand), np.asarray(n_x, dtype=np.int64), y, n_y, base_seed, int(n_perm))
     return observed, null_max
 
 

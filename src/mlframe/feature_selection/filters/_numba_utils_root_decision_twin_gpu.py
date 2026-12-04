@@ -22,6 +22,10 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._numba_utils_cross_module_twin_gpu import GAMMA_SRC
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 REJECTED = 0
 ACCEPTED = 1
@@ -211,18 +215,35 @@ extern "C" __global__ void root_decision_packed(const unsigned long long* __rest
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
+
+
+# The static version sizes its three per-thread arrays for _MAX_THREADS (24 KB per block) although the launch uses 64..256 threads, which caps the resident blocks
+# per SM (measured occupancy 9%). The dynamic version takes 24 bytes per launched thread from the dynamic shared memory; the decision is the same code.
+_STATIC_SHARED = "    __shared__ long long s_ll[_MAX_T];\n" "    __shared__ long long s_pre[_MAX_T];\n" "    __shared__ {REAL} s_d[_MAX_T];\n"
+_DYN_SHARED = (
+    "    extern __shared__ unsigned char smem_raw[];\n"
+    "    long long* s_ll = (long long*)smem_raw;\n"
+    "    long long* s_pre = s_ll + blockDim.x;\n"
+    "    {REAL}* s_d = (double*)(s_pre + blockDim.x);\n"
+)
+_KERNEL_HEAD = 'extern "C" __global__ void root_decision_packed('
+_ROOT_HELPERS, _kernel_sep, _kernel_rest = _ROOT_SRC.partition(_KERNEL_HEAD)
+assert _kernel_sep and _STATIC_SHARED in _kernel_rest, "root kernel layout changed"
+_ROOT_DYN_KERNEL = (_kernel_sep + _kernel_rest).replace(_KERNEL_HEAD, 'extern "C" __global__ void root_decision_packed_dyn(', 1).replace(_STATIC_SHARED, _DYN_SHARED, 1)
 
 
 def _mods(cp: Any, max_threads: int) -> dict:
-    """The kernel compiled once, float64 throughout (intentional: the decision compares p-values and gains with a threshold)."""
-    if "f64" not in _MODULES:
-        # Intentional float64: the root decision compares the analytic p-value with alpha at full precision
-        src = (GAMMA_SRC + _ROOT_SRC).replace("{REAL}", "double")
-        src = src.replace("_MAX_T", str(_MAX_THREADS))
-        src = src.replace("ACCEPTED", str(ACCEPTED)).replace("REJECTED", str(REJECTED)).replace("UNDECIDED", str(UNDECIDED))
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES["f64"] = {"root_decision_packed": mod.get_function("root_decision_packed")}
-    return _MODULES["f64"]
+    """Both kernels compiled once, double throughout (intentional: the decision compares p-values and gains with a threshold)."""
+    with _CACHE_LOCK:
+        if "f64" not in _MODULES:
+            # Intentional float64: the root decision compares the analytic p-value with alpha at full precision
+            src = (GAMMA_SRC + _ROOT_SRC + _ROOT_DYN_KERNEL).replace("{REAL}", "double")
+            src = src.replace("_MAX_T", str(_MAX_THREADS))
+            src = src.replace("ACCEPTED", str(ACCEPTED)).replace("REJECTED", str(REJECTED)).replace("UNDECIDED", str(UNDECIDED))
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES["f64"] = {"root_decision_packed": mod.get_function("root_decision_packed"), "root_decision_packed_dyn": mod.get_function("root_decision_packed_dyn")}
+        return _MODULES["f64"]
 
 
 def _pow2_threads(kern: Any, work_items: int) -> int:
@@ -232,7 +253,7 @@ def _pow2_threads(kern: Any, work_items: int) -> int:
 
 
 def root_decision_packed_dev(bits: np.ndarray, m: np.ndarray, forb: np.ndarray, n_forb: np.ndarray, min_split_size: int, alpha: float,
-                             analytic_min_n: int, analytic_min_cell: float) -> "np.ndarray | None":
+                             analytic_min_n: int, analytic_min_cell: float, *, variant: str = "dyn") -> "np.ndarray | None":
     """Device root verdicts of ``C`` columns: ``bits`` is ``(C, W)`` uint64 (deduplicated packed streams, as ``dedup_label_bits`` writes them), ``m`` the point
     counts, ``forb`` ``(C, F)`` int64 sorted boundaries with ``n_forb`` valid per column. Returns int32 verdicts (ACCEPTED, REJECTED or UNDECIDED per column),
     or ``None`` without a usable device."""
@@ -242,7 +263,8 @@ def root_decision_packed_dev(bits: np.ndarray, m: np.ndarray, forb: np.ndarray, 
         raise ValueError("min_split_size must be at least 1")
     try:
         import cupy as cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("root_decision_packed_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     bits_h = np.ascontiguousarray(bits, dtype=np.uint64)
     n_cols, W = int(bits_h.shape[0]), int(bits_h.shape[1])
@@ -256,10 +278,14 @@ def root_decision_packed_dev(bits: np.ndarray, m: np.ndarray, forb: np.ndarray, 
     d_forb = cp.asarray(forb_h)
     d_nf = cp.asarray(np.ascontiguousarray(n_forb, dtype=np.int64))
     out = cp.empty(n_cols, dtype=cp.int32)
-    kern = _mods(cp, _MAX_THREADS)["root_decision_packed"]
-    t = _pow2_threads(kern, max(W, 1))
+    if variant not in ("static", "dyn"):
+        raise ValueError("variant must be 'static' or 'dyn'")
+    mods = _mods(cp, _MAX_THREADS)
+    kern = mods["root_decision_packed" if variant == "static" else "root_decision_packed_dyn"]
+    t = _pow2_threads(mods["root_decision_packed"], max(W, 1))
+    shared = 0 if variant == "static" else 24 * t  # three per-thread arrays of 8 bytes each, sized by the launched block
     kern((n_cols,), (t,), (d_bits, np.int64(W), d_m, d_forb, np.int64(forb_h.shape[1]), d_nf, np.int64(min_split_size),
-                           np.float64(alpha), np.int64(analytic_min_n), np.float64(analytic_min_cell), out))
+                           np.float64(alpha), np.int64(analytic_min_n), np.float64(analytic_min_cell), out), shared_mem=shared)  # Intentional float64: the twin's statistic is compared with the host at double precision
     return cp.asnumpy(out)
 
 

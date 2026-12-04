@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
@@ -32,32 +34,37 @@ __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
     return r;
 }
 
-extern "C" __global__ void scatter_factorize_lookup(const long long* f, const long long n, const int C, const int ia, const int ib, const long long nbins_a, const long long nbins_b, const long long* cls, long long* lookup)
+// coalescing-ok: one thread per row of a row-major matrix built for this call; a copy made for one call costs more than the strided read (twin_wiring_candidates.md, strided-read table); a shared column-major copy is read by joint_counts_cm
+extern "C" __global__ void scatter_factorize_lookup(const long long* f, const long long n, const int C, const int ia, const int ib, const long long nbins_a, const long long nbins_b, const long long* cls, long long* lookup, int* err)
 {
     for (long long r = (long long)blockIdx.x * blockDim.x + threadIdx.x; r < n; r += (long long)gridDim.x * blockDim.x) {
         const long long code = f[r * (long long)C + ia] + f[r * (long long)C + ib] * (long long)nbins_a;
         if (code >= 0 && code < (long long)nbins_a * nbins_b) lookup[code] = cls[r];
+        else err[0] = 1;
     }
 }
 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, name: str) -> Any:
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
-    if name not in _MODULES:
-        code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
-        _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
-    return _MODULES[name]
+    with _CACHE_LOCK:
+        if name not in _MODULES:
+            code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
+            _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
+        return _MODULES[name]
 
 
 def _cuda(cp: Any) -> bool:
     """Return True when CuPy reports at least one CUDA device; any error while querying the runtime counts as no device."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
@@ -73,16 +80,19 @@ def scatter_factorize_lookup_dev(factors_data, idx_a, idx_b, nbins_a, nbins_b, c
         return None
     if not _cuda(cp):
         return None
-    f = np.ascontiguousarray(factors_data, dtype=np.int64)
+    f = cp.ascontiguousarray(cp.asarray(factors_data, dtype=cp.int64))
     n, C = int(f.shape[0]), int(f.shape[1])
-    cls = cp.asarray(np.ascontiguousarray(classes_pair_post, dtype=np.int64))
+    cls = cp.ascontiguousarray(cp.asarray(classes_pair_post, dtype=cp.int64))
     lookup = cp.full(int(nbins_a) * int(nbins_b), -1, dtype=cp.int64)
+    err = cp.zeros(1, dtype=cp.int32)
     if n == 0:
         return lookup.get()
     kernel = _kernel(cp, "scatter_factorize_lookup")
     threads = threads_for(kernel, n)
     kernel(((n + threads - 1) // threads,), (threads,),
-           (cp.asarray(f.ravel()), cp.int64(n), cp.int32(C), cp.int32(int(idx_a)), cp.int32(int(idx_b)), cp.int64(int(nbins_a)), cp.int64(int(nbins_b)), cls, lookup))
+           (f.ravel(), cp.int64(n), cp.int32(C), cp.int32(int(idx_a)), cp.int32(int(idx_b)), cp.int64(int(nbins_a)), cp.int64(int(nbins_b)), cls, lookup, err))
+    if int(err.get()[0]):
+        raise ValueError("scatter_factorize_lookup: a combined code is outside the lookup table (codes built for different bin counts?)")
     return lookup.get()
 
 

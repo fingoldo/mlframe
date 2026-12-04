@@ -13,6 +13,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void mi_joint_counts_{REAL}(const long long* __restrict__ hxy, const long long* __restrict__ hx,
@@ -48,15 +52,17 @@ extern "C" __global__ void mi_joint_counts_{REAL}(const long long* __restrict__ 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The fused kernel, compiled once; the accumulator is double on every device."""
-    if "double" not in _MODULES:
-        _MODULES["double"] = cp.RawModule(code=_SRC.replace("{ACC}", "double").replace("{REAL}", "double"), options=("--std=c++14",)).get_function(
-            "mi_joint_counts_double"
-        )
-    return _MODULES["double"]
+    with _CACHE_LOCK:
+        if "double" not in _MODULES:
+            _MODULES["double"] = cp.RawModule(code=_SRC.replace("{ACC}", "double").replace("{REAL}", "double"), options=("--std=c++14",)).get_function(
+                "mi_joint_counts_double"
+            )
+        return _MODULES["double"]
 
 
 def mi_from_joint_counts_dev(hist_xy: np.ndarray, hist_x: np.ndarray, hist_y: np.ndarray, n: int) -> "float | None":
@@ -71,7 +77,8 @@ def mi_from_joint_counts_dev(hist_xy: np.ndarray, hist_x: np.ndarray, hist_y: np
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception:
+    except Exception as exc:
+        logger.debug("mi_from_joint_counts_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     hxy = np.ascontiguousarray(hist_xy, dtype=np.int64)
     kx, ky = int(hxy.shape[0]), int(hxy.shape[1])
@@ -80,10 +87,10 @@ def mi_from_joint_counts_dev(hist_xy: np.ndarray, hist_x: np.ndarray, hist_y: np
     dxy = cp.asarray(hxy.ravel())
     dx = cp.asarray(np.ascontiguousarray(hist_x, dtype=np.int64))
     dy = cp.asarray(np.ascontiguousarray(hist_y, dtype=np.int64))
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kernel = _kernel(cp)
     threads = threads_for(kernel, kx * ky)
-    kernel((1,), (threads,), (dxy, dx, dy, cp.int32(kx), cp.int32(ky), cp.float64(float(n)), out), shared_mem=threads * 8)
+    kernel((1,), (threads,), (dxy, dx, dy, cp.int32(kx), cp.int32(ky), cp.float64(float(n)), out), shared_mem=threads * 8)  # Intentional float64: the twin's statistic is compared with the host at double precision
     return float(out.get()[0])
 
 

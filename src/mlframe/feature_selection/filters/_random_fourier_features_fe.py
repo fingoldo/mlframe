@@ -71,21 +71,9 @@ def _apply_rff_params(X: np.ndarray, W: np.ndarray, b: np.ndarray, bandwidth: fl
     m = W.shape[1]
     if X.shape[0] < 1:
         return np.empty((0, m), dtype=_crit_np_dtype())
-    # Intentional float64: the projection is summed in double so a block and a one-column replay round to the same stored value
-    W64 = np.asarray(W, dtype=np.float64)
-    scale = np.sqrt(2.0 / m)
-    n = X.shape[0]
-    out = np.empty((n, m), dtype=_crit_np_dtype())
-    # Row blocks of about 64 MB of double projection: the n x m double temporaries (projection, cosine) of the whole frame were 1.5 GB at 1M rows and m=64.
-    # Each row's dot product over the p sources is the same in a block as in one product, so the stored values are unchanged.
-    step = max(1024, (64 << 20) // max(1, 8 * m))
-    for r0 in range(0, n, step):
-        # Intentional float64: the random projection runs in double (W64)
-        Z = (X[r0 : r0 + step].astype(np.float64) @ W64) / bandwidth + b
-        np.cos(Z, out=Z)
-        Z *= scale
-        out[r0 : r0 + step] = Z
-    return out
+    from ._random_fourier_features_fe_ktc import apply_rff_params_auto
+
+    return apply_rff_params_auto(X, W, b, bandwidth)
 
 
 def _median_pairwise_distance(X: np.ndarray, *, max_sample: int = 500, random_state: int = 0) -> float:

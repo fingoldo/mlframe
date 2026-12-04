@@ -323,8 +323,10 @@ def analytic_batch_noise_gate(
     # device from the resident codes, so the (n,K) code matrix never crosses the bus just to run this host njit).
     if bx_per_col is None:
         # Reached from the FE pair sweep's threaded pipeline; see mlframe._numba_parallel_guard.
+        from ._analytic_mi_null_ktc import occupied_bins_per_col_auto
+
         with parallel_kernel_entry():
-            bx_per_col = _occupied_bins_per_col(np.ascontiguousarray(disc_2d), numba.get_num_threads())
+            bx_per_col = occupied_bins_per_col_auto(disc_2d, numba.get_num_threads())
     else:
         bx_per_col = np.asarray(bx_per_col, dtype=np.int64)
     # VECTORISED: the per-column loop below previously called scipy ``chi2.sf`` ONCE per

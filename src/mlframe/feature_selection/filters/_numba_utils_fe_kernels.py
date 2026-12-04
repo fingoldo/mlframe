@@ -1,0 +1,282 @@
+"""Shared ``@njit`` kernels of the FE families and the batched noise gate, hosted here so the kernel-tuning-cache modules import them from the numba-utils family."""
+
+from __future__ import annotations
+
+import numpy as np
+from numba import njit, prange
+
+
+@njit(nogil=True, cache=True)
+def _gate_from_mi_njit(original_mi: np.ndarray, perm_mat: np.ndarray, npermutations: int, max_failed: int) -> np.ndarray:
+    """njit core of :func:`_gate_from_mi`: one pass over the (npermutations, K) MI matrix, the same ``pm >= om`` count on columns with
+    ``om > 0`` and the same accept rule (zero a column whose fail count reaches ``max_failed``)."""
+    K = original_mi.shape[0]
+    nfailed = np.zeros(K, dtype=np.int64)
+    for i in range(npermutations):
+        for k in range(K):
+            om = original_mi[k]
+            if om > 0.0 and perm_mat[i, k] >= om:
+                nfailed[k] += 1
+    fe_mi = np.empty(K, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
+    for k in range(K):
+        om = original_mi[k]
+        if om > 0.0 and nfailed[k] >= max_failed:
+            fe_mi[k] = 0.0
+        else:
+            fe_mi[k] = om
+    return fe_mi
+
+
+@njit(cache=True, nogil=True)
+def _occupied_cells_hash(base_classes: np.ndarray, factors_data: np.ndarray, vars_indices: np.ndarray, factors_nbins: np.ndarray, span: int) -> int:
+    """The open-addressing hash-set count of :func:`_occupied_cells_over` (``-1`` when a code falls outside its bins)."""
+    n = base_classes.shape[0]
+    size = 1
+    while size < 4 * n + 4:
+        size <<= 1
+    shift = np.uint64(64)
+    probe = size
+    while probe > 1:
+        probe >>= 1
+        shift -= np.uint64(1)
+    table = np.full(size, -1, dtype=np.int64)
+    mask = np.int64(size - 1)
+    distinct = 0
+    for i in range(n):
+        key = np.int64(base_classes[i])
+        for k in range(vars_indices.shape[0]):
+            v = vars_indices[k]
+            code = np.int64(factors_data[i, v])
+            if code < 0 or code >= factors_nbins[v]:
+                return -1
+            key = key * factors_nbins[v] + code
+        if key >= span:
+            return -1
+        slot = np.int64((np.uint64(key) * np.uint64(11400714819323198485)) >> shift)
+        while True:
+            held = table[slot]
+            if held == key:
+                break
+            if held == -1:
+                table[slot] = key
+                distinct += 1
+                break
+            slot = (slot + 1) & mask
+    return distinct
+
+
+@njit(cache=True, nogil=True)
+def _occupied_cells_over(base_classes: np.ndarray, factors_data: np.ndarray, vars_indices: np.ndarray, factors_nbins: np.ndarray, span: int) -> int:
+    """Number of distinct ``(base class, variables...)`` tuples among the rows, by one pass over the rows and a table of the keys seen.
+
+    ``merge_vars`` folds the variables one at a time into a dense class array with a table of ``classes x bins`` entries per variable, which at ~15000 base classes costs ~20 ms a call for a result
+    this count. The count of distinct tuples does not depend on how they are encoded. A bit map of the ``span`` possible cells (zeroed and counted per call: ``span / 64`` words) is used while that is
+    not more than eight words per row; a larger space (the conditioning classes times the bins reach millions) is counted with an open-addressing hash set of about four times the rows, which costs the rows
+    alone. Returns ``-1`` when a code falls outside its bins (the caller keeps ``merge_vars``).
+    """
+    n = base_classes.shape[0]
+    words = (span + 63) >> 6
+    # measured: the bit map of about 5 words per row (52735 words at 10000 rows) still beats the hash set, 70 words per row is 16 times slower
+    if words > 8 * n:
+        return int(_occupied_cells_hash(base_classes, factors_data, vars_indices, factors_nbins, span))
+    bits = np.zeros(words, dtype=np.uint64)
+    for i in range(n):
+        key = np.int64(base_classes[i])
+        for k in range(vars_indices.shape[0]):
+            v = vars_indices[k]
+            code = np.int64(factors_data[i, v])
+            if code < 0 or code >= factors_nbins[v]:
+                return -1
+            key = key * factors_nbins[v] + code
+        if key >= span:
+            return -1
+        bits[key >> 6] |= np.uint64(1) << np.uint64(key & 63)
+    total = 0
+    for w in range(words):
+        x = bits[w]
+        x = x - ((x >> np.uint64(1)) & np.uint64(0x5555555555555555))
+        x = (x & np.uint64(0x3333333333333333)) + ((x >> np.uint64(2)) & np.uint64(0x3333333333333333))
+        x = (x + (x >> np.uint64(4))) & np.uint64(0x0F0F0F0F0F0F0F0F)
+        total += int((x * np.uint64(0x0101010101010101)) >> np.uint64(56))
+    return total
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _partition_hashes(cols: np.ndarray, n_codes: int) -> np.ndarray:
+    """FNV-1a hash of the first-appearance relabelling of every row of ``cols`` ``(K, n)`` (rows with the same partition get the same hash)."""
+    k, n = cols.shape
+    out = np.empty(k, dtype=np.uint64)
+    for j in prange(k):
+        label = np.full(n_codes, -1, dtype=np.int64)
+        nxt = 0
+        h = np.uint64(14695981039346656037)
+        for i in range(n):
+            c = cols[j, i]
+            if label[c] < 0:
+                label[c] = nxt
+                nxt += 1
+            h = (h ^ np.uint64(label[c])) * np.uint64(1099511628211)
+        out[j] = h
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _linear_replay_njit(M: np.ndarray, mean: np.ndarray, std_safe: np.ndarray, signs: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Replay aggregate of the raw ``(n, m)`` member block: a non-finite member takes its stored mean, the z-score uses the stored mean / std / sign, the row is dotted with ``w``, and a
+    non-finite sum is 0."""
+    n, m = M.shape
+    out = np.empty(n, dtype=np.float64)  # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
+    for i in prange(n):
+        acc = 0.0
+        for j in range(m):
+            raw = M[i, j]
+            a = raw if np.isfinite(raw) else mean[j]
+            acc += ((a - mean[j]) / std_safe[j]) * signs[j] * w[j]
+        out[i] = acc if np.isfinite(acc) else 0.0
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _finite_mean_njit(v: np.ndarray) -> float:
+    """Mean of the finite entries of ``v``; 0.0 when there are none."""
+    s = 0.0
+    c = 0
+    for i in prange(v.shape[0]):
+        if np.isfinite(v[i]):
+            s += v[i]
+            c += 1
+    return s / c if c > 0 else 0.0
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _pair_diff_njit(x_a: np.ndarray, x_b: np.ndarray) -> np.ndarray:
+    """``x_a - x_b`` with each source's non-finite rows mean-filled, then the non-finite differences filled by the mean of the finite ones."""
+    n = x_a.shape[0]
+    a_fill = _finite_mean_njit(x_a)
+    b_fill = _finite_mean_njit(x_b)
+    out = np.empty(n)
+    for i in prange(n):
+        u = x_a[i] if np.isfinite(x_a[i]) else a_fill
+        w = x_b[i] if np.isfinite(x_b[i]) else b_fill
+        out[i] = u - w
+    d_fill = _finite_mean_njit(out)
+    for i in prange(n):
+        if not np.isfinite(out[i]):
+            out[i] = d_fill
+    return out
+
+
+@njit(cache=True, nogil=True)
+def _per_cat_centered_moments_njit(inverse: np.ndarray, y: np.ndarray, n_cats: int) -> tuple:
+    """One-pass-per-stage, numerically-STABLE per-category ``(cnt, mean, m2, m3, m4)`` where
+    ``m2/m3/m4`` are sums of CENTRED powers ``(y - mean[cat])**k``, not raw power sums.
+
+    bench-attempt-rejected (2026-08-04): the original per-category moment path here (and its sibling in
+    ``_binned_numeric_agg_fe.py``'s ``_derive_cell_stats``) derived skew/kurt from RAW power sums
+    (``sum(y)``/``sum(y**2)``/``sum(y**3)``/``sum(y**4)``) via the textbook binomial expansion -- measured
+    CATASTROPHICALLY WRONG (errors up to 5.8e13) on categories whose ``y`` has a large mean relative to its
+    spread (e.g. offset~1e4, scale~1e-1..1e-3), the classic large-nearly-equal-numbers cancellation this
+    project has already hit and fixed twice this session (``_global_stats_all`` in `_binned_numeric_agg_fe.py`,
+    the fused bootstrap bundle). Target-encoding a real regression target (price, revenue, counts - rarely
+    centred at 0) with ``stats=(...,"skew","kurt")`` hits this exact regime. Two-pass centred accumulation
+    (mean first, then ``(y-mean)**k`` directly - no algebraic expansion, no cancellation) matches what scipy's
+    own skew/kurtosis do internally, at the SAME O(n) cost (mean pass + one fused centred-power pass)."""
+    n = inverse.shape[0]
+    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
+    cnt = np.zeros(n_cats, dtype=np.float64)
+    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
+    s1 = np.zeros(n_cats, dtype=np.float64)
+    for i in range(n):
+        c = inverse[i]
+        cnt[c] += 1.0
+        s1[c] += y[i]
+    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
+    mean = np.zeros(n_cats, dtype=np.float64)
+    for c in range(n_cats):
+        if cnt[c] > 0.0:
+            mean[c] = s1[c] / cnt[c]
+    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
+    m2 = np.zeros(n_cats, dtype=np.float64)
+    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
+    m3 = np.zeros(n_cats, dtype=np.float64)
+    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
+    m4 = np.zeros(n_cats, dtype=np.float64)
+    for i in range(n):
+        c = inverse[i]
+        d = y[i] - mean[c]
+        d2 = d * d
+        m2[c] += d2
+        m3[c] += d2 * d
+        m4[c] += d2 * d2
+    return cnt, mean, m2, m3, m4
+
+
+@njit(cache=True, nogil=True)
+def _code_entropy_njit(codes: np.ndarray) -> tuple:
+    """``(entropy in nats, occupied codes, counted rows)`` of non-negative integer ``codes`` in one counting pass, with no per-call count table of numpy temporaries.
+
+    Negative codes are not counted. The entropy is the plug-in ``-sum(p log p)`` over the occupied codes, accumulated in double (an entropy difference needs it)."""
+    n = codes.shape[0]
+    top = 0
+    for i in range(n):
+        if codes[i] > top:
+            top = codes[i]
+    counts = np.zeros(top + 1, dtype=np.int64)
+    total = 0
+    for i in range(n):
+        c = codes[i]
+        if c >= 0:
+            counts[c] += 1
+            total += 1
+    h = 0.0  # Intentional float64: entropy and MI are differences of entropies, which need double
+    occupied = 0
+    if total > 0:
+        for k in range(top + 1):
+            if counts[k] > 0:
+                p = counts[k] / total
+                h -= p * np.log(p)
+                occupied += 1
+    return h, occupied, total
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _abs_col_corr_njit(M: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """``|Pearson corr|`` of every column of ``M`` (n, p) against ``v`` (n,), one block of 16 columns per thread and no centred copy of ``M``; a constant column, or a non-finite correlation, scores 0.
+
+    Sums in double whatever the input type, as the numpy form's centred products do for double input."""
+    n, p = M.shape
+    vm = 0.0  # Intentional float64: the centred sums of a correlation square the conditioning of the column
+    for i in range(n):
+        vm += v[i]
+    vm /= n
+    vv = 0.0
+    for i in range(n):
+        d = v[i] - vm
+        vv += d * d
+    out = np.zeros(p, dtype=np.float64)  # Intentional float64: correlations are sums of squares of centred columns
+    width = 16  # columns per task: a row of the block is 128 contiguous bytes of a row-major M, so every cache line fetched is used
+    n_blocks = (p + width - 1) // width
+    for b in prange(n_blocks):
+        j0 = b * width
+        j1 = min(p, j0 + width)
+        mu = np.zeros(width, dtype=np.float64)  # Intentional float64: centred sums of a correlation
+        sxy = np.zeros(width, dtype=np.float64)  # Intentional float64: as above
+        sxx = np.zeros(width, dtype=np.float64)  # Intentional float64: as above
+        for i in range(n):
+            for j in range(j0, j1):
+                mu[j - j0] += M[i, j]
+        for k in range(j1 - j0):
+            mu[k] /= n
+        for i in range(n):
+            dv = v[i] - vm
+            for j in range(j0, j1):
+                d = M[i, j] - mu[j - j0]
+                sxy[j - j0] += d * dv
+                sxx[j - j0] += d * d
+        for j in range(j0, j1):
+            den = np.sqrt(sxx[j - j0] * vv)
+            if den > 0.0:
+                r = sxy[j - j0] / den
+                if np.isfinite(r):
+                    out[j] = abs(r)
+    return out

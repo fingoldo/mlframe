@@ -14,6 +14,7 @@ import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void pct_rank_in_sorted(const {ACC}* __restrict__ sv, const long long m, const {ACC}* __restrict__ q, const long long nq,
@@ -42,14 +43,16 @@ extern "C" __global__ void pct_rank_in_sorted(const {ACC}* __restrict__ sv, cons
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The search kernel, compiled once for double precision."""
-    if "rank" not in _MODULES:
-        # Intentional float64: rank positions are formed in double, as the host searchsorted midpoint is
-        _MODULES["rank"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("pct_rank_in_sorted")
-    return _MODULES["rank"]
+    with _CACHE_LOCK:
+        if "rank" not in _MODULES:
+            # Intentional float64: rank positions are formed in double, as the host searchsorted midpoint is
+            _MODULES["rank"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("pct_rank_in_sorted")
+        return _MODULES["rank"]
 
 
 def pct_rank_in_sorted_dev(sorted_vals: np.ndarray, x: np.ndarray) -> "np.ndarray | None":
@@ -59,12 +62,12 @@ def pct_rank_in_sorted_dev(sorted_vals: np.ndarray, x: np.ndarray) -> "np.ndarra
     import cupy as cp
 
     out_dtype = _crit_np_dtype()
-    xq = np.ascontiguousarray(np.asarray(x).ravel(), dtype=np.float64)  # Intentional float64: the search compares double-precision values
-    sv = np.ascontiguousarray(np.asarray(sorted_vals).ravel(), dtype=np.float64)  # Intentional float64: the reference is searched at double precision
-    m, nq = sv.size, xq.size
+    xq = cp.ascontiguousarray(cp.asarray(x, dtype=cp.float64).ravel())  # Intentional float64: the search compares double-precision values
+    sv = cp.ascontiguousarray(cp.asarray(sorted_vals, dtype=cp.float64).ravel())  # Intentional float64: the reference is searched at double precision
+    m, nq = int(sv.size), int(xq.size)
     kern = _kernel(cp)
-    out = cp.empty(nq, dtype=cp.float64)
+    out = cp.empty(nq, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     if nq:
         t = threads_for(kern, nq)
-        kern(((nq + t - 1) // t,), (t,), (cp.asarray(sv), cp.int64(m), cp.asarray(xq), cp.int64(nq), out))
+        kern(((nq + t - 1) // t,), (t,), (sv, cp.int64(m), xq, cp.int64(nq), out))
     return out.get().astype(out_dtype).reshape(np.shape(x))

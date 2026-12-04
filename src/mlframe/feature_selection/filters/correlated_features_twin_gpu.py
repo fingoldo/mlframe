@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void su_pairs_{REAL}(const long long* __restrict__ codes, const long long n, const long long p,
@@ -62,13 +63,15 @@ extern "C" __global__ void su_pairs_{REAL}(const long long* __restrict__ codes, 
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"su_pairs_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"su_pairs_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def su_pairs_dev(codes: Any, ncats: Any, h: Any, real: str = "double") -> Any:

@@ -21,7 +21,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
-from mlframe.feature_selection.filters._safe_scale import unit_interval
+from mlframe.feature_selection.filters._safe_scale_ktc import unit_interval_auto as unit_interval
 from scipy.special import comb, eval_jacobi, gegenbauer
 
 __all__ = [

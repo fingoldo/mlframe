@@ -41,16 +41,60 @@ __all__ = [
 ]
 
 
-def _pairwise_sq_dist(X: np.ndarray) -> np.ndarray:
-    """(n, n) squared Euclidean distance matrix via the matmul trick ``||a-b||^2 = ||a||^2 +
-    ||b||^2 - 2*a.b``; the diagonal is forced to +inf so a row never counts itself as a neighbor."""
-    # Centred and formed in double: the expansion cancels catastrophically in float32 once the columns sit far from the origin; the result keeps ``X``'s dtype.
-    Xc = np.asarray(X, dtype=np.float64) - np.asarray(X, dtype=np.float64).mean(axis=0)  # Intentional float64: cancellation-prone distance expansion
-    sq = np.sum(Xc * Xc, axis=1)
-    d2 = sq[:, None] + sq[None, :] - 2.0 * (Xc @ Xc.T)
-    np.maximum(d2, 0.0, out=d2)
-    np.fill_diagonal(d2, np.inf)
-    return np.asarray(d2.astype(X.dtype, copy=False))
+@njit(cache=True, nogil=True, parallel=True)
+def _lof_density_njit(X: np.ndarray, k: int) -> tuple:
+    """``(lrd, k_distance, nn_idx)`` of the rows of ``X`` against the rows of ``X`` itself, one pass per row in parallel and no ``(n, n)`` matrix.
+
+    Each row keeps its ``k`` nearest other rows in a small sorted buffer (insertion on a smaller squared distance); the distances are differences summed in double, so nothing cancels as the matmul
+    expansion does. ``k_distance`` is the distance to the ``k``-th neighbour, ``lrd`` the inverse mean reachability distance ``max(k_distance[o], dist(p, o))`` over the neighbours ``o``."""
+    n, p = X.shape
+    nn_idx = np.empty((n, k), dtype=np.int64)
+    nn_dist = np.empty((n, k), dtype=np.float64)  # Intentional float64: distances are summed and rooted in double, so the density ratio does not cancel
+    for i in prange(n):
+        best = np.full(k, np.inf)
+        slot = np.zeros(k, dtype=np.int64)
+        for j in range(n):
+            if j == i:
+                continue
+            d = 0.0
+            for c in range(p):
+                t = float(X[i, c]) - float(X[j, c])
+                d += t * t
+            if d < best[k - 1]:
+                pos = k - 1
+                while pos > 0 and best[pos - 1] > d:
+                    best[pos] = best[pos - 1]
+                    slot[pos] = slot[pos - 1]
+                    pos -= 1
+                best[pos] = d
+                slot[pos] = j
+        for t in range(k):
+            nn_idx[i, t] = slot[t]
+            nn_dist[i, t] = np.sqrt(best[t])
+    k_distance = nn_dist[:, k - 1].copy()
+    lrd = np.empty(n, dtype=np.float64)  # Intentional float64: inverse mean reachability distance, a ratio of small distances
+    for i in prange(n):
+        total = 0.0
+        for t in range(k):
+            total += max(k_distance[nn_idx[i, t]], nn_dist[i, t])
+        lrd[i] = 1.0 / max(total / k, 1e-12)
+    return lrd, k_distance, nn_idx
+
+
+def lof_scores_host(X: np.ndarray, *, k: int = 20) -> np.ndarray:
+    """:func:`lof_scores` on the host: the njit density pass of :func:`_lof_density_njit` and the mean neighbour density ratio, in ``X``'s criterion dtype."""
+    X = np.asarray(X, dtype=_crit_np_dtype())
+    if X.ndim == 1:
+        X = X[:, None]
+    n = X.shape[0]
+    if n < 3 or not np.isfinite(X).all():
+        return np.full(n, np.nan, dtype=X.dtype)
+    k_eff = min(k, n - 1)
+    if k_eff < 1:
+        return np.full(n, np.nan, dtype=X.dtype)
+    lrd, _kdist, nn_idx = _lof_density_njit(np.ascontiguousarray(X), int(k_eff))
+    lof = lrd[nn_idx].mean(axis=1) / np.maximum(lrd, 1e-12)
+    return np.asarray(lof.astype(X.dtype, copy=False))
 
 
 def lof_scores(X: np.ndarray, *, k: int = 20) -> np.ndarray:
@@ -71,54 +115,29 @@ def lof_scores(X: np.ndarray, *, k: int = 20) -> np.ndarray:
     neighborhood (a local outlier). Degenerate input (n < 3, non-finite X) returns an all-NaN
     ``(n,)`` array rather than raising.
 
-    Cost: brute-force O(n^2) pairwise distances (the matmul trick) - fine for moderate n; very
-    large n (>~200k) would need chunking or an approximate k-NN library, per the audit's own note.
+    Cost: brute-force O(n^2 p) distances, parallel over rows with no ``(n, n)`` matrix on the host
+    (:func:`lof_scores_host`) or fused on the device; the kernel-tuning entry ``lof_scores_backend``
+    picks the side for the row count. Very large n (>~200k) would need an approximate k-NN library.
     """
-    X = np.asarray(X, dtype=_crit_np_dtype())
-    if X.ndim == 1:
-        X = X[:, None]
-    n = X.shape[0]
-    if n < 3:
-        return np.full(n, np.nan, dtype=_crit_np_dtype())
-    if not np.isfinite(X).all():
-        return np.full(n, np.nan, dtype=_crit_np_dtype())
+    from ._lof_scores_ktc import lof_scores_auto
 
-    k_eff = min(k, n - 1)
-    if k_eff < 1:
-        return np.full(n, np.nan, dtype=_crit_np_dtype())
-
-    d2 = _pairwise_sq_dist(X)
-    dist = np.sqrt(d2)
-
-    # k nearest neighbor indices per row (unordered within the k-set; LOF's own formula only needs
-    # the SET of k-NN and each pairwise distance within it, not a strict rank ordering).
-    nn_idx = np.argpartition(dist, k_eff - 1, axis=1)[:, :k_eff]
-    nn_dist = np.take_along_axis(dist, nn_idx, axis=1)
-    k_distance = nn_dist.max(axis=1)  # (n,) distance to the k-th nearest neighbor of each row
-
-    # reach-dist_k(p, o) = max(k-distance(o), dist(p, o)) for each of p's k neighbors o.
-    reach_dist = np.maximum(k_distance[nn_idx], nn_dist)  # (n, k_eff)
-    lrd = 1.0 / np.maximum(reach_dist.mean(axis=1), 1e-12)  # local reachability density per row
-
-    # LOF(p) = mean over p's k neighbors o of lrd(o) / lrd(p).
-    lof = lrd[nn_idx].mean(axis=1) / np.maximum(lrd, 1e-12)
-    return np.asarray(lof)
+    return lof_scores_auto(X, k)
 
 
 def _lof_fit_reference(X_ref: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarray, int]":
+    """``(lrd_ref, k_distance_ref, k_eff)`` of the reference rows on the side the kernel-tuning entry ``lof_fit_reference_backend`` picks for their count (host numpy or device)."""
+    from ._lof_fit_reference_ktc import lof_fit_reference_auto
+
+    return lof_fit_reference_auto(X_ref, k)
+
+
+def _lof_fit_reference_host(X_ref: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarray, int]":
     """Fit the reference-set internals LOF needs to score OUT-OF-SAMPLE rows later: each
     reference point's own local reachability density ``lrd_ref`` and ``k-distance_ref``. Returns
     ``(lrd_ref, k_distance_ref, k_eff)``."""
-    n = X_ref.shape[0]
-    k_eff = min(k, n - 1)
-    d2 = _pairwise_sq_dist(X_ref)
-    dist = np.sqrt(d2)
-    nn_idx = np.argpartition(dist, k_eff - 1, axis=1)[:, :k_eff]
-    nn_dist = np.take_along_axis(dist, nn_idx, axis=1)
-    k_distance = nn_dist.max(axis=1)
-    reach_dist = np.maximum(k_distance[nn_idx], nn_dist)
-    lrd = 1.0 / np.maximum(reach_dist.mean(axis=1), 1e-12)
-    return lrd, k_distance, k_eff
+    k_eff = min(k, X_ref.shape[0] - 1)
+    lrd, k_distance, _ = _lof_density_njit(np.ascontiguousarray(X_ref), int(k_eff))
+    return lrd.astype(X_ref.dtype, copy=False), k_distance.astype(X_ref.dtype, copy=False), k_eff
 
 
 def _lof_transform(X_new: np.ndarray, X_ref: np.ndarray, lrd_ref: np.ndarray, k_distance_ref: np.ndarray, k_eff: int) -> np.ndarray:

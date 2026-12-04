@@ -58,7 +58,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 
-from mlframe.feature_selection.filters._relative_uplift import relative_uplift_array
+from mlframe.feature_selection.filters._relative_uplift_ktc import relative_uplift_auto
 import pandas as pd
 
 from ._orthogonal_shared import coerce_y_classif
@@ -322,7 +322,7 @@ def score_features_by_bootstrap_mi(
     for b in range(n_boot_eff):
         baseline_b = np.where(_src_valid, raw_mi[b][_src_idx_clipped], 0.0)
         engineered_b = eng_mi[b]
-        uplift_b = relative_uplift_array(engineered_b, baseline_b)
+        uplift_b = relative_uplift_auto(engineered_b, baseline_b)
         baseline_replicates.append(baseline_b)
         engineered_replicates.append(engineered_b)
         uplift_replicates.append(uplift_b)

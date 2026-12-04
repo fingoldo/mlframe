@@ -16,6 +16,10 @@ from typing import Any
 import numpy as np
 
 from .._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
@@ -106,6 +110,27 @@ extern "C" __global__ void weighted_accum(const long long* classes, const {REAL}
     }
 }
 
+extern "C" __global__ void weighted_accum_shared(const long long* classes, const {REAL}* w, const long long n, const int nc, {ACC}* out, {ACC}* total)
+{
+    // one histogram copy per lane of the warp: the threads of a warp never meet on a word, so the shared atomics do not retry
+    extern __shared__ {ACC} hist[];
+    const int stride = nc + 1, lane = threadIdx.x & 31;
+    for (int i = threadIdx.x; i < 32 * stride; i += blockDim.x) hist[i] = 0.0;
+    __syncthreads();
+    {ACC}* mine = hist + lane * stride;
+    for (long long k = (long long)blockIdx.x * blockDim.x + threadIdx.x; k < n; k += (long long)gridDim.x * blockDim.x) {
+        const {ACC} v = ({ACC})w[k];
+        atomicAdd(&mine[classes[k]], v);
+        atomicAdd(&mine[nc], v);
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < stride; i += blockDim.x) {
+        {ACC} s = 0.0;
+        for (int l = 0; l < 32; ++l) s += hist[l * stride + i];
+        if (i < nc) atomicAdd(&out[i], s); else atomicAdd(total, s);
+    }
+}
+
 extern "C" __global__ void weighted_normalise(const {ACC}* total, const int nc, {ACC}* out)
 {
     const {ACC} t = total[0];
@@ -115,21 +140,24 @@ extern "C" __global__ void weighted_normalise(const {ACC}* total, const int nc, 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, name: str) -> Any:
     """The kernel compiled once per name; ``{REAL}`` and ``{ACC}`` are double on every device."""
-    if name not in _MODULES:
-        code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
-        _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
-    return _MODULES[name]
+    with _CACHE_LOCK:
+        if name not in _MODULES:
+            code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
+            _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
+        return _MODULES[name]
 
 
 def _cuda(cp: Any) -> bool:
     """Return True when CuPy reports at least one CUDA device; any error while querying the runtime counts as no device."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
@@ -139,8 +167,8 @@ def _joint_on_device(cp: Any, classes_x, classes_y, Ky: int, cells: int, n: int)
     ``Ky`` is the number of y classes and ``cells`` the table size ``Kx * Ky``. Returns an int64 device array of ``cells``
     counts, indexed as ``x * Ky + y``.
     """
-    cx = cp.asarray(np.ascontiguousarray(classes_x, dtype=np.int64))
-    cy = cp.asarray(np.ascontiguousarray(classes_y, dtype=np.int64))
+    cx = cp.ascontiguousarray(cp.asarray(classes_x, dtype=cp.int64))
+    cy = cp.ascontiguousarray(cp.asarray(classes_y, dtype=cp.int64))
     joint = cp.zeros(cells, dtype=cp.int64)
     cnt = _kernel(cp, "count_joint")
     threads = threads_for(cnt, n)
@@ -154,13 +182,13 @@ def _score_block(cp: Any, name: str, classes_x, freqs_x, classes_y, freqs_y) -> 
     ``freqs_x`` and ``freqs_y`` are the marginal frequencies of each class array. Returns 0.0 for empty input.
     """
     n = len(classes_x)
-    fx = cp.asarray(np.ascontiguousarray(freqs_x, dtype=np.float64))
-    fy = cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))
+    fx = cp.ascontiguousarray(cp.asarray(freqs_x, dtype=cp.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
+    fy = cp.ascontiguousarray(cp.asarray(freqs_y, dtype=cp.float64))
     Kx, Ky = int(fx.shape[0]), int(fy.shape[0])
     if n == 0:
         return 0.0
     joint = _joint_on_device(cp, classes_x, classes_y, Ky, Kx * Ky, n)
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kernel = _kernel(cp, name)
     threads = threads_for(kernel, Kx * Ky)
     kernel((1,), (threads,), (joint, fx, fy, cp.int32(Kx), cp.int32(Ky), cp.int64(n), out), shared_mem=threads * 8)
@@ -206,17 +234,23 @@ def weighted_class_freqs_dev(classes, weights, n_classes) -> "np.ndarray | None"
         return None
     if not _cuda(cp):
         return None
-    cl = np.ascontiguousarray(classes, dtype=np.int64)
-    w = cp.asarray(np.ascontiguousarray(weights, dtype=np.float64))
+    cl = cp.ascontiguousarray(cp.asarray(classes, dtype=cp.int64))
+    w = cp.ascontiguousarray(cp.asarray(weights, dtype=cp.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     n = int(cl.shape[0])
     nc = int(n_classes)
-    out = cp.zeros(nc, dtype=cp.float64)
+    out = cp.zeros(nc, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     total = cp.zeros(1, dtype=cp.float64)
     if n == 0 or nc == 0:
         return out.get()
-    acc = _kernel(cp, "weighted_accum")
-    threads = threads_for(acc, n)
-    acc(((n + threads - 1) // threads,), (threads,), (cp.asarray(cl), w, cp.int64(n), out, total))
+    if nc <= 128:
+        # a block-local histogram absorbs the per-row atomics (the global form serialised every row on the same few words)
+        acc = _kernel(cp, "weighted_accum_shared")
+        threads = 256
+        acc((48,), (threads,), (cp.asarray(cl), w, cp.int64(n), cp.int32(nc), out, total), shared_mem=8 * 32 * (nc + 1))
+    else:
+        acc = _kernel(cp, "weighted_accum")
+        threads = threads_for(acc, n)
+        acc(((n + threads - 1) // threads,), (threads,), (cp.asarray(cl), w, cp.int64(n), out, total))
     norm = _kernel(cp, "weighted_normalise")
     threads = threads_for(norm, nc)
     norm(((nc + threads - 1) // threads,), (threads,), (total, cp.int32(nc), out))

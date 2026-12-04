@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 from ._batch_pair_mi_cuda_shared_fused import shared_fused_kernel_fits_budget, validate_pair_codes
-from ._column_gather import gather_columns_cm
+from ._column_gather_ktc import gather_columns_cm_auto as gather_columns_cm
 from ._kernel_types import render
 
 logger = logging.getLogger(__name__)

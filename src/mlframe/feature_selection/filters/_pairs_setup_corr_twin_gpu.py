@@ -6,7 +6,7 @@ and then the centred sums of the three series against ``y`` with block reduction
 
 A series with a standard deviation below ``1e-12`` gives 0, as the host ``_ac`` helper does. The caller applies its own ``nan_to_num`` and forms the gain.
 
-Type-generic source: ``{REAL}`` is the type of the warped operands and the target, one compiled module per type; the sums are float64 (``{ACC}``), since the verdict is compared with a
+Type-generic source: ``{REAL}`` is the type of the warped operands and the target, one compiled module per type; the sums are double (``{ACC}``), since the verdict is compared with a
 threshold. Selection equivalence is the bar.
 """
 
@@ -16,11 +16,15 @@ from typing import Any
 
 import numpy as np
 
+from ._device_blocks import item_blocks
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+
+_BLOCK_BYTES = 256 << 20  # device bytes of one pair block of the two (P, n) operands
 
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the means and the centred sums are accumulated in double, and the correlations are compared with a threshold
+typedef {ACC} acc_t; // Intentional float64: the means and the centred sums are accumulated in 64-bit, and the correlations are compared with a threshold
 
 __device__ acc_t block_sum(acc_t v, acc_t* red)
 {
@@ -94,15 +98,17 @@ extern "C" __global__ void pair_synergy_corr_{REAL}(const {REAL}* __restrict__ W
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The synergy kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = mod.get_function(f"pair_synergy_corr_{real}")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = mod.get_function(f"pair_synergy_corr_{real}")
+        return _MODULES[real]
 
 
 def _block(kern: Any, work: int) -> int:
@@ -114,26 +120,31 @@ def _block(kern: Any, work: int) -> int:
 def pair_synergy_corr_dev(wa: np.ndarray, wb: np.ndarray, y: np.ndarray, real: str = "double") -> "np.ndarray | None":
     """Device twin of the three absolute correlations for every candidate pair: ``wa`` and ``wb`` are ``(P, n)`` warped operands, ``y`` the ``(n,)`` target.
 
-    Returns ``(P, 3)`` float64 ``[|corr(wa*wb, y)|, |corr(wa, y)|, |corr(wb, y)|]``, or ``None`` without a usable device.
+    Returns ``(P, 3)`` double ``[|corr(wa*wb, y)|, |corr(wa, y)|, |corr(wb, y)|]``, or ``None`` without a usable device.
     """
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
     import cupy as cp
 
-    dtype = cp.float64 if real == "double" else cp.float32
-    A = np.ascontiguousarray(np.asarray(wa, dtype=np.float64))  # Intentional float64: operands are formed in double before the device cast
-    B = np.ascontiguousarray(np.asarray(wb, dtype=np.float64))  # Intentional float64: operands are formed in double before the device cast
-    P, n = int(A.shape[0]), int(A.shape[1])
+    dtype = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
+    wa_h = wa if hasattr(wa, "shape") else np.asarray(wa)
+    wb_h = wb if hasattr(wb, "shape") else np.asarray(wb)
+    P, n = int(wa_h.shape[0]), int(wa_h.shape[1])
     if P == 0:
         return np.zeros((0, 3), dtype=np.float64)  # Intentional float64: statistic output kept in double precision
-    A_d = cp.asarray(A, dtype=dtype)
-    B_d = cp.asarray(B, dtype=dtype)
-    Y_d = cp.asarray(np.asarray(y, dtype=np.float64), dtype=dtype).ravel()  # Intentional float64: target is formed in double before the device cast
-    out = cp.empty(3 * P, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
+    Y_d = cp.asarray(y, dtype=dtype).ravel()
+    result = np.empty((P, 3), dtype=np.float64)  # Intentional float64: statistic output kept in double precision
     kern = _kernel(cp, real)
     t = _block(kern, n)
-    kern((P,), (t,), (A_d, B_d, Y_d, cp.int64(n), cp.int64(P), out), shared_mem=t * 8)  # Intentional float64: shared accumulators are 8 bytes
-    return out.reshape(P, 3).get()
+    # pair blocks (a column block of the pair operands): the pairs are independent, so the device holds at most _BLOCK_BYTES of the two operand blocks at once whatever P is
+    for p0, p1 in item_blocks(cp, P, (2 * n + 3) * 8, _BLOCK_BYTES):
+        rows = p1 - p0
+        A_d = cp.ascontiguousarray(cp.asarray(wa_h[p0:p1], dtype=dtype))
+        B_d = cp.ascontiguousarray(cp.asarray(wb_h[p0:p1], dtype=dtype))
+        out = cp.empty(3 * rows, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
+        kern((rows,), (t,), (A_d, B_d, Y_d, cp.int64(n), cp.int64(rows), out), shared_mem=t * 8)  # Intentional float64: shared accumulators are 8 bytes
+        result[p0:p1] = out.reshape(rows, 3).get()
+    return result
 
 
 __all__ = ["pair_synergy_corr_dev"]

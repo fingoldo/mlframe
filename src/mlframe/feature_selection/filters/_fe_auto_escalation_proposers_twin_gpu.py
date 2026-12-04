@@ -5,6 +5,8 @@ finite. The twin computes the five sums (x, y, x*x, y*y, x*y) in one fused pass 
 correlation from the sums on the host. The accumulators are double whatever the input type, so the sums do not lose the target's precision.
 
 Type-generic source: ``{REAL}`` is the input type, one compiled module per type. Selection equivalence is the bar.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it.
 """
 
 from __future__ import annotations
@@ -14,17 +16,18 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
-extern "C" __global__ void abs_corr_sums_{REAL}(const {REAL}* __restrict__ x, const {REAL}* __restrict__ y, const long long n, double* __restrict__ out)
+extern "C" __global__ void abs_corr_sums_{REAL}(const {REAL}* __restrict__ x, const {REAL}* __restrict__ y, const long long n, {ACC}* __restrict__ out)
 {
-    // Intentional float64: the sums are accumulated in double whatever the input type
-    double sx = 0.0, sy = 0.0, sxx = 0.0, syy = 0.0, sxy = 0.0;
+    // Intentional float64: the sums are accumulated in 64-bit whatever the input type
+    {ACC} sx = 0.0, sy = 0.0, sxx = 0.0, syy = 0.0, sxy = 0.0;
     const long long stride = (long long)blockDim.x * gridDim.x;
     for (long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x; i < n; i += stride) {
-        double v = (double)x[i];
+        {ACC} v = ({ACC})x[i];
         if (!isfinite(v)) v = 0.0;                                   /* np.nan_to_num: nan and both infinities become 0 */
-        const double t = (double)y[i];
+        const {ACC} t = ({ACC})y[i];
         sx += v; sy += t; sxx += v * v; syy += t * t; sxy += v * t;
     }
     atomicAdd(out + 0, sx);
@@ -36,30 +39,30 @@ extern "C" __global__ void abs_corr_sums_{REAL}(const {REAL}* __restrict__ x, co
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 _BLOCKS = 256
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The sums kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"abs_corr_sums_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"abs_corr_sums_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def heldout_abs_corr_dev(vals_va: Any, y_va: Any, real: str = "double") -> float:
     """Device twin of ``_heldout_abs_corr(vals_va, y_va)``: the same float, computed from the fused sums of one kernel launch."""
     import cupy as cp
 
-    # Intentional float64: the correlation is formed from the double sums on the host
-    x_d = cp.ascontiguousarray(cp.asarray(vals_va, dtype=cp.float64 if real == "double" else cp.float32).ravel())
-    # Intentional float64: the target is read in double precision, as the host corrcoef does
-    y_d = cp.ascontiguousarray(cp.asarray(y_va, dtype=cp.float64 if real == "double" else cp.float32).ravel())
+    f = cp.float64 if real == "double" else cp.float32  # Intentional float64: the double sums are read from double input unless the caller asks for float
+    x_d = cp.ascontiguousarray(cp.asarray(vals_va, dtype=f).ravel())
+    y_d = cp.ascontiguousarray(cp.asarray(y_va, dtype=f).ravel())
     n = int(x_d.shape[0])
     if n == 0 or int(y_d.shape[0]) != n:
         return 0.0
-    # Intentional float64: the five accumulators are double
-    out = cp.zeros(5, dtype=cp.float64)
+    out = cp.zeros(5, dtype=cp.float64)  # Intentional float64: the five accumulators are double
     _kernel(cp, real)((_BLOCKS,), (threads_for(_kernel(cp, real), n),), (x_d, y_d, np.int64(n), out))
     sx, sy, sxx, syy, sxy = (float(v) for v in cp.asnumpy(out))
     mx, my = sx / n, sy / n

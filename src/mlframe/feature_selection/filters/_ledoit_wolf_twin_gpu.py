@@ -17,6 +17,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void ledoit_means_{REAL}(const {REAL}* __restrict__ X, const long long n, const int p, {REAL}* __restrict__ mu)
@@ -77,19 +78,21 @@ extern "C" __global__ void ledoit_precision_{REAL}(const {REAL}* __restrict__ V,
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _KERNEL_NAMES = ("ledoit_means", "ledoit_gram", "ledoit_row_moments", "ledoit_covariance", "ledoit_precision")
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The five kernels compiled for ``real``, one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", real)
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {name: mod.get_function(f"{name}_{real}") for name in _KERNEL_NAMES}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", real)
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = {name: mod.get_function(f"{name}_{real}") for name in _KERNEL_NAMES}
+        return _MODULES[real]
 
 
-def ledoit_wolf_fit_dev(X: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarray, float] | None":
+def ledoit_wolf_fit_dev(X: Any, variant: str = "blas") -> "tuple[np.ndarray, np.ndarray, np.ndarray, float] | None":
     """``(location, covariance, precision, shrinkage)`` as host arrays, the same tuple as ``ledoit_wolf_fit``, or ``None`` without a usable device."""
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
@@ -105,14 +108,22 @@ def ledoit_wolf_fit_dev(X: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarray, fl
     K = _kernels(cp, real)
     # Intentional float64: all statistics and the shrinkage scalar are double precision
     mu = cp.empty(p, dtype=cp.float64)
-    G = cp.empty((p, p), dtype=cp.float64)
+    G = cp.empty((p, p), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     C = cp.empty((p, p), dtype=cp.float64)
-    P = cp.empty((p, p), dtype=cp.float64)
+    P = cp.empty((p, p), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     moments = cp.zeros(3, dtype=cp.float64)
-    t = threads_for(K["ledoit_means"], p)
-    K["ledoit_means"](((p + t - 1) // t,), (t,), (A, cp.int64(n), cp.int32(p), mu))
-    t = threads_for(K["ledoit_gram"], p * p)
-    K["ledoit_gram"](((p * p + t - 1) // t,), (t,), (A, mu, cp.int64(n), cp.int32(p), G, moments))
+    if variant == "serial":
+        t = threads_for(K["ledoit_means"], p)
+        K["ledoit_means"](((p + t - 1) // t,), (t,), (A, cp.int64(n), cp.int32(p), mu))
+        t = threads_for(K["ledoit_gram"], p * p)
+        K["ledoit_gram"](((p * p + t - 1) // t,), (t,), (A, mu, cp.int64(n), cp.int32(p), G, moments))
+    else:
+        # the column means and the centred Gram matrix by one reduction and one cuBLAS product: the serial kernels ran p and p * p threads over every row
+        mu = A.mean(axis=0)
+        Cc = A - mu
+        G = Cc.T @ Cc
+        moments[1] = (G * G).sum()
+        moments[2] = cp.trace(G)
     t = threads_for(K["ledoit_row_moments"], n)
     K["ledoit_row_moments"](((n + t - 1) // t,), (t,), (A, mu, cp.int64(n), cp.int32(p), moments))
     m = moments.get()
@@ -128,12 +139,12 @@ def ledoit_wolf_fit_dev(X: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarray, fl
         beta = min(beta_raw, delta)
         shrinkage = 0.0 if beta == 0.0 else beta / delta
     t = threads_for(K["ledoit_covariance"], p * p)
-    K["ledoit_covariance"](((p * p + t - 1) // t,), (t,), (G, cp.int64(n), cp.int32(p), cp.float64(shrinkage), cp.float64(mu_scalar), C))
+    K["ledoit_covariance"](((p * p + t - 1) // t,), (t,), (G, cp.int64(n), cp.int32(p), cp.float64(shrinkage), cp.float64(mu_scalar), C))  # Intentional float64: the twin's statistic is compared with the host at double precision
     # Intentional float64: the eigendecomposition of the Hermitian covariance, numpy's pinv(hermitian=True) cutoff
     w, V = cp.linalg.eigh(C)
     w_h = w.get()
     cutoff = 1e-15 * float(np.abs(w_h).max())
     inv_w = np.where(np.abs(w_h) > cutoff, 1.0 / np.where(np.abs(w_h) > cutoff, w_h, 1.0), 0.0)
     t = threads_for(K["ledoit_precision"], p * p)
-    K["ledoit_precision"](((p * p + t - 1) // t,), (t,), (cp.ascontiguousarray(V), cp.asarray(inv_w, dtype=cp.float64), cp.int32(p), P))
+    K["ledoit_precision"](((p * p + t - 1) // t,), (t,), (cp.ascontiguousarray(V), cp.asarray(inv_w, dtype=cp.float64), cp.int32(p), P))  # Intentional float64: the twin's statistic is compared with the host at double precision
     return mu.get(), C.get(), P.get(), float(shrinkage)

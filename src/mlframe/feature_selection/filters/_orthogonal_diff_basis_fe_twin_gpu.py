@@ -15,6 +15,8 @@ one-hot cell of each degree on ``z``. The twin has one kernel per step:
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type. The polynomial ``fit`` (hermite z-score, legendre / chebyshev /
 laguerre interval maps) stays on the host, which hands its ``z`` to :func:`diff_basis_cells_dev`.
+
+Device memory: one source pair or one domain column per call (a column block of width one or two) and the (K, n) cells of the requested degrees; the non-polynomial cells go through the shared hermite_fe block builder, which owns its own column blocks.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from typing import Any, Mapping, Sequence
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 import numpy as np
+import threading
 
 #: Basis codes of the polynomial cell kernel (the four orthogonal polynomial families).
 BASIS_CODE = {"hermite": 0, "legendre": 1, "chebyshev": 2, "laguerre": 3}
@@ -92,13 +95,15 @@ extern "C" __global__ void diff_basis_cells_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str, name: str) -> Any:
     """The kernel ``name`` compiled for ``real`` (``"double"`` or ``"float"``); one module per type holds every kernel of ``_SRC``."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-    return _MODULES_BY_REAL[real].get_function(f"{name}_{real}")
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+        return _MODULES_BY_REAL[real].get_function(f"{name}_{real}")
 
 
 def _dtypes(cp: Any, real: str) -> tuple:
@@ -208,7 +213,7 @@ def nonpoly_cells_dev(M: Any, basis: str, degrees: Sequence[int]) -> tuple:
     ``hermite_fe._nonpoly_cells_gpu.nonpoly_block_gpu`` (its cell kernel and parameter build are the device path; no second copy lives here)."""
     import cupy as cp
 
-    from .hermite_fe._nonpoly_cells_gpu import nonpoly_block_gpu
+    from .hermite_fe.shared import nonpoly_block_gpu
 
     return nonpoly_block_gpu(cp, cp.asarray(M), basis, list(degrees))
 

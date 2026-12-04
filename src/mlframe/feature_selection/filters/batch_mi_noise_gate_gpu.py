@@ -59,6 +59,7 @@ from .info_theory import batch_mi_with_noise_gate as _cpu_batch_mi_with_noise_ga
 # this module under the 1k-LOC ceiling. Re-exported below so every import path resolves.
 from ._batch_mi_noise_gate_fused import fused_gate_mi
 from ._batch_mi_noise_gate_gpu_helpers import column_major_codes, launch_hist_and_reduce, resident_codes_on_device, tiled_permutation_counts
+from ._batch_mi_noise_gate_ktc import gate_from_mi_auto
 from ._batch_mi_noise_gate_kernels import (
     _nb_cuda,
     cuda_available,
@@ -69,7 +70,6 @@ from ._batch_mi_noise_gate_kernels import (
     _fisher_yates_shuffle,
     _cuda_mi_from_counts_kernel_factory,
     _cuda_su_from_counts_kernel_factory,
-    _gate_from_mi,
     _build_shuffle_matrix,
     _cuda_hist_kernel_factory,
     _cuda_hist_kernel_batched_factory,
@@ -185,7 +185,7 @@ def batch_mi_with_noise_gate_cupy(
     original_mi = _mi_columns_from_counts_cpu(np.ascontiguousarray(counts_all[0]), _col_off, nbins_arr, K_y, freqs_y, n, use_su, _all_pos)
 
     if nperm <= 0:
-        return _gate_from_mi(original_mi, [], 0, min_nonzero_confidence)
+        return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
 
     # bench-attempt-rejected (2026-06-07): a fused ``if nfailed[k] >= max_failed: continue``
     # early-exit over this host perm reduction (skip doomed columns' remaining
@@ -198,7 +198,7 @@ def batch_mi_with_noise_gate_cupy(
         mp = _mi_columns_from_counts_cpu(np.ascontiguousarray(counts_all[i + 1]), _col_off, nbins_arr, K_y, freqs_y, n, use_su, original_mi)
         perm_mis.append(mp)
 
-    return _gate_from_mi(original_mi, perm_mis, nperm, min_nonzero_confidence)
+    return gate_from_mi_auto(original_mi, perm_mis, nperm, min_nonzero_confidence)
 
 
 # ---------------------------------------------------------------------------
@@ -576,7 +576,7 @@ def batch_mi_with_noise_gate_cuda_resident(
     # Fused histogram + reduction: no (P, total_size) counts matrix (444 MB at 27744 candidates x 100 shuffles), one launch; falls through when it does not apply.
     _fused_mi = fused_gate_mi(d_disc, nbins_arr, d_nb, d_y, d_freq, freqs_y, n, K, K_y, P, threads_per_block, use_su)
     if _fused_mi is not None:
-        return _gate_from_mi(_fused_mi[0], _fused_mi[1:], nperm, min_nonzero_confidence) if nperm > 0 else _gate_from_mi(_fused_mi[0], [], 0, min_nonzero_confidence)
+        return gate_from_mi_auto(_fused_mi[0], _fused_mi[1:], nperm, min_nonzero_confidence) if nperm > 0 else gate_from_mi_auto(_fused_mi[0], [], 0, min_nonzero_confidence)
     d_counts = _nb_cuda.device_array(P * total_size, dtype=np.int64)
     # Intentional float64: device buffer the numba CUDA kernel reads or writes in double
     d_ref = _nb_cuda.to_device(np.ones(K, dtype=np.float64))  # compute every (k,p); host applies the gate
@@ -605,8 +605,8 @@ def batch_mi_with_noise_gate_cuda_resident(
     out_mi = d_out.copy_to_host()  # (P, K) - the only sizeable D2H
     original_mi = out_mi[0]
     if nperm <= 0:
-        return _gate_from_mi(original_mi, [], 0, min_nonzero_confidence)
-    return _gate_from_mi(original_mi, out_mi[1:], nperm, min_nonzero_confidence)
+        return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
+    return gate_from_mi_auto(original_mi, out_mi[1:], nperm, min_nonzero_confidence)
 
 
 def batch_mi_with_noise_gate_cuda(
@@ -703,7 +703,7 @@ def batch_mi_with_noise_gate_cuda(
     original_mi = _mi_columns_from_counts_cpu(counts_orig, _col_off, nbins_arr, K_y, freqs_y, n, use_su, _all_pos)
 
     if npermutations <= 0:
-        return _gate_from_mi(original_mi, [], 0, min_nonzero_confidence)
+        return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
 
     cy_safe = np.asarray(classes_y_safe)
     # bench-attempt-rejected (2026-06-07): perm-reduction early-exit (see cupy-v2 path) -
@@ -721,7 +721,7 @@ def batch_mi_with_noise_gate_cuda(
         mp = _mi_columns_from_counts_cpu(counts_p, _col_off, nbins_arr, K_y, freqs_y, n, use_su, original_mi)
         perm_mis.append(mp)
 
-    return _gate_from_mi(original_mi, perm_mis, npermutations, min_nonzero_confidence)
+    return gate_from_mi_auto(original_mi, perm_mis, npermutations, min_nonzero_confidence)
 
 
 # Backend chooser + tuner (mirrors batch_pair_mi_gpu.py). Sweep grid, code-version, and the

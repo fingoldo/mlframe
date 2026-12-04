@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import threading
 
 _SRC = r"""
 // block (f, i, j): sum over the rows outside fold f of Z[r, i] * Z[r, j]; Z has width p1 (the intercept, the design, then y)
@@ -25,11 +26,11 @@ extern "C" __global__ void parsimony_fold_gram_{REAL}(const {REAL}* __restrict__
     const int f = (int)(idx / ((long long)p1 * p1));
     const int rem = (int)(idx - (long long)f * p1 * p1);
     const int i = rem / p1, j = rem - i * p1;
-    // Intentional float64: statistic kept in double precision for the selection comparison
-    // Intentional float64: the fold Gram is accumulated in double, as the host solves in double
-    double acc = 0.0;
+    // Intentional float64: statistic kept in 64-bit precision for the selection comparison
+    // Intentional float64: the fold Gram is accumulated in 64-bit, as the host solves in 64-bit
+    {ACC} acc = 0.0;
     for (long long r = 0; r < n; ++r) {
-        if (folds[r] != f) acc += (double)Z[r * p1 + i] * (double)Z[r * p1 + j];
+        if (folds[r] != f) acc += ({ACC})Z[r * p1 + i] * ({ACC})Z[r * p1 + j];
     }
     T[idx] = ({REAL})acc;
 }
@@ -42,25 +43,27 @@ extern "C" __global__ void parsimony_row_sqerr_{REAL}(const {REAL}* __restrict__
     if (r >= n) return;
     const int f = folds[r];
     const int p = p1 - 1;
-    // Intentional float64: statistic kept in double precision for the selection comparison
-    // Intentional float64: the prediction is accumulated in double
-    double pred = 0.0;
-    for (int i = 0; i < p; ++i) pred += (double)Z[r * p1 + i] * (double)W[f * p + i];
-    const double e = (double)Z[r * p1 + p] - pred;
+    // Intentional float64: statistic kept in 64-bit precision for the selection comparison
+    // Intentional float64: the prediction is accumulated in 64-bit
+    {ACC} pred = 0.0;
+    for (int i = 0; i < p; ++i) pred += ({ACC})Z[r * p1 + i] * ({ACC})W[f * p + i];
+    const {ACC} e = ({ACC})Z[r * p1 + p] - pred;
     out[r] = ({REAL})(e * e);
 }
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> tuple:
     """The two kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function(f"parsimony_fold_gram_{real}"), mod.get_function(f"parsimony_row_sqerr_{real}"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function(f"parsimony_fold_gram_{real}"), mod.get_function(f"parsimony_row_sqerr_{real}"))
+        return _MODULES_BY_REAL[real]
 
 
 def _launch(kern: Any, total: int) -> tuple:

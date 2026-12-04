@@ -23,7 +23,8 @@ import pandas as pd
 
 from mlframe.feature_selection._bench_timing_shared import median_time
 
-os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+if __name__ == "__main__":  # set only when run as a script: at import it hid the devices from every process that imported this package (kernel-tuning discovery)
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", ".."))
 REL = "src/mlframe/feature_selection/filters/_ratio_delta_fe.py"

@@ -6,7 +6,7 @@ Lehmer-code rank. A non-finite row, and under ``tie_policy="nan"`` a row with ti
 thread-local array of at most 16 entries, so ``K > 16`` (where ``K!`` no longer fits the rank exactly anyway) returns None and the host path runs.
 Returns None when no CUDA device is available.
 
-Type-generic source: ``{REAL}`` is the criterion dtype of the values and of the output, as on the host.
+Type-generic source: ``{REAL}`` is the criterion dtype of the values and of the output, as on the host. The block goes up in row blocks of at most ``_BLOCK_BYTES`` (the rows are independent).
 """
 
 from __future__ import annotations
@@ -15,8 +15,15 @@ from typing import Any
 
 import numpy as np
 
+from ._device_blocks import item_blocks
 from ._fe_usability_signal import _crit_np_dtype
 from ._twin_launch import threads_for
+import threading
+
+_BLOCK_BYTES = 256 << 20  # device bytes of one row block of the (n, K) operand and its output
+import logging
+
+logger = logging.getLogger(__name__)
 
 _MAX_K = 16
 
@@ -65,13 +72,15 @@ extern "C" __global__ void pattern_ids_{REAL}(const {REAL}* __restrict__ x, cons
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"pattern_ids_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"pattern_ids_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cupy_or_none() -> Any:
@@ -80,7 +89,8 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
@@ -94,17 +104,22 @@ def ordinal_pattern_ids_gpu(X_cols: Any, *, tie_policy: str = "nan") -> "np.ndar
         raise ValueError(f"ordinal_pattern_ids: tie_policy must be 'nan' or 'ignore', got {tie_policy!r}")
     dtype = _crit_np_dtype()
     real = "float" if dtype == np.float32 else "double"
-    X_h = np.ascontiguousarray(np.asarray(X_cols, dtype=dtype))
-    if X_h.ndim != 2 or X_h.shape[1] < 2 or X_h.shape[1] > _MAX_K:
+    X = X_cols if hasattr(X_cols, "shape") else np.asarray(X_cols)
+    if X.ndim != 2 or X.shape[1] < 2 or X.shape[1] > _MAX_K:
         return None
-    n, k = X_h.shape
-    out = cp.empty(n, dtype=dtype)
+    n, k = int(X.shape[0]), int(X.shape[1])
+    out = np.empty(n, dtype=dtype)
     if n == 0:
-        return out.get()
+        return out
     fn = _kernel(cp, real)
-    threads = threads_for(fn, n)
-    fn(((n + threads - 1) // threads,), (threads,), (cp.asarray(X_h), np.int64(n), np.int32(k), np.int32(tie_policy == "nan"), out))
-    return out.get()
+    # row blocks: the rows are independent, so the device holds at most _BLOCK_BYTES of the block and its output at once whatever n is
+    for r0, r1 in item_blocks(cp, n, (k + 1) * np.dtype(dtype).itemsize, _BLOCK_BYTES):
+        X_d = cp.ascontiguousarray(cp.asarray(X[r0:r1], dtype=dtype))
+        part = cp.empty(r1 - r0, dtype=dtype)
+        threads = threads_for(fn, r1 - r0)
+        fn(((r1 - r0 + threads - 1) // threads,), (threads,), (X_d, np.int64(r1 - r0), np.int32(k), np.int32(tie_policy == "nan"), part))
+        out[r0:r1] = part.get()
+    return out
 
 
 __all__ = ["ordinal_pattern_ids_gpu"]

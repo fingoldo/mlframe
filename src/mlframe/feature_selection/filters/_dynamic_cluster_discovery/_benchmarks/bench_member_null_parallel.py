@@ -20,7 +20,8 @@ from __future__ import annotations
 import os
 import time
 
-os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+if __name__ == "__main__":  # set only when run as a script: at import it hid the devices from every process that imported this package (kernel-tuning discovery)
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
 import numpy as np
 

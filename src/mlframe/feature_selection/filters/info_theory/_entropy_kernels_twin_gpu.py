@@ -11,9 +11,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 
 from .._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
@@ -88,6 +91,25 @@ extern "C" __global__ void entropy_mm_freqs(const {REAL}* f, const long long K, 
     if (tid == 0) out[0] = (k <= 1.0) ? h : h + (k - 1.0) / (2.0 * ({ACC})n_f);
 }
 
+extern "C" __global__ void entropy_parts_multi(const {REAL}* f, const long long K, const {REAL} mo, const int use_mo, const {ACC} mass, {ACC}* out)
+{
+    // all blocks: entropy sum and non-empty bin count of a grid-stride share, merged by one atomic per block
+    extern __shared__ {ACC} red[];
+    const bool renorm = use_mo && mass > 0.0;
+    {ACC} h = 0.0, k = 0.0;
+    for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < K; i += (long long)gridDim.x * blockDim.x) {
+        const {REAL} v = f[i];
+        const bool keep = use_mo ? (v >= mo) : (v > 0);
+        if (!keep) continue;
+        const {ACC} p = renorm ? ({ACC})v / mass : ({ACC})v;
+        h -= log(p) * p;
+        k += 1.0;
+    }
+    h = blk_sum(h, red);
+    k = blk_sum(k, red);
+    if (threadIdx.x == 0) { atomicAdd(&out[0], h); atomicAdd(&out[1], k); }
+}
+
 extern "C" __global__ void entropy_cs_freqs(const {REAL}* f, const long long K, const {REAL} n_f, {ACC}* out)
 {
     extern __shared__ {ACC} red[];
@@ -135,41 +157,61 @@ extern "C" __global__ void entropy_cs_freqs(const {REAL}* f, const long long K, 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, name: str) -> Any:
     """The kernel compiled once per name; ``{REAL}`` and ``{ACC}`` are double on every device."""
-    if name not in _MODULES:
-        code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
-        _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
-    return _MODULES[name]
+    with _CACHE_LOCK:
+        if name not in _MODULES:
+            code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
+            _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
+        return _MODULES[name]
 
 
 def _cuda(cp: Any) -> bool:
     """Return True when CuPy reports at least one CUDA device; any error while querying the runtime counts as no device."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
 def _run_one(name: str, freqs, scalars: tuple, cp: Any) -> "float | None":
-    """Run the single-block entropy kernel ``name`` over ``freqs`` (flattened to float64) and return its scalar result.
+    """Run the single-block entropy kernel ``name`` over ``freqs`` (flattened to double) and return its scalar result.
 
     ``scalars`` are the extra kernel arguments that follow the length argument. Returns 0.0 for an empty vector.
     """
-    f = np.ascontiguousarray(freqs, dtype=np.float64).ravel()
+    f = cp.ascontiguousarray(cp.asarray(freqs, dtype=cp.float64).ravel())  # Intentional float64: the twin's statistic is compared with the host at double precision
     K = int(f.shape[0])
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     if K == 0:
         return 0.0
     kernel = _kernel(cp, name)
     threads = threads_for(kernel, K)
-    kernel((1,), (threads,), (cp.asarray(f), cp.int64(K), *scalars, out), shared_mem=threads * 8)
+    kernel((1,), (threads,), (f, cp.int64(K), *scalars, out), shared_mem=threads * 8)
     return float(out.get()[0])
 
 
-def entropy_dev(freqs, min_occupancy=0) -> "float | None":
+def _run_multi(freqs, min_occupancy, cp: Any) -> "tuple[float, float] | None":
+    """Entropy sum and non-empty bin count of ``freqs`` by all blocks of the card (the single-block form of ``_run_one`` kept one multiprocessor busy)."""
+    f = cp.ascontiguousarray(cp.asarray(freqs, dtype=cp.float64).ravel())  # Intentional float64: the twin's statistic is compared with the host at double precision
+    K = int(f.shape[0])
+    if K == 0:
+        return 0.0, 0.0
+    use_mo = 1 if min_occupancy else 0
+    mass = float(f[f >= min_occupancy].sum()) if use_mo else 0.0
+    out = cp.zeros(2, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    kernel = _kernel(cp, "entropy_parts_multi")
+    threads = 256
+    blocks = max(1, min(96, (K + threads - 1) // threads))
+    kernel((blocks,), (threads,), (f, cp.int64(K), cp.float64(float(min_occupancy)), cp.int32(use_mo), cp.float64(mass), out), shared_mem=threads * 8)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    h, k = out.get()
+    return float(h), float(k)
+
+
+def entropy_dev(freqs, min_occupancy=0, variant="multi") -> "float | None":
     """Shannon entropy of ``freqs`` on the device, equal to ``_entropy_kernels.entropy(freqs, min_occupancy)``."""
     try:
         import cupy as cp
@@ -177,11 +219,13 @@ def entropy_dev(freqs, min_occupancy=0) -> "float | None":
         return None
     if not _cuda(cp):
         return None
-    use_mo = 1 if min_occupancy else 0
-    return _run_one("entropy_freqs", freqs, (cp.float64(float(min_occupancy)), cp.int32(use_mo)), cp)
+    if variant == "single":
+        use_mo = 1 if min_occupancy else 0
+        return _run_one("entropy_freqs", freqs, (cp.float64(float(min_occupancy)), cp.int32(use_mo)), cp)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    return _run_multi(freqs, min_occupancy, cp)[0]
 
 
-def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0) -> "float | None":
+def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0, variant="multi") -> "float | None":
     """Miller-Madow entropy on the device, equal to ``_entropy_kernels.entropy_miller_madow(freqs, n_samples, min_occupancy)``."""
     try:
         import cupy as cp
@@ -189,8 +233,11 @@ def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0) -> "float | None
         return None
     if not _cuda(cp):
         return None
-    use_mo = 1 if min_occupancy else 0
-    return _run_one("entropy_mm_freqs", freqs, (cp.float64(float(min_occupancy)), cp.int32(use_mo), cp.float64(float(n_samples))), cp)
+    if variant == "single":
+        use_mo = 1 if min_occupancy else 0
+        return _run_one("entropy_mm_freqs", freqs, (cp.float64(float(min_occupancy)), cp.int32(use_mo), cp.float64(float(n_samples))), cp)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    h, k = _run_multi(freqs, min_occupancy, cp)
+    return h if k <= 1.0 else h + (k - 1.0) / (2.0 * float(n_samples))
 
 
 def entropy_chao_shen_dev(freqs, n) -> "float | None":
@@ -201,7 +248,7 @@ def entropy_chao_shen_dev(freqs, n) -> "float | None":
         return None
     if not _cuda(cp):
         return None
-    return _run_one("entropy_cs_freqs", freqs, (cp.float64(float(n)),), cp)
+    return _run_one("entropy_cs_freqs", freqs, (cp.float64(float(n)),), cp)  # Intentional float64: the twin's statistic is compared with the host at double precision
 
 
 __all__ = ["entropy_dev", "entropy_miller_madow_dev", "entropy_chao_shen_dev"]

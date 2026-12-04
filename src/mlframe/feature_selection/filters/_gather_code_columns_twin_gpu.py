@@ -13,6 +13,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void gather_code_columns_dev(const unsigned char* __restrict__ table, const long long* __restrict__ slots,
@@ -27,13 +28,15 @@ extern "C" __global__ void gather_code_columns_dev(const unsigned char* __restri
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The gather kernel, compiled once."""
-    if "gather" not in _MODULES:
-        _MODULES["gather"] = cp.RawModule(code=_SRC, options=("--std=c++14",)).get_function("gather_code_columns_dev")
-    return _MODULES["gather"]
+    with _CACHE_LOCK:
+        if "gather" not in _MODULES:
+            _MODULES["gather"] = cp.RawModule(code=_SRC, options=("--std=c++14",)).get_function("gather_code_columns_dev")
+        return _MODULES["gather"]
 
 
 def gather_code_columns_dev(table: np.ndarray, slots: np.ndarray, out: np.ndarray) -> "np.ndarray | None":
@@ -49,8 +52,8 @@ def gather_code_columns_dev(table: np.ndarray, slots: np.ndarray, out: np.ndarra
     total = m * row_bytes
     if total == 0:
         return result.get()
-    tbl = cp.asarray(np.ascontiguousarray(table).view(np.uint8).reshape(-1))
-    sl = cp.asarray(np.ascontiguousarray(slots, dtype=np.int64))
+    tbl = cp.ascontiguousarray(cp.asarray(table)).view(cp.uint8).reshape(-1)
+    sl = cp.ascontiguousarray(cp.asarray(slots, dtype=cp.int64))
     kern = _kernel(cp)
     t = threads_for(kern, total)
     kern(((total + t - 1) // t,), (t,), (tbl, sl, cp.int64(m), cp.int64(row_bytes), result.view(cp.uint8).reshape(-1)))

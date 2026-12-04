@@ -14,6 +14,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void mm_joint_counts(const int* __restrict__ codes, const int* __restrict__ y, const long long n, const int k, const int ky,
@@ -58,14 +59,16 @@ extern "C" __global__ void mm_mi_reduce(const int* __restrict__ joint, const int
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any, acc: str) -> dict:
     """The two kernels compiled once per accumulator type."""
-    if acc not in _MODULES:
-        mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
-        _MODULES[acc] = {"joint": mod.get_function("mm_joint_counts"), "reduce": mod.get_function("mm_mi_reduce")}
-    return _MODULES[acc]
+    with _CACHE_LOCK:
+        if acc not in _MODULES:
+            mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
+            _MODULES[acc] = {"joint": mod.get_function("mm_joint_counts"), "reduce": mod.get_function("mm_mi_reduce")}
+        return _MODULES[acc]
 
 
 def mm_mi_dev(codes: np.ndarray, k: int, y: np.ndarray, ky: int) -> "float | None":
@@ -74,21 +77,21 @@ def mm_mi_dev(codes: np.ndarray, k: int, y: np.ndarray, ky: int) -> "float | Non
         return None
     import cupy as cp
 
-    c = np.asarray(codes, dtype=np.int64).ravel()
-    t_ = np.asarray(y, dtype=np.int64).ravel()
-    if c.size == 0 or c.size != t_.size or c.min() < 0 or c.max() >= k or t_.min() < 0 or t_.max() >= ky:
+    c = cp.asarray(codes, dtype=cp.int64).ravel()
+    t_ = cp.asarray(y, dtype=cp.int64).ravel()
+    if c.size == 0 or c.size != t_.size or int(c.min()) < 0 or int(c.max()) >= k or int(t_.min()) < 0 or int(t_.max()) >= ky:
         return None
     # Intentional float64: the MI statistic is a score compared across candidates, kept at double precision
     K = _mods(cp, "double")
     n = int(c.size)
-    d_c = cp.asarray(c.astype(np.int32))
-    d_y = cp.asarray(t_.astype(np.int32))
+    d_c = c.astype(cp.int32)
+    d_y = t_.astype(cp.int32)
     joint = cp.zeros(int(k) * int(ky), dtype=cp.int32)
     mx = cp.zeros(int(k), dtype=cp.int32)
     my = cp.zeros(int(ky), dtype=cp.int32)
     t = threads_for(K["joint"], n)
     K["joint"](((n + t - 1) // t,), (t,), (d_c, d_y, cp.int64(n), cp.int32(k), cp.int32(ky), joint, mx, my))
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     bd = threads_for(K["reduce"], int(k) * int(ky))
     K["reduce"]((1,), (bd,), (joint, mx, my, cp.int64(n), cp.int32(k), cp.int32(ky), out), shared_mem=bd * 8)
     return float(out.get()[0])

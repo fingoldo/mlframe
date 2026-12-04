@@ -13,7 +13,7 @@ Per batch, on the card:
 Only the two ``(k,)`` vectors return to the host. The sign stream is the card's counter-based hash (selection-equivalent to the host draw, not
 bit-identical); the parity test checks the batch against the host for identical signs.
 
-Double precision throughout: the null maxima are compared with float64 observed shares and p-values.
+Double precision throughout: the null maxima are compared with double observed shares and p-values.
 """
 
 from __future__ import annotations
@@ -28,13 +28,13 @@ from ._twin_launch import threads_for
 #: rows x candidates from which the device draws run by default (floor of the device decision). Set above the shapes of the 10000 x 5 fit
 #: until a KTC sweep measures the crossover on this kernel.
 DEVICE_FALLBACK_ROWS = 10**12
-#: no kernel-tuning entry yet: the floor above decides, as for the other modules without a tuned entry
-_SPEC = None
+#: kernel-tuning entry of the host and device draws; untuned, the host decides (see ``_column_null_ktc``)
+import threading
 column_null_device_chosen = ktc_device_chooser(__name__, "credit_column_null_backend", env="MLFRAME_CREDIT_COLUMN_DEVICE")
 
 _SRC = r"""
-extern "C" __global__ void signed_draws(const double* __restrict__ r, const long long n, const long long k,
-                                        const unsigned long long seed, double* __restrict__ out)
+extern "C" __global__ void signed_draws(const {REAL}* __restrict__ r, const long long n, const long long k,
+                                        const unsigned long long seed, {REAL}* __restrict__ out)
 {
     // out[j*n + i] = r[i] * (+1 or -1): the sign of draw j for row i from a splitmix64 hash of (seed, i, j); consecutive threads take consecutive rows
     const long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
@@ -48,8 +48,8 @@ extern "C" __global__ void signed_draws(const double* __restrict__ r, const long
     out[t] = (z & 1ULL) ? r[i] : -r[i];
 }
 
-extern "C" __global__ void draw_products_fused(const double* __restrict__ WT, const long long n, const int R, const int S,
-                                               const unsigned long long seed, double* __restrict__ part)
+extern "C" __global__ void draw_products_fused(const {REAL}* __restrict__ WT, const long long n, const int R, const int S,
+                                               const unsigned long long seed, {REAL}* __restrict__ part)
 {
     // coalescing-ok: the thread index is the unit-stride one (i = i0 + tid, the rows of the segment); f * n is uniform over the block. Kept as a
     // measured-slower version (PRODUCTS_FUSED = False), so the GEMM path is the one that runs.
@@ -57,7 +57,7 @@ extern "C" __global__ void draw_products_fused(const double* __restrict__ WT, co
     // each of the R rows of WT (the stacked products times r) the signed sum over the segment is reduced by warp shuffles:
     // part[(j*S + s)*R + f] = sum_{i in s} sign(j, i) * WT[f*n + i]. The draw's products are the sum of its S segments.
     // dynamic shared memory: seg signs, then R * nw warp partials (nw = blockDim / 32)
-    extern __shared__ double sh[];
+    extern __shared__ {REAL} sh[];
     const int j = blockIdx.x;
     const int s = blockIdx.y;
     const int tid = threadIdx.x;
@@ -65,9 +65,9 @@ extern "C" __global__ void draw_products_fused(const double* __restrict__ WT, co
     const long long seg = (n + S - 1) / S;
     const long long i0 = (long long)s * seg;
     const long long i1 = i0 + seg < n ? i0 + seg : n;
-    double* sg = sh;
+    {REAL}* sg = sh;
     const int nw = nt >> 5;
-    double* wpart = sh + seg;
+    {REAL}* wpart = sh + seg;
     for (long long i = i0 + tid; i < i1; i += nt) {
         unsigned long long z = seed + 0x9E3779B97F4A7C15ULL * (unsigned long long)((long long)j * n + i + 1);
         z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
@@ -79,59 +79,59 @@ extern "C" __global__ void draw_products_fused(const double* __restrict__ WT, co
     const int lane = tid & 31;
     const int warp = tid >> 5;
     for (int f = 0; f < R; ++f) {
-        double acc = 0.0;
+        {REAL} acc = 0.0;
         for (long long i = i0 + tid; i < i1; i += nt) acc += sg[i - i0] * WT[(long long)f * n + i];
         for (int off = 16; off > 0; off >>= 1) acc += __shfl_down_sync(0xffffffffu, acc, off);
         if (lane == 0) wpart[f * nw + warp] = acc;
     }
     __syncthreads();
     for (int f = tid; f < R; f += nt) {
-        double t = 0.0;
+        {REAL} t = 0.0;
         for (int w = 0; w < nw; ++w) t += wpart[f * nw + w];
         part[((long long)j * S + s) * R + f] = t;
     }
 }
 
 extern "C" __global__ void column_null_fused(
-        const double* __restrict__ Z, const double* __restrict__ cand_q, const double* __restrict__ curv_q,
-        const double* __restrict__ norms, const unsigned char* __restrict__ ok, const int* __restrict__ gate_idx, const int n_gate,
-        const int F1, const int c, const int m, const int rows, const double rr, const int k,
-        double* __restrict__ max_gains, double* __restrict__ omnibus)
+        const {REAL}* __restrict__ Z, const {REAL}* __restrict__ cand_q, const {REAL}* __restrict__ curv_q,
+        const {REAL}* __restrict__ norms, const unsigned char* __restrict__ ok, const int* __restrict__ gate_idx, const int n_gate,
+        const int F1, const int c, const int m, const int rows, const {REAL} rr, const int k,
+        {REAL}* __restrict__ max_gains, {REAL}* __restrict__ omnibus)
 {
     // coalescing-ok: the forms are compacted on the host (gate_idx is arange), so thread g reads form g + 1 with unit stride in cand_q and Z; the
     // draw offset j * rows is uniform over the block.
     // one block per draw j. Z stacks [candidates (F1); curvature (c); design (m)] rows of the signed-residual products; the projected
     // products are Z_row - part_row . P (P = the design rows of Z, length m), the norm of the draw is rr - P.P, and the candidate shares,
     // the max over the gated forms of s_f - s_identity and the omnibus are reduced in shared memory. One launch, no intermediate arrays.
-    extern __shared__ double sh[];
+    extern __shared__ {REAL} sh[];
     const int j = blockIdx.x;
     const int tid = threadIdx.x;
     const int nt = blockDim.x;
-    double* P = sh;             // m values
-    double* red = sh + m;       // nt values (reduction scratch)
+    {REAL}* P = sh;             // m values
+    {REAL}* red = sh + m;       // nt values (reduction scratch)
     if (tid < m) P[tid] = Z[(long long)j * rows + (F1 + c + tid)];
     __syncthreads();
-    double pp = 0.0;
+    {REAL} pp = 0.0;
     for (int q = 0; q < m; ++q) pp += P[q] * P[q];
-    const double res = fmax(rr - pp, 1e-300);  // squared norm of the projected draw (q orthonormal)
+    const {REAL} res = fmax(rr - pp, 1e-300);  // squared norm of the projected draw (q orthonormal)
     // identity share
-    double s0 = 0.0;
+    {REAL} s0 = 0.0;
     if (ok[0]) {
-        double cr = Z[(long long)j * rows];
+        {REAL} cr = Z[(long long)j * rows];
         for (int q = 0; q < m; ++q) cr -= cand_q[q * F1 + 0] * P[q];
         s0 = cr * cr / (fmax(norms[0], 1e-300) * res);
     }
     // gated forms: each thread takes forms strided by the block size
-    double best = -1.0e300;
+    {REAL} best = -1.0e300;
     for (int g = tid; g < n_gate; g += nt) {
         const int f = gate_idx[g] + 1;
-        double sf = 0.0;
+        {REAL} sf = 0.0;
         if (ok[f]) {
-            double cr = Z[(long long)j * rows + f];
+            {REAL} cr = Z[(long long)j * rows + f];
             for (int q = 0; q < m; ++q) cr -= cand_q[(long long)q * F1 + f] * P[q];
             sf = cr * cr / (fmax(norms[f], 1e-300) * res);
         }
-        const double gain = sf - s0;
+        const {REAL} gain = sf - s0;
         if (gain > best) best = gain;
     }
     red[tid] = best;
@@ -143,9 +143,9 @@ extern "C" __global__ void column_null_fused(
     if (tid == 0) max_gains[j] = red[0];
     __syncthreads();
     // omnibus: sum of squares of the curvature products
-    double om = 0.0;
+    {REAL} om = 0.0;
     for (int ci = tid; ci < c; ci += nt) {
-        double v = Z[(long long)j * rows + F1 + ci];
+        {REAL} v = Z[(long long)j * rows + F1 + ci];
         for (int q = 0; q < m; ++q) v -= curv_q[(long long)ci * m + q] * P[q];
         om += v * v;
     }
@@ -159,6 +159,7 @@ extern "C" __global__ void column_null_fused(
 }"""
 
 _KERNEL: dict = {}
+_CACHE_LOCK = threading.RLock()
 #: draw_products_fused (signs generated and summed in one kernel) is measured slower than signed_draws + GEMM on this host (see the profile
 #: note); kept as a version, not the default
 PRODUCTS_FUSED = False
@@ -170,12 +171,15 @@ REDUCE_SMALL_BLOCK = False
 def _modules(cp: Any, real: str) -> tuple:
     """The generation, product and reduction kernels, compiled once per criterion type (``real``: ``double`` or ``float``). The float module
     replaces the double type and the two tiny/huge literals that would underflow or overflow in float32."""
-    key = ("mod", real)
-    if key not in _KERNEL:
-        src = _SRC if real == "double" else _SRC.replace("double", "float").replace("1e-300", "1e-30f").replace("1.0e300", "1.0e30f")
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _KERNEL[key] = (mod.get_function("signed_draws"), mod.get_function("draw_products_fused"), mod.get_function("column_null_fused"))
-    return _KERNEL[key]
+    with _CACHE_LOCK:
+        key = ("mod", real)
+        if key not in _KERNEL:
+            src = _SRC.replace("{REAL}", real)
+            if real == "float":
+                src = src.replace("1e-300", "1e-30f").replace("1.0e300", "1.0e30f")
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _KERNEL[key] = (mod.get_function("signed_draws"), mod.get_function("draw_products_fused"), mod.get_function("column_null_fused"))
+        return _KERNEL[key]
 
 
 def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curvature: np.ndarray, gate: np.ndarray, seed: int) -> Any:
@@ -196,34 +200,32 @@ def column_draw_stats_dev(partialled: tuple, q: np.ndarray, r: np.ndarray, curva
     # forms contiguous for the reduction (gate_idx becomes arange)
     gate_b = np.asarray(gate, dtype=bool)
     keep = np.concatenate([[0], 1 + np.flatnonzero(gate_b)]).astype(np.int64)
-    cand = cp.asarray(np.asarray(partialled[0], dtype=NP)[:, keep])  # (n, 1 + gated), identity first, centred and partialled
+    # the host partials are float64: one upload of all candidate columns, then the gated gather and the criterion-type cast run on the card
+    cand = cp.asarray(np.asarray(partialled[0], dtype=np.float64))[:, cp.asarray(keep)].astype(NP)  # Intentional float64: the twin's statistic is compared with the host at double precision; (n, 1 + gated), identity first
     norms = cp.asarray(np.asarray(partialled[1], dtype=NP)[keep])
     ok = cp.asarray(np.asarray(partialled[2], dtype=np.uint8)[keep])
     qd = cp.asarray(np.asarray(q, dtype=NP))  # (n, m), orthonormal
-    qT = cp.ascontiguousarray(qd.T)  # (m, n)
     rd = cp.asarray(np.asarray(r, dtype=NP))
     rr = float(cp.dot(rd, rd))
     curv = cp.asarray(np.asarray(curvature, dtype=NP))  # (n, c)
-    candT = cp.ascontiguousarray(cand.T)  # (1 + forms, n)
-    curvT = cp.ascontiguousarray(curv.T)  # (c, n)
-    stacked = cp.ascontiguousarray(cp.concatenate([candT, curvT, qT], axis=0))  # (1 + forms + c + m, n): one GEMM per batch over the signed residuals
-    stacked_T = cp.ascontiguousarray(stacked.T)  # (n, 1 + forms + c + m): the right operand of the per-draw products # (n, rows): the right operand of the per-draw products
+    # (n, 1 + forms + c + m): the right operand of the per-draw products, built by one concatenation (no transposed copies)
+    stacked_T = cp.concatenate([cand, curv, qd], axis=1)
     m_design = int(qd.shape[1])
-    cand_q = candT @ qd  # (1 + forms, m): the candidates' parts on the design, once per column
+    cand_q = cand.T @ qd  # (1 + forms, m): the candidates' parts on the design, once per column
     cand_qT = cp.ascontiguousarray(cand_q.T)  # (m, 1 + forms): consecutive forms adjacent, so the reduction's loads coalesce
-    curv_q = curvT @ qd  # (c, m)
+    curv_q = curv.T @ qd  # (c, m)
     gate_idx = cp.asarray(np.arange(int(gate_b.sum()), dtype=np.int32))
     n = int(rd.shape[0])
     F1 = int(cand.shape[1])
     n_curv = int(curv.shape[1])
     n_gate = int(gate_idx.shape[0])
     _gen, products, reduce_ = _modules(cp, real)  # _gen: signed_draws (the default sign draw feeds the GEMM); products: draw_products_fused
-    n_rows = int(stacked.shape[0])
+    n_rows = int(stacked_T.shape[1])
     # the card's own signs: the products of a draw are generated and summed in one kernel over segments of ~1024 rows, WT = stacked * r
     seg_target = 1024
     S = max(1, (n + seg_target - 1) // seg_target)
     seg_len = (n + S - 1) // S
-    WT = cp.ascontiguousarray(stacked * rd[None, :])  # (rows, n)
+    WT = cp.ascontiguousarray(stacked_T.T * rd[None, :])  # (rows, n)
     seed_u = np.uint64(int(seed) & 0xFFFFFFFFFFFF)
 
     def draw(k: int, signs: Optional[np.ndarray] = None) -> tuple:

@@ -20,21 +20,22 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from .._twin_launch import threads_for
 from ._hermite_robust import _HUBER_C, _IRLS_MAX_ITER, _IRLS_TOL
+import threading
 
 _SRC = r"""
 extern "C" __global__ void huber_resid_{REAL}(
-        const {REAL}* __restrict__ B, const {REAL}* __restrict__ y, const double* __restrict__ coef,
-        const long long n, const long long d, double* __restrict__ resid)
+        const {REAL}* __restrict__ B, const {REAL}* __restrict__ y, const {ACC}* __restrict__ coef,
+        const long long n, const long long d, {ACC}* __restrict__ resid)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i >= n) return;
-    double acc = (double)y[i];
+    {ACC} acc = ({ACC})y[i];
     const {REAL}* row = B + i * d;
-    for (long long k = 0; k < d; ++k) acc -= (double)row[k] * coef[k];
+    for (long long k = 0; k < d; ++k) acc -= ({ACC})row[k] * coef[k];
     resid[i] = acc;
 }
 
-__device__ __forceinline__ double warp_sum(double v)
+__device__ __forceinline__ {ACC} warp_sum({ACC} v)
 {
     for (int off = 16; off > 0; off >>= 1) v += __shfl_down_sync(0xffffffffu, v, off);
     return v;
@@ -42,34 +43,34 @@ __device__ __forceinline__ double warp_sum(double v)
 
 // One row per thread; every entry of the normal equations is summed over the warp (shuffles) and added once per warp by lane 0.
 extern "C" __global__ void huber_normal_{REAL}(
-        const {REAL}* __restrict__ B, const {REAL}* __restrict__ y, const double* __restrict__ resid,
-        const double* __restrict__ rw, const int has_rw, const double thr,
-        const long long n, const long long d, double* __restrict__ G, double* __restrict__ bvec)
+        const {REAL}* __restrict__ B, const {REAL}* __restrict__ y, const {ACC}* __restrict__ resid,
+        const {ACC}* __restrict__ rw, const int has_rw, const {ACC} thr,
+        const long long n, const long long d, {ACC}* __restrict__ G, {ACC}* __restrict__ bvec)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     const bool live = i < n;
     const int lane = threadIdx.x & 31;
-    double sw = 0.0, yv = 0.0;
+    {ACC} sw = 0.0, yv = 0.0;
     const {REAL}* row = live ? B + i * d : B;
     if (live) {
-        const double a = fabs(resid[i]);
-        double w = (a > thr) ? (thr / a) : 1.0;
+        const {ACC} a = fabs(resid[i]);
+        {ACC} w = (a > thr) ? (thr / a) : 1.0;
         if (has_rw) w *= rw[i];
         sw = sqrt(w > 0.0 ? w : 0.0);
-        yv = (double)y[i];
+        yv = ({ACC})y[i];
     }
     for (long long p = 0; p < d; ++p) {
-        const double bp = live ? sw * (double)row[p] : 0.0;
-        const double bv = warp_sum(bp * sw * yv);
+        const {ACC} bp = live ? sw * ({ACC})row[p] : 0.0;
+        const {ACC} bv = warp_sum(bp * sw * yv);
         if (lane == 0) atomicAdd(&bvec[p], bv);
         for (long long q = 0; q < d; ++q) {
-            const double gv = warp_sum(bp * sw * (double)(live ? row[q] : 0.0));
+            const {ACC} gv = warp_sum(bp * sw * ({ACC})(live ? row[q] : 0.0));
             if (lane == 0) atomicAdd(&G[p * d + q], gv);
         }
     }
 }
 
-extern "C" __global__ void huber_zero(double* __restrict__ buf, const long long m)
+extern "C" __global__ void huber_zero({ACC}* __restrict__ buf, const long long m)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i < m) buf[i] = 0.0;
@@ -79,12 +80,12 @@ extern "C" __global__ void huber_zero(double* __restrict__ buf, const long long 
 // padded with +inf to the power of two N.
 // scal[3] counts the NaN residuals (absmode 0 only; the absolute deviations are NaN exactly where the residuals are).
 extern "C" __global__ void huber_sort_fill_{REAL}(const {REAL}* __restrict__ resid, const long long n, const long long N,
-                                                  double* __restrict__ scal, const int absmode, double* __restrict__ a)
+                                                  {ACC}* __restrict__ scal, const int absmode, {ACC}* __restrict__ a)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i >= N) return;
     if (i < n) {
-        const double r = (double)resid[i];
+        const {ACC} r = ({ACC})resid[i];
         if (!absmode && isnan(r)) atomicAdd(&scal[3], 1.0);
         a[i] = absmode ? fabs(r - scal[0]) : r;
     } else {
@@ -93,23 +94,23 @@ extern "C" __global__ void huber_sort_fill_{REAL}(const {REAL}* __restrict__ res
 }
 
 // One pass of the bitonic sort (ascending) of the padded buffer: the compare-exchange of partners i and i ^ j in the block of size k.
-extern "C" __global__ void huber_sort_pass(double* __restrict__ a, const long long N, const int j, const int k)
+extern "C" __global__ void huber_sort_pass({ACC}* __restrict__ a, const long long N, const int j, const int k)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i >= N) return;
     const long long ixj = i ^ (long long)j;
     if (ixj > i) {
         const bool up = ((i & (long long)k) == 0);
-        const double x = a[i], y = a[ixj];
+        const {ACC} x = a[i], y = a[ixj];
         if (up ? (x > y) : (x < y)) { a[i] = y; a[ixj] = x; }
     }
 }
 
 // The passes j < B of one bitonic stage k, inside blocks of B = 2 * blockDim.x consecutive entries (B divides N, and j < B keeps every
 // partner in the block; the direction bit k is read from the global index). Each block is staged in shared memory once.
-extern "C" __global__ void huber_sort_local(double* __restrict__ a, const long long N, const int k, const int jtop)
+extern "C" __global__ void huber_sort_local({ACC}* __restrict__ a, const long long N, const int k, const int jtop)
 {
-    extern __shared__ double sh[];  // B doubles
+    extern __shared__ {ACC} sh[];  // B doubles
     const int bd = blockDim.x;
     const int B = 2 * bd;
     const long long base = (long long)blockIdx.x * B;
@@ -122,7 +123,7 @@ extern "C" __global__ void huber_sort_local(double* __restrict__ a, const long l
             const int pe = e ^ j;
             if (pe > e) {
                 const bool up = (((base + e) & (long long)k) == 0);
-                const double x = sh[e], y = sh[pe];
+                const {ACC} x = sh[e], y = sh[pe];
                 if (up ? (x > y) : (x < y)) { sh[e] = y; sh[pe] = x; }
             }
         }
@@ -134,7 +135,7 @@ extern "C" __global__ void huber_sort_local(double* __restrict__ a, const long l
 
 // The median of the first n entries of the sorted buffer into scal[slot] (the mean of the two middle entries for an even n); NaN when any
 // entry is NaN, as the host median.
-extern "C" __global__ void huber_pick(const double* __restrict__ a, const long long n, const int slot, double* __restrict__ scal)
+extern "C" __global__ void huber_pick(const {ACC}* __restrict__ a, const long long n, const int slot, {ACC}* __restrict__ scal)
 {
     if (threadIdx.x != 0 || blockIdx.x != 0) return;
     if (scal[3] > 0.0) { scal[slot] = __longlong_as_double(0x7FF8000000000000LL); return; }
@@ -143,53 +144,55 @@ extern "C" __global__ void huber_pick(const double* __restrict__ a, const long l
 }
 
 // The population standard deviation of the residuals into scal[2] (the fallback scale of a degenerate MAD).
-extern "C" __global__ void huber_moments_{REAL}(const {REAL}* __restrict__ resid, const long long n, double* __restrict__ scal)
+extern "C" __global__ void huber_moments_{REAL}(const {REAL}* __restrict__ resid, const long long n, {ACC}* __restrict__ scal)
 {
     if (threadIdx.x != 0 || blockIdx.x != 0) return;
-    double s = 0.0;
-    for (long long i = 0; i < n; ++i) s += (double)resid[i];
-    const double mean = s / (double)n;
-    double v = 0.0;
-    for (long long i = 0; i < n; ++i) { const double d = (double)resid[i] - mean; v += d * d; }
-    scal[2] = sqrt(v / (double)n);
+    {ACC} s = 0.0;
+    for (long long i = 0; i < n; ++i) s += ({ACC})resid[i];
+    const {ACC} mean = s / ({ACC})n;
+    {ACC} v = 0.0;
+    for (long long i = 0; i < n; ++i) { const {ACC} d = ({ACC})resid[i] - mean; v += d * d; }
+    scal[2] = sqrt(v / ({ACC})n);
 }
 
 // The stop test of one iteration: out[0] = 1 when the new coefficients are finite, out[1] = max |new - coef|, out[2] = max |coef|.
-extern "C" __global__ void huber_check(const double* __restrict__ nw, const double* __restrict__ coef, const int d, double* __restrict__ out)
+extern "C" __global__ void huber_check(const {ACC}* __restrict__ nw, const {ACC}* __restrict__ coef, const int d, {ACC}* __restrict__ out)
 {
     if (threadIdx.x != 0 || blockIdx.x != 0) return;
     int finite = 1;
-    double change = 0.0, scale = 0.0;
+    {ACC} change = 0.0, scale = 0.0;
     for (int k = 0; k < d; ++k) {
         if (!isfinite(nw[k])) finite = 0;
         change = fmax(change, fabs(nw[k] - coef[k]));
         scale = fmax(scale, fabs(coef[k]));
     }
-    out[0] = (double)finite;
+    out[0] = ({ACC})finite;
     out[1] = change;
     out[2] = scale;
 }
 """
 
 _KERNELS: dict[str, dict] = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The module's kernels for the input type ``real`` (``"double"`` or ``"float"``), compiled once per type."""
-    if real not in _KERNELS:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _KERNELS[real] = {
-            "resid": mod.get_function(f"huber_resid_{real}"),
-            "normal": mod.get_function(f"huber_normal_{real}"),
-            "zero": mod.get_function("huber_zero"),
-            "fill": mod.get_function(f"huber_sort_fill_{real}"),
-            "pass": mod.get_function("huber_sort_pass"),
-            "local": mod.get_function("huber_sort_local"),
-            "pick": mod.get_function("huber_pick"),
-            "moments": mod.get_function(f"huber_moments_{real}"),
-            "check": mod.get_function("huber_check"),
-        }
-    return _KERNELS[real]
+    with _CACHE_LOCK:
+        if real not in _KERNELS:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("{ACC}", "double"), options=("--std=c++14",))
+            _KERNELS[real] = {
+                "resid": mod.get_function(f"huber_resid_{real}"),
+                "normal": mod.get_function(f"huber_normal_{real}"),
+                "zero": mod.get_function("huber_zero"),
+                "fill": mod.get_function(f"huber_sort_fill_{real}"),
+                "pass": mod.get_function("huber_sort_pass"),
+                "local": mod.get_function("huber_sort_local"),
+                "pick": mod.get_function("huber_pick"),
+                "moments": mod.get_function(f"huber_moments_{real}"),
+                "check": mod.get_function("huber_check"),
+            }
+        return _KERNELS[real]
 
 
 def _blocks(m: int, threads: int) -> tuple:
@@ -230,22 +233,17 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
     """Device twin of ``_huber_irls_lstsq``: same arguments, same return (coefficient vector or None)."""
     import cupy as cp
 
-    # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; the robust-fit gate depends on it
-    B_np = np.ascontiguousarray(B, dtype=np.float64)
-    # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; the robust-fit gate depends on it
-    y_np = np.ascontiguousarray(y, dtype=np.float64)
-    if B_np.ndim != 2 or B_np.shape[0] != y_np.shape[0] or B_np.shape[0] < B_np.shape[1]:
+    Bd = cp.ascontiguousarray(cp.asarray(B, dtype=cp.float64))  # Intentional float64: least-squares solve kept double for conditioning, as the host
+    yd = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64))  # Intentional float64: same precision as the design block
+    if Bd.ndim != 2 or Bd.shape[0] != yd.shape[0] or Bd.shape[0] < Bd.shape[1]:
         return None
-    n, d = B_np.shape
+    n, d = (int(v) for v in Bd.shape)
     rw_dev = None
     if row_weight is not None:
-        # Intentional float64: row weights enter the normal equations, same precision as the host solve
-        rw = np.ascontiguousarray(row_weight, dtype=np.float64).reshape(-1)
-        if rw.shape[0] == n:
-            rw_dev = cp.asarray(rw)
+        rw = cp.asarray(row_weight, dtype=cp.float64).reshape(-1)  # Intentional float64: row weights enter the normal equations, same precision as the host solve
+        if int(rw.shape[0]) == n:
+            rw_dev = cp.ascontiguousarray(rw)
     ks = _kernels(cp, "double")
-    Bd = cp.asarray(B_np)
-    yd = cp.asarray(y_np)
     threads = block_size_for(ks["resid"], work_items=n)
     grid_n = _blocks(n, threads)
     N = 1 << max(1, (n - 1).bit_length())

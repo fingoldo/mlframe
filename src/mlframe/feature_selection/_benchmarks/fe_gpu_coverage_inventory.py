@@ -121,7 +121,9 @@ CPU_KERNEL = re.compile(r"@njit|numba\.njit|\bnjit\(")
 #: A fused GPU kernel is a RawKernel / RawModule / ElementwiseKernel / numba.cuda kernel, or a cuBLAS GEMM called explicitly on device arrays (``cp.matmul`` / ``cp.dot`` / ``cp.tensordot`` /
 #: ``cp.einsum``): a GEMM is the fused kernel of a family whose work is a matrix product (the interaction pre-rank), written as a library call because no hand kernel beats cuBLAS there.
 GPU_KERNEL = re.compile(r"RawKernel|RawModule|cuda\.jit|ElementwiseKernel|cp\.(?:matmul|dot|tensordot|einsum)\(")
-KTC_REGISTRATION = re.compile(r"\bkernel_tuner\(")
+#: A tuner entry is a ``kernel_tuner(`` call, or a ``column_entry(`` call: the shared builder of ``filters/_ktc_entry.py``, whose body registers the ``kernel_tuner(`` entry for the host / device pair
+#: (``test_column_entry_builder_registers_a_kernel_tuner`` pins that it still does).
+KTC_REGISTRATION = re.compile(r"\bkernel_tuner\(|\bcolumn_entry\(")
 
 #: Backend modules whose per-host choice is made by a tuned DISPATCHER module: backend -> (dispatcher, why the backend has no tuner entry of its own). The kernel-tuning point is met when the
 #: dispatcher registers a ``kernel_tuner(`` entry AND imports the backend (``ktc_dispatch_problems`` checks both, so a stale mapping fails the contract test). A backend with a choice of its own
@@ -753,6 +755,20 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     ),
 }
 _CARVED_PARENT: dict[str, str] = {child: parent for parent, children in CARVED_FAMILIES.items() for child in children}
+
+
+def _register_twin_families() -> None:
+    """Fill ``KTC_DISPATCHERS`` and ``CPU_TWINS`` for the ``_twin_gpu`` device modules from ``TWIN_FAMILIES`` (their tuner module and the host numba kernels the entry runs)."""
+    from .fe_gpu_twin_families import TWIN_FAMILIES
+
+    for twin, (tuner, kernels) in TWIN_FAMILIES.items():
+        KTC_DISPATCHERS[twin] = (tuner, f"the host or device choice of {twin} is the kernel-tuning entry of {tuner} (host_device_sweep over the row count, host against device at the recorded equivalence); the host answer stands when the device declines")
+        if kernels:
+            host_module = kernels[0].split(".")[0]
+            CPU_TWINS[twin] = (host_module, f"the host side of the {tuner} entry runs the numba kernel(s) {', '.join(kernels)}, which the sweep calls on the host path of this device module")
+
+
+_register_twin_families()
 
 
 def carved_family_problems(name: str) -> list[str]:

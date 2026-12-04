@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void marginal_abs_corr_{REAL}(
@@ -46,14 +47,16 @@ extern "C" __global__ void marginal_abs_corr_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"marginal_abs_corr_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"marginal_abs_corr_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def marginal_abs_corr_dev(X_sub: Any, y: Any, real: str = "double") -> Any:
@@ -68,7 +71,7 @@ def marginal_abs_corr_dev(X_sub: Any, y: Any, real: str = "double") -> Any:
     if k == 0 or n == 0:
         return out
     # Intentional float64: the centred target and its std are formed on the host in double precision, as the host screen does
-    yv = np.asarray(y, dtype=np.float64).ravel()
+    yv = cp.asarray(y, dtype=cp.float64).ravel()
     yv = yv - yv.mean()
     # Intentional float64: the centred target and its std are formed on the host in double precision, as the host screen does
     ysd = float(yv.std())
@@ -80,6 +83,6 @@ def marginal_abs_corr_dev(X_sub: Any, y: Any, real: str = "double") -> Any:
     grid = ((k + threads - 1) // threads,)
     _kernel(cp, real)(
         grid, (threads,),
-        (X, cp.int64(n), np.int32(k), cp.asarray(yv.astype(dtype)), dtype(ysd), dtype(eps), out),
+        (X, cp.int64(n), np.int32(k), yv.astype(dtype), dtype(ysd), dtype(eps), out),
     )
     return out

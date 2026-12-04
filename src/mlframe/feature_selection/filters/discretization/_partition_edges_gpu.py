@@ -28,6 +28,7 @@ _BYTES_PER_CELL = 64
 _BLOCK_SHARE = 0.3
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [200_000, 1_000_000, 4_000_000, 16_000_000, 64_000_000]
 _SWEEP_COLS = 100
 _SALT = 1

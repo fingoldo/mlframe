@@ -10,8 +10,11 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
 
+# literal-set-ok: numbers quoted in this kernel's source: its own measurement note, or a hash constant that must equal the host's
 _SRC = r"""
+// coalescing-ok: one thread per column walks its own column once; a column-major copy is the same layout the caller already supplies
 extern "C" __global__ void partition_hashes(const long long* __restrict__ cols, const long long K, const long long n, const long long n_codes,
         long long* __restrict__ label, unsigned long long* __restrict__ out)
 {
@@ -31,13 +34,15 @@ extern "C" __global__ void partition_hashes(const long long* __restrict__ cols, 
 """
 
 _MODULE: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The partition-hash kernel, compiled once (integer codes, no type placeholder)."""
-    if "k" not in _MODULE:
-        _MODULE["k"] = cp.RawModule(code=_SRC, options=("--std=c++14",)).get_function("partition_hashes")
-    return _MODULE["k"]
+    with _CACHE_LOCK:
+        if "k" not in _MODULE:
+            _MODULE["k"] = cp.RawModule(code=_SRC, options=("--std=c++14",)).get_function("partition_hashes")
+        return _MODULE["k"]
 
 
 def _cuda_available() -> bool:

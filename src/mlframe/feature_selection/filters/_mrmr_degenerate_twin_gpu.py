@@ -14,6 +14,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 __device__ unsigned long long order_key(double v)
@@ -37,14 +38,16 @@ extern "C" __global__ void constant_scan(const {ACC}* __restrict__ x, const long
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The constant-scan kernel, compiled once for double precision."""
-    if "scan" not in _MODULES:
-        # Intentional float64: the column is compared at double precision, so values that differ below single precision are still distinct
-        _MODULES["scan"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("constant_scan")
-    return _MODULES["scan"]
+    with _CACHE_LOCK:
+        if "scan" not in _MODULES:
+            # Intentional float64: the column is compared at double precision, so values that differ below single precision are still distinct
+            _MODULES["scan"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("constant_scan")
+        return _MODULES["scan"]
 
 
 def float_is_constant_dev(values: np.ndarray) -> "bool | None":
@@ -53,14 +56,14 @@ def float_is_constant_dev(values: np.ndarray) -> "bool | None":
         return None
     import cupy as cp
 
-    # Intentional float64: values enter the device at double precision
-    host = np.ascontiguousarray(np.asarray(values, dtype=np.float64).ravel())
-    n = host.size
+    # Intentional float64: values enter the device at double precision (a device array is used in place)
+    dev = cp.asarray(values, dtype=cp.float64).ravel()
+    n = int(dev.size)
     if n == 0:
         return False
     kern = _kernel(cp)
     state = cp.asarray(np.array([0, np.iinfo(np.uint64).max, 0], dtype=np.uint64))
     t = threads_for(kern, n)
-    kern(((n + t - 1) // t,), (t,), (cp.asarray(host), cp.int64(n), state))
+    kern(((n + t - 1) // t,), (t,), (cp.ascontiguousarray(dev), cp.int64(n), state))
     count, lo, hi = (int(v) for v in state.get())
     return bool(count > 0 and lo == hi)

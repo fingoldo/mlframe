@@ -260,7 +260,7 @@ def compute_mrmr_artifacts(
     _hist_cols = [name_to_data_col[nm] for nm in feature_names_in if name_to_data_col.get(nm) is not None]
     _hist_by_col: dict = {}
     if _hist_cols:
-        from ._mrmr_artifact_entropy import column_histograms
+        from ._mrmr_artifact_entropy_ktc import column_histograms_auto as column_histograms
 
         _hist_width = int(max(int(nbins[c]) for c in _hist_cols))
         _hist_rows = column_histograms(data, _hist_cols, _hist_width)

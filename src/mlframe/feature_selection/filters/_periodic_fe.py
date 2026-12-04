@@ -70,13 +70,13 @@ if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
 try:
-    from numba import njit
+    from numba import njit, prange
 except ImportError:  # pragma: no cover - numba is a hard dep in practice
-    from mlframe._numba_fallback import njit
+    from mlframe._numba_fallback import njit, prange
 
 
 # op codes for the fused kernel: 0=mod, 1=sin, 2=cos
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     """Fused single-pass modular transform: residue ``x mod p`` (op 0), or
     ``sin``/``cos`` of its phase (ops 1/2), with NaN/inf -> 0. Replaces the
@@ -87,7 +87,7 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     n = arr.size
     out = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     k = 2.0 * math.pi / p
-    for i in range(n):
+    for i in prange(n):
         v = arr[i]
         if not np.isfinite(v):
             out[i] = 0.0

@@ -4,7 +4,7 @@ maximum of the finite values, in one fused launch.
 One block per column walks the rows with a block-stride loop and reduces three values (an all-finite flag, the minimum and the maximum of the
 finite entries) through dynamic shared memory. A column with no finite value gives ``lo = +inf`` and ``hi = -inf``, as the host does.
 
-Type-generic source: ``{REAL}`` is the dtype of the matrix (float32 or float64); the comparisons run on ``{ACC}``, the double value of each entry,
+Type-generic source: ``{REAL}`` is the dtype of the matrix (float32 or double); the comparisons run on ``{ACC}``, the double value of each entry,
 which is exact for both input types. Block size comes from ``threads_for``.
 """
 
@@ -15,6 +15,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void scan_cols_{REAL}(const {REAL}* __restrict__ m, const long long n, const int k,
@@ -67,19 +71,21 @@ extern "C" __global__ void scan_cols_{REAL}(const {REAL}* __restrict__ m, const 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel for ``real`` (``"float"`` or ``"double"``), compiled once per type."""
-    if real not in _MODULES:
-        _MODULES[real] = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("{ACC}", "double"), options=("--std=c++14",)).get_function(f"scan_cols_{real}")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            _MODULES[real] = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("{ACC}", "double"), options=("--std=c++14",)).get_function(f"scan_cols_{real}")
+        return _MODULES[real]
 
 
 def scan_matrix_dev(m: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray] | None":
     """Per column of ``m``: ``(all finite, min of the finite values, max of the finite values)`` on the device, equal to ``_scan_matrix_njit``.
 
-    Returns ``None`` when no CUDA device is usable, or the dtype is not float32 or float64, so the host path stays in charge.
+    Returns ``None`` when no CUDA device is usable, or the dtype is not float32 or double, so the host path stays in charge.
     """
     try:
         import cupy as cp
@@ -88,14 +94,15 @@ def scan_matrix_dev(m: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception:
+    except Exception as exc:
+        logger.debug("scan_matrix_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     m = np.asarray(m)
-    if m.dtype not in (np.float32, np.float64) or m.ndim != 2:
+    if m.dtype not in (np.float32, np.float64) or m.ndim != 2:  # Intentional float64: the twin's statistic is compared with the host at double precision
         return None
     n, k = int(m.shape[0]), int(m.shape[1])
-    real = "float" if m.dtype == np.float32 else "double"
     dm = cp.ascontiguousarray(cp.asarray(m))
+    real = "float" if dm.dtype == cp.float32 else "double"
     ok = cp.zeros(k, dtype=cp.uint8)
     # Intentional float64: column extrema are returned in double precision, as the host returns them
     lo = cp.empty(k, dtype=cp.float64)

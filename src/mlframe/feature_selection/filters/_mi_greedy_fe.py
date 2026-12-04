@@ -384,10 +384,11 @@ def _materialise_candidate(
         elif len(src_cols) == 2:
             a = _col(src_cols[0])
             b = _col(src_cols[1])
-            fn_b = BINARY_TRANSFORMS.get(tname)
-            if fn_b is None:
+            if tname not in BINARY_TRANSFORMS:
                 return None
-            out = fn_b(a, b)
+            from ._mi_greedy_fe_ktc import binary_transform_auto
+
+            out = binary_transform_auto(a, b, tname)
         else:
             return None
     except Exception as exc:
@@ -766,10 +767,11 @@ def apply_mi_greedy_transform(
             )
         out = fn(src_values[0])
     elif len(src_values) == 2:
-        fn_b = BINARY_TRANSFORMS.get(transform)
-        if fn_b is None:
+        if transform not in BINARY_TRANSFORMS:
             raise KeyError(f"apply_mi_greedy_transform: unknown binary transform " f"{transform!r}; known: {sorted(BINARY_TRANSFORMS)}")
-        out = fn_b(src_values[0], src_values[1])
+        from ._mi_greedy_fe_ktc import binary_transform_auto
+
+        out = binary_transform_auto(src_values[0], src_values[1], transform)
     else:
         raise ValueError(f"apply_mi_greedy_transform: src_values length {len(src_values)} " f"unsupported (only unary / binary registered).")
     return _zero_nonfinite(np.asarray(out, dtype=_crit_np_dtype()))

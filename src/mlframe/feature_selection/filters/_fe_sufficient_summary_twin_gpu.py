@@ -6,6 +6,8 @@ into a double scalar). Counts are exact integers, so the histogram matches ``np.
 the order of the double-precision sum.
 
 Type-generic source: ``{REAL}`` is the probability type of the entropy kernel, one compiled module per type. Selection equivalence is the bar.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it. The count table is one row per code value.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from typing import Any
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 import numpy as np
+import threading
 
 _SRC = r"""
 extern "C" __global__ void hist_codes(const long long* __restrict__ codes, const long long n, unsigned long long* __restrict__ counts)
@@ -25,28 +28,31 @@ extern "C" __global__ void hist_codes(const long long* __restrict__ codes, const
     if (c >= 0) atomicAdd(&counts[c], 1ULL);
 }
 
-extern "C" __global__ void entropy_bins(const unsigned long long* __restrict__ counts, const long long nbins, const double total,
-                                        double* __restrict__ out)
+// dtype-ok: the output is the 64-bit accumulator the caller allocates with cp.zeros(dtype=64-bit) just before the launch
+extern "C" __global__ void entropy_bins(const unsigned long long* __restrict__ counts, const long long nbins, const {ACC} total,
+                                        {ACC}* __restrict__ out)
 {
     const long long b = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (b >= nbins) return;
     const unsigned long long c = counts[b];
     if (c == 0ULL) return;
-    const {REAL} p = ({REAL})((double)c / total);
-    atomicAdd(out, (double)(-p * log(p)));
+    const {REAL} p = ({REAL})(({ACC})c / total);
+    atomicAdd(out, ({ACC})(-p * log(p)));
 }
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> tuple:
     """The histogram and entropy kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function("hist_codes"), mod.get_function("entropy_bins"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function("hist_codes"), mod.get_function("entropy_bins"))
+        return _MODULES_BY_REAL[real]
 
 
 def shannon_entropy_nats_dev(codes: Any, nbins_hint: int = 0, real: str = "double") -> float:

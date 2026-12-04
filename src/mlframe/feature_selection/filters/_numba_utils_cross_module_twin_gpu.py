@@ -3,7 +3,7 @@
 The host function is ``_numba_utils_cross_module._analytic_p_value(mi, n, n_classes)``: the regularised upper incomplete gamma ``Q(df / 2, n * mi)`` with
 ``df = n_classes - 1``, clipped to ``[0, 1]``. Every candidate of one call shares ``n`` and ``n_classes``; the candidates differ in ``mi``.
 
-The p-value is compared with a significance level, so the whole evaluation is float64 (``{REAL}`` is ``double`` for this kernel). The series and
+The p-value is compared with a significance level, so the whole evaluation is double (``{REAL}`` is ``double`` for this kernel). The series and
 continued-fraction loops are the host loops, with the same tolerances and iteration caps, in one thread per candidate with no shared memory.
 
 Kernels: ``analytic_p_value``. Returns ``None`` without a usable CUDA device.
@@ -17,6 +17,10 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 # The device incomplete gamma; ``_root_decision_twin_gpu`` includes the same source for the root test.
 GAMMA_SRC = r"""
@@ -77,25 +81,28 @@ extern "C" __global__ void analytic_p_value(const {REAL}* __restrict__ mi, const
 
 _SRC = GAMMA_SRC
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any) -> dict:
-    """The kernels compiled once, float64 throughout (intentional: the p-value is compared with a significance level)."""
-    if "f64" not in _MODULES:
-        # Intentional float64: the analytic p-value is compared with alpha at full precision
-        src = _SRC.replace("{REAL}", "double")
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES["f64"] = {"analytic_p_value": mod.get_function("analytic_p_value")}
-    return _MODULES["f64"]
+    """The kernels compiled once, double throughout (intentional: the p-value is compared with a significance level)."""
+    with _CACHE_LOCK:
+        if "f64" not in _MODULES:
+            # Intentional float64: the analytic p-value is compared with alpha at full precision
+            src = _SRC.replace("{REAL}", "double")
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES["f64"] = {"analytic_p_value": mod.get_function("analytic_p_value")}
+        return _MODULES["f64"]
 
 
 def analytic_p_value_dev(mi: np.ndarray, n: int, n_classes: int) -> "np.ndarray | None":
-    """Device analytic p-values of the candidates ``mi`` for one table shape ``(n, n_classes)``, on the host as float64; ``None`` without a usable device."""
+    """Device analytic p-values of the candidates ``mi`` for one table shape ``(n, n_classes)``, on the host as double; ``None`` without a usable device."""
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
     try:
         import cupy as cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("analytic_p_value_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     mi_h = np.ascontiguousarray(mi, dtype=np.float64)  # Intentional float64: the p-value input at full precision
     n_cand = int(mi_h.shape[0])

@@ -12,10 +12,12 @@ from typing import Any
 import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
+from ._fe_resident_operands import resident_column_major
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the entropy sum and the normalised probabilities are double, as the host computes them
+typedef {ACC} acc_t; // Intentional float64: the entropy sum and the normalised probabilities are 64-bit, as the host computes them
 
 __device__ acc_t block_sum(acc_t v, acc_t* red)
 {
@@ -31,6 +33,7 @@ __device__ acc_t block_sum(acc_t v, acc_t* red)
     return r;
 }
 
+// coalescing-ok: one thread per row of a row-major matrix built for this call; a copy made for one call costs more than the strided read (twin_wiring_candidates.md, strided-read table); a shared column-major copy is read by joint_counts_cm
 extern "C" __global__ void joint_counts(const int* __restrict__ factors, const long long n, const int F, const int ia, const int ib,
         const int nb_a, const int nb_b, unsigned long long* __restrict__ counts, int* __restrict__ err)
 {
@@ -38,6 +41,20 @@ extern "C" __global__ void joint_counts(const int* __restrict__ factors, const l
     if (r >= n) return;
     const int ca = factors[r * F + ia];
     const int cb = factors[r * F + ib];
+    if (ca < 0 || ca >= nb_a || cb < 0 || cb >= nb_b) {
+        atomicExch(err, 1);
+        return;
+    }
+    atomicAdd(&counts[ca + cb * nb_a], 1ULL);
+}
+
+extern "C" __global__ void joint_counts_cm(const int* __restrict__ factors_t, const long long n, const int ia, const int ib,
+        const int nb_a, const int nb_b, unsigned long long* __restrict__ counts, int* __restrict__ err)
+{
+    const long long r = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    if (r >= n) return;
+    const int ca = factors_t[(long long)ia * n + r];
+    const int cb = factors_t[(long long)ib * n + r];
     if (ca < 0 || ca >= nb_a || cb < 0 || cb >= nb_b) {
         atomicExch(err, 1);
         return;
@@ -81,17 +98,19 @@ extern "C" __global__ void joint_compact(const unsigned long long* __restrict__ 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 _SHARED_BYTES = 8 * 256
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The three kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {n: mod.get_function(n) for n in ("joint_counts", "joint_entropy_reduce", "joint_compact")}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = {n: mod.get_function(n) for n in ("joint_counts", "joint_counts_cm", "joint_entropy_reduce", "joint_compact")}
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:
@@ -102,15 +121,20 @@ def _block(threads: int) -> int:
     return b
 
 
-def _counts(cp: Any, K: dict, factors_data: np.ndarray, ia: int, ib: int, nb_a: int, nb_b: int) -> tuple:
+def _counts(cp: Any, K: dict, factors_data: np.ndarray, ia: int, ib: int, nb_a: int, nb_b: int, col_major: bool = True) -> tuple:
     """Device joint histogram of the pair ``(ia, ib)``: ``(counts, n, size)``; raises ``ValueError`` on an out-of-range class id, as the host does."""
-    f = cp.asarray(np.ascontiguousarray(factors_data, dtype=np.int32))
-    n = int(f.shape[0])
+    n = int(factors_data.shape[0])
     size = int(nb_a) * int(nb_b)
     counts = cp.zeros(max(size, 1), dtype=cp.uint64)
     err = cp.zeros(1, dtype=cp.int32)
-    t = threads_for(K["joint_counts"], n)
-    K["joint_counts"](((n + t - 1) // t,), (t,), (f, cp.int64(n), cp.int32(f.shape[1]), cp.int32(ia), cp.int32(ib), cp.int32(nb_a), cp.int32(nb_b), counts, err))
+    if col_major:
+        ft = resident_column_major(factors_data, "class_encoding_factors", dtype=np.int32)
+        t = threads_for(K["joint_counts_cm"], n)
+        K["joint_counts_cm"](((n + t - 1) // t,), (t,), (ft, cp.int64(n), cp.int32(ia), cp.int32(ib), cp.int32(nb_a), cp.int32(nb_b), counts, err))
+    else:
+        f = cp.ascontiguousarray(cp.asarray(factors_data, dtype=cp.int32))
+        t = threads_for(K["joint_counts"], n)
+        K["joint_counts"](((n + t - 1) // t,), (t,), (f, cp.int64(n), cp.int32(f.shape[1]), cp.int32(ia), cp.int32(ib), cp.int32(nb_a), cp.int32(nb_b), counts, err))
     if int(err.get()[0]):
         raise ValueError("2-var joint kernel: class id out of range for the declared number of bins")
     return counts, n, size

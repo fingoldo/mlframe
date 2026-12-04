@@ -81,3 +81,39 @@ def test_the_identity_is_never_accepted_and_non_finite_input_rows_are_dropped():
     X2[5, 0] = np.nan
     y2[9] = np.inf
     assert gate_target_transform(X2, y2, _by_name("cbrt")).accepted
+
+
+def _numpy_proposer(X, y, n_bins=10):
+    """The numpy form the proposer had before its single njit pass: per-column ``searchsorted`` codes and a ``bincount`` joint table per (column, transform)."""
+    from mlframe.feature_selection.filters import _target_transform_search as T
+
+    X = np.asarray(X, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64).ravel()
+    ok = np.isfinite(y) & np.isfinite(X).all(axis=1)
+    X, y = X[ok], y[ok]
+    positive = bool(len(y)) and float(y.min()) > 0.0
+    cols = [T._equal_width_codes(X[:, j], n_bins) for j in range(X.shape[1])]
+    out = []
+    for t in T.default_transforms():
+        if t.needs_positive and not positive:
+            continue
+        z = t.forward(y)
+        if np.isfinite(z).all():
+            zc = T._equal_width_codes(z, n_bins)
+            out.append((t.name, float(sum(T._mutual_information(c, zc) for c in cols))))
+    return sorted(out, key=lambda kv: -kv[1])
+
+
+def test_the_njit_proposer_equals_the_numpy_form_with_constant_column_and_non_finite_rows():
+    """Same transforms in the same order, scores equal to 1e-12, on a frame with a constant column, a NaN feature cell and an infinite target cell."""
+    from mlframe.feature_selection.filters import _target_transform_search as T
+
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(4000, 12))
+    X[:, 3] = 2.0
+    X[5, 7] = np.nan
+    y = np.exp(X[:, 0] + 0.3 * rng.normal(size=4000))
+    y[9] = np.inf
+    got, want = T.propose_target_transforms(X, y), _numpy_proposer(X, y)
+    assert [g[0] for g in got] == [w[0] for w in want]
+    assert np.allclose([g[1] for g in got], [w[1] for w in want], rtol=0, atol=1e-12)

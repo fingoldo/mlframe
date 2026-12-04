@@ -17,6 +17,7 @@ import dataclasses
 from typing import Callable, Optional, Sequence
 
 import numpy as np
+from numba import njit, prange
 
 __all__ = ["TargetTransform", "default_transforms", "propose_target_transforms", "gate_target_transform", "search_target_transform", "GateResult"]
 
@@ -72,25 +73,111 @@ def _mutual_information(a: np.ndarray, b: np.ndarray) -> float:
     return float((joint[m] * np.log(joint[m] / (pa @ pb)[m])).sum())
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _finite_rows_njit(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Rows whose target and every feature are finite, one pass without the ``(n, p)`` boolean temporary of ``np.isfinite(X).all(axis=1)``."""
+    n, p = X.shape
+    ok = np.empty(n, dtype=np.bool_)
+    for i in prange(n):
+        good = np.isfinite(y[i])
+        j = 0
+        while good and j < p:
+            good = np.isfinite(X[i, j])
+            j += 1
+        ok[i] = good
+    return ok
+
+
+@njit(cache=True, nogil=True)
+def _equal_width_codes_njit(X: np.ndarray, j: int, n_bins: int) -> np.ndarray:
+    """Equal-width codes of column ``j`` as ``_equal_width_codes``: edges ``i * step + lo``, the code the count of edges at or below the value; a constant column gets an empty array."""
+    n = X.shape[0]
+    lo = X[0, j]
+    hi = X[0, j]
+    for i in range(n):
+        v = X[i, j]
+        lo = min(lo, v)
+        hi = max(hi, v)
+    if hi <= lo:
+        return np.empty(0, dtype=np.int64)
+    step = (hi - lo) / n_bins
+    edges = np.empty(n_bins - 1, dtype=np.float64)  # Intentional float64: edges compared with float64 values
+    for b in range(n_bins - 1):
+        edges[b] = (b + 1) * step + lo
+    codes = np.empty(n, dtype=np.int64)
+    for i in range(n):
+        c = 0
+        while c < n_bins - 1 and edges[c] <= X[i, j]:
+            c += 1
+        codes[i] = c
+    return codes
+
+
+@njit(cache=True, nogil=True)
+def _plug_in_mi_njit(codes: np.ndarray, z: np.ndarray, n_bins: int, kb: int) -> float:
+    """Plug-in MI (nats) of two code vectors with ``n_bins`` and ``kb`` levels, the host's table formula."""
+    n = codes.shape[0]
+    joint = np.zeros((n_bins, kb), dtype=np.float64)  # Intentional float64: counts
+    for i in range(n):
+        joint[codes[i], z[i]] += 1.0
+    pa = np.zeros(n_bins)
+    pb = np.zeros(kb)
+    for a in range(n_bins):
+        for b in range(kb):
+            pa[a] += joint[a, b]
+            pb[b] += joint[a, b]
+    mi = 0.0
+    for a in range(n_bins):
+        for b in range(kb):
+            c = joint[a, b]
+            if c > 0.0:
+                mi += (c / n) * np.log(c * n / (pa[a] * pb[b]))
+    return mi
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _proposer_scores_njit(X: np.ndarray, zc: np.ndarray, kz: np.ndarray, n_bins: int) -> np.ndarray:
+    """Sum over the columns of ``X`` of the plug-in MI between the column's equal-width codes and each transform's codes ``zc`` ``(T, n)``, per (transform, column).
+
+    One column per ``prange`` trip, so no table is shared between threads; a constant column has one bin and scores 0."""
+    p = X.shape[1]
+    T = zc.shape[0]
+    per = np.zeros((T, p), dtype=np.float64)  # Intentional float64: MI statistic
+    for j in prange(p):
+        codes = _equal_width_codes_njit(X, j, n_bins)
+        if codes.shape[0] == 0:
+            continue
+        for t in range(T):
+            per[t, j] = _plug_in_mi_njit(codes, zc[t], n_bins, kz[t])
+    return per
+
+
 def propose_target_transforms(X: np.ndarray, y: np.ndarray, transforms: Optional[Sequence[TargetTransform]] = None, n_bins: int = 10) -> "list[tuple[str, float]]":
     """``(name, score)`` of every applicable transform, best first; the score is the sum over the columns of ``X`` of MI(column; f(y)) under equal-width bins."""
     # Intentional float64: statistics of the target-transform proposal and its ridge gate
     X = np.asarray(X, dtype=np.float64)
     # Intentional float64: statistics of the target-transform proposal and its ridge gate
     y = np.asarray(y, dtype=np.float64).ravel()
-    ok = np.isfinite(y) & np.isfinite(X).all(axis=1)
-    X, y = X[ok], y[ok]
+    ok = _finite_rows_njit(X, y)
+    if not ok.all():
+        X, y = X[ok], y[ok]
     positive = bool(len(y)) and float(y.min()) > 0.0
-    scored: "list[tuple[str, float]]" = []
-    cols = [_equal_width_codes(X[:, j], n_bins) for j in range(X.shape[1])]
+    kept: "list[tuple[str, np.ndarray]]" = []
     for t in transforms if transforms is not None else default_transforms():
         if t.needs_positive and not positive:
             continue
         z = t.forward(y)
         if not np.isfinite(z).all():
             continue
-        zc = _equal_width_codes(z, n_bins)
-        scored.append((t.name, float(sum(_mutual_information(c, zc) for c in cols))))
+        kept.append((t.name, _equal_width_codes(z, n_bins)))
+    if not kept or X.shape[0] == 0:
+        return [(name, 0.0) for name, _ in kept]
+    zc = np.ascontiguousarray(np.stack([c for _, c in kept]))
+    kz = np.array([int(c.max()) + 1 for _, c in kept], dtype=np.int64)
+    from ._target_transform_proposer_ktc import proposer_scores_auto
+
+    per = proposer_scores_auto(np.ascontiguousarray(X), zc, kz, int(n_bins))
+    scored = [(name, float(sum(per[t].tolist()))) for t, (name, _) in enumerate(kept)]
     return sorted(scored, key=lambda kv: -kv[1])
 
 

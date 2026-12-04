@@ -5,6 +5,8 @@ thread per entity over that entity's contiguous segment: the segments come from 
 result is scattered back to the original row order. The running arithmetic is the host's: count, mean, Welford std (ddof 1), min, max.
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type.
+
+Device memory: one value column and its group codes per call (a column block of width one), the grouped copy and the segment table; the caller's row block bounds n.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 STAT_CODE = {"count": 0, "mean": 1, "std": 2, "min": 3, "max": 4}
 
@@ -56,14 +59,16 @@ extern "C" __global__ void expanding_stat_past_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"expanding_stat_past_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"expanding_stat_past_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def expanding_stat_past_only_dev(sorted_vals: Any, group_codes: Any, stat: str, real: str = "double") -> Any:

@@ -6,6 +6,10 @@ One thread per pair index ``m``: it finds its row ``i`` by a binary search over 
 host path stays.
 
 The kernel is integer-only, so it has no ``{REAL}`` placeholder; the index type is ``long long`` on both sides.
+
+Device memory: the two int64 index vectors of the pairs of k variables, k (k - 1) / 2 entries each; the result is the answer, so it is not blocked, and the caller bounds k.
+
+Criterion dtype: none, the kernel is integer-only (no float operand, so no ``crit_float_dtype`` choice applies).
 """
 
 from __future__ import annotations
@@ -15,9 +19,13 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
-extern "C" __global__ void pair_operands(const long long* __restrict__ kv, const long long k, long long* __restrict__ pa, long long* __restrict__ pb, const long long m_total)
+extern "C" __global__ void pair_operands(const {XT}* __restrict__ kv, const long long k, {XT}* __restrict__ pa, {XT}* __restrict__ pb, const long long m_total)
 {
     const long long m = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (m >= m_total) return;
@@ -37,13 +45,15 @@ extern "C" __global__ void pair_operands(const long long* __restrict__ kv, const
 """
 
 _MODULE: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The fused kernel, compiled once per process."""
-    if "k" not in _MODULE:
-        _MODULE["k"] = cp.RawModule(code=_SRC, options=("--std=c++14",)).get_function("pair_operands")
-    return _MODULE["k"]
+    with _CACHE_LOCK:
+        if "k" not in _MODULE:
+            _MODULE["k"] = cp.RawModule(code=_SRC.replace("{XT}", "long long"), options=("--std=c++14",)).get_function("pair_operands")
+        return _MODULE["k"]
 
 
 def _cupy_or_none() -> Any:
@@ -52,7 +62,8 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
@@ -61,12 +72,11 @@ def pair_operand_arrays_gpu(k_vars: Any) -> "tuple[np.ndarray, np.ndarray] | Non
     cp = _cupy_or_none()
     if cp is None:
         return None
-    kv = np.asarray(k_vars, dtype=np.int64).ravel()
-    k = int(kv.shape[0])
+    kd = cp.asarray(k_vars, dtype=cp.int64).ravel()
+    k = int(kd.shape[0])
     m_total = k * (k - 1) // 2
     if m_total == 0:
         return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
-    kd = cp.asarray(kv)
     pa = cp.empty(m_total, dtype=cp.int64)
     pb = cp.empty(m_total, dtype=cp.int64)
     k_fn = _kernel(cp)

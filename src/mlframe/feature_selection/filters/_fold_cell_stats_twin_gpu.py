@@ -1,7 +1,7 @@
 """GPU twin of ``_fold_cell_stats.fold_cell_sum_cnt``: per-cell sum and count of ``y`` over the rows outside one fold.
 
 One fused kernel, one thread per row: a row outside ``skip_fold`` (and inside ``valid`` when given) adds ``y`` to its cell's sum and 1 to its
-cell's count. The sums use the accumulator of the same ``{REAL}`` type as ``y`` (float32 by default, float64 when the crit dtype is double);
+cell's count. The sums use the accumulator of the same ``{REAL}`` type as ``y`` (float32 by default, double when the crit dtype is double);
 the counts are 64-bit integer atomics and so are exact. The sums match the host to rounding because atomic order differs from row order.
 Returns ``None`` when no CUDA device is present, so the host path stays.
 
@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 // one thread per row: scatter y into its cell's sum and 1 into its cell's count
@@ -31,14 +32,16 @@ extern "C" __global__ void fold_cell_sum_cnt_{REAL}(const long long* __restrict_
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The per-row scatter kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fold_cell_sum_cnt_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fold_cell_sum_cnt_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_available() -> bool:
@@ -60,7 +63,7 @@ def fold_cell_sum_cnt_dev(
         return None
     import cupy as cp
 
-    val_dtype = cp.dtype(cp.float64 if real == "double" else cp.float32)
+    val_dtype = cp.dtype(cp.float64 if real == "double" else cp.float32)  # Intentional float64: the twin's statistic is compared with the host at double precision
     c = cp.ascontiguousarray(cp.asarray(codes, dtype=cp.int64).ravel())
     yy = cp.ascontiguousarray(cp.asarray(y, dtype=val_dtype).ravel())
     f = cp.ascontiguousarray(cp.asarray(fold_ids, dtype=cp.int64).ravel())

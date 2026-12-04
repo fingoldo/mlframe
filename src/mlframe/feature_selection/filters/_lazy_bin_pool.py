@@ -57,7 +57,7 @@ def _n_bins_at(rule: str, n: int, cap: int, fixed_nbins: int, alpha: float) -> i
 
 def pool_edges(sub_values: np.ndarray, n_rows: int, key: tuple) -> "Optional[np.ndarray]":
     """Inner edges of the spec ``key`` from the subsample values, the count taken at ``n_rows``; ``None`` when the column is declined (non-finite or low-cardinality subsample)."""
-    from ._adaptive_nbins import _edges_from_quantiles, _edges_from_uniform
+    from ._adaptive_nbins_ktc import edges_from_quantiles_auto, edges_from_uniform_auto
 
     partition, rule, cap, fixed_nbins, alpha, low_card_cap = key
     if sub_values.size == 0 or not bool(np.isfinite(sub_values).all()):
@@ -65,7 +65,7 @@ def pool_edges(sub_values: np.ndarray, n_rows: int, key: tuple) -> "Optional[np.
     if int(np.unique(sub_values).size) <= int(low_card_cap):
         return None
     n_bins = _n_bins_at(rule, int(n_rows), int(cap), int(fixed_nbins), float(alpha))
-    edges = _edges_from_quantiles(sub_values, n_bins) if partition == "quantile" else _edges_from_uniform(sub_values, n_bins)
+    edges = edges_from_quantiles_auto(sub_values, n_bins) if partition == "quantile" else edges_from_uniform_auto(sub_values, n_bins)
     return np.asarray(edges, dtype=np.float64)  # Intentional float64: bin-edge contract of the discretiser
 
 

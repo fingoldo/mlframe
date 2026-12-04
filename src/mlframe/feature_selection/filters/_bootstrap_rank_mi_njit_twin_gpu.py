@@ -11,6 +11,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
@@ -68,21 +72,24 @@ extern "C" __global__ void mi_of_hist(const long long* hist, const int nb, const
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, name: str) -> Any:
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
-    if name not in _MODULES:
-        code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
-        _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
-    return _MODULES[name]
+    with _CACHE_LOCK:
+        if name not in _MODULES:
+            code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
+            _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
+        return _MODULES[name]
 
 
 def _cuda(cp: Any) -> bool:
     """Return True when cupy reports at least one CUDA device, False when the query fails or finds none."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
@@ -99,7 +106,7 @@ def mi_of_hist_dev(hist, m):
     dh = cp.asarray(h.ravel())
     hx = cp.zeros(nb, dtype=cp.int64)
     hy = cp.zeros(nc, dtype=cp.int64)
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kernel = _kernel(cp, "mi_of_hist")
     threads = threads_for(kernel, max(1, nb * nc))
     kernel((1,), (threads,), (dh, cp.int32(nb), cp.int32(nc), cp.int64(int(m)), hx, hy, out), shared_mem=threads * 8)

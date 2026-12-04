@@ -9,7 +9,7 @@ from mlframe.feature_selection.filters._fe_sufficient_summary import _shannon_en
 from mlframe.feature_selection.filters._fe_sufficient_summary_twin_gpu import shannon_entropy_nats_dev
 from mlframe.feature_selection.filters._extra_fe_families import _bin_sum_count_masked_njit
 from mlframe.feature_selection.filters._extra_fe_families_twin_gpu import bin_sum_count_masked_dev
-from mlframe.feature_selection.filters.supervised_binning import apply_bin_edges
+from mlframe.feature_selection.filters.supervised_binning import apply_bin_edges_host
 from mlframe.feature_selection.filters.supervised_binning_twin_gpu import apply_bin_edges_dev
 
 
@@ -51,7 +51,7 @@ def test_apply_bin_edges_twin_matches_host(seed, real):
     x = rng.normal(size=3000)
     x[rng.integers(0, x.size, size=40)] = np.nan
     edges = np.concatenate(([-np.inf], np.sort(rng.normal(size=9)), [np.inf]))
-    host = apply_bin_edges(x, edges)
+    host = apply_bin_edges_host(x, edges)
     dev = cupy.asnumpy(apply_bin_edges_dev(x, edges, real=real)).astype(np.int64)
     if real == "double":
         np.testing.assert_array_equal(dev, host.astype(np.int64))
@@ -65,7 +65,7 @@ def test_apply_bin_edges_twin_nan_sentinel():
     """The device bin-edge assignment maps a NaN input to the same code as the host ``apply_bin_edges``."""
     x = np.array([0.1, np.nan, 2.0])
     edges = np.array([-np.inf, 0.0, 1.0, np.inf])
-    host = apply_bin_edges(x, edges)
+    host = apply_bin_edges_host(x, edges)
     dev = cupy.asnumpy(apply_bin_edges_dev(x, edges))
     np.testing.assert_array_equal(dev.astype(np.int64), host.astype(np.int64))
 

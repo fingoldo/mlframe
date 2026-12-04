@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from numba import njit, prange
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -62,8 +63,26 @@ def build_row_stat_recipe(*, name: str, src: Sequence[str], stat: str, mu: np.nd
 
 def _standardised_block(A: np.ndarray, mu: np.ndarray, sd: np.ndarray) -> np.ndarray:
     """``(p, n)`` C-contiguous block of the standardised columns of the ``(n, p)`` array ``A``; a non-finite value becomes 0 (the training mean)."""
-    Z = (A - mu) / sd
-    return np.ascontiguousarray(np.where(np.isfinite(Z), Z, 0.0).T)
+    out = np.empty((A.shape[1], A.shape[0]), dtype=np.result_type(A, mu, sd))
+    _standardise_t_njit(A, mu, sd, out)
+    return out
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _standardise_t_njit(A, mu, sd, out):
+    """``out[j, i] = (A[i, j] - mu[j]) / sd[j]`` with a non-finite value stored as 0, in one parallel pass over the columns."""
+    n, p = A.shape
+    for j in prange(p):
+        for i in range(n):
+            z = (A[i, j] - mu[j]) / sd[j]
+            out[j, i] = z if np.isfinite(z) else 0.0
+
+def _standardised_block_auto(A: np.ndarray, mu: np.ndarray, sd: np.ndarray) -> np.ndarray:
+    """``_standardised_block`` through the kernel-tuning cache."""
+    from ._row_stat_fe_ktc import standardised_block_auto
+
+    return standardised_block_auto(A, mu, sd)
+
 
 def apply_row_stat_recipe(recipe: EngineeredRecipe, X: pd.DataFrame | pl.DataFrame, _block_cache: Optional[dict] = None) -> np.ndarray:
     """Replay one row-statistic column from the stored standardisation; a pure function of the source columns.
@@ -76,7 +95,7 @@ def apply_row_stat_recipe(recipe: EngineeredRecipe, X: pd.DataFrame | pl.DataFra
     Zt = _block_cache.get(key) if _block_cache is not None else None
     if Zt is None:
         A = stack_columns([np.asarray(extract_column(X, c), dtype=_crit_np_dtype()) for c in recipe.src_names])
-        Zt = _standardised_block(A, ex["mu"], ex["sd"])
+        Zt = _standardised_block_auto(A, ex["mu"], ex["sd"])
         if _block_cache is not None:
             _block_cache[key] = Zt
     k = Zt.shape[0]
@@ -184,7 +203,7 @@ def row_stat_candidates(X: "pd.DataFrame", y: np.ndarray, cols: Sequence[str], *
     mu = np.nanmean(A_fin, axis=0)
     sd = np.nanstd(A_fin, axis=0)
     sd = np.where(sd > 0, sd, 1.0)
-    Zt = _standardised_block(A, mu, sd)
+    Zt = _standardised_block_auto(A, mu, sd)
     even = np.arange(len(rows)) % 2 == 0
     y_odd = codes[~even]
     raw_codes = [held_out_codes(Zt[j], even, ~even, N_MI_BINS) for j in range(len(pool))]

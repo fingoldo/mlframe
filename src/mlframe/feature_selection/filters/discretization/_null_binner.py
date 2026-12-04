@@ -233,5 +233,7 @@ class PermutedTargetBinner:
         with self._lock:
             table, col_max = self._table, self._col_max
         with parallel_kernel_entry():
-            _gather_code_columns(table, slots, out_t)
+            from ._null_binner_ktc import gather_code_columns_auto
+
+            gather_code_columns_auto(table, slots, out_t)
         return out_t.T, self._out_names, col_max[slots] + 1

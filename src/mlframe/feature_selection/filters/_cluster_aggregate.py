@@ -106,19 +106,11 @@ def _apply_method_nonlinear(Z: np.ndarray, method: str) -> np.ndarray:
         quadratic combiner - larger-magnitude members contribute more,
         sign carried so cancellation across opposite-sign members works.
     """
-    if method in ("median", "median_z"):
-        return np.asarray(np.median(Z, axis=1))
-    if method == "signed_max_abs":
-        abs_Z = np.abs(Z)
-        idx = np.argmax(abs_Z, axis=1)
-        rows = np.arange(Z.shape[0])
-        signs_row = np.sign(Z[rows, idx])
-        # 0 sign collapses to +1 to avoid zeroing a max-abs of an exactly-zero row.
-        signs_row = np.where(signs_row == 0.0, 1.0, signs_row)
-        return np.asarray(signs_row * abs_Z[rows, idx])
-    if method == "signed_l2_sum":
-        return np.asarray(np.sum(np.sign(Z) * (Z**2), axis=1))
-    raise ValueError(f"unknown non-linear cluster-aggregate method {method!r}")
+    from ._cluster_aggregate_ktc import apply_method_nonlinear_auto
+
+    if method not in _NONLINEAR_METHODS:
+        raise ValueError(f"unknown non-linear cluster-aggregate method {method!r}")
+    return apply_method_nonlinear_auto(Z, method)
 
 
 # ---------------------------------------------------------------------------

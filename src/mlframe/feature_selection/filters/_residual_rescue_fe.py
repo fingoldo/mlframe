@@ -192,7 +192,9 @@ def _without_linear_part(lin_cols: "list[np.ndarray]", yr: np.ndarray, even: np.
     residual and a column that shares the trend (a raw operand beside an engineered column built from it) scores a spurious gain; fitting the linear part first removes that artefact.
     """
     L = stack_columns([*lin_cols, np.ones(len(yr))]) if lin_cols else np.ones((len(yr), 1))
-    beta = _ols_solve(L[even], yr[even])
+    from ._residual_rescue_ols_ktc import ols_solve_auto
+
+    beta = ols_solve_auto(L[even], yr[even])
     return np.asarray(yr - L @ beta)
 
 
@@ -251,8 +253,10 @@ def linear_oos_gain(
     odd = ~even
     base = stack_columns([*cols, np.ones(n)])
     a_even, a_odd = base[even], base[odd]
-    e0 = yr[odd] - a_odd @ _ols_solve(a_even, yr[even])
-    beta1 = _ols_solve(stack_columns([a_even, x[even]]), yr[even])
+    from ._residual_rescue_ols_ktc import ols_solve_auto
+
+    e0 = yr[odd] - a_odd @ ols_solve_auto(a_even, yr[even])
+    beta1 = ols_solve_auto(stack_columns([a_even, x[even]]), yr[even])
     # Intentional float64: the standardised column is in the criterion dtype, and a float32 product here would carry its rounding into the paired difference of the two residuals
     e1 = yr[odd] - (a_odd @ beta1[:-1] + x[odd].astype(np.float64) * beta1[-1])
     d = e0**2 - e1**2
@@ -285,8 +289,10 @@ def linear_oos_gain_each(std_full: Mapping[str, Optional[np.ndarray]], names: "l
     gram = a64.T @ a64
     rhs = a64.T @ yr[even]
     y_odd = yr[odd]
+    from ._residual_rescue_ols_ktc import solve_normal_equations_auto
+
     try:
-        beta_full = _solve_normal_equations(gram, rhs)
+        beta_full = solve_normal_equations_auto(gram, rhs)
     except np.linalg.LinAlgError:
         beta_full = np.asarray(np.linalg.lstsq(a_even, yr[even], rcond=None)[0])
     e1 = y_odd - a_odd @ beta_full
@@ -299,7 +305,7 @@ def linear_oos_gain_each(std_full: Mapping[str, Optional[np.ndarray]], names: "l
         keep = np.arange(gram.shape[0]) != c
         sub = gram[np.ix_(keep, keep)]
         try:
-            beta_sub = _solve_normal_equations(sub, rhs[keep])
+            beta_sub = solve_normal_equations_auto(sub, rhs[keep])
         except np.linalg.LinAlgError:
             beta_sub = np.asarray(np.linalg.lstsq(a_even[:, keep], yr[even], rcond=None)[0])
         beta0 = np.zeros(gram.shape[0])
@@ -332,10 +338,12 @@ def _linear_scores(Z: np.ndarray, L: np.ndarray, r0: np.ndarray, even: np.ndarra
     ``r0`` is the linear residual of the target on ``L`` (fitted on the even rows). By the Frisch-Waugh argument adding a candidate to the OLS is the same as regressing ``r0`` on the candidate
     orthogonalised against ``L`` (also on the even rows); the paired per-row reduction ``r0^2 - (r0 - b x)^2`` on the odd rows is the evidence, exactly as in ``linear_oos_gain`` but for a whole block.
     """
+    from ._residual_rescue_ols_ktc import ols_solve_auto
+
     ts, gains = [], []
     for start in range(0, Z.shape[0], 64):
         block = Z[start : start + 64].T.astype(_crit_np_dtype())
-        G = _ols_solve(L[even], block[even])
+        G = ols_solve_auto(L[even], block[even])
         P = block - L @ G
         den = np.maximum((P[even] ** 2).sum(0), 1e-12)
         b = (P[even] * r0[even, None]).sum(0) / den

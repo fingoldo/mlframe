@@ -12,11 +12,14 @@ from typing import Any
 
 import numpy as np
 
-from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
+from ._gpu_bitonic_rank import rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+from ._twin_pad_device import pad_device_rows
+import threading
 
 _SRC = r"""
+// coalescing-ok: one thread per column over rank columns stored column-contiguous; p is small so the launch is latency bound, not bandwidth bound
 extern "C" __global__ void pearson_ranks(const {ACC}* __restrict__ R, const long long N, const long long n, const int p,
         {ACC}* __restrict__ out)
 {
@@ -44,14 +47,16 @@ extern "C" __global__ void pearson_ranks(const {ACC}* __restrict__ R, const long
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The Pearson-on-ranks kernel, compiled once for double precision."""
-    if "pear" not in _MODULES:
-        # Intentional float64: the correlation sums run in double precision, as the host Pearson pass does
-        _MODULES["pear"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("pearson_ranks")
-    return _MODULES["pear"]
+    with _CACHE_LOCK:
+        if "pear" not in _MODULES:
+            # Intentional float64: the correlation sums run in double precision, as the host Pearson pass does
+            _MODULES["pear"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("pearson_ranks")
+        return _MODULES["pear"]
 
 
 def spearman_corr_batch_dev(x: np.ndarray, y: np.ndarray) -> "np.ndarray | None":
@@ -60,25 +65,23 @@ def spearman_corr_batch_dev(x: np.ndarray, y: np.ndarray) -> "np.ndarray | None"
         return None
     import cupy as cp
 
-    # Intentional float64: values enter the device at double precision
-    X = np.asarray(x, dtype=np.float64)
+    X = cp.asarray(x, dtype=cp.float64)  # Intentional float64: values enter the device at double precision
     if X.ndim == 1:
         X = X[:, None]
-    yv = np.asarray(y, dtype=np.float64).ravel()
-    n, p_all = X.shape
-    out = np.zeros(p_all, dtype=np.float64)
-    if n < 2 or not np.isfinite(yv).all() or np.std(yv) == 0:
+    yv = cp.asarray(y, dtype=cp.float64).ravel()  # Intentional float64: the twin's statistic is compared with the host at double precision
+    n, p_all = int(X.shape[0]), int(X.shape[1])
+    out = np.zeros(p_all, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    if n < 2 or int(yv.shape[0]) != n or not bool(cp.isfinite(yv).all()) or float(yv.std()) == 0.0:
         return out
-    good = np.isfinite(X).all(axis=0) & (X.std(axis=0) > 0)
-    if not good.any():
+    good = cp.flatnonzero(cp.isfinite(X).all(axis=0) & (X.std(axis=0) > 0))
+    p = int(good.shape[0])
+    if p == 0:
         return out
-    cols = [np.ascontiguousarray(X[:, j]) for j in np.flatnonzero(good)]
-    p = len(cols)
-    M, lens, N = pad_rows(cp, [*cols, yv])
+    M, lens, N = pad_device_rows(cp, cp.concatenate([X[:, good].T, yv[None, :]]))
     orig_ranks = rank_rows(cp, sort_rows(cp, M.copy(), N), M, lens, N)
     kern = _kernel(cp)
-    d_out = cp.empty(p, dtype=cp.float64)
+    d_out = cp.empty(p, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = threads_for(kern, p)
     kern(((p + t - 1) // t,), (t,), (orig_ranks, cp.int64(N), cp.int64(n), cp.int32(p), d_out))
-    out[np.flatnonzero(good)] = d_out.get()
+    out[good.get()] = d_out.get()
     return out

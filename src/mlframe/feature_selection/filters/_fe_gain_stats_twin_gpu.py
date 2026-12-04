@@ -4,6 +4,8 @@ Three fused kernels. ``pmi_count`` takes one thread per row and builds the joint
 ``pmi_rows`` takes one thread per row and writes the pointwise MI ``log(joint * n / (px * py))`` of the row's own cell. ``pmi_diff`` writes the
 per-row difference of the pointwise MIs of two code sets in one launch. The mean and the standard deviation are a single reduction each over
 the row vector. Arithmetic is in the ``{REAL}`` type, one compiled module per type. Returns ``None`` when no CUDA device is present.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it. The joint tables are (codes x target classes).
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 // one thread per row: joint count of (codes[i], y[i]) and the two marginal counts; out-of-range codes raise a flag and are not counted
@@ -57,14 +60,16 @@ extern "C" __global__ void pmi_diff_{REAL}(const long long* __restrict__ cand, c
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> "tuple[Any, Any, Any]":
     """``(pmi_count, pmi_rows, pmi_diff)`` compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function("pmi_count"), mod.get_function(f"pmi_rows_{real}"), mod.get_function(f"pmi_diff_{real}"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function("pmi_count"), mod.get_function(f"pmi_rows_{real}"), mod.get_function(f"pmi_diff_{real}"))
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_available() -> bool:
@@ -98,7 +103,7 @@ def _counts(cp: Any, count_k: Any, codes: Any, n_codes: int, y_codes: Any, ky: i
 
 def _val_dtype(cp: Any, real: str) -> Any:
     """The device float type of ``real``."""
-    return cp.dtype(cp.float64 if real == "double" else cp.float32)
+    return cp.dtype(cp.float64 if real == "double" else cp.float32)  # Intentional float64: the twin's statistic is compared with the host at double precision
 
 
 def pointwise_mi_dev(codes: Any, n_codes: int, y_codes: Any, ky: int, real: str = "double") -> "Optional[Any]":

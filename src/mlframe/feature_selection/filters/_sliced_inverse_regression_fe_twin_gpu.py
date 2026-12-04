@@ -15,9 +15,12 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void sir_colmean_{REAL}(const {REAL}* __restrict__ X, const long long n, const int p, {ACC}* __restrict__ mean)
@@ -63,6 +66,7 @@ extern "C" __global__ void sir_mats_{REAL}(const {REAL}* __restrict__ X, const l
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _cupy() -> Any:
@@ -73,16 +77,18 @@ def _cupy() -> Any:
         if cp.cuda.runtime.getDeviceCount() < 1:
             return None
         return cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
 def _module(cp: Any, real: str) -> Any:
     """Compile the kernel source for the value type ``real`` once and return the cached RawModule."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
+        return _MODULES[real]
 
 
 def _kernel(cp: Any, real: str, name: str) -> Any:
@@ -97,34 +103,32 @@ def _block(kernel: Any, work: int) -> int:
 
 
 def sir_fit_dev(X: Any, slice_ids: Any, n_directions: int, real: str = "double") -> Optional[tuple]:
-    """Device twin of ``_sir_fit``'s eigen-solve: ``(x_mean, directions)`` device arrays in float64, or ``None``."""
+    """Device twin of ``_sir_fit``'s eigen-solve: ``(x_mean, directions)`` device arrays in double, or ``None``."""
     cp = _cupy()
     if cp is None:
         return None
     # Intentional float64: the value type is float64 by default, matching the host covariance
     Xd = cp.ascontiguousarray(cp.asarray(X, dtype=cp.float64 if real == "double" else cp.float32))
     n, p = int(Xd.shape[0]), int(Xd.shape[1])
-    labels_host = np.asarray(slice_ids).ravel()
-    uniq, inv = np.unique(labels_host, return_inverse=True)
-    H = int(uniq.size)
+    uniq, inv = cp.unique(cp.asarray(slice_ids).ravel(), return_inverse=True)
+    H = int(uniq.shape[0])
     if H < 2:
         return None
-    counts_host = np.bincount(inv, minlength=H).astype(np.float64)
     # Intentional float64: statistics and the covariance pipeline are kept in double precision
-    cnt = cp.asarray(counts_host, dtype=cp.float64)
-    lab = cp.asarray(inv.astype(np.int32))
+    cnt = cp.bincount(inv.ravel(), minlength=H).astype(cp.float64)
+    lab = inv.ravel().astype(cp.int32)
 
-    mean = cp.empty(p, dtype=cp.float64)
+    mean = cp.empty(p, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     mk = _kernel(cp, real, "sir_colmean")
     Tm = _block(mk, n)
     mk((p,), (Tm,), (Xd, cp.int64(n), cp.int32(p), mean), shared_mem=8 * Tm)
 
-    smean = cp.empty(H * p, dtype=cp.float64)
+    smean = cp.empty(H * p, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     sk = _kernel(cp, real, "sir_slice_mean")
     th = _block(sk, H * p)
     sk(((H * p + th - 1) // th,), (th,), (Xd, cp.int64(n), cp.int32(p), cp.int32(H), lab, cnt, smean))
 
-    Sigma = cp.empty(p * p, dtype=cp.float64)
+    Sigma = cp.empty(p * p, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     M = cp.empty(p * p, dtype=cp.float64)
     mt = _kernel(cp, real, "sir_mats")
     tm = _block(mt, p * p)
@@ -135,10 +139,11 @@ def sir_fit_dev(X: Any, slice_ids: Any, n_directions: int, real: str = "double")
     trace = float(cp.trace(Sigma))
     if trace <= 1e-12:
         return None
-    S = Sigma + (1e-8 * trace / p) * cp.eye(p, dtype=cp.float64)
+    S = Sigma + (1e-8 * trace / p) * cp.eye(p, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     try:
         L = cp.linalg.cholesky(S)
-    except Exception:
+    except Exception as exc:
+        logger.debug("sir_fit_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     Z = cp.linalg.solve(L, M)
     A = cp.linalg.solve(L, Z.T).T

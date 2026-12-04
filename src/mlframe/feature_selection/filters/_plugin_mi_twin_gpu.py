@@ -14,6 +14,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _MAX_CELLS = 10000  # int32 joint table plus marginals within the 48 KB default shared-memory budget
 
@@ -66,13 +67,15 @@ extern "C" __global__ void plugin_mi_block(const int* __restrict__ cx, const int
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, acc: str) -> Any:
     """The block kernel, compiled once per accumulator type."""
-    if acc not in _MODULES:
-        _MODULES[acc] = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",)).get_function("plugin_mi_block")
-    return _MODULES[acc]
+    with _CACHE_LOCK:
+        if acc not in _MODULES:
+            _MODULES[acc] = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",)).get_function("plugin_mi_block")
+        return _MODULES[acc]
 
 
 def _block_size(kern: Any, n: int) -> int:
@@ -96,7 +99,7 @@ def plugin_mi_dev(codes_x: np.ndarray, codes_y: np.ndarray, n_x: int, n_y: int) 
     kern = _kernel(cp, "double")
     cx = cp.asarray(np.ascontiguousarray(codes_x, dtype=np.int32))
     cy = cp.asarray(np.ascontiguousarray(codes_y, dtype=np.int32))
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     t = _block_size(kern, n)
     shared = ((n_x * n_y + n_x + n_y) * 4 + 7) // 8 * 8 + t * 8
     kern((1,), (t,), (cx, cy, cp.int64(n), cp.int32(n_x), cp.int32(n_y), out), shared_mem=shared)

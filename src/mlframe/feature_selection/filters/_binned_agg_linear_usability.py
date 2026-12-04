@@ -353,8 +353,9 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
     done = 0
     while done < total:
         size = min(_BATCH, total - done)
-        order = np.argsort(rng.random((size, n_cells)), axis=1)
-        top = np.max([_mean_gains_by_cell(prep, state["sums"], m[order]) for m in means], axis=0)
+        from ._binned_agg_top_gains_ktc import top_gains_auto
+
+        top = top_gains_auto(rng.random((size, n_cells)), prep, state["sums"], means)
         hits += (top[:, None] >= np.asarray(gains)[None, :]).sum(axis=0)
         done += size
         if ((hits + 1) / (total + 1) > level).all():

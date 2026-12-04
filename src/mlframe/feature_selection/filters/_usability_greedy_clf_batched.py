@@ -21,7 +21,7 @@ _BATCH_ELEMENT_BUDGET = 48_000_000  # design elements per chunk (three live copi
 
 _FUSED_SRC = r"""
 #define MAXKK 40
-// dtype-ok: Intentional float64, reviewed 2026-11-20: the Newton scratch (standardized columns, weights, residuals) and the log-loss output are double scratch buffers the host allocates as float64 explicitly (the fit solves a k x k system and is compared with the host fit at 1e-9).
+// dtype-ok: Intentional float64, reviewed 2026-11-20: the Newton scratch (standardized columns, weights, residuals) and the log-loss output are double scratch buffers the host allocates as double explicitly (the fit solves a k x k system and is compared with the host fit at 1e-9).
 extern "C" __global__ void logistic_cv_newton(const VT_* __restrict__ V, const long long ldv, const long long* __restrict__ tr, const int ntr, const long long* __restrict__ va, const int nva,
                                               const int* __restrict__ sel, const int s, const int* __restrict__ cand, const int cand_off, const long long* __restrict__ yenc,
                                               const double lam, const double tol, const int max_iter, const double eps,

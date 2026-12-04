@@ -148,7 +148,9 @@ def sir_direction_features(
     if not (np.isfinite(X).all() and np.isfinite(y).all()):
         return np.empty((n, 0), dtype=_crit_np_dtype())
 
-    fitted = _sir_fit(X, y, n_slices, n_directions, "sir_direction_features")
+    from ._sliced_inverse_regression_ktc import sir_fit_auto
+
+    fitted = sir_fit_auto(X, y, n_slices, n_directions, "sir_direction_features")
     if fitted is None:
         return np.empty((n, 0), dtype=_crit_np_dtype())
     x_mean, top_dirs = fitted
@@ -178,7 +180,9 @@ def generate_sir_direction_features(
     if n < 2 or p < 1 or y_arr.size != n or not np.isfinite(X_cols).all() or not np.isfinite(y_arr).all():
         return pd.DataFrame(index=X.index), {}
 
-    fitted = _sir_fit(X_cols, y_arr, n_slices, n_directions, "generate_sir_direction_features")
+    from ._sliced_inverse_regression_ktc import sir_fit_auto
+
+    fitted = sir_fit_auto(X_cols, y_arr, n_slices, n_directions, "generate_sir_direction_features")
     if fitted is None:
         return pd.DataFrame(index=X.index), {}
     x_mean, top_dirs = fitted

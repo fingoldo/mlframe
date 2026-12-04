@@ -15,6 +15,7 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._numba_utils import _quantile_bin_njit
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void perm_mi_{ACC}(const int* __restrict__ xb, const int* __restrict__ yp, const long long n, const int n_bins,
@@ -57,15 +58,17 @@ extern "C" __global__ void perm_mi_{ACC}(const int* __restrict__ xb, const int* 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _SHARED_LIMIT = 48 * 1024
 
 
 def _kernel(cp: Any) -> Any:
     """The permutation MI kernel, compiled once."""
-    if "perm" not in _MODULES:
-        # Intentional float64: the permutation-null statistic is double precision, compared against the observed value
-        _MODULES["perm"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("perm_mi_double")
-    return _MODULES["perm"]
+    with _CACHE_LOCK:
+        if "perm" not in _MODULES:
+            # Intentional float64: the permutation-null statistic is double precision, compared against the observed value
+            _MODULES["perm"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("perm_mi_double")
+        return _MODULES["perm"]
 
 
 def residue_mi_per_perm_dev(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) -> "np.ndarray | None":
@@ -74,9 +77,9 @@ def residue_mi_per_perm_dev(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) ->
         return None
     import cupy as cp
 
-    # Intentional float64: the residue is binned from its double-precision values, as the host path does
-    x_binned = np.ascontiguousarray(_quantile_bin_njit(np.ascontiguousarray(r, dtype=np.float64), int(n_bins)), dtype=np.int32)
-    yp = np.ascontiguousarray(yi_perms)
+    r_host = cp.asnumpy(r) if hasattr(r, "__cuda_array_interface__") else r
+    x_binned = np.ascontiguousarray(_quantile_bin_njit(np.ascontiguousarray(r_host, dtype=np.float64), int(n_bins)), dtype=np.int32)  # Intentional float64: the residue is binned from its double values, as the host does
+    yp = cp.asarray(yi_perms)
     n_perm, n = yp.shape
     y_min = int(yp.min())
     n_classes = int(yp.max()) - y_min + 1
@@ -84,10 +87,9 @@ def residue_mi_per_perm_dev(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) ->
     shared_bytes = (nb * n_classes + nb + n_classes) * 4
     if shared_bytes > _SHARED_LIMIT:
         return None
-    yp32 = np.ascontiguousarray(yp, dtype=np.int32)
+    yp32 = cp.ascontiguousarray(yp, dtype=cp.int32)
     kern = _kernel(cp)
     t = threads_for(kern, n)
-    out = cp.empty(n_perm, dtype=cp.float64)
-    kern((n_perm,), (t,), (cp.asarray(x_binned), cp.asarray(yp32), cp.int64(n), cp.int32(nb), cp.int32(y_min), cp.int32(n_classes), out),
-         shared_mem=shared_bytes)
+    out = cp.empty(n_perm, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    kern((n_perm,), (t,), (cp.asarray(x_binned), yp32, cp.int64(n), cp.int32(nb), cp.int32(y_min), cp.int32(n_classes), out), shared_mem=shared_bytes)
     return out.get()

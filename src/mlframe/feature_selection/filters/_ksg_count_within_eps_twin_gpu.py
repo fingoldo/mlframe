@@ -13,6 +13,10 @@ import numpy as np
 
 from ._gpu_bitonic_rank import pad_rows, sort_rows
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 // Lower bound of x in the ascending row s[0..m): first index with s[idx] >= x.
@@ -56,25 +60,28 @@ extern "C" __global__ void count_within_eps(const {REAL}* __restrict__ arr, cons
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The band-count kernel compiled once. Intentional float64: the KSG distances and the band bounds are compared at double precision with the host form."""
-    if "count" not in _MODULES:
-        code = _SRC.replace("{REAL}", "double")  # Intentional float64: band bounds compared exactly with the host searchsorted form
-        _MODULES["count"] = cp.RawModule(code=code, options=("--std=c++14",)).get_function("count_within_eps")
-    return _MODULES["count"]
+    with _CACHE_LOCK:
+        if "count" not in _MODULES:
+            code = _SRC.replace("{REAL}", "double")  # Intentional float64: band bounds compared exactly with the host searchsorted form
+            _MODULES["count"] = cp.RawModule(code=code, options=("--std=c++14",)).get_function("count_within_eps")
+        return _MODULES["count"]
 
 
 def _cuda(cp: Any) -> bool:
     """Return True when the given cupy module reports at least one CUDA device; False on any error."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
-def count_within_eps_dev(arr_1d: np.ndarray, eps: np.ndarray) -> "np.ndarray | None":
+def count_within_eps_dev(arr_1d: np.ndarray, eps: np.ndarray, variant: str = "sort") -> "np.ndarray | None":
     """Device form of ``_ksg._count_within_eps``: int64 counts per point, or ``None`` when no CUDA device is usable."""
     try:
         import cupy as cp
@@ -82,17 +89,21 @@ def count_within_eps_dev(arr_1d: np.ndarray, eps: np.ndarray) -> "np.ndarray | N
         return None
     if not _cuda(cp):
         return None
-    arr = np.ascontiguousarray(np.asarray(arr_1d, dtype=np.float64).ravel())  # Intentional float64: KSG distances need f64 accuracy
-    e = np.ascontiguousarray(np.asarray(eps, dtype=np.float64).ravel())  # Intentional float64: KSG distances need f64 accuracy
+    arr = cp.ascontiguousarray(cp.asarray(arr_1d, dtype=cp.float64).ravel())  # Intentional float64: KSG distances need f64 accuracy
+    e = cp.ascontiguousarray(cp.asarray(eps, dtype=cp.float64).ravel())  # Intentional float64: KSG distances need f64 accuracy
     m = int(arr.shape[0])
     if m == 0:
         return np.zeros(0, dtype=np.int64)
-    padded, _lens, N = pad_rows(cp, [arr])
-    sorted_row = sort_rows(cp, padded, N)[0]
+    if variant == "bitonic":
+        padded, _lens, N = pad_rows(cp, [arr.get()])
+        sorted_row = sort_rows(cp, padded, N)[0]
+    else:
+        # the library radix sort of the column itself: the bitonic network padded it to a power of two and ran O(n log^2 n) compare-exchanges
+        sorted_row = cp.sort(arr)
     kernel = _kernel(cp)
     out = cp.empty(m, dtype=cp.int64)
     threads = threads_for(kernel, m)
-    kernel(((m + threads - 1) // threads,), (threads,), (cp.asarray(arr), sorted_row, cp.asarray(e), cp.int64(m), out))
+    kernel(((m + threads - 1) // threads,), (threads,), (arr, sorted_row, e, cp.int64(m), out))
     return np.asarray(out.get(), dtype=np.int64)
 
 

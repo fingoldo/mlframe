@@ -1,6 +1,6 @@
 """GPU twin of ``info_theory._dense_relevance._relevance_from_dense``: the MI (or SU) of one densified column against the labels.
 
-One block per call. The joint count table lives in shared memory and is filled by shared-memory atomics, so no joint table reaches global memory. The MI sum is a block reduction over the ``K_x * K_y`` cells, and the SU marginal entropies are block reductions as well. The sums are accumulated in float64 (``acc_t``), as the host sums them, and the SU numerator is floored at zero the same way.
+One block per call. The joint count table lives in shared memory and is filled by shared-memory atomics, so no joint table reaches global memory. The MI sum is a block reduction over the ``K_x * K_y`` cells, and the SU marginal entropies are block reductions as well. The sums are accumulated in double (``acc_t``), as the host sums them, and the SU numerator is floored at zero the same way.
 
 Type-generic source: ``{REAL}`` is the type of the frequency vectors, one compiled module per type. Selection equivalence is the bar.
 """
@@ -13,6 +13,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the MI and entropy sums are accumulated in double, as the host sums them
@@ -83,17 +84,19 @@ extern "C" __global__ void relevance_from_dense(const int* __restrict__ classes_
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 _SHARED_LIMIT = 48 * 1024
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The relevance kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = mod.get_function("relevance_from_dense")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = mod.get_function("relevance_from_dense")
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:

@@ -76,7 +76,7 @@ class ScaledRidge(ScaledOLS):
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "ScaledRidge":
         """Fit on the rows of ``X``; returns ``self``."""
-        from ._fe_probe_ridge import fit_ridge_closed_form
+        from ._fe_probe_ridge_ktc import fit_ridge_closed_form_auto as fit_ridge_closed_form
 
         self.mean_, self.scale_ = _standardise_fit(X)
         # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
@@ -128,7 +128,7 @@ class ScaledLogistic:
         self.classes_, codes = np.unique(np.asarray(y).ravel(), return_inverse=True)
         k = self.classes_.size
         if k == 2 and float(A.shape[0]) * float(A.shape[1]) ** 2 < _LBFGS_MIN_WORK:
-            from ._fe_accuracy_gate_newton import fit_logistic_ridge_newton
+            from ._fe_accuracy_gate_newton_ktc import fit_logistic_ridge_newton_auto as fit_logistic_ridge_newton
 
             # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
             fit = fit_logistic_ridge_newton(A, codes.astype(np.float64), self.C)
@@ -147,12 +147,13 @@ class ScaledLogistic:
         n, p = A.shape
         options = {"maxiter": self.max_iter * 50, "gtol": 1e-8}
         if k == 2:
+            from ._linear_probes_ktc import logistic_loss_and_residual_auto
 
             def binary(theta: np.ndarray) -> "tuple[float, np.ndarray]":
                 """Binary penalised log loss and its gradient; ``theta = [w, b]``."""
                 w, b = theta[:p], theta[p]
                 z = A @ w + b
-                total, r = _logistic_loss_and_residual(z, codes)
+                total, r = logistic_loss_and_residual_auto(z, codes)
                 loss = total + 0.5 * float(w @ w) / self.C
                 return loss, np.concatenate([A.T @ r + w / self.C, [r.sum()]])
 
@@ -205,7 +206,7 @@ class PlainRidge:
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "PlainRidge":
         """Fit on the rows of ``X``; returns ``self``."""
-        from ._fe_probe_ridge import fit_ridge_closed_form
+        from ._fe_probe_ridge_ktc import fit_ridge_closed_form_auto as fit_ridge_closed_form
 
         # Intentional float64: closed-form solves and class probabilities of the probes: normal equations square the conditioning of the columns
         A = np.asarray(X, dtype=np.float64)

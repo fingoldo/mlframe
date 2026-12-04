@@ -74,7 +74,7 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
 
         from .._device_sort_safe import device_room, device_sort, release_cached_blocks
 
-        from .._column_gather import gather_columns_cm
+        from .._column_gather_ktc import gather_columns_cm_auto as gather_columns_cm
 
         data = np.asarray(factors_data)
         cand = np.asarray(cand_indices, dtype=np.int64)

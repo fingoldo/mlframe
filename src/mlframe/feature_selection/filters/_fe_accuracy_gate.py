@@ -116,7 +116,7 @@ def _held_out_probe_score(Xfull, *, tr, va, y_enc, classification, binary):
     """Fit a standardized logistic/linear probe on this fold's train rows ``tr`` of ``Xfull`` and return its score on the held-out rows ``va`` (ROC-AUC for binary, the hit rate for multiclass, R^2 for regression)."""
     from mlframe.metrics.core import fast_r2_score, fast_roc_auc
 
-    from ._fe_accuracy_gate_newton import fit_logistic_ridge_newton
+    from ._fe_accuracy_gate_newton_ktc import fit_logistic_ridge_newton_auto as fit_logistic_ridge_newton
     from ._linear_probes import ScaledLogistic, ScaledRidge
 
     # The train-fold mean and (population) standard deviation, a zero spread mapped to 1 as StandardScaler does; the scikit-learn transformer cost about half of a probe in input validation and its incremental moments.
@@ -143,7 +143,7 @@ def _held_out_probe_score(Xfull, *, tr, va, y_enc, classification, binary):
         # Multiclass accuracy (fraction correct); accuracy_ratio is CAP-AR (2*AUC-1),
         # a different quantity, so compute the exact hit-rate directly.
         return float(np.mean(y_enc[va] == m.predict(Xv)))
-    from ._fe_probe_ridge import fit_ridge_closed_form
+    from ._fe_probe_ridge_ktc import fit_ridge_closed_form_auto as fit_ridge_closed_form
 
     _ridge = fit_ridge_closed_form(Xt, y_enc[tr], 1.0)
     if _ridge is not None:

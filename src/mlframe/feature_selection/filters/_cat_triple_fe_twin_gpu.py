@@ -10,6 +10,8 @@ Inputs are dense categorical codes (``0 .. K-1``) and dense target classes, the 
 logs. Selection equivalence is the bar.
 
 Type-generic source: ``{REAL}`` is the accumulator type, one compiled module per type.
+
+Device memory: three code columns and the target per call (a column block of width four), and the cell tables of the triple (bounded by the product of the three cardinalities); the caller's row block bounds the rest.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 #: Largest device table (joint cells times the target classes) the twin takes; beyond it the host path runs.
 _MAX_CELLS = 1 << 27
@@ -84,17 +87,19 @@ extern "C" __global__ void ii3_mi(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> tuple:
     """The two kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function("ii3_count"), mod.get_function("ii3_mi"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function("ii3_count"), mod.get_function("ii3_mi"))
+        return _MODULES_BY_REAL[real]
 
 
-def _dense_k(*codes: np.ndarray) -> int:
+def _dense_k(*codes: Any) -> int:
     """Cardinality of the codes: ``max + 1`` (``1`` for empty input)."""
     return max(1, max((int(c.max()) + 1 if c.size else 1) for c in codes))
 
@@ -107,10 +112,10 @@ def ii3_dev(ca: Any, cb: Any, cc: Any, y_codes: Any, n_y: int, real: str = "doub
     """
     import cupy as cp
 
-    a = np.ascontiguousarray(np.asarray(ca, dtype=np.int64).ravel())
-    b = np.ascontiguousarray(np.asarray(cb, dtype=np.int64).ravel())
-    c = np.ascontiguousarray(np.asarray(cc, dtype=np.int64).ravel())
-    y = np.ascontiguousarray(np.asarray(y_codes, dtype=np.int64).ravel())
+    a = cp.ascontiguousarray(cp.asarray(ca, dtype=cp.int64).ravel())
+    b = cp.ascontiguousarray(cp.asarray(cb, dtype=cp.int64).ravel())
+    c = cp.ascontiguousarray(cp.asarray(cc, dtype=cp.int64).ravel())
+    y = cp.ascontiguousarray(cp.asarray(y_codes, dtype=cp.int64).ravel())
     n = int(a.shape[0])
     if n == 0:
         return 0.0

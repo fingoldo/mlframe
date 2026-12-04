@@ -15,6 +15,7 @@ import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _MAX_K = 64
 
@@ -80,16 +81,50 @@ extern "C" __global__ void lof_score_{REAL}(const int* __restrict__ nn_idx, cons
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str, acc: str) -> dict:
     """The three kernels compiled for the output type ``real`` and accumulator ``acc``, one module per pair."""
-    key = (real, acc)
-    if key not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", acc)
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[key] = {name: mod.get_function(f"{name}_{real if name == 'lof_score' else acc}") for name in ("lof_knn", "lof_lrd", "lof_score")}
-    return _MODULES[key]
+    with _CACHE_LOCK:
+        key = (real, acc)
+        if key not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", acc)
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[key] = {name: mod.get_function(f"{name}_{real if name == 'lof_score' else acc}") for name in ("lof_knn", "lof_lrd", "lof_score")}
+        return _MODULES[key]
+
+
+def _knn_lrd(cp: Any, K: dict, d_X: Any, n: int, p: int, k_eff: int) -> tuple:
+    """``(nn_idx, k_distance, lrd)`` on the device for the ``(n, p)`` double matrix ``d_X``: the k nearest rows of every row, the distance to the k-th, and the local reachability density."""
+    nn_idx = cp.empty((n, k_eff), dtype=cp.int32)
+    nn_dist = cp.empty((n, k_eff), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    kdist = cp.empty(n, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    lrd = cp.empty(n, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+    t = threads_for(K["lof_knn"], n)
+    K["lof_knn"](((n + t - 1) // t,), (t,), (d_X, cp.int64(n), cp.int32(p), cp.int32(k_eff), nn_idx, nn_dist, kdist))
+    t = threads_for(K["lof_lrd"], n)
+    K["lof_lrd"](((n + t - 1) // t,), (t,), (nn_idx, nn_dist, kdist, cp.int64(n), cp.int32(k_eff), lrd))
+    return nn_idx, kdist, lrd
+
+
+def lof_fit_reference_dev(X_ref: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarray, int] | None":
+    """Device twin of ``_lof_fe._lof_fit_reference``: ``(lrd_ref, k_distance_ref, k_eff)`` of the reference rows, or ``None`` without a usable device or for ``k`` above 64."""
+    if gpu_globally_disabled() or not cuda_available_for_run():
+        return None
+    import cupy as cp
+
+    out_dtype = _crit_np_dtype()
+    Xh = np.asarray(X_ref, dtype=out_dtype)
+    n, p = Xh.shape
+    k_eff = min(k, n - 1)
+    if k_eff < 1 or k_eff > _MAX_K:
+        return None
+    real = "double" if np.dtype(out_dtype) == np.float64 else "float"  # Intentional float64: the twin's statistic is compared with the host at double precision
+    K = _kernels(cp, real, "double")
+    d_X = cp.asarray(np.ascontiguousarray(Xh, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
+    _, kdist, lrd = _knn_lrd(cp, K, d_X, n, p, k_eff)
+    return lrd.get().astype(out_dtype, copy=False), kdist.get().astype(out_dtype, copy=False), int(k_eff)
 
 
 def lof_scores_dev(X: np.ndarray, *, k: int = 20) -> "np.ndarray | None":
@@ -112,18 +147,11 @@ def lof_scores_dev(X: np.ndarray, *, k: int = 20) -> "np.ndarray | None":
         return None
     # Intentional float64: the distances and densities are double precision, as the host centred expansion is
     acc = "double"
-    real = "double" if np.dtype(out_dtype) == np.float64 else "float"
+    real = "double" if np.dtype(out_dtype) == np.float64 else "float"  # Intentional float64: the twin's statistic is compared with the host at double precision
     K = _kernels(cp, real, acc)
-    d_X = cp.asarray(np.ascontiguousarray(Xh, dtype=np.float64))
-    nn_idx = cp.empty((n, k_eff), dtype=cp.int32)
-    nn_dist = cp.empty((n, k_eff), dtype=cp.float64)
-    kdist = cp.empty(n, dtype=cp.float64)
-    lrd = cp.empty(n, dtype=cp.float64)
-    out = cp.empty(n, dtype=cp.float64 if real == "double" else cp.float32)
-    t = threads_for(K["lof_knn"], n)
-    K["lof_knn"](((n + t - 1) // t,), (t,), (d_X, cp.int64(n), cp.int32(p), cp.int32(k_eff), nn_idx, nn_dist, kdist))
-    t = threads_for(K["lof_lrd"], n)
-    K["lof_lrd"](((n + t - 1) // t,), (t,), (nn_idx, nn_dist, kdist, cp.int64(n), cp.int32(k_eff), lrd))
+    d_X = cp.asarray(np.ascontiguousarray(Xh, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
+    nn_idx, _kdist, lrd = _knn_lrd(cp, K, d_X, n, p, k_eff)
+    out = cp.empty(n, dtype=cp.float64 if real == "double" else cp.float32)  # Intentional float64: the double module writes double scores, as the host at the double criterion
     t = threads_for(K["lof_score"], n)
     K["lof_score"](((n + t - 1) // t,), (t,), (nn_idx, lrd, cp.int64(n), cp.int32(k_eff), out))
     return out.get().astype(out_dtype, copy=False)

@@ -103,7 +103,7 @@ def conditional_permutation_test(
     Returns:
         (observed_statistic, p_value)
     """
-    from ._cmi_perm_stop import _cmi_plugin_njit
+    from ._cmi_perm_stop_ktc import cmi_plugin_auto
     rng = np.random.default_rng(int(seed))
     x = np.asarray(x).astype(np.int64).ravel()
     y = np.asarray(y).astype(np.int64).ravel()
@@ -113,7 +113,7 @@ def conditional_permutation_test(
             """Plug-in conditional MI estimator used when the caller doesn't supply a custom statistic."""
             if int(nbins_x) * int(nbins_y) * int(nbins_z) > _DENSE_CMI_MAX_CELLS:
                 return _cmi_plugin_sparse(_x, _y, _z)
-            return float(_cmi_plugin_njit(_x, _y, _z, int(nbins_x), int(nbins_y), int(nbins_z)))
+            return cmi_plugin_auto(_x, _y, _z, int(nbins_x), int(nbins_y), int(nbins_z))
 
         statistic_fn = _default_stat
     observed = float(statistic_fn(x, y, z))

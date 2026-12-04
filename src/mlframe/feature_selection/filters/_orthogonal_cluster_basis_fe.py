@@ -81,6 +81,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters.hermite_fe.shared import POLY_BASES as _POLY_BASES
 from ._cluster_aggregate import _connected_components
+from ._numba_utils_fe_kernels import _linear_replay_njit  # noqa: F401 -- re-exported for callers of this module
 from ._orthogonal_shared import coerce_y_classif
 from ._orthogonal_univariate_fe import (
     _evaluate_basis_column,
@@ -222,6 +223,15 @@ def _zscore(arr: np.ndarray) -> np.ndarray:
         return np.zeros_like(arr)
     return (arr - mu) / sd
 
+
+def _replay_linear_aggregate(X: pd.DataFrame, members: Sequence[str], stats: dict) -> np.ndarray:
+    """Replay of a linear aggregator from the stored fit statistics, on the side the kernel-tuning cache picks for the row count."""
+    from ._orthogonal_cluster_basis_fe_ktc import cluster_linear_aggregate_auto
+
+    # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
+    M = stack_columns([np.asarray(X[m].to_numpy(), dtype=np.float64) for m in members])
+    return cluster_linear_aggregate_auto(M, stats["member_mean"], stats["member_std"], stats["signs"], stats["weights"])
+
 @overload
 def compute_cluster_aggregate(
     X: pd.DataFrame,
@@ -289,6 +299,9 @@ def compute_cluster_aggregate(
         _standardize_align as _sa,
     )
     method = "pca_pc1" if aggregator == "pc1" else aggregator
+    if stats is not None and stats.get("weights") is not None:
+        out = _replay_linear_aggregate(X, members, stats)
+        return (out, stats) if return_stats else out
     if stats is not None:
         # REPLAY. Standardize the test
         # members with the STORED fit-time per-member mean/std/signs (fill NaNs
@@ -315,9 +328,7 @@ def compute_cluster_aggregate(
         M = stack_columns(cols)
         std_safe = np.where(member_std > 0.0, member_std, 1.0)
         Z = ((M - member_mean) / std_safe) * signs
-        w = stats.get("weights")
-        # Intentional float64: value construction of the cluster aggregate (the engineered column), always float64 so fit and replay match
-        out: np.ndarray = _apply_nl(Z, method) if w is None else (Z @ np.asarray(w, dtype=np.float64))
+        out: np.ndarray = _apply_nl(Z, method)  # stored weights are None here: the linear replay is served above
         out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
         return (out, stats) if return_stats else out
     # FIT path. (audit gap-03): use the canonical SIGN-ALIGNED

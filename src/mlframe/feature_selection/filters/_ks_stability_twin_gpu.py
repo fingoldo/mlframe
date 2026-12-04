@@ -12,9 +12,10 @@ from typing import Any
 
 import numpy as np
 
-from ._gpu_bitonic_rank import pad_rows, sort_rows
+from ._gpu_bitonic_rank import sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 __device__ long long upper_bound(const {ACC}* s, long long m, {ACC} v)
@@ -43,14 +44,16 @@ extern "C" __global__ void ks_diff(const {ACC}* __restrict__ S, const long long 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The KS difference kernel, compiled once for double precision."""
-    if "ks" not in _MODULES:
-        # Intentional float64: the empirical CDFs are compared at double precision, as scipy does
-        _MODULES["ks"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("ks_diff")
-    return _MODULES["ks"]
+    with _CACHE_LOCK:
+        if "ks" not in _MODULES:
+            # Intentional float64: the empirical CDFs are compared at double precision, as scipy does
+            _MODULES["ks"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("ks_diff")
+        return _MODULES["ks"]
 
 
 def ks_statistic_dev(a: np.ndarray, b: np.ndarray) -> "float | None":
@@ -59,18 +62,23 @@ def ks_statistic_dev(a: np.ndarray, b: np.ndarray) -> "float | None":
         return None
     import cupy as cp
 
-    # Intentional float64: the samples are compared at double precision
-    av = np.asarray(a, dtype=np.float64).ravel()
-    bv = np.asarray(b, dtype=np.float64).ravel()
-    av, bv = av[np.isfinite(av)], bv[np.isfinite(bv)]
-    na, nb = av.size, bv.size
+    f = cp.float64  # Intentional float64: the samples are compared at double precision
+    av = cp.asarray(a, dtype=f).ravel()
+    bv = cp.asarray(b, dtype=f).ravel()
+    av, bv = av[cp.isfinite(av)], bv[cp.isfinite(bv)]
+    na, nb = int(av.size), int(bv.size)
     if na == 0 or nb == 0:
         return None
-    M, _lens, N = pad_rows(cp, [av, bv])
+    N = 2
+    while N < max(na, nb):
+        N *= 2
+    M = cp.full((2, N), cp.inf, dtype=f)
+    M[0, :na] = av
+    M[1, :nb] = bv
     S = sort_rows(cp, M, N)
     kern = _kernel(cp)
     best = cp.zeros(1, dtype=cp.uint64)
     total = na + nb
     t = threads_for(kern, total)
     kern(((total + t - 1) // t,), (t,), (S, cp.int64(N), cp.int64(na), cp.int64(nb), best))
-    return float(np.array([int(best.get()[0])], dtype=np.uint64).view(np.float64)[0])
+    return float(np.array([int(best.get()[0])], dtype=np.uint64).view(np.float64)[0])  # Intentional float64: the twin's statistic is compared with the host at double precision

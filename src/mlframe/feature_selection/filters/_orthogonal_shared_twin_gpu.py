@@ -8,6 +8,8 @@ CUDA device is available, so the host path stays.
 
 Type-generic source: ``{REAL}`` is the criterion dtype of the values and of the output; ``{ACC}`` is the type of the sum and of the count, kept in
 double so the mean matches the host ``nanmean``.
+
+Device memory: one array per call (a column block of width one), its mean-fill copy and one reduction slot; the caller's row block bounds n.
 """
 
 from __future__ import annotations
@@ -18,6 +20,10 @@ import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void fill_nonfinite_{REAL}(const {REAL}* __restrict__ x, {REAL}* __restrict__ out, const long long n)
@@ -55,14 +61,16 @@ extern "C" __global__ void fill_nonfinite_{REAL}(const {REAL}* __restrict__ x, {
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fill_nonfinite_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fill_nonfinite_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cupy_or_none() -> Any:
@@ -71,31 +79,30 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
-def mean_fill_nonfinite_gpu(x: Any) -> "np.ndarray | None":
-    """Device form of ``mean_fill_nonfinite(x)``: a filled copy of ``x`` in the criterion dtype, or None without a CUDA device.
-
-    The host function fills in place; this returns the filled array instead, so the caller assigns it.
-    """
+def mean_fill_nonfinite_gpu(x: Any, dtype: Any = None) -> "np.ndarray | None":
+    """Device form of ``mean_fill_nonfinite(x)``: a filled copy of ``x`` (host or device array) in ``dtype`` (default the criterion dtype), or None without a CUDA device."""
     cp = _cupy_or_none()
     if cp is None:
         return None
-    dtype = _crit_np_dtype()
+    dtype = _crit_np_dtype() if dtype is None else np.dtype(dtype).type
     real = "float" if dtype == np.float32 else "double"
-    a = np.ascontiguousarray(np.asarray(x, dtype=dtype)).ravel()
+    arr = cp.asarray(x, dtype=dtype)
+    shape = arr.shape
+    a = cp.ascontiguousarray(arr).ravel()
     n = int(a.size)
     if n == 0:
-        return a.reshape(np.shape(x))
+        return np.empty(shape, dtype=dtype)
     k = _kernel(cp, real)
     threads = threads_for(k, n)
     threads = 1 << (int(threads).bit_length() - 1)
-    xd = cp.asarray(a)
     out = cp.empty(n, dtype=dtype)
-    k((1,), (threads,), (xd, out, np.int64(n)), shared_mem=2 * 8 * threads)
-    return out.get().reshape(np.shape(x))
+    k((1,), (threads,), (a, out, np.int64(n)), shared_mem=2 * 8 * threads)
+    return out.get().reshape(shape)
 
 
 __all__ = ["mean_fill_nonfinite_gpu"]

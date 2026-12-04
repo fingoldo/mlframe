@@ -15,6 +15,7 @@ import numpy as np
 
 from .._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from .._twin_launch import threads_for
+import threading
 
 _SHARED_LIMIT = 48 * 1024
 
@@ -98,14 +99,16 @@ extern "C" __global__ void group_blocked_combine(const {ACC}* __restrict__ mi_g,
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any, acc: str) -> dict:
     """The two kernels compiled once per accumulator type."""
-    if acc not in _MODULES:
-        mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
-        _MODULES[acc] = {"blocks": mod.get_function("group_mi_blocks"), "combine": mod.get_function("group_blocked_combine")}
-    return _MODULES[acc]
+    with _CACHE_LOCK:
+        if acc not in _MODULES:
+            mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
+            _MODULES[acc] = {"blocks": mod.get_function("group_mi_blocks"), "combine": mod.get_function("group_blocked_combine")}
+        return _MODULES[acc]
 
 
 def group_blocked_mi_dev(codes_x: np.ndarray, codes_y: np.ndarray, sort_idx: np.ndarray, group_offsets: np.ndarray, K_x: int, K_y: int, min_rows: int,
@@ -125,13 +128,13 @@ def group_blocked_mi_dev(codes_x: np.ndarray, codes_y: np.ndarray, sort_idx: np.
     shared += bd * 8
     if shared > _SHARED_LIMIT:
         return None
-    d_cx = cp.asarray(np.ascontiguousarray(codes_x, dtype=np.int32))
-    d_cy = cp.asarray(np.ascontiguousarray(codes_y, dtype=np.int32))
-    d_si = cp.asarray(np.ascontiguousarray(sort_idx, dtype=np.int64))
-    d_off = cp.asarray(np.ascontiguousarray(group_offsets, dtype=np.int64))
-    mi_g = cp.empty(n_groups, dtype=cp.float64)
+    d_cx = cp.ascontiguousarray(cp.asarray(codes_x, dtype=cp.int32))
+    d_cy = cp.ascontiguousarray(cp.asarray(codes_y, dtype=cp.int32))
+    d_si = cp.ascontiguousarray(cp.asarray(sort_idx, dtype=cp.int64))
+    d_off = cp.ascontiguousarray(cp.asarray(group_offsets, dtype=cp.int64))
+    mi_g = cp.empty(n_groups, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     nv_g = cp.empty(n_groups, dtype=cp.int64)
-    out = cp.empty(1, dtype=cp.float64)
+    out = cp.empty(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     K["blocks"]((n_groups,), (bd,), (d_cx, d_cy, d_si, d_off, cp.int32(K_x), cp.int32(K_y), cp.int64(int(min_rows)), cp.int32(int(bool(use_mm))),
                                     mi_g, nv_g), shared_mem=shared)
     K["combine"]((1,), (1,), (mi_g, nv_g, cp.int64(n_groups), cp.int32(int(bool(size_weighted))), out))

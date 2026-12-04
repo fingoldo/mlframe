@@ -38,7 +38,6 @@ from collections.abc import Iterator, Mapping
 from typing import Any, Callable, Optional, Sequence, cast
 
 import numpy as np
-from numba import njit
 import pandas as pd
 
 from ._agg_stat_helpers import agg_func_for_stat
@@ -184,18 +183,6 @@ def _global_value_for_stat(x: np.ndarray, stat: str, digest: "str | None" = None
         _GLOBAL_STAT_MEMO[key] = value
     return value
 
-@njit(cache=True, nogil=True)
-def _composite_residuals_kernel(x: np.ndarray, inverse: np.ndarray, mean_u: np.ndarray, std_u: np.ndarray, denom_u: np.ndarray, z_out: np.ndarray, r_out: np.ndarray) -> None:
-    """One pass over the rows: ``z = (x - mean[g]) / std[g]`` with a non-finite result set to 0 and ``ratio = x / denom[g]`` with a non-finite result set to 1, in double precision (what the vectorised chain computed)."""
-    for i in range(x.shape[0]):
-        g = inverse[i]
-        xi = float(x[i])
-        z = (xi - mean_u[g]) / std_u[g]
-        z_out[i] = z if np.isfinite(z) else 0.0
-        q = xi / denom_u[g]
-        r_out[i] = q if np.isfinite(q) else 1.0
-
-
 def _composite_residuals(x: np.ndarray, uniq: np.ndarray, inverse: np.ndarray, lookup_mean: Mapping, lookup_std: Mapping, global_mean: float, global_std: float) -> "tuple[np.ndarray, np.ndarray]":
     """``(z-within-group, ratio-to-group-mean)`` columns of ``x`` in ``x``'s dtype, from the per-group mean / std tables (the replacement of non-finite values and the near-zero-mean rule are applied to the distinct groups)."""
     if isinstance(lookup_mean, _ArrayLookup) and isinstance(lookup_std, _ArrayLookup) and len(lookup_mean.labels) == len(uniq):
@@ -207,10 +194,9 @@ def _composite_residuals(x: np.ndarray, uniq: np.ndarray, inverse: np.ndarray, l
     std_u = np.nan_to_num(std_raw, nan=global_std, posinf=global_std, neginf=global_std)
     std_u = np.where(std_u > 0.0, std_u, 1.0)
     denom_u = _ratio_denominator(mean_u, global_mean, global_std)
-    z = np.empty(x.shape[0], dtype=x.dtype)
-    ratio = np.empty(x.shape[0], dtype=x.dtype)
-    _composite_residuals_kernel(np.ascontiguousarray(x), np.ascontiguousarray(inverse, dtype=np.int64), mean_u, std_u, denom_u, z, ratio)
-    return z, ratio
+    from ._composite_group_agg_fe_ktc import composite_residuals_auto
+
+    return composite_residuals_auto(x, inverse, mean_u, std_u, denom_u)
 
 
 def _ratio_denominator(per_row_mean: np.ndarray, global_mean: float, global_std: float) -> np.ndarray:
@@ -348,7 +334,7 @@ class _ColumnCache:
     """Contiguous copies (in the crit dtype) and content hashes of the numeric columns of one generator call, shared by its (key set, column) tasks.
 
     The copies are made once, in tiles (the columns of a frame built from an ``(n, k)`` array are strided), when together they fit ``_COLUMN_CACHE_MAX_BYTES``; a wider column set is left to
-    the tasks. The hash of a column is taken on first use; two pool threads asking at once only compute the same value twice."""
+    the tasks. The hash of a column is taken on first use under a lock, so two pool threads asking at once compute it once."""
 
     def __init__(self, X: pd.DataFrame, num_cols: Sequence[str]) -> None:
         dtype = np.dtype(_crit_np_dtype())
@@ -399,38 +385,6 @@ def _residual_recipe(group_cols: Sequence[str], num_col: str, op: str, lookup_me
         "global_mean": global_mean,
         "global_std": global_std if global_std > 0.0 else 1.0,
     }
-
-
-_COLUMN_CACHE_MAX_BYTES = 256 * 1024 * 1024
-
-
-class _ColumnCache:
-    """Contiguous copies (in the crit dtype) and content hashes of the numeric columns of one generator call, shared by its (key set, column) tasks.
-
-    The copies are made once, in tiles (the columns of a frame built from an ``(n, k)`` array are strided), when together they fit ``_COLUMN_CACHE_MAX_BYTES``; a wider column set is left to
-    the tasks. The hash of a column is taken on first use; two pool threads asking at once only compute the same value twice."""
-
-    def __init__(self, X: pd.DataFrame, num_cols: Sequence[str]) -> None:
-        dtype = np.dtype(_crit_np_dtype())
-        cols = list(dict.fromkeys(num_cols))
-        self._rows: dict = {}
-        self._digests: dict = {}
-        if cols and len(cols) * len(X) * dtype.itemsize <= _COLUMN_CACHE_MAX_BYTES:
-            mat = fe_stack_rows([fe_column_values(X, c) for c in cols], dtype)
-            self._rows = {c: mat[j] for j, c in enumerate(cols)}
-
-    def values(self, col: str) -> "np.ndarray | None":
-        """The contiguous copy of ``col``, or ``None`` when the cache does not hold it."""
-        return self._rows.get(col)
-
-    def digest(self, col: str, x: np.ndarray) -> str:
-        """The content hash of column ``col`` (whose values are ``x``)."""
-        hit = self._digests.get(col)
-        if hit is None:
-            from mlframe.utils.disk_cache import hash_array_content
-
-            hit = self._digests[col] = hash_array_content(np.ascontiguousarray(x))
-        return str(hit)
 
 
 def _emit_num_col_features(

@@ -552,12 +552,37 @@ def _generate_univariate_basis_features_impl(
                 continue
         return cells
 
-    from .._edge_pool import map_on_edge_pool, until_first_none
-
-    results = map_on_edge_pool(_one_column, cols)
-    for found in until_first_none(results):
-        out_cols.update(found)
+    _run_columns_with_heavy_tail_flags(X, cols, [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)], _one_column, out_cols)
     return fe_frame_from_columns(out_cols, X.index)
+
+
+_HEAVY_TAIL_BLOCK_BYTES = 64 * 1024 * 1024
+
+
+def _run_columns_with_heavy_tail_flags(X: Any, cols: list, flag_cols: list, one_column: Any, out_cols: dict) -> None:
+    """Run ``one_column`` over ``cols`` on the edge pool into ``out_cols``, with the heavy-tail verdicts of ``flag_cols`` computed in batches first and dropped afterwards."""
+    from .._edge_pool import map_on_edge_pool, until_first_none
+    from mlframe.feature_selection.filters.hermite_fe.shared import clear_heavy_tail_flags
+
+    _prefill_heavy_tail_flags(X, flag_cols)
+    try:
+        for found in until_first_none(map_on_edge_pool(one_column, cols)):
+            out_cols.update(found)
+    finally:
+        clear_heavy_tail_flags()
+
+
+def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
+    """The heavy-tail verdict of every column the host will route, in device batches bounded in bytes: the per-column median and MAD pass costs 20 ms at 100000 rows, the batch 3 ms."""
+    from mlframe.feature_selection.filters.hermite_fe.shared import precompute_heavy_tail_flags
+
+    if len(cols) < 4:
+        return
+    n = len(X)
+    per_block = max(4, _HEAVY_TAIL_BLOCK_BYTES // max(1, 8 * n))
+    for i in range(0, len(cols), per_block):
+        block = [np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cols[i:i + per_block]]  # Intentional float64: the key is the dtype the per-column call sees
+        precompute_heavy_tail_flags([b for b in block if np.isfinite(b).all()])
 
 # Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the
 # package-facade names and all internal callers keep working.

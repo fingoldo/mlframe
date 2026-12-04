@@ -786,6 +786,7 @@ def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: 
     with parallel_kernel_entry():
         try:
             from ._imbalance_mi import _class_balanced_mi_batch_njit
+            from ._imbalance_mi_ktc import class_balanced_mi_auto
         except ImportError as e:
             log_throttle(logger, "orth_mi.balanced_import_failed", logging.WARNING, "_imbalance_mi import failed (%s); plain MI replaces the class-balanced MI", e)
             return None
@@ -804,7 +805,7 @@ def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: 
                     X_dense = np.ascontiguousarray(X)
                 else:
                     X_dense = np.ascontiguousarray(X[:, dense_cols])
-                mis[dense_cols] = _class_balanced_mi_batch_njit(X_dense, y_i64, class_w, nbins)
+                mis[dense_cols] = class_balanced_mi_auto(X_dense, y_i64, class_w, nbins)
             for j in partial_cols:
                 col = X[:, j]
                 finite = np.isfinite(col)

@@ -233,6 +233,12 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]") -> int:
         return 0
 
 
+def clear_heavy_tail_flags() -> None:
+    """Drop the batch flags once the column sweep that filled them is done."""
+    with _HEAVY_TAIL_FLAGS_LOCK:
+        _HEAVY_TAIL_FLAGS.clear()
+
+
 def _detect_heavy_tail(x: np.ndarray) -> bool:
     """:func:`_detect_heavy_tail_exact`, answered from the batch cache when the column was precomputed."""
     x = np.asarray(x)
@@ -472,7 +478,9 @@ def fit_basis_coef_robust(B: np.ndarray, y: np.ndarray, x_operand: np.ndarray, *
     is byte-identical to legacy."""
     use_robust = _robust_warp_fit_enabled() and _detect_heavy_tail(np.asarray(x_operand))
     if use_robust:
-        coef = _huber_irls_lstsq(B, y, row_weight=row_weight)
+        from ._hermite_robust_ktc import huber_irls_auto
+
+        coef = huber_irls_auto(B, y, row_weight)
         if coef is not None:
             return coef, True, _robust_lo_hi(np.asarray(x_operand))
     # Clean column, gate off, or robust solve failed -> legacy OLS (byte-identical).

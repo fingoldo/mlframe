@@ -29,7 +29,7 @@ def _direct_cv_loss(x: np.ndarray, y: np.ndarray, y_enc: Any, classification: bo
     if classification:
         if n_classes != 2:
             return None
-        from ._fe_accuracy_gate_newton import fit_logistic_ridge_newton
+        from ._fe_accuracy_gate_newton_ktc import fit_logistic_ridge_newton_auto as fit_logistic_ridge_newton
 
         eps = np.finfo(np.float64).eps  # Intentional float64: the log-loss clip of the pipeline path
         for tr, va in splits:

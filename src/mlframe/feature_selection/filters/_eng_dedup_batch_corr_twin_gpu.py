@@ -2,9 +2,9 @@
 
 ``average_ranks_many_dev`` is the device sort and average-rank pair of ``_gpu_bitonic_rank`` over the batch rows, so ties share the mean rank.
 
-``masked_abs_spearman_many_dev`` runs three kernels in one module. ``masked_compact`` (one block per column) gathers the rows finite in both columns into a padded row, with a serial scan by thread 0 and the padding written in parallel. The compacted rows are then sorted and ranked by ``_gpu_bitonic_rank``. ``masked_spearman_stats`` (one block per column) computes the means, the constant-column test, the rank covariance and the absolute correlation with block reductions in float64, the way the host does.
+``masked_abs_spearman_many_dev`` runs three kernels in one module. ``masked_compact`` (one block per column) gathers the rows finite in both columns into a padded row, with a serial scan by thread 0 and the padding written in parallel. The compacted rows are then sorted and ranked by ``_gpu_bitonic_rank``. ``masked_spearman_stats`` (one block per column) computes the means, the constant-column test, the rank covariance and the absolute correlation with block reductions in double, the way the host does.
 
-Type-generic source: ``{REAL}`` is the type of the input columns. Statistics and the rank values are float64 (``acc_t``), because the rank correlation is compared with a threshold. Selection equivalence is the bar.
+Type-generic source: ``{REAL}`` is the type of the input columns. Statistics and the rank values are double (``acc_t``), because the rank correlation is compared with a threshold. Selection equivalence is the bar.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import numpy as np
 from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the masked moments and the rank covariance are accumulated in double, as the host does
@@ -138,16 +139,18 @@ extern "C" __global__ void masked_spearman_stats(const acc_t* __restrict__ AMO, 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The compaction and statistics kernels compiled for ``real``, one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {n: mod.get_function(n) for n in ("masked_compact", "masked_spearman_stats")}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = {n: mod.get_function(n) for n in ("masked_compact", "masked_spearman_stats")}
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:
@@ -158,17 +161,46 @@ def _block(threads: int) -> int:
     return b
 
 
-def average_ranks_many_dev(cols: Any, real: str = "double") -> "np.ndarray | None":
+def average_ranks_many_dev(cols: Any, real: str = "double", variant: str = "bitonic") -> "np.ndarray | None":
     """Device twin of ``average_ranks_many``: ``out[k]`` = average 1-based ranks of the all-finite column ``cols[k]``, or ``None`` without a usable device."""
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
     import cupy as cp
 
-    host = [np.ascontiguousarray(c, dtype=_NP_REAL[real]) for c in cols]
-    if not host:
+    if len(cols) == 0:
         return np.zeros((0, 0), dtype=np.float64)  # Intentional float64: statistic output kept in double precision
-    n = host[0].shape[0]
-    M, lens, N = pad_rows(cp, host)
+    n = int(cols[0].shape[0])
+    if variant == "argsort":
+        # kept, not the default (measured 200 ms against 179 ms for the bitonic network on 8 columns x 1M rows, GTX 1050 Ti): library radix argsort of the (k, n) batch and the tie runs by running max / min of the run boundaries: no padding to a power of two, no compare-exchange network
+        # Intentional float64: ranks are compared at the width pandas ranks have
+        X = cp.stack([cp.asarray(c, dtype=cp.float64) for c in cols])
+        order = cp.argsort(X, axis=1)
+        srt = cp.take_along_axis(X, order, axis=1)
+        new_run = cp.ones(X.shape, dtype=cp.bool_)
+        new_run[:, 1:] = srt[:, 1:] != srt[:, :-1]
+        k_rows = int(X.shape[0])
+        run_id = cp.cumsum(new_run, axis=1, dtype=cp.int64) - 1  # the tie run of every sorted position
+        flat = (run_id + cp.arange(k_rows, dtype=cp.int64)[:, None] * n).ravel()
+        run_len = cp.bincount(flat, minlength=k_rows * n).reshape(k_rows, n)
+        run_first = cp.cumsum(run_len, axis=1) - run_len  # first sorted position of each run
+        first = cp.take_along_axis(run_first, run_id, axis=1)
+        last = first + cp.take_along_axis(run_len, run_id, axis=1) - 1
+        rank_sorted = 0.5 * (first + last + 2).astype(cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+        out = cp.empty(X.shape, dtype=cp.float64)
+        out[cp.arange(k_rows)[:, None], order] = rank_sorted
+        return out.get()
+    if hasattr(cols[0], "__cuda_array_interface__"):
+        # columns already on the device: the padded matrix is filled there, nothing goes through the host
+        N = 2
+        while N < n:
+            N *= 2
+        M = cp.full((len(cols), N), cp.inf, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+        for i, c in enumerate(cols):
+            M[i, :n] = cp.asarray(c, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
+        lens = cp.full(len(cols), n, dtype=cp.int32)
+    else:
+        host = [np.ascontiguousarray(c, dtype=_NP_REAL[real]) for c in cols]
+        M, lens, N = pad_rows(cp, host)
     orig = M.copy()
     sort_rows(cp, M, N)
     ranks = rank_rows(cp, M, orig, lens, N)
@@ -206,5 +238,5 @@ def masked_abs_spearman_many_dev(a: np.ndarray, fin_a: np.ndarray, others: Any, 
     RB = rank_rows(cp, BM, BMO, lens, N)
     out = cp.empty(K, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
     bd = _block(threads_for(K_["masked_spearman_stats"], N))
-    K_["masked_spearman_stats"]((K,), (bd,), (AMO, BMO, RA, RB, lens, cp.int32(N), cp.float64(rel_tol), out), shared_mem=8 * bd)
+    K_["masked_spearman_stats"]((K,), (bd,), (AMO, BMO, RA, RB, lens, cp.int32(N), cp.float64(rel_tol), out), shared_mem=8 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
     return out.get()

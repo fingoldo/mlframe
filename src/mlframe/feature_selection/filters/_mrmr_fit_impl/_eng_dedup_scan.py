@@ -135,14 +135,9 @@ def _precompute_full_ranks(X: pd.DataFrame, scan_order: list, fourier_keep: set)
             break
     if len(names) < 2:
         return {}
-    from .._numba_utils_typed_containers import append_array, new_f32_c_list, new_f64_c_list
-    from ._eng_dedup_batch_corr import average_ranks_many
+    from .._eng_dedup_batch_corr_ktc import average_ranks_auto
 
-    cols = new_f32_c_list() if arrays[0].dtype == np.float32 else new_f64_c_list()
-    for a in arrays:
-        append_array(cols, a)
-    ranks = np.empty((len(names), n), dtype=np.float64)  # Intentional float64: rank values kept at the width pandas ranks have
-    average_ranks_many(cols, ranks)
+    ranks = average_ranks_auto(arrays)
     return {c: ranks[i] for i, c in enumerate(names)}
 
 

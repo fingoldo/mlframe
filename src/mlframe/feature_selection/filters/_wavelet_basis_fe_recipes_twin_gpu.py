@@ -7,6 +7,8 @@ for the host's degenerate cases (fewer than 10 rows, a standard deviation below 
 ``{REAL}`` is the value type (``real`` argument, default float64). The accumulators are ``{ACC}`` (Intentional float64: the centred sums of
 squares are formed in double precision, as the host's two-pass correlation does). Block size from ``threads_for``. Returns a Python float,
 or ``None`` without CUDA.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it.
 """
 
 from __future__ import annotations
@@ -14,6 +16,10 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void heldout_r2_{REAL}(const {REAL}* __restrict__ v, const {REAL}* __restrict__ y, const long long n, {ACC}* __restrict__ out)
@@ -65,6 +71,7 @@ extern "C" __global__ void heldout_r2_{REAL}(const {REAL}* __restrict__ v, const
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _cupy() -> Any:
@@ -75,16 +82,18 @@ def _cupy() -> Any:
         if cp.cuda.runtime.getDeviceCount() < 1:
             return None
         return cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
 def _module(cp: Any, real: str) -> Any:
     """Compile the kernel source for the value type ``real`` once and return the cached RawModule."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
+        return _MODULES[real]
 
 
 def heldout_r2_dev(v: Any, y: Any, real: str = "double") -> Optional[float]:
@@ -94,7 +103,7 @@ def heldout_r2_dev(v: Any, y: Any, real: str = "double") -> Optional[float]:
         return None
     # Intentional float64: the value type is float64 by default, matching the host's double reductions
     vv = cp.ascontiguousarray(cp.asarray(v, dtype=cp.float64 if real == "double" else cp.float32).ravel())
-    yy = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64 if real == "double" else cp.float32).ravel())
+    yy = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64 if real == "double" else cp.float32).ravel())  # Intentional float64: the twin's statistic is compared with the host at double precision
     n = int(vv.size)
     if n != int(yy.size):
         raise ValueError("v and y must have the same length")

@@ -28,6 +28,8 @@ from numba import njit
 
 from mlframe.utils.log_throttle import log_throttle
 
+from ._cmi_perm_stop_ktc import cmi_plugin_auto
+
 logger = logging.getLogger(__name__)
 
 # Dense (K_x, K_y, K_z) histogram cap - see cmi_permutation_stop's inline comment.
@@ -146,7 +148,7 @@ def cmi_permutation_stop(x_cand: np.ndarray, y: np.ndarray,
     else:
         K_z = 1
         z_comp = np.zeros(n, dtype=np.int64)
-    observed = _cmi_plugin_njit(x_int, y_int, z_comp, K_x, K_y, K_z)
+    observed = cmi_plugin_auto(x_int, y_int, z_comp, K_x, K_y, K_z)
     if n_permutations <= 0:
         return True, float(observed), 1.0
     # Conditional permutation null: to test H_0: X ⊥ Y | Z we must permute X *within each Z-stratum*, preserving
@@ -164,7 +166,7 @@ def cmi_permutation_stop(x_cand: np.ndarray, y: np.ndarray,
             if idx_arr.size <= 1:
                 continue
             x_perm[idx_arr] = x_int[rng.permutation(idx_arr)]
-        null_dist[p] = _cmi_plugin_njit(x_perm, y_int, z_comp, K_x, K_y, K_z)
+        null_dist[p] = cmi_plugin_auto(x_perm, y_int, z_comp, K_x, K_y, K_z)
     # (1 + #{null >= observed}) / (B + 1) continuity correction (Phipson & Smyth 2010): the observed statistic is
     # itself one draw under the null, so a Monte-Carlo permutation p-value can never be exactly 0. Naive
     # ``mean(null >= observed)`` can return 0 and overstate significance.

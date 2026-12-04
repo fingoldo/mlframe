@@ -1,8 +1,8 @@
 """GPU twins of the least-squares solvers of ``_residual_rescue_fe``: ``_ols_solve`` (normal equations of a design) and ``_solve_normal_equations`` (a Gram system).
 
-Three kernels, one module per type. ``gram_rhs`` forms ``A'A`` and ``A'B`` with one thread per output entry, each summing over the rows in float64. ``jacobi_eig`` is a single block that diagonalises the symmetric Gram matrix with cyclic Jacobi rotations; the rotations are sequential, so thread 0 runs them on global scratch, and the eigenvalues and eigenvectors come out in float64 to round-off. ``coef_from_eig`` applies the host's rule: the directions with eigenvalue above ``1e-13`` times the largest are kept (for a well-conditioned Gram every direction passes, so the solve and the pseudo-inverse agree), and the solution is ``V diag(1/w) V' rhs`` over them. A Gram whose largest eigenvalue is not positive returns ``None``, and the caller runs the host ``lstsq``, as the host does on ``LinAlgError``.
+Three kernels, one module per type. ``gram_rhs`` forms ``A'A`` and ``A'B`` with one thread per output entry, each summing over the rows in double. ``jacobi_eig`` is a single block that diagonalises the symmetric Gram matrix with cyclic Jacobi rotations; the rotations are sequential, so thread 0 runs them on global scratch, and the eigenvalues and eigenvectors come out in double to round-off. ``coef_from_eig`` applies the host's rule: the directions with eigenvalue above ``1e-13`` times the largest are kept (for a well-conditioned Gram every direction passes, so the solve and the pseudo-inverse agree), and the solution is ``V diag(1/w) V' rhs`` over them. A Gram whose largest eigenvalue is not positive returns ``None``, and the caller runs the host ``lstsq``, as the host does on ``LinAlgError``.
 
-Type-generic source: ``{REAL}`` is the type of the design and target; the Gram matrix, the eigen-decomposition and the coefficients are float64 (``acc_t``), because the Gram matrix squares the condition number of the design. Selection equivalence is the bar.
+Type-generic source: ``{REAL}`` is the type of the design and target; the Gram matrix, the eigen-decomposition and the coefficients are double (``acc_t``), because the Gram matrix squares the condition number of the design. Selection equivalence is the bar. The design goes up in row blocks of at most ``_BLOCK_BYTES`` and the partial Gram and right-hand side are added on the device.
 """
 
 from __future__ import annotations
@@ -11,13 +11,17 @@ from typing import Any
 
 import numpy as np
 
+from ._device_blocks import item_blocks
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+
+_BLOCK_BYTES = 256 << 20  # device bytes of one row block of the design and the target
 
 _RANK_CUTOFF = 1e-13
 _SWEEPS = 100
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the Gram matrix squares the design's condition number, so it is formed and solved in double precision
+typedef {ACC} acc_t; // Intentional float64: the Gram matrix squares the design's condition number, so it is formed and solved in 64-bit precision
 
 extern "C" __global__ void gram_rhs(const {REAL}* __restrict__ A, const int rows, const int p, const {REAL}* __restrict__ B, const int t,
         acc_t* __restrict__ G, acc_t* __restrict__ R)
@@ -112,17 +116,19 @@ extern "C" __global__ void coef_from_eig(const acc_t* __restrict__ V, const acc_
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 _MAX_SWEEPS = 100
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The three kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double").replace("{SWEEPS}", str(_MAX_SWEEPS))  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {n: mod.get_function(n) for n in ("gram_rhs", "jacobi_eig", "coef_from_eig")}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double").replace("{SWEEPS}", str(_MAX_SWEEPS))  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = {n: mod.get_function(n) for n in ("gram_rhs", "jacobi_eig", "coef_from_eig")}
+        return _MODULES[real]
 
 
 def _solve_from_gram(cp: Any, K: dict, G: Any, R: Any, p: int, t: int) -> "np.ndarray | None":
@@ -151,22 +157,28 @@ def ols_solve_dev(A: np.ndarray, B: np.ndarray, real: str = "double") -> "np.nda
     import cupy as cp
 
     K = _kernels(cp, real)
-    A = np.asarray(A)
-    rows, p = A.shape
-    B2 = np.asarray(B).reshape(rows, -1)
-    t = B2.shape[1]
-    Ad = cp.asarray(np.ascontiguousarray(A, dtype=_NP_REAL[real]))
-    Bd = cp.asarray(np.ascontiguousarray(B2, dtype=_NP_REAL[real]))
+    A_h = A if hasattr(A, "shape") else np.asarray(A)
+    B_h = B if hasattr(B, "shape") else np.asarray(B)
+    rows, p = int(A_h.shape[0]), int(A_h.shape[1])
+    B2 = B_h.reshape(rows, -1)
+    t = int(B2.shape[1])
     G = cp.zeros(p * p, dtype=cp.float64)  # Intentional float64: Gram matrix in double precision
     R = cp.zeros(p * t, dtype=cp.float64)  # Intentional float64: right-hand side in double precision
     n_e = p * p + p * t
     tb = threads_for(K["gram_rhs"], n_e)
-    K["gram_rhs"](((n_e + tb - 1) // tb,), (tb,), (Ad, cp.int32(rows), cp.int32(p), Bd, cp.int32(t), G, R))
+    # row blocks: the Gram and right-hand side are sums over rows, so the device holds at most _BLOCK_BYTES of the design and target at once and adds the partial sums
+    for r0, r1 in item_blocks(cp, rows, (p + t) * np.dtype(_NP_REAL[real]).itemsize, _BLOCK_BYTES):
+        Ad = cp.ascontiguousarray(cp.asarray(A_h[r0:r1], dtype=_NP_REAL[real]))
+        Bd = cp.ascontiguousarray(cp.asarray(B2[r0:r1], dtype=_NP_REAL[real]))
+        Gb = cp.empty(p * p, dtype=cp.float64)  # Intentional float64: Gram matrix in double precision
+        Rb = cp.empty(p * t, dtype=cp.float64)  # Intentional float64: right-hand side in double precision
+        K["gram_rhs"](((n_e + tb - 1) // tb,), (tb,), (Ad, cp.int32(r1 - r0), cp.int32(p), Bd, cp.int32(t), Gb, Rb))
+        G += Gb
+        R += Rb
     coef = _solve_from_gram(cp, K, G, R, p, t)
     if coef is None:
         return None
-    return coef[:, 0] if np.asarray(B).ndim == 1 else coef
-
+    return coef[:, 0] if B_h.ndim == 1 else coef
 
 def solve_normal_equations_dev(G: np.ndarray, rhs: np.ndarray, real: str = "double") -> "np.ndarray | None":
     """Device twin of ``_solve_normal_equations``: the solution of ``G w = rhs`` for a symmetric Gram matrix ``G`` (p, p) and ``rhs`` (p,) or (p, t).
@@ -178,13 +190,14 @@ def solve_normal_equations_dev(G: np.ndarray, rhs: np.ndarray, real: str = "doub
     import cupy as cp
 
     K = _kernels(cp, real)
-    Gh = np.asarray(G, dtype=np.float64)  # Intentional float64: the Gram matrix is solved in double precision
+    Gh = cp.asarray(G, dtype=cp.float64)  # Intentional float64: the Gram matrix is solved in double precision
     p = Gh.shape[0]
-    rh = np.asarray(rhs, dtype=np.float64).reshape(p, -1)  # Intentional float64: as above
+    rs = cp.asarray(rhs, dtype=cp.float64)  # Intentional float64: as above
+    rh = rs.reshape(p, -1)
     t = rh.shape[1]
-    Gd = cp.asarray(np.ascontiguousarray(Gh).ravel())
-    Rd = cp.asarray(np.ascontiguousarray(rh).ravel())
+    Gd = cp.ascontiguousarray(Gh).ravel()
+    Rd = cp.ascontiguousarray(rh).ravel()
     coef = _solve_from_gram(cp, K, Gd, Rd, p, t)
     if coef is None:
         return None
-    return coef[:, 0] if np.asarray(rhs).ndim == 1 else coef
+    return coef[:, 0] if rs.ndim == 1 else coef

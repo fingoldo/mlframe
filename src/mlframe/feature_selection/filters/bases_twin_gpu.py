@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void fourier_eval_{REAL}(
@@ -30,14 +31,16 @@ extern "C" __global__ void fourier_eval_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fourier_eval_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fourier_eval_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def fourier_eval_dev(z: Any, c: Any, real: str = "double") -> Any:

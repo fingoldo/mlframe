@@ -115,7 +115,9 @@ def _is_constant(values: np.ndarray) -> bool:
     try:
         if values.dtype.kind == "f":
             # the typical column differs from its first value within a few rows: one compiled pass that stops there, not a mask, a copy and a range of the whole column (6 ms at 100000 rows)
-            return bool(_float_is_constant_kernel(np.ascontiguousarray(values)))
+            from ._mrmr_degenerate_ktc import float_is_constant_auto
+
+            return float_is_constant_auto(values)
         if values.dtype.kind in "fc":
             non_nan = values[~np.isnan(values)]
             if non_nan.size == 0:

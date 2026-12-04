@@ -6,6 +6,8 @@
 (``log1p(|a|) - log1p(|b|)``).
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type; the output has the input type.
+
+Device memory: one operand pair per call (a column block of width two) and the (K, n) block of its K binary forms, K being the number of forms asked for in the call; the caller's row block bounds n.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from typing import Any, Sequence
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
 
 #: Form codes of the kernel, one per ``BINARY_TRANSFORMS`` key.
 FORM_CODE = {"add": 0, "sub": 1, "mul": 2, "div": 3, "max": 4, "min": 5, "abs_diff": 6, "ratio_log": 7}
@@ -49,13 +52,15 @@ extern "C" __global__ void bin_transforms_{REAL}(const {REAL}* __restrict__ a, c
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"bin_transforms_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"bin_transforms_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def binary_transforms_dev(a: Any, b: Any, names: Sequence[str], real: str = "double") -> Any:

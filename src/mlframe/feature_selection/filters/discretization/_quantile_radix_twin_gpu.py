@@ -14,6 +14,7 @@ import numpy as np
 
 from .._gpu_bitonic_rank import sort_rows
 from .._twin_launch import threads_for
+import threading
 
 logger = logging.getLogger(__name__)
 
@@ -48,16 +49,18 @@ extern "C" __global__ void quantile_edges_{REAL}(const {REAL}* __restrict__ sort
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 # Sort matrix budget per block of columns: the padded double matrix of one block stays within this many bytes.
 _SORT_BLOCK_BYTES = 1 << 28
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The edge kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = mod.get_function(f"quantile_edges_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = mod.get_function(f"quantile_edges_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_ok() -> bool:
@@ -80,10 +83,10 @@ def quantile_edges_2d_radix_dev(arr2d: np.ndarray, quantiles: np.ndarray, real: 
     import cupy as cp
 
     # Intentional float64: the values enter the device at double precision, the sort helper's type
-    src = cp.asarray(np.ascontiguousarray(arr2d, dtype=np.float64))
+    src = cp.asarray(arr2d, dtype=cp.float64)  # Intentional float64: the values enter the device at double precision, the sort helper's type
     n_rows, n_cols = int(src.shape[0]), int(src.shape[1])
-    dtype = cp.float64 if real == "double" else cp.float32
-    q_d = cp.asarray(np.ascontiguousarray(quantiles), dtype=dtype).ravel()
+    dtype = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
+    q_d = cp.asarray(quantiles, dtype=dtype).ravel()
     n_q = int(q_d.shape[0])
     edges = cp.empty((n_q, n_cols), dtype=dtype)
     if n_rows == 0 or n_cols == 0 or n_q == 0:
@@ -97,7 +100,7 @@ def quantile_edges_2d_radix_dev(arr2d: np.ndarray, quantiles: np.ndarray, real: 
         c1 = min(n_cols, c0 + block_cols)
         kb = c1 - c0
         # Columns become sort rows: the padded (kb, N) double matrix with +inf padding, sorted by the device bitonic network
-        M = cp.full((kb, N), cp.inf, dtype=cp.float64)
+        M = cp.full((kb, N), cp.inf, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         M[:, :n_rows] = src[:, c0:c1].T
         sort_rows(cp, M, N)
         if real == "float":

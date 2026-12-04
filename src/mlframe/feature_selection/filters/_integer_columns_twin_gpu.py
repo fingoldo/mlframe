@@ -12,6 +12,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void count_nonint(const {ACC}* __restrict__ x, const long long n, unsigned long long* __restrict__ counts)
@@ -26,14 +27,16 @@ extern "C" __global__ void count_nonint(const {ACC}* __restrict__ x, const long 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The count kernel, compiled once for double precision."""
-    if "count" not in _MODULES:
-        # Intentional float64: the integer test is exact only on the double value of each entry
-        _MODULES["count"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("count_nonint")
-    return _MODULES["count"]
+    with _CACHE_LOCK:
+        if "count" not in _MODULES:
+            # Intentional float64: the integer test is exact only on the double value of each entry
+            _MODULES["count"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("count_nonint")
+        return _MODULES["count"]
 
 
 def is_integer_col_dev(x: np.ndarray) -> "bool | None":
@@ -43,11 +46,11 @@ def is_integer_col_dev(x: np.ndarray) -> "bool | None":
     import cupy as cp
 
     # Intentional float64: the value is tested at double precision, as the host test does
-    host = np.ascontiguousarray(np.asarray(x).ravel(), dtype=np.float64)
-    n = host.size
+    vals = cp.ascontiguousarray(cp.asarray(x, dtype=cp.float64).ravel())
+    n = int(vals.size)
     kern = _kernel(cp)
     counts = cp.zeros(2, dtype=cp.uint64)
     t = threads_for(kern, n)
-    kern(((n + t - 1) // t,), (t,), (cp.asarray(host), cp.int64(n), counts))
+    kern(((n + t - 1) // t,), (t,), (vals, cp.int64(n), counts))
     finite, non_int = (int(v) for v in counts.get())
     return bool(finite > 0 and non_int == 0)

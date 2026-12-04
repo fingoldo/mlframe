@@ -2,15 +2,20 @@
 
 Type-generic source: ``{REAL}`` is the value type and ``{ACC}`` the accumulator; both are double here because the host statistic is compared at
 double precision. Block size comes from ``threads_for``.
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it. The per-category tables are one row per category.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
@@ -44,26 +49,29 @@ extern "C" __global__ void cell_sum_cnt(const long long* classes, const {REAL}* 
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, name: str) -> Any:
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
-    if name not in _MODULES:
-        code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
-        _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
-    return _MODULES[name]
+    with _CACHE_LOCK:
+        if name not in _MODULES:
+            code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
+            _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
+        return _MODULES[name]
 
 
 def _cuda(cp: Any) -> bool:
     """True when CuPy reports at least one CUDA device; False if the query raises."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
 def cell_sum_cnt_dev(classes, y, n_uniq):
-    """Per-cell sum of ``y`` and row count over the integer cell codes ``classes``, as two host float64 arrays of length ``n_uniq``.
+    """Per-cell sum of ``y`` and row count over the integer cell codes ``classes``, as two host double arrays of length ``n_uniq``.
 
     The sums and counts are accumulated on the device with atomic adds. Returns ``None`` without CUDA.
     """
@@ -73,10 +81,10 @@ def cell_sum_cnt_dev(classes, y, n_uniq):
         return None
     if not _cuda(cp):
         return None
-    cl = cp.asarray(np.ascontiguousarray(classes, dtype=np.int64))
-    yd = cp.asarray(np.ascontiguousarray(y, dtype=np.float64))
+    cl = cp.ascontiguousarray(cp.asarray(classes, dtype=cp.int64))
+    yd = cp.ascontiguousarray(cp.asarray(y, dtype=cp.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     n = int(cl.shape[0])
-    s = cp.zeros(int(n_uniq), dtype=cp.float64)
+    s = cp.zeros(int(n_uniq), dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     c = cp.zeros(int(n_uniq), dtype=cp.float64)
     if n == 0:
         return s.get(), c.get()

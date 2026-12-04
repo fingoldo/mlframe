@@ -122,9 +122,9 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
     return use_device
 
 
-#: the placements of the data a caller of a host-versus-device kernel can have, as ``(input, output)``: host arrays and a host result (the default), device-resident inputs read back on the host, and device-resident
-#: inputs with the result kept on the device.
-SWEEP_PLACEMENTS = (("host", "host"), ("device", "host"), ("device", "device"))
+#: the placements of the data a caller of a host-versus-device kernel can have, as ``(input, output)``: host arrays and a host result (the default), host inputs with the result moved to the device (host->gpu),
+#: device-resident inputs read back on the host (gpu->host), and device-resident inputs with the result kept on the device (gpu->gpu).
+SWEEP_PLACEMENTS = (("host", "host"), ("host", "device"), ("device", "host"), ("device", "device"))
 
 
 def _cupy_usable() -> bool:

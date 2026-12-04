@@ -4,7 +4,7 @@
 
 ``dcor_proxy_columns_dev`` chains the device pieces. The columns are ranked by ``_gpu_bitonic_rank`` (sort and average rank), the Spearman is ``pearson_rows`` of the ranks against the ranked target, ``abs_centered`` (one block per column) gives ``|x - mean|``, and ``combine_best`` takes the NaN-aware maximum of the two absolute correlations. The host keeps the finite entries, the same filter as the host function.
 
-Type-generic source: ``{REAL}`` is the type of the input matrix; the centred moments, the ranks and the correlations are float64 (``acc_t``), since the correlations are compared between proxies. Selection equivalence is the bar.
+Type-generic source: ``{REAL}`` is the type of the input matrix; the centred moments, the ranks and the correlations are double (``acc_t``), since the correlations are compared between proxies. Selection equivalence is the bar.
 """
 
 from __future__ import annotations
@@ -13,12 +13,17 @@ from typing import Any
 
 import numpy as np
 
-from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
+from ._device_blocks import item_blocks
+from ._gpu_bitonic_rank import rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+from ._twin_pad_device import pad_device_rows
+import threading
+
+_BLOCK_BYTES = 256 << 20  # device bytes of one column block of the scored matrix and its rank tables
 
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the means, the centred moments and the correlations are accumulated in double, as the host does
+typedef {ACC} acc_t; // Intentional float64: the means, the centred moments and the correlations are accumulated in 64-bit, as the host does
 
 __device__ acc_t block_sum(acc_t v, acc_t* red)
 {
@@ -94,16 +99,18 @@ extern "C" __global__ void combine_best(const acc_t* __restrict__ a, const acc_t
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The Pearson, centring and combine kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {n: mod.get_function(n) for n in ("pearson_rows", "abs_centered", "combine_best")}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = {n: mod.get_function(n) for n in ("pearson_rows", "abs_centered", "combine_best")}
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:
@@ -129,10 +136,18 @@ def pearson_columns_dev(A: np.ndarray, b: np.ndarray, real: str = "double") -> "
     import cupy as cp
 
     K = _kernels(cp, real)
-    m, k = np.asarray(A).shape
-    X = cp.asarray(np.ascontiguousarray(np.asarray(A).T, dtype=_NP_REAL[real])).astype(cp.float64)  # Intentional float64: moments in double
-    yb = cp.asarray(np.ascontiguousarray(b, dtype=np.float64))  # Intentional float64: moments in double
-    return _pearson(cp, K, X, m, yb, m, k).get()
+    A_h = A if hasattr(A, "shape") else np.asarray(A)
+    m, k = int(A_h.shape[0]), int(A_h.shape[1])
+    yb = cp.asarray(b, dtype=cp.float64)  # Intentional float64: moments in double
+    if k == 0:
+        return np.zeros(0, dtype=np.float64)  # Intentional float64: statistic output kept in double precision
+    pieces = []
+    # column blocks: the columns are independent, so the device holds at most _BLOCK_BYTES of the transposed copies of one block at once whatever k is
+    for c0, c1 in item_blocks(cp, k, 2 * 8 * m, _BLOCK_BYTES):
+        Am = cp.asarray(A_h[:, c0:c1], dtype=_NP_REAL[real])
+        X = cp.ascontiguousarray(Am.T).astype(cp.float64)  # Intentional float64: moments in double
+        pieces.append(_pearson(cp, K, X, m, yb, m, c1 - c0).get())
+    return np.concatenate(pieces)
 
 
 def dcor_proxy_columns_dev(A: np.ndarray, y_sub: np.ndarray, real: str = "double") -> "np.ndarray | None":
@@ -145,28 +160,34 @@ def dcor_proxy_columns_dev(A: np.ndarray, y_sub: np.ndarray, real: str = "double
     import cupy as cp
 
     K = _kernels(cp, real)
-    A = np.asarray(A)
-    m, k = A.shape
+    A_h = A if hasattr(A, "shape") else np.asarray(A)
+    m, k = int(A_h.shape[0]), int(A_h.shape[1])
     if k == 0:
         return np.zeros(0, dtype=np.float64)  # Intentional float64: statistic output kept in double precision
-    cols = [np.ascontiguousarray(A[:, c], dtype=np.float64) for c in range(k)]  # Intentional float64: ranks in double precision
-    M, lens, N = pad_rows(cp, cols)
-    orig = M.copy()
-    sort_rows(cp, M, N)
-    RkA = rank_rows(cp, M, orig, lens, N)
-    My, ly, Ny = pad_rows(cp, [np.asarray(y_sub, dtype=np.float64)])  # Intentional float64: ranks in double precision
+    yd = cp.asarray(y_sub, dtype=cp.float64).ravel()  # Intentional float64: moments and ranks in double
+    My, ly, Ny = pad_device_rows(cp, yd[None, :])
     oy = My.copy()
     sort_rows(cp, My, Ny)
     Ry = rank_rows(cp, My, oy, ly, Ny)
-    r_sp = _pearson(cp, K, RkA, N, Ry[0], m, k)
-    Ad = cp.asarray(np.ascontiguousarray(A.T, dtype=_NP_REAL[real]))
-    S = cp.empty((k, m), dtype=cp.float64)  # Intentional float64: centred absolute values in double precision
-    bd = _block(threads_for(K["abs_centered"], m))
-    K["abs_centered"]((k,), (bd,), (Ad, cp.int32(m), cp.int32(k), S), shared_mem=8 * bd)
-    yd = cp.asarray(np.ascontiguousarray(y_sub, dtype=np.float64))  # Intentional float64: moments in double
-    r_sym = _pearson(cp, K, S, m, yd, m, k)
-    best = cp.empty(k, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
-    t = threads_for(K["combine_best"], k)
-    K["combine_best"](((k + t - 1) // t,), (t,), (r_sp, r_sym, cp.int32(k), best))
-    host = best.get()
+    padded = 1 << max(1, (m - 1).bit_length())
+    pieces = []
+    # column blocks: the columns are independent, so the device holds at most _BLOCK_BYTES of the padded rank tables of one block at once whatever k is (the target ranks are shared)
+    for c0, c1 in item_blocks(cp, k, 6 * 8 * padded, _BLOCK_BYTES):
+        w = c1 - c0
+        A64 = cp.asarray(A_h[:, c0:c1], dtype=cp.float64)  # Intentional float64: ranks in double precision
+        M, lens, N = pad_device_rows(cp, A64.T)
+        orig = M.copy()
+        sort_rows(cp, M, N)
+        RkA = rank_rows(cp, M, orig, lens, N)
+        r_sp = _pearson(cp, K, RkA, N, Ry[0], m, w)
+        Ad = cp.ascontiguousarray(cp.asarray(A_h[:, c0:c1], dtype=_NP_REAL[real]).T)
+        S = cp.empty((w, m), dtype=cp.float64)  # Intentional float64: centred absolute values in double precision
+        bd = _block(threads_for(K["abs_centered"], m))
+        K["abs_centered"]((w,), (bd,), (Ad, cp.int32(m), cp.int32(w), S), shared_mem=8 * bd)
+        r_sym = _pearson(cp, K, S, m, yd, m, w)
+        best = cp.empty(w, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
+        t = threads_for(K["combine_best"], w)
+        K["combine_best"](((w + t - 1) // t,), (t,), (r_sp, r_sym, cp.int32(w), best))
+        pieces.append(best.get())
+    host = np.concatenate(pieces)
     return host[np.isfinite(host)]

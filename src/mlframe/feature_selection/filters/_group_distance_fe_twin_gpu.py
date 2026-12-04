@@ -1,10 +1,12 @@
 """GPU twins of the group-distance statistics of ``_group_distance_fe``: the KL divergence of a group's bin counts from the global histogram, and the per-group Wasserstein-1 distance to the sorted global column.
 
-``kl_from_bin_counts_dev`` is one block per group. It reduces the two Laplace-smoothed normalisers, then the ``p log(p / q)`` sum, in float64.
+``kl_from_bin_counts_dev`` is one block per group. It reduces the two Laplace-smoothed normalisers, then the ``p log(p / q)`` sum, in double.
 
 ``wasserstein1_groups_dev`` never sorts a group on the host. Every finite value gets the key ``(group << 32) | rank``, where the rank is its lower bound in the global sorted column, and one bitonic sort of the packed keys (``_gpu_bitonic_rank``) lays out each group's values contiguously and in value order. ``group_w1`` is one block per group. It evaluates the integral of ``|F_group - F_global|`` over the merged support with the two-pointer's values, read as lower and upper bound searches: each distinct support point contributes ``|F_u(p) - F_v(p)| * (q - p)`` where ``q`` is the next distinct value, and a point present in both sets is counted once, from the group side.
 
-Type-generic source: ``{REAL}`` is the type of the counts and of the sorted global column. The statistics are float64 (``acc_t``), as the KS and KL statistics are compared at full precision. Selection equivalence is the bar.
+Type-generic source: ``{REAL}`` is the type of the counts and of the sorted global column. The statistics are double (``acc_t``), as the KS and KL statistics are compared at full precision. Selection equivalence is the bar.
+
+Device memory: one column and its group ids per call (a column block of width one), the sorted global values and, for the Wasserstein distance, a power-of-two key array of the column; the group tables are one row per group.
 """
 
 from __future__ import annotations
@@ -16,10 +18,11 @@ import numpy as np
 from ._gpu_bitonic_rank import sort_u64_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _KL_EPS = 1e-9
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the normalisers, the KL sum and the Wasserstein integral are accumulated in double
+typedef {ACC} acc_t; // Intentional float64: the normalisers, the KL sum and the Wasserstein integral are accumulated in 64-bit
 
 __device__ acc_t block_sum(acc_t v, acc_t* red)
 {
@@ -163,16 +166,18 @@ extern "C" __global__ void group_w1(const unsigned long long* __restrict__ K, co
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _NP_REAL = {"double": np.float64, "float": np.float32}  # Intentional float64: the double entry is the float64 criterion type
 
 
 def _kernels(cp: Any, real: str) -> dict:
     """The KL and Wasserstein kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = {n: mod.get_function(n) for n in ("kl_from_bin_counts", "wasserstein_keys", "group_w1")}
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = {n: mod.get_function(n) for n in ("kl_from_bin_counts", "wasserstein_keys", "group_w1")}
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:
@@ -190,12 +195,12 @@ def kl_from_bin_counts_dev(g_counts: np.ndarray, global_hist: np.ndarray, real: 
     import cupy as cp
 
     K = _kernels(cp, real)
-    gc = cp.asarray(np.ascontiguousarray(g_counts, dtype=_NP_REAL[real]))
-    gh = cp.asarray(np.ascontiguousarray(global_hist, dtype=_NP_REAL[real]))
+    gc = cp.ascontiguousarray(cp.asarray(g_counts, dtype=_NP_REAL[real]))
+    gh = cp.ascontiguousarray(cp.asarray(global_hist, dtype=_NP_REAL[real]))
     G, B = int(gc.shape[0]), int(gc.shape[1])
     out = cp.zeros(G, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
     bd = _block(threads_for(K["kl_from_bin_counts"], B))
-    K["kl_from_bin_counts"]((G,), (bd,), (gc, gh, cp.int32(B), cp.float64(_KL_EPS), out), shared_mem=8 * bd)
+    K["kl_from_bin_counts"]((G,), (bd,), (gc, gh, cp.int32(B), cp.float64(_KL_EPS), out), shared_mem=8 * bd)  # Intentional float64: the twin's statistic is compared with the host at double precision
     return out.get()
 
 
@@ -211,14 +216,14 @@ def wasserstein1_groups_dev(x: np.ndarray, gid: np.ndarray, n_groups: int, globa
 
     K = _kernels(cp, real)
     dt = _NP_REAL[real]
-    gs = cp.asarray(np.ascontiguousarray(global_sorted, dtype=dt))
+    gs = cp.ascontiguousarray(cp.asarray(global_sorted, dtype=dt))
     nv = int(gs.shape[0])
-    n = int(np.asarray(x).shape[0])
+    xd = cp.ascontiguousarray(cp.asarray(x, dtype=dt))
+    n = int(xd.shape[0])
     out = cp.zeros(int(n_groups), dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
     if n == 0 or nv == 0:
         return out.get()
-    xd = cp.asarray(np.ascontiguousarray(x, dtype=dt))
-    gd = cp.asarray(np.ascontiguousarray(gid, dtype=np.int32))
+    gd = cp.ascontiguousarray(cp.asarray(gid, dtype=cp.int32))
     Nk = 2
     while Nk < n:
         Nk *= 2

@@ -7,7 +7,7 @@ from ._gpu_support import require_device
 
 cp = require_device()
 
-from mlframe.feature_selection.filters._composite_group_agg_fe import _composite_residuals_kernel
+from tests.feature_selection.gpu._ktc_oracles import _composite_residuals_kernel
 from mlframe.feature_selection.filters._composite_group_agg_fe_twin_gpu import composite_residuals_dev
 
 

@@ -6,7 +6,7 @@ with one block per pair.
 
 The average rank equals the host's ordinal rank wherever the values are distinct; with ties the two differ, so ``rho`` can move only for a pair near the threshold.
 
-Type-generic source: ``{REAL}`` is the type of the rank matrices, one compiled module per type; the Pearson sums are float64 (``{ACC}``), since the verdict is compared with a threshold.
+Type-generic source: ``{REAL}`` is the type of the rank matrices, one compiled module per type; the Pearson sums are double (``{ACC}``), since the verdict is compared with a threshold.
 Selection equivalence is the bar.
 """
 
@@ -16,12 +16,16 @@ from typing import Any
 
 import numpy as np
 
+from ._device_blocks import item_blocks
 from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
+
+_BLOCK_BYTES = 256 << 20  # device bytes of the padded, sorted and ranked tables of one pair block
 
 _SRC = r"""
-typedef {ACC} acc_t; // Intentional float64: the Pearson sums are accumulated in double, and the verdict is compared with a threshold
+typedef {ACC} acc_t; // Intentional float64: the Pearson sums are accumulated in 64-bit, and the verdict is compared with a threshold
 
 __device__ acc_t block_sum(acc_t v, acc_t* red)
 {
@@ -75,15 +79,17 @@ extern "C" __global__ void masked_corr_rows_{REAL}(const {REAL}* __restrict__ A,
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The correlation kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
-        mod = cp.RawModule(code=src, options=("--std=c++14",))
-        _MODULES[real] = mod.get_function(f"masked_corr_rows_{real}")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")  # Intentional float64: accumulator type
+            mod = cp.RawModule(code=src, options=("--std=c++14",))
+            _MODULES[real] = mod.get_function(f"masked_corr_rows_{real}")
+        return _MODULES[real]
 
 
 def _block(kern: Any, work: int) -> int:
@@ -93,7 +99,7 @@ def _block(kern: Any, work: int) -> int:
 
 
 def masked_corr_rows_dev(cp: Any, A: Any, B: Any, lens: Any, N: int, real: str = "double") -> Any:
-    """``|Pearson|`` of the first ``lens[r]`` entries of row ``r`` of the device matrices ``A`` and ``B`` (both ``(R, N)``, ``real`` type); a device ``(R,)`` float64 array."""
+    """``|Pearson|`` of the first ``lens[r]`` entries of row ``r`` of the device matrices ``A`` and ``B`` (both ``(R, N)``, ``real`` type); a device ``(R,)`` double array."""
     kern = _kernel(cp, real)
     rows = int(A.shape[0])
     out = cp.empty(rows, dtype=cp.float64)  # Intentional float64: statistic output kept in double precision
@@ -102,10 +108,22 @@ def masked_corr_rows_dev(cp: Any, A: Any, B: Any, lens: Any, N: int, real: str =
     return out
 
 
+def _pad_device(cp: Any, rows: list) -> tuple:
+    """``pad_rows`` for rows that are device arrays: ``(matrix, lens, N)`` built on the device, +inf padded to the power-of-two width."""
+    lens_h = [int(r.shape[0]) for r in rows]
+    N = 2
+    while N < max(lens_h):
+        N *= 2
+    M = cp.full((len(rows), N), cp.inf, dtype=cp.float64)  # Intentional float64: values enter the device at double precision
+    for i, r in enumerate(rows):
+        M[i, : lens_h[i]] = r
+    return M, cp.asarray(np.asarray(lens_h, dtype=np.int32)), N
+
+
 def duplicate_operand_rank_corr_dev(pairs: list, real: str = "double") -> "np.ndarray | None":
     """Device twin of the host's ``|corrcoef(rank(a[ok]), rank(b[ok]))|`` for each ``(a, b)`` in ``pairs``, with ``ok = isfinite(a) & isfinite(b)``.
 
-    The caller applies its own subsample and minimum-row rule first, as the host does. Returns ``(len(pairs),)`` float64, NaN where a side is constant or has fewer than two
+    The caller applies its own subsample and minimum-row rule first, as the host does. Returns ``(len(pairs),)`` double, NaN where a side is constant or has fewer than two
     jointly finite rows; ``None`` without a usable device.
     """
     if gpu_globally_disabled() or not cuda_available_for_run():
@@ -115,17 +133,36 @@ def duplicate_operand_rank_corr_dev(pairs: list, real: str = "double") -> "np.nd
     if not pairs:
         return np.zeros(0, dtype=np.float64)  # Intentional float64: statistic output kept in double precision
     rows_a, rows_b = [], []
+    on_device = hasattr(pairs[0][0], "__cuda_array_interface__")
     for a, b in pairs:
-        a = np.asarray(a, dtype=np.float64)  # Intentional float64: rank statistic
-        b = np.asarray(b, dtype=np.float64)  # Intentional float64: rank statistic
-        ok = np.isfinite(a) & np.isfinite(b)
+        if on_device:
+            # the pair already lives on the device: the finite filter and the padded matrices stay there
+            a = cp.asarray(a, dtype=cp.float64)  # Intentional float64: rank statistic
+            b = cp.asarray(b, dtype=cp.float64)  # Intentional float64: rank statistic
+            ok = cp.isfinite(a) & cp.isfinite(b)
+        else:
+            a = np.asarray(a, dtype=np.float64)  # Intentional float64: rank statistic
+            b = np.asarray(b, dtype=np.float64)  # Intentional float64: rank statistic
+            ok = np.isfinite(a) & np.isfinite(b)
         rows_a.append(a[ok])
         rows_b.append(b[ok])
-    dtype = cp.float64 if real == "double" else cp.float32
-    Ma, lens, N = pad_rows(cp, rows_a)
-    Mb, _, _ = pad_rows(cp, rows_b)
-    Ra = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Ma.copy(), N), Ma, lens, N).astype(dtype))
-    Rb = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Mb.copy(), N), Mb, lens, N).astype(dtype))
+    dtype = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
+    widest = 2
+    while widest < max(int(r.shape[0]) for r in rows_a):
+        widest *= 2
+    result = np.empty(len(pairs), dtype=np.float64)  # Intentional float64: statistic output kept in double precision
+    # pair blocks (a column block of the pair operands): the pairs are independent, so the device pads, sorts and ranks at most _BLOCK_BYTES of them at once whatever the number of pairs is
+    for p0, p1 in item_blocks(cp, len(pairs), 8 * 8 * widest, _BLOCK_BYTES):
+        if on_device:
+            Ma, lens, N = _pad_device(cp, rows_a[p0:p1])
+            Mb, _, _ = _pad_device(cp, rows_b[p0:p1])
+        else:
+            Ma, lens, N = pad_rows(cp, rows_a[p0:p1])
+            Mb, _, _ = pad_rows(cp, rows_b[p0:p1])
+        Ra = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Ma.copy(), N), Ma, lens, N).astype(dtype))
+        Rb = cp.ascontiguousarray(rank_rows(cp, sort_rows(cp, Mb.copy(), N), Mb, lens, N).astype(dtype))
+        result[p0:p1] = masked_corr_rows_dev(cp, Ra, Rb, lens, N, real).get()
+    return result
     return masked_corr_rows_dev(cp, Ra, Rb, lens, N, real).get()
 
 

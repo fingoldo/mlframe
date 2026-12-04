@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Sequence
 
 import numpy as np
+from numba import njit, prange
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 from ._numba_utils_shared import _member_pct_ranks_njit  # the kernel lives with the shared numba helpers; re-exported here for the callers of this module
@@ -64,6 +65,36 @@ def _member_pct_ranks_numpy(order: np.ndarray, sv: np.ndarray, vals: np.ndarray,
     return out
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _pct_rank_njit(sv, x):
+    """Midpoint of the left and right insertion ranks of every ``x`` in the ascending ``sv``, over ``m``; a NaN query gives 0.5."""
+    m = sv.shape[0]
+    out = np.empty(x.shape[0])
+    for i in prange(x.shape[0]):
+        v = x[i]
+        if np.isnan(v):
+            out[i] = 0.5
+            continue
+        lo = 0
+        hi = m
+        while lo < hi:
+            mid = (lo + hi) >> 1
+            if sv[mid] < v:
+                lo = mid + 1
+            else:
+                hi = mid
+        r = lo
+        hi2 = m
+        while r < hi2:
+            mid = (r + hi2) >> 1
+            if sv[mid] <= v:
+                r = mid + 1
+            else:
+                hi2 = mid
+        out[i] = (lo + r) / (2.0 * m)
+    return out
+
+
 def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
     """Empirical CDF position of each ``x`` in ``sorted_vals`` - the fraction
     of group values ``<= x`` via the midpoint of the left / right insertion
@@ -73,21 +104,4 @@ def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
     m = sorted_vals.size
     if m == 0:
         return np.full(x.shape, 0.5, dtype=_crit_np_dtype())
-    lo = np.searchsorted(sorted_vals, x, side="left")
-    # ``hi`` differs from ``lo`` only for a value present in ``sorted_vals``: one more than ``lo`` when it occurs once, a second search only for the tied values
-    at = np.minimum(lo, m - 1)
-    present = sorted_vals[at] == x
-    hi = lo.copy()
-    nxt = sorted_vals[np.minimum(lo + 1, m - 1)]
-    single = present & ((lo + 1 >= m) | (nxt != x))
-    hi[single] = lo[single] + 1
-    tied = present & ~single
-    if tied.any():
-        hi[tied] = np.searchsorted(sorted_vals, x[tied], side="right")
-    # Average rank for ties; normalise by m so the result is a CDF position.
-    rank: np.ndarray = (lo + hi) / (2.0 * m)
-    # searchsorted places NaN after every finite value (rank 1.0 = "group maximum"); a missing value is neutral instead. +-inf keep their 1.0 / 0.0 ends.
-    x_nan = np.isnan(x)
-    if x_nan.any():
-        rank[x_nan] = 0.5
-    return rank
+    return _pct_rank_njit(np.ascontiguousarray(sorted_vals, dtype=np.float64), np.ascontiguousarray(x, dtype=np.float64).ravel()).reshape(x.shape)  # Intentional float64: ranks of double keys

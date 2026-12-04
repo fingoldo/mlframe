@@ -2,7 +2,7 @@
 
 The column ranks and the target ranks come from ``_gpu_bitonic_rank`` (one sort and one average rank per row). ``tail_counts`` is one block per column. Each element carries its average rank over the ``n + 1`` denominator, which is the host's uniform ``u`` for every element of a tie run, so the tail indicators are element-wise. The block counts six quantities: the upper and lower tail counts of the column and of the target, and the co-exceedance counts in each tail. Thread 0 then forms the two floored rates, clamps the larger at zero, and writes the column score.
 
-The accumulator and the ranks follow the crit dtype ``real`` (``float`` or ``double``). The rank helper produces float64 ranks; they are cast to the crit dtype before the kernel, so the comparisons run at that precision.
+The accumulator and the ranks follow the crit dtype ``real`` (``float`` or ``double``). The rank helper produces double ranks; they are cast to the crit dtype before the kernel, so the comparisons run at that precision.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import numpy as np
 from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the ranks, the uniform values and the tail rates are compared at full precision
@@ -75,14 +76,16 @@ extern "C" __global__ void tail_counts(const acc_t* __restrict__ R, const acc_t*
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The tail-count kernel for the crit dtype ``real``, compiled once per type."""
-    if real not in _MODULES:
-        mod = cp.RawModule(code=_SRC.replace("{ACC}", real), options=("--std=c++14",))
-        _MODULES[real] = mod.get_function("tail_counts")
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            mod = cp.RawModule(code=_SRC.replace("{ACC}", real), options=("--std=c++14",))
+            _MODULES[real] = mod.get_function("tail_counts")
+        return _MODULES[real]
 
 
 def _block(threads: int) -> int:
@@ -102,7 +105,7 @@ def tail_dep_columns_dev(cols_rows: np.ndarray, y: np.ndarray, q: float = 0.95, 
         return None
     import cupy as cp
 
-    dt_np = np.float32 if real == "float" else np.float64
+    dt_np = np.float32 if real == "float" else np.float64  # Intentional float64: the twin's statistic is compared with the host at double precision
     cols = np.asarray(cols_rows, dtype=np.float64)  # Intentional float64: the rank helper sorts and ranks in double
     k = cols.shape[0]
     out = np.zeros(k, dtype=dt_np)
@@ -117,7 +120,7 @@ def tail_dep_columns_dev(cols_rows: np.ndarray, y: np.ndarray, q: float = 0.95, 
     oy = My.copy()
     sort_rows(cp, My, Ny)
     Rv = rank_rows(cp, My, oy, ly, Ny)
-    dt = cp.float32 if real == "float" else cp.float64
+    dt = cp.float32 if real == "float" else cp.float64  # Intentional float64: the twin's statistic is compared with the host at double precision
     R = R.astype(dt)
     Rv = Rv.astype(dt)
     K = _kernel(cp, real)

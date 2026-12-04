@@ -58,7 +58,7 @@ def test_np_where_form_would_drop_off_region_nan():
 def test_njit_grid_kernels_bit_identical_to_numpy_incl_nan():
     """The fused njit build kernels (gated ON above _GATE_BUILD_NJIT_MIN_N) must match the numpy per-tau forms
     exactly, including NaN operands -- the mask off-value ``a*0.0`` preserves the ``av*(cv>tau)`` off-region NaN."""
-    from mlframe.feature_selection.filters._conditional_gate_fe import (
+    from mlframe.feature_selection.filters._conditional_gate_kernels import (
         _gate_mask_grid_njit,
         _gate_select_grid_njit,
     )

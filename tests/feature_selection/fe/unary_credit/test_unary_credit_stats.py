@@ -14,11 +14,11 @@ from mlframe.feature_selection.filters._unary_credit_stats import (
     apply_form,
     credit_columns,
     curvature_basis,
-    fit_form,
     has_continuous_target_values,
     oof_fold_gains,
     robust_scaled,
 )
+from tests.feature_selection.gpu._ktc_oracles import fit_form
 
 N = 5000
 

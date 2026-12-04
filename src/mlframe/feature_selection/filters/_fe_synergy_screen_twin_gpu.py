@@ -7,6 +7,8 @@ marginals with integer atomics. The Miller-Madow debit ``(occ_x - 1 + occ_y - 1 
 integers. The sum of the term vector is one cupy reduction. Arithmetic is in the ``{REAL}`` type, one compiled module per type.
 
 Returns ``None`` when no CUDA device is present, so the host path stays.
+
+Device memory: the codes of one combo (at most a handful of columns, a column block of the combo's order) and the target, plus the joint table of the combo's cells; the caller's row block bounds the rest.
 """
 
 from __future__ import annotations
@@ -14,9 +16,11 @@ from __future__ import annotations
 from typing import Any, Optional, Sequence
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 // one thread per row: mixed-radix cell of the row's order codes, then integer counts of (cell, target), cell and target
+// coalescing-ok: one thread per row of a row-major matrix built for this call; a copy made for one call costs more than the strided read (twin_wiring_candidates.md, strided-read table); a shared column-major copy is read by joint_counts_cm
 extern "C" __global__ void mm_count(const long long* __restrict__ codes, const long long* __restrict__ cards, const int order,
         const long long* __restrict__ target, const long long n, const long long kt, const long long n_cells,
         unsigned long long* __restrict__ joint, unsigned long long* __restrict__ px, unsigned long long* __restrict__ py)
@@ -54,14 +58,16 @@ extern "C" __global__ void mm_terms_{REAL}(const unsigned long long* __restrict_
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> "tuple[Any, Any]":
     """``(mm_count, mm_terms)`` compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function("mm_count"), mod.get_function(f"mm_terms_{real}"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function("mm_count"), mod.get_function(f"mm_terms_{real}"))
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_available() -> bool:
@@ -85,14 +91,14 @@ def combo_mm_mi_dev(combo_codes: Any, cards: Sequence[int], target: Any, kt: int
     import cupy as cp
 
     count_k, terms_k = _kernels(cp, real)
-    val = cp.dtype(cp.float64 if real == "double" else cp.float32)
+    val = cp.dtype(cp.float64 if real == "double" else cp.float32)  # Intentional float64: the twin's statistic is compared with the host at double precision
     codes = cp.ascontiguousarray(cp.asarray(combo_codes, dtype=cp.int64))
     if codes.ndim == 1:
         codes = codes.reshape(-1, 1)
     n, order = int(codes.shape[0]), int(codes.shape[1])
     if n == 0 or int(kt) <= 0 or int(n_cells) <= 0:
         return 0.0
-    cards_d = cp.asarray(list(cards), dtype=cp.int64)
+    cards_d = cp.asarray(cards, dtype=cp.int64)
     t = cp.ascontiguousarray(cp.asarray(target, dtype=cp.int64).ravel())
     n_slots = int(n_cells) * int(kt)
     joint = cp.zeros(n_slots, dtype=cp.uint64)

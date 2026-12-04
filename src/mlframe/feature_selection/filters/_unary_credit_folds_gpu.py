@@ -18,6 +18,7 @@ from typing import Any
 
 from ._ktc_fallback import ktc_device_chooser
 from ._unary_credit_stats import _GRAM_RIDGE, OOF_FOLDS
+import threading
 
 #: rows x forms from which the batched fold fits run on the device by default. Measured on the 10000 x 5 fit (GTX 1050 Ti): the device batch made the fit 36.1 s against 30.4 s on the host
 #: with the same selection, so the floor sits above any shape of that fit and the host loops run; ``MLFRAME_CREDIT_FOLDS_DEVICE=1`` forces the device, and a KTC sweep is needed before a default floor is set.
@@ -31,7 +32,7 @@ _MAX_W = 40  # the Gram kernel runs one output per thread: K(K+1)/2 + K <= 1024 
 _ROW_BLOCK = 128  # threads per block of the row kernels (RB in _SRC)
 _CHUNK = 32  # rows staged in shared memory per step of the Gram kernel (CHUNK in _SRC)
 #: the Gram partials in float32 (the solve stays double). On by default: the selection of the continuous-target fits is identical to the
-#: double Gram on the 6 cases of the 2026-12-03 gate; ``MLFRAME_CREDIT_GRAM_F32=0`` restores the double Gram
+#: double Gram on the 6 cases of the credit-gram gate; ``MLFRAME_CREDIT_GRAM_F32=0`` restores the double Gram
 _GRAM_ENV = os.environ.get("MLFRAME_CREDIT_GRAM_F32")
 #: the forced Gram precision (``MLFRAME_CREDIT_GRAM_F32=1`` float32, ``0`` double), or None: the per-host KTC choice decides (float32 when untuned)
 GRAM_FLOAT32 = None if _GRAM_ENV is None else _GRAM_ENV == "1"
@@ -56,6 +57,7 @@ _SRC = r"""
 // Partial Gram matrix and right-hand side of every fold: grid (designs, folds, row splits), block of blockDim >= K(K+1)/2 + K threads,
 // one output per thread (a pair of columns, or a column against the target). The rows of fold k are k, k + folds, ...; split s takes
 // entries [s * per_split, (s + 1) * per_split) of them. Each step stages CHUNK rows in shared memory (dynamic: (CHUNK * K + CHUNK) doubles).
+// dtype-ok: the launching function casts base, blocks and y to double (cp.asarray(dtype=double)) and allocates every output as double: the fold Gram solve is double precision by design
 extern "C" __global__ void fold_gram(const double* __restrict__ base, const double* __restrict__ blocks, const double* __restrict__ y,
                                      const long long bstride, const int n, const int p, const int w, const int K, const int folds,
                                      const int m, const int per_split,
@@ -126,6 +128,7 @@ extern "C" __global__ void fold_gram(const double* __restrict__ base, const doub
 // Column-scaled, ridged training Gram of each fold (totals minus the fold's own) and its LU solve with partial pivoting: grid (designs, folds),
 // block RB threads. The scaling and the elimination of each column run on all threads; the pivot search and the back substitution on thread 0.
 // The arithmetic is the one of LAPACK's getrf/getrs on the host (same pivots, same order per entry).
+// dtype-ok: the launching function casts base, blocks and y to double (cp.asarray(dtype=double)) and allocates every output as double: the fold Gram solve is double precision by design
 extern "C" __global__ void fold_solve(const GT* __restrict__ GP, const GT* __restrict__ RP, const int K, const int folds,
                                       const int S, const double ridge, double* __restrict__ coef, unsigned char* __restrict__ okf)
 {
@@ -219,6 +222,7 @@ extern "C" __global__ void fold_solve(const GT* __restrict__ GP, const GT* __res
 // Grid (designs, ceil(n / RB)), one thread per row. The coefficients of the design are staged in shared memory (folds * K doubles). The
 // rows of a block are contiguous in the row-major base (n, p) and blocks (n, w) arrays, so each block copies its two row chunks with
 // unit-stride threads, then every thread sums the products of its own row in column order (the summation order of the host).
+// dtype-ok: the launching function casts base, blocks and y to double (cp.asarray(dtype=double)) and allocates every output as double: the fold Gram solve is double precision by design
 extern "C" __global__ void fold_errors(const double* __restrict__ base, const double* __restrict__ blocks, const double* __restrict__ y,
                                        const long long bstride, const int n, const int p, const int w, const int K, const int folds,
                                        const double* __restrict__ coef, double* __restrict__ AE, double* __restrict__ SE)
@@ -247,6 +251,7 @@ extern "C" __global__ void fold_errors(const double* __restrict__ base, const do
 }
 
 // Mean absolute out-of-fold error of each fold: grid (designs, folds), block RB threads summing the fold's rows in a fixed order.
+// dtype-ok: the launching function casts base, blocks and y to double (cp.asarray(dtype=double)) and allocates every output as double: the fold Gram solve is double precision by design
 extern "C" __global__ void fold_mae(const double* __restrict__ AE, const int n, const int folds,
                                     double* __restrict__ mae)
 {
@@ -268,19 +273,21 @@ extern "C" __global__ void fold_mae(const double* __restrict__ AE, const int n, 
 """
 
 _KERNELS: "dict[str, Any]" = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(name: str, gram: str = "double") -> Any:
     """The compiled kernel ``name`` for the Gram type ``gram`` (``double`` or ``float``), built once per type from ``_SRC``."""
-    import cupy as cp
+    with _CACHE_LOCK:
+        import cupy as cp
 
-    key = (gram, name)
-    if key not in _KERNELS:
-        code = _SRC if gram == "double" else "#define GT float\n" + _SRC
-        module = cp.RawModule(code=code, options=("--std=c++11",))
-        for kn in ("fold_gram", "fold_solve", "fold_errors", "fold_mae"):
-            _KERNELS[(gram, kn)] = module.get_function(kn)
-    return _KERNELS[key]
+        key = (gram, name)
+        if key not in _KERNELS:
+            code = _SRC if gram == "double" else "#define GT float\n" + _SRC
+            module = cp.RawModule(code=code, options=("--std=c++11",))
+            for kn in ("fold_gram", "fold_solve", "fold_errors", "fold_mae"):
+                _KERNELS[(gram, kn)] = module.get_function(kn)
+        return _KERNELS[key]
 
 
 def _fold_fits_fused(y_d: Any, base_d: Any, blocks_d: Any, folds: int, gram_float32: Any = None) -> tuple:

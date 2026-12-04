@@ -12,7 +12,7 @@ from ._gpu_support import require_device
 def test_abs_corr_twin_matches_host(real):
     """Device held-out absolute correlation matches the host proposer with NaN and inf rows, and is 0.0 for a constant feature."""
     require_device()
-    from mlframe.feature_selection.filters._fe_auto_escalation_proposers import _heldout_abs_corr
+    from tests.feature_selection.gpu._ktc_oracles import _heldout_abs_corr
     from mlframe.feature_selection.filters._fe_auto_escalation_proposers_twin_gpu import heldout_abs_corr_dev
 
     rng = np.random.default_rng(0)

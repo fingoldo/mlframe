@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void logistic_loss_resid_{REAL}(
@@ -32,14 +33,16 @@ extern "C" __global__ void logistic_loss_resid_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"logistic_loss_resid_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"logistic_loss_resid_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def logistic_loss_and_residual_dev(z: Any, y: Any, real: str = "double") -> "tuple[float, Any]":

@@ -149,14 +149,30 @@ def generate_grouped_agg_features(
         # group_col and slice a fresh Series-groupby off it per num_col instead of re-factorizing.
         gb = X.groupby(group_col, observed=True, sort=False)
         cur_num_cols = [c for c in num_cols if c in X.columns and c != group_col and pd.api.types.is_numeric_dtype(X[c])]
-        for num_col in cur_num_cols:
+        # the group means and stds of all the numeric columns in one batched call (kernel-tuned host/device); a failure keeps the per-column groupby below
+        batch_moments = None
+        if cur_num_cols:
+            try:
+                from ._grouped_agg_moments_ktc import grouped_moments_auto
+
+                _codes, _uniques = pd.factorize(g, sort=False)
+                _m, _s = grouped_moments_auto(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cur_num_cols]), np.asarray(_codes, dtype=np.int64))  # Intentional float64: group statistics
+                if _m.shape[0] == len(_uniques):
+                    batch_moments = (_m, _s, _uniques)
+            except Exception:  # the batch is an accelerator: the groupby answer stands
+                batch_moments = None
+        for num_idx, num_col in enumerate(cur_num_cols):
             x = np.asarray(X[num_col].to_numpy(), dtype=_crit_np_dtype())
             x64 = np.asarray(X[num_col].to_numpy(), dtype=np.float64)  # Intentional float64: subtracted from / divided by float64 group statistics
             grouped = gb[num_col]
             # Mean / std lookups are always needed for the residual variants
             # even if the user didn't request them as broadcast stats.
-            mean_series = grouped.mean()
-            std_series = grouped.std(ddof=1)
+            if batch_moments is not None:
+                mean_series = pd.Series(batch_moments[0][:, num_idx], index=batch_moments[2])
+                std_series = pd.Series(batch_moments[1][:, num_idx], index=batch_moments[2])
+            else:
+                mean_series = grouped.mean()
+                std_series = grouped.std(ddof=1)
             # Keys built from the RAW group column (native dtype) - canonicalise
             # so they match the canonical per-row keys (group_key_strings) at
             # both fit and a dtype-drifted predict (int<->float).

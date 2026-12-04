@@ -11,6 +11,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 __device__ {ACC} blk_sum({ACC} v, {ACC}* red)
@@ -61,26 +65,29 @@ extern "C" __global__ void standardise(const {REAL}* col, const long long m, {AC
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, name: str) -> Any:
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
-    if name not in _MODULES:
-        code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
-        _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
-    return _MODULES[name]
+    with _CACHE_LOCK:
+        if name not in _MODULES:
+            code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
+            _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
+        return _MODULES[name]
 
 
 def _cuda(cp: Any) -> bool:
     """True when CuPy reports at least one CUDA device; False if the query raises."""
     try:
         return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
         return False
 
 
 def standardise_dev(col):
-    """Device twin of ``standardise`` for one column: centred by the mean and scaled by the standard deviation of its finite entries, as a host float64 array.
+    """Device twin of ``standardise`` for one column: centred by the mean and scaled by the standard deviation of its finite entries, as a host double array.
 
     Non-finite entries and a column with zero spread come out as 0. Returns ``None`` without CUDA.
     """
@@ -90,10 +97,10 @@ def standardise_dev(col):
         return None
     if not _cuda(cp):
         return None
-    c = np.ascontiguousarray(col, dtype=np.float64)
+    c = np.ascontiguousarray(col, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     m = int(c.shape[0])
     dc = cp.asarray(c)
-    out = cp.zeros(m, dtype=cp.float64)
+    out = cp.zeros(m, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     if m == 0:
         return out.get()
     kernel = _kernel(cp, "standardise")

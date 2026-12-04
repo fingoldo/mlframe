@@ -8,7 +8,7 @@ block is sized from the room under the calling thread's pool; a block that still
 from __future__ import annotations
 
 import sys
-from typing import Any, Callable, List
+from typing import Any, Callable, List, Tuple
 
 
 def first_block(cp: Any, n_rows: int, n_cols: int, itemsize: int, multiple: int) -> int:
@@ -43,24 +43,22 @@ def run_column_blocks(cp: Any, n_cols: int, block: int, work: Callable[[int, int
     return pieces
 
 
+def item_blocks(cp: Any, n_items: int, bytes_per_item: int, cap_bytes: int = 256 << 20) -> List[Tuple[int, int]]:
+    """Consecutive ``(lo, hi)`` blocks over ``n_items`` independent rows (or columns) of ``bytes_per_item`` device bytes each: a block holds at most ``cap_bytes`` and at most a fifth of the room
+    under the calling thread's pool (``device_room``), and at least one item. The twins that take a whole ``(rows, columns)`` operand run their kernel once per block and join the pieces in order."""
+    from ._device_sort_safe import device_room
+
+    per = max(1, int(bytes_per_item))
+    width = int(max(1, min(int(n_items), int(cap_bytes) // per, (device_room(cp) // 5) // per)))
+    return [(lo, min(int(n_items), lo + width)) for lo in range(0, int(n_items), width)]
+
+
 def double_block_width_of(owner: str, name: str = "_BLOCK_BYTES") -> "Callable[[int], int]":
     """The column-block width function of a module that bounds a block of double precision rows by a byte constant: ``width(n_rows)`` is as many columns as the constant ``name`` of the module named
     ``owner`` (pass ``__name__``) holds at ``n_rows`` rows of double precision, at least one. The constant is read at call time, so a test or an operator replacing it takes effect."""
 
     def column_block_width(n_rows: int) -> int:
         """Columns per column block: as many as the owner's byte budget holds at ``n_rows`` rows of double precision (at least one)."""
-        return int(max(1, getattr(sys.modules[owner], name) // max(1, 8 * int(n_rows))))
-
-    return column_block_width
-
-
-# Intentional float64: the byte budget is sized for 8-byte rows, the width of the blocks the kernels hold on the device
-def float64_block_width_of(owner: str, name: str = "_BLOCK_BYTES") -> "Callable[[int], int]":
-    """The column-block width function of a module that bounds a block of 8-byte rows by a byte constant: ``width(n_rows)`` is as many columns as the constant ``name`` of the module named
-    ``owner`` (pass ``__name__``) holds at ``n_rows`` rows of 8-byte values, at least one. The constant is read at call time, so a test or an operator replacing it takes effect."""
-
-    def column_block_width(n_rows: int) -> int:
-        """Columns per column block: as many as the owner's byte budget holds at ``n_rows`` rows of 8-byte values (at least one)."""
         return int(max(1, getattr(sys.modules[owner], name) // max(1, 8 * int(n_rows))))
 
     return column_block_width

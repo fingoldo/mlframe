@@ -36,6 +36,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._recipe_core import EngineeredRecipe
 from ._recipe_extract import _extract_column
+import threading
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +314,7 @@ def _flat_batchable(recipe: EngineeredRecipe) -> bool:
     return recipe.extra.get("nested_parent_a") is None and recipe.extra.get("nested_parent_b") is None
 
 
+# literal-set-ok: numbers quoted in this kernel's source: its own measurement note, or a hash constant that must equal the host's
 _BATCH_SRC = r"""
 typedef {REAL} rb_t;
 
@@ -436,15 +438,17 @@ _BINARY_CODE = {
 }
 _LOG_CODE = _UNARY_CODE["log"]
 _BATCH_KERNELS: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _batch_kernels(cp: Any, dt: Any) -> "tuple[Any, Any]":
     """The two fused batch kernels (unary transform, binary combine) for the crit dtype ``dt``, compiled once per type."""
-    real = "float" if dt == cp.float32 else "double"
-    if real not in _BATCH_KERNELS:
-        mod = cp.RawModule(code=_BATCH_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _BATCH_KERNELS[real] = (mod.get_function(f"recipe_unary_transform_{real}"), mod.get_function(f"recipe_binary_batch_{real}"))
-    return _BATCH_KERNELS[real]
+    with _CACHE_LOCK:
+        real = "float" if dt == cp.float32 else "double"
+        if real not in _BATCH_KERNELS:
+            mod = cp.RawModule(code=_BATCH_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _BATCH_KERNELS[real] = (mod.get_function(f"recipe_unary_transform_{real}"), mod.get_function(f"recipe_binary_batch_{real}"))
+        return _BATCH_KERNELS[real]
 
 
 def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]", X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> "dict[str, Any]":
@@ -470,7 +474,7 @@ def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]"
     hosts = np.stack([np.ascontiguousarray(_extract_column(X, s, col_cache=col_cache)) for s in names])  # (distinct raw columns, n)
     try:
         operands = resident_operand(hosts, ("recipe_src_stack", tuple(names)), dtype=dt)
-    except Exception as e:
+    except Exception as e:  # best-effort: the cache only saves a re-upload, the direct upload below gives the same operand
         logger.debug("apply_unary_binary_gpu_resident_batch: resident-operand cache lookup failed, uploading directly: %s", e)
         operands = cp.asarray(hosts, dtype=dt)
     n = int(operands.shape[1])

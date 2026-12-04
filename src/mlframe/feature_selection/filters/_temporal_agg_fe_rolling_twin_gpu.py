@@ -17,6 +17,10 @@ from typing import Any, Optional
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void rolling_past_{TSUF}_{REAL}(const {TIME}* __restrict__ times, const {REAL}* __restrict__ vals,
@@ -60,6 +64,7 @@ extern "C" __global__ void rolling_past_{TSUF}_{REAL}(const {TIME}* __restrict__
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _cupy() -> Any:
@@ -70,18 +75,20 @@ def _cupy() -> Any:
         if cp.cuda.runtime.getDeviceCount() < 1:
             return None
         return cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
 def _module(cp: Any, real: str, float_times: bool) -> Any:
     """One module per (value type, time type): int64 times compare exactly; float times compare in double, as the host njit does."""
-    key = (real, float_times)
-    if key not in _MODULES:
-        time_c, tsuf = ("{ACC}", "f64") if float_times else ("long long", "i64")
-        src = _SRC.replace("{TIME}", time_c).replace("{TSUF}", tsuf).replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[key] = cp.RawModule(code=src, options=("--std=c++14",))
-    return _MODULES[key]
+    with _CACHE_LOCK:
+        key = (real, float_times)
+        if key not in _MODULES:
+            time_c, tsuf = ("{ACC}", "f64") if float_times else ("long long", "i64")
+            src = _SRC.replace("{TIME}", time_c).replace("{TSUF}", tsuf).replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[key] = cp.RawModule(code=src, options=("--std=c++14",))
+        return _MODULES[key]
 
 
 def previous_same_group(group_codes: np.ndarray) -> np.ndarray:
@@ -109,7 +116,7 @@ def rolling_stat_past_only_dev(times: Any, vals: Any, group_codes: Any, td: int,
     n = int(t_raw.size)
     # Intentional float64: float times are compared as exact doubles, as the host njit does
     if float_times:
-        t = cp.asarray(t_raw.astype(np.float64))
+        t = cp.asarray(t_raw.astype(np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
         td_arg = cp.float64(float(td))
     else:
         t = cp.asarray(t_raw.astype(np.int64))
@@ -118,7 +125,7 @@ def rolling_stat_past_only_dev(times: Any, vals: Any, group_codes: Any, td: int,
     v_dt = cp.float64 if real == "double" else cp.float32
     v = cp.ascontiguousarray(cp.asarray(vals, dtype=v_dt).ravel())
     p = cp.asarray(previous_same_group(group_codes))
-    out = cp.empty(n, dtype=cp.float64)
+    out = cp.empty(n, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     tsuf = "f64" if float_times else "i64"
     kern = _module(cp, real, float_times).get_function(f"rolling_past_{tsuf}_{real}")
     t_block = max(32, int(threads_for(kern, max(1, n))))

@@ -304,7 +304,6 @@ def build_usability_candidate_pool(
 def _build_usability_cand_step1_rank_pairs_joint(rank_pairs_by_joint_mi, base_names, base_f64, quantization_nbins, y_terms, _seleq, pairs, y_codes, _mi_key, max_pairs):
     """Step 1 of build_usability_candidate_pool: lines starting at ``if rank_pairs_by_joint_mi:``."""
     from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin, marginal_mi_binned_fixed_y
-    from mlframe.feature_selection.filters._fe_mi_contract import quantize_mi_tiebreak
 
     if rank_pairs_by_joint_mi:
         # SMART-SEARCH pair ranking: rank by binned JOINT MI (one eval/pair) and keep the top
@@ -339,7 +338,9 @@ def _build_usability_cand_step1_rank_pairs_joint(rank_pairs_by_joint_mi, base_na
                 _joint = _cp.stack([_base_dev[a] * _nb + _base_dev[b] for a, b in pairs], axis=1)
                 _ky = int(np.asarray(y_codes).max()) + 1
                 _mis = np.asarray(binned_mi_from_codes_gpu(_joint, y_codes, ky=_ky, codes_trusted=True), dtype=np.float64)  # Intentional float64: MI statistic output
-                _pj = {p: quantize_mi_tiebreak(float(_mis[i])) for i, p in enumerate(pairs)}
+                from mlframe.feature_selection.filters._fe_mi_contract_ktc import quantize_mi_tiebreak_auto
+                _mis_q = quantize_mi_tiebreak_auto(_mis)
+                _pj = {p: float(_mis_q[i]) for i, p in enumerate(pairs)}
             except Exception as e:
                 logger.warning("binned_mi_from_codes_gpu batch failed, falling back to the per-pair CPU path: %s", e)
                 _pj = None

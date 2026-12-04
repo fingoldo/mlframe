@@ -5,8 +5,8 @@ reduction in double precision: the mean (non-finite values count as 0, as `
 an_to_num`` gives them), then the sum of squared deviations. A column
 is constant, and keeps a spread of 1, when ``var <= n eps var + (n mean eps)^2`` with ``eps`` the double machine epsilon, as the host decides.
 
-Type-generic source: ``{REAL}`` is the type of the staged block; the reduction is double on both module types. The block size is fixed at 256 for
-the shared-memory tree reduction.
+Type-generic source: ``{REAL}`` is the type of the staged block; the reduction is double on both module types. The block size is the device's choice for the row count, rounded down to a power of two within 256
+for the shared-memory tree reduction.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void col_moments_{REAL}(const {REAL}* __restrict__ X, const long long n, double* __restrict__ mean, double* __restrict__ scale)
@@ -63,13 +64,15 @@ extern "C" __global__ void col_moments_{REAL}(const {REAL}* __restrict__ X, cons
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"col_moments_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"col_moments_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def train_moments_dev(columns: Sequence[Any], sp: int, real: str = "float") -> tuple:
@@ -93,5 +96,8 @@ def train_moments_dev(columns: Sequence[Any], sp: int, real: str = "float") -> t
     mean = cp.empty(p, dtype=cp.float64)
     # Intentional float64: the mean and the spread are returned in double precision, as the host returns them
     scale = cp.empty(p, dtype=cp.float64)
-    _kernel(cp, real)((p,), (threads_for(_kernel(cp, real), p),), (block, cp.int64(sp), mean, scale))
+    kern = _kernel(cp, real)
+    # the tree reduction needs a power-of-two block within its 256-entry shared array
+    t = 1 << (min(256, threads_for(kern, sp)).bit_length() - 1)
+    kern((p,), (t,), (block, cp.int64(sp), mean, scale))
     return mean, scale

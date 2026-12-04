@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void searchsorted_right_{REAL}(const {REAL}* __restrict__ edges, const long long ne, const {REAL}* __restrict__ x,
@@ -31,14 +32,16 @@ extern "C" __global__ void searchsorted_right_{REAL}(const {REAL}* __restrict__ 
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The binary-search kernel compiled for ``real`` (``"double"`` or ``"float"``)."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = mod.get_function(f"searchsorted_right_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = mod.get_function(f"searchsorted_right_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cuda_available() -> bool:
@@ -57,7 +60,7 @@ def searchsorted_right_dev(edges: Any, x: Any, real: str = "double") -> "Optiona
         return None
     import cupy as cp
 
-    dt = cp.float64 if real == "double" else cp.float32
+    dt = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
     e = cp.ascontiguousarray(cp.asarray(edges, dtype=dt).ravel())
     xs = cp.ascontiguousarray(cp.asarray(x, dtype=dt).ravel())
     n = int(xs.shape[0])

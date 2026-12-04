@@ -27,7 +27,7 @@ import math
 import threading
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 
 from ._internals import _entropy_from_counts_njit
 from ._numba_utils_split_edge import _edge_between
@@ -812,7 +812,36 @@ def optimal_bin_edges(
     return edges
 
 
-def apply_bin_edges(
+@njit(cache=True, nogil=True, parallel=True)
+def _codes_from_edges_njit(arr: np.ndarray, inner: np.ndarray, n_codes: int, out: np.ndarray) -> None:
+    """``out[i]`` = the count of ``inner`` edges at or below ``arr[i]`` (``np.searchsorted(inner, arr, side="right")``), ``n_codes`` for a NaN: one binary search per row, rows in parallel."""
+    m = inner.shape[0]
+    for i in prange(arr.shape[0]):
+        v = arr[i]
+        if v != v:
+            out[i] = n_codes
+            continue
+        lo = 0
+        hi = m
+        while lo < hi:
+            mid = (lo + hi) >> 1
+            if inner[mid] <= v:
+                lo = mid + 1
+            else:
+                hi = mid
+        out[i] = lo
+
+
+def apply_bin_edges(x: np.ndarray, edges: np.ndarray, dtype: type | None = None) -> np.ndarray:
+    """:func:`apply_bin_edges_host` on the side the kernel-tuning entry ``apply_bin_edges_backend`` picks for the row count (host parallel search or device); a forced ``dtype`` stays on the host."""
+    if dtype is None:
+        from ._apply_bin_edges_ktc import apply_bin_edges_auto
+
+        return apply_bin_edges_auto(x, edges)
+    return apply_bin_edges_host(x, edges, dtype)
+
+
+def apply_bin_edges_host(
     x: np.ndarray,
     edges: np.ndarray,
     dtype: type | None = None,
@@ -861,12 +890,7 @@ def apply_bin_edges(
                 f"Pass a wider dtype or omit dtype= to auto-pick."
             )
     arr = np.asarray(x, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
-    _nan_mask = np.isnan(arr) if arr.dtype.kind == "f" else None
-    codes: np.ndarray = np.searchsorted(edges[1:-1], arr, side="right").astype(dtype)
-    if _nan_mask is not None and _nan_mask.any():
-        # NaN rows get a dedicated sentinel at n_codes (one past max
-        # real bin). Caller's downstream code needs to treat this
-        # sentinel as NaN; the alternative (silent aliasing) was
-        # documented behaviour but produced wrong MI / WoE.
-        codes[_nan_mask] = n_codes
+    # NaN rows get a dedicated sentinel at n_codes (one past the max real bin); the alternative (silent aliasing with the top bin) produced wrong MI / WoE downstream.
+    codes = np.empty(arr.shape, dtype=dtype)
+    _codes_from_edges_njit(np.ascontiguousarray(arr.ravel()), np.ascontiguousarray(np.asarray(edges, dtype=np.float64)[1:-1]), n_codes, codes.reshape(-1))  # Intentional float64: edges are the fit-time contract
     return codes

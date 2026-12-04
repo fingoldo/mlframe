@@ -33,12 +33,12 @@ from ._unary_credit_stats import (
     apply_form,
     candidate_forms,
     gate_mask,
-    robust_scaled,
     fold_coefficients,
     fold_mae,
     indistinguishable,
     simplest_tied,
 )
+from ._unary_credit_stats_ktc import robust_scaled_auto as robust_scaled
 
 #: Hats of the partner's rank (the coefficient of the column is any smooth function of the partner on this many knots).
 HATS = 8

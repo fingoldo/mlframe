@@ -13,6 +13,7 @@ import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void marginal_mi_codes(const int* __restrict__ xc, const int* __restrict__ yc, const long long n, const int k_x, const int k_y,
@@ -54,15 +55,17 @@ extern "C" __global__ void marginal_mi_codes(const int* __restrict__ xc, const i
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 _SHARED_LIMIT = 48 * 1024
 
 
 def _kernel(cp: Any) -> Any:
     """The marginal MI kernel, compiled once for double precision."""
-    if "mi" not in _MODULES:
-        # Intentional float64: the plug-in MI accumulator is double precision, as the host bincount path is
-        _MODULES["mi"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("marginal_mi_codes")
-    return _MODULES["mi"]
+    with _CACHE_LOCK:
+        if "mi" not in _MODULES:
+            # Intentional float64: the plug-in MI accumulator is double precision, as the host bincount path is
+            _MODULES["mi"] = cp.RawModule(code=_SRC.replace("{ACC}", "double"), options=("--std=c++14",)).get_function("marginal_mi_codes")
+        return _MODULES["mi"]
 
 
 def marginal_mi_codes_dev(x_codes: np.ndarray, y_codes: np.ndarray, k_x: int, k_y: int, inv_n: float) -> "tuple[float, int] | None":
@@ -74,12 +77,12 @@ def marginal_mi_codes_dev(x_codes: np.ndarray, y_codes: np.ndarray, k_x: int, k_
     k_x, k_y = int(k_x), int(k_y)
     if k_x * k_y * 4 > _SHARED_LIMIT:
         return None
-    xc = np.ascontiguousarray(x_codes, dtype=np.int32)
-    yc = np.ascontiguousarray(y_codes, dtype=np.int32)
-    n = xc.size
+    xc = cp.ascontiguousarray(cp.asarray(x_codes, dtype=cp.int32))
+    yc = cp.ascontiguousarray(cp.asarray(y_codes, dtype=cp.int32))
+    n = int(xc.size)
     kern = _kernel(cp)
-    out_mi = cp.zeros(1, dtype=cp.float64)
+    out_mi = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     out_occ = cp.zeros(1, dtype=cp.int32)
     t = threads_for(kern, n)
-    kern((1,), (t,), (cp.asarray(xc), cp.asarray(yc), cp.int64(n), cp.int32(k_x), cp.int32(k_y), cp.float64(inv_n), out_mi, out_occ), shared_mem=k_x * k_y * 4)
+    kern((1,), (t,), (xc, yc, cp.int64(n), cp.int32(k_x), cp.int32(k_y), cp.float64(inv_n), out_mi, out_occ), shared_mem=k_x * k_y * 4)  # Intentional float64: the twin's statistic is compared with the host at double precision
     return float(out_mi.get()[0]), int(out_occ.get()[0])

@@ -35,7 +35,7 @@ from ._y_encoding import FEW_CLASSES_MAX, _has_more_distinct_than
 import pandas as pd
 from numba import njit
 
-from ._fast_host_ops import searchsorted_right  # multi-core bin search for the large group columns
+from ._fast_host_ops_ktc import searchsorted_right_auto as searchsorted_right  # bin search for the large group columns: host or device by the tuning cache
 from ._binned_agg_cheap_mi import (  # noqa: F401  -- carved sibling, re-exported
     _DEVICE_QUANTILE_MIN_N,
     _cheap_mi_batch_njit,
@@ -314,7 +314,9 @@ def _global_stats_all(v: np.ndarray, needed: Sequence[str]) -> dict:
             out_const["kurt"] = 0.0
         return out_const
     # Intentional float64: moment-kernel input (centred moments) kept f64, paired with the accumulators above.
-    mean, s2, s3, s4 = _centered_moments_njit(np.ascontiguousarray(vf, dtype=np.float64))
+    from ._binned_numeric_agg_fe_ktc import centered_moments_auto
+
+    mean, s2, s3, s4 = centered_moments_auto(vf)
     out: dict = {}
     if "mean" in needed:
         out["mean"] = mean

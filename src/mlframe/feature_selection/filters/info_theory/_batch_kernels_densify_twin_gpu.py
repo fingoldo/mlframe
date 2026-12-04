@@ -14,6 +14,7 @@ import numpy as np
 
 from .._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from .._twin_launch import threads_for
+import threading
 
 _SHARED_LIMIT = 48 * 1024
 _MAX_ROWS = (1 << 31) - 1
@@ -57,14 +58,16 @@ extern "C" __global__ void relevance_reduce(const int* __restrict__ joint, const
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any, acc: str) -> dict:
     """The two kernels compiled once per accumulator type."""
-    if acc not in _MODULES:
-        mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
-        _MODULES[acc] = {"densify": mod.get_function("densify_joint"), "reduce": mod.get_function("relevance_reduce")}
-    return _MODULES[acc]
+    with _CACHE_LOCK:
+        if acc not in _MODULES:
+            mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
+            _MODULES[acc] = {"densify": mod.get_function("densify_joint"), "reduce": mod.get_function("relevance_reduce")}
+        return _MODULES[acc]
 
 
 def densify_and_relevance_dev(col: np.ndarray, lookup: np.ndarray, freqs_dense_k: np.ndarray, K_x: int, classes_y: np.ndarray,
@@ -87,9 +90,9 @@ def densify_and_relevance_dev(col: np.ndarray, lookup: np.ndarray, freqs_dense_k
     joint = cp.zeros(int(K_x) * K_y, dtype=cp.int32)
     t = threads_for(K["densify"], n)
     K["densify"](((n + t - 1) // t,), (t,), (d_col, d_lookup, cp.int64(n), cp.int32(K_x), cp.int32(K_y), d_cy, dense, joint))
-    px = cp.asarray(np.ascontiguousarray(freqs_dense_k, dtype=np.float64))
+    px = cp.asarray(np.ascontiguousarray(freqs_dense_k, dtype=np.float64))  # Intentional float64: the twin's statistic is compared with the host at double precision
     py = cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))
-    out = cp.empty(1, dtype=cp.float64)
+    out = cp.empty(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     bd = threads_for(K["reduce"], int(K_x) * K_y)
     K["reduce"]((1,), (bd,), (joint, px, py, cp.int64(n), cp.int32(K_x), cp.int32(K_y), out), shared_mem=bd * 8)
     return float(out.get()[0]), dense.get()

@@ -15,6 +15,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void cmi_plugin_{REAL}(const long long* __restrict__ x, const long long* __restrict__ y, const long long* __restrict__ z,
@@ -74,15 +78,17 @@ extern "C" __global__ void cmi_plugin_{REAL}(const long long* __restrict__ x, co
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any) -> Any:
     """The fused kernel, compiled once; the term and the sum are double on every device."""
-    if "double" not in _MODULES:
-        _MODULES["double"] = cp.RawModule(code=_SRC.replace("{ACC}", "double").replace("{REAL}", "double"), options=("--std=c++14",)).get_function(
-            "cmi_plugin_double"
-        )
-    return _MODULES["double"]
+    with _CACHE_LOCK:
+        if "double" not in _MODULES:
+            _MODULES["double"] = cp.RawModule(code=_SRC.replace("{ACC}", "double").replace("{REAL}", "double"), options=("--std=c++14",)).get_function(
+                "cmi_plugin_double"
+            )
+        return _MODULES["double"]
 
 
 def cmi_plugin_dev(x: np.ndarray, y: np.ndarray, z_comp: np.ndarray, K_x: int, K_y: int, K_z: int) -> "float | None":
@@ -97,20 +103,21 @@ def cmi_plugin_dev(x: np.ndarray, y: np.ndarray, z_comp: np.ndarray, K_x: int, K
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception:
+    except Exception as exc:
+        logger.debug("cmi_plugin_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     n = int(x.shape[0])
     if n <= 0:
         return 0.0
     kx, ky, kz = int(K_x), int(K_y), int(K_z)
-    dx = cp.asarray(np.ascontiguousarray(x, dtype=np.int64))
-    dy = cp.asarray(np.ascontiguousarray(y, dtype=np.int64))
-    dz = cp.asarray(np.ascontiguousarray(z_comp, dtype=np.int64))
+    dx = cp.ascontiguousarray(cp.asarray(x, dtype=cp.int64))
+    dy = cp.ascontiguousarray(cp.asarray(y, dtype=cp.int64))
+    dz = cp.ascontiguousarray(cp.asarray(z_comp, dtype=cp.int64))
     joint = cp.zeros(kx * ky * kz, dtype=cp.int64)
     pz = cp.zeros(kz, dtype=cp.int64)
     pxz = cp.zeros(kx * kz, dtype=cp.int64)
     pyz = cp.zeros(ky * kz, dtype=cp.int64)
-    out = cp.zeros(1, dtype=cp.float64)
+    out = cp.zeros(1, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     kernel = _kernel(cp)
     threads = threads_for(kernel, max(n, kx * ky * kz))
     kernel((1,), (threads,), (dx, dy, dz, cp.int64(n), cp.int32(kx), cp.int32(ky), cp.int32(kz), joint, pz, pxz, pyz, out), shared_mem=threads * 8)

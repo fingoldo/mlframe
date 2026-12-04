@@ -14,6 +14,10 @@ import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void rel_uplift_{REAL}(const {REAL}* __restrict__ e, const {REAL}* __restrict__ b, {REAL}* __restrict__ out, const long long n)
@@ -27,13 +31,15 @@ extern "C" __global__ void rel_uplift_{REAL}(const {REAL}* __restrict__ e, const
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"rel_uplift_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"rel_uplift_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cupy_or_none() -> Any:
@@ -42,7 +48,8 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
@@ -53,8 +60,8 @@ def relative_uplift_array_gpu(engineered_mi: Any, baseline_mi: Any) -> "np.ndarr
         return None
     dtype = _crit_np_dtype()
     real = "float" if dtype == np.float32 else "double"
-    e = cp.ascontiguousarray(cp.asarray(np.asarray(engineered_mi, dtype=dtype)).ravel())
-    b = cp.ascontiguousarray(cp.asarray(np.asarray(baseline_mi, dtype=dtype)).ravel())
+    e = cp.ascontiguousarray(cp.asarray(engineered_mi, dtype=dtype).ravel())
+    b = cp.ascontiguousarray(cp.asarray(baseline_mi, dtype=dtype).ravel())
     n = int(e.size)
     out = cp.empty(n, dtype=dtype)
     if n == 0:

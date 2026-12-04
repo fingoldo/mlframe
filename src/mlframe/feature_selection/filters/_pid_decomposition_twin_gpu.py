@@ -17,6 +17,10 @@ from typing import Any
 import numpy as np
 
 from ._twin_launch import threads_for
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SHARED_BYTES_MAX = 48 * 1024
 
@@ -74,14 +78,16 @@ extern "C" __global__ void mi_x_pair_y_{REAL}(const {REAL}* __restrict__ joint, 
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"mi_x_pair_y_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"mi_x_pair_y_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def _cupy_or_none() -> Any:
@@ -90,7 +96,8 @@ def _cupy_or_none() -> Any:
         import cupy as cp
 
         return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
@@ -102,7 +109,7 @@ def mi_x_pair_y_gpu(joint: Any) -> "float | None":
         return None
     real = "double"
     # Intentional float64: the plug-in MI is a selection statistic computed in double, as the host kernel is
-    J = np.ascontiguousarray(np.asarray(joint, dtype=np.float64))
+    J = cp.ascontiguousarray(cp.asarray(joint, dtype=cp.float64))
     K1, K2, Ky = (int(v) for v in J.shape)
     if J.size == 0:
         return 0.0
@@ -112,7 +119,7 @@ def mi_x_pair_y_gpu(joint: Any) -> "float | None":
     shared = 8 * (Ky + K1 * K2 + threads)
     if shared > _SHARED_BYTES_MAX:
         return None
-    Jd = cp.asarray(J.ravel())
+    Jd = J.ravel()
     # Intentional float64: the result is returned in double, as the host returns it
     out = cp.empty(1, dtype=cp.float64)
     k((1,), (threads,), (Jd, np.int64(K1), np.int64(K2), np.int64(Ky), out), shared_mem=shared)

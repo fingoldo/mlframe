@@ -1,13 +1,13 @@
 """GPU twin of ``_unary_credit_stats.robust_scaled``: the column less its median over its robust spread, clipped at +-5.
 
 The median and the quartiles are the linear-method order statistics of the column, taken by the fused rank selection of
-``_target_encoding_order_stats_twin_gpu`` (keys and bisection, no sort). The spread decision (interquartile range over 1.349 against
+``_target_encoding_order_stats_twin_gpu`` (keys and one device sort of the keys). The spread decision (interquartile range over 1.349 against
 ``SPREAD_FLOOR``, else the standard deviation floored) is a scalar choice made on the host from those statistics. The two fused kernels do
 the work over the rows: a block reduces the two-pass standard deviation, and an elementwise kernel writes ``clip((x - median) / spread,
 -5, 5)`` in one pass.
 
-``{REAL}`` is the value type (``real`` argument, default float64); the accumulators and the scale are ``{ACC}``, float64 (Intentional
-float64: the scale of a near-constant column is compared with ``SPREAD_FLOOR = 1e-12``, which needs double resolution). Block sizes come from
+``{REAL}`` is the value type (``real`` argument, default double); the accumulators and the scale are ``{ACC}``, double (Intentional
+double: the scale of a near-constant column is compared with ``SPREAD_FLOOR = 1e-12``, which needs double resolution). Block sizes come from
 ``threads_for``. Returns a device array, or ``None`` without CUDA.
 """
 
@@ -20,6 +20,10 @@ import numpy as np
 from ._target_encoding_order_stats_twin_gpu import keys_of, key_to_double, select_keys
 from ._twin_launch import threads_for
 from ._unary_credit_stats import SPREAD_FLOOR
+import threading
+import logging
+
+logger = logging.getLogger(__name__)
 
 _SRC = r"""
 extern "C" __global__ void robust_std_{REAL}(const {REAL}* __restrict__ x, const long long n, {ACC}* __restrict__ st)
@@ -51,6 +55,7 @@ extern "C" __global__ void robust_apply_{REAL}(const {REAL}* __restrict__ x, con
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _cupy() -> Any:
@@ -61,16 +66,18 @@ def _cupy() -> Any:
         if cp.cuda.runtime.getDeviceCount() < 1:
             return None
         return cp
-    except Exception:
+    except Exception as exc:
+        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 
 
 def _module(cp: Any, real: str) -> Any:
     """Compile the fused source once per value type and cache the RawModule in _MODULES."""
-    if real not in _MODULES:
-        src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
-        _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
-    return _MODULES[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES:
+            src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
+            _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
+        return _MODULES[real]
 
 
 def _block(kernel: Any, work: int) -> int:

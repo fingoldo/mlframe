@@ -15,10 +15,12 @@ import numpy as np
 
 from .._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from .._twin_launch import threads_for
+import threading
 
 _SHARED_LIMIT = 48 * 1024
 _MAX_Y_CLASSES = 1 << 20
 
+# literal-set-ok: numbers quoted in this kernel's source: its own measurement note, or a hash constant that must equal the host's
 _SRC = r"""
 extern "C" __global__ void mixed_radix_y(const int* __restrict__ fd, const long long ld, const long long n, const int* __restrict__ ycols, const int ny,
         const long long* __restrict__ strides, int* __restrict__ ycode)
@@ -30,6 +32,7 @@ extern "C" __global__ void mixed_radix_y(const int* __restrict__ fd, const long 
     ycode[r] = (int)c;
 }
 
+// coalescing-ok: one block per column reading the row-major matrix; timed against a transposed copy (n = 1000000, K = 8: 1.46 ms strided against 4.84 ms with the copy; K = 64: 27.2 against 38.9 ms)
 extern "C" __global__ void mi_loop_blocks(const int* __restrict__ fd, const long long ld, const long long n, const int* __restrict__ cand,
         const int* __restrict__ nbins, const int* __restrict__ ycode, const int ky, const int nx_max, {ACC}* __restrict__ out)
 {
@@ -73,14 +76,16 @@ extern "C" __global__ void mi_loop_blocks(const int* __restrict__ fd, const long
 """
 
 _MODULES: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _mods(cp: Any, acc: str) -> dict:
     """The two kernels compiled once per accumulator type."""
-    if acc not in _MODULES:
-        mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
-        _MODULES[acc] = {"radix": mod.get_function("mixed_radix_y"), "loop": mod.get_function("mi_loop_blocks")}
-    return _MODULES[acc]
+    with _CACHE_LOCK:
+        if acc not in _MODULES:
+            mod = cp.RawModule(code=_SRC.replace("{ACC}", acc), options=("--std=c++14",))
+            _MODULES[acc] = {"radix": mod.get_function("mixed_radix_y"), "loop": mod.get_function("mi_loop_blocks")}
+        return _MODULES[acc]
 
 
 def mi_loop_parallel_dev(factors_data: np.ndarray, cand_indices: np.ndarray, y: Sequence[int], factors_nbins: np.ndarray) -> "np.ndarray | None":
@@ -89,13 +94,13 @@ def mi_loop_parallel_dev(factors_data: np.ndarray, cand_indices: np.ndarray, y: 
         return None
     import cupy as cp
 
-    fd = np.ascontiguousarray(factors_data, dtype=np.int32)
-    n, F = fd.shape
+    d_fd = cp.ascontiguousarray(cp.asarray(factors_data, dtype=cp.int32))
+    n, F = (int(v) for v in d_fd.shape)
     cand = np.ascontiguousarray(cand_indices, dtype=np.int32).ravel()
     ycols = np.ascontiguousarray(np.asarray(y, dtype=np.int32).ravel())
     nbins = np.ascontiguousarray(factors_nbins, dtype=np.int32).ravel()
     if cand.size == 0:
-        return np.empty(0, dtype=np.float64)
+        return np.empty(0, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     strides = np.ones(ycols.size, dtype=np.int64)
     for j in range(1, ycols.size):
         strides[j] = strides[j - 1] * int(nbins[ycols[j - 1]])
@@ -110,13 +115,12 @@ def mi_loop_parallel_dev(factors_data: np.ndarray, cand_indices: np.ndarray, y: 
     shared += bd * 8
     if shared > _SHARED_LIMIT:
         return None
-    d_fd = cp.asarray(fd)
     d_ycols = cp.asarray(ycols)
     d_strides = cp.asarray(strides)
     ycode = cp.empty(n, dtype=cp.int32)
     t = threads_for(K["radix"], n)
     K["radix"](((n + t - 1) // t,), (t,), (d_fd, cp.int64(F), cp.int64(n), d_ycols, cp.int32(ycols.size), d_strides, ycode))
-    out = cp.empty(cand.size, dtype=cp.float64)
+    out = cp.empty(cand.size, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     K["loop"]((cand.size,), (bd,), (d_fd, cp.int64(F), cp.int64(n), cp.asarray(cand), cp.asarray(nbins), ycode, cp.int32(ky), cp.int32(nx_max), out),
              shared_mem=shared)
     return out.get()

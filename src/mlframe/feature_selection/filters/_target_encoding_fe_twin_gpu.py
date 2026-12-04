@@ -7,6 +7,8 @@ The accumulators are double precision on both module types, as on the host; ``{R
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type. Selection equivalence is the bar (the atomic order differs from the
 sequential host sum, so the values agree to rounding, not bit for bit).
+
+Device memory: one column per call (a column block of width one) with the vectors of the same length that the kernel needs, so the footprint is the row count of the call times a few words and does not depend on how many columns the caller scores; the caller's row block bounds it. The per-category moment tables are one row per category.
 """
 
 from __future__ import annotations
@@ -15,27 +17,28 @@ from typing import Any
 
 
 from ._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 extern "C" __global__ void te_sums_{REAL}(const long long n, const long long* __restrict__ inverse, const {REAL}* __restrict__ y,
-                                          double* __restrict__ cnt, double* __restrict__ s1)
+                                          {ACC}* __restrict__ cnt, {ACC}* __restrict__ s1)
 {
     const long long stride = (long long)gridDim.x * blockDim.x;
     for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += stride) {
         const long long c = inverse[i];
         atomicAdd(&cnt[c], 1.0);
-        atomicAdd(&s1[c], (double)y[i]);
+        atomicAdd(&s1[c], ({ACC})y[i]);
     }
 }
 
 extern "C" __global__ void te_centered_{REAL}(const long long n, const long long* __restrict__ inverse, const {REAL}* __restrict__ y,
-                                              const double* __restrict__ mean, double* __restrict__ m2, double* __restrict__ m3, double* __restrict__ m4)
+                                              const {ACC}* __restrict__ mean, {ACC}* __restrict__ m2, {ACC}* __restrict__ m3, {ACC}* __restrict__ m4)
 {
     const long long stride = (long long)gridDim.x * blockDim.x;
     for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += stride) {
         const long long c = inverse[i];
-        const double d = (double)y[i] - mean[c];
-        const double d2 = d * d;
+        const {ACC} d = ({ACC})y[i] - mean[c];
+        const {ACC} d2 = d * d;
         atomicAdd(&m2[c], d2);
         atomicAdd(&m3[c], d2 * d);
         atomicAdd(&m4[c], d2 * d2);
@@ -44,14 +47,16 @@ extern "C" __global__ void te_centered_{REAL}(const long long n, const long long
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernels(cp: Any, real: str) -> tuple:
     """The two fused kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function(f"te_sums_{real}"), mod.get_function(f"te_centered_{real}"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("{ACC}", "double"), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function(f"te_sums_{real}"), mod.get_function(f"te_centered_{real}"))
+        return _MODULES_BY_REAL[real]
 
 
 def per_cat_centered_moments_dev(inverse: Any, y: Any, n_cats: int, real: str = "double") -> tuple:

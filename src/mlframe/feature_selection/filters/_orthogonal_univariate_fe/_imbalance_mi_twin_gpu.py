@@ -13,6 +13,7 @@ import numpy as np
 
 from .._gpu_bitonic_rank import sort_rows
 from .._twin_launch import threads_for
+import threading
 
 _SRC = r"""
 // thread (j, i): the equi-frequency bin of sample i in column j. lower = count of the column's sorted values below x (the first sorted position of its tie group)
@@ -96,6 +97,7 @@ extern "C" __global__ void balanced_mi_{REAL}(const int* __restrict__ bins, cons
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 # Sort matrix budget per block of columns: the padded double matrix of one block stays within this many bytes.
 _SORT_BLOCK_BYTES = 1 << 28
 # The per-block histogram lives in shared memory; the host kernel is used above these bounds (the caller sees None).
@@ -115,10 +117,11 @@ def _cuda_ok() -> bool:
 
 def _kernels(cp: Any, real: str) -> tuple:
     """The bin and MI kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
-        _MODULES_BY_REAL[real] = (mod.get_function(f"balanced_bins_{real}"), mod.get_function(f"balanced_mi_{real}"))
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            _MODULES_BY_REAL[real] = (mod.get_function(f"balanced_bins_{real}"), mod.get_function(f"balanced_mi_{real}"))
+        return _MODULES_BY_REAL[real]
 
 
 def class_balanced_mi_batch_dev(
@@ -140,11 +143,11 @@ def class_balanced_mi_batch_dev(
     n_classes = int(class_w.shape[0])
     if n_bins > _MAX_BINS or n_classes > _MAX_CLASSES:
         return None
-    dtype = cp.float64 if real == "double" else cp.float32
-    # Intentional float64: the values enter the device at double precision, the sort helper's type
-    X_d = cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(X_cols, dtype=np.float64)).astype(dtype))
-    y_d = cp.asarray(np.ascontiguousarray(y, dtype=np.int32)).ravel()
-    w_d = cp.asarray(np.ascontiguousarray(class_w), dtype=dtype).ravel()
+    dtype = cp.float64 if real == "double" else cp.float32  # Intentional float64: the twin's statistic is compared with the host at double precision
+    # the values enter the device at double precision, the sort helper's type
+    X_d = cp.ascontiguousarray(cp.asarray(X_cols, dtype=cp.float64).astype(dtype))  # Intentional float64: the sort helper's type
+    y_d = cp.asarray(y, dtype=cp.int32).ravel()
+    w_d = cp.asarray(class_w, dtype=dtype).ravel()
     out = cp.zeros(k, dtype=dtype)
     if n == 0 or k == 0:
         return out
@@ -157,7 +160,7 @@ def class_balanced_mi_batch_dev(
         c1 = min(k, c0 + block_cols)
         kb = c1 - c0
         # Columns become sort rows: the padded (kb, N) double matrix with +inf padding, sorted by the device bitonic network
-        M = cp.full((kb, N), cp.inf, dtype=cp.float64)
+        M = cp.full((kb, N), cp.inf, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
         M[:, :n] = X_d[:, c0:c1].T.astype(cp.float64)
         sort_rows(cp, M, N)
         S = cp.ascontiguousarray(M.astype(dtype))

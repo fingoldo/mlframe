@@ -22,7 +22,8 @@ import numba
 import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
-from ._batch_pair_mi_cuda_shared_fused import check_codes_on_device, column_code_bounds, validate_pair_codes
+from ._batch_pair_mi_cuda_shared_fused import check_codes_on_device, validate_pair_codes
+from ._batch_pair_mi_cuda_shared_fused_ktc import column_code_bounds_auto
 
 logger = logging.getLogger(__name__)
 
@@ -577,7 +578,7 @@ def _validate_row_chunked_inputs(
         cy_min = int(classes_y.min())
         if cy_max >= n_classes_y or cy_min < 0:
             raise ValueError(f"classes_y values must be in [0, n_classes_y={n_classes_y}); got [min={cy_min}, max={cy_max}]")
-    bounds = column_code_bounds(factors_data) if factors_data.size > 0 else None
+    bounds = column_code_bounds_auto(factors_data) if factors_data.size > 0 else None
     if bounds is not None:
         fd_min = int(bounds[0].min())
         if fd_min < 0:

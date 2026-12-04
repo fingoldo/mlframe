@@ -364,7 +364,7 @@ def _batched_replay_codes(voted: dict, folds: list, X: Any, nbins: int, cache: d
         import cupy as cp
 
         from ._mi_greedy_cmi_fe_binning import _qbin_float_dtype
-        from .engineered_recipes._recipe_unary_binary_gpu import apply_unary_binary_gpu_resident_batch
+        from .engineered_recipes.shared import apply_unary_binary_gpu_resident_batch
 
         out: dict = {}
         for fold_no, idx in enumerate(folds):
