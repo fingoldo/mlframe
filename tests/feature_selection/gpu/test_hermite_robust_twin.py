@@ -100,3 +100,26 @@ def test_device_degenerate_inputs_return_none():
     """Fewer rows than columns returns None."""
     _device_or_skip()
     assert D.huber_irls_lstsq_dev(np.ones((2, 5)), np.ones(2)) is None
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("n", [7, 301, 4_001])
+def test_tiled_normal_kernel_equals_row_kernel_and_host(n, weighted):
+    """The tiled normal-equation kernel, the one-row-per-thread reference kernel and the host agree, with and without row weights, on a row count that is not a tile multiple."""
+    _device_or_skip()
+    B, y = _problem(n)
+    rw = np.random.default_rng(3).uniform(0.5, 1.5, n) if weighted else None
+    tiled = D.huber_irls_lstsq_dev(B, y, row_weight=rw, normal="tiled")
+    rows = D.huber_irls_lstsq_dev(B, y, row_weight=rw, normal="rows")
+    np.testing.assert_allclose(tiled, rows, rtol=1e-9, atol=1e-10)
+    np.testing.assert_allclose(tiled, R._huber_irls_lstsq(B, y, row_weight=rw), rtol=1e-5, atol=1e-7)
+
+
+def test_tiled_normal_kernel_falls_back_to_rows_for_a_wide_design():
+    """A design whose entry count exceeds the tile width runs the row kernel and still matches the host."""
+    _device_or_skip()
+    rng = np.random.default_rng(5)
+    n, d = 2_000, 16
+    B = rng.standard_normal((n, d))
+    y = B[:, 0] - 2 * B[:, 3] + 0.1 * rng.standard_normal(n)
+    np.testing.assert_allclose(D.huber_irls_lstsq_dev(B, y), R._huber_irls_lstsq(B, y), rtol=1e-5, atol=1e-7)

@@ -81,6 +81,64 @@ extern "C" __global__ void huber_normal_{REAL}(
     }
 }
 
+// Tiled form of huber_normal: a block stages a tile of rows (blockDim.x of them) in shared memory with the loads of the row-major design coalesced, then every thread owns one entry
+// (p, q), p < d, p <= q <= d (q == d is the right-hand side) of the upper triangle and, when the block is wider than the entry count, one of ``groups`` row subsets of the tile. Its sum
+// stays in a register across the tiles of the block's grid-stride walk; one atomicAdd per entry per block closes it. Needs d * (d + 3) / 2 <= blockDim.x.
+extern "C" __global__ void huber_normal_tiled_{REAL}(
+        const {REAL}* __restrict__ B, const {REAL}* __restrict__ y, const {ACC}* __restrict__ resid,
+        const {ACC}* __restrict__ rw, const int has_rw, const {ACC} thr,
+        const long long n, const int d, {ACC}* __restrict__ G, {ACC}* __restrict__ bvec)
+{
+    extern __shared__ {ACC} sm[];
+    const int TR = blockDim.x, t = threadIdx.x, ld = d + 1;
+    {ACC}* Bs = sm;
+    {ACC}* ws = sm + TR * ld;
+    const int nent = d * (d + 3) / 2;
+    const int groups = TR / nent;
+    const int g = t / nent, e = t - g * nent;
+    const bool owner = g < groups;
+    int p = 0, q = 0;
+    if (owner) {
+        int rem = e;
+        while (rem >= d - p + 1) { rem -= d - p + 1; ++p; }
+        q = p + rem;
+    }
+    {ACC} acc = 0.0;
+    for (long long base = (long long)blockIdx.x * TR; base < n; base += (long long)gridDim.x * TR) {
+        const int rows = (int)min((long long)TR, n - base);
+        if (t < rows) {
+            const {ACC} a = fabs(resid[base + t]);
+            {ACC} w = (a > thr) ? (thr / a) : 1.0;
+            if (has_rw) w *= rw[base + t];
+            ws[t] = w > 0.0 ? w : 0.0;
+            Bs[t * ld + d] = ({ACC})y[base + t];
+        }
+        for (int k = t; k < rows * d; k += TR) {
+            const int r = k / d, c = k - r * d;
+            Bs[r * ld + c] = ({ACC})B[base * d + k];
+        }
+        __syncthreads();
+        if (owner) {
+            for (int r = g; r < rows; r += groups) acc += ws[r] * (Bs[r * ld + p] * Bs[r * ld + q]);
+        }
+        __syncthreads();
+    }
+    sm[t] = owner ? acc : 0.0;
+    __syncthreads();
+    if (t < nent) {
+        {ACC} s = 0.0;
+        for (int k = 0; k < groups; ++k) s += sm[k * nent + t];
+        int pp = 0, rem = t;
+        while (rem >= d - pp + 1) { rem -= d - pp + 1; ++pp; }
+        const int qq = pp + rem;
+        if (qq == d) atomicAdd(&bvec[pp], s);
+        else {
+            atomicAdd(&G[pp * d + qq], s);
+            if (qq != pp) atomicAdd(&G[qq * d + pp], s);
+        }
+    }
+}
+
 extern "C" __global__ void huber_zero({ACC}* __restrict__ buf, const long long m)
 {
     const long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
@@ -270,6 +328,7 @@ def _kernels(cp: Any, real: str) -> dict:
             _KERNELS[real] = {
                 "resid": mod.get_function(f"huber_resid_{real}"),
                 "normal": mod.get_function(f"huber_normal_{real}"),
+                "normal_tiled": mod.get_function(f"huber_normal_tiled_{real}"),
                 "zero": mod.get_function("huber_zero"),
                 "fill": mod.get_function(f"huber_sort_fill_{real}"),
                 "pass": mod.get_function("huber_sort_pass"),
@@ -345,17 +404,22 @@ def _median_and_mad_radix(ks: dict, resid: Any, buf_a: Any, buf_b: Any, scal: An
     return float(med), float(mad)
 
 
-def _warm_start(cp: Any, G: Any, bvec: Any, svd_start: Any) -> Any:
-    """The warm-start coefficients from the plain normal equations ``G c = bvec`` while ``G`` is well conditioned, else from ``svd_start()``; ``None`` when the result is not finite."""
+def _warm_start(cp: Any, G: Any, bvec: Any, svd_start: Any) -> "tuple[Any, bool]":
+    """``(coefficients, ill_conditioned)``: the warm start from the plain normal equations ``G c = bvec`` while ``G`` is well conditioned, else from ``svd_start()`` (and ``ill_conditioned``, so the
+    iterations solve in the least-squares sense as well); the coefficients are ``None`` when the result is not finite."""
     coef = None
+    ill = False
     try:
         if float(cp.linalg.cond(G)) <= 1e11:
             coef = cp.linalg.solve(G, bvec)
+        else:
+            ill = True
     except Exception as exc:  # singular warm start: the SVD least-squares decides
+        ill = True
         logger.debug("huber_irls_lstsq_dev: normal-equation warm start failed (%s: %s)", type(exc).__name__, exc)
     if coef is None or not bool(cp.all(cp.isfinite(coef))):
         coef = svd_start()
-    return coef if bool(cp.all(cp.isfinite(coef))) else None
+    return (coef if bool(cp.all(cp.isfinite(coef))) else None), ill
 
 
 def _svd_start(cp: Any, B: Any, y: Any, rw_dev: Any) -> Any:
@@ -389,10 +453,11 @@ def _row_weight_device(cp: Any, row_weight: Any, n: int) -> Any:
     return cp.ascontiguousarray(rw) if int(rw.shape[0]) == n else None
 
 
-def _irls_step(cp: Any, ks: dict, G: Any, bvec: Any, coef: Any, d: int, out3: Any) -> "tuple[Any, bool]":
-    """Solve the weighted normal equations and test the stop rule (one read): ``(new coefficients, converged)``, or ``(None, False)`` when the solve is singular or its result not finite."""
+def _irls_step(cp: Any, ks: dict, G: Any, bvec: Any, coef: Any, d: int, out3: Any, ill: bool = False) -> "tuple[Any, bool]":
+    """Solve the weighted normal equations and test the stop rule (one read): ``(new coefficients, converged)``, or ``(None, False)`` when the solve is singular or its result not finite. ``ill``: the
+    system is rank deficient (the warm start was not solved directly), so the minimum-norm least-squares solution is taken, as the host's SVD loop does."""
     try:
-        new = cp.linalg.solve(G, bvec)
+        new = cp.linalg.lstsq(G, bvec, rcond=None)[0] if ill else cp.linalg.solve(G, bvec)
     except Exception:  # singular re-solve
         return None, False
     ks["check"]((1,), (1,), (new, coef, np.int32(d), out3))
@@ -402,8 +467,11 @@ def _irls_step(cp: Any, ks: dict, G: Any, bvec: Any, coef: Any, d: int, out3: An
     return new, change <= _IRLS_TOL * (1.0 + scale)
 
 
-def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[np.ndarray] = None, order: str = "radix") -> Optional[np.ndarray]:
-    """Device twin of ``_huber_irls_lstsq``: same arguments, same return (coefficient vector or None). ``order="bitonic"`` runs the earlier sort-based medians."""
+def huber_irls_lstsq_dev(
+    B: np.ndarray, y: np.ndarray, *, row_weight: Optional[np.ndarray] = None, order: str = "radix", normal: str = "tiled"
+) -> Optional[np.ndarray]:
+    """Device twin of ``_huber_irls_lstsq``: same arguments, same return (coefficient vector or None). ``order="bitonic"`` runs the earlier sort-based medians; ``normal="rows"`` runs the
+    one-row-per-thread normal-equation kernel (strided row loads), kept as the reference of the tiled kernel."""
     import cupy as cp
 
     n, d = int(B.shape[0]), int(B.shape[1]) if len(B.shape) == 2 else 0
@@ -449,17 +517,26 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
     bvec = gb[d * d :]
     gb_grid = _blocks(d * d + d, t_zero)
 
+    tile_threads = 128
+    tiled = normal == "tiled" and d * (d + 3) // 2 <= tile_threads
+    tile_shared = (tile_threads * (d + 1) + tile_threads) * 8
+    tile_grid_max = 8 * int(cp.cuda.Device().attributes["MultiProcessorCount"])
+
     def normal_equations(thr: float, weights: Any, use_weights: Any, resid_arg: Any) -> None:
         """Zero the accumulators and add the Huber-weighted normal equations of every row block."""
         ks["zero"](gb_grid, (t_zero,), (gb, np.int64(d * d + d)))
         for r0, r1 in blocks:
             Bb, yb = block_of(r0, r1)
+            if tiled:
+                grid = (min(tile_grid_max, (r1 - r0 + tile_threads - 1) // tile_threads),)
+                ks["normal_tiled"](grid, (tile_threads,), (Bb, yb, resid_arg[r0:r1], weights[r0:r1] if use_weights else weights, use_weights, float(thr), np.int64(r1 - r0), np.int32(d), G, bvec), shared_mem=tile_shared)  # launch-ok: tile = block size, grid-stride over row tiles, bounded by the entry count
+                continue
             ks["normal"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, resid_arg[r0:r1], weights[r0:r1] if use_weights else weights, use_weights, float(thr), np.int64(r1 - r0), np.int64(d), G, bvec))
 
     # Warm start: OLS with rows scaled by the row weight itself (not its root), as the host ``_ols_lstsq`` call does: the plain normal equations carry its square.
     Bd0, yd0 = block_of(*blocks[0])
     normal_equations(float("inf"), rw_arg * rw_arg if rw_dev is not None else rw_arg, has_rw, resid)
-    coef = _warm_start(cp, G, bvec, lambda: _svd_start(cp, Bd0 if len(blocks) == 1 else B, yd0 if len(blocks) == 1 else y, rw_dev))
+    coef, ill = _warm_start(cp, G, bvec, lambda: _svd_start(cp, Bd0 if len(blocks) == 1 else B, yd0 if len(blocks) == 1 else y, rw_dev))
     if coef is None:
         return None
     prev = coef
@@ -470,7 +547,7 @@ def huber_irls_lstsq_dev(B: np.ndarray, y: np.ndarray, *, row_weight: Optional[n
             ks["resid"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, coef, np.int64(r1 - r0), np.int64(d), resid[r0:r1]))
         s = _robust_scale(cp, ks, resid, sort_a, sort_b, scal, n, N, st, hist, t_sort, t_fill, order)
         normal_equations(_HUBER_C * s, rw_arg, has_rw, resid)
-        new, converged = _irls_step(cp, ks, G, bvec, coef, d, out3)
+        new, converged = _irls_step(cp, ks, G, bvec, coef, d, out3, ill)
         if new is None:  # singular re-solve or a non-finite iterate: host keeps the last good coefficient
             keep_prev = True
             break

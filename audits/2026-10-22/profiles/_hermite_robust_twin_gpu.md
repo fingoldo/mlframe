@@ -185,3 +185,14 @@ Launches per call: 521.0 kernel launches (5210 over 10 calls; the copies are lis
 | `dtrsv_init_up(int*, int)` | 0.015619 | 3.00% | 0.00% | 12.50% | 503.72MB/s | 216.07MB/s |
 
 Device peak 112 GB/s (GTX 1050 Ti, sm_61).
+
+## Tiled normal-equation kernel (2026-12-04)
+
+`huber_normal_tiled` replaces the one-row-per-thread `huber_normal` as the default (the earlier kernel stays behind `normal="rows"`). A block stages a 128-row tile in shared memory with coalesced loads of the row-major design, each thread owns one (entry, row subset) pair and one atomicAdd per entry closes the block. 1M rows x 6 columns, nvprof, 4 calls:
+
+| Kernel | Time per call | Global load efficiency | Achieved occupancy | DRAM read throughput |
+|---|---|---|---|---|
+| `huber_normal_double` | 8.52 ms | 25.88% | 0.965 | 8.38 GB/s |
+| `huber_normal_tiled_double` | 2.44 ms | 100.00% | 0.499 | 26.57 GB/s |
+
+Whole-call time of `huber_irls_lstsq_dev` at 1M rows: 0.133 -> 0.104 s at 6 columns, 0.390 -> 0.229 s at 12 columns. The entries are products `w * (Bp * Bq)` so a duplicated column gives identical entries; a rank-deficient system now takes the minimum-norm least-squares solve in every iteration, not only at the warm start.
