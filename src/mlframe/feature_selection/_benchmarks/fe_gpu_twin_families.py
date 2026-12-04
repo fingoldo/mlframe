@@ -22,7 +22,7 @@ TWIN_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     '_fe_auto_escalation_corr_twin_gpu': ('_fe_auto_escalation_corr_ktc', ('_fe_auto_escalation_corr_ktc._rank_corr_njit',)),
     '_fe_auto_escalation_proposers_twin_gpu': ('_fe_auto_escalation_proposers_ktc', ('_fe_auto_escalation_proposers_ktc._abs_corr_njit',)),
     '_fe_batched_mi_guards_twin_gpu': ('_fe_batched_mi_guards_ktc', ('_fe_batched_mi_guards_ktc._range_njit',)),
-    '_fe_credit_parsimony_twin_gpu': ('_fe_credit_parsimony_ktc', ()),
+    '_fe_credit_parsimony_twin_gpu': ('_fe_credit_parsimony_ktc', ('_numba_utils_fe_kernels.oof_squared_error_njit',)),
     '_fe_dominant_candidate_twin_gpu': ('_fe_dominant_candidate_ktc', ('_numba_utils_fe_kernels._code_entropy_njit',)),
     '_fe_gain_stats_twin_gpu': ('_fe_gain_stats_ktc', ('_fe_gain_stats._pointwise_mi_njit',)),
     '_fe_interaction_prerank_twin_gpu': ('_fe_interaction_prerank_ktc', ('_numba_utils_fe_kernels._abs_col_corr_njit',)),

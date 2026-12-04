@@ -77,6 +77,7 @@
     "_fe_cmi_redundancy_gate",
     "_fe_cmi_redundancy_null",
     "_fe_cpu_batch",
+    "_fe_credit_parsimony_twin_gpu",
     "_fe_dominant_candidate_twin_gpu",
     "_fe_edge_mi",
     "_fe_gain_stats_twin_gpu",
@@ -456,7 +457,6 @@
   },
   "pending": [
     "_fe_accuracy_gate_newton_twin_gpu",
-    "_fe_credit_parsimony_twin_gpu",
     "_fe_probe_ridge_twin_gpu",
     "_hermite_robust_twin_gpu",
     "_sliced_inverse_regression_fe_twin_gpu"
@@ -466,10 +466,6 @@
       "no numba CPU kernel",
       "no column-block streaming",
       "no profile record"
-    ],
-    "_fe_credit_parsimony_twin_gpu": [
-      "no numba CPU kernel",
-      "no column-block streaming"
     ],
     "_fe_probe_ridge_twin_gpu": [
       "no numba CPU kernel",

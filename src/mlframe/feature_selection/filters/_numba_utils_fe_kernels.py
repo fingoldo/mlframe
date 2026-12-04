@@ -360,3 +360,52 @@ def gram_rhs_njit(A, B, nchunk):
         for j in range(i):
             out[i, j] = out[j, i]
     return out, R.sum(0)
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def oof_squared_error_njit(design, y, folds, ridge, n_folds, nchunk):
+    """Per-row out-of-fold squared error of a ridge fit of ``y`` on an intercept and ``design`` (float64), folds given by ``folds`` (0..n_folds-1).
+
+    One parallel pass over row chunks accumulates, per fold, the held-out Gram and moment of ``[1, design, y]``; each fold's training system is the total minus its held-out part plus the ridge penalty
+    ``ridge * n`` on the slopes, solved with ``np.linalg.solve``; a second parallel pass gives each row's squared error under its own fold's weights. Faster than the BLAS form up to about 64 design columns.
+    """
+    n, k = design.shape
+    p = k + 1
+    Hc = np.zeros((nchunk, n_folds, p, p + 1))  # Intentional float64: Gram and moment of the ridge system in double precision
+    step = (n + nchunk - 1) // nchunk
+    for c in prange(nchunk):
+        z = np.empty(p + 1)  # Intentional float64: one row of [1, design, y]
+        for r in range(c * step, min(n, (c + 1) * step)):
+            f = folds[r]
+            z[0] = 1.0
+            for i in range(k):
+                z[i + 1] = design[r, i]
+            z[p] = y[r]
+            for i in range(p):
+                a = z[i]
+                for j in range(i, p + 1):
+                    Hc[c, f, i, j] += a * z[j]
+    H = Hc.sum(0)
+    tot = H.sum(0)
+    W = np.empty((n_folds, p))  # Intentional float64: weights in double precision
+    for f in range(n_folds):
+        A = np.empty((p, p))  # Intentional float64: training Gram of the fold
+        rhs = np.empty(p)  # Intentional float64: training moment of the fold
+        for i in range(p):
+            for j in range(i, p):
+                v = tot[i, j] - H[f, i, j]
+                A[i, j] = v
+                A[j, i] = v
+            rhs[i] = tot[i, p] - H[f, i, p]
+        for i in range(1, p):
+            A[i, i] += ridge * n
+        W[f] = np.linalg.solve(A, rhs)
+    out = np.empty(n)  # Intentional float64: squared errors in double precision
+    for r in prange(n):
+        w = W[folds[r]]
+        pred = w[0]
+        for i in range(k):
+            pred += w[i + 1] * design[r, i]
+        e = y[r] - pred
+        out[r] = e * e
+    return out
