@@ -333,3 +333,30 @@ def x_codes_host(v: np.ndarray, nbins: int = 10) -> np.ndarray:
     if u.shape[0]:
         return _codes_by_bisection(v, u, False)  # type: ignore[no-any-return]
     return _codes_by_bisection(v, np.quantile(v, np.linspace(0.0, 1.0, nbins + 1)[1:-1]), True)  # type: ignore[no-any-return]
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def gram_rhs_njit(A, B, nchunk):
+    """``(A'A, A'B)`` of a float64 design ``A`` (rows, p) and target ``B`` (rows, t): row chunks summed in parallel over the upper triangle, mirrored at the end.
+
+    Faster than BLAS ``A.T @ A`` for a narrow design on few rows (p up to about 16 at 10k rows); BLAS wins for wide designs.
+    """
+    n, p = A.shape
+    t = B.shape[1]
+    G = np.zeros((nchunk, p, p))  # Intentional float64: the Gram matrix squares the design's condition number
+    R = np.zeros((nchunk, p, t))  # Intentional float64: right-hand side in the same precision
+    step = (n + nchunk - 1) // nchunk
+    for c in prange(nchunk):
+        r1 = min(n, (c + 1) * step)
+        for r in range(c * step, r1):
+            for i in range(p):
+                a = A[r, i]
+                for j in range(i, p):
+                    G[c, i, j] += a * A[r, j]
+                for k in range(t):
+                    R[c, i, k] += a * B[r, k]
+    out = G.sum(0)
+    for i in range(p):
+        for j in range(i):
+            out[i, j] = out[j, i]
+    return out, R.sum(0)

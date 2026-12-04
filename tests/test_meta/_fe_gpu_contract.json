@@ -236,6 +236,7 @@
     "_relaxmrmr_pair_gpu",
     "_relaxmrmr_pair_loop",
     "_residual_rescue_fe",
+    "_residual_rescue_fe_twin_gpu",
     "_residual_rescue_gpu",
     "_residual_rescue_ktc",
     "_rolling_window_gpu",
@@ -457,7 +458,6 @@
     "_fe_credit_parsimony_twin_gpu",
     "_fe_probe_ridge_twin_gpu",
     "_hermite_robust_twin_gpu",
-    "_residual_rescue_fe_twin_gpu",
     "_sliced_inverse_regression_fe_twin_gpu",
     "_target_encoding_order_stats_twin_gpu"
   ],
@@ -481,9 +481,6 @@
       "no column-block streaming",
       "profile record has no occupancy",
       "profile record has no whole-GPU throughput / utilization figures"
-    ],
-    "_residual_rescue_fe_twin_gpu": [
-      "no numba CPU kernel"
     ],
     "_sliced_inverse_regression_fe_twin_gpu": [
       "no numba CPU kernel",

@@ -48,7 +48,7 @@ TWIN_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     '_pairs_setup_corr_twin_gpu': ('_pairs_setup_corr_ktc', ('_pairs_setup_corr_ktc._pairs_njit',)),
     '_periodic_fe_twin_gpu': ('_periodic_fe_ktc', ('_periodic_fe._modular_njit',)),
     '_random_fourier_features_fe_twin_gpu': ('_random_fourier_features_fe_ktc', ('_random_fourier_features_fe_ktc._rff_njit',)),
-    '_residual_rescue_fe_twin_gpu': ('_residual_rescue_ols_ktc', ()),
+    '_residual_rescue_fe_twin_gpu': ('_residual_rescue_ols_ktc', ('_numba_utils_fe_kernels.gram_rhs_njit',)),
     '_row_stat_fe_twin_gpu': ('_row_stat_fe_ktc', ('_row_stat_fe._standardise_t_njit',)),
     '_sliced_inverse_regression_fe_twin_gpu': ('_sliced_inverse_regression_ktc', ()),
     '_target_encoding_fe_twin_gpu': ('_target_encoding_fe_ktc', ('_numba_utils_fe_kernels._per_cat_centered_moments_njit',)),
