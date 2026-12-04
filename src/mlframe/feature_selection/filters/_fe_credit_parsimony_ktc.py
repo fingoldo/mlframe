@@ -34,7 +34,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     return design, y, rng.permutation(n) % FOLDS
 
 
-_SPEC, _auto = column_entry(__name__, "oof_squared_error_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-6, atol=1e-9, salt=2)
+_SPEC, _auto = column_entry(__name__, "oof_squared_error_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-6, atol=1e-9, salt=3)
 
 
 def oof_squared_error_auto(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:

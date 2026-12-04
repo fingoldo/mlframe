@@ -40,10 +40,10 @@ def _device_or_skip() -> object:
     return cp
 
 
-@pytest.mark.parametrize("gram", ["rows", "serial"])
+@pytest.mark.parametrize("gram", ["rows", "rows_full", "serial"])
 @pytest.mark.parametrize("n,k", [(2_000, 6), (5_000, 1), (1_500, 40)])
 def test_device_equals_host(gram, n, k):
-    """Both device kernels reproduce the host errors (double precision)."""
+    """The upper-triangle, the full-entry and the serial device kernels reproduce the host errors (double precision)."""
     cp = _device_or_skip()
     design, y, folds = _problem(n, k)
     got = cp.asnumpy(D.oof_squared_error_dev(design, y, folds, P.RIDGE, P.FOLDS, "double", gram))

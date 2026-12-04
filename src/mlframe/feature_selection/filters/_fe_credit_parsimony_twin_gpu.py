@@ -64,6 +64,26 @@ extern "C" __global__ void parsimony_fold_held_{REAL}(const {REAL}* __restrict__
     if (acc != 0.0) atomicAdd(&T[(long long)f * pp + q], acc);
 }
 
+// as parsimony_fold_held over the upper triangle only (i <= j: the sums are symmetric), one thread per entry of the triangle; the lower triangle is mirrored by the host
+extern "C" __global__ void parsimony_fold_held_tri_{REAL}(const {REAL}* __restrict__ Z, const int* __restrict__ folds,
+        const long long n, const int p1, const long long chunk, {ACC}* __restrict__ T)
+{
+    const int f = blockIdx.y;
+    const int q = blockIdx.z * blockDim.x + threadIdx.x;
+    if (q >= p1 * (p1 + 1) / 2) return;
+    int i = 0, rem = q;
+    while (rem >= p1 - i) { rem -= p1 - i; ++i; }
+    const int j = i + rem;
+    const long long r0 = (long long)blockIdx.x * chunk;
+    const long long r1 = min(n, r0 + chunk);
+    // Intentional float64: the fold Gram is accumulated in 64-bit, as the host solves in 64-bit
+    {ACC} acc = 0.0;
+    for (long long r = r0; r < r1; ++r) {
+        if (folds[r] == f) acc += ({ACC})Z[r * p1 + i] * ({ACC})Z[r * p1 + j];
+    }
+    if (acc != 0.0) atomicAdd(&T[((long long)f * p1 + i) * p1 + j], acc);
+}
+
 // row r: squared error of y under its own fold's weights W (F, p) on [1, design]
 extern "C" __global__ void parsimony_row_sqerr_{REAL}(const {REAL}* __restrict__ Z, const int* __restrict__ folds,
         const long long n, const int p1, const {REAL}* __restrict__ W, {REAL}* __restrict__ out)
@@ -91,13 +111,13 @@ def _kernels(cp: Any, real: str) -> tuple:
         if real not in _MODULES_BY_REAL:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
             mod = cp.RawModule(code=src, options=("--std=c++14",))
-            _MODULES_BY_REAL[real] = tuple(mod.get_function(f"parsimony_{n}_{real}") for n in ("fold_gram", "fold_held", "row_sqerr"))
+            _MODULES_BY_REAL[real] = tuple(mod.get_function(f"parsimony_{n}_{real}") for n in ("fold_gram", "fold_held", "row_sqerr", "fold_held_tri"))
         return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
 
 
 def _fold_sums(cp: Any, kernels: tuple, Zb: Any, fb: Any, nb: int, p1: int, F: int, gram: str, T: Any) -> None:
-    """Add the fold sums of one row block ``Zb`` to ``T`` ``(F, p1, p1)``: the held-out sums (``gram="rows"``) or the training sums (``gram="serial"``)."""
-    k_gram, k_held, _ = kernels
+    """Add the fold sums of one row block ``Zb`` to ``T`` ``(F, p1, p1)``: the held-out sums of the upper triangle (``gram="rows"``), of every entry (``gram="rows_full"``), or the training sums (``gram="serial"``)."""
+    k_gram, k_held, _, k_tri = kernels
     pp = p1 * p1
     if gram == "serial":
         Tb = cp.empty((F, p1, p1), dtype=cp.float64)  # Intentional float64: per-fold training sums in double precision
@@ -106,6 +126,10 @@ def _fold_sums(cp: Any, kernels: tuple, Zb: Any, fb: Any, nb: int, p1: int, F: i
         T += Tb
         return
     chunks = (nb + _ROWS_PER_CHUNK - 1) // _ROWS_PER_CHUNK
+    if gram == "rows":
+        tri_tiles = (p1 * (p1 + 1) // 2 + _TILE - 1) // _TILE
+        k_tri((chunks, F, tri_tiles), (_TILE,), (Zb, fb, cp.int64(nb), cp.int32(p1), cp.int64(_ROWS_PER_CHUNK), T))  # launch-ok: one thread per upper-triangle entry of a tile; the kernel has no per-block layout
+        return
     tiles = (pp + _TILE - 1) // _TILE
     k_held((chunks, F, tiles), (_TILE,), (Zb, fb, cp.int64(nb), cp.int32(p1), cp.int64(_ROWS_PER_CHUNK), T))  # launch-ok: one thread per (i, j) entry of a tile; the kernel has no per-block layout
 
@@ -113,7 +137,7 @@ def _fold_sums(cp: Any, kernels: tuple, Zb: Any, fb: Any, nb: int, p1: int, F: i
 def oof_squared_error_dev(design: Any, y: Any, folds: Any, ridge: float, folds_count: int, real: str = "double", gram: str = "rows") -> Any:
     """Device twin of ``oof_squared_error(design, y, folds)``: ``(n,)`` device array of the per-row out-of-fold squared errors.
 
-    ``ridge`` is the host's ``RIDGE`` and ``folds_count`` its ``FOLDS``, passed so the twin does not import the host module. ``gram="serial"`` selects the earlier one-thread-per-entry fold Gram kernel."""
+    ``ridge`` is the host's ``RIDGE`` and ``folds_count`` its ``FOLDS``, passed so the twin does not import the host module. ``gram="serial"`` selects the earlier one-thread-per-entry fold Gram kernel, ``gram="rows_full"`` the row-split held-out sums over every (i, j) entry (the upper triangle suffices: the sums are symmetric)."""
     import cupy as cp
 
     # Intentional float64: statistic kept in double precision for the selection comparison
@@ -140,6 +164,9 @@ def oof_squared_error_dev(design: Any, y: Any, folds: Any, ridge: float, folds_c
         if len(blocks) == 1:
             kept[0] = (Zb, fb)
         _fold_sums(cp, kernels, Zb, fb, r1 - r0, p1, F, gram, T)
+    if gram == "rows":
+        upper = cp.triu(cp.ones((p1, p1), dtype=cp.float64))  # Intentional float64: mask of the sums' dtype
+        T = T * upper + (T * (upper - cp.eye(p1, dtype=cp.float64))).swapaxes(1, 2)  # mirror the upper triangle into the lower
     if gram != "serial":
         T = T.sum(axis=0, keepdims=True) - T  # the training sums of a fold: the total of the held-out sums minus its own
     # Intentional float64: the penalty and the batched solve are in double precision

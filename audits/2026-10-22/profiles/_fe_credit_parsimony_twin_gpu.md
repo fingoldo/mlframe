@@ -58,3 +58,13 @@ Launches per call: 17.0 kernel launches (170 over 10 calls; the copies are liste
 | `cupy_copy__float64_float64` | 0.390394 | 43.73% | 75.38% | 77.76% | 30.596GB/s | 52.534GB/s |
 
 Device peak 112 GB/s (GTX 1050 Ti, sm_61).
+
+## Upper-triangle held-out sums (2026-12-04)
+
+`parsimony_fold_held_tri` sums only the entries with i <= j (the fold Gram is symmetric) and the host-side step mirrors them; the full-entry kernel stays behind `gram="rows_full"`. Whole-call `oof_squared_error_dev`, double, 5 folds, agreement with the full form 1.4e-14:
+
+| Rows x columns | Full entries | Upper triangle |
+|---|---|---|
+| 200000 x 8 | 9.5 ms | 6.9 ms |
+| 200000 x 30 | 47.6 ms | 33.2 ms |
+| 1000000 x 8 | 39.4 ms | 31.0 ms |
