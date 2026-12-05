@@ -134,3 +134,26 @@ def test_registered_frame_matrix_is_scored_from_the_frame_store(monkeypatch):
     np.testing.assert_allclose(second, want, rtol=1e-12, atol=1e-12)
     assert not any(n in s for s in sent), sent
     store.clear_frame_store()
+
+
+def test_stored_block_is_served_when_only_the_host_resident_verdict_picks_the_device(monkeypatch):
+    """A device-resident verdict without a measurement says host while the host-resident one (upload included) picks the device: a block the store already holds is then scored from the store, not uploaded again."""
+    import pandas as pd
+
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+
+    r = np.random.default_rng(3)
+    n = 20000
+    y = r.standard_normal(n)
+    frame = pd.DataFrame({f"c{j}": r.standard_normal(n).astype(np.float32) for j in range(4)})
+    monkeypatch.setattr(gpu, "use_device", lambda rows, data_in_residency="host", **k: data_in_residency == "host")
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    arr = host._registered_matrix(frame)
+    ranks = np.argsort(np.argsort(y, kind="stable"), kind="stable") + 1.0
+    vi = np.clip(np.floor(ranks / (n + 1.0) * 20).astype(np.int64), 0, 19)
+    got = host._stored_block_values(arr, np.arange(4), vi, 20)
+    assert got is not None
+    want = host._copula_block_values(np.ascontiguousarray(arr.T), vi, 20)
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-12)
+    store.clear_frame_store()
