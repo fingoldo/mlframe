@@ -64,6 +64,7 @@ from ._orthogonal_univariate_fe import generate_univariate_basis_features
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
+from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -165,17 +166,15 @@ _KSG_FRAME_BLOCK_BYTES = 128 * 1024 * 1024
 
 
 def _ksg_mi_frame(frame: pd.DataFrame, y_arr: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
-    """:func:`_ksg_mi_batch` of a frame's columns. A discrete target scores every column on its own noise stream, so the double-precision copy of the frame is made in column blocks of at most 128 MB
-    (458 MB at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block."""
+    """:func:`_ksg_mi_batch` of a frame's columns in the criterion dtype (the estimator scales and adds its noise in double precision from the widened values, on the device when it can). A discrete target scores every column
+    on its own noise stream, so the copy of the frame is made in column blocks of at most 128 MB (a 458 MB double copy at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block."""
     n, k = len(frame), frame.shape[1]
-    width = max(1, _KSG_FRAME_BLOCK_BYTES // max(1, 8 * n))
+    width = max(1, _KSG_FRAME_BLOCK_BYTES // max(1, 8 * n))  # sized by the double copy the estimator makes of a block
     if k <= width or not _is_discrete_target(y_arr):
-        # Intentional float64: the KSG estimator computes at double, matching the shared y-side prep
-        return _ksg_mi_batch(frame.to_numpy(dtype=np.float64), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+        return _ksg_mi_batch(frame.to_numpy(dtype=_crit_np_dtype()), y_arr, n_neighbors=n_neighbors, random_state=random_state)
     out = np.empty(k, dtype=np.float64)  # Intentional float64: MI output vector (output contract of the ranking consumers)
     for j0 in range(0, k, width):
-        # Intentional float64: the KSG estimator computes at double, matching the shared y-side prep
-        out[j0 : j0 + width] = _ksg_mi_batch(frame.iloc[:, j0 : j0 + width].to_numpy(dtype=np.float64), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+        out[j0 : j0 + width] = _ksg_mi_batch(frame.iloc[:, j0 : j0 + width].to_numpy(dtype=_crit_np_dtype()), y_arr, n_neighbors=n_neighbors, random_state=random_state)
     return out
 
 
@@ -231,7 +230,6 @@ def score_features_by_ksg_mi_uplift(
             "engineered_col", "source_col", "baseline_mi",
             "engineered_mi", "uplift",
         ])
-    # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
     raw_mi = _ksg_mi_frame(raw_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state))
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
     eng_mi = _ksg_mi_frame(engineered_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state))

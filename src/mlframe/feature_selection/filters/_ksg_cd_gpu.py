@@ -149,7 +149,12 @@ def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_d
     # one host copy of the block's columns (a plain row-wise copy, none when the block is the whole array), one upload, then the (rows, columns) to (columns, rows) transpose on the device with the coalesced tiled kernel;
     # the host transpose of this block took 180 ms of a 308 ms call at 100 columns x 100000 rows
     xd = _transpose_to_cm(cp.asarray(np.ascontiguousarray(host_block, dtype=real)))
-    order = _packed_f32_order(cp, xd) if np.dtype(real) == np.float32 else None
+    return _block_sums_device(cp, xd, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
+
+
+def _block_sums_device(cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
+    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (float32 or float64, consumed): sorted per column, then the kernel; the redo flags as described there."""
+    order = _packed_f32_order(cp, xd) if xd.dtype == np.float32 else None
     if order is None:
         order = device_argsort(xd, axis=1)
     xs = cp.take_along_axis(xd, order, axis=1)  # already C-contiguous (checked directly); the extra ascontiguousarray was a redundant copy
@@ -157,13 +162,42 @@ def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_d
     del xd
     width = xs.shape[0]
     redo = None
-    if np.dtype(real) == np.float32:
+    if xs.dtype == np.float32:
         redo = ((xs[:, 1:] == xs[:, :-1]).sum(axis=1) > _tie_pair_bound(n_kept)) | ~cp.isfinite(xs).all(axis=1)
     partial = partial_buf[:width]
-    kernel(cp, real, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ double red[256]` reduction buffer, not a tuned size
+    kernel(cp, xs.dtype.type, d_dev.dtype)(  # launch-ok: _THREADS=256 is the compile-time size of the kernel's `__shared__ double red[256]` reduction buffer, not a tuned size
         (_BLOCKS_PER_COLUMN, width), (_THREADS,), (xs, ds, np.int64(n_kept), counts_dev, np.int32(n_neighbors), psi_dev, partial)
     )
     return partial.sum(axis=1), redo
+
+
+class _ClassTables:
+    """The label-side inputs of one scoring call: which rows stay (classes of one member are dropped), the class sums formed on the host and the device copies of the labels, counts and psi table."""
+
+    def __init__(self, cp: Any, d: np.ndarray, n_classes: int, n_neighbors: int) -> None:
+        n = d.shape[0]
+        counts = np.bincount(d, minlength=n_classes).astype(np.int64)
+        self.keep = counts[d] > 1
+        self.n_kept = int(self.keep.sum())
+        self.n_neighbors = n_neighbors
+        if self.n_kept == 0:
+            return
+        # psi at integers 1..n via psi(m+1) = psi(m) + 1/m, as the host table
+        psi = np.zeros(n + 2)
+        psi[1] = -0.5772156649015329
+        psi[2:] = psi[1] + np.cumsum(1.0 / np.arange(1, n + 1))
+        multi = counts > 1
+        k_c = np.minimum(n_neighbors, counts - 1)
+        self.sum_k = float((counts[multi] * psi[k_c[multi]]).sum())
+        self.sum_cnt = float((counts[multi] * psi[counts[multi]]).sum())
+        self.psi = psi
+        self.d_dev = cp.asarray(np.ascontiguousarray(d[self.keep], dtype=np.int8 if (_i8_enabled() and int(n_classes) <= 127) else np.int32))
+        self.counts_dev = cp.asarray(counts.astype(np.int32))
+        self.psi_dev = cp.asarray(psi)
+
+    def mi(self, sum_m: np.ndarray) -> np.ndarray:
+        """The MI per column from the per-column sums of psi(m)."""
+        return np.asarray(np.maximum(self.psi[self.n_kept] + (self.sum_k - self.sum_cnt - sum_m) / self.n_kept, 0.0), dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
 
 
 @device_exclusive
@@ -175,22 +209,10 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
     try:
         import cupy as cp
 
-        counts = np.bincount(d, minlength=n_classes).astype(np.int64)
-        keep = counts[d] > 1
-        n_kept = int(keep.sum())
-        if n_kept == 0:
+        t = _ClassTables(cp, d, n_classes, n_neighbors)
+        if t.n_kept == 0:
             return np.zeros(n_cols)
-        # psi at integers 1..n via psi(m+1) = psi(m) + 1/m, as the host table
-        psi = np.zeros(n + 2)
-        psi[1] = -0.5772156649015329
-        psi[2:] = psi[1] + np.cumsum(1.0 / np.arange(1, n + 1))
-        multi = counts > 1
-        k_c = np.minimum(n_neighbors, counts - 1)
-        sum_k = float((counts[multi] * psi[k_c[multi]]).sum())
-        sum_cnt = float((counts[multi] * psi[counts[multi]]).sum())
-        d_dev = cp.asarray(np.ascontiguousarray(d[keep], dtype=np.int8 if (_i8_enabled() and int(n_classes) <= 127) else np.int32))
-        counts_dev = cp.asarray(counts.astype(np.int32))
-        psi_dev = cp.asarray(psi)
+        n_kept, keep, d_dev, counts_dev, psi_dev = t.n_kept, t.keep, t.d_dev, t.counts_dev, t.psi_dev
         f32 = _f32_enabled()
         free = device_room(cp)
         per_col = n_kept * (8 + 8 + 8 + 8 + 4)  # row-major upload, transposed values, sort order, sorted values, sorted labels
@@ -221,9 +243,64 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
                 # Intentional float64: the redo of the columns float32 cannot hold, in double precision
                 sums64, _ = _block_sums(cp, X_kept[:, c0 : c0 + width][:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
                 sum_m[c0 + redo_idx] = cp.asnumpy(sums64)
-        return np.asarray(np.maximum(psi[n_kept] + (sum_k - sum_cnt - sum_m) / n_kept, 0.0), dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
+        return t.mi(sum_m)
     except Exception as exc:
         log_throttle(logger, "ksg_cd_gpu.failed", logging.WARNING, "device KSG MI failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
+        return None
+
+
+def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any:
+    """The ``(width, rows)`` double-precision block of the columns of ``xd`` scaled to unit population std (a constant column by 1) with the Kraskov noise ``1e-10 * max(1, mean|x|) * draw`` added, then restricted to the
+    kept rows: the arithmetic of ``_ksg_cd_fast._prepare_columns`` on the device (the sums run as device reductions, so a value differs from the host's sequential one by rounding, far below the 1e-10 noise)."""
+    x = xd.astype(cp.float64)  # Intentional float64: the scaled columns and noise are double precision, as sklearn does; a float32 column widens exactly
+    mean = x.mean(axis=1, keepdims=True)
+    std = cp.sqrt(((x - mean) ** 2).mean(axis=1, keepdims=True))
+    std = cp.where(std == 0.0, 1.0, std)
+    x /= std
+    scale = 1e-10 * cp.maximum(1.0, cp.abs(x).mean(axis=1, keepdims=True))
+    x += scale * draw_dev[None, :]
+    return x if keep_idx is None else x[:, keep_idx]
+
+
+@device_exclusive
+def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int) -> Optional[np.ndarray]:
+    """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; float32 or float64, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
+    their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it."""
+    n, n_cols = X.shape
+    if n == 0 or n_cols == 0:
+        return None
+    try:
+        import cupy as cp
+
+        t = _ClassTables(cp, d, n_classes, n_neighbors)
+        if t.n_kept == 0:
+            return np.zeros(n_cols)
+        f32 = _f32_enabled()
+        per_col = n * (np.dtype(X.dtype).itemsize + 8 + 8 + 8 + 8 + 8 + 4)  # upload, transposed values, double copy and its temporaries, sort order, sorted values, sorted labels
+        block = int(max(1, min(n_cols, (_BUDGET_FRACTION * device_room(cp)) // per_col)))
+        draw_dev = cp.asarray(np.ascontiguousarray(draw, dtype=np.float64))  # Intentional float64: the noise is drawn in double precision
+        keep_idx = None if t.n_kept == n else cp.asarray(np.flatnonzero(t.keep))
+        partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: double-precision accumulator / output buffer: sums keep full precision
+        sum_m = np.empty(n_cols, dtype=np.float64)  # Intentional float64: the statistic of the blocks
+        for c0 in range(0, n_cols, block):
+            xd = _transpose_to_cm(cp.asarray(np.ascontiguousarray(X[:, c0 : c0 + block])))
+            x64 = _prepare_block_device(cp, xd, draw_dev, keep_idx)
+            del xd
+            width = x64.shape[0]
+            if not f32:
+                sums, _ = _block_sums_device(cp, x64, t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
+                sum_m[c0 : c0 + width] = cp.asnumpy(sums)
+                continue
+            sums, redo = _block_sums_device(cp, x64.astype(cp.float32), t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
+            sum_m[c0 : c0 + width] = cp.asnumpy(sums)
+            redo_idx = np.flatnonzero(cp.asnumpy(redo))
+            if redo_idx.size:
+                sums64, _ = _block_sums_device(cp, x64[cp.asarray(redo_idx)], t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
+                sum_m[c0 + redo_idx] = cp.asnumpy(sums64)
+            del x64
+        return t.mi(sum_m)
+    except Exception as exc:
+        log_throttle(logger, "ksg_cd_gpu.raw_failed", logging.WARNING, "device KSG MI of the raw columns failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 
 
@@ -285,4 +362,4 @@ from ._ktc_fallback import ktc_device_chooser as _ktc_device_chooser
 use_device = _ktc_device_chooser(__name__, "fe_ksg_cd_device")
 
 
-__all__ = ["mi_cd_columns_device", "use_device"]
+__all__ = ["mi_cd_columns_device", "mi_cd_columns_device_raw", "use_device"]
