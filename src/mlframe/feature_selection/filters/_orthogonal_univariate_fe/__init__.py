@@ -465,11 +465,19 @@ def _generate_univariate_basis_features_impl(
     from .._univariate_route_device import route_columns_on_device
 
     # The routing of all eligible columns in one device pass when the signal router applies (a column it cannot route is decided by the host router below).
-    _device_basis = route_columns_on_device(X, cols, y, degrees, _cols_auto, _aux_pool) if (basis == "auto" and basis_routing == "signal") else {}
+    _cells_on_device = os.environ.get("MLFRAME_UNIVARIATE_CELLS_DEVICE", "1").strip() != "0"
+    # the cells of the device-routed columns are built on the device too (float32; selection-equivalent to the host cells, see ``build_cells_on_device``), from the block that routed them
+    _device_cells: dict = {}
+    _device_basis = (
+        route_columns_on_device(X, cols, y, degrees, _cols_auto, _aux_pool, cells_sink=_device_cells if _cells_on_device else None, code=_BASIS_CODE)
+        if (basis == "auto" and basis_routing == "signal")
+        else {}
+    )
     from .._univariate_route_device import build_cells_on_device
 
-    # the cells of the device-routed columns are built on the device too (float32; selection-equivalent to the host cells, see ``build_cells_on_device``)
-    _device_cells = build_cells_on_device(X, _device_basis, degrees, _BASIS_CODE) if _device_basis and os.environ.get("MLFRAME_UNIVARIATE_CELLS_DEVICE", "1").strip() != "0" else {}
+    _unbuilt = {c: b for c, b in _device_basis.items() if c not in _device_cells}
+    if _unbuilt and _cells_on_device:
+        _device_cells.update(build_cells_on_device(X, _unbuilt, degrees, _BASIS_CODE))
     def _one_column(col):
         """The cells of one column (``{}`` when it is skipped, ``None`` once the fit deadline has passed); a column reads only its own data, so columns may run on the pool."""
         cells: dict = {}

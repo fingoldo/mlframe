@@ -75,3 +75,36 @@ def test_generator_output_is_the_same_with_and_without_the_device_pass(monkeypat
     for b in BASES:
         assert chosen_host[f"c_{b}"] == chosen_dev[f"c_{b}"]
     assert set(host.columns) >= {c for c in dev.columns if c.split("__")[0].startswith("c_")}
+
+
+def test_cells_built_inside_the_routing_block_equal_the_separate_build_and_cross_the_bus_once(monkeypatch):
+    """With a cell sink the routing block builds its own cells: they equal ``build_cells_on_device`` of the same routing, no column is uploaded a second time, and the routed bases are unchanged."""
+    cp = pytest.importorskip("cupy")
+    require_cuda_device()
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _BASIS_CODE
+    from mlframe.feature_selection.filters._univariate_route_device import build_cells_on_device
+
+    monkeypatch.setenv("MLFRAME_BASIS_CELLS_DEVICE", "1")
+    X, y = _frame()
+    plain = route_columns_on_device(X, list(X.columns), y, (2, 3), True, None)
+    separate = build_cells_on_device(X, plain, (2, 3), _BASIS_CODE)
+
+    uploaded = []
+    real = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the bytes of every host array that goes up."""
+        if isinstance(a, np.ndarray) and a.ndim == 2:
+            uploaded.append(a.nbytes)
+        return real(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    sink: dict = {}
+    fused = route_columns_on_device(X, list(X.columns), y, (2, 3), True, None, cells_sink=sink, code=_BASIS_CODE)
+    assert fused == plain
+    assert sum(uploaded) <= len(plain) * N * 4 + 1
+    assert set(sink) == set(separate)
+    for col, cells in separate.items():
+        assert set(sink[col]) == set(cells)
+        for name, v in cells.items():
+            np.testing.assert_array_equal(sink[col][name], v)
