@@ -55,3 +55,13 @@ Columns are keyed by (frame, column name): a host matrix built from a frame is r
 The earlier 400 MB store at 100000 x 1000 cost 56 s (277 s against 221 s); now the wall is level with the off side, the order of the two runs (off first, cold caches) is worth up to 30 s of noise at this size, so no wall win is claimed. The H2D saving is 638 MB, about 0.1 s of bus time.
 
 Further A/B with the sites wired (`frame_store_ab.py`, off first): 100000 x 100 wall 40.2 / 40.6 s, H2D 1437 -> 1322 MB; 20000 x 1000 wall 148.3 / 138.0 s, H2D 5040 -> 4394 MB; the store never lost on wall and saved 7 to 13 percent of the bytes. It is therefore on by default for frames that fit its budget (15 percent of the device memory; `frame_fits`), `MLFRAME_FE_FRAME_STORE=0` switches it off, `1` forces it for any size. Default fit at 100000 x 1000: H2D 8575 MB against 9614 MB off, D2H 843 MB, wall 212.6 s against 185.6 to 204.7 s off (the run-to-run spread at this size is of that order), selection [2, 3, 4] in both.
+
+## Later steps at 100000 x 1000 (default fit)
+
+H2D / D2H in MB, selection [2, 3, 4] unchanged at every step: store + tied ranks + device Gram 8498 / 843; k-fold 8262; modular codes 7902; engineered KSG columns kept out of the store (one-shot columns pushed the raw ones out of the budget, which uploaded them again) 7500; operand cache takes its missing columns from the store (same device array, one copy) 6951; JMIM candidate codes uploaded once for all reference chunks 6410; column scan reads the tagged subsample columns from the store 6170 / 839.
+
+A profile with `FIT_TRANSFERS_FORWARD=_quantile_codes_gpu` reads 10070 MB: the wrapper changes the routing of the pair binning, so it is a different run, not the fit's number.
+
+### Tried and reverted: the basis expansion tagged and registered in the store
+
+The expansion the basis memo hands to every orthogonal scorer is the same 30000 x 2000 matrix (240 MB) uploaded by the KSG, bootstrap and k-fold scorers each. Tagging it by the memo key (`attrs`) and registering it with the store so the second and third scorer read the first's device columns gave H2D 7541 MB and D2H 1201 MB against 6170 / 839 MB: the 240 MB beside the 400 MB frame and the 120 MB subsample exceeds the 600 MB budget, the raw columns were evicted and uploaded again (`frame_columns` 567 -> 1207 MB), and the smaller free VRAM moved the pair binning to the path that uploads its candidate matrix (`gpu_discretize_codes_host` 0 -> 1449 MB). Without a larger budget (more VRAM load) or the expansion built on the device, sharing it through the store loses.
