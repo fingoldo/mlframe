@@ -66,6 +66,17 @@ def order1_maxt_gpu_circuit_breaker_tripped() -> bool:
 _PERMNULL_TILE_CELLS = 24_000_000  # cc * pb * n upper bound (int64 cells); ~192MB per (joint) buffer
 
 
+def _narrow_codes(codes: Any, cap: int) -> Any:
+    """The host integer code array ``codes`` (values below ``cap``) as ``uint8`` / ``uint16`` when ``cap`` allows, else unchanged; a device array or a non-integer array is returned as it is."""
+    if not isinstance(codes, np.ndarray) or codes.dtype.kind not in "iu" or cap <= 0:
+        return codes
+    if cap <= 256 and codes.dtype.itemsize > 1:
+        return codes.astype(np.uint8)
+    if cap <= 65536 and codes.dtype.itemsize > 2:
+        return codes.astype(np.uint16)
+    return codes
+
+
 def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, joint_card: np.ndarray, h_x: np.ndarray, mm_bias: np.ndarray, h_y: float, y_perms: Any, inv_n: float) -> np.ndarray:
     """Resident cupy twin of :func:`_permutation_null._pooled_gain_floor_perms_njit`. Same signature; returns
     a host ``(nperm,)`` double array of the per-shuffle MAX corrected marginal MI over the candidate pool.
@@ -83,10 +94,13 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
     if nperm == 0 or ncand == 0:
         return np.zeros(nperm, dtype=np.float64)  # Intentional float64: MI statistic output compared at full precision
 
-    d_scaled = cp.asarray(scaled_flat)  # (ncand*n,) int (>=0 joint base codes)
-    d_yperms = cp.asarray(y_perms)  # (nperm, n) int (>=0 class codes)
-    d_off = cp.asarray(offsets, dtype=cp.int64)  # (ncand+1,) int64 flat segment offsets
     jc_host = np.asarray(joint_card, dtype=np.int64)  # (ncand,) per-candidate joint cardinality (host)
+    # a candidate's scaled code is x * nbins_y < its joint cardinality and a class code is below nbins_y <= that cardinality: the codes cross the bus in the narrowest unsigned type that holds the largest
+    # cardinality (the joint-count kernel reads both at their own width), and a non-integer or out-of-range input goes up as it is
+    cap = int(jc_host.max()) if jc_host.size else 0
+    d_scaled = cp.asarray(_narrow_codes(scaled_flat, cap))  # (ncand*n,) int (>=0 joint base codes)
+    d_yperms = cp.asarray(_narrow_codes(y_perms, cap))  # (nperm, n) int (>=0 class codes)
+    d_off = cp.asarray(offsets, dtype=cp.int64)  # (ncand+1,) int64 flat segment offsets
     d_hx = cp.asarray(h_x, dtype=cp.float64)  # Intentional float64: plug-in entropy terms accumulated in f64 (ncand,) marginal H(x)
     d_mm = cp.asarray(mm_bias, dtype=cp.float64)  # Intentional float64: plug-in entropy terms accumulated in f64 (ncand,) Miller-Madow bias
     h_y = float(h_y)
