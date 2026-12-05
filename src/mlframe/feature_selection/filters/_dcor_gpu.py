@@ -72,7 +72,9 @@ def _f64_on_device(cp: Any, a: Any) -> Any:
     """``a`` as a contiguous double array on the device: a device array (a stage whose block is already resident) is widened in place of a host round trip, a host array is uploaded."""
     if isinstance(a, cp.ndarray):
         return cp.ascontiguousarray(a, dtype=cp.float64)  # Intentional float64: dCor moments in double
-    return cp.asarray(np.ascontiguousarray(a, dtype=np.float64))  # Intentional float64: dCor moments in double
+    from ._device_upload_f64 import upload_as_float64
+
+    return upload_as_float64(cp, a)  # a float32 host block crosses the bus as float32 and is widened here (exact); Intentional float64: dCor moments in double
 
 
 def dcor_columns_gpu(xs: np.ndarray, b: np.ndarray) -> "Optional[tuple[np.ndarray, np.ndarray]]":
