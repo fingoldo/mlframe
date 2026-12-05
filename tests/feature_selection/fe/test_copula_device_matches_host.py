@@ -100,3 +100,37 @@ def test_device_fault_falls_back_to_none(monkeypatch):
 
     monkeypatch.setattr(gpu, "device_room", broken)
     assert gpu.copula_columns_device(cols, vi, 20) is None
+
+
+def test_registered_frame_matrix_is_scored_from_the_frame_store(monkeypatch):
+    """A registered raw matrix is scored from the frame store's columns with the host-upload values, and a second scoring sends no column block to the device."""
+    import pandas as pd
+
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+
+    r = np.random.default_rng(1)
+    n = 20000
+    y = r.standard_normal(n)
+    frame = pd.DataFrame({f"c{j}": r.standard_normal(n).astype(np.float32) for j in range(6)})
+    frame["c0"] = (frame["c0"] + y).astype(np.float32)
+    monkeypatch.setattr(gpu, "use_device", lambda *a, **k: True)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
+    want = host._copula_mi_batch(frame.to_numpy(dtype=np.float32), y, n_bins=20)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    first = host._copula_mi_batch(host._registered_matrix(frame), y, n_bins=20)
+    sent: list = []
+    real = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Record the shapes of the 2-D host blocks copied to the device."""
+        if isinstance(obj, np.ndarray) and obj.ndim == 2:
+            sent.append(obj.shape)
+        return real(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    second = host._copula_mi_batch(host._registered_matrix(frame), y, n_bins=20)
+    np.testing.assert_allclose(first, want, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(second, want, rtol=1e-12, atol=1e-12)
+    assert not any(n in s for s in sent), sent
+    store.clear_frame_store()
