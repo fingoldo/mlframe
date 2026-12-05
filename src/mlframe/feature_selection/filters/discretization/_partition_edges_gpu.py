@@ -16,6 +16,7 @@ from typing import Any, Optional
 import numpy as np
 
 from .._device_sort_safe import releases_cached_blocks
+from .._fe_frame_device_store import device_block
 
 from ._partition_codes_gpu import edge_codes_block_device
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
@@ -39,6 +40,14 @@ def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarr
     """numpy's linear-quantile interpolation (``_lerp``) of the order statistics ``lower`` / ``upper`` at the fractions ``t``, in double precision: ``(b, q)`` arrays in, ``(b, q)`` edges out."""
     diff = upper - lower
     return np.asarray(np.where(t >= 0.5, upper - diff * (1.0 - t), lower + diff * t))
+
+
+def _block_rows(cp: Any, arr: np.ndarray, rows_in: "np.ndarray | None", j0: int, j1: int) -> Any:
+    """The columns ``j0:j1`` of ``arr`` as a device ``(columns, rows)`` matrix, one contiguous row per column: the frame store's columns when ``arr`` is a registered frame matrix, else the upload."""
+    dev = device_block(arr[:, j0:j1])
+    if dev is not None:
+        return cp.ascontiguousarray(dev.T)
+    return cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
 
 
 @releases_cached_blocks
@@ -75,7 +84,7 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
         for j0 in range(0, k, col_block):
             j1 = min(k, j0 + col_block)
             b = j1 - j0
-            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)  # (b, n), one contiguous row per column
+            xd = _block_rows(cp, arr, rows_in, j0, j1)  # (b, n), one contiguous row per column
             if not bool(cp.isfinite(xd).all()):
                 return None
             bits = (xd + cp.float32(0.0)).view(cp.uint32)  # + 0.0 reads -0.0 as 0.0, as the comparisons do

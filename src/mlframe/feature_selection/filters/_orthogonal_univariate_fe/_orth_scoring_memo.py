@@ -128,6 +128,7 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
 
     The KSG gate and the ensemble scorer compute the same columns (the raw columns and the engineered pool) with the same ``k`` and seed; with the memo the second is a lookup.
     The key normalises the column to double precision, so a single- and a double-precision copy of the same values share an entry (the kernel widens to double either way)."""
+    from .._fe_frame_device_store import select_columns
     from .._ksg_cd_fast import ksg_mi_discrete_target_columns
 
     _memo = _SCORING_MEMO["cache"]
@@ -149,7 +150,7 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
         else:
             out[j] = hit
     if missing:
-        fresh = ksg_mi_discrete_target_columns(np.ascontiguousarray(X[:, missing]), y_codes, n_neighbors=int(n_neighbors), random_state=int(random_state))
+        fresh = ksg_mi_discrete_target_columns(select_columns(X, missing), y_codes, n_neighbors=int(n_neighbors), random_state=int(random_state))
         for j, v in zip(missing, np.asarray(fresh).tolist()):
             out[j] = v
             _memo[keys[j]] = float(v)

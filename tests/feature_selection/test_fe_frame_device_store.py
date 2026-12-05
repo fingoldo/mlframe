@@ -96,3 +96,134 @@ def test_off_unless_switched_on(monkeypatch):
     monkeypatch.delenv("MLFRAME_FE_FRAME_STORE")
     X = _frame()
     assert fs.frame_columns([X["c0"].to_numpy()]) is None
+
+
+def _host_matrix(X: pd.DataFrame) -> np.ndarray:
+    """The registered float32 host copy of the whole frame."""
+    host = X.to_numpy(dtype=np.float32)
+    fs.register_matrix(host, X, list(X.columns))
+    return host
+
+
+def test_upload_block_of_a_registered_matrix_comes_from_the_store_and_equals_the_host_block(monkeypatch):
+    """A column slice of a registered host matrix is read through the frame's stored columns: values equal the host block, the second ask crosses the bus no more."""
+    X = _frame()
+    host = _host_matrix(X)
+    seen = _count_uploads(monkeypatch)
+    first = fs.upload_block(cp, host, 1, 5)
+    np.testing.assert_array_equal(cp.asnumpy(first), host[:, 1:5])
+    assert first.flags.c_contiguous
+    uploads = list(seen)
+    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, host, 2, 4)), host[:, 2:4])
+    assert seen == uploads, "columns held by the store crossed the bus again"
+
+
+def test_a_selected_copy_stays_registered_under_its_names(monkeypatch):
+    """``select_columns`` copies columns of a registered matrix and the copy still reads through the store: no new upload, the right columns."""
+    X = _frame()
+    host = _host_matrix(X)
+    fs.upload_block(cp, host, 0, 6)
+    seen = _count_uploads(monkeypatch)
+    sub = fs.select_columns(host, [4, 1, 3])
+    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, sub, 0, 3)), X[["c4", "c1", "c3"]].to_numpy())
+    assert seen == [], seen
+
+
+def test_a_transposed_stack_is_served_too():
+    """The column-major matrix the categoriser builds (a transposed stack of the columns) is a registered owner's view; its slices map to the right columns."""
+    X = _frame()
+    host = np.ascontiguousarray(np.stack([X[c].to_numpy() for c in X.columns])).T
+    fs.register_matrix(host, X, list(X.columns))
+    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, host, 2, 5)), host[:, 2:5])
+    assert fs.device_block(host[:, 2:5]) is not None
+
+
+def test_a_matrix_edited_after_registration_is_uploaded_not_served():
+    """A host matrix whose sampled rows no longer equal the frame's (a filled NaN, an in-place edit) is uploaded as it is."""
+    X = _frame()
+    host = X.to_numpy(dtype=np.float32).copy()
+    fs.register_matrix(host, X, list(X.columns))
+    host[:] = 7.0
+    assert fs.device_block(host[:, 1:3]) is None
+    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, host, 1, 3)), host[:, 1:3])
+
+
+def test_unregistered_copies_and_row_slices_are_not_served():
+    """Only whole-height column slices of a registered matrix map to frame columns."""
+    X = _frame()
+    host = _host_matrix(X)
+    assert fs.device_block(host.copy()[:, 0:2]) is None
+    assert fs.device_block(host[10:50, 0:2]) is None
+    assert fs.device_block(host.astype(np.float64)[:, 0:2]) is None
+
+
+def test_registry_is_inert_when_the_store_is_off(monkeypatch):
+    """Switched off, registration records nothing and the block is uploaded as before."""
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
+    X = _frame()
+    host = _host_matrix(X)
+    assert fs.device_block(host[:, 0:3]) is None
+    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, host, 0, 3)), host[:, 0:3])
+
+
+def _site_results(monkeypatch, mode: str) -> tuple:
+    """``(bootstrap LCBs, KSG MI, partition edges, host bytes uploaded)`` of the three raw-column sites for one frame with the store ``mode``."""
+    from mlframe.feature_selection.filters._orthogonal_bootstrap_mi_fe import baseline_lcb_by_bootstrap_mi
+    from mlframe.feature_selection.filters._orthogonal_ksg_mi_fe import _ksg_mi_frame
+    from mlframe.feature_selection.filters.discretization._partition_edges_gpu import quantile_order_stats_device
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", mode)
+    fs.clear_frame_store()
+    X = _frame(60000, 24)
+    y = (X["c0"].to_numpy() + np.random.default_rng(2).standard_normal(len(X)) > 0).astype(np.int64)
+    sent = [0]
+    real = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Count the host bytes of one copy to the device."""
+        if isinstance(obj, np.ndarray):
+            sent[0] += obj.nbytes
+        return real(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    boot = baseline_lcb_by_bootstrap_mi(X, y, n_boot=4)
+    ksg = _ksg_mi_frame(X, y, n_neighbors=3, random_state=0)
+    host = np.ascontiguousarray(np.stack([X[c].to_numpy() for c in X.columns])).T
+    fs.register_matrix(host, X, list(X.columns))
+    edges = quantile_order_stats_device(host, 10)
+    assert edges is not None
+    return boot, ksg, edges[0], sent[0]
+
+
+def test_bootstrap_ksg_and_partition_share_the_frames_stored_columns(monkeypatch):
+    """The three raw-column sites return the same values with the store on, and the frame crosses the bus once instead of three times."""
+    off = _site_results(monkeypatch, "0")
+    on = _site_results(monkeypatch, "1")
+    for a, b in zip(off[:3], on[:3]):
+        np.testing.assert_array_equal(a, b)
+    frame_bytes = 60000 * 24 * 4
+    assert off[3] >= 3 * frame_bytes
+    assert on[3] < 1.5 * frame_bytes + (4 << 20), (off[3], on[3])
+
+
+def test_tagged_subsample_copies_share_the_stored_columns(monkeypatch):
+    """Stage frames that are copies of one subsample (each with a memory of its own) carry the rows signature in ``attrs``; the second copy reads the first's device columns, a copy whose values differ is uploaded."""
+    X = _frame()
+    first = X.iloc[:2000].reset_index(drop=True)
+    second = X.iloc[:2000].reset_index(drop=True)
+    for frame in (first, second):
+        frame.attrs[fs.ROWS_ATTR] = "rows-A"
+    host = _host_matrix(first)
+    seen = _count_uploads(monkeypatch)
+    a = fs.frame_matrix(first, ["c1", "c2"], np.float32)
+    uploads = list(seen)
+    assert uploads, "the first read must upload"
+    b = fs.frame_matrix(second[["c2", "c1"]], ["c2", "c1"], np.float32)
+    assert seen == uploads, "an equal copy of the subsample crossed the bus again"
+    np.testing.assert_array_equal(cp.asnumpy(b), second[["c2", "c1"]].to_numpy())
+    other = first.copy()
+    other["c1"] = other["c1"] + 1.0
+    other.attrs[fs.ROWS_ATTR] = "rows-A"
+    got = fs.frame_matrix(other, ["c1"], np.float32)
+    np.testing.assert_array_equal(cp.asnumpy(got)[:, 0], other["c1"].to_numpy())
+    assert a is not None and host is not None

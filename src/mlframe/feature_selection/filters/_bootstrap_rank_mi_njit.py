@@ -21,6 +21,7 @@ from numba import njit, prange
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 from ._cache_release import register_cache_releaser
+from ._fe_frame_device_store import select_columns
 
 __all__ = ["bootstrap_rank_mi"]
 
@@ -428,7 +429,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
                 mi_t, done_t, ok_t = tied
                 rest = np.flatnonzero(ok_t & ~done_t)
                 if rest.size:
-                    mi_r, ok_r = bootstrap_rank_mi(np.ascontiguousarray(arr[:, rest]), y, rep_rows, n_bins, try_tied_device=False)
+                    mi_r, ok_r = bootstrap_rank_mi(select_columns(arr, rest), y, rep_rows, n_bins, try_tied_device=False)
                     mi_t[:, rest] = mi_r
                     ok_t[rest] = ok_r
                 return mi_t, ok_t
@@ -445,7 +446,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
                 rest = np.flatnonzero(~done)
                 counts_t, cum = prep["counts_t"], prep["cum"]
                 with parallel_kernel_entry(), _memory_capped_threads(n):
-                    mi_rest, ok_rest = _bootstrap_rank_mi_f32(np.ascontiguousarray(arr[:, rest]).view(np.uint32), y_codes, n_classes, idx, lens, binpos, counts_t, cum, int(n_bins), _tile_for(int(rest.size), n))
+                    mi_rest, ok_rest = _bootstrap_rank_mi_f32(select_columns(arr, rest).view(np.uint32), y_codes, n_classes, idx, lens, binpos, counts_t, cum, int(n_bins), _tile_for(int(rest.size), n))
                 mi_dev[:, rest] = mi_rest
                 done[rest] = np.asarray(ok_rest)
                 return mi_dev, done

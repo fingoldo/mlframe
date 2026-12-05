@@ -74,6 +74,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 from ._cache_release import register_cache_releaser
+from ._fe_frame_device_store import register_matrix, select_columns
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
@@ -182,7 +183,7 @@ def _replicate_mi(arr: np.ndarray, y_arr: np.ndarray, rep_rows: "list[np.ndarray
         if v is not None:
             out[:, j] = v
     if missing:
-        sub = arr if len(missing) == arr.shape[1] else np.ascontiguousarray(arr[:, missing])
+        sub = arr if len(missing) == arr.shape[1] else select_columns(arr, missing)
         fresh = _replicate_mi_uncached(sub, y_arr, rep_rows, nbins)
         out[:, missing] = fresh
         with _REPLICATE_MEMO_LOCK:
@@ -223,6 +224,7 @@ def baseline_lcb_by_bootstrap_mi(raw_X: pd.DataFrame, y: np.ndarray, *, n_boot: 
     from ._fe_usability_signal import _crit_np_dtype
 
     raw_arr = raw_X.to_numpy(dtype=_crit_np_dtype())
+    register_matrix(raw_arr, raw_X, list(raw_X.columns))
     n_boot_eff = max(1, int(n_boot))
     sample_n = max(2, round(float(sample_fraction) * n))
     reps = seeded_bootstrap_rows(int(seed), y_arr, n, sample_n, n_boot_eff)
@@ -344,6 +346,7 @@ def score_features_by_bootstrap_mi(
     from ._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     raw_arr = raw_X.to_numpy(dtype=_dt)
+    register_matrix(raw_arr, raw_X, list(raw_X.columns))
     eng_arr = engineered_X.to_numpy(dtype=_dt)
 
     n_boot_eff = max(1, int(n_boot))

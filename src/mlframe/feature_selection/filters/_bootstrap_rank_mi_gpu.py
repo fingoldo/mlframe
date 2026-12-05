@@ -22,6 +22,7 @@ from ._ktc_fallback import device_from_rows
 
 from ._raw_module_cache import RawModuleCache
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # (thrust aborts the process on a short pool)
+from ._fe_frame_device_store import upload_block
 from ._fe_gpu_vram import pool_column_block
 from ._gpu_resident_select_kernels import _transpose_to_cm
 from ._kernel_types import render
@@ -239,7 +240,7 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             width = c1 - c0
             # (columns, rows) block built on the device by the coalesced tiled transpose; ONE sort of the whole block: the 64-bit key is the column index above the order-preserving key of the value
             # (-0.0 made +0.0 so equal values have equal keys), so the sorted array holds every column's sorted rows one after the other and the per-column sort launches are gone
-            xd = _transpose_to_cm(cp.asarray(np.ascontiguousarray(arr[:, c0:c1]))) + np.float32(0.0)
+            xd = _transpose_to_cm(upload_block(cp, arr, c0, c1)) + np.float32(0.0)
             finite = cp.isfinite(xd).all(axis=1)
             bits = xd.view(cp.uint32)
             mono = cp.where(bits >> 31 == 1, ~bits, bits | np.uint32(0x80000000)).astype(cp.uint64)

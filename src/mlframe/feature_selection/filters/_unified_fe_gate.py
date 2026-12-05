@@ -346,9 +346,12 @@ def raw_mi_noise_floor(
         # STRICT path uses -> byte-identical per-column MI -> byte-identical median+MAD floor. None on any cupy
         # failure / non-strict -> the EXACT host scorer below (byte-identical default path untouched).
         from ._numba_utils import rows_to_columns
+        from ._fe_frame_device_store import register_matrix
         from ._resident_raw_mi import resident_raw_baseline_mi
 
         arr = rows_to_columns(rows)
+        if is_pandas(raw_X):
+            register_matrix(arr, raw_X, list(num_cols))  # the frame store serves the baseline's device block when it holds these columns
         raw_mi = resident_raw_baseline_mi(arr, y_bin, ("raw_noise_floor", tuple(num_cols)), nbins=nbins)
         if raw_mi is None:
             raw_mi = _mi_classif_batch(arr, y_bin, nbins=nbins)

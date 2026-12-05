@@ -165,16 +165,25 @@ def _ksg_mi_batch(
 _KSG_FRAME_BLOCK_BYTES = 128 * 1024 * 1024
 
 
+def _frame_block(frame: pd.DataFrame, j0: int, j1: int) -> np.ndarray:
+    """The criterion-dtype host matrix of the columns ``j0:j1`` of ``frame``, registered under their names so the device scorer reads the frame store's columns instead of uploading the block."""
+    from ._fe_frame_device_store import register_matrix
+
+    host = frame.iloc[:, j0:j1].to_numpy(dtype=_crit_np_dtype())
+    register_matrix(host, frame, list(frame.columns[j0:j1]))
+    return host
+
+
 def _ksg_mi_frame(frame: pd.DataFrame, y_arr: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
     """:func:`_ksg_mi_batch` of a frame's columns in the criterion dtype (the estimator scales and adds its noise in double precision from the widened values, on the device when it can). A discrete target scores every column
     on its own noise stream, so the copy of the frame is made in column blocks of at most 128 MB (a 458 MB double copy at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block."""
     n, k = len(frame), frame.shape[1]
     width = max(1, _KSG_FRAME_BLOCK_BYTES // max(1, 8 * n))  # sized by the double copy the estimator makes of a block
     if k <= width or not _is_discrete_target(y_arr):
-        return _ksg_mi_batch(frame.to_numpy(dtype=_crit_np_dtype()), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+        return _ksg_mi_batch(_frame_block(frame, 0, k), y_arr, n_neighbors=n_neighbors, random_state=random_state)
     out = np.empty(k, dtype=np.float64)  # Intentional float64: MI output vector (output contract of the ranking consumers)
     for j0 in range(0, k, width):
-        out[j0 : j0 + width] = _ksg_mi_batch(frame.iloc[:, j0 : j0 + width].to_numpy(dtype=_crit_np_dtype()), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+        out[j0 : j0 + width] = _ksg_mi_batch(_frame_block(frame, j0, j0 + width), y_arr, n_neighbors=n_neighbors, random_state=random_state)
     return out
 
 
