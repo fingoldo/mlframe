@@ -611,7 +611,7 @@ def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_bin
     if missing:
         sub = X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing])
         fresh = np.asarray(_mi_classif_batch_uncached(sub, y, nbins=nbins, rank_binning=rank_binning)).ravel()
-        if len(missing) == X.shape[1] and fresh.dtype == np.float64:
+        if len(missing) == X.shape[1] and fresh.dtype == np.float64:  # Intentional float64: the memo stores the double-precision MI values
             column_mi_store(keys, fresh.tolist())
             return fresh
         column_mi_store([keys[j] for j in missing], fresh.tolist())

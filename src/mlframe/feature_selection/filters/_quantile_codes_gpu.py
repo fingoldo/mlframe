@@ -343,27 +343,68 @@ def quantile_codes_block_auto(v: np.ndarray, n_bins: int, codes: np.ndarray, nx:
     if host_kernel is None:
         from ._numba_utils import quantile_codes_block as host_kernel
 
-    forced = os.environ.get("MLFRAME_QUANTILE_CODES_DEVICE", "").strip()
-    # ``host_consumer``: the caller reads the codes on the host whatever path makes them, so the strict-resident bound (which keeps a bulk device-to-host copy out of a resident pipeline) does not
-    # apply and the measured crossover decides (384 x 30000: 0.26 s on the device against 0.68 s on the host kernel inside the grouped-quantile scorer)
-    bound = DEVICE_MIN_ELEMENTS if host_consumer else _device_min_elements()
-    use_device = (forced == "1") if forced in ("0", "1") else (v.dtype == np.float32 and int(v.shape[0]) * int(v.shape[1]) >= bound)
-    if use_device:
+    if _device_wanted(v.dtype, int(v.shape[0]) * int(v.shape[1]), host_consumer):
         try:
             if quantile_codes_block_gpu(v, n_bins, codes, nx):
                 return
         except Exception as exc:
             logger.warning("device quantile codes failed (%s: %s); using the host kernel", type(exc).__name__, exc)
-            try:
-                import cupy as _cp
-
-                if isinstance(exc, _cp.cuda.memory.OutOfMemoryError):
-                    from ._fe_gpu_vram import note_gpu_oom
-
-                    note_gpu_oom()  # this call site adaptively shrinks its own block (pool_column_block) but can still OOM; arm the shared cooldown for other call sites.
-            except Exception:  # nosec B110 - best-effort cooldown note, never let it mask the original failure
-                logger.debug("GPU out-of-memory cooldown note failed", exc_info=True)
+            _note_oom(exc)
     host_kernel(v, n_bins, codes, nx)
 
 
-__all__ = ["quantile_codes_block_gpu", "quantile_codes_block_auto", "quantile_codes_resident_f32", "quantile_codes_resident_f32_device"]
+def _device_wanted(dtype: Any, elements: int, host_consumer: bool = False) -> bool:
+    """Whether a block of ``elements`` values of ``dtype`` is coded on the device: ``MLFRAME_QUANTILE_CODES_DEVICE=0|1`` forces it, else a float32 block of at least the measured crossover.
+
+    ``host_consumer``: the caller reads the codes on the host whatever path makes them, so the strict-resident bound (which keeps a bulk device-to-host copy out of a resident pipeline) does not
+    apply and the measured crossover decides (384 x 30000: 0.26 s on the device against 0.68 s on the host kernel inside the grouped-quantile scorer)."""
+    forced = os.environ.get("MLFRAME_QUANTILE_CODES_DEVICE", "").strip()
+    if forced in ("0", "1"):
+        return forced == "1"
+    return bool(dtype == np.float32 and elements >= (DEVICE_MIN_ELEMENTS if host_consumer else _device_min_elements()))
+
+
+def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> bool:
+    """Fill ``codes`` ``(columns, n)`` int16 and ``nx`` for the columns of ``arr`` ``(n, columns)`` float32 when ``arr`` is a matrix the frame store or the cell registry can rebuild on the device: each block of at
+    most 256 columns is taken from the store (or built from the stored raw columns) instead of uploaded, and coded by the resident radix coder. ``False`` (nothing to do, the caller codes ``arr``) when ``arr`` is not
+    registered, the store is off, the size does not reach the device bound or the device is unusable; a block the store cannot serve is uploaded."""
+    n, k = int(arr.shape[0]), int(arr.shape[1])
+    if arr.ndim != 2 or n < 2 or k == 0 or not _device_wanted(arr.dtype, n * k):
+        return False
+    from ._fe_cells_device import cells_of
+    from ._fe_frame_device_store import _enabled, columns_of, device_block
+
+    if not _enabled() or (columns_of(arr) is None and cells_of(arr) is None):
+        return False
+    try:
+        import cupy as cp
+
+        block = min(_quantile_codes_column_block(cp, n), 256)
+        for c0 in range(0, k, block):
+            c1 = min(k, c0 + block)
+            dev = device_block(arr[:, c0:c1])
+            v_dev = cp.ascontiguousarray(dev.T) if dev is not None else cp.asarray(np.ascontiguousarray(arr[:, c0:c1].T))
+            del dev
+            quantile_codes_resident_f32(cp, v_dev, int(n_bins), codes[c0:c1], nx[c0:c1])
+            del v_dev
+        return True
+    except Exception as exc:
+        logger.warning("device quantile codes of stored columns failed (%s: %s); using the host path", type(exc).__name__, exc)
+        _note_oom(exc)
+        return False
+
+
+def _note_oom(exc: Exception) -> None:
+    """Arm the shared out-of-memory cooldown when ``exc`` is a device allocation failure."""
+    try:
+        import cupy as _cp
+
+        if isinstance(exc, _cp.cuda.memory.OutOfMemoryError):
+            from ._fe_gpu_vram import note_gpu_oom
+
+            note_gpu_oom()  # the call sites shrink their own blocks (pool_column_block) but can still OOM; arm the shared cooldown for the others
+    except Exception:  # nosec B110 - best-effort cooldown note, never let it mask the original failure
+        logger.debug("GPU out-of-memory cooldown note failed", exc_info=True)
+
+
+__all__ = ["quantile_codes_block_gpu", "quantile_codes_block_auto", "quantile_codes_resident_f32", "quantile_codes_resident_f32_device", "quantile_codes_stored_columns"]

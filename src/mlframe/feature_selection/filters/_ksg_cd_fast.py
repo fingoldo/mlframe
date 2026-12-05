@@ -247,7 +247,7 @@ def ksg_mi_discrete_target_columns(X: np.ndarray, y: np.ndarray, *, n_neighbors:
     # the columns are independent (scaling, noise and the MI are all per column), so they go through in blocks whose float64 copy stays within ``_COLUMNS_BLOCK_BYTES``: at 30000 x 3018 the whole copy was 725 MB, and
     # several of these calls run at once on the stage threads
     p = int(X.shape[1])
-    if X.dtype in (np.float32, np.float64) and n > 0 and p > 0:
+    if X.dtype in (np.float32, np.float64) and n > 0 and p > 0:  # Intentional float64: the two widths the blocked path takes
         from ._ksg_cd_gpu import mi_cd_columns_device_raw, use_device
 
         # the scaling and the noise run on the device: the columns cross the bus once in their own type instead of as a double-precision host copy (and again, for the columns float32 cannot hold)

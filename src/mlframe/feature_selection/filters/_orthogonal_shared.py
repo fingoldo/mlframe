@@ -20,12 +20,12 @@ def _full_edge_codes(arr: np.ndarray, nbins: int, out: np.ndarray) -> np.ndarray
 
     With every edge distinct the dedup and the two-edge special case below do nothing, so the codes equal the numpy path's; a column with tied edges is left to it."""
     from ._numba_utils import quantile_codes_block
-    from ._quantile_codes_gpu import quantile_codes_block_auto
+    from ._quantile_codes_gpu import quantile_codes_block_auto, quantile_codes_stored_columns
 
-    v = np.ascontiguousarray(arr.T)
-    codes = np.empty(v.shape, dtype=np.int16)
-    nx = np.empty(v.shape[0], dtype=np.int64)
-    quantile_codes_block_auto(v, nbins, codes, nx, host_kernel=quantile_codes_block)
+    codes = np.empty((arr.shape[1], arr.shape[0]), dtype=np.int16)
+    nx = np.empty(arr.shape[1], dtype=np.int64)
+    if not quantile_codes_stored_columns(arr, nbins, codes, nx):  # a registered matrix is read from the device store, block by block, not transposed and uploaded
+        quantile_codes_block_auto(np.ascontiguousarray(arr.T), nbins, codes, nx, host_kernel=quantile_codes_block)
     full: np.ndarray = nx == nbins
     out[:, full] = codes[full].T
     return full

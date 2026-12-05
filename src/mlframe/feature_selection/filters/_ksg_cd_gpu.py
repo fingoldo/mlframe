@@ -154,7 +154,7 @@ def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_d
 
 
 def _block_sums_device(cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
-    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (float32 or float64, consumed): sorted per column, then the kernel; the redo flags as described there."""
+    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (single or double precision, consumed): sorted per column, then the kernel; the redo flags as described there."""
     order = _packed_f32_order(cp, xd) if xd.dtype == np.float32 else None
     if order is None:
         order = device_argsort(xd, axis=1)
@@ -265,7 +265,7 @@ def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any
 
 @device_exclusive
 def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int) -> Optional[np.ndarray]:
-    """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; float32 or float64, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
+    """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; single or double precision, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
     their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it."""
     n, n_cols = X.shape
     if n == 0 or n_cols == 0:

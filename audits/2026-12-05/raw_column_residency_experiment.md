@@ -67,3 +67,11 @@ Further steps, same selection: pre-transform, greedy candidate and extra-basis b
 ### Tried and reverted: the basis expansion tagged and registered in the store
 
 The expansion the basis memo hands to every orthogonal scorer is the same 30000 x 2000 matrix (240 MB) uploaded by the KSG, bootstrap and k-fold scorers each. Tagging it by the memo key (`attrs`) and registering it with the store so the second and third scorer read the first's device columns gave H2D 7541 MB and D2H 1201 MB against 6170 / 839 MB: the 240 MB beside the 400 MB frame and the 120 MB subsample exceeds the 600 MB budget, the raw columns were evicted and uploaded again (`frame_columns` 567 -> 1207 MB), and the smaller free VRAM moved the pair binning to the path that uploads its candidate matrix (`gpu_discretize_codes_host` 0 -> 1449 MB). Without a larger budget (more VRAM load) or the expansion built on the device, sharing it through the store loses.
+
+## Quantile codes of registered matrices (2026-12-06)
+
+`quantile_bin_batched` coded the jmim candidate matrices (30000 x 2000 engineered cells, 30000 x 1000 raw/support columns, float32) by transposing them on the host and uploading the transpose: 360 MB.
+`_bin_columns` now records the matrix with the frame store (`register_matrix` for a frame's own columns, `register_cells` for an expansion of `raw_X`), and `_full_edge_codes` asks
+`quantile_codes_stored_columns` first: each block of at most 256 columns comes from the store (or is built from the stored raw columns) and goes through the resident radix coder.
+100000 x 1000 default: H2D 4490 -> 4130 MB, D2H 847 MB, selection [2, 3, 4], wall 204 s, out-of-memory messages unchanged (2). The float64 matrices of the three-gate scorer take the host kernel and never crossed the bus.
+Codes of engineered cells are computed from the device-built cells, which differ from the host cells by float32 rounding (about 3e-5): a value within that of a bin edge can change bin (test bound: under 0.1% of cells).

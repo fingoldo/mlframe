@@ -249,7 +249,7 @@ _DEVICE_WIDEN_MAX_BYTES = 64 << 20
 
 
 def _widens_on_device(src: Any, target: Any) -> bool:
-    """Whether the host array ``src`` is best converted to ``target`` on the device: the conversion is an exact widening (``float32`` to ``float64``, ``int8`` to ``int64``) and the narrow plus the wide copy
+    """Whether the host array ``src`` is best converted to ``target`` on the device: the conversion is an exact widening (single to double precision, ``int8`` to ``int64``) and the narrow plus the wide copy
     are small enough to sit on the device together. The bus then carries the narrow bytes."""
     s, t = _np.dtype(src.dtype), _np.dtype(target)
     return bool(s != t and s.itemsize < t.itemsize and _np.can_cast(s, t, "safe") and int(src.size) * (s.itemsize + t.itemsize) <= _DEVICE_WIDEN_MAX_BYTES)

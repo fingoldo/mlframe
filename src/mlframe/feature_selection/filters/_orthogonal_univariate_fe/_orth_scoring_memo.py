@@ -210,7 +210,9 @@ def cached_quantile_codes(X: np.ndarray, *, nbins: int, method: str, compute: "C
     out: list = [memo.get(k) for k in keys]
     missing = [j for j, v in enumerate(out) if v is None]
     if missing:
-        fresh = compute(X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing]))
+        from mlframe.feature_selection.filters._fe_frame_device_store import select_columns
+
+        fresh = compute(X if len(missing) == X.shape[1] else select_columns(X, missing))  # the copy stays registered with the frame store
         for j, codes in zip(missing, fresh):
             arr = np.asarray(codes)
             arr.flags.writeable = False

@@ -128,8 +128,19 @@ def _batched_code_columns(arr: np.ndarray, nbins: int) -> list[np.ndarray]:
     return [np.ascontiguousarray(codes[:, j]) for j in range(codes.shape[1])]
 
 
+def _register_binned(arr: np.ndarray, df: pd.DataFrame, raw: "pd.DataFrame | None", names: list) -> None:
+    """Record the host matrix ``arr`` of ``df`` with the frame store: as the frame's own columns, or as the basis cells of ``raw``."""
+    from ._fe_cells_device import register_cells
+    from ._fe_frame_device_store import register_matrix
+
+    if raw is None:
+        register_matrix(arr, df, names)
+    else:
+        register_cells(arr, raw, names)
+
+
 def _bin_columns(
-    df: pd.DataFrame, nbins: int,
+    df: pd.DataFrame, nbins: int, raw: "pd.DataFrame | None" = None,
 ) -> tuple[list[np.ndarray], list[int], list[str]]:
     """Quantile-bin every column of ``df``; return (bins, nbins_per_col, names).
 
@@ -139,6 +150,9 @@ def _bin_columns(
     Constant columns collapse to a single bin (``k_j = 1``) - the JMIM
     scorer then yields zero on that pair, which is the right "no signal"
     reading.
+
+    ``raw``: the frame whose columns ``df`` expands (``df`` is its engineered cells); ``None`` when ``df`` holds the frame's own columns. The matrix handed to the batched binner is recorded with the frame store under
+    that key, so the device coder reads its columns from the store (or builds the cells there) instead of uploading them.
 
     Layer 86 fast path: routes to :func:`_bin_columns_batched` when the
     DataFrame has 2+ all-finite numeric columns (the common case for
@@ -161,6 +175,7 @@ def _bin_columns(
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
 
     if arr64 is not None and np.isfinite(arr64).all():
+        _register_binned(arr64, df, raw, names)
         # Codes per column from the fit-scoped memo shared with tc's binner (the same batched quantile, same nbins, same code dtype).
         code_cols = cached_quantile_codes(arr64, nbins=int(nbins), method="quantile", compute=lambda a: _batched_code_columns(a, int(nbins)))
         ks = [(int(c.max()) + 1) if c.shape[0] else 1 for c in code_cols]
@@ -395,7 +410,7 @@ def score_features_by_jmim(
     K_y = max(1, K_y)
 
     eng_bins, eng_ks, eng_names = _bin_columns(
-        engineered_X, nbins=int(n_bins),
+        engineered_X, nbins=int(n_bins), raw=raw_X,
     )
 
     # Layer 86 optimization: pre-coerce y_bin to int64 ONCE and re-use
