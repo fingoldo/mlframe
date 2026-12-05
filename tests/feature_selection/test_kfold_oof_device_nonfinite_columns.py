@@ -37,3 +37,35 @@ def test_split_columns_match_host_fold(monkeypatch):
         want = M._kfold_one_fold(test_idx, n, y, raw, eng, raw.shape[1], eng.shape[1], 10)
         np.testing.assert_allclose(got[0], want[0], atol=1e-6)
         np.testing.assert_allclose(got[1], want[1], atol=1e-6)
+
+
+def test_folds_of_one_matrix_upload_it_once(monkeypatch):
+    """Every fold of a matrix scores from one resident copy: the host matrix crosses H2D once, not once per fold."""
+    pytest.importorskip("cupy")
+    if _cuda_device_count() == 0:
+        pytest.skip("no CUDA device")
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _kfold_oof_mi_gpu as K
+
+    rng = np.random.default_rng(11)
+    n = 6000
+    arr = rng.standard_normal((n, 7)).astype(np.float32)
+    y = (arr[:, 0] + 0.5 * rng.standard_normal(n) > 0).astype(np.int64)
+    idx = rng.permutation(n)
+    uploaded: list = []
+    real_asarray = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Record the byte size of every host array handed to ``cp.asarray``."""
+        if isinstance(obj, np.ndarray):
+            uploaded.append(int(obj.nbytes))
+        return real_asarray(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    for f in range(3):
+        test_idx = np.sort(idx[f::3])
+        train_idx = np.setdiff1d(np.arange(n), test_idx)
+        got = K.fold_mi_device(arr, train_idx, test_idx, (y[test_idx] > 0).astype(np.int64), 10)
+        assert got is not None and got.shape == (7,)
+    assert sum(1 for b in uploaded if b >= arr.nbytes) == 1
