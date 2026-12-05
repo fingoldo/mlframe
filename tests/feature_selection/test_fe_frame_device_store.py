@@ -223,6 +223,21 @@ def test_bootstrap_ksg_and_partition_share_the_frames_stored_columns(monkeypatch
     assert on[3] < 1.5 * frame_bytes + (4 << 20), (off[3], on[3])
 
 
+def test_one_shot_engineered_frame_does_not_enter_the_store(monkeypatch):
+    """The KSG scorer of an engineered frame (one-shot columns) uploads them without storing: the raw columns the store holds are not pushed out by them, and the values equal the stored form's."""
+    from mlframe.feature_selection.filters._orthogonal_ksg_mi_fe import _ksg_mi_frame
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    fs.clear_frame_store()
+    X = _frame(20000, 6)
+    y = (X["c0"].to_numpy() > 0).astype(np.int64)
+    kept = _ksg_mi_frame(X, y, n_neighbors=3, random_state=0, stored=False)
+    assert fs._BYTES[0] == 0 and not fs._STORE
+    stored = _ksg_mi_frame(X, y, n_neighbors=3, random_state=0)
+    assert fs._BYTES[0] > 0
+    np.testing.assert_array_equal(kept, stored)
+
+
 def test_tagged_subsample_copies_share_the_stored_columns(monkeypatch):
     """Stage frames that are copies of one subsample (each with a memory of its own) carry the rows signature in ``attrs``; the second copy reads the first's device columns, a copy whose values differ is uploaded."""
     X = _frame()
