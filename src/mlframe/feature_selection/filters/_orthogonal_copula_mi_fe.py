@@ -459,8 +459,12 @@ def score_features_by_copula_mi_uplift(
         _registered_matrix(raw_X), y_arr, n_bins=int(n_bins), y_side=_y_side,
     )
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
+    from ._fe_cells_device import register_cells
+
+    eng_arr = engineered_X.to_numpy(dtype=_crit_np_dtype())
+    register_cells(eng_arr, raw_X, list(engineered_X.columns))  # the device rebuilds the cells from the stored raw columns instead of uploading them
     eng_mi = _copula_mi_batch(
-        engineered_X.to_numpy(dtype=_crit_np_dtype()), y_arr, n_bins=int(n_bins), y_side=_y_side,
+        eng_arr, y_arr, n_bins=int(n_bins), y_side=_y_side,
     )
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):

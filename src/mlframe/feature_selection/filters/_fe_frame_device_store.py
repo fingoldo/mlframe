@@ -296,6 +296,12 @@ def select_columns(host: np.ndarray, idx: Any) -> np.ndarray:
         got = columns_of(host)
         if got is not None:
             register_matrix(sub, got[0], [got[1][int(j)] for j in np.arange(host.shape[1])[idx]])
+        else:
+            from ._fe_cells_device import cells_of, register_cells
+
+            cells = cells_of(host)
+            if cells is not None:
+                register_cells(sub, cells[0], [cells[1][int(j)] for j in np.arange(host.shape[1])[idx]])
     return sub
 
 
@@ -323,7 +329,11 @@ def device_block(block: np.ndarray) -> Any:
     if not _enabled():
         return None
     got = columns_of(block)
-    if got is None or block.shape[1] == 0:
+    if got is None:
+        from ._fe_cells_device import cells_block
+
+        return cells_block(block)  # a registered engineered matrix: its cells are built on the device from the stored raw columns
+    if block.shape[1] == 0:
         return None
     frame, names, dtype = got
     if not matches_frame([block[:, j] for j in range(block.shape[1])], frame, names):

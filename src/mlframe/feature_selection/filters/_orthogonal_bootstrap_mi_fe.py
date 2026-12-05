@@ -74,6 +74,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 from ._cache_release import register_cache_releaser
+from ._fe_cells_device import register_cells
 from ._fe_frame_device_store import register_matrix, select_columns
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -348,6 +349,7 @@ def score_features_by_bootstrap_mi(
     raw_arr = raw_X.to_numpy(dtype=_dt)
     register_matrix(raw_arr, raw_X, list(raw_X.columns))
     eng_arr = engineered_X.to_numpy(dtype=_dt)
+    register_cells(eng_arr, raw_X, list(engineered_X.columns))  # the device rebuilds the cells from the stored raw columns instead of uploading them
 
     n_boot_eff = max(1, int(n_boot))
     sample_n = max(2, round(float(sample_fraction) * n))

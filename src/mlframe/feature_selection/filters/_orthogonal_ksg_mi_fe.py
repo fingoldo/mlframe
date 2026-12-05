@@ -165,7 +165,7 @@ def _ksg_mi_batch(
 _KSG_FRAME_BLOCK_BYTES = 128 * 1024 * 1024
 
 
-def _frame_block(frame: pd.DataFrame, j0: int, j1: int, stored: bool = True) -> np.ndarray:
+def _frame_block(frame: pd.DataFrame, j0: int, j1: int, stored: bool = True, raw: "pd.DataFrame | None" = None) -> np.ndarray:
     """The criterion-dtype host matrix of the columns ``j0:j1`` of ``frame``; ``stored`` registers it under the column names so the device scorer reads the frame store's columns instead of uploading the block
     (a frame of one-shot engineered columns is not registered: the store would keep columns nothing reads again and push the raw ones out)."""
     from ._fe_frame_device_store import register_matrix
@@ -173,19 +173,23 @@ def _frame_block(frame: pd.DataFrame, j0: int, j1: int, stored: bool = True) -> 
     host: np.ndarray = frame.iloc[:, j0:j1].to_numpy(dtype=_crit_np_dtype())
     if stored:
         register_matrix(host, frame, list(frame.columns[j0:j1]))
+    elif raw is not None:
+        from ._fe_cells_device import register_cells
+
+        register_cells(host, raw, list(frame.columns[j0:j1]))  # the device rebuilds the cells from the stored raw columns instead of uploading them
     return host
 
 
-def _ksg_mi_frame(frame: pd.DataFrame, y_arr: np.ndarray, *, n_neighbors: int, random_state: int, stored: bool = True) -> np.ndarray:
+def _ksg_mi_frame(frame: pd.DataFrame, y_arr: np.ndarray, *, n_neighbors: int, random_state: int, stored: bool = True, raw: "pd.DataFrame | None" = None) -> np.ndarray:
     """:func:`_ksg_mi_batch` of a frame's columns in the criterion dtype (the estimator scales and adds its noise in double precision from the widened values, on the device when it can). A discrete target scores every column
     on its own noise stream, so the copy of the frame is made in column blocks of at most 128 MB (a 458 MB double copy at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block."""
     n, k = len(frame), frame.shape[1]
     width = max(1, _KSG_FRAME_BLOCK_BYTES // max(1, 8 * n))  # sized by the double copy the estimator makes of a block
     if k <= width or not _is_discrete_target(y_arr):
-        return _ksg_mi_batch(_frame_block(frame, 0, k, stored), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+        return _ksg_mi_batch(_frame_block(frame, 0, k, stored, raw), y_arr, n_neighbors=n_neighbors, random_state=random_state)
     out = np.empty(k, dtype=np.float64)  # Intentional float64: MI output vector (output contract of the ranking consumers)
     for j0 in range(0, k, width):
-        out[j0 : j0 + width] = _ksg_mi_batch(_frame_block(frame, j0, j0 + width, stored), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+        out[j0 : j0 + width] = _ksg_mi_batch(_frame_block(frame, j0, j0 + width, stored, raw), y_arr, n_neighbors=n_neighbors, random_state=random_state)
     return out
 
 
@@ -243,7 +247,7 @@ def score_features_by_ksg_mi_uplift(
         ])
     raw_mi = _ksg_mi_frame(raw_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state))
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
-    eng_mi = _ksg_mi_frame(engineered_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state), stored=False)
+    eng_mi = _ksg_mi_frame(engineered_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state), stored=False, raw=raw_X)
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):
         source = source_of_engineered_name(eng_name)

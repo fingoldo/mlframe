@@ -77,6 +77,7 @@ from mlframe.utils.env_flags import env_int
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
 import pandas as pd
 
+from ._fe_cells_device import register_cells
 from ._fe_frame_device_store import register_matrix, select_columns
 from ._orthogonal_shared import coerce_y_classif
 from ._orthogonal_univariate_fe import (
@@ -575,6 +576,7 @@ def score_features_by_kfold_oof_mi(
     raw_arr = raw_X.to_numpy(dtype=_dt)
     register_matrix(raw_arr, raw_X, list(raw_X.columns))
     eng_arr = engineered_X.to_numpy(dtype=_dt)
+    register_cells(eng_arr, raw_X, list(engineered_X.columns))  # the device rebuilds the cells from the stored raw columns instead of uploading them
 
     fold_test_idx = _stratified_fold_indices(y_arr, n_folds_eff, seed)
     raw_fold_mis: list[np.ndarray] = []
