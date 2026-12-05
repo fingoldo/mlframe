@@ -261,7 +261,7 @@ def _build_extra_basis_matrix_gpu(cp, raw_X: pd.DataFrame, names, meta: dict, co
     _sources = [src for src in dict.fromkeys(meta[nm].get("src") for nm in names if nm in meta) if src is not None and src in raw_X.columns]
     for _b0 in range(0, len(_sources), 128):
         _part = _sources[_b0 : _b0 + 128]
-        op_cache.update(zip(_part, resident_operands([np.ascontiguousarray(np.asarray(raw_X[c].to_numpy(), dtype=_dt)) for c in _part], dtype=_dt)))
+        op_cache.update(zip(_part, resident_operands([np.ascontiguousarray(np.asarray(raw_X[c].to_numpy(), dtype=_dt)) for c in _part], dtype=_dt, frame=raw_X, names=_part)))
 
     def _raw(src):
         """Device column for raw source ``src``, uploading + caching it once via the shared resident-operand cache."""

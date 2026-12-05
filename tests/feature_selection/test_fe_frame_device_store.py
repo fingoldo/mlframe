@@ -285,6 +285,22 @@ def test_column_scan_reads_the_tagged_subsample_columns_from_the_store(monkeypat
     np.testing.assert_array_equal(hi[f], hhi[f])
 
 
+def test_rows_form_is_the_transpose_of_the_matrix_form(monkeypatch):
+    """``frame_matrix(..., rows=True)`` is the ``(k, n)`` device matrix of the same stored columns: its transpose equals the ``(n, k)`` form and the frame crosses the bus once for both."""
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    fs.clear_frame_store()
+    X = _frame()
+    names = ["c3", "c0", "c5"]
+    seen = _count_uploads(monkeypatch)
+    cols_form = fs.frame_matrix(X, names, np.float32)
+    uploads = list(seen)
+    rows_form = fs.frame_matrix(X, names, np.float32, rows=True)
+    assert seen == uploads, "the second form uploaded again"
+    assert rows_form.shape == (3, len(X))
+    np.testing.assert_array_equal(cp.asnumpy(rows_form).T, cp.asnumpy(cols_form))
+    np.testing.assert_array_equal(cp.asnumpy(rows_form), X[names].to_numpy().T)
+
+
 def test_a_column_that_does_not_cast_makes_the_store_decline_not_raise():
     """A nullable column with a missing value cannot be cast to float32 on its own: the store returns ``None`` and the caller builds the host matrix."""
     X = _frame()

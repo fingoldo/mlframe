@@ -208,8 +208,8 @@ def frame_tags(frame: Any, names: Sequence[Any]) -> "list | None":
     return None if token is None else [(token, str(c)) for c in names]
 
 
-def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
-    """The ``(n, k)`` device matrix of the columns ``names`` of the pandas ``frame`` (column ``j`` is ``frame[names[j]]``), assembled on the device from the stored columns; ``None`` when the store does
+def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None, rows: bool = False) -> Any:
+    """The ``(n, k)`` device matrix (``(k, n)`` with ``rows``) of the columns ``names`` of the pandas ``frame`` (column ``j`` is ``frame[names[j]]``), assembled on the device from the stored columns; ``None`` when the store does
     not apply (the caller builds and uploads the host matrix). The matrix is a fresh array in the caller's pool; the stored columns stay."""
     try:
         import cupy as cp
@@ -227,6 +227,8 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
         return None
     if cols is None:
         return None
+    if rows:
+        return cp.stack(cols, axis=0)
     return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
 
 
