@@ -34,6 +34,22 @@ class CandidateCodePool(dict):
         else:
             super().__setitem__(name, cp.asnumpy(narrow))
 
+    def put_block(self, names: Sequence[str], codes: Sequence[Any], narrow_dtype: Any) -> None:
+        """:meth:`put` of a block of candidates: those that fit the device share stay on the device, the others are read back as ONE ``(k, n)`` narrow block (one transfer instead of one per candidate)."""
+        cp = self._cp
+        spilled: "list[tuple[str, Any]]" = []
+        for nm, c in zip(names, codes):
+            narrow = c.astype(narrow_dtype, copy=False)
+            if int(narrow.nbytes) <= self._device_left:
+                self._device_left -= int(narrow.nbytes)
+                super().__setitem__(nm, cp.array(narrow, copy=True))
+            else:
+                spilled.append((nm, narrow))
+        if spilled:
+            host = cp.asnumpy(cp.stack([nr for _nm, nr in spilled]))
+            for row, (nm, _nr) in zip(host, spilled):
+                super().__setitem__(nm, row)
+
     def _widen(self, stored: Any) -> Any:
         """The int64 device array of one stored narrow column."""
         cp = self._cp
@@ -89,8 +105,7 @@ def bin_candidate_pool(
             return None
         for nm, fp in zip(part_names, fingerprints(cp, codes)):
             fps[nm] = int(fp)
-        for nm, c in zip(part_names, codes):
-            pool.put(nm, c, narrow_dtype)
+        pool.put_block(part_names, list(codes), narrow_dtype)
         del codes
     return pool, fps
 

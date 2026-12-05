@@ -60,3 +60,22 @@ def test_stack_gives_the_columns_in_order_with_one_upload_for_the_host_part(monk
         assert len(uploads) <= 1, uploads
     plain = {nm: cp.asarray(np.arange(5, dtype=np.int64) + i) for i, nm in enumerate("ab")}
     np.testing.assert_array_equal(cp.asnumpy(P.stack_candidates(plain, ["b", "a"])), np.stack([np.arange(5) + 1, np.arange(5)], axis=1))
+
+
+def test_host_spill_of_a_block_is_one_read_back(monkeypatch):
+    """A block of 6 candidates spilled to the host is read back as one transfer, and the stored codes equal the one-by-one ``put`` ones."""
+    monkeypatch.setattr(P, "_DEVICE_POOL_BYTES", 0)
+    rng = np.random.default_rng(2)
+    cols = [cp.asarray(rng.integers(0, 12, 2500)) for _ in range(6)]
+    names = [f"c{i}" for i in range(6)]
+    calls: list = []
+    orig = cp.asnumpy
+    monkeypatch.setattr(cp, "asnumpy", lambda a, *x, **k: (calls.append(tuple(a.shape)), orig(a, *x, **k))[1])
+    block = P.CandidateCodePool(cp, 0)
+    block.put_block(names, cols, np.uint8)
+    assert calls == [(6, 2500)]
+    single = P.CandidateCodePool(cp, 0)
+    for nm, c in zip(names, cols):
+        single.put(nm, c, np.uint8)
+    for nm in names:
+        np.testing.assert_array_equal(cp.asnumpy(block[nm]), cp.asnumpy(single[nm]))
