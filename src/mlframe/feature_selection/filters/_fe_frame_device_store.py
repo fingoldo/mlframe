@@ -130,12 +130,14 @@ def _drop(key: tuple, ref: Any) -> None:
             del _STORE[key]
 
 
-def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None) -> "list | None":
+def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
     """Device copies of the 1-D host ``columns`` (each a view of the frame's memory), in ``dtype`` (each column's own when ``None``), uploaded once per fit: the columns the store holds are returned
     as they are, the others go up in blocks and are stored. ``None`` when the store does not apply to these columns.
 
     ``tags`` (one hashable per column, e.g. ``(rows signature, column name)``) key the columns by what they ARE instead of where their memory sits: the frames of the stages of a fit are copies of one
-    subsample, each with a memory of its own, and a tagged column is found again in any of them (the 257-point probe still has to agree)."""
+    subsample, each with a memory of its own, and a tagged column is found again in any of them (the 257-point probe still has to agree).
+
+    ``lookup_only`` takes the columns the store holds and uploads nothing: ``None`` unless every column is stored (a caller whose columns may be copies that nothing else reads must not fill the store with them)."""
     if not _enabled():
         return None
     try:
@@ -164,6 +166,8 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
                 _STORE.move_to_end(key)
                 out[j] = ent[2]
     missing = [j for j, g in enumerate(out) if g is None]
+    if lookup_only and missing:
+        return None
     pos = 0
     pool = _pool(cp)
     while pos < len(missing):

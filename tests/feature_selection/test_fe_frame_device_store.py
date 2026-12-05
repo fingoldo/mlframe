@@ -251,3 +251,18 @@ def test_a_column_that_does_not_cast_makes_the_store_decline_not_raise():
     X = _frame()
     X["n"] = pd.array(np.where(np.arange(len(X)) % 5 == 0, None, 1), dtype="Int64")
     assert fs.frame_matrix(X, ["c0", "n"], np.float32) is None
+
+
+def test_lookup_only_takes_stored_columns_and_never_uploads(monkeypatch):
+    """``lookup_only`` returns ``None`` (uploading nothing) unless every column is stored, then the stored device columns."""
+    X = _frame()
+    views = [X[c].to_numpy() for c in X.columns]
+    seen = _count_uploads(monkeypatch)
+    assert fs.frame_columns(views, lookup_only=True) is None
+    assert seen == [] and not fs._STORE
+    fs.frame_columns(views[:3])
+    uploads = list(seen)
+    assert fs.frame_columns(views, lookup_only=True) is None, "a column that is not stored was reported as found"
+    got = fs.frame_columns(views[:3], lookup_only=True)
+    assert got is not None and seen == uploads
+    np.testing.assert_array_equal(cp.asnumpy(got[1]), views[1])

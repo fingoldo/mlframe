@@ -18,6 +18,7 @@ import numba
 import numpy as np
 
 from ._device_sort_safe import releases_cached_blocks
+from ._fe_frame_device_store import frame_columns
 from numba import prange
 
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
@@ -202,8 +203,10 @@ def _scan_device(columns):
     hi = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
 
     def run(block_host, positions):
-        """Upload one ``(n, b)`` block and store the scan of its columns at ``positions``."""
-        f, a, z = scan_matrix_device(cp.asarray(np.ascontiguousarray(block_host, dtype=dt)))
+        """Upload one ``(n, b)`` block (or take the frame store's device columns) and store the scan of its columns at ``positions``."""
+        stored = frame_columns([columns[p] for p in positions], dt, lookup_only=True)
+        md = cp.stack(stored, axis=1) if stored is not None else cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
+        f, a, z = scan_matrix_device(md)
         finite[positions], lo[positions], hi[positions] = f, a, z
 
     groups, other = _partition(columns)
