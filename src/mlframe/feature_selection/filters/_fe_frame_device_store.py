@@ -22,7 +22,7 @@ import threading
 import weakref
 from collections import OrderedDict
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Callable, cast
 
 import numpy as np
 
@@ -85,6 +85,11 @@ def _pool(cp: Any) -> Any:
         return pool
 
 
+def _dropper(key: tuple) -> "Callable[[Any], None]":
+    """The weakref callback that removes the entry ``key`` when its owner array dies."""
+    return lambda ref: _drop(key, ref)
+
+
 def _drop(key: tuple, ref: Any) -> None:
     """Weakref callback: forget the entry of a collected owner (only when it is still the entry this reference made)."""
     with _LOCK:
@@ -111,7 +116,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None) -> "list | None":
         return None
     device = int(cp.cuda.Device().id)
     targets = [np.dtype(dtype) if dtype is not None else c.dtype for c in cols]
-    keys = [_key(c, o, t, device) for c, o, t in zip(cols, owners, targets)]
+    keys = [_key(c, cast(np.ndarray, o), t, device) for c, o, t in zip(cols, owners, targets)]
     probes = [_probe(c) for c in cols]
     out: list = [None] * len(cols)
     with _LOCK:
@@ -146,7 +151,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None) -> "list | None":
                     continue
                 if keys[j] in _STORE:
                     _BYTES[0] -= int(_STORE[keys[j]][2].nbytes)
-                _STORE[keys[j]] = (weakref.ref(owners[j], lambda r, k=keys[j]: _drop(k, r)), probes[j], dev)
+                _STORE[keys[j]] = (weakref.ref(owners[j], _dropper(keys[j])), probes[j], dev)
                 _BYTES[0] += int(dev.nbytes)
             while _BYTES[0] > budget and len(_STORE) > 1:
                 _BYTES[0] -= int(_STORE.popitem(last=False)[1][2].nbytes)  # evict-ok: a miss uploads the column again

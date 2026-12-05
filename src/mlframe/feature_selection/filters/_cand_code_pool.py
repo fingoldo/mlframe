@@ -66,7 +66,7 @@ class CandidateCodePool(dict):
 
 
 def bin_candidate_pool(
-    cp: Any, names: Sequence[str], columns: Sequence[np.ndarray], nbins: int, qbin_dtype: Any, block_codes: Callable[..., "list | None"], fingerprints: Callable[..., "list[int]"], budget_rows_bytes: int, n_rows: "int | None" = None
+    cp: Any, names: Sequence[str], columns: Sequence[Any], nbins: int, qbin_dtype: Any, block_codes: Callable[..., "list | None"], fingerprints: Callable[..., "list[int]"], budget_rows_bytes: int, n_rows: "int | None" = None
 ) -> "tuple[CandidateCodePool, dict[str, int]] | None":
     """Bin the candidate ``columns`` in blocks, fingerprint each block while its int64 codes are alive and keep only the narrow codes in a :class:`CandidateCodePool`.
 

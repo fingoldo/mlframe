@@ -346,12 +346,12 @@ def _codes_with_fused(arr: np.ndarray, edges_per_col: list, code_dtype: Any, fus
     from ._partition_codes_gpu import partition_codes_device
 
     done = fused.get("done") if fused else None
-    if done is None or int(done.sum()) * 2 < int(done.size):
-        return partition_codes_device(arr, edges_per_col, code_dtype)
+    if fused is None or done is None or int(done.sum()) * 2 < int(done.size):
+        return cast("np.ndarray | None", partition_codes_device(arr, edges_per_col, code_dtype))
     rest = np.flatnonzero(~done)
     if not rest.size and np.dtype(code_dtype) == np.int8:
         return cast(np.ndarray, fused["codes"])
-    out = np.empty(arr.shape, dtype=code_dtype)
+    out: np.ndarray = np.empty(arr.shape, dtype=code_dtype)
     keep = np.flatnonzero(done)
     out[:, keep] = fused["codes"][:, keep]
     if rest.size:

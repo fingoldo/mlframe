@@ -140,7 +140,7 @@ def _warn_cushion_refused(free_b: int, bytes_needed: int, total_b: int) -> None:
 def _asking_site() -> str:
     """``module:function:line`` of the nearest caller outside this module (the dispatch that asked for the memory), ``"?"`` when the frames cannot be read."""
     try:
-        frame = sys._getframe(1)
+        frame: Any = sys._getframe(1)
         while frame is not None and frame.f_globals.get("__name__") == __name__:
             frame = frame.f_back
         if frame is None:

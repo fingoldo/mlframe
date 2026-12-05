@@ -102,7 +102,7 @@ def _order_stats_f32(a: np.ndarray, ks: np.ndarray, nchunk: int) -> np.ndarray:
             if t >= 0:
                 buf[pos[t]] = a[i]
                 pos[t] += 1
-    return _pick(buf, binof, rank_in_bin, slot, offs)
+    return np.asarray(_pick(buf, binof, rank_in_bin, slot, offs))
 
 
 @njit(parallel=True, nogil=True, cache=True)
@@ -136,7 +136,7 @@ def _order_stats_f64(a: np.ndarray, ks: np.ndarray, nchunk: int) -> np.ndarray:
             if t >= 0:
                 buf[pos[t]] = a[i]
                 pos[t] += 1
-    return _pick(buf, binof, rank_in_bin, slot, offs)
+    return np.asarray(_pick(buf, binof, rank_in_bin, slot, offs))
 
 
 def _linear_quantiles(a: np.ndarray, qs: np.ndarray) -> np.ndarray:

@@ -7,7 +7,7 @@ import functools
 import logging
 import math
 import threading
-from typing import Callable, Optional
+from typing import Callable, Optional, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._device_sort_safe import device_percentile, device_unique  # thrust aborts the process on a short pool
@@ -670,7 +670,7 @@ def _bin_resident_pool(cand_names, engineered, nbins, st, cand_bins_dev, _lazy):
             if _binned is None:
                 _cand_cols = [np.asarray(fe_column_values(_lazy, _name), dtype=_crit_np_dtype()) for _name in cand_names]
         else:
-            _binned = bin_candidate_pool(_cp, cand_names, _cand_cols, nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
+            _binned = bin_candidate_pool(_cp, cand_names, cast(list, _cand_cols), nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
     elif _cand_cols is None:
         _cand_cols = [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
     if _binned is not None:
@@ -680,6 +680,7 @@ def _bin_resident_pool(cand_names, engineered, nbins, st, cand_bins_dev, _lazy):
     else:
         from ._bin_fingerprint_gpu import pool_fingerprints
 
+        assert _cand_cols is not None  # set above whenever the pool was not binned
         for _name, _col in zip(cand_names, _cand_cols):
             _codes_dev = _quantile_bin_gpu_resident(_col, nbins)
             if _codes_dev is None:

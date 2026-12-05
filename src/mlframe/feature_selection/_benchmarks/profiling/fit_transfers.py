@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import cupy as cp
 import numpy as np
@@ -26,7 +27,7 @@ from mlframe.feature_selection._benchmarks.profiling._paths import OUT_DIR
 
 rows, cols, mode = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "all"
 lock = threading.Lock()
-acc = collections.defaultdict(lambda: [0, 0, 0.0])  # (dir, site) -> [calls, bytes, seconds the calling threads spent inside the transfer call]
+acc: "dict[tuple, list]" = collections.defaultdict(lambda: [0, 0, 0.0])  # (dir, site) -> [calls, bytes, seconds the calling threads spent inside the transfer call]
 SKIP = ("cupy", "numpy", "numba", "threading", "concurrent", "contextlib", "_fe_gpu_vram")
 # modules that only forward a transfer for their caller: the site is the first frame beyond them (``FIT_TRANSFERS_FORWARD=mod1,mod2`` adds more, to see who calls a shared uploader)
 FORWARDERS = ("_lazy_host_codes", "_fe_resident_operands", "_ktc_entry", *[m for m in os.environ.get("FIT_TRANSFERS_FORWARD", "").split(",") if m])
@@ -34,7 +35,7 @@ _SELF = os.path.abspath(__file__)
 
 def site() -> str:
     """``module:function:line`` of the first caller outside cupy / numpy / numba (two frames up is the wrapper's caller)."""
-    f = sys._getframe(2)
+    f: Any = sys._getframe(2)
     while f is not None:
         fn = f.f_globals.get("__name__", "")
         if not fn.startswith(SKIP) and fn.rsplit(".", 1)[-1] not in FORWARDERS and "site-packages" not in f.f_code.co_filename and os.path.abspath(f.f_code.co_filename) != _SELF:
@@ -136,7 +137,7 @@ sys.argv = ["rss_scale_fit.py", rows, cols, mode]
 t0 = time.time()
 runpy.run_path(str(Path(__file__).with_name("rss_scale_fit.py")), run_name="__main__")
 print("TOTAL_WALL %.1f" % (time.time() - t0))
-tot = collections.defaultdict(lambda: [0, 0, 0.0])
+tot: "dict[str, list]" = collections.defaultdict(lambda: [0, 0, 0.0])
 for (d, _s), (c, b, sec) in acc.items():
     tot[d][0] += c
     tot[d][1] += b

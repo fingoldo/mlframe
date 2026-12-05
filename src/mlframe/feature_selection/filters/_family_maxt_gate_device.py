@@ -423,7 +423,7 @@ class _ChunkedFamily:
             observed.append(np.asarray(fam.observed()))
             occupied.append(np.asarray(fam.nx_occ))
             del fam
-        self._observed = np.concatenate(observed)
+        self._observed: np.ndarray = np.concatenate(observed)
         self.nx_occ = np.concatenate(occupied)
 
     def observed(self) -> np.ndarray:
