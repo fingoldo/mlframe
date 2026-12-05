@@ -242,8 +242,8 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
         threads = block_size_for(kernel, work_items=n)  # grid-stride loop, edges staged in a table sized by the edge count: independent of the block width
         grid = (min(1024, (n + threads - 1) // threads), c1 - c0)
         kernel(grid, (threads,), (v_dev, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out))
-        codes[c0:c1] = cp.asnumpy(out)
         nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        codes[c0:c1] = cp.asnumpy(out.astype(cp.int8) if int(n_bins) <= 127 else out)  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
         if few.size:  # few distinct values: exact level codes, as the host kernel gives them
             rows = c0 + few
             sub_codes = np.empty((few.size, n), dtype=np.int16)
