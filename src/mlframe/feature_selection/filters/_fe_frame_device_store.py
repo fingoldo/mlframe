@@ -12,7 +12,7 @@ Measured 2026-12-05 at 100000 x 1000 on the 4 GB card (``audits/2026-12-05/raw_c
 the family pass of the code batches then runs on the host (D2H 1.0 to 4.7 GB) and the fit takes 277 s against 221 s; the stages also hold their own copies of the frame (a subsample, a cast), each a
 different owner, so the dedup is smaller than the frame count suggests.
 
-``frame_columns`` returns ``None`` whenever the store does not apply (cupy missing, a column that is not a view, the store not switched on by ``MLFRAME_FE_FRAME_STORE=1`` or by ``auto`` on a device of 8 GB or more), and the caller then uploads as before.
+``frame_columns`` returns ``None`` whenever the store does not apply (cupy missing, a column that is not a view, the store not switched on by ``MLFRAME_FE_FRAME_STORE=1``), and the caller then uploads as before.
 """
 
 from __future__ import annotations
@@ -40,36 +40,11 @@ _BYTES = [0]
 _POOL: dict = {}
 
 
-#: Device memory from which ``MLFRAME_FE_FRAME_STORE=auto`` switches the store on: the 4 GB card lost 56 s of 221 because the stored 400 MB left the stage pools too little room; a card with twice the memory keeps
-#: several GB free beside it. Not yet measured on such a card, which is why ``auto`` is opt-in and the default stays off.
-_AUTO_MIN_DEVICE_BYTES = 8 << 30
-_DEVICE_TOTAL: "dict[int, int]" = {}
-
-
-def _device_total_bytes() -> int:
-    """Total memory of the current device in bytes (0 when it cannot be read), read once per device."""
-    try:
-        import cupy as cp
-
-        device = int(cp.cuda.Device().id)
-        total = _DEVICE_TOTAL.get(device)
-        if total is None:
-            total = _DEVICE_TOTAL[device] = int(cp.cuda.Device().mem_info[1])
-        return total
-    except Exception as exc:
-        logger.debug("device memory query failed (%r); the auto frame store stays off", exc)
-        return 0
-
-
 def _enabled() -> bool:
-    """Whether the store is on: ``MLFRAME_FE_FRAME_STORE=1`` switches it on, ``auto`` switches it on for a device of at least ``_AUTO_MIN_DEVICE_BYTES``, anything else (the default) leaves it off.
-    Measured at 100000 x 1000 on the 4 GB card it cost more than it saved (see the module note)."""
+    """Whether the store is on: opt-in with ``MLFRAME_FE_FRAME_STORE=1``. Measured at 100000 x 1000 on the 4 GB card it cost more than it saved (see the module note)."""
     import os
 
-    value = os.environ.get("MLFRAME_FE_FRAME_STORE", "0").strip().lower()
-    if value == "auto":
-        return _device_total_bytes() >= _AUTO_MIN_DEVICE_BYTES
-    return value in ("1", "true", "on", "yes")
+    return os.environ.get("MLFRAME_FE_FRAME_STORE", "0").strip().lower() in ("1", "true", "on", "yes")
 
 
 def _owner(a: np.ndarray) -> "np.ndarray | None":
