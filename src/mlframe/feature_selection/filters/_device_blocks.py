@@ -8,7 +8,9 @@ block is sized from the room under the calling thread's pool; a block that still
 from __future__ import annotations
 
 import sys
-from typing import Any, Callable, List, Tuple
+from typing import Any, Callable, List, Sequence, Tuple
+
+import numpy as np
 
 
 def first_block(cp: Any, n_rows: int, n_cols: int, itemsize: int, multiple: int) -> int:
@@ -62,3 +64,24 @@ def double_block_width_of(owner: str, name: str = "_BLOCK_BYTES") -> "Callable[[
         return int(max(1, getattr(sys.modules[owner], name) // max(1, 8 * int(n_rows))))
 
     return column_block_width
+
+
+def upload_codes_widened(cp: Any, rows: Any, dtype: Any) -> Any:
+    """The integer codes ``rows`` (a host array, or a sequence of equal-length host vectors that become its rows) as a resident ``dtype`` array.
+
+    The codes cross the bus in the narrowest of ``uint8`` / ``uint16`` that holds every value and are widened on the device, so the kernel sees the ``dtype`` it reads while the transfer carries a fraction of the bytes.
+    Equal values, the same device matrix: widening an integer is exact. Codes outside the unsigned range (a negative value, a value of 65536 or more) and a ``dtype`` that is not wider go up as ``dtype`` directly."""
+    arrays: "Sequence[np.ndarray]" = [rows] if isinstance(rows, np.ndarray) else [np.asarray(r) for r in rows]
+    target = np.dtype(dtype)
+    narrow = target
+    if arrays and all(a.size for a in arrays):
+        lo = min(int(a.min()) for a in arrays)
+        hi = max(int(a.max()) for a in arrays)
+        if lo >= 0:
+            for cand in (np.dtype(np.uint8), np.dtype(np.uint16)):
+                if hi <= np.iinfo(cand).max:
+                    narrow = cand if cand.itemsize < target.itemsize else target
+                    break
+    host = np.ascontiguousarray(rows if isinstance(rows, np.ndarray) else np.stack(arrays), dtype=narrow)
+    dev = cp.asarray(host)
+    return dev if narrow == target else dev.astype(target)

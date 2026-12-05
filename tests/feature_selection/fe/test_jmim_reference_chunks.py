@@ -47,8 +47,8 @@ def test_references_are_uploaded_once_per_chunk(monkeypatch):
     orig = cp.asarray
 
     def spy(a, *x, **kw):
-        """Record int64 uploads of the references."""
-        if isinstance(a, np.ndarray) and a.dtype == np.int64:
+        """Record the integer uploads of the references (bytes when the codes fit, widened on the device)."""
+        if isinstance(a, np.ndarray) and a.dtype.kind in "iu":
             sizes.append(a.shape)
         return orig(a, *x, **kw)
 
