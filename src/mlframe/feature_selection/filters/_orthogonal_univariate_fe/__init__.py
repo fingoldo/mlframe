@@ -581,8 +581,23 @@ def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
     n = len(X)
     per_block = max(4, _HEAVY_TAIL_BLOCK_BYTES // max(1, 8 * n))
     for i in range(0, len(cols), per_block):
-        block = [np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cols[i:i + per_block]]  # Intentional float64: the key is the dtype the per-column call sees
-        precompute_heavy_tail_flags([b for b in block if np.isfinite(b).all()])
+        part = cols[i : i + per_block]
+        block = [np.asarray(X[c].to_numpy(), dtype=np.float64) for c in part]  # Intentional float64: the key is the dtype the per-column call sees
+        finite = [bool(np.isfinite(b).all()) for b in block]
+        kept = [b for b, ok in zip(block, finite) if ok]
+        stack = None
+        try:
+            # the stored device copies of the frame's own columns, widened on the device (the same values as the host cast above), instead of an upload of the widened block
+            import cupy as cp
+
+            from .._fe_frame_device_store import frame_columns
+
+            dev = frame_columns([X[c].to_numpy() for c, ok in zip(part, finite) if ok])
+            if dev is not None and len(dev) == len(kept) and kept:
+                stack = cp.stack(dev).astype(cp.float64)  # Intentional float64: the host cast above is float64, widening is exact
+        except Exception as exc:  # no device or no numpy view of the frame: the block is uploaded as before
+            logger.debug("heavy-tail prefill: frame store not used (%s: %s)", type(exc).__name__, exc)
+        precompute_heavy_tail_flags(kept, device_stack=stack)
 
 # Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the
 # package-facade names and all internal callers keep working.

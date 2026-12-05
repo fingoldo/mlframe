@@ -59,10 +59,10 @@ def test_the_univariate_generator_fills_the_batch_flags_and_keeps_its_output(mon
     seen = []
     real = R.precompute_heavy_tail_flags
 
-    def spy(columns):
+    def spy(columns, **_kw):
         """Record the batch size, then run the real batch."""
         seen.append(len(columns))
-        return real(columns)
+        return real(columns, **_kw)
 
     import mlframe.feature_selection.filters.hermite_fe.shared as S
 

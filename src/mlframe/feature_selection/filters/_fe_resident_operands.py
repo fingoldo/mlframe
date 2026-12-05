@@ -674,6 +674,9 @@ def clear_fe_resident_operands() -> None:
         _COLUMN_MAJOR_VIEWS.clear()
         _COLUMN_MI.clear()
     clear_hash_memo()
+    from ._fe_frame_device_store import clear_frame_store
+
+    clear_frame_store()
 
 
 __all__ = [

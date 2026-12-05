@@ -304,7 +304,16 @@ def raw_mi_noise_floor(
                 _blocked_hit = _RAW_MI_FLOOR_MEMO.get(_blocked_key)
                 if _blocked_hit is not None:
                     return _blocked_hit
-            blocked_mi = np.concatenate([_mi_classif_batch(stack_columns([_column_values(raw_X, c, _crit_np_dtype()) for c in block]), y_bin, nbins=nbins) for block in blocks])
+            from ._fe_frame_device_store import mi_block
+
+            blocked_mi = np.concatenate(
+                [
+                    _mi_classif_batch(
+                        mi_block(raw_X, block, _crit_np_dtype()) if is_pandas(raw_X) else stack_columns([_column_values(raw_X, c, _crit_np_dtype()) for c in block]), y_bin, nbins=nbins
+                    )
+                    for block in blocks
+                ]
+            )
             _blocked_floor = _floor_from_raw_mi(blocked_mi, len(raw_X), nbins, y_bin, mad_mult)
             if _blocked_key is not None:
                 if len(_RAW_MI_FLOOR_MEMO) > 8:

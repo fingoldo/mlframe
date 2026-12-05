@@ -192,10 +192,11 @@ _HEAVY_TAIL_FLAGS: "dict[tuple, bool]" = {}
 _HEAVY_TAIL_FLAGS_LOCK = _threading.Lock()
 
 
-def precompute_heavy_tail_flags(columns: "list[np.ndarray]") -> int:
+def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any = None) -> int:
     """Flags of every column in ``columns`` in ONE device batch (median and MAD per column on the card, the same gap test as the exact gate), kept in the cache for the per-column callers.
 
     Selection-equivalent: the decision is the gap test of :func:`_detect_heavy_tail_numpy`; a column the batch cannot decide (too few finite values, a collapsed scale) is left for the exact gate.
+    ``device_stack``: the ``(len(columns), n)`` double-precision device matrix of the same columns, when the caller has them resident (the columns are then not uploaded again).
     Returns the number of flags stored; 0 when no device is usable (the per-column gate then runs as before)."""
     try:
         import cupy as cp
@@ -206,7 +207,10 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]") -> int:
     if not ok or len({c.size for c in ok}) != 1:
         return 0
     try:
-        X = cp.asarray(np.stack([c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.nan) for c in ok]))
+        if device_stack is not None and len(ok) == len(cols) and tuple(device_stack.shape) == (len(ok), ok[0].size):
+            X = device_stack
+        else:
+            X = cp.asarray(np.stack([c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.nan) for c in ok]))
         med = cp.nanmedian(X, axis=1, keepdims=True)
         mad = cp.nanmedian(cp.abs(X - med), axis=1, keepdims=True) * 1.4826
         dev = cp.abs(X - med)
