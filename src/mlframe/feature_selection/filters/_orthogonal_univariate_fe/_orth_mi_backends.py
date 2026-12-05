@@ -466,7 +466,9 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
             if _keep_f32:
                 # A float32 candidate matrix stays float32 on the device: the radix select, the transpose and the copy no longer widen it to double (about half of a 500-candidate gate pass).
                 # The order statistics are float32 ones (selection-equivalent, not bit-identical, to the double path; ``MLFRAME_STRICT_MI_F32=0`` restores it).
-                Xd = X if isinstance(X, cp.ndarray) else cp.asarray(np.ascontiguousarray(X))
+                from .._fe_frame_device_store import upload_block
+
+                Xd = X if isinstance(X, cp.ndarray) else (upload_block(cp, X, 0, int(X.shape[1])) if X.ndim == 2 else cp.asarray(np.ascontiguousarray(X)))  # the frame store's columns when X is a registered frame matrix
             elif isinstance(X, cp.ndarray):
                 # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
                 Xd = X.astype(cp.float64, copy=False)
