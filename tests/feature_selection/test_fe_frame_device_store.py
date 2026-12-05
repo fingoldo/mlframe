@@ -96,3 +96,19 @@ def test_off_unless_switched_on(monkeypatch):
     monkeypatch.delenv("MLFRAME_FE_FRAME_STORE")
     X = _frame()
     assert fs.frame_columns([X["c0"].to_numpy()]) is None
+
+
+def test_auto_switches_the_store_on_only_for_a_device_with_enough_memory(monkeypatch):
+    """``MLFRAME_FE_FRAME_STORE=auto`` serves the store on a device of 8 GB or more and declines on a smaller one or when the size cannot be read; the default stays off."""
+    X = _frame()
+    col = X["c0"].to_numpy()
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "auto")
+    monkeypatch.setattr(fs, "_device_total_bytes", lambda: 4 << 30)
+    assert fs.frame_columns([col]) is None
+    monkeypatch.setattr(fs, "_device_total_bytes", lambda: 0)
+    assert fs.frame_columns([col]) is None
+    monkeypatch.setattr(fs, "_device_total_bytes", lambda: 8 << 30)
+    assert fs.frame_columns([col]) is not None
+    monkeypatch.delenv("MLFRAME_FE_FRAME_STORE")
+    fs.clear_frame_store()
+    assert fs.frame_columns([col]) is None
