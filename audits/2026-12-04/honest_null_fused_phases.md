@@ -31,6 +31,14 @@ Kernel `honest_null_fused` (`_mdlp_oos_honest_null_twin_gpu.py`), one block per 
 
 The earlier forms stay behind `_kernel(cp, reference=True)` (`HN_COMPACT_ROWS`, `HN_TIES_SERIAL`); a test compares both on plain and tie-heavy columns: plain and corrected null MI and every cut are equal.
 
+## Correction (2026-12-05)
+
+The per-phase table above came from stop-k builds. Those builds are contaminated: the fixed-column blocks run the whole kernel whatever the stop, so the 75-80 ms attributed to the radix select is wrong. Measured by isolating the phase, the radix select costs 2-3 ms of about 182 ms at 100k rows. Replacing it with fewer, wider passes would save almost nothing and is dropped.
+
+## Shared-memory contingency, tried and rejected
+
+Counting the (bin, class) contingency of the codes/MI phase by shared-memory atomics (table up to 2048 ints, edge list up to 512 values) gave identical output (same md5 of the result) but was slower: 200 ms against 182 ms at 100k rows, 36 ms against 32 ms at 20k rows (median of 7 calls, same session). The patch is kept in `honest_null_shared_table_attempt.patch`; the kernel is unchanged.
+
 ## Left
 
-The radix selection of the holdout is now the largest phase (8 passes of a 256-bin histogram over 64-bit hash keys, one block per (permutation, column) re-reading its keys each pass). Fewer passes need wider digits (2048 bins is 8 KB of shared memory) and an exact tie rule for hash collisions in the low index bits; not done.
+The phases of the hot path have not been re-attributed with a clean method (profile with nvprof per-kernel counters on the whole call, not stop-k builds).
