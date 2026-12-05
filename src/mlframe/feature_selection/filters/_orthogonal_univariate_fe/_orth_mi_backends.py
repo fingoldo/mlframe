@@ -577,7 +577,47 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
     return np.asarray(cp.asnumpy(cp.concatenate(parts)), dtype=np.float64)  # Intentional float64: MI statistic vector, one read for every block
 
 
+#: A host candidate matrix is looked up in the per-column MI memo only from this many cells: below it the hash of the columns costs more than the upload it can save.
+_COLUMN_MEMO_MIN_CELLS = 1_000_000
+
+
+def _column_memo_keys(X: Any, y: Any, nbins: int, rank_binning: bool) -> "Optional[list]":
+    """Memo keys, one per column, of a host 2-D matrix ``X`` against the host labels ``y`` (None when the matrix is not a host array, or is too small to repay the hashing).
+
+    A column's MI depends on its values, the labels, ``nbins`` and the binning kind only, so the raw columns the fit scores again (the marginal-MI ranking of the numeric block, the noise floor of the unified
+    gate, the raw baselines) share one entry; the key carries the dtype of the column and of the target."""
+    if not isinstance(X, np.ndarray) or X.ndim != 2 or X.shape[0] * X.shape[1] < _COLUMN_MEMO_MIN_CELLS or not isinstance(y, np.ndarray):
+        return None
+    from .._fe_resident_operands import operand_signature
+
+    y_sig = operand_signature(np.ascontiguousarray(y).ravel())
+    return [("raw_col_mi", operand_signature(np.ascontiguousarray(X[:, j])), y_sig, int(nbins), bool(rank_binning)) for j in range(X.shape[1])]
+
+
 def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
+    """Batch MI(X_j; y) for classification target (:func:`_mi_classif_batch_uncached`), the columns an earlier call of this fit already scored taken from the per-column memo.
+
+    A matrix whose columns are all known never reaches the device; when some are known, the rest are scored as one block. The memo lives with the resident-operand caches and is dropped with them."""
+    keys = _column_memo_keys(X, y, nbins, rank_binning)
+    if keys is None:
+        return _mi_classif_batch_uncached(X, y, nbins=nbins, rank_binning=rank_binning)
+    from .._fe_resident_operands import column_mi_lookup, column_mi_store
+
+    found = column_mi_lookup(keys)
+    missing = [j for j, v in enumerate(found) if v is None]
+    if missing:
+        sub = X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing])
+        fresh = np.asarray(_mi_classif_batch_uncached(sub, y, nbins=nbins, rank_binning=rank_binning)).ravel()
+        if len(missing) == X.shape[1] and fresh.dtype == np.float64:
+            column_mi_store(keys, fresh.tolist())
+            return fresh
+        column_mi_store([keys[j] for j in missing], fresh.tolist())
+        for j, v in zip(missing, fresh.tolist()):
+            found[j] = float(v)
+    return np.asarray(found, dtype=np.float64)  # Intentional float64: MI output vector (output contract for the ranking)
+
+
+def _mi_classif_batch_uncached(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
     """Batch MI(X_j; y) for classification target.
 
     ``rank_binning`` (GATE MI ONLY, default False): the STRICT-residency MI core bins by percentile EDGES,
