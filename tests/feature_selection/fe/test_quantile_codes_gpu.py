@@ -96,3 +96,32 @@ def test_codes_come_back_as_bytes_when_the_bins_fit_a_byte(monkeypatch):
     assert quantile_codes_block_gpu(v, 10, c_d, nx_d)
     assert max(seen)[1] == "int8"  # the (columns, rows) code block is the largest read
     np.testing.assert_array_equal(c_d, c_h)
+
+
+def test_resident_block_codes_come_back_as_bytes_when_the_bins_fit_a_byte(monkeypatch):
+    """The resident float32 block is read back as int8 with 10 bins and the host codes equal the host kernel's; 200 bins keep the int16 read."""
+    cp = pytest.importorskip("cupy")
+    require_cuda_device()
+    from mlframe.feature_selection.filters._numba_utils import quantile_codes_block
+    from mlframe.feature_selection.filters._quantile_codes_gpu import quantile_codes_resident_f32
+
+    v = np.random.default_rng(6).normal(size=(6, 4000)).astype(np.float32)
+    v_dev = cp.asarray(v)
+    for bins, dtype in ((10, "int8"), (200, "int16")):
+        c_h, c_d = np.empty((6, 4000), dtype=np.int16), np.empty((6, 4000), dtype=np.int16)
+        nx_h, nx_d = np.empty(6, dtype=np.int64), np.empty(6, dtype=np.int64)
+        quantile_codes_block(v, bins, c_h, nx_h)
+        seen = []
+        real = cp.asnumpy
+
+        def spy(a, *x, _seen=seen, _real=real, **kw):
+            """Record the size and dtype of every device-to-host read, then read."""
+            _seen.append((int(a.size), str(a.dtype)))
+            return _real(a, *x, **kw)
+
+        monkeypatch.setattr(cp, "asnumpy", spy)
+        quantile_codes_resident_f32(cp, v_dev, bins, c_d, nx_d)
+        monkeypatch.setattr(cp, "asnumpy", real)
+        assert max(seen)[1] == dtype
+        np.testing.assert_array_equal(c_d, c_h)
+        np.testing.assert_array_equal(nx_d, nx_h)

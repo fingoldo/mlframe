@@ -305,8 +305,8 @@ def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndar
     host ``codes`` / ``nx``. Only the rows that may have at most ``n_bins`` distinct values are copied to the host: a row whose order statistics already hold more
     than ``n_bins`` distinct values has more levels, the others are checked exactly by the host kernel and, when few-valued, take its exact level codes."""
     for c0, c1, out, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
-        codes[c0:c1] = cp.asnumpy(out)
         nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        codes[c0:c1] = cp.asnumpy(out.astype(cp.int8) if int(n_bins) <= 127 else out)  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
         if rows.size:
             codes[c0 + rows] = sub_codes
             nx[c0 + rows] = sub_nx
