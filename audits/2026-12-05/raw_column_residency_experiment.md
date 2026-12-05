@@ -28,3 +28,15 @@ Tried next: `frame_columns` / `frame_matrix` / `mi_block` keep a view of the fra
 Wired into the heavy-tail prefill, `_top_mi_num_cols` and the blocked raw-MI floor of the unified gate. Result at 100000 x 1000 default: wall 277 s (221 s without), D2H 1.0 to 4.7 GB, H2D 12.5 GB (against 13.3),
 selection [2, 3, 4]. The 400 MB the store keeps leaves the stage pools 1.2 to 1.7 GB free; `family_pass_batches_device` then declines and its 3.6 GB of code batches are copied to the host. The stages also work on their own
 copies of the frame (subsample, cast), so a second frame object uploads its columns again. Off by default (`MLFRAME_FE_FRAME_STORE=1` switches it on), the sites stay wired and fall back to the host matrix.
+
+## Does a smaller frame make the store pay? (`frame_store_ab.py`, same card, `fit_transfers.py ROWS COLS default`, store off vs `MLFRAME_FE_FRAME_STORE=1`)
+
+| Frame | Store off: H2D / D2H | Store on: H2D / D2H | Difference | Selection |
+|---|---|---|---|---|
+| 100000 x 100 (40 MB) | 1469 / 297 MB | 1484 / 299 MB | H2D +15 MB | [2, 3, 4] both |
+| 100000 x 250 (100 MB) | 2570 / 419 MB | 2637 / 412 MB | H2D +68 MB | [2, 4] both |
+| 100000 x 500 (200 MB) | 4922 / 736 MB | 5115 / 736 MB | H2D +193 MB | [0, 2, 3, 4] both |
+
+The store does not reduce the bytes at any of these sizes, so a switch on the size of the frame (or of the card) would have nothing to switch on: the three wired sites upload a column once either way, and the other
+sites build their own host matrices (a subsample, a noised or scaled copy) that never hit the identity key. The walls agree within noise (the first pair's 83 s against 40 s is the cold numba cache of the first run).
+A `MLFRAME_FE_FRAME_STORE=auto` that enabled the store from 8 GB of device memory was added and reverted for this reason. The store can pay only when more sites read the frame's columns through it.

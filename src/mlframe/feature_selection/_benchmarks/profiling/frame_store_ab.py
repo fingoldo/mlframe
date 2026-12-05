@@ -1,8 +1,7 @@
-"""A / B of the frame store on one device: ``fit_transfers.py ROWS COLS default`` once with ``MLFRAME_FE_FRAME_STORE=0`` and once with ``auto``, one after the other (never together: one GPU fit at a time).
+"""A / B of the frame store on one device: ``fit_transfers.py ROWS COLS default`` once with ``MLFRAME_FE_FRAME_STORE=0`` and once with the second mode (default ``1``), one after the other (never together: one GPU fit at a time).
 
-Usage: ``frame_store_ab.py [ROWS COLS]`` (default 100000 1000). Prints, per side, the wall, the host-to-device and device-to-host totals and the selected columns, then the difference. On a device under 8 GB ``auto``
-leaves the store off, so both sides are the same run and the difference is the run-to-run noise (that is the control). On a card of 8 GB or more the difference decides whether ``auto`` can become the default:
-less H2D with a wall that does not grow is a win (see ``audits/2026-12-05/raw_column_residency_experiment.md``).
+Usage: ``frame_store_ab.py [ROWS COLS [MODE]]`` (default 100000 1000 1). Prints, per side, the wall, the host-to-device and device-to-host totals and the selected columns, then the signed difference.
+The first side runs first, so it also pays the compile of a cold numba cache: repeat a pair, or run a warm-up fit, before reading a wall difference of tens of seconds. Results: ``audits/2026-12-05/raw_column_residency_experiment.md``.
 """
 
 from __future__ import annotations
@@ -32,14 +31,15 @@ def run_side(rows: str, cols: str, mode: str) -> dict:
 def main(argv: "list[str]") -> int:
     """Run both sides and print the comparison; the exit code is 1 when a side printed no report."""
     rows, cols = (argv[1], argv[2]) if len(argv) >= 3 else ("100000", "1000")
-    results = {mode: run_side(rows, cols, mode) for mode in ("0", "auto")}
+    other = argv[3] if len(argv) >= 4 else "1"
+    results = {mode: run_side(rows, cols, mode) for mode in ("0", other)}
     for mode, res in results.items():
         print(f"FRAME_STORE={mode:<5} wall={res['wall']} s  H2D={res['H2D']} MB  D2H={res['D2H']} MB  selected={res['selected']}")
-    off, auto = results["0"], results["auto"]
+    off, auto = results["0"], results[other]
     if any(v is None for res in results.values() for v in res.values()):
         print("a side printed no report: see its stderr by running fit_transfers.py directly")
         return 1
-    print(f"auto - off: wall {auto['wall'] - off['wall']:+.1f} s  H2D {auto['H2D'] - off['H2D']:+.0f} MB  D2H {auto['D2H'] - off['D2H']:+.0f} MB  same selection: {auto['selected'] == off['selected']}")
+    print(f"{other} - off: wall {auto['wall'] - off['wall']:+.1f} s  H2D {auto['H2D'] - off['H2D']:+.0f} MB  D2H {auto['D2H'] - off['D2H']:+.0f} MB  same selection: {auto['selected'] == off['selected']}")
     return 0
 
 
