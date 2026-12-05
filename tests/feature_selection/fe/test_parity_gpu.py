@@ -61,3 +61,24 @@ def test_hybrid_parity_device_equals_host(monkeypatch, seed):
     pd.testing.assert_frame_equal(host[3], dev[3], check_exact=False, atol=1e-12, rtol=0)
     assert host[1] == dev[1] and len(host[1]) > 0
     pd.testing.assert_frame_equal(host[0], dev[0])
+
+
+def test_float32_columns_go_up_as_float32_and_give_the_same_mi(monkeypatch):
+    """A float32 block crosses the bus as float32 bytes (the kernel widens exactly on the device) and scores as the double copy of the same values."""
+    gpu = _device_or_skip()
+    import cupy as cp
+
+    rng = np.random.default_rng(3)
+    n, k = 4000, 6
+    cols32 = [(rng.normal(size=n) * 20.0 + 5.0).astype(np.float32) for _ in range(k)]
+    cols64 = [c.astype(np.float64) for c in cols32]
+    yc = P._dense_codes(rng.integers(0, 2, n))
+    grids = [P._parity_grid(c) for c in cols64]
+    want = gpu.parity_mi_grids_gpu(cols64, yc, 2, grids)
+    sizes = []
+    real = cp.asarray
+    monkeypatch.setattr(cp, "asarray", lambda a, *x, **kw: (sizes.append(a.nbytes) if isinstance(a, np.ndarray) else None, real(a, *x, **kw))[1])
+    got = gpu.parity_mi_grids_gpu(cols32, yc, 2, grids)
+    assert max(sizes) == 4 * n * k
+    for g, w in zip(got, want):
+        np.testing.assert_array_equal(g, w)
