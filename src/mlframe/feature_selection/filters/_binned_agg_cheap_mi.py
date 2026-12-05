@@ -189,9 +189,10 @@ def _cheap_mi_group_selection_device(X: pd.DataFrame, gcands: Sequence[str], y_c
     out: dict = {}
     usable: list = []
     from ._column_scan import finite_non_constant
+    from ._fe_frame_device_store import frame_tags
 
     cvs = [np.asarray(fe_column_values(X, g), dtype=dt) for g in gcands]
-    for g, ok in zip(gcands, finite_non_constant(cvs).tolist() if cvs else []):  # one pass per column on the backend the tuning entry chooses (isfinite, min and max were three numpy passes)
+    for g, ok in zip(gcands, finite_non_constant(cvs, frame_tags(X, gcands)).tolist() if cvs else []):  # one pass per column on the backend the tuning entry chooses (isfinite, min and max were three numpy passes)
         if not ok:
             out[g] = 0.0
             continue

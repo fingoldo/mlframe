@@ -202,6 +202,12 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     return out
 
 
+def frame_tags(frame: Any, names: Sequence[Any]) -> "list | None":
+    """The ``tags`` of :func:`frame_columns` for the columns ``names`` of ``frame``: ``(rows signature, name)`` each when the frame is a tagged copy of the fit's row subsample, else ``None``."""
+    token = frame.attrs.get(ROWS_ATTR) if hasattr(frame, "attrs") else None
+    return None if token is None else [(token, str(c)) for c in names]
+
+
 def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
     """The ``(n, k)`` device matrix of the columns ``names`` of the pandas ``frame`` (column ``j`` is ``frame[names[j]]``), assembled on the device from the stored columns; ``None`` when the store does
     not apply (the caller builds and uploads the host matrix). The matrix is a fresh array in the caller's pool; the stored columns stay."""
@@ -214,9 +220,8 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
     except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
-    token = frame.attrs.get(ROWS_ATTR) if hasattr(frame, "attrs") else None
     try:
-        cols = frame_columns(views, dtype, None if token is None else [(token, str(c)) for c in names])
+        cols = frame_columns(views, dtype, frame_tags(frame, names))
     except Exception as exc:  # a column that does not cast (nullable dtype with NA), a device fault: the caller uploads the host matrix
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
@@ -348,4 +353,4 @@ def clear_frame_store() -> None:
         pool.free_all_blocks()
 
 
-__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_fits", "frame_matrix", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]
+__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_fits", "frame_matrix", "frame_tags", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]

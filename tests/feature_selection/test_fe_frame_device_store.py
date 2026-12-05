@@ -261,6 +261,30 @@ def test_tagged_subsample_copies_share_the_stored_columns(monkeypatch):
     assert a is not None and host is not None
 
 
+def test_column_scan_reads_the_tagged_subsample_columns_from_the_store(monkeypatch):
+    """The device column scan of a tagged subsample copy takes the columns the store holds (uploaded through another copy of the subsample) and uploads nothing; the verdicts equal the host scan's."""
+    from mlframe.feature_selection.filters import _column_scan as scan
+
+    monkeypatch.setenv("MLFRAME_COLUMN_SCAN_DEVICE", "1")
+    fs.clear_frame_store()
+    X = _frame()
+    X.iloc[5, 2] = np.nan
+    first = X.copy()
+    second = X.copy()
+    for frame in (first, second):
+        frame.attrs[fs.ROWS_ATTR] = "rows-S"
+    names = list(X.columns)
+    assert fs.frame_matrix(first, names, np.float32) is not None
+    seen = _count_uploads(monkeypatch)
+    cols = [second[c].to_numpy() for c in names]
+    f, lo, hi = scan.scan_columns(cols, fs.frame_tags(second, names))
+    assert not seen, f"the scan uploaded {seen}"
+    hf, hlo, hhi = scan._scan_host(cols)
+    np.testing.assert_array_equal(f, hf)
+    np.testing.assert_array_equal(lo[f], hlo[f])
+    np.testing.assert_array_equal(hi[f], hhi[f])
+
+
 def test_a_column_that_does_not_cast_makes_the_store_decline_not_raise():
     """A nullable column with a missing value cannot be cast to float32 on its own: the store returns ``None`` and the caller builds the host matrix."""
     X = _frame()
