@@ -78,3 +78,11 @@ Codes of engineered cells are computed from the device-built cells, which differ
 
 `quantile_bin_columns` (the cmim binner) takes the same route: `_qbin_stored_columns` bins the columns of a registered matrix from their device copies in chunks sized by `first_block`, falling back to the host block when a column is not stored or not finite.
 `_shared_quantile_codes` registers the support columns and the engineered cells. 100000 x 1000 default: H2D 4130 -> 3890 MB, D2H 849 MB, selection [2, 3, 4], wall 203 s, out-of-memory messages unchanged (2).
+
+Reverted attempt (2026-12-06): `register_matrix` of the raw matrix of `_conditional_gate_fe._rank_and_prune` (the last unregistered caller of `resident_raw_baseline_mi`). The 214 MB upload at `_resident_raw_mi:154` left the list, but the
+store took 120 MB more of first fills for those columns (`frame_columns` 567 -> 687 MB) and the total H2D stayed 3911 against 3890 MB, with 120 MB more of device memory held by the store: no gain, not kept.
+
+Tied-column dense ranks and rounding/digit cells (2026-12-06): `tied_replicate_mi_stream` took the host dense ranks of each block (`dense_ranks_f32`) and uploaded them (uint8). With `source` (the registered float32 matrix) the ranks are
+made on the device from the stored columns (`device_dense_ranks`: argsort, running count of value changes, scatter; equal to the host kernel including -0.0 and the level counts), and a block the store does not
+serve takes the host ranks as before. The rounding and digit columns of the numeric decomposition (`{src}__round_0p1`, `{src}__digit_2`, the matrices of those tied scorers) are rebuilt on the device by
+`_fe_cells_device` too (`_elementwise`). 100000 x 1000 default: H2D 3890 -> 3554 MB, D2H 865 MB, selection [2, 3, 4], out-of-memory messages unchanged (2).

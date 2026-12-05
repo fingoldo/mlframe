@@ -85,3 +85,24 @@ def test_a_host_matrix_that_differs_from_the_cells_is_uploaded(monkeypatch):
     cells.register_cells(host, X, list(eng.columns))
     assert store.device_block(host[:, 0:4]) is None
     store.clear_frame_store()
+
+
+def test_rounding_and_digit_cells_are_built_on_the_device(monkeypatch):
+    """The rounding and digit columns of the numeric decomposition equal the host columns exactly, with nothing but the raw columns crossing the bus."""
+    from mlframe.feature_selection.filters._numeric_decompose_fe import generate_digit_features, generate_rounding_features
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    X, _ = _data()
+    X["x1"] = np.where(np.arange(len(X)) % 7 == 0, np.nan, X["x1"]).astype(np.float32)
+    eng = pd.concat([generate_rounding_features(X, precisions=(1, 0.1, 0.01)), generate_digit_features(X, digit_positions=(0, 1, 2))], axis=1)
+    host = np.ascontiguousarray(eng.to_numpy(dtype=np.float32))
+    cells.register_cells(host, X, list(eng.columns))
+    seen = _count_uploads(monkeypatch)
+    dev = store.upload_block(cp, host, 0, host.shape[1])
+    assert host.shape not in seen, seen
+    np.testing.assert_array_equal(np.nan_to_num(cp.asnumpy(dev), nan=-1.0), np.nan_to_num(host, nan=-1.0))
+    part = store.device_block(host[:, 5:14])
+    assert part is not None
+    np.testing.assert_array_equal(np.nan_to_num(cp.asnumpy(part), nan=-1.0), np.nan_to_num(host[:, 5:14], nan=-1.0))
+    store.clear_frame_store()

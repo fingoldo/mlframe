@@ -277,7 +277,54 @@ def _block_width(kernel, shared_bytes: int, m: int) -> int:
     return width if width > 0 else 256
 
 
-def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn: Any) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray]]":
+_RANK_SUB_BLOCK = 32  # columns ranked per device pass: the argsort order and the sorted copy are a few MB each at this width
+
+
+def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]":
+    """``(rk (w, n) int32 device, n_levels (w,), ok (w,))`` of the float32 device matrix ``dev`` ``(n, w)``: what ``dense_ranks_f32`` gives the host (the dense rank of every row, -0.0 equal to +0.0, the number of
+    distinct values, whether the column is finite), from a device argsort and a running count of the value changes along the sorted column."""
+    from ._device_sort_safe import device_argsort
+
+    n, w = int(dev.shape[0]), int(dev.shape[1])
+    rk = cp.empty((w, n), dtype=cp.int32)
+    n_levels = np.zeros(w, dtype=np.int64)
+    ok = np.zeros(w, dtype=bool)
+    for c0 in range(0, w, _RANK_SUB_BLOCK):
+        c1 = min(w, c0 + _RANK_SUB_BLOCK)
+        v = cp.ascontiguousarray(dev[:, c0:c1].T)
+        ok[c0:c1] = cp.asnumpy(cp.isfinite(v).all(axis=1))
+        order = device_argsort(v, axis=1)
+        srt = cp.take_along_axis(v, order, axis=1)
+        level = cp.zeros(v.shape, dtype=cp.int32)
+        level[:, 1:] = cp.cumsum(srt[:, 1:] != srt[:, :-1], axis=1, dtype=cp.int32)
+        rows = (order + cp.arange(c1 - c0, dtype=order.dtype)[:, None] * n).ravel()  # the flat positions of the sorted values in the block's rows of ``rk``
+        rk[c0:c1].reshape(-1)[rows] = level.ravel()
+        n_levels[c0:c1] = cp.asnumpy(level[:, -1]).astype(np.int64) + 1
+    return rk, n_levels, ok
+
+
+def _block_ranks(cp: Any, source: "np.ndarray | None", bits: np.ndarray, c0: int, c1: int, rank_fn: Any) -> "tuple[Any, np.ndarray, np.ndarray, bool]":
+    """``(ranks, n_levels, ok, on_device)`` of the columns ``c0:c1``: from the device copies of ``source`` (a float32 matrix the frame store or the cell registry serves: nothing is uploaded) or, when it does not
+    serve them, ``rank_fn``'s host ranks of the bit block."""
+    if source is not None:
+        from ._fe_frame_device_store import device_block
+
+        dev = device_block(source[:, c0:c1])
+        if dev is not None:
+            rk, n_levels, ok = device_dense_ranks(cp, dev)
+            return rk, n_levels, ok, True
+    rk_host, n_levels, ok = rank_fn(np.ascontiguousarray(bits[:, c0:c1]))
+    return rk_host, np.asarray(n_levels), np.asarray(ok), False
+
+
+def _ranks_on_device(cp: Any, rk: Any, local: np.ndarray, on_device: bool) -> Any:
+    """The int16 device ranks of the rows ``local`` of the block: gathered from the device ranks, or uploaded (bytes when the block has at most 256 levels) from the host ones."""
+    if on_device:
+        return rk[cp.asarray(local)].astype(cp.int16)
+    return upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
+
+
+def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn: Any, source: "np.ndarray | None" = None) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray]]":
     """``(mi (B, k), done (k,), ok (k,))`` for the float32 matrix given as raw bits ``(n, k)``: the columns with repeated values and at most ``MAX_LEVELS`` levels are
     scored by the device counting sort (``done``), ``ok`` marks the finite columns. ``rank_fn(bits_block) -> (rk, n_levels, ok)`` gives the host dense ranks of a block of
     columns; a block is ranked on the host while the device scores the previous one. ``None`` when the path does not apply or the device fails (the host scores all)."""
@@ -304,8 +351,7 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
         block = max(1, min(_COLUMN_BLOCK, _HOST_BLOCK_BYTES // max(1, 8 * n)))
         for c0 in range(0, k, block):
             c1 = min(k, c0 + block)
-            rk, n_levels, ok_b = rank_fn(np.ascontiguousarray(bits[:, c0:c1]))  # host work while the device runs the previous block
-            n_levels, ok_b = np.asarray(n_levels), np.asarray(ok_b)
+            rk, n_levels, ok_b, on_device = _block_ranks(cp, source, bits, c0, c1, rank_fn)  # host ranks run beside the device's previous block
             ok[c0:c1] = ok_b
             if pending is not None:
                 res, cols = pending
@@ -318,7 +364,7 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
             nl = n_levels[local].astype(np.int32)
             width = _block_width(kernel, _launch_shared_bytes(nl, 8, int(n_bins), n_classes), m_max)
             shared = _launch_shared_bytes(nl, width // 32, int(n_bins), n_classes)
-            rk_dev = upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
+            rk_dev = _ranks_on_device(cp, rk, local, on_device)
             nl_dev = cp.asarray(nl)
             res = cp.zeros((n_rep, local.size), dtype=cp.float64)  # Intentional float64: MI statistic matrix
             sub = int(max(_MIN_SUB_BLOCK, min(local.size, _GATHER_BYTES // max(1, 2 * n_rep * m_max))))

@@ -4,6 +4,8 @@ The orthogonal scorers of one fit read the same expansion of the raw columns (``
 again (240 MB each at 30000 x 2000). A scorer registers its host matrix of the expansion with :func:`register_cells` (the raw frame and the engineered names); :func:`cells_block` then builds a block of its columns
 with the same device evaluator that built them (``_gpu_evaluate_basis_matrix``) from the stored raw columns, so nothing but the raw columns crosses the bus, once. The built block is compared with the host
 block on a sample of rows (the same probe as the frame store's) and anything that differs, or any name that does not parse, leaves the block to the upload.
+
+The rounding and digit columns of the numeric decomposition (``{source}__round_0p1``, ``{source}__digit_2``) are elementwise functions of one raw column and are rebuilt the same way.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ _CELLS: "dict[int, tuple]" = {}  # id(owner of a host matrix) -> (weak reference
 _LOCK = threading.Lock()
 _SOURCES_PER_PASS = 128
 _PROBE_POINTS = 257
+_ELEMENTWISE = ("round", "digit")  # the kinds of cell that are an elementwise function of one raw column, not a basis degree
 
 
 def _forgetter(key: int) -> "Callable[[Any], None]":
@@ -74,48 +77,101 @@ def cells_of(block: np.ndarray) -> "tuple[Any, tuple, Any] | None":
     return (frame, names[c0 : c0 + block.shape[1]], dtype) if c0 + block.shape[1] <= shape[1] else None
 
 
-def _specs(raw_frame: Any, names: Sequence[Any]) -> "list[tuple[str, str, int]] | None":
-    """``(source, basis, degree)`` of every engineered name, or ``None`` when one does not parse or its source is not a column of ``raw_frame``."""
+def _spec_of(raw_frame: Any, name: str) -> "tuple[str, str, Any] | None":
+    """``(source, kind, parameter)`` of one engineered name: a rounding (``"round"``, the step), a digit (``"digit"``, the position) or a basis cell (the basis name, the degree); ``None`` when the name does not
+    parse or its source is not a column of ``raw_frame``."""
     from ._basis_name_codes import CODE_TO_BASIS, split_engineered_name
+    from ._numeric_decompose_fe import _parse_engineered_name
     from ._orthogonal_shared import parse_code_deg_with_basis
 
+    dec = _parse_engineered_name(name)
+    if dec is not None:
+        kind, src, arg = dec
+        return (src, "round" if kind == "numeric_rounding" else "digit", arg) if src in raw_frame.columns else None
+    parts = split_engineered_name(name)
+    if len(parts) != 2 or parts[0] not in raw_frame.columns:
+        return None
+    basis, deg = parse_code_deg_with_basis(parts[1])
+    if basis is None or deg is None or basis not in CODE_TO_BASIS.values():
+        return None
+    return (parts[0], basis, int(deg))
+
+
+def _specs(raw_frame: Any, names: Sequence[Any]) -> "list[tuple[str, str, Any]] | None":
+    """The spec of every engineered name (see :func:`_spec_of`), or ``None`` when one does not parse or its source is not a column of ``raw_frame``."""
     out = []
     for nm in names:
-        parts = split_engineered_name(str(nm))
-        if len(parts) != 2 or parts[0] not in raw_frame.columns:
+        spec = _spec_of(raw_frame, str(nm))
+        if spec is None:
             return None
-        basis, deg = parse_code_deg_with_basis(parts[1])
-        if basis is None or deg is None or basis not in CODE_TO_BASIS.values():
-            return None
-        out.append((parts[0], basis, int(deg)))
+        out.append(spec)
     return out
 
 
-def _build(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, int]]", dtype: Any) -> Any:
-    """The ``(n, len(specs))`` device matrix of the cells, built per pass of at most ``_SOURCES_PER_PASS`` (source, basis) pairs; ``None`` when the store lacks a raw column or an evaluator drops a cell."""
+def _elementwise(cp: Any, x: Any, kind: str, arg: Any, dtype: Any) -> Any:
+    """The device column of a rounding or digit cell of the raw column ``x``, as the host builds it: ``round(x / step) * step`` in the criterion dtype, ``floor(x * 10^k) mod 10`` in double precision with
+    non-finite values 0."""
+    if kind == "round":
+        return (cp.round(x / dtype.type(arg)) * dtype.type(arg)).astype(dtype)
+    v = x.astype(cp.float64) * (10.0 ** int(arg))  # Intentional float64: the host digit kernel multiplies in double precision
+    f = cp.floor(v)
+    return cp.where(cp.isfinite(v), f - 10.0 * cp.floor(f / 10.0), 0.0).astype(dtype)
+
+
+def _build_elementwise(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", out: Any, dtype: Any) -> bool:
+    """Fill the rounding and digit columns of ``out`` from the stored raw columns, ``_SOURCES_PER_PASS`` sources at a time; ``False`` when a raw column is not stored."""
+    from ._fe_frame_device_store import frame_matrix
+
+    todo = [j for j, (_s, k, _a) in enumerate(specs) if k in _ELEMENTWISE]
+    sources = list(dict.fromkeys(specs[j][0] for j in todo))
+    for p0 in range(0, len(sources), _SOURCES_PER_PASS):
+        chunk = sources[p0 : p0 + _SOURCES_PER_PASS]
+        M = frame_matrix(raw_frame, chunk, dtype)
+        if M is None:
+            return False
+        where = {s: i for i, s in enumerate(chunk)}
+        for j in todo:
+            s, kind, arg = specs[j]
+            if s in where:
+                out[:, j] = _elementwise(cp, M[:, where[s]], kind, arg, np.dtype(dtype))
+        del M
+    return True
+
+
+def _build_basis(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", out: Any, dtype: Any) -> bool:
+    """Fill the basis-cell columns of ``out`` per pass of at most ``_SOURCES_PER_PASS`` (source, basis) pairs; ``False`` when the store lacks a raw column or an evaluator drops a cell."""
     from ._fe_frame_device_store import frame_matrix
     from ._gpu_resident_basis import _gpu_evaluate_basis_matrix
     from .hermite_fe.shared import robust_axis_enabled
 
-    pairs = list(dict.fromkeys((s, b) for s, b, _d in specs))
+    pairs = list(dict.fromkeys((s, b) for s, b, _d in specs if b not in _ELEMENTWISE))
     robust = bool(robust_axis_enabled())
-    out = cp.empty((len(raw_frame), len(specs)), dtype=dtype)
     for p0 in range(0, len(pairs), _SOURCES_PER_PASS):
         chunk = pairs[p0 : p0 + _SOURCES_PER_PASS]
         where = {pr: i for i, pr in enumerate(chunk)}
-        wanted = [(j, where[(s, b)], d) for j, (s, b, d) in enumerate(specs) if (s, b) in where]
+        wanted = [(j, where[(s, b)], d) for j, (s, b, d) in enumerate(specs) if b not in _ELEMENTWISE and (s, b) in where]
         M = frame_matrix(raw_frame, [s for s, _b in chunk], dtype)
         if M is None:
-            return None
+            return False
         degs = sorted({d for _j, _c, d in wanted})
         cand, meta = _gpu_evaluate_basis_matrix(cp, M, [b for _s, b in chunk], degs, robust_axis=robust)
         if cand is None:
-            return None
+            return False
         pos = {(ci, int(d)): k for k, (ci, _b, d) in enumerate(meta)}
         if any((ci, d) not in pos for _j, ci, d in wanted):
-            return None
+            return False
         out[:, [j for j, _c, _d in wanted]] = cand[:, [pos[(ci, d)] for _j, ci, d in wanted]]
         del cand, M
+    return True
+
+
+def _build(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", dtype: Any) -> Any:
+    """The ``(n, len(specs))`` device matrix of the cells; ``None`` when the store lacks a raw column or an evaluator drops a cell."""
+    out = cp.empty((len(raw_frame), len(specs)), dtype=dtype)
+    if any(k not in _ELEMENTWISE for _s, k, _a in specs) and not _build_basis(cp, raw_frame, specs, out, dtype):
+        return None
+    if any(k in _ELEMENTWISE for _s, k, _a in specs) and not _build_elementwise(cp, raw_frame, specs, out, dtype):
+        return None
     return out
 
 
