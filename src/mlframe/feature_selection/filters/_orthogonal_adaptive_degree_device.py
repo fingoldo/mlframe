@@ -100,7 +100,13 @@ def adaptive_degree_cells_on_device(
 
         def block_cells(lo: int, hi: int) -> "list | None":
             """``(column, degree, basis, MI)`` of the usable cells of the columns ``lo:hi`` (columns numbered as in ``cols``), or ``None`` when a routing is degenerate."""
-            M = cp.asarray(stack_columns(columns[lo:hi]), dtype=dt)
+            from ._fe_frame_device_store import frame_matrix
+
+            M = frame_matrix(X, list(cols[lo:hi]), dt)  # the frame store's columns when it holds them
+            if M is not None and not bool(cp.isfinite(M).all()):
+                M = None  # a column with a non-finite value takes the mean fill of the host columns
+            if M is None:
+                M = cp.asarray(stack_columns(columns[lo:hi]), dtype=dt)
             if basis == "auto":
                 chosen = _gpu_route_bases_batched(cp, M, y_route, list(evaluable_bases()), tuple(degree_range), robust_axis=robust)
                 if any(c is None for c in chosen):

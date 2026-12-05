@@ -27,12 +27,18 @@ def _native_column(series: Any) -> np.ndarray:
 _BLOCK_UPLOAD_FRACTION = 0.25
 
 
-def _upload_columns(cp: Any, columns: list, dtype: Any) -> Any:
-    """The ``(n, k)`` device matrix of the host columns.
+def _upload_columns(cp: Any, columns: list, dtype: Any, frame: Any = None, names: "list | None" = None) -> Any:
+    """The ``(n, k)`` device matrix of the host columns; with ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``) the frame store's device columns when it holds them (nothing crosses the bus).
 
     The columns are copied as the rows of one host block (a contiguous copy each, no strided ``column_stack`` write), uploaded in one transfer and transposed on the device: two launches
     for the block. Filling the device matrix column by column was one transfer and one assignment launch per column (420 transfers of 120 kB, 0.48 s of a 100000 x 100 fit). A block whose two
     device copies do not fit the free-memory share keeps the column-by-column fill."""
+    if frame is not None and names is not None:
+        from ._fe_frame_device_store import frame_matrix
+
+        dev = frame_matrix(frame, list(names), dtype)
+        if dev is not None:
+            return dev
     n, k = int(columns[0].shape[0]), len(columns)
     need = 2 * n * k * int(np.dtype(dtype).itemsize)
     try:
@@ -131,7 +137,7 @@ def route_columns_on_device(
 
         def route(lo: int, hi: int) -> list:
             """The routed bases of the columns ``lo:hi``; the cells of the routed ones are built from the same upload when a sink is given."""
-            dev = _upload_columns(cp, columns[lo:hi], dt)
+            dev = _upload_columns(cp, columns[lo:hi], dt, X, eligible[lo:hi])
             routed = list(_gpu_route_bases_batched(cp, dev, y_dev, bases, degs, robust_axis=robust))
             if cells_sink is not None and code is not None:
                 _fused_cells(cp, dev, eligible[lo:hi], routed, list(degs), code, robust, cells_sink)
@@ -169,7 +175,7 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
 
         def block(lo: int, hi: int) -> "dict[str, dict[str, np.ndarray]]":
             """The cells of the columns ``lo:hi``."""
-            return _block_cells(cp, _upload_columns(cp, columns[lo:hi], dt), names[lo:hi], [chosen[c] for c in names[lo:hi]], degs, code, robust)
+            return _block_cells(cp, _upload_columns(cp, columns[lo:hi], dt, X, names[lo:hi]), names[lo:hi], [chosen[c] for c in names[lo:hi]], degs, code, robust)
 
         multiple = len(degs) + 6
         merged: "dict[str, dict[str, np.ndarray]]" = {}
