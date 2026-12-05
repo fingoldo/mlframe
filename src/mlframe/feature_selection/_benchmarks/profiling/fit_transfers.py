@@ -28,8 +28,8 @@ rows, cols, mode = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 el
 lock = threading.Lock()
 acc = collections.defaultdict(lambda: [0, 0])  # (dir, site) -> [calls, bytes]
 SKIP = ("cupy", "numpy", "numba", "threading", "concurrent", "contextlib", "_fe_gpu_vram")
-# modules that only forward a transfer for their caller: the site is the first frame beyond them
-FORWARDERS = ("_lazy_host_codes", "_fe_resident_operands", "_ktc_entry")
+# modules that only forward a transfer for their caller: the site is the first frame beyond them (``FIT_TRANSFERS_FORWARD=mod1,mod2`` adds more, to see who calls a shared uploader)
+FORWARDERS = ("_lazy_host_codes", "_fe_resident_operands", "_ktc_entry", *[m for m in os.environ.get("FIT_TRANSFERS_FORWARD", "").split(",") if m])
 _SELF = os.path.abspath(__file__)
 
 def site() -> str:
