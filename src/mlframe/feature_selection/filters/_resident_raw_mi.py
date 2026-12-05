@@ -59,6 +59,24 @@ def _block_width(n: int, k: int) -> int:
     return max(1, min(k, max(32, int(room // (4 * max(1, n) * 8)))))
 
 
+def _resident_baseline_available() -> bool:
+    """Whether the resident raw-baseline MI may run: the strict-residency switch is on and cupy imports (otherwise the caller runs the exact host ``_mi_classif_batch``)."""
+    try:
+        from ._gpu_strict_fe import fe_gpu_resident_raw_baseline_enabled
+
+        if not fe_gpu_resident_raw_baseline_enabled():
+            return False
+    except Exception as e:
+        log_throttle(logger, "_resident_raw_mi.enabled_check", logging.WARNING, "resident_raw_baseline_mi: fe_gpu_resident_raw_baseline_enabled() check failed, caller falls back to the exact host _mi_classif_batch: %s", e)
+        return False
+    try:
+        import cupy  # noqa: F401 - availability probe; crit_float_dtype() imports cupy lazily
+    except ImportError as _exc:
+        logger.debug("resident_raw_baseline_mi fell back to its default after %s", type(_exc).__name__)
+        return False
+    return True
+
+
 def resident_raw_baseline_mi(
     mat: np.ndarray,
     y: Any,
@@ -80,18 +98,7 @@ def resident_raw_baseline_mi(
     Returns a host ``(k,)`` double precision MI array, OR ``None`` when STRICT-residency is off / cupy is unavailable /
     any cupy fault - in which case the caller MUST fall back to the EXACT host ``_mi_classif_batch`` (the
     byte-identical default path)."""
-    try:
-        from ._gpu_strict_fe import fe_gpu_resident_raw_baseline_enabled
-
-        if not fe_gpu_resident_raw_baseline_enabled():
-            return None
-    except Exception as e:
-        log_throttle(logger, "_resident_raw_mi.enabled_check", logging.WARNING, "resident_raw_baseline_mi: fe_gpu_resident_raw_baseline_enabled() check failed, caller falls back to the exact host _mi_classif_batch: %s", e)
-        return None
-    try:
-        import cupy  # noqa: F401 - availability probe; crit_float_dtype() imports cupy lazily
-    except ImportError as _exc:
-        logger.debug("resident_raw_baseline_mi fell back to its default after %s", type(_exc).__name__)
+    if not _resident_baseline_available():
         return None
     try:
         host = np.ascontiguousarray(np.asarray(mat, dtype=_crit_np_dtype()))

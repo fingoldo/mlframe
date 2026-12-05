@@ -130,6 +130,21 @@ def _drop(key: tuple, ref: Any) -> None:
             del _STORE[key]
 
 
+def _store_copies(group: "list[int]", copies: list, keys: list, owners: list, probes: list, out: list, budget: int) -> None:
+    """Put the device copies of the columns ``group`` into ``out`` and into the store (a column bigger than the budget is not stored), then evict the coldest entries past the budget."""
+    with _LOCK:
+        for j, dev in zip(group, copies):
+            out[j] = dev
+            if int(dev.nbytes) > budget:
+                continue
+            if keys[j] in _STORE:
+                _BYTES[0] -= int(_STORE[keys[j]][2].nbytes)
+            _STORE[keys[j]] = (None if owners[j] is None else weakref.ref(owners[j], _dropper(keys[j])), probes[j], dev)
+            _BYTES[0] += int(dev.nbytes)
+        while _BYTES[0] > budget and len(_STORE) > 1:
+            _BYTES[0] -= int(_STORE.popitem(last=False)[1][2].nbytes)  # evict-ok: a miss uploads the column again
+
+
 def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
     """Device copies of the 1-D host ``columns`` (each a view of the frame's memory), in ``dtype`` (each column's own when ``None``), uploaded once per fit: the columns the store holds are returned
     as they are, the others go up in blocks and are stored. ``None`` when the store does not apply to these columns.
@@ -185,18 +200,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
             block = cp.asarray(np.stack([cols[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
             copies = [block[r].copy() for r in range(len(group))]
         del block
-        budget = _budget(cp)
-        with _LOCK:
-            for j, dev in zip(group, copies):
-                out[j] = dev
-                if int(dev.nbytes) > budget:
-                    continue
-                if keys[j] in _STORE:
-                    _BYTES[0] -= int(_STORE[keys[j]][2].nbytes)
-                _STORE[keys[j]] = (None if owners[j] is None else weakref.ref(owners[j], _dropper(keys[j])), probes[j], dev)
-                _BYTES[0] += int(dev.nbytes)
-            while _BYTES[0] > budget and len(_STORE) > 1:
-                _BYTES[0] -= int(_STORE.popitem(last=False)[1][2].nbytes)  # evict-ok: a miss uploads the column again
+        _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
         del copies
         pool.free_all_blocks()  # the staging block is not kept: only the stored columns hold device memory
     return out
