@@ -17,6 +17,7 @@ import numpy as np
 
 from .._device_sort_safe import releases_cached_blocks
 
+from ._partition_codes_gpu import edge_codes_block_device
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -41,9 +42,12 @@ def _lerp_edges(lower: np.ndarray, upper: np.ndarray, t: np.ndarray) -> np.ndarr
 
 
 @releases_cached_blocks
-def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple[np.ndarray, np.ndarray]]":
+def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[dict]" = None, low_card_cap: int = 32) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """``(full edges (k, n_bins + 1), distinct finite value counts (k,))`` of every column of the finite float32 matrix ``arr`` (``n_bins + 1`` linear quantiles at ``linspace(0, 100, n_bins + 1)``, as
-    numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room)."""
+    numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room).
+
+    ``fused`` (a dict with the host int8 matrix ``"codes"`` (n, k) and the boolean ``"done"`` (k,)) asks for the codes of the plain columns (more than ``low_card_cap`` distinct values, distinct quantiles: their edges are the
+    ones made here) while the block is still on the device: the frame then goes up once for the edges and the codes. ``done[j]`` is set where ``codes[:, j]`` was written."""
     try:
         import cupy as cp
 
@@ -90,6 +94,15 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int) -> "Optional[tuple
             upper = cp.take_along_axis(xd, rows_hi, axis=1).get().astype(np.float64)  # Intentional float64: numpy's interpolation is double
             part = _lerp_edges(lower, upper, t[None, :])
             full[j0:j1] = part
+            if fused is not None:
+                plain_b = (distinct[j0:j1] > low_card_cap) & (np.diff(part, axis=1) > 0.0).all(axis=1)
+                if plain_b.any():
+                    sel = np.flatnonzero(plain_b)
+                    rows_d = xd if sel.size == b else xd[cp.asarray(sel)]
+                    codes_d = edge_codes_block_device(cp, rows_d, np.ascontiguousarray(part[sel, 1:-1]), np.int8)
+                    fused["codes"][:, j0 + sel] = cp.ascontiguousarray(codes_d.T).get()
+                    fused["done"][j0 + sel] = True
+                    del rows_d, codes_d
         return full, distinct
     except Exception as exc:  # no device / out of memory: the host builder answers
         from mlframe.utils.log_throttle import log_throttle
@@ -109,9 +122,12 @@ def _count_of(rule: str, n: int, cap: int, alpha: float) -> "int | None":
     return None
 
 
-def partition_edges_device(arr: np.ndarray, kwargs: dict) -> "Optional[list]":
+def partition_edges_device(arr: np.ndarray, kwargs: dict, fused: "Optional[dict]" = None) -> "Optional[list]":
     """The list of inner bin edges per column of the finite float32 matrix ``arr`` as ``per_feature_edges`` gives it for the quantile partition, built on the device where the plain recipe applies and by the
-    host builder for the other columns; ``None`` when the call is not of this kind (another scheme or rule, other keyword arguments, not float32) or the device declines."""
+    host builder for the other columns; ``None`` when the call is not of this kind (another scheme or rule, other keyword arguments, not float32) or the device declines.
+
+    ``fused`` (an empty dict) asks for the codes of the plain columns in the same pass: it is filled with ``"codes"`` (the int8 (rows, columns) matrix) and ``"done"`` (the columns whose codes are in it), left empty when
+    the bin count does not fit int8."""
     if kwargs.get("partition") != "quantile" or arr.dtype != np.float32 or arr.ndim != 2:
         return None
     known = {"partition", "count_rule", "nbins_cap", "fixed_nbins", "low_card_cap", "qs_alpha", "max_adaptive_nbins"}  # max_adaptive_nbins bounds the schemes that pick their own count; the partition builder never reads it
@@ -121,11 +137,16 @@ def partition_edges_device(arr: np.ndarray, kwargs: dict) -> "Optional[list]":
     n_bins = _count_of(str(kwargs.get("count_rule")), n, int(kwargs.get("nbins_cap", 48)), float(kwargs.get("qs_alpha", 0.30)))
     if n_bins is None or n_bins < 2 or not partition_edges_device_chosen(n * int(arr.shape[1])):
         return None
-    got = quantile_order_stats_device(arr, n_bins)
+    low_card_cap = int(kwargs.get("low_card_cap", 32))
+    fused_try: "Optional[dict]" = None
+    if fused is not None and n_bins <= 127:
+        fused_try = {"codes": np.empty(arr.shape, dtype=np.int8), "done": np.zeros(int(arr.shape[1]), dtype=bool)}
+    got = quantile_order_stats_device(arr, n_bins, fused_try, low_card_cap)
     if got is None:
         return None
+    if fused is not None and fused_try is not None:
+        fused.update(fused_try)
     full, distinct = got
-    low_card_cap = int(kwargs.get("low_card_cap", 32))
     plain = (distinct > low_card_cap) & (np.diff(full, axis=1) > 0.0).all(axis=1)  # distinct quantiles: no de-duplication, no sparse-dominance fallback
     out: list = [None] * int(arr.shape[1])
     from .._adaptive_nbins_columns import _compute_col_edges_uncached

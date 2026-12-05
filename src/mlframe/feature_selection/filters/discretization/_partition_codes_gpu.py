@@ -20,7 +20,7 @@ from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["partition_codes_device", "partition_codes_device_chosen"]
+__all__ = ["edge_codes_block_device", "partition_codes_device", "partition_codes_device_chosen"]
 
 _BLOCK_SHARE = 0.3
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
@@ -62,6 +62,19 @@ def _codes_kernel(cp: Any, itemsize: int) -> Any:
     return module.get_function("edge_codes")
 
 
+def edge_codes_block_device(cp: Any, xd: Any, edges_padded: np.ndarray, dt: Any) -> Any:
+    """``(b, n)`` device codes of the ``(b, n)`` device float32 rows ``xd`` against the host ``(b, n_edges)`` double edges ``edges_padded`` (ascending, padded with ``inf``), in the integer type ``dt``."""
+    dt = np.dtype(dt)
+    b, n = int(xd.shape[0]), int(xd.shape[1])
+    n_edges = int(edges_padded.shape[1])
+    threads = 256
+    grid_x = int(min((n + threads - 1) // threads, 256))
+    ed = cp.asarray(np.ascontiguousarray(edges_padded, dtype=np.float64))  # Intentional float64: the edges are compared in double, as the host kernel does
+    codes = cp.empty((b, n), dtype=dt)
+    _codes_kernel(cp, dt.itemsize)((grid_x, b), (threads,), (xd, ed, np.int32(n_edges), np.int64(n), codes), shared_mem=8 * n_edges)  # launch-ok: a grid-stride loop over the rows with no per-block layout; any multiple of the warp size works
+    return codes
+
+
 @releases_cached_blocks
 def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any) -> "Optional[np.ndarray]":
     """The ``(n, k)`` codes of the finite float32 matrix ``arr`` against the inner edges of each column (``searchsorted(edges, x, side="right")``: the number of edges not above the value), as the host
@@ -84,20 +97,14 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
         col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * (4 + 2 * dt.itemsize)))))
-        kernel = _codes_kernel(cp, dt.itemsize)
-        threads = 256
-        grid_x = int(min((n + threads - 1) // threads, 256))
         out = np.empty((n, k), dtype=dt)
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
         for j0 in range(0, k, col_block):
             j1 = min(k, j0 + col_block)
-            b = j1 - j0
             xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
             if not bool(cp.isfinite(xd).all()):
                 return None  # the host kernel walks a NaN past every edge; this one has no such contract
-            ed = cp.asarray(np.ascontiguousarray(padded[j0:j1]))
-            codes = cp.empty((b, n), dtype=dt)
-            kernel((grid_x, b), (threads,), (xd, ed, np.int32(padded.shape[1]), np.int64(n), codes), shared_mem=8 * padded.shape[1])  # launch-ok: a grid-stride loop over the rows with no per-block layout; any multiple of the warp size works
+            codes = edge_codes_block_device(cp, xd, np.ascontiguousarray(padded[j0:j1]), dt)
             out[:, j0:j1] = cp.ascontiguousarray(codes.T).get()
         return out
     except Exception as exc:  # no device / out of memory: the host kernel answers

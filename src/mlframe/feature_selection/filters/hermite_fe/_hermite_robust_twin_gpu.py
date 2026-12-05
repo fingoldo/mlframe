@@ -467,6 +467,12 @@ def _irls_step(cp: Any, ks: dict, G: Any, bvec: Any, coef: Any, d: int, out3: An
     return new, change <= _IRLS_TOL * (1.0 + scale)
 
 
+def _order_buffers(cp: Any, order: str, n: int, padded: int) -> "tuple[Any, Any]":
+    """The two order-statistic buffers of one IRLS solve: ``padded`` long for the bitonic sort, ``n`` long (the residuals and their absolute deviations) for the radix selection."""
+    length = padded if order == "bitonic" else n
+    return cp.empty(length, dtype=cp.float64), cp.empty(length, dtype=cp.float64)  # Intentional float64: order-statistic buffers, double like the residuals
+
+
 def huber_irls_lstsq_dev(
     B: np.ndarray, y: np.ndarray, *, row_weight: Optional[np.ndarray] = None, order: str = "radix", normal: str = "tiled"
 ) -> Optional[np.ndarray]:
@@ -502,13 +508,8 @@ def huber_irls_lstsq_dev(
     has_rw = np.int32(1 if rw_dev is not None else 0)
     # buffers of one solve, reused by every iteration
     resid = cp.empty(n, dtype=cp.float64)  # Intentional float64: residuals of the double precision solve
-    if order == "bitonic":
-        sort_a = cp.empty(N, dtype=cp.float64)  # Intentional float64: order-statistic buffer padded to a power of two
-        sort_b = cp.empty(N, dtype=cp.float64)  # Intentional float64: as above
-    else:
-        sort_a = cp.empty(n, dtype=cp.float64)  # Intentional float64: order-statistic buffer, the residuals
-        sort_b = cp.empty(n, dtype=cp.float64)  # Intentional float64: order-statistic buffer, their absolute deviations
-    scal = cp.zeros(6, dtype=cp.float64)  # median, MAD, standard deviation (the fallback scale), NaN count of the residuals, the two middle order statistics
+    sort_a, sort_b = _order_buffers(cp, order, n, N)
+    scal = cp.zeros(6, dtype=cp.float64)  # Intentional float64: the statistics of the residuals: median, MAD, standard deviation (the fallback scale), NaN count of the residuals, the two middle order statistics
     st = cp.zeros(2, dtype=cp.uint64)  # radix selection state: key prefix, rank within it
     hist = cp.zeros(256, dtype=cp.uint32)
     gb = cp.zeros(d * d + d, dtype=cp.float64)  # Intentional float64: the Gram matrix (row-major) then the right-hand side
