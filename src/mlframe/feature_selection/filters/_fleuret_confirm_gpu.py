@@ -178,6 +178,29 @@ def _device_y_shuffles(cp: Any, y_col: np.ndarray, base_seeds: Sequence[int], n_
     return rows[0] if len(rows) == 1 else cp.concatenate(rows, axis=0)
 
 
+def _device_x_jobs(cp: Any, x_cols: np.ndarray, mult: np.ndarray, base_seeds: Sequence[int], n_perm: int, perm_offset: int, shuffle_x: bool, dt: Any) -> Any:
+    """The ``(candidates x permutations, n)`` joint codes of the candidates' ``x`` columns on the device, each column shuffled in turn (keyed Feistel rows, a seed per candidate and column that differs from the
+    ``y`` shuffle's) when ``shuffle_x``, or the unshuffled joint code repeated. The joint code is ``sum_q x_q * mult[c, q]`` in the code type ``dt``, which holds every code the candidate can reach."""
+    from ._permutation_shuffle_cuda import shuffled_rows_tight
+
+    kx, n = int(x_cols.shape[1]), int(x_cols.shape[2])
+    mask = 0xFFFFFFFFFFFFFFFF
+    out = cp.empty((len(base_seeds) * int(n_perm), n), dtype=dt)
+    for c, s in enumerate(base_seeds):
+        acc = None
+        for q in range(kx):
+            col = cp.asarray(np.ascontiguousarray(x_cols[c, q]))
+            if shuffle_x:
+                rows = shuffled_rows_tight(cp, col, int(n_perm), (int(s) * 0x9E3779B97F4A7C15 + int(perm_offset) * 0xD1B54A32D192ED03 + 1 + (q + 1) * 0x632BE59BD9B4E019) & mask)
+            else:
+                rows = cp.broadcast_to(col, (int(n_perm), n))
+            if kx > 1:
+                rows = rows * np.dtype(dt).type(int(mult[c, q]))
+            acc = rows if acc is None else acc + rows
+        out[c * int(n_perm) : (c + 1) * int(n_perm)] = acc
+    return out
+
+
 def _code_dtype(max_code: int) -> Any:
     """The narrowest of uint8 / int16 / int32 that holds codes up to ``max_code``."""
     return np.uint8 if max_code < 256 else (np.int16 if max_code < 32767 else np.int32)
@@ -305,9 +328,9 @@ def fleuret_confirm_batch(
                 mult[ci, q] = mult[ci, q - 1] * int(nb[int(xs[q - 1])])
         y_col = block[pos[int(y_var)]]
         x_per_job = bool(extra_x_shuffling) or kx > 1  # an unshuffled single column is read by the kernel from x_cols, once per candidate
-        device_y = (not x_per_job) and device_shuffle_enabled()  # y-only shuffles are drawn on the card (keyed Feistel rows): no host shuffle, no upload of the (jobs, n) matrix
+        device_y = device_shuffle_enabled()  # the shuffles are drawn on the card (keyed Feistel rows): no host shuffle, no upload of the (jobs, n) matrices
         out_y = np.empty((0, n) if device_y else (n_cand * n_perm, n), dtype=dt)
-        out_x = np.empty((n_cand * n_perm, n) if x_per_job else (0, n), dtype=dt)
+        out_x = np.empty((n_cand * n_perm, n) if (x_per_job and not device_y) else (0, n), dtype=dt)
         with parallel_kernel_entry():  # a prange kernel, reached from the confirmation pool (with device_y and an unshuffled x it has nothing to write and returns at once)
             if not device_y:
                 _shuffled_jobs(y_col, x_cols, mult, np.asarray(base_seeds, dtype=np.uint64), n_perm, int(perm_offset), bool(extra_x_shuffling), out_y, out_x, x_per_job)
@@ -329,7 +352,7 @@ def fleuret_confirm_batch(
             kern(
                 (n_jobs, len(scored)),
                 (threads,),
-                (cp.asarray(out_x if x_per_job else np.ascontiguousarray(x_cols[:, 0])), (_device_y_shuffles(cp, y_col, base_seeds, n_perm, int(perm_offset)) if device_y else cp.asarray(out_y)), z_dev, nb_dev[:n_cand], nb_dev[n_cand:], np.int32(ny), np.int64(n), np.int32(n_perm), np.int32(len(scored)), np.int32(x_per_job), d_out),
+                ((_device_x_jobs(cp, x_cols, mult, base_seeds, n_perm, int(perm_offset), bool(extra_x_shuffling), dt) if (x_per_job and device_y) else cp.asarray(out_x if x_per_job else np.ascontiguousarray(x_cols[:, 0]))), (_device_y_shuffles(cp, y_col, base_seeds, n_perm, int(perm_offset)) if device_y else cp.asarray(out_y)), z_dev, nb_dev[:n_cand], nb_dev[n_cand:], np.int32(ny), np.int64(n), np.int32(n_perm), np.int32(len(scored)), np.int32(x_per_job), d_out),
                 shared_mem=4 * cells,
             )  # launch-ok: one launch scores every (candidate x permutation, conditioning set) pair
             terms = _term(cp.asnumpy(d_out), n, statistic, ne, jmim_discount_only)

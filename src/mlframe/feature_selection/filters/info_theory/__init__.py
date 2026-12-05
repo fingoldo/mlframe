@@ -59,6 +59,7 @@ from ._state_and_dispatch import (
     use_mi_miller_madow,
     use_su_normalization,
 )
+from ._class_mi_kernels_ktc import compute_mi_from_classes_auto
 from ._class_mi_kernels import (
     compute_mi_cs_from_classes,
     compute_mi_from_classes,
@@ -121,6 +122,7 @@ __all__ = [
     "mi_or_su",
     "cmi_or_csu",
     "compute_mi_from_classes",
+    "compute_mi_from_classes_auto",
     "compute_mi_from_classes_weighted",
     "weighted_class_freqs",
     "compute_su_from_classes",

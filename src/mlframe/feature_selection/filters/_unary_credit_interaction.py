@@ -33,12 +33,12 @@ from ._unary_credit_stats import (
     apply_form,
     candidate_forms,
     gate_mask,
-    robust_scaled,
     fold_coefficients,
     fold_mae,
     indistinguishable,
     simplest_tied,
 )
+from ._unary_credit_stats_ktc import robust_scaled_auto as robust_scaled
 
 #: Hats of the partner's rank (the coefficient of the column is any smooth function of the partner on this many knots).
 HATS = 8
@@ -213,6 +213,44 @@ def _errors_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basi
     return out
 
 
+def _observed_shares(designs: "list[_PartnerDesign]") -> np.ndarray:
+    """``(partners, forms)`` observed shares of every design's own residual, one host copy for all of them when every design is on the card (each design's ``scores`` read back separately before)."""
+    if designs and all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") and d.blocks[0].dtype == np.float32 for d in designs):
+        import cupy as cp
+
+        from ._unary_credit_null_gpu import _state
+
+        # every design's columns and residual at once: one GEMM of all columns against all residuals (the diagonal blocks are the projections
+        # of each design on its own residual), and one segment sum over the (design, form) pairs
+        states = [_state(d) for d in designs]
+        n_designs = len(designs)
+        n_forms = int(states[0][2].shape[1])
+        colform: list = []
+        owner: list = []
+        for i, d in enumerate(designs):
+            for f, q in enumerate(d.blocks):
+                w = int(q.shape[1])
+                colform.extend([i * n_forms + f] * w)
+                owner.extend([i] * w)
+        n_cols = len(colform)
+        if n_cols == 0:
+            # Intentional float64: statistic kept in double precision for the selection comparison
+            return np.zeros((n_designs, n_forms), dtype=np.float64)
+        q_cat = cp.concatenate([cp.asarray(s[1]) for s in states], axis=1)  # (n, columns of all designs)
+        resid = cp.stack([cp.asarray(s[3]).reshape(-1) for s in states], axis=1)  # (n, designs)
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        norm = cp.maximum(cp.einsum("ij,ij->j", resid, resid).astype(cp.float64), 1e-300)
+        cols = cp.arange(n_cols)
+        t = (q_cat.T @ resid)[cols, cp.asarray(np.asarray(owner, dtype=np.int64))]
+        seg = cp.zeros((n_cols, n_designs * n_forms), dtype=cp.float32)
+        seg[cols, cp.asarray(np.asarray(colform, dtype=np.int64))] = 1.0
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        sums = (((t * t) @ seg).astype(cp.float64)).reshape(n_designs, n_forms)
+        # Intentional float64: the shares are compared with the float64 observed shares and null quantiles
+        return np.asarray(cp.asnumpy(sums / norm[:, None]), dtype=np.float64)
+    return np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])
+
+
 def _test_column(
     x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]", level: float, rng: np.random.Generator
 ) -> "tuple[int, float, float, int]":
@@ -221,7 +259,7 @@ def _test_column(
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     x = np.asarray(x, dtype=np.float64)
     designs = _build_designs(x, y, mains, bases, forms)
-    observed = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])  # (partners, forms)
+    observed = _observed_shares(designs)  # (partners, forms)
     per_form = observed.max(axis=0)
     gate = gate_mask(forms)
 

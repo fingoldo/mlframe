@@ -17,6 +17,7 @@ from mlframe.feature_selection.filters._mdlp_honest_bycol_stats import _bycol_pe
 from numba import njit, prange
 
 from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
+from ._numba_utils_mdlp import _supervised_edges_sorted
 from ._mdlp_honest_njit import (
     _compact_labels,
     _mdlp_cuts_presorted,
@@ -172,48 +173,6 @@ def _prepare_column(raw_cont, order, nan_cont, fixed_codes, eval_rows, is_cont_j
         for t in range(eval_rows.shape[0]):
             xs_buf[t] = fixed_codes[eval_rows[t], slot]
     return tie_free, has_nan_col
-
-
-@njit(cache=True, nogil=True)
-def _supervised_edges_sorted(xsrt: np.ndarray, cuts: np.ndarray, q_fallback: np.ndarray, q_refine: np.ndarray) -> np.ndarray:
-    """:func:`_supervised_edges` for a column given by its SORTED values: the bin sizes of the cuts are differences of insertion positions in ``xsrt`` (a value belongs to bin ``b`` when
-    exactly ``b`` cuts are <= it, so bin ``b`` holds the values from ``cuts[b-1]`` up to, not including, ``cuts[b]``), so no per-row binary search is run. Same edges."""
-    if cuts.shape[0] == 0:
-        return q_fallback
-    n = xsrt.shape[0]
-    k = cuts.shape[0]
-    cmax = 0
-    prev = 0
-    for b in range(k + 1):
-        if b < k:
-            lo = 0
-            hi = n
-            c = cuts[b]
-            while lo < hi:
-                mid = (lo + hi) // 2
-                if xsrt[mid] < c:
-                    lo = mid + 1
-                else:
-                    hi = mid
-            pos = lo
-        else:
-            pos = n
-        if pos - prev > cmax:
-            cmax = pos - prev
-        prev = pos
-    if cmax <= (1.0 - 1.0 / (2.0 * 5)) * n:
-        return cuts
-    if q_refine.shape[0] == 0:
-        return cuts
-    merged = np.concatenate((cuts, q_refine))
-    merged.sort()
-    out = np.empty(merged.shape[0], dtype=np.float64)  # Intentional float64: bin-edge / cut vector, compared against values at full precision
-    m = 0
-    for i in range(merged.shape[0]):
-        if m == 0 or merged[i] != out[m - 1]:
-            out[m] = merged[i]
-            m += 1
-    return out[:m]
 
 
 @njit(cache=True, nogil=True)

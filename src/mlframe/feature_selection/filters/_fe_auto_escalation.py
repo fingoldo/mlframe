@@ -430,30 +430,28 @@ def _drop_duplicate_operand_pairs(eligible: list, X: Any, eng_cont: "dict | None
 
     The richer-basis columns of such a pair re-express the one signal both operands carry; they joined the dynamic cluster of the operands, the aggregate built from them listed both raw columns
     among its sources and the support kept both (an anti-correlated pair, ``-x + 0.05 noise``, ended as ``x``, ``-x`` and their aggregate). The dropped pairs are named in ``info``."""
-    kept: list = []
-    dropped: list = []
-    for entry in eligible:
+    from ._fe_auto_escalation_corr_ktc import duplicate_operand_rank_corr_auto
+
+    # first pass: the operand samples of every pair that can be tested (a pair that cannot stays); second pass: one batch of rank correlations on the side the kernel tuning cache picks
+    samples: dict = {}
+    for idx, entry in enumerate(eligible):
         _pair, _mi, na, nb = entry
         try:
             a = _resolve_operand(X, na, eng_cont)
             b = _resolve_operand(X, nb, eng_cont)
             if a is None or b is None or len(a) != len(b) or len(a) < 30:
-                kept.append(entry)
                 continue
             step = max(1, len(a) // int(max_rows))
             a, b = np.asarray(a[::step], dtype=np.float64), np.asarray(b[::step], dtype=np.float64)  # Intentional float64: rank statistic
             ok = np.isfinite(a) & np.isfinite(b)
-            if int(ok.sum()) < 30:
-                kept.append(entry)
-                continue
-            ra = np.argsort(np.argsort(a[ok], kind="stable"), kind="stable").astype(np.float64)  # Intentional float64: rank statistic
-            rb = np.argsort(np.argsort(b[ok], kind="stable"), kind="stable").astype(np.float64)  # Intentional float64: rank statistic
-            if float(np.std(ra)) > 0.0 and float(np.std(rb)) > 0.0 and abs(float(np.corrcoef(ra, rb)[0, 1])) >= _DUPLICATE_OPERAND_RANK_CORR:
-                dropped.append((na, nb))
-                continue
-        except Exception as exc:  # the pair stays: escalation only proposes, the gates decide
+            if int(ok.sum()) >= 30:
+                samples[idx] = (a[ok], b[ok])
+        except Exception as exc:  # no sample for this pair, so it stays: escalation only proposes, the gates decide
             logger.debug("escalation duplicate-operand check skipped for %s,%s: %s", na, nb, exc)
-        kept.append(entry)
+    corr = duplicate_operand_rank_corr_auto(list(samples.values())) if samples else np.zeros(0)
+    duplicate = {idx for idx, c in zip(samples, corr) if float(c) >= _DUPLICATE_OPERAND_RANK_CORR}
+    kept = [entry for idx, entry in enumerate(eligible) if idx not in duplicate]
+    dropped = [(eligible[idx][2], eligible[idx][3]) for idx in sorted(duplicate)]
     if dropped:
         info["skipped_duplicate_operand_pairs"] = dropped
         info["eligible_pairs"] = [(na, nb) for _, _, na, nb in kept]

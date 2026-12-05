@@ -653,6 +653,14 @@ def dispatch_batch_pair_mi(
             mi[fits], tag_fit = dispatch_batch_pair_mi(factors_data, pair_a[fits], pair_b[fits], nbins, classes_y, freqs_y, force_backend)
             mi[~fits], tag_wide = dispatch_batch_pair_mi(factors_data, pair_a[~fits], pair_b[~fits], nbins, classes_y, freqs_y, force_backend)
             return mi, (tag_fit if int(fits.sum()) >= int((~fits).sum()) else tag_wide)
+    if force_backend is None and _CUDA_AVAIL and _CUPY_AVAIL:
+        fits = _shared_fit_mask(pair_a, pair_b, nbins, int(freqs_y.shape[0]))
+        if fits is not None:
+            # Intentional float64: pair MI statistic returned at full precision (the kernels' double output)
+            mi = np.empty(pair_a.shape[0], dtype=np.float64)
+            mi[fits], tag_fit = dispatch_batch_pair_mi(factors_data, pair_a[fits], pair_b[fits], nbins, classes_y, freqs_y)
+            mi[~fits], tag_wide = dispatch_batch_pair_mi(factors_data, pair_a[~fits], pair_b[~fits], nbins, classes_y, freqs_y)
+            return mi, (tag_fit if int(fits.sum()) >= int((~fits).sum()) else tag_wide)
     run = _PairMiDispatch(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y)
     # Explicit override
     if force_backend is not None:

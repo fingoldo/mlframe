@@ -412,7 +412,7 @@ def _device_extval_chunk(n_rows: int, n_factors: int, n_ops: int, op_codes: Any,
         from mlframe.feature_selection.filters._fe_gpu_vram import fe_gpu_has_vram_cushion
 
         chunk = int(n_factors)
-        while chunk > 1 and not fe_gpu_has_vram_cushion(int(n_rows) * chunk * max(1, int(n_ops)) * 24):
+        while chunk > 1 and not fe_gpu_has_vram_cushion(int(n_rows) * chunk * max(1, int(n_ops)) * 24, sizing=True):
             chunk = max(1, chunk // 2)
         return chunk
     except Exception as exc:

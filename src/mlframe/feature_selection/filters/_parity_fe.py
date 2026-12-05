@@ -17,7 +17,8 @@ import numpy as np
 import pandas as pd
 from numba import njit, prange
 
-from ._periodic_fe import apply_modular, build_modular_recipe, engineered_name_modular
+from ._periodic_fe import build_modular_recipe, engineered_name_modular
+from ._periodic_fe_ktc import apply_modular_auto
 
 logger = logging.getLogger(__name__)
 
@@ -207,7 +208,7 @@ def hybrid_parity_fe_with_recipes(
         if name in X_aug.columns:
             continue
         # Intentional float64: input of floor(v / period) mod 2; float32 cannot resolve the period on large values
-        X_aug[name] = apply_modular(np.asarray(X[r["col"]].to_numpy(), dtype=np.float64), float(r["period"]), "parity")
+        X_aug[name] = apply_modular_auto(np.asarray(X[r["col"]].to_numpy(), dtype=np.float64), float(r["period"]), "parity")
         appended.append(name)
         recipes.append(build_modular_recipe(name=name, src_name=str(r["col"]), period=float(r["period"]), op="parity"))
     return X_aug, appended, recipes, scores

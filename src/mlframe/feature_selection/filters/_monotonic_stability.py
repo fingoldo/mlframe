@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional, Sequence
 
 import numpy as np
 import pandas as pd
+from numba import njit, prange
 
 from mlframe.feature_selection._selection_log import logs_selection
 
@@ -103,7 +104,9 @@ def monotonic_deviation_stability_filter(
     n_groups_per_draw = max(1, round(group_fraction * len(unique_groups)))
     rng = np.random.default_rng(random_state)
 
-    full_sample_corr_arr = _spearman_corr_batch(dev_matrix, y)
+    from ._monotonic_stability_ktc import spearman_corr_batch_auto
+
+    full_sample_corr_arr = spearman_corr_batch_auto(dev_matrix, y)
     full_sample_corr = dict(zip(feature_cols, full_sample_corr_arr.tolist()))
     full_sign_arr = np.sign(full_sample_corr_arr)
 
@@ -118,7 +121,7 @@ def monotonic_deviation_stability_filter(
         chosen_groups = rng.choice(unique_groups, size=n_groups_per_draw, replace=False)
         row_mask = np.isin(groups, chosen_groups)
         y_sub = y[row_mask]
-        corr_arr = _spearman_corr_batch(dev_matrix[row_mask, :], y_sub)
+        corr_arr = spearman_corr_batch_auto(dev_matrix[row_mask, :], y_sub)
         sub_sign_arr = np.sign(corr_arr)
         agreement_counts_arr += (full_sign_arr != 0) & (sub_sign_arr == full_sign_arr)
     agreement_counts = dict(zip(feature_cols, agreement_counts_arr.tolist()))
@@ -137,7 +140,7 @@ def monotonic_deviation_stability_filter(
                 continue
             n_valid_segments += 1
             y_seg = y[seg_mask]
-            corr_arr = _spearman_corr_batch(dev_matrix[seg_mask, :], y_seg)
+            corr_arr = spearman_corr_batch_auto(dev_matrix[seg_mask, :], y_seg)
             seg_sign_arr = np.sign(corr_arr)
             segment_agreement_counts_arr += (full_sign_arr != 0) & (seg_sign_arr == full_sign_arr)
         segment_agreement_counts = dict(zip(feature_cols, segment_agreement_counts_arr.tolist()))
@@ -170,6 +173,31 @@ def _spearman_corr(x: np.ndarray, y: np.ndarray) -> float:
 
     corr, _p = spearmanr(x, y)
     return float(corr) if np.isfinite(corr) else 0.0
+
+
+def _ranks_columns(x: np.ndarray) -> np.ndarray:
+    """Average ranks (ties share the mean position) of every column of ``x`` (n, p), the columns ranked in parallel."""
+    return _ranks_columns_njit(np.ascontiguousarray(x.T))  # type: ignore[no-any-return]
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _ranks_columns_njit(xt):
+    """Average ranks of every row of ``xt`` (p, n), returned as (n, p)."""
+    p, n = xt.shape
+    out = np.empty((n, p))
+    for j in prange(p):
+        v = xt[j]
+        order = np.argsort(v, kind="mergesort")
+        i = 0
+        while i < n:
+            k = i
+            while k + 1 < n and v[order[k + 1]] == v[order[i]]:
+                k += 1
+            m = 0.5 * (i + k) + 1.0
+            for t in range(i, k + 1):
+                out[order[t], j] = m
+            i = k + 1
+    return out
 
 
 def _spearman_corr_batch(x: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -205,10 +233,8 @@ def _spearman_corr_batch(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     valid = col_finite & (col_std != 0.0)
     if not valid.any():
         return out
-    from scipy.stats import rankdata
-
-    ranks = rankdata(x[:, valid], axis=0)
-    y_rank = rankdata(y)
+    ranks = _ranks_columns(x[:, valid])
+    y_rank = _ranks_columns(y.reshape(-1, 1))[:, 0]
     y_rank_c = y_rank - y_rank.mean()
     y_ss = float(np.dot(y_rank_c, y_rank_c))
     ranks_c = ranks - ranks.mean(axis=0, keepdims=True)

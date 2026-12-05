@@ -194,7 +194,7 @@ def test_detect_hinge_fwl_rank1_taus_bit_identical_to_lstsq_per_cut():
                     bt = float(c)
             if bt is None:
                 break
-            if hinge_mod._heldout_hinge_r2_uplift(x, y, bt) < min_heldout_r2_uplift:
+            if hinge_mod._heldout_hinge_r2_uplift(x, y, bt, found) < min_heldout_r2_uplift:
                 break
             found.append(bt)
             extra.append(np.maximum(x - bt, 0.0))

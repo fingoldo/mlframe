@@ -14,7 +14,9 @@ from typing import Any
 
 import numpy as np
 
-from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_ktc import make_sweep_ensemble, numba_gpu_sweep
+from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_ktc import numba_gpu_sweep
+
+from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_ktc import make_sweep_ensemble
 
 logger = logging.getLogger(__name__)
 

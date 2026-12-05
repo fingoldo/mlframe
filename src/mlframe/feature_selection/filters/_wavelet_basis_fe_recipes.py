@@ -49,13 +49,9 @@ _WAVELET_BOX_MIN_R2_GAIN = 0.02
 
 def _heldout_r2(v: np.ndarray, y: np.ndarray) -> float:
     """Squared Pearson correlation of ``v`` with ``y`` on the ``%3`` held-out stride slice (0.0 when degenerate)."""
-    idx = np.arange(v.shape[0])
-    ho = idx % 3 == 0
-    a = np.asarray(v[ho], dtype=_crit_np_dtype())
-    b = np.asarray(y[ho], dtype=_crit_np_dtype())
-    if a.size < 10 or float(a.std()) < 1e-12 or float(b.std()) < 1e-12:
-        return 0.0
-    return float(np.corrcoef(a, b)[0, 1] ** 2)
+    from ._wavelet_basis_fe_recipes_ktc import heldout_r2_auto
+
+    return heldout_r2_auto(v, y)
 
 
 def _prefetch_wavelet_legs(X, cols, y_arr, max_scale, max_legs, scale_sigma) -> dict:

@@ -73,7 +73,8 @@ def batch_pair_tail_concentration_rankaware(
     elementwise op, via :func:`_eval_pair_form_numpy`) only for the SUBSET that clears stage 1's min_corr/
     pairness gate, to run the rank-correlation leg - mirrors the serial reference's own control flow
     (``_cp >= min_corr and _cp >= margin*_cs`` gates BEFORE the rank transform is ever computed)."""
-    from ._fe_usability_signal import _rank_transform, abs_pearson
+    from ._fe_usability_signal import _rank_transform
+    from ._fe_usability_signal_ktc import abs_pearson_auto as abs_pearson
 
     n_pairs = int(pair_a.shape[0])
     verdict = np.zeros(n_pairs, dtype=bool)

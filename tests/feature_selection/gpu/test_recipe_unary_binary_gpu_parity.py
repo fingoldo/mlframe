@@ -210,3 +210,40 @@ def test_pseudo_unary_returns_none_for_cpu_fallback():
     # gate_med pseudo-unary on side a -> GPU-ineligible (closed-form CPU path).
     rec = dataclasses.replace(rec, unary_names=("gate_med", "identity"))
     assert apply_unary_binary_gpu(rec, X) is None
+
+
+def _batch_pairs():
+    """Recipes covering every unary on each side and every binary, plus frozen log anchors and an ineligible pseudo-unary."""
+    import dataclasses
+
+    recipes = {}
+    for i, u in enumerate(_UNARY):
+        recipes[f"u{i}"] = _recipe(u, _UNARY[(i + 3) % len(_UNARY)], _BINARY[i % len(_BINARY)])
+    for j, binary in enumerate(_BINARY):
+        recipes[f"b{j}"] = _recipe("sqr", "log", binary)
+    frozen = _recipe("log", "log", "mul")
+    frozen = dataclasses.replace(frozen, extra={**frozen.extra, "log_shift_a": 0.25, "log_shift_b": 0.0})
+    recipes["frozen"] = frozen
+    recipes["pseudo"] = dataclasses.replace(_recipe("identity", "identity", "add"), unary_names=("gate_med", "identity"))
+    return recipes
+
+
+def test_batch_replay_equals_per_recipe_replay_exactly(monkeypatch):
+    """The batched device replay returns, for every recipe, the same values (bit for bit, NaN-aware) as the per-recipe replay; ineligible recipes map to None."""
+    from mlframe.feature_selection.filters.engineered_recipes._recipe_unary_binary_gpu import (
+        apply_unary_binary_gpu_resident,
+        apply_unary_binary_gpu_resident_batch,
+    )
+
+    monkeypatch.delenv("MLFRAME_FE_VRAM_F32", raising=False)
+    X = _frame()
+    recipes = _batch_pairs()
+    batched = apply_unary_binary_gpu_resident_batch(recipes, X)
+    assert batched["pseudo"] is None
+    for name, rec in recipes.items():
+        if name == "pseudo":
+            continue
+        want = cp.asnumpy(apply_unary_binary_gpu_resident(rec, X))
+        got = cp.asnumpy(batched[name])
+        assert got.dtype == want.dtype, f"{name}: dtype {got.dtype} != {want.dtype}"
+        np.testing.assert_array_equal(got, want, err_msg=f"{name} ({rec.unary_names} {rec.binary_name}) batched != per-recipe")

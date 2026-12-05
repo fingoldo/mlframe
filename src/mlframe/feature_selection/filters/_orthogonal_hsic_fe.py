@@ -537,11 +537,14 @@ def _hsic_batch(
         # One parallel kernel over the columns (no x-side centring: ``Lc`` is centred), in double precision.
         xs_rows = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: Gram sums in double precision
         from ._hsic_gpu import hsic_backend, hsic_biased_columns_gpu
+        from ._orthogonal_hsic_fe_twin_gpu import hsic_biased_columns_dev
 
         if hsic_backend(int(xs_rows.shape[1]), int(xs_rows.shape[0])) == "device":
-            with parallel_kernel_entry():
-                sig = hsic_column_sigmas(xs_rows)
-            dev = hsic_biased_columns_gpu(xs_rows, Lc, sig, denom)
+            dev = hsic_biased_columns_dev(xs_rows, Lc, denom)  # the bandwidths by bisection on the device; the host bandwidths and the shared-memory kernel stand when it does not answer
+            if dev is None:
+                with parallel_kernel_entry():
+                    sig = hsic_column_sigmas(xs_rows)
+                dev = hsic_biased_columns_gpu(xs_rows, Lc, sig, denom)
             if dev is not None:
                 return _zero_nonfinite_scores(dev)
         with parallel_kernel_entry():

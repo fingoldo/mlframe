@@ -72,6 +72,52 @@ def _resolve_pending_blocks(cp: Any, pending: list, use_corr: bool, candidate_ba
             records.append((first_entry + ci, bi, deg_index[int(d)], col, pt, basis, int(d), float(mi[j]), float(score[j])))
 
 
+def _host_pretransform_entries(X: Any, block_cols: Sequence[str], transform_variants: tuple, dt: Any) -> list:
+    """``(column, pre-transform, host values)`` of every non-constant pre-transformed variant of the columns, built on the host as the host enumeration builds them."""
+    from ._orthogonal_routing_fe import _pre_transform_variants_for_column
+
+    entries: list = []
+    for col in block_cols:
+        pt_cache: dict = {}
+        _pre_transform_variants_for_column(transform_variants, _finite_filled(X, col, dt), col, pt_cache)
+        for pt, xt in pt_cache.items():
+            entries.append((col, pt, xt))
+    return entries
+
+
+def _finite_filled(X: Any, col: str, dt: Any) -> np.ndarray:
+    """The column in the criterion dtype with its non-finite values set to the mean of the finite ones (0 when none), as the host enumeration does."""
+    x_raw = np.asarray(X[col].to_numpy(), dtype=dt)
+    finite = np.isfinite(x_raw)
+    if not finite.all():
+        fill = float(np.nanmean(x_raw[finite])) if finite.any() else 0.0
+        x_raw = np.where(finite, x_raw, fill).astype(dt, copy=False)
+    return x_raw
+
+
+def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], transform_variants: tuple, dt: Any) -> "tuple[Any, list] | None":
+    """``((n, K) device matrix, entries)`` of the non-constant pre-transformed variants of the columns, made by one fused launch from the source columns (uploaded once, not once per variant);
+    ``None`` when a variant is outside the kernel or the criterion dtype is not float32. The entries are ``(column, pre-transform, None)`` in the host enumeration order."""
+    from ._orth_pretransform_twin_gpu import PRETRANSFORM_CODE, orth_pretransform_dev, orth_pretransform_row_std
+
+    if np.dtype(dt) != np.float32 or any(pt not in PRETRANSFORM_CODE for pt in transform_variants):
+        return None
+    src = cp.asarray(np.stack([_finite_filled(X, col, dt) for col in block_cols]))
+    sd = cp.asnumpy(src.astype(cp.float64).std(axis=1))  # Intentional float64: the tanh scale is the std of the column in double precision, as the host takes it
+    from mlframe.utils.numeric_floors import SD_FLOOR
+
+    ia = np.repeat(np.arange(len(block_cols), dtype=np.int32), len(transform_variants))
+    code = np.tile(np.array([PRETRANSFORM_CODE[pt] for pt in transform_variants], dtype=np.int32), len(block_cols))
+    scale = np.where(sd[ia] > SD_FLOOR, sd[ia], 1.0)  # the host's tanh(x) when the std is not above the floor
+    block = orth_pretransform_dev(src, ia, code, scale, "float")
+    del src
+    keep = cp.asnumpy(orth_pretransform_row_std(block)) > 1e-12  # a constant pre-transform has no basis cells, the host skips it
+    entries = [(block_cols[int(ia[k])], transform_variants[k % len(transform_variants)], None) for k in np.flatnonzero(keep)]
+    if not keep.all():
+        block = block[:, cp.asarray(np.flatnonzero(keep))]
+    return block, entries
+
+
 def routing_scores_on_device(
     X: Any,
     cols: Sequence[str],
@@ -98,7 +144,7 @@ def routing_scores_on_device(
         from ._gpu_resident_fe import _gpu_k_chunk, fe_gpu_resident_basis_mi_enabled
         from ._gpu_resident_basis import _gpu_batched_abs_corr, _gpu_detect_heavy_tail_batched, _gpu_evaluate_basis_matrix, device_bases
         from ._hermite_fe_mi import _plugin_mi_classif_batch_cuda_resident
-        from ._orthogonal_routing_fe import _pre_transform_variants_for_column, _routing_col_name
+        from ._orthogonal_routing_fe import _routing_col_name
         from .hermite_fe.shared import robust_axis_enabled as _robust_axis_enabled
     except Exception as exc:
         log_throttle(logger, "routing_device_imports", logging.DEBUG, "routing device path unavailable (%s: %s)", type(exc).__name__, exc)
@@ -123,20 +169,16 @@ def routing_scores_on_device(
         pending: list = []  # (first entry of the block, basis index, cell meta, block entries, device validity, device MI, device score): read once after the loop
         entry_no = 0
         for b0 in range(0, len(cols), block_sources):
-            entries: list = []
-            for col in cols[b0 : b0 + block_sources]:
-                x_raw = np.asarray(X[col].to_numpy(), dtype=dt)
-                finite = np.isfinite(x_raw)
-                if not finite.all():
-                    fill = float(np.nanmean(x_raw[finite])) if finite.any() else 0.0
-                    x_raw = np.where(finite, x_raw, fill)
-                pt_cache: dict = {}
-                _pre_transform_variants_for_column(transform_variants, x_raw, col, pt_cache)
-                for pt, xt in pt_cache.items():
-                    entries.append((col, pt, xt))
-            if not entries:
-                continue
-            M = cp.asarray(stack_columns([e[2] for e in entries]), dtype=crit_float_dtype())  # the values keep the criterion dtype (float32 by default), as the resident univariate path
+            built = _pretransform_block_on_device(cp, X, cols[b0 : b0 + block_sources], transform_variants, dt)
+            if built is None:  # a variant outside the fused kernel, or another criterion dtype: the host builds the pre-transformed columns and uploads them stacked
+                entries = _host_pretransform_entries(X, cols[b0 : b0 + block_sources], transform_variants, dt)
+                if not entries:
+                    continue
+                M = cp.asarray(stack_columns([e[2] for e in entries]), dtype=crit_float_dtype())  # the values keep the criterion dtype (float32 by default), as the resident univariate path
+            else:
+                M, entries = built
+                if not entries:
+                    continue
             heavy = cp.asnumpy(_gpu_detect_heavy_tail_batched(cp, M)) if robust else np.zeros(M.shape[1], dtype=bool)
             for bi, basis in enumerate(candidate_bases):
                 cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * M.shape[1], list(degrees), robust_axis=robust, heavy_host=heavy)

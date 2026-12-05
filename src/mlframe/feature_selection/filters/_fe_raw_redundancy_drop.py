@@ -89,9 +89,9 @@ from ._fe_raw_redundancy_helpers import (
 )
 from ._lazy_host_codes import host_as
 from ._fe_usability_signal import (  # shared leaf |corr| (numpy-only, no cycle)
-    abs_pearson as _abs_pearson,
     _crit_np_dtype,  # MLFRAME_CRIT_DTYPE_RELAXED-aware dtype for the usability-corr casts
 )
+from ._fe_usability_signal_ktc import abs_pearson_auto as _abs_pearson
 from types import SimpleNamespace as _SimpleNamespace
 
 from mlframe.utils.log_throttle import log_throttle

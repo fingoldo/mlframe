@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any
 
 import numpy as np
 
@@ -32,11 +33,11 @@ def use_device_cqr(n_rows: int) -> bool:
     return forced == "1" or int(n_rows) >= DEVICE_MIN_ROWS
 
 
-def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool) -> "tuple[np.ndarray, list[np.ndarray]] | None":
+def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool, out_dtype: Any = np.float64) -> "tuple[np.ndarray, list[np.ndarray]] | None":  # Intentional float64: the default is the double rank of the host twin
     """The within-bin percentile rank of ``x_i`` per ``x_j_bins`` value, double in ``[0, 1]`` (NaN for a non-finite row); ``None`` on a device fault.
 
     The result is ``(ranks, sorted_bins)``: ``sorted_bins[c]`` holds the sorted finite values of bin id ``c`` for ``c`` in ``0 .. x_j_bins.max()``, the reference a
-    recipe stores (empty for a bin without finite values; the list is empty unless ``with_sorted_bins``)."""
+    recipe stores (empty for a bin without finite values; the list is empty unless ``with_sorted_bins``). ``out_dtype`` narrower than double casts the ranks on the device before they are copied back."""
     try:
         import cupy as cp
 
@@ -67,7 +68,7 @@ def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool) 
         out = cp.empty(n, dtype=cp.float64)
         out[order] = rank_sorted
         out = cp.where(finite, cp.clip(out, 0.0, 1.0), cp.nan)
-        ranks = cp.asnumpy(out)
+        ranks = cp.asnumpy(out if np.dtype(out_dtype) == np.float64 else out.astype(out_dtype))  # Intentional float64: a double result is copied as it is
         if not with_sorted_bins:
             return ranks, []
         # the bin counts come back in one read, the sorted values in another, and the code range is taken from the host input (``int(counts[0])``, ``int(cmin)`` and ``int(codes.max())`` were three more
@@ -91,6 +92,6 @@ def conditional_quantile_rank_device(x_i: np.ndarray, x_j_bins: np.ndarray) -> "
     return None if out is None else out[0]
 
 
-def conditional_quantile_rank_device_with_bins(x_i: np.ndarray, x_j_bins: np.ndarray) -> "tuple[np.ndarray, list[np.ndarray]] | None":
-    """:func:`conditional_quantile_rank_device` plus the per-bin sorted finite values a recipe stores; ``None`` on a device fault."""
-    return _rank_device(x_i, x_j_bins, True)
+def conditional_quantile_rank_device_with_bins(x_i: np.ndarray, x_j_bins: np.ndarray, out_dtype: Any = np.float64) -> "tuple[np.ndarray, list[np.ndarray]] | None":  # Intentional float64: the default is the double rank
+    """:func:`conditional_quantile_rank_device` plus the per-bin sorted finite values a recipe stores, the ranks in ``out_dtype``; ``None`` on a device fault."""
+    return _rank_device(x_i, x_j_bins, True, out_dtype)

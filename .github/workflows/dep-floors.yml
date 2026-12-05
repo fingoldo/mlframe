@@ -120,7 +120,7 @@ jobs:
 
       - name: Resolve every direct dependency to its floor
         run: |
-          uv pip install --system --resolution=lowest-direct "pyutilz[system,pandas,polars,database] @ git+https://github.com/fingoldo/pyutilz.git@6b512f2b6f7c9e353ee1831d0130b8b194c1706d"
+          uv pip install --system --resolution=lowest-direct "pyutilz[system,pandas,polars,database] @ git+https://github.com/fingoldo/pyutilz.git@bcfe10d144d2bb43aed3493146f6624fc9d8b202"
           uv pip install --system --resolution=lowest-direct -e ".[dev]"
           uv pip list
 

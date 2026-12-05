@@ -80,7 +80,7 @@ logger = logging.getLogger(__name__)
 
 # The gate-grid build kernels live in a sibling (file-size carve only); re-exported here because the parent
 # is their only caller and `_conditional_gate_fe._gate_select_grid_njit` is the name benchmarks reference.
-from ._conditional_gate_kernels import _gate_mask_grid_njit, _gate_select_grid_njit
+from ._conditional_gate_kernels import _gate_select_grid_njit
 from mlframe.utils.env_flags import env_int
 from mlframe.utils.log_throttle import log_throttle
 
@@ -707,7 +707,9 @@ def _gate_build_feats(mode, operands, taus):
         _t = np.ascontiguousarray(taus, dtype=_crit_np_dtype())
         _cv = np.ascontiguousarray(cv, dtype=_crit_np_dtype())
         if mode == "mask":
-            return _gate_mask_grid_njit(_cv, np.ascontiguousarray(operands[1], dtype=_crit_np_dtype()), _t)
+            from ._conditional_gate_kernels_ktc import gate_mask_auto
+
+            return gate_mask_auto(_cv, np.ascontiguousarray(operands[1], dtype=_crit_np_dtype()), _t)
         return _gate_select_grid_njit(_cv, np.ascontiguousarray(operands[1], dtype=_crit_np_dtype()), np.ascontiguousarray(operands[2], dtype=_crit_np_dtype()), _t)
     feats = np.empty((n, len(taus)), dtype=_crit_np_dtype())
     if mode == "mask":

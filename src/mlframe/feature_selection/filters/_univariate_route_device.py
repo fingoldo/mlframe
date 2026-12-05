@@ -53,8 +53,44 @@ def _upload_columns(cp: Any, columns: list, dtype: Any) -> Any:
     return out
 
 
-def route_columns_on_device(X: Any, cols: Sequence[str], y: Any, degrees: Sequence[int], cols_auto: bool, aux_pool: Any) -> "dict[str, str]":
-    """``{column: basis}`` of the columns routed on the device; empty when the device path does not apply."""
+def _block_cells(cp: Any, dev: Any, names: "list[str]", bases: "list[str]", degs: "list[int]", code: "dict[str, str]", robust: bool) -> "dict[str, dict[str, np.ndarray]]":
+    """``{column: {cell name: values}}`` of the resident ``(n, k)`` block ``dev`` whose columns are ``names`` routed to ``bases``: every cell of the block is built in a few launches and read back as one ``(cells, n)`` host block."""
+    from ._gpu_resident_basis import _gpu_evaluate_basis_matrix
+
+    out: "dict[str, dict[str, np.ndarray]]" = {}
+    cand, meta = _gpu_evaluate_basis_matrix(cp, dev, bases, degs, robust_axis=robust)
+    if cand is None:
+        return out
+    host = cp.asnumpy(cp.ascontiguousarray(cand.T))  # (cells, n): every cell is a contiguous host row, no strided copy per cell
+    for j, (ci, basis, deg) in enumerate(meta):
+        out.setdefault(names[ci], {})[f"{names[ci]}__{code.get(basis, basis)}{deg}"] = host[j]
+    return out
+
+
+def _fused_cells(cp: Any, dev: Any, names: "list[str]", chosen: list, degs: "list[int]", code: "dict[str, str]", robust: bool, sink: "dict[str, dict[str, np.ndarray]]") -> None:
+    """Build the cells of the routed columns of the resident routing block ``dev`` (its columns are ``names``, their bases ``chosen``, ``None`` for a column the router left out) and store the complete ones in
+    ``sink``; the block is already on the device, so the cells cost no second upload. A failure other than running out of memory leaves the columns to the host builder."""
+    keep = [j for j, b in enumerate(chosen) if b is not None]
+    if not keep:
+        return
+    try:
+        sub = dev if len(keep) == len(names) else dev[:, keep]
+        built = _block_cells(cp, sub, [names[j] for j in keep], [chosen[j] for j in keep], degs, code, robust)
+    except cp.cuda.memory.OutOfMemoryError:
+        raise
+    except Exception as exc:
+        log_throttle(logger, "univariate_cells_fused_failed", logging.WARNING, "device build of the cells inside the routing block failed (%s: %s); the cells are built from a second upload", type(exc).__name__, exc)
+        return
+    sink.update({c: cells for c, cells in built.items() if len(cells) == len(degs)})
+
+
+def route_columns_on_device(
+    X: Any, cols: Sequence[str], y: Any, degrees: Sequence[int], cols_auto: bool, aux_pool: Any, cells_sink: "dict[str, dict[str, np.ndarray]] | None" = None, code: "dict[str, str] | None" = None
+) -> "dict[str, str]":
+    """``{column: basis}`` of the columns routed on the device; empty when the device path does not apply.
+
+    With ``cells_sink`` (and the name ``code`` of every basis) the cells of the routed columns are built from the same resident block that routed them and stored there, so each column crosses the bus once
+    for routing and cells together; the columns left out of the sink are built by ``build_cells_on_device``."""
     try:
         import cupy as cp
 
@@ -94,8 +130,12 @@ def route_columns_on_device(X: Any, cols: Sequence[str], y: Any, degrees: Sequen
         degs = tuple(int(d) for d in degrees)
 
         def route(lo: int, hi: int) -> list:
-            """The routed bases of the columns ``lo:hi``."""
-            return list(_gpu_route_bases_batched(cp, _upload_columns(cp, columns[lo:hi], dt), y_dev, bases, degs, robust_axis=robust))
+            """The routed bases of the columns ``lo:hi``; the cells of the routed ones are built from the same upload when a sink is given."""
+            dev = _upload_columns(cp, columns[lo:hi], dt)
+            routed = list(_gpu_route_bases_batched(cp, dev, y_dev, bases, degs, robust_axis=robust))
+            if cells_sink is not None and code is not None:
+                _fused_cells(cp, dev, eligible[lo:hi], routed, list(degs), code, robust, cells_sink)
+            return routed
 
         multiple = (len(bases) * max(1, len(degs))) + 4
         chosen = [b for piece in run_column_blocks(cp, len(columns), first_block(cp, n, len(columns), np.dtype(dt).itemsize, multiple), route) for b in piece]
@@ -118,7 +158,6 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
 
         from ._device_blocks import first_block, run_column_blocks
         from ._fe_gpu_batch._devices import crit_float_dtype
-        from ._gpu_resident_basis import _gpu_evaluate_basis_matrix
         from .hermite_fe.shared import robust_axis_enabled as _robust_axis_enabled
 
         names = list(chosen)
@@ -130,14 +169,7 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
 
         def block(lo: int, hi: int) -> "dict[str, dict[str, np.ndarray]]":
             """The cells of the columns ``lo:hi``."""
-            out: "dict[str, dict[str, np.ndarray]]" = {}
-            cand, meta = _gpu_evaluate_basis_matrix(cp, _upload_columns(cp, columns[lo:hi], dt), [chosen[c] for c in names[lo:hi]], degs, robust_axis=robust)
-            if cand is None:
-                return out
-            host = cp.asnumpy(cp.ascontiguousarray(cand.T))  # (cells, n): every cell is a contiguous host row, no strided copy per cell
-            for j, (ci, basis, deg) in enumerate(meta):
-                out.setdefault(names[lo + ci], {})[f"{names[lo + ci]}__{code.get(basis, basis)}{deg}"] = host[j]
-            return out
+            return _block_cells(cp, _upload_columns(cp, columns[lo:hi], dt), names[lo:hi], [chosen[c] for c in names[lo:hi]], degs, code, robust)
 
         multiple = len(degs) + 6
         merged: "dict[str, dict[str, np.ndarray]]" = {}

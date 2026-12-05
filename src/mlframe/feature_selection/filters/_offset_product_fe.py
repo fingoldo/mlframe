@@ -25,7 +25,8 @@ from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 
-from ._fe_gain_stats import held_out_codes, paired_gain_se, pointwise_mi, quantile_codes
+from ._fe_gain_stats import held_out_codes, paired_gain_se, quantile_codes
+from ._fe_gain_stats_ktc import pointwise_mi_auto as pointwise_mi
 from ._fe_scan_common import rank_scaled as _rank_scaled
 from ._numba_utils import N_BASELINES, ols2_shift, scan_offset_products, weighted_sum_heldout_mi
 from mlframe.feature_selection.filters._fe_output_clip import OUTPUT_CLIP_QUANTILES

@@ -16,6 +16,8 @@ import pandas as pd
 
 from mlframe.feature_selection._selection_log import logs_selection
 
+from ._ks_stability_ktc import ks_2samp_auto
+
 
 def _summ_ks_stability(res, b):
     """Selection-summary fragment of ``ks_stability`` for the end-of-fit log."""
@@ -71,8 +73,6 @@ def ks_stability_filter(
         dropped on evidence nobody has, but it means "not judged" rather than "checked and fine", which the
         report previously could not express.
     """
-    from scipy.stats import ks_2samp
-
     if feature_cols is None:
         # A drift guard that inspected nothing must not report a clean bill. This derivation is a DOUBLE
         # filter -- shared name AND pandas-numeric dtype -- so it empties on a rename, a prefixed test frame,
@@ -119,9 +119,8 @@ def ks_stability_filter(
             continue
 
         if not multi_split:
-            result = ks_2samp(train_vals, test_vals)
-            p_value = float(result.pvalue)
-            rows.append({"column": col, "ks_statistic": float(result.statistic), "p_value": p_value, "stable": p_value > p_value_threshold, "measured": True})
+            statistic, p_value = ks_2samp_auto(train_vals, test_vals)
+            rows.append({"column": col, "ks_statistic": statistic, "p_value": p_value, "stable": p_value > p_value_threshold, "measured": True})
             continue
 
         assert rng is not None
@@ -133,9 +132,8 @@ def ks_stability_filter(
         for _ in range(n_splits):
             train_sample = rng.choice(train_vals, size=train_size, replace=False)
             test_sample = rng.choice(test_vals, size=test_size, replace=False)
-            split_result = ks_2samp(train_sample, test_sample)
-            split_p_value = float(split_result.pvalue)
-            statistics.append(float(split_result.statistic))
+            split_statistic, split_p_value = ks_2samp_auto(train_sample, test_sample)
+            statistics.append(split_statistic)
             p_values.append(split_p_value)
             if split_p_value <= p_value_threshold:
                 n_unstable += 1

@@ -1261,6 +1261,75 @@ _OPTIN = {
 }
 
 
+#: Twins measured against their host form (or the wired device path) and kept as references: each is runnable, tested and listed with its verdict in audits/2026-12-04/profiles/twin_wiring_candidates.md; none is deleted (keep-all-kernels rule).
+_MEASURED_REFERENCE_TWINS = {
+    # Scalar statistics of one small table: a standalone device placement pays a launch, an upload and a sync (about 0.4 ms) and loses 20x to 240x up to 64 x 16 cells; both parents already run their device form inside their own fused passes, so the twin has no wiring site where it wins (section mi_from_joint_counts_dev against the host function)
+    "mi_from_joint_counts_dev",
+    "mi_of_hist_dev",
+    "two_way_margins_dev",
+    "plugin_mi_dev",
+    "analytic_p_value_dev",
+    "entropy_chao_shen_dev",
+    # Superseded by an entry that already sits in the parent of the host form (section Twins superseded by an entry that already sits in their parent)
+    "linear_usability_keeps_dev",
+    "joint_freqs_2var_dev",
+    # the first (pair-sort) form of the HSIC column pass: 9x to 23x slower than the wired bisection-median form hsic_biased_columns_dev, kept as the runnable reference
+    "hsic_biased_columns_pairsort_dev",
+    # bin_sum_count_masked_dev is a per-column primitive: from host arrays it is 2.6x to 5x slower, and its parent bin_moments_host already has the whole-parent device form bin_moments_gpu
+    "bin_sum_count_masked_dev",
+    # jmim_score_dev: the parent's batched device path _jmim_scores_device is 17x faster than the per-candidate twin
+    "jmim_score_dev",
+    # segmented_sse_dev is the twin of _segmented_sse, which is kept only as the full-lstsq reference of _hinge_cut_scan_njit
+    "segmented_sse_dev",
+    # pearson_columns_dev is the building block of dcor_proxy_columns_dev, whose entry in _orthogonal_meta_scorer_columns_ktc already dispatches the parent
+    "pearson_columns_dev",
+    # masked_abs_spearman_many_dev is the twin of version 1 of the masked Spearman; production runs version 2 (host) and masked_abs_spearman_device
+    "masked_abs_spearman_many_dev",
+    # linear_normal_equations_dev does not beat host BLAS even on resident data (FP64 at 1/32 rate, serialised per-row atomics); the wired path is _linear_probes_ktc
+    "linear_normal_equations_dev",
+    # scan_matrix_dev duplicates the wired scan_matrix_device (a KTC variant); its strided read loses 4x at 200 columns
+    "scan_matrix_dev",
+    # relevance_from_dense_dev and densify_and_relevance_dev: single-column calls, the host form is faster at every size (3.3 vs 13.8 ms at 1e6 rows) and its callers are njit loops that cannot reach a device function
+    "relevance_from_dense_dev",
+    "densify_and_relevance_dev",
+    # _mutual_information and its twin: superseded by the proposer pass (_proposer_scores_njit / proposer_scores_dev, entry target_transform_proposer_backend); the host form stays as the test oracle
+    "_mutual_information",
+    "_mutual_information_dev",
+    # rolling_stat_past_only_dev duplicates the wired _rolling_window_gpu and is slower at every size
+    "rolling_stat_past_only_dev",
+    # tail_dep_columns_dev is a second device implementation of the statistic of the wired fe_tail_dep_device path and is 1.9x slower at 200000 rows
+    "tail_dep_columns_dev",
+    # sort_rows_global and sort_u64_rows_global: the untiled references of the tiled bitonic network, bit-identical, 2.2x to 5x slower; kept as the references the tiled form is pinned against
+    "sort_rows_global",
+    "sort_u64_rows_global",
+    # Helpers of the diff-basis twin: no host caller maps a column through an affine domain on its own (see _orthogonal_diff_basis_fe_ktc.py); nonpoly_cells_dev builds its own domain
+    "affine_domain_dev",
+    "affine_params",
+    "domain_real",
+    # _raw_form_values is the oracle helper of the unary-credit KTC tests (tests/feature_selection/gpu/_ktc_oracles.py)
+    "_raw_form_values",
+    # Hashed MDLP pipeline: the counter-hash holdout path is 12x to 16x slower than the wired honest-null device pipeline and is not a production placement of honest_null_columns_backend; these are its components and references
+    "honest_null_columns_bycol_dev",
+    "honest_null_columns_bycol_hashed_ref",
+    "honest_null_columns_bycol_ref_cuts",
+    "accept_split_hashed_dev",
+    "accept_split_hashed_ref",
+    "codes_at_rows_nan_dev",
+    "joint_from_bits_dev",
+    "bycol_perm_label_stats_dev",
+    "best_split_dev",
+    # Hash-holdout OOS honest null: the fused twin is wired through the mdlp_oos_honest_null_backend entry (the host kernel stands where the entry has not measured a win); the wired OOS cut search is mdlp_oos_cuts (oos_mdlp_cuts_dev_hold, explicit holdout)
+    "honest_validated_null_columns_hashed_ref",
+    "oos_mdlp_cuts_dev",
+    "oos_dedupe_dev",
+    "oos_cuts_dev_if_tie_free",
+    # bayesian_blocks_inner_dev is the one-column public form of the dynamic programme; the wired entry (bayesian_blocks_bin_edges_dev) calls the shared _bb_dp it is built on
+    "bayesian_blocks_inner_dev",
+    # the first (prefix-scan) form of the permutation null: 3x to 3.5x slower than the host kernel, kept as the runnable reference of the chunked-scan permutation_null_gain_dev
+    "permutation_null_gain_prefix_dev",
+}
+
+
 def _production_files() -> list[Path]:
     """Shipped modules only. Benchmarks (``_benchmarks/`` and ``_bench_*`` helpers) keep deliberately-uncalled baselines."""
     return sorted(p for p in (REPO_ROOT / "src").rglob("*.py") if "_benchmarks" not in p.as_posix() and not p.name.startswith("_bench_"))
@@ -1291,5 +1360,6 @@ def test_no_new_function_without_a_caller(request):
         | _PLANNED
         | _FRAMEWORK_HOOKS
         | _OPT_IN_SLOW
-        | _OPTIN,
+        | _OPTIN
+        | _MEASURED_REFERENCE_TWINS,
     )

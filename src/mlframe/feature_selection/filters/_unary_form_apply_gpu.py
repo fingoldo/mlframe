@@ -18,10 +18,12 @@ from typing import Any, Sequence
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 import numpy as np
+import threading
 
 #: Family codes of the kernel (``rankgauss`` is code 11: an interpolation of the form's table).
 FAMILY_CODE = {"log": 0, "sqrt": 1, "recip": 2, "sq0": 3, "sq": 4, "abs": 5, "tanh": 6, "cbrt": 7, "asinh": 8, "sin": 9, "cos": 10, "rankgauss": 11}
 
+# literal-set-ok: numbers quoted in this kernel's source: its own measurement note, or a hash constant that must equal the host's
 _SRC = r"""
 extern "C" __global__ void unary_forms_{REAL}(
         const {REAL}* __restrict__ x, const long long n, const long long K, const long long L,
@@ -80,14 +82,16 @@ extern "C" __global__ void unary_forms_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"unary_forms_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"unary_forms_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def apply_forms_dev(x: Any, forms: Sequence[Any], real: str = "double") -> Any:

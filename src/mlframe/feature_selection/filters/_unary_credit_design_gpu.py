@@ -66,16 +66,24 @@ def _orthonormal_columns(cp: Any, block: Any, tols: "tuple[float, float]" = _RAN
     (three transfers a call, 160 calls in a 10000 x 5 fit). One read of the eigenvalues a pass decides the rank."""
     lengths = cp.sqrt((block * block).sum(axis=0))
     q = block / cp.where(lengths > 0.0, lengths, 1.0)
-    for tol in tols:
-        if q.shape[1] == 0:
-            break
-        # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double precision, on the device; only the eigenvalues are read
-        w_d, v_d = cp.linalg.eigh((q.T @ q).astype(cp.float64))
-        with audit_tag("credit_rank_eigenvalues"):
-            w = cp.asnumpy(w_d)
-        r = int((w > (tol * tol) * float(w[-1])).sum())  # a suffix of the ascending eigenvalues, the host's boolean selection
-        q = q @ (v_d[:, w.size - r :] / cp.sqrt(w_d[w.size - r :])).astype(q.dtype)
+    # the two passes of the rank test (``_RANK_TOLS``, one loose and one tight): a fixed pair, each pass a decomposition of the current Gram
+    if q.shape[1]:
+        q = _rank_pass(cp, q, tols[0])
+    if q.shape[1]:
+        q = _rank_pass(cp, q, tols[1])
     return q
+
+
+def _rank_pass(cp: Any, q: Any, tol: float) -> Any:
+    """One Gram decomposition of the unit-length columns ``q`` (device, double precision) and the rank test at ``tol``: the directions under it are
+    scaled to zero, the others to unit length in the Gram's own metric."""
+    # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double precision, on the device; only the eigenvalues are read
+    w_d, v_d = cp.linalg.eigh((q.T @ q).astype(cp.float64))
+    # the directions under the tolerance get a zero coefficient instead of being cut off: the width stays fixed, so no eigenvalue is read back
+    # to the host (a zero column adds nothing to a projection, and its share is zero as for a dropped direction)
+    keep = w_d > (tol * tol) * w_d[-1]
+    scale = cp.where(keep, 1.0 / cp.sqrt(cp.maximum(w_d, 1e-300)), 0.0)
+    return q @ (v_d * scale[None, :]).astype(q.dtype)
 
 
 def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RANK_TOLS) -> "list[np.ndarray]":

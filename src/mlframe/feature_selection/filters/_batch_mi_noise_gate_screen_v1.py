@@ -14,8 +14,8 @@ from ._batch_mi_noise_gate_kernels import (
     _cupy_bincount_known_size,
     _mi_columns_from_counts_cpu,
     _fisher_yates_shuffle,
-    _gate_from_mi,
 )
+from ._batch_mi_noise_gate_ktc import gate_from_mi_auto
 
 
 def _screen_host_codes(disc_2d, factors_nbins, classes_y, freqs_y, who):
@@ -130,7 +130,7 @@ def batch_mi_with_noise_gate_cupy_v1(
     original_mi = _mi_columns_from_counts_cpu(counts_orig, _col_off, nbins_arr, K_y, freqs_y, n, use_su, _all_pos)
 
     if npermutations <= 0:
-        return _gate_from_mi(original_mi, [], 0, min_nonzero_confidence)
+        return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
 
     cy_safe = np.asarray(classes_y_safe)
     # bench-attempt-rejected (2026-06-07): perm-reduction early-exit (see cupy-v2 path) -
@@ -142,4 +142,4 @@ def batch_mi_with_noise_gate_cupy_v1(
         mp = _mi_columns_from_counts_cpu(counts_p, _col_off, nbins_arr, K_y, freqs_y, n, use_su, original_mi)
         perm_mis.append(mp)
 
-    return _gate_from_mi(original_mi, perm_mis, npermutations, min_nonzero_confidence)
+    return gate_from_mi_auto(original_mi, perm_mis, npermutations, min_nonzero_confidence)

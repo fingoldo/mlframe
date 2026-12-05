@@ -497,6 +497,10 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
         "last write stores an identical value; the lock covers each lookup and the evict-then-insert, and is deliberately not held across the build "
         "so the targets of a run do not queue behind one another."
     ),
+    ("filters/_fe_resident_operands.py", "resident_column_major"): (
+        "column-major device copy of a resident matrix keyed by the buffer pointer, shape and dtype: the transposed copy takes tens of milliseconds on the card and is not built under the operand lock; "
+        "two threads that both miss build the same copy, and the second store re-checks the key under the lock and returns the first copy, so every caller of one matrix shares one view."
+    ),
     ("filters/_adaptive_nbins_columns.py", "compute_col_edges"): (
         "edge memo of a pure computation keyed by the column's content and settings: two threads that both miss compute the same edges "
         "and the last write stores an identical value; the lock is taken for each lookup and store, not across the compute."

@@ -1,0 +1,346 @@
+﻿| module | kind | GPU markers | dispatcher markers | lines | static verdict |
+|---|---|---:|---:|---:|---|
+| `_added_information_gate` | module | 1 | 0 | 150 | GPU code, no dispatcher |
+| `_basis_cells_ktc` | module | 3 | 3 | 104 | GPU code + dispatcher |
+| `_basis_fused_gpu` | module | 27 | 3 | 190 | GPU code + dispatcher |
+| `_basis_name_codes` | module | 0 | 0 | 44 | no GPU marker |
+| `_batch_mi_noise_gate_bits` | module | 30 | 3 | 426 | GPU code + dispatcher |
+| `_batch_mi_noise_gate_column_tiles` | module | 3 | 0 | 108 | GPU code, no dispatcher |
+| `_batch_mi_noise_gate_fused` | module | 6 | 0 | 73 | GPU code, no dispatcher |
+| `_batch_mi_noise_gate_gpu_helpers` | module | 17 | 0 | 196 | GPU code, no dispatcher |
+| `_batch_mi_noise_gate_kernels` | module | 111 | 0 | 773 | GPU code, no dispatcher |
+| `_batch_mi_noise_gate_screen_v1` | module | 21 | 0 | 146 | GPU code, no dispatcher |
+| `_batch_mi_noise_gate_tuning` | module | 27 | 10 | 253 | GPU code + dispatcher |
+| `_batch_pair_cuda_probe` | module | 20 | 0 | 47 | GPU code, no dispatcher |
+| `_batch_pair_mi_cuda_fm` | module | 12 | 0 | 253 | GPU code, no dispatcher |
+| `_batch_pair_mi_cuda_kernels` | module | 114 | 0 | 885 | GPU code, no dispatcher |
+| `_batch_pair_mi_cuda_shared_fused` | module | 28 | 0 | 503 | GPU code, no dispatcher |
+| `_binned_agg_cheap_mi` | module | 32 | 3 | 386 | GPU code + dispatcher |
+| `_binned_agg_linear_usability` | module | 6 | 0 | 363 | GPU code, no dispatcher |
+| `_binned_numeric_agg_batches` | module | 5 | 0 | 159 | GPU code, no dispatcher |
+| `_binned_numeric_agg_cands` | module | 13 | 0 | 206 | GPU code, no dispatcher |
+| `_binned_numeric_agg_fe` | module | 5 | 0 | 925 | GPU code, no dispatcher |
+| `_binned_numeric_agg_redundancy` | module | 27 | 0 | 272 | GPU code, no dispatcher |
+| `_binned_numeric_agg_resident` | module | 140 | 0 | 848 | GPU code, no dispatcher |
+| `_cat_pair_fe` | module | 2 | 0 | 636 | GPU code, no dispatcher |
+| `_cat_pair_joint_gpu` | module | 18 | 3 | 201 | GPU code + dispatcher |
+| `_cat_pair_joint_njit` | module | 2 | 0 | 29 | GPU code, no dispatcher |
+| `_cat_pair_search_tuner` | module | 5 | 3 | 82 | GPU code + dispatcher |
+| `_cat_target_encoding_and_weighted` | module | 1 | 0 | 277 | GPU code, no dispatcher |
+| `_cat_triple_fe` | module | 0 | 0 | 656 | no GPU marker |
+| `_cat_weighted_pair_gpu` | module | 22 | 3 | 236 | GPU code + dispatcher |
+| `_categorical_encoding` | module | 0 | 0 | 199 | no GPU marker |
+| `_class_encoding` | module | 0 | 0 | 209 | no GPU marker |
+| `_composite_group_agg_fe` | module | 0 | 0 | 1011 | no GPU marker |
+| `_conditional_gate_fe` | module | 37 | 0 | 975 | GPU code, no dispatcher |
+| `_conditional_gate_fe_helpers` | module | 0 | 0 | 69 | no GPU marker |
+| `_conditional_gate_hybrid` | module | 0 | 0 | 218 | no GPU marker |
+| `_conditional_gate_kernels` | module | 0 | 0 | 49 | no GPU marker |
+| `_conditional_gate_naming` | module | 0 | 0 | 58 | no GPU marker |
+| `_conditional_gate_resident` | module | 18 | 0 | 92 | GPU code, no dispatcher |
+| `_conditional_quantile_rank_fe` | module | 2 | 0 | 324 | GPU code, no dispatcher |
+| `_confirm_predictor_engineered` | module | 0 | 0 | 429 | no GPU marker |
+| `_count_freq_interaction_fe` | module | 3 | 0 | 627 | GPU code, no dispatcher |
+| `_cupy_polynom_optimizer` | module | 72 | 0 | 335 | GPU code, no dispatcher |
+| `_dcd_pair_su_batch` | module | 3 | 0 | 426 | GPU code, no dispatcher |
+| `_dcd_pair_su_gpu` | module | 25 | 3 | 235 | GPU code + dispatcher |
+| `_dcd_paired_gate` | module | 0 | 0 | 54 | no GPU marker |
+| `_encoding_recipes` | module | 0 | 0 | 376 | no GPU marker |
+| `_extra_basis_fourier_cuda` | module | 30 | 3 | 257 | GPU code + dispatcher |
+| `_extra_basis_resident` | module | 74 | 3 | 441 | GPU code + dispatcher |
+| `_extra_fe_families` | module | 3 | 0 | 984 | GPU code, no dispatcher |
+| `_extra_fe_families_dispersion` | module | 8 | 0 | 729 | GPU code, no dispatcher |
+| `_extra_fe_families_dispersion_resident` | module | 75 | 3 | 578 | GPU code + dispatcher |
+| `_family_maxt_cuda_bits` | module | 27 | 0 | 524 | GPU code, no dispatcher |
+| `_family_maxt_gate` | module | 19 | 4 | 979 | GPU code + dispatcher |
+| `_family_maxt_gate_device` | module | 46 | 0 | 446 | GPU code, no dispatcher |
+| `_fe_accuracy_gate` | module | 0 | 0 | 411 | no GPU marker |
+| `_fe_accuracy_gate_batched` | module | 17 | 3 | 318 | GPU code + dispatcher |
+| `_fe_accuracy_gate_kernel` | module | 1 | 0 | 320 | GPU code, no dispatcher |
+| `_fe_accuracy_gate_newton` | module | 0 | 0 | 205 | no GPU marker |
+| `_fe_additive_fusion` | module | 27 | 0 | 661 | GPU code, no dispatcher |
+| `_fe_additive_fusion_gpu_resident` | module | 98 | 0 | 538 | GPU code, no dispatcher |
+| `_fe_additive_fusion_ktc` | module | 5 | 3 | 106 | GPU code + dispatcher |
+| `_fe_auto_escalation` | module | 5 | 0 | 823 | GPU code, no dispatcher |
+| `_fe_auto_escalation_proposers` | module | 2 | 0 | 364 | GPU code, no dispatcher |
+| `_fe_batch_dispatch` | module | 13 | 5 | 112 | GPU code + dispatcher |
+| `_fe_batch_dispatch_ktc` | module | 12 | 7 | 96 | GPU code + dispatcher |
+| `_fe_batched_cmi_groups` | module | 16 | 0 | 76 | GPU code, no dispatcher |
+| `_fe_batched_mi` | module | 162 | 3 | 851 | GPU code + dispatcher |
+| `_fe_batched_mi_blocks` | module | 15 | 0 | 63 | GPU code, no dispatcher |
+| `_fe_batched_mi_cmi` | module | 138 | 0 | 854 | GPU code, no dispatcher |
+| `_fe_batched_mi_cmi_hist` | module | 68 | 0 | 750 | GPU code, no dispatcher |
+| `_fe_batched_mi_cmi_lut` | module | 19 | 0 | 217 | GPU code, no dispatcher |
+| `_fe_batched_mi_guards` | module | 6 | 0 | 71 | GPU code, no dispatcher |
+| `_fe_batched_mi_mm_cm` | module | 30 | 0 | 95 | GPU code, no dispatcher |
+| `_fe_batched_mi_mm_values` | module | 67 | 0 | 428 | GPU code, no dispatcher |
+| `_fe_batched_qbin` | module | 64 | 0 | 239 | GPU code, no dispatcher |
+| `_fe_budget_learning` | module | 0 | 0 | 112 | no GPU marker |
+| `_fe_cmi_fused_backend` | module | 7 | 0 | 115 | GPU code, no dispatcher |
+| `_fe_cmi_perm_null_gpu` | module | 131 | 3 | 727 | GPU code + dispatcher |
+| `_fe_cmi_redundancy_gate` | module | 46 | 1 | 943 | GPU code + dispatcher |
+| `_fe_cmi_redundancy_null` | module | 90 | 0 | 696 | GPU code, no dispatcher |
+| `_fe_content_memo` | module | 0 | 0 | 107 | no GPU marker |
+| `_fe_cpu_batch` | module | 2 | 1 | 116 | GPU code + dispatcher |
+| `_fe_credit_parsimony` | module | 2 | 0 | 202 | GPU code, no dispatcher |
+| `_fe_deadline` | module | 0 | 0 | 144 | no GPU marker |
+| `_fe_device_scheduler` | module | 15 | 0 | 150 | GPU code, no dispatcher |
+| `_fe_dominant_candidate` | module | 0 | 0 | 133 | no GPU marker |
+| `_fe_edge_mi` | module | 1 | 0 | 24 | GPU code, no dispatcher |
+| `_fe_env_switch` | module | 0 | 0 | 19 | no GPU marker |
+| `_fe_execution_log` | module | 11 | 0 | 239 | GPU code, no dispatcher |
+| `_fe_family_budget` | module | 0 | 0 | 301 | no GPU marker |
+| `_fe_family_timing` | module | 5 | 0 | 335 | GPU code, no dispatcher |
+| `_fe_final_subsumption` | module | 0 | 0 | 54 | no GPU marker |
+| `_fe_frame_ops` | module | 0 | 0 | 375 | no GPU marker |
+| `_fe_gain_stats` | module | 0 | 0 | 145 | no GPU marker |
+| `_fe_gpu_batch` | package | 65 | 2 | 589 | GPU code + dispatcher |
+| `_fe_gpu_strict` | module | 31 | 1 | 308 | GPU code + dispatcher |
+| `_fe_gpu_vram` | module | 88 | 0 | 430 | GPU code, no dispatcher |
+| `_fe_group_counts` | module | 0 | 0 | 115 | no GPU marker |
+| `_fe_interaction_prerank` | module | 0 | 2 | 347 | no GPU marker |
+| `_fe_interaction_prerank_kernels` | module | 31 | 9 | 467 | GPU code + dispatcher |
+| `_fe_linear_explainability` | module | 0 | 0 | 112 | no GPU marker |
+| `_fe_matrix_io` | module | 1 | 0 | 338 | GPU code, no dispatcher |
+| `_fe_mi_contract` | module | 3 | 0 | 78 | GPU code, no dispatcher |
+| `_fe_output_clip` | module | 0 | 0 | 7 | no GPU marker |
+| `_fe_plan` | package | 17 | 2 | 1208 | GPU code + dispatcher |
+| `_fe_probe_ridge` | module | 0 | 0 | 77 | no GPU marker |
+| `_fe_pure_form_retention` | module | 31 | 0 | 992 | GPU code, no dispatcher |
+| `_fe_pure_form_retention_gpu_resident` | module | 69 | 6 | 512 | GPU code + dispatcher |
+| `_fe_pure_form_sides` | module | 0 | 0 | 135 | no GPU marker |
+| `_fe_raw_redundancy_anchors` | module | 11 | 0 | 465 | GPU code, no dispatcher |
+| `_fe_raw_redundancy_drop` | module | 13 | 0 | 946 | GPU code, no dispatcher |
+| `_fe_raw_redundancy_helpers` | module | 14 | 0 | 468 | GPU code, no dispatcher |
+| `_fe_rejection_ledger` | module | 0 | 0 | 520 | no GPU marker |
+| `_fe_resident_operands` | module | 30 | 0 | 561 | GPU code, no dispatcher |
+| `_fe_retention_subsumption` | module | 34 | 0 | 312 | GPU code, no dispatcher |
+| `_fe_roster_attrs` | module | 0 | 0 | 103 | no GPU marker |
+| `_fe_rung_schedule` | module | 0 | 4 | 231 | no GPU marker |
+| `_fe_scan_common` | module | 0 | 0 | 18 | no GPU marker |
+| `_fe_stability_vote` | module | 23 | 3 | 620 | GPU code + dispatcher |
+| `_fe_stage_cascade_early_a` | module | 0 | 1 | 740 | no GPU marker |
+| `_fe_stage_cascade_early_b` | module | 0 | 0 | 896 | no GPU marker |
+| `_fe_stage_cascade_mid_a` | module | 0 | 0 | 956 | no GPU marker |
+| `_fe_stage_cascade_mid_b` | module | 0 | 0 | 767 | no GPU marker |
+| `_fe_stage_cascade_run` | module | 0 | 0 | 196 | no GPU marker |
+| `_fe_stage_concurrency` | module | 15 | 0 | 366 | GPU code, no dispatcher |
+| `_fe_stage_dispatch` | module | 0 | 0 | 71 | no GPU marker |
+| `_fe_stage_merge` | module | 0 | 0 | 33 | no GPU marker |
+| `_fe_stage_mid_b_projections` | module | 0 | 0 | 292 | no GPU marker |
+| `_fe_stage_offset_product` | module | 0 | 0 | 65 | no GPU marker |
+| `_fe_stage_oof_warp` | module | 0 | 0 | 64 | no GPU marker |
+| `_fe_stage_planned` | module | 3 | 0 | 249 | GPU code, no dispatcher |
+| `_fe_stage_row_stat` | module | 0 | 0 | 64 | no GPU marker |
+| `_fe_stage_temporal_agg` | module | 0 | 0 | 112 | no GPU marker |
+| `_fe_stage_waves` | module | 0 | 0 | 105 | no GPU marker |
+| `_fe_subsample` | module | 17 | 0 | 451 | GPU code, no dispatcher |
+| `_fe_sufficient_summary` | module | 0 | 0 | 668 | no GPU marker |
+| `_fe_sufficient_summary_pairs` | module | 56 | 7 | 604 | GPU code + dispatcher |
+| `_fe_synergy_exhaustive` | module | 20 | 16 | 445 | GPU code + dispatcher |
+| `_fe_synergy_screen` | module | 2 | 0 | 338 | GPU code, no dispatcher |
+| `_fe_unary_credit` | module | 2 | 0 | 303 | GPU code, no dispatcher |
+| `_fe_usability_signal` | module | 2 | 0 | 469 | GPU code, no dispatcher |
+| `_feature_engineering_mem_budget` | module | 0 | 0 | 443 | no GPU marker |
+| `_feature_engineering_pairs` | package | 503 | 42 | 10495 | GPU code + dispatcher |
+| `_fourier_batch_gpu` | module | 68 | 0 | 477 | GPU code, no dispatcher |
+| `_fourier_block_host` | module | 3 | 0 | 102 | GPU code, no dispatcher |
+| `_fourier_core_cycles` | module | 0 | 0 | 44 | no GPU marker |
+| `_fourier_detect_batch` | module | 18 | 3 | 165 | GPU code + dispatcher |
+| `_fourier_detect_cap` | module | 0 | 0 | 47 | no GPU marker |
+| `_fourier_detect_gpu_resident` | module | 89 | 0 | 445 | GPU code, no dispatcher |
+| `_fourier_fused_gpu` | module | 24 | 0 | 228 | GPU code, no dispatcher |
+| `_gate_rank_divergence` | module | 36 | 3 | 359 | GPU code + dispatcher |
+| `_gpu_pairs` | module | 99 | 3 | 391 | GPU code + dispatcher |
+| `_gpu_resident_basis` | module | 270 | 0 | 802 | GPU code, no dispatcher |
+| `_gpu_resident_basis_factories` | module | 26 | 0 | 124 | GPU code, no dispatcher |
+| `_gpu_resident_basis_kernel_src` | module | 2 | 0 | 259 | GPU code, no dispatcher |
+| `_gpu_resident_cross_basis` | module | 79 | 6 | 641 | GPU code + dispatcher |
+| `_gpu_resident_fe` | module | 135 | 3 | 761 | GPU code + dispatcher |
+| `_gpu_strict_fe` | package | 169 | 0 | 914 | GPU code, no dispatcher |
+| `_group_distance_fe` | module | 1 | 0 | 619 | GPU code, no dispatcher |
+| `_grouped_agg_fe` | module | 5 | 0 | 613 | GPU code, no dispatcher |
+| `_grouped_quantile_fe` | module | 9 | 3 | 1001 | GPU code + dispatcher |
+| `_heldout_gate` | missing | 0 | 0 | 0 | no GPU marker |
+| `_hermite_basis_eval` | module | 0 | 0 | 410 | no GPU marker |
+| `_hermite_fe_diverse` | module | 0 | 0 | 55 | no GPU marker |
+| `_hermite_fe_mi` | module | 187 | 8 | 795 | GPU code + dispatcher |
+| `_hermite_fe_optimise` | module | 2 | 0 | 848 | GPU code, no dispatcher |
+| `_hermite_fe_optimise_helpers` | module | 0 | 0 | 18 | no GPU marker |
+| `_hermite_fe_optimise_pair` | module | 15 | 3 | 942 | GPU code + dispatcher |
+| `_hermite_fe_optimise_parts` | module | 3 | 1 | 288 | GPU code + dispatcher |
+| `_hermite_oracle` | module | 2 | 5 | 164 | GPU code + dispatcher |
+| `_hermite_prewarp` | module | 27 | 0 | 553 | GPU code, no dispatcher |
+| `_hermite_prewarp_gpu_resident` | module | 65 | 0 | 306 | GPU code, no dispatcher |
+| `_hermite_robust` | module | 14 | 0 | 484 | GPU code, no dispatcher |
+| `_hinge_basis_fe` | module | 20 | 0 | 979 | GPU code, no dispatcher |
+| `_hybrid_orth_family_variants` | package | 0 | 0 | 2248 | no GPU marker |
+| `_integer_lattice_fe` | module | 0 | 0 | 428 | no GPU marker |
+| `_lattice_gate_hit_shared` | module | 0 | 0 | 27 | no GPU marker |
+| `_lazy_engineered` | module | 0 | 0 | 563 | no GPU marker |
+| `_lof_fe` | module | 3 | 0 | 346 | GPU code, no dispatcher |
+| `_mahalanobis_density_fe` | module | 0 | 0 | 234 | no GPU marker |
+| `_meta_fe_recommender` | module | 0 | 0 | 454 | no GPU marker |
+| `_mi_greedy_cmi_fe` | module | 65 | 0 | 990 | GPU code, no dispatcher |
+| `_mi_greedy_cmi_fe_binning` | module | 73 | 0 | 287 | GPU code, no dispatcher |
+| `_mi_greedy_cmi_fe_gpu` | module | 65 | 0 | 358 | GPU code, no dispatcher |
+| `_mi_greedy_cmi_fe_ktc` | module | 5 | 3 | 112 | GPU code + dispatcher |
+| `_mi_greedy_cmi_fe_steps` | module | 86 | 0 | 994 | GPU code, no dispatcher |
+| `_mi_greedy_device` | module | 33 | 3 | 237 | GPU code + dispatcher |
+| `_mi_greedy_fe` | module | 0 | 0 | 776 | no GPU marker |
+| `_missingness_fe` | module | 0 | 0 | 594 | no GPU marker |
+| `_missingness_ratio_recipes` | module | 0 | 0 | 152 | no GPU marker |
+| `_modular_codes_gpu` | module | 21 | 5 | 256 | GPU code + dispatcher |
+| `_mrmr_fe_provenance` | module | 0 | 0 | 665 | no GPU marker |
+| `_mrmr_fe_step` | package | 167 | 8 | 6461 | GPU code + dispatcher |
+| `_mrmr_fe_step_helpers` | module | 11 | 6 | 815 | GPU code + dispatcher |
+| `_numba_polynom_optimizer` | module | 3 | 9 | 886 | GPU code + dispatcher |
+| `_numeric_decompose_fe` | module | 4 | 0 | 612 | GPU code, no dispatcher |
+| `_offset_product_fe` | module | 5 | 1 | 375 | GPU code + dispatcher |
+| `_oof_cell2d_fe` | module | 0 | 0 | 150 | no GPU marker |
+| `_oof_warp_fe` | module | 2 | 0 | 265 | GPU code, no dispatcher |
+| `_order_stats_gpu` | module | 20 | 3 | 200 | GPU code + dispatcher |
+| `_ordinal_pattern_fe` | module | 0 | 0 | 435 | no GPU marker |
+| `_orth_abs_floor` | module | 0 | 0 | 86 | no GPU marker |
+| `_orth_auto_scorer_fe` | module | 6 | 1 | 819 | GPU code + dispatcher |
+| `_orth_basis_memo` | module | 0 | 0 | 70 | no GPU marker |
+| `_orth_basis_recipes` | module | 2 | 0 | 844 | GPU code, no dispatcher |
+| `_orth_dedup` | module | 55 | 3 | 664 | GPU code + dispatcher |
+| `_orth_extra_basis_fe` | module | 17 | 0 | 879 | GPU code, no dispatcher |
+| `_orth_extra_basis_fe_generate` | module | 0 | 0 | 757 | no GPU marker |
+| `_orth_extra_basis_fe_generate_doc` | module | 0 | 0 | 99 | no GPU marker |
+| `_orth_extra_basis_fe_helpers` | module | 0 | 0 | 474 | no GPU marker |
+| `_orth_gpu_resident` | module | 59 | 0 | 364 | GPU code, no dispatcher |
+| `_orth_leaf_helpers` | module | 0 | 0 | 88 | no GPU marker |
+| `_orth_mi_backends` | module | 104 | 2 | 821 | GPU code + dispatcher |
+| `_orth_mi_null_max` | module | 26 | 0 | 284 | GPU code, no dispatcher |
+| `_orth_pair_cross_fe` | module | 11 | 0 | 691 | GPU code, no dispatcher |
+| `_orth_scoring_memo` | module | 0 | 0 | 300 | no GPU marker |
+| `_orthogonal_adaptive_arity_fe` | module | 11 | 0 | 851 | GPU code, no dispatcher |
+| `_orthogonal_adaptive_degree_device` | module | 19 | 0 | 141 | GPU code, no dispatcher |
+| `_orthogonal_adaptive_degree_fe` | module | 0 | 0 | 452 | no GPU marker |
+| `_orthogonal_bootstrap_mi_fe` | module | 2 | 0 | 516 | GPU code, no dispatcher |
+| `_orthogonal_cluster_basis_fe` | module | 0 | 0 | 848 | no GPU marker |
+| `_orthogonal_cmim_fe` | module | 19 | 3 | 773 | GPU code + dispatcher |
+| `_orthogonal_copula_gpu` | module | 16 | 3 | 226 | GPU code + dispatcher |
+| `_orthogonal_copula_mi_fe` | module | 3 | 0 | 604 | GPU code, no dispatcher |
+| `_orthogonal_dcor_fe` | module | 3 | 0 | 536 | GPU code, no dispatcher |
+| `_orthogonal_diff_basis_fe` | module | 0 | 0 | 681 | no GPU marker |
+| `_orthogonal_elasticnet_fe` | module | 0 | 0 | 356 | no GPU marker |
+| `_orthogonal_hsic_fe` | module | 3 | 0 | 831 | GPU code, no dispatcher |
+| `_orthogonal_jmim_fe` | module | 12 | 0 | 613 | GPU code, no dispatcher |
+| `_orthogonal_ksg_mi_fe` | module | 1 | 0 | 417 | GPU code, no dispatcher |
+| `_orthogonal_lasso_fe` | module | 0 | 0 | 456 | no GPU marker |
+| `_orthogonal_meta_scorer_fe` | module | 1 | 3 | 736 | GPU code + dispatcher |
+| `_orthogonal_quadruplet_fe` | module | 3 | 0 | 723 | GPU code, no dispatcher |
+| `_orthogonal_quadruplet_fe_recipes` | module | 0 | 0 | 118 | no GPU marker |
+| `_orthogonal_routing_device` | module | 32 | 0 | 165 | GPU code, no dispatcher |
+| `_orthogonal_routing_fe` | module | 2 | 0 | 760 | GPU code, no dispatcher |
+| `_orthogonal_scorer_auto_fe` | module | 0 | 0 | 775 | no GPU marker |
+| `_orthogonal_shared` | module | 2 | 0 | 142 | GPU code, no dispatcher |
+| `_orthogonal_tail_dependence_fe` | module | 1 | 0 | 195 | GPU code, no dispatcher |
+| `_orthogonal_three_gate_mi_fe` | module | 8 | 0 | 953 | GPU code, no dispatcher |
+| `_orthogonal_total_correlation_fe` | module | 1 | 0 | 656 | GPU code, no dispatcher |
+| `_orthogonal_triplet_fe` | module | 8 | 0 | 865 | GPU code, no dispatcher |
+| `_orthogonal_triplet_fe_recipes` | module | 0 | 0 | 106 | no GPU marker |
+| `_orthogonal_triplet_recipes` | module | 0 | 0 | 232 | no GPU marker |
+| `_orthogonal_univariate_fe` | package | 759 | 22 | 10309 | GPU code + dispatcher |
+| `_orthogonal_xi_fe` | module | 3 | 0 | 245 | GPU code, no dispatcher |
+| `_orthogonal_xi_gpu` | module | 35 | 3 | 271 | GPU code + dispatcher |
+| `_pair_admission_batch` | module | 15 | 0 | 226 | GPU code, no dispatcher |
+| `_pair_floor_scaled` | module | 0 | 0 | 145 | no GPU marker |
+| `_pair_gate_batch` | module | 0 | 0 | 92 | no GPU marker |
+| `_pair_mi_perm_cuda` | module | 25 | 5 | 380 | GPU code + dispatcher |
+| `_pair_mi_perm_cuda_bin` | module | 15 | 0 | 477 | GPU code, no dispatcher |
+| `_pair_operand_arrays` | module | 0 | 0 | 40 | no GPU marker |
+| `_pair_operand_blocks` | module | 5 | 0 | 52 | GPU code, no dispatcher |
+| `_pair_residual_gpu` | module | 18 | 3 | 224 | GPU code + dispatcher |
+| `_pair_residual_screen` | module | 3 | 0 | 152 | GPU code, no dispatcher |
+| `_pair_usability_fused` | module | 20 | 0 | 140 | GPU code, no dispatcher |
+| `_pair_usability_specialised` | module | 6 | 0 | 138 | GPU code, no dispatcher |
+| `_pair_usability_table` | module | 0 | 1 | 123 | no GPU marker |
+| `_pairs_abs_corr_gpu` | module | 49 | 0 | 308 | GPU code, no dispatcher |
+| `_pairs_analytic_gpu` | module | 31 | 0 | 363 | GPU code, no dispatcher |
+| `_pairs_chunk_codes` | module | 10 | 0 | 135 | GPU code, no dispatcher |
+| `_pairs_chunks` | module | 60 | 1 | 491 | GPU code + dispatcher |
+| `_pairs_code_bins` | module | 0 | 0 | 30 | no GPU marker |
+| `_pairs_common` | module | 0 | 0 | 30 | no GPU marker |
+| `_pairs_concurrent` | module | 9 | 0 | 260 | GPU code, no dispatcher |
+| `_pairs_core` | module | 17 | 0 | 483 | GPU code, no dispatcher |
+| `_pairs_core_helpers` | module | 6 | 0 | 428 | GPU code, no dispatcher |
+| `_pairs_core_parts` | module | 18 | 1 | 597 | GPU code + dispatcher |
+| `_pairs_core_steps` | module | 1 | 0 | 309 | GPU code, no dispatcher |
+| `_pairs_dispatch` | module | 47 | 17 | 519 | GPU code + dispatcher |
+| `_pairs_emit` | module | 12 | 0 | 944 | GPU code, no dispatcher |
+| `_pairs_emit_extval` | module | 23 | 1 | 551 | GPU code + dispatcher |
+| `_pairs_gate_dedupe` | module | 0 | 0 | 92 | no GPU marker |
+| `_pairs_gates` | module | 0 | 0 | 392 | no GPU marker |
+| `_pairs_gpu_gates` | module | 43 | 10 | 161 | GPU code + dispatcher |
+| `_pairs_materialise` | module | 2 | 7 | 425 | GPU code + dispatcher |
+| `_pairs_operand_floor` | module | 0 | 0 | 190 | no GPU marker |
+| `_pairs_score` | module | 13 | 0 | 573 | GPU code, no dispatcher |
+| `_pairs_score_helpers` | module | 35 | 0 | 507 | GPU code, no dispatcher |
+| `_pairs_score_recompute` | module | 12 | 1 | 528 | GPU code + dispatcher |
+| `_pairs_score_step4` | module | 1 | 0 | 452 | GPU code, no dispatcher |
+| `_pairs_score_steps` | module | 71 | 2 | 886 | GPU code + dispatcher |
+| `_pairs_setup` | module | 41 | 2 | 555 | GPU code + dispatcher |
+| `_pairs_sufficiency` | module | 0 | 0 | 189 | no GPU marker |
+| `_pairwise_modular_fe` | module | 50 | 2 | 946 | GPU code + dispatcher |
+| `_pairwise_modular_rank_gpu` | module | 40 | 5 | 485 | GPU code + dispatcher |
+| `_pairwise_modular_resident` | module | 70 | 0 | 364 | GPU code, no dispatcher |
+| `_parity_fe` | module | 4 | 0 | 214 | GPU code, no dispatcher |
+| `_periodic_fe` | module | 4 | 0 | 778 | GPU code, no dispatcher |
+| `_permutation_null_pair_cells` | module | 1 | 0 | 266 | GPU code, no dispatcher |
+| `_permutation_null_pair_resident` | module | 55 | 0 | 344 | GPU code, no dispatcher |
+| `_permutation_null_pair_tiles` | module | 12 | 0 | 49 | GPU code, no dispatcher |
+| `_polynom_search_backend` | module | 13 | 3 | 106 | GPU code + dispatcher |
+| `_pure_form_gate_njit` | module | 1 | 0 | 135 | GPU code, no dispatcher |
+| `_random_fourier_features_fe` | module | 0 | 0 | 321 | no GPU marker |
+| `_ratio_delta_fe` | module | 1 | 0 | 828 | GPU code, no dispatcher |
+| `_ratio_delta_screen` | module | 9 | 0 | 76 | GPU code, no dispatcher |
+| `_ratio_delta_screen_gpu` | module | 10 | 4 | 208 | GPU code + dispatcher |
+| `_relaxmrmr_pair_gpu` | module | 22 | 3 | 259 | GPU code + dispatcher |
+| `_relaxmrmr_pair_loop` | module | 2 | 0 | 126 | GPU code, no dispatcher |
+| `_residual_rescue_fe` | module | 2 | 0 | 438 | GPU code, no dispatcher |
+| `_rolling_window_gpu` | module | 16 | 3 | 202 | GPU code + dispatcher |
+| `_row_argmax_gpu` | module | 17 | 4 | 213 | GPU code + dispatcher |
+| `_row_stat_fe` | module | 1 | 0 | 261 | GPU code, no dispatcher |
+| `_screen_predictors_gate` | module | 0 | 0 | 245 | no GPU marker |
+| `_semi_supervised_fe` | module | 0 | 0 | 210 | no GPU marker |
+| `_shap_proxy_treeshap_gpu` | module | 39 | 0 | 297 | GPU code, no dispatcher |
+| `_shap_proxy_treeshap_interactions_gpu` | module | 37 | 0 | 382 | GPU code, no dispatcher |
+| `_shap_proxy_treeshap_interactions_table_gpu` | module | 32 | 0 | 204 | GPU code, no dispatcher |
+| `_shap_proxy_treeshap_table_gpu` | module | 31 | 0 | 267 | GPU code, no dispatcher |
+| `_sliced_inverse_regression_fe` | module | 0 | 0 | 346 | no GPU marker |
+| `_step_pair_order` | module | 0 | 0 | 14 | no GPU marker |
+| `_step_pairmi` | module | 12 | 4 | 664 | GPU code + dispatcher |
+| `_step_pairs_prevalence` | module | 14 | 2 | 526 | GPU code + dispatcher |
+| `_step_pairs_rank` | module | 11 | 0 | 722 | GPU code, no dispatcher |
+| `_synergy_combo_gpu` | module | 23 | 3 | 285 | GPU code + dispatcher |
+| `_synergy_detector` | module | 0 | 0 | 282 | no GPU marker |
+| `_target_encoding_fe` | module | 0 | 0 | 793 | no GPU marker |
+| `_target_encoding_order_stats` | module | 3 | 0 | 177 | GPU code, no dispatcher |
+| `_target_mix_fe` | module | 0 | 0 | 165 | no GPU marker |
+| `_target_mix_gate` | module | 2 | 0 | 78 | GPU code, no dispatcher |
+| `_temporal_agg_fe` | module | 0 | 0 | 885 | no GPU marker |
+| `_temporal_agg_fe_rolling` | module | 1 | 0 | 338 | GPU code, no dispatcher |
+| `_unified_fe_gate` | module | 2 | 0 | 621 | GPU code, no dispatcher |
+| `_usability_pool_resident_pairs` | module | 15 | 0 | 62 | GPU code, no dispatcher |
+| `_usability_row_stat_pool` | module | 0 | 0 | 42 | no GPU marker |
+| `_wavelet_basis_fe` | module | 77 | 9 | 959 | GPU code + dispatcher |
+| `_wavelet_basis_fe_batched` | module | 87 | 0 | 492 | GPU code, no dispatcher |
+| `_wavelet_basis_fe_recipes` | module | 0 | 0 | 437 | no GPU marker |
+| `_wavelet_legs_fused_gpu` | module | 24 | 0 | 139 | GPU code, no dispatcher |
+| `_wavelet_legs_tuner` | module | 2 | 3 | 98 | GPU code + dispatcher |
+| `_y_encoding` | module | 0 | 0 | 172 | no GPU marker |
+| `batch_mi_noise_gate_gpu` | module | 107 | 17 | 914 | GPU code + dispatcher |
+| `batch_pair_mi_gpu` | module | 137 | 56 | 944 | GPU code + dispatcher |
+| `batch_pair_tail_rankaware` | module | 2 | 2 | 110 | GPU code + dispatcher |
+| `batch_pair_usability_corr_gpu` | module | 85 | 37 | 927 | GPU code + dispatcher |
+| `cat_fe_state` | module | 0 | 0 | 307 | no GPU marker |
+| `engineered_recipes` | package | 129 | 0 | 4230 | GPU code, no dispatcher |
+| `feature_engineering` | module | 67 | 0 | 748 | GPU code, no dispatcher |
+| `hermite_fe` | package | 283 | 20 | 4268 | GPU code + dispatcher |
+| `polynom_pair_fe` | module | 3 | 2 | 796 | GPU code + dispatcher |
+
+342 modules: no GPU marker=105, GPU code, no dispatcher=152, GPU code + dispatcher=85

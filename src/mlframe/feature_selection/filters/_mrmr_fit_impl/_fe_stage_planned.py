@@ -16,13 +16,14 @@ import contextlib
 import logging
 import os
 import time
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .. import _stage_ledger as stage_ledger
 from .._fe_plan import plan
 from .._fe_plan._durations import StageDurationStore, get_store, stage_seconds
 from .._fe_plan._machines import MachineFacts, StageSpec, build_stage_model, decision_rows, device_of, plan_waves, probe_machine
 from ._fe_stage_dispatch import StageDispatcher
+from ._fe_stage_dispatch import concurrent_scale
 from ._fe_stage_concurrency import STAGE_VRAM_WEIGHTS, STAGE_WEIGHTS, merge_stage_state, private_copy, run_stages_concurrently, snapshot
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,23 @@ def _plan_report(group: str, first: Any, replans: int, stages: "dict[str, dict[s
         cols=int(cols),
         vram_rows=int(vram_rows),
     )
+
+
+def _slot_budgets(machines: Sequence[str], demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float]) -> "list[int | None]":
+    """The pool budget of every stage's device slot: its planned memory demand scaled by what the stages that can run together leave of the card (``None`` for a host stage).
+
+    The memory of a card used to be split among all the stages placed on it, but the dispatcher runs a few of them at a time (cores and the interpreter lock bound it), so each pool got a fraction of what it
+    may use and a stage that needed a 120 MB block beside 240 MB it held ran out of memory and fell back to the host."""
+    out: "list[int | None]" = []
+    for m, d in zip(machines, demands):
+        dev = device_of(m)
+        if dev is None:
+            out.append(None)
+            continue
+        res = f"vram{dev}"
+        group = [dd for mm, dd in zip(machines, demands) if mm == m]
+        out.append(int(float(d.get(res, 0.0)) * concurrent_scale(group, capacity, res)))
+    return out
 
 
 def _store_name(group: str, spec: StageSpec) -> str:
@@ -128,6 +146,7 @@ def run_planned_lanes(
     planned_waves = [[names[i] for i in w] for w in plan_waves(list(current.placements.values()), names)]
     demands = [next((dict(m.demand) for m in by_task[n].modes if m.machine == machines[i]), {}) for i, n in enumerate(names)]
     dispatcher = StageDispatcher(order, demands, model.instance.capacity)
+    budgets = _slot_budgets(machines, demands, model.instance.capacity)
 
     def timed(i: int, gate: bool) -> Callable[[Any], Any]:
         """Lane ``i`` with its epoch start and end recorded; ``gate`` makes it wait for its turn in the dispatcher first (the start is taken after the wait: the wall is the stage's work)."""
@@ -157,6 +176,7 @@ def run_planned_lanes(
             vram_weights=[float(specs[i].vram_mb) for i in range(len(lanes))],
             n_rows=int(rows),
             devices=[device_of(m) for m in machines],
+            budgets=budgets,
         )
     if outs is None:
         outs = []

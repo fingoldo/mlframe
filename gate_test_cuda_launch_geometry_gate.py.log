@@ -1,0 +1,65 @@
+﻿python : [hang-watchdog] arming 600s for tests/test_meta/test_cuda_launch_geometry_gate.py::test_no_new_kernel_launch_t
+akes_a_literal_block_size
+At line:1 char:883
++ ... oat64.py'){ python -m pytest $g -n 0 -q -p no:cacheprovider > "gate_$ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([hang-watchdog]...eral_block_size:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+F
+____________ test_no_new_kernel_launch_takes_a_literal_block_size _____________
+
+    def test_no_new_kernel_launch_takes_a_literal_block_size():
+        """A launch with a literal block size fails; take the size from the device or mark the launch with the reason its geometry is fixed."""
+>       gate.assert_cuda_launch_geometry(SRC, min_files=500)
+
+tests\test_meta\test_cuda_launch_geometry_gate.py:19:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+root = WindowsPath('D:/Temp/wt2/src/mlframe')
+
+    def assert_cuda_launch_geometry(
+        root: Union[str, Path],
+        *,
+        baseline_path: Optional[Union[str, Path]] = None,
+        refresh: bool = False,
+        min_files: int = 1,
+        allow_unparsed: bool = False,
+        use_git: Optional[bool] = None,
+    ) -> None:
+        """Fail on any kernel launch with a literal block size, or with *baseline_path* on any finding the baseline does not accept."""
+        found = find_cuda_launch_geometry(root, min_files=min_files, allow_unparsed=allow_unparsed, use_git=use_git)
+        guidance = "take the block size from the device (occupancy over num_regs / shared_size_bytes and the card's limits, or a helper that does), or mark the launch `# launch-ok: <reason>`"
+        if baseline_path is not None:
+            baseline = Baseline(baseline_path, gate="cuda_launch_geometry", refresh_command="PY_CI_SHARED_REFRESH=cuda_launch_geometry")
+            baseline.enforce(found, refresh=refresh, guidance=guidance).raise_for_pytest()
+            return
+        if found:
+>           raise AssertionError(f"{len(found)} CUDA launch(es) with a literal block size; {guidance}:\n  " + "\n  ".join(f.render() for f in found))
+E           AssertionError: 15 CUDA launch(es) with a literal block size; take the block size from the device (occupancy over num_regs / shared_size_bytes and the card's limits, or a helper that does), or mark the launch `# launch-ok: <reason>`:
+E             feature_selection/filters/_cat_triple_fe_twin_gpu.py:141: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_cat_triple_fe_twin_gpu.py:142: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_fe_auto_escalation_proposers_twin_gpu.py:62: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_fe_probe_ridge_twin_gpu.py:64: [cuda-literal-block-size] the block size (128,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_mi_greedy_fe_twin_gpu.py:81: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_orthogonal_cluster_basis_fe_twin_gpu.py:82: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_stability_cluster_twin_gpu.py:79: [cuda-literal-block-size] the block size (128,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_streaming_ridge_probe_twin_gpu.py:93: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_target_encoding_fe_twin_gpu.py:80: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_target_encoding_fe_twin_gpu.py:83: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_temporal_agg_fe_twin_gpu.py:91: [cuda-literal-block-size] the block size (128,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_unary_credit_stats_gpu.py:228: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/_unary_credit_stats_gpu.py:235: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/bases_twin_gpu.py:59: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+E             feature_selection/filters/correlated_features_twin_gpu.py:92: [cuda-literal-block-size] the block size (256,) of this kernel launch is a literal: derive it from the device (occupancy over the kernel's registers and shared memory and the card's limits) or mark `# launch-ok: <reason>`
+
+D:\Upd\Programming\PythonCodeRepository\py-ci-shared\src\py_ci_shared\cuda_launch_geometry.py:244: AssertionError
+
+============================ slowest 200 durations ============================
+36.53s call     tests/test_meta/test_cuda_launch_geometry_gate.py::test_no_new_kernel_launch_takes_a_literal_block_size
+3.12s setup    tests/test_meta/test_cuda_launch_geometry_gate.py::test_no_new_kernel_launch_takes_a_literal_block_size
+
+(1 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ===========================
+FAILED tests/test_meta/test_cuda_launch_geometry_gate.py::test_no_new_kernel_launch_takes_a_literal_block_size
+1 failed in 40.39s

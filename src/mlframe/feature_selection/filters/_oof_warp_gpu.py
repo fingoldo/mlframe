@@ -249,7 +249,7 @@ def warp_scores_device(
 
         from ._device_blocks import run_column_blocks
         from ._device_sort_safe import device_room
-        from ._fe_resident_operands import resident_operand
+        from ._fe_resident_operands import resident_operand, resident_operands
 
         m = len(y_codes)
         rows_d = None if rows is None else cp.asarray(rows)
@@ -260,9 +260,7 @@ def warp_scores_device(
 
         def block_work(lo: int, hi: int) -> tuple:
             """The flags and statistics of columns ``lo .. hi``."""
-            xr = cp.stack(
-                [resident_operand(np.ascontiguousarray(columns[j]), ("xbasis_op", names[j] if names is not None else j), dtype=columns[j].dtype) for j in range(lo, hi)]
-            )
+            xr = cp.stack(resident_operands([np.ascontiguousarray(columns[j]) for j in range(lo, hi)]))
             if rows_d is not None:
                 xr = cp.ascontiguousarray(xr[:, rows_d])
             return _block_stats(cp, xr, targets_d, y_odd, int(ky), fold_d, int(n_folds), int(n_bins), float(shrink), int(mi_bins), int(min_rows), int(few_cap), float(bulk_trim))

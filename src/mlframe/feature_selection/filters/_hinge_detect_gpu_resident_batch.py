@@ -96,6 +96,33 @@ def _batched_precheck_gpu(cp, X_batch, yg, precheck_qs, precheck_min_sse_drop: f
     return np.asarray(cp.asnumpy(passes))
 
 
+def _precheck_block_width(cp, n: int, itemsize: int) -> int:
+    """Columns per precheck block: the precheck holds about 14 ``(n, width)`` temporaries at once (centred columns, relu legs, residuals, the double-precision quantile sort copy), so the width is what a third of the pool room carries
+    (the rest is left to the other stages of the slot and to the cached blocks the pool cannot hand back at once)."""
+    from ._fe_gpu_vram import pool_room_bytes
+
+    room = pool_room_bytes(cp)
+    return max(16, int(room // (3 * 14 * max(1, n) * max(8, itemsize)))) if room > 0 else 256
+
+
+def _blocked_precheck(cp, x_cols, n: int, yg, precheck_qs, precheck_min_sse_drop: float, min_seg_rows: int):
+    """Host ``(K,)`` bool array of the plausibility precheck, the columns uploaded and checked in blocks that fit the pool (every column's verdict depends on that column alone, so the blocks agree with one whole-matrix pass); None for a ragged column."""
+    dtype = _crit_np_dtype()
+    width = _precheck_block_width(cp, n, np.dtype(dtype).itemsize)
+    parts = []
+    for j0 in range(0, len(x_cols), width):
+        block = x_cols[j0 : j0 + width]
+        X_host = np.empty((n, len(block)), dtype=dtype)
+        for j, xc in enumerate(block):
+            xj = np.asarray(xc, dtype=dtype).ravel()
+            if xj.size != n:
+                return None
+            X_host[:, j] = xj
+        parts.append(_batched_precheck_gpu(cp, cp.asarray(X_host), yg, precheck_qs, precheck_min_sse_drop, min_seg_rows))
+        del X_host
+    return np.concatenate(parts) if parts else np.zeros(0, dtype=bool)
+
+
 def detect_hinge_breakpoints_gpu_batch(
     x_cols: Sequence[np.ndarray],
     y: np.ndarray,
@@ -133,17 +160,11 @@ def detect_hinge_breakpoints_gpu_batch(
         y_arr = np.asarray(y, dtype=np.float64).ravel()
         if y_arr.size != n or n < min_rows:
             return None
-        X_host = np.empty((n, len(x_cols)), dtype=_crit_np_dtype())
-        for j, xc in enumerate(x_cols):
-            xj = np.asarray(xc, dtype=_crit_np_dtype()).ravel()
-            if xj.size != n:
-                return None  # ragged input - precondition violated, caller must use per-column path
-            X_host[:, j] = xj
-        X_batch = cp.asarray(X_host)
         # Intentional float64: target labels kept f64 (exact binning / comparison contract)
         yg = resident_operand(y_arr, "hinge_y", dtype=np.float64)
-
-        passes = _batched_precheck_gpu(cp, X_batch, yg, precheck_qs, precheck_min_sse_drop, min_seg_rows)
+        passes = _blocked_precheck(cp, x_cols, n, yg, precheck_qs, precheck_min_sse_drop, min_seg_rows)
+        if passes is None:
+            return None  # ragged input - precondition violated, caller must use per-column path
 
         out: list = [[] for _ in x_cols]
         for j, ok in enumerate(passes):

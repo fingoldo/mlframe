@@ -238,7 +238,7 @@ def _is_integral(vals) -> bool:
 
     The EXACT test of the shared integer-column module on purpose: a categorical key or an id is not measured with noise, so a noisy integer column (which the modular and lattice sweeps
     accept) is not a group key here. A probe failure is treated as non-integral."""
-    from ._integer_columns import is_integer_col
+    from ._integer_columns_ktc import is_integer_col_auto as is_integer_col
 
     try:
         return is_integer_col(vals)

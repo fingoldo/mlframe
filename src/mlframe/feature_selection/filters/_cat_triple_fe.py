@@ -178,22 +178,14 @@ def triple_interaction_information(
     Positive II3 = genuine three-way synergy not explained by any pair or single
     (the parity / XOR3 signature). Returns the value in nats.
     """
-    from ._adaptive_nbins import _plug_in_mi
+    from ._cat_triple_fe_ktc import ii3_codes_auto
 
     ca = _dense_codes(_column_to_str(pd.Series(np.asarray(a))))
     cb = _dense_codes(_column_to_str(pd.Series(np.asarray(b))))
     cc = _dense_codes(_column_to_str(pd.Series(np.asarray(c))))
     y_bin = _bin_target(y, n_bins=n_bins)
 
-    mi_a = float(_plug_in_mi(ca, y_bin))
-    mi_b = float(_plug_in_mi(cb, y_bin))
-    mi_c = float(_plug_in_mi(cc, y_bin))
-    mi_ab = float(_plug_in_mi(_join_codes(ca, cb), y_bin))
-    mi_ac = float(_plug_in_mi(_join_codes(ca, cc), y_bin))
-    mi_bc = float(_plug_in_mi(_join_codes(cb, cc), y_bin))
-    mi_abc = float(_plug_in_mi(_join_codes(ca, cb, cc), y_bin))
-
-    return mi_abc - (mi_ab + mi_ac + mi_bc) + (mi_a + mi_b + mi_c)
+    return ii3_codes_auto(ca, cb, cc, y_bin)
 
 # ---------------------------------------------------------------------------
 # Triple-cross materialisation - pure X-only kernel (no y reference)
@@ -343,6 +335,12 @@ class _TripleIIScorer:
 
     def ii3(self, a: str, b: str, c: str) -> float:
         """3-way interaction information via inclusion-exclusion: joint MI minus pairwise MIs plus singleton MIs; positive means synergy beyond any pair."""
+        if frozenset((a, b, c)) not in self._mi_cache:
+            from ._cat_triple_fe_ktc import ii3_device_or_none
+
+            fused = ii3_device_or_none(self.codes(a), self.codes(b), self.codes(c), self._y_bin)
+            if fused is not None:
+                return fused
         return self.mi((a, b, c)) - (self.mi((a, b)) + self.mi((a, c)) + self.mi((b, c))) + (self.mi((a,)) + self.mi((b,)) + self.mi((c,)))
 
 

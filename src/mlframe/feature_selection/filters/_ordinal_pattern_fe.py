@@ -26,7 +26,7 @@ from itertools import combinations
 from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -63,7 +63,7 @@ def ordinal_pattern_lexicographic_rank(perm: tuple) -> int:
     return rank
 
 
-@njit(nogil=True, cache=True)
+@njit(nogil=True, cache=True, parallel=True)
 def _pattern_ids_njit(x: np.ndarray, tie_nan: bool, out: np.ndarray) -> None:
     """Write the Bandt-Pompe id of every row of the ``(n, K)`` block ``x`` into ``out``: the lexicographic rank of the row's stable argsort (the Lehmer code of the permutation), NaN for a row with
     a non-finite value and, when ``tie_nan``, for a row with exactly tied values. One pass over the rows with an insertion sort of the K indices, the same ids as ``np.argsort(..., kind="stable")``
@@ -73,8 +73,8 @@ def _pattern_ids_njit(x: np.ndarray, tie_nan: bool, out: np.ndarray) -> None:
     fact = np.ones(k + 1, dtype=np.int64)
     for i in range(1, k + 1):
         fact[i] = fact[i - 1] * i
-    order = np.empty(k, dtype=np.int64)
-    for r in range(n):
+    for r in prange(n):
+        order = np.empty(k, dtype=np.int64)
         finite = True
         for j in range(k):
             if not np.isfinite(x[r, j]):
@@ -271,6 +271,8 @@ def generate_ordinal_pattern_te_features(
     if y_arr.shape[0] != len(X):
         raise ValueError(f"generate_ordinal_pattern_te_features: len(y)={y_arr.shape[0]} != len(X)={len(X)}")
 
+    from ._ordinal_pattern_fe_ktc import ordinal_pattern_ids_auto
+
     encoded: dict[str, np.ndarray] = {}
     raw_recipes: dict[str, dict] = {}
     rng = np.random.default_rng(random_state)
@@ -279,7 +281,7 @@ def generate_ordinal_pattern_te_features(
         if len(tup) < 2:
             continue
         X_cols = X[tup].to_numpy(dtype=_crit_np_dtype())
-        perm_id = ordinal_pattern_ids(X_cols)
+        perm_id = ordinal_pattern_ids_auto(X_cols)
         finite = np.isfinite(perm_id)
         if finite.sum() < 2 or float(np.nanstd(perm_id[finite])) <= 1e-12:
             continue  # degenerate: all rows tied, or a single realized pattern - no information
@@ -323,7 +325,9 @@ def apply_ordinal_pattern_te(X_test: "pd.DataFrame", recipe: dict) -> np.ndarray
     lookup = recipe["lookup"]
     global_mean = float(recipe["global_mean"])
     X_cols = X_test[cols].to_numpy(dtype=_crit_np_dtype())
-    perm_id = ordinal_pattern_ids(X_cols)
+    from ._ordinal_pattern_fe_ktc import ordinal_pattern_ids_auto
+
+    perm_id = ordinal_pattern_ids_auto(X_cols)
     return _lookup_perm_ids(perm_id, lookup, global_mean)
 
 

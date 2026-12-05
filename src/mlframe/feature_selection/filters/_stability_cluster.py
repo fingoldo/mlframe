@@ -31,6 +31,7 @@ import os
 from typing import Any, Callable
 
 import numpy as np
+from numba import njit, prange
 
 from mlframe.utils.log_throttle import log_throttle
 from ._fe_usability_signal import _crit_np_dtype as _stability_corr_dtype
@@ -125,6 +126,42 @@ def _bootstrap_selection_freqs(
     return cluster_sel_freq, feat_sel_freq, n_success, n_failed
 
 
+def _marginal_abs_corr_host(sub: np.ndarray, y: np.ndarray, dtype: type) -> np.ndarray:
+    """Marginal ``|corr(x_j, y)|`` of every column of the numeric ``(n, k)`` matrix ``sub``; a column below the magnitude floor scores 0."""
+    _yv = np.asarray(y, dtype=dtype).ravel() - np.asarray(y, dtype=dtype).ravel().mean()
+    _ysd = float(_yv.std())
+    if _ysd > 0.0:
+        out = _marginal_corr_njit(np.ascontiguousarray(sub), np.ascontiguousarray(_yv, dtype=np.float64), _ysd, 32.0 * float(np.finfo(sub.dtype).eps))  # Intentional float64: sums run in double
+        return out.astype(sub.dtype, copy=False)  # type: ignore[no-any-return]
+    return np.zeros(sub.shape[1], dtype=_stability_corr_dtype())
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _marginal_corr_njit(sub, yv, ysd, eps32):
+    """``|corr(x_j, y)|`` of every column ``j`` of ``sub`` against the centred ``yv``; a column below the magnitude floor scores 0."""
+    n, k = sub.shape
+    out = np.zeros(k)
+    for j in prange(k):
+        m = 0.0
+        amax = 0.0
+        for i in range(n):
+            v = float(sub[i, j])
+            m += v
+            if abs(v) > amax:
+                amax = abs(v)
+        m /= n
+        ss = 0.0
+        cross = 0.0
+        for i in range(n):
+            d = float(sub[i, j]) - m
+            ss += d * d
+            cross += d * yv[i]
+        sd = np.sqrt(ss / n)
+        if sd > eps32 * amax:
+            out[j] = abs(cross / n) / (sd * ysd)
+    return out
+
+
 def _capped_numeric_idx(Xn: np.ndarray, y: np.ndarray, _num_ok: np.ndarray, _dtype: type) -> np.ndarray:
     """Indices of the numeric columns to cluster: all of them, or the top ``_CLUSTER_MAX_FEATURES`` by marginal |corr(x, y)| above the cap."""
     # ---- p-cap: the O(p^2) correlation-clustering step below
@@ -132,18 +169,11 @@ def _capped_numeric_idx(Xn: np.ndarray, y: np.ndarray, _num_ok: np.ndarray, _dty
     # cluster only the top-K numeric columns by cheap O(p*n) marginal |corr(x,y)| - the dropped columns
     # stay individually selectable via ``selector_fn`` on the full-p ORIGINAL X (only clustering, not
     # selectability, is capped).
+    from ._stability_cluster_ktc import marginal_abs_corr_auto
+
     _numeric_idx = np.where(_num_ok)[0]
     if _numeric_idx.size > _CLUSTER_MAX_FEATURES:
-        _yv = np.asarray(y, dtype=_dtype).ravel() - np.asarray(y, dtype=_dtype).ravel().mean()
-        _ysd = float(_yv.std())
-        _sub = Xn[:, _numeric_idx]
-        _xc = _sub - _sub.mean(axis=0)
-        _sd_sub = _sub.std(axis=0)
-        _good_sub = _sd_sub > 32.0 * np.finfo(_sub.dtype).eps * np.abs(_sub).max(axis=0)
-        if _ysd > 0.0:
-            _marg_corr = np.where(_good_sub, np.abs((_xc * _yv[:, None]).mean(axis=0)) / (np.where(_good_sub, _sd_sub, 1.0) * _ysd), 0.0)
-        else:
-            _marg_corr = np.zeros(_numeric_idx.size, dtype=_stability_corr_dtype())
+        _marg_corr = marginal_abs_corr_auto(Xn[:, _numeric_idx], y, _dtype)
         _kept_numeric_idx = _numeric_idx[np.argsort(-_marg_corr)[:_CLUSTER_MAX_FEATURES]]
         logger.info(
             "cluster_stability_selection: %d numeric columns > cap %d; clustering only the top %d by "

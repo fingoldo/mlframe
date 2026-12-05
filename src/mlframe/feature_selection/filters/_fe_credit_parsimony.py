@@ -22,6 +22,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from numba import get_num_threads
 
 from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 from mlframe.utils.log_throttle import log_throttle
@@ -45,6 +46,7 @@ R2_DROP = 0.003
 #: Rows of the design (a seeded draw above it), ridge folds and strength (per row, relative to the column count), hat functions per column of the smooth leg.
 MAX_ROWS = 6000
 FOLDS = 5
+_NJIT_MAX_COLUMNS = 64  # widest design the njit pass serves; the BLAS form is faster from about 90 columns
 RIDGE = 1e-4
 HATS = 8
 
@@ -64,7 +66,28 @@ def _standardise(matrix: np.ndarray) -> np.ndarray:
 
 
 def oof_squared_error(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
-    """Per-row out-of-fold squared error of a ridge fit of ``y`` on the intercept and the (standardised) ``design`` columns."""
+    """Per-row out-of-fold squared error of a ridge fit of ``y`` on the intercept and the (standardised) ``design`` columns.
+
+    The parallel njit pass (8 to 10 times faster than the BLAS form at 6 columns, 2 times at 48) or the BLAS form (which wins from about 90 columns) runs as the machine's measured route says (``_fe_credit_parsimony_route_ktc``); until it is measured, ``_NJIT_MAX_COLUMNS`` columns is the crossover.
+    """
+    k = design.shape[1]
+    from ._fe_credit_parsimony_route_ktc import oof_route
+
+    if oof_route(k) == "njit":
+        from ._numba_utils_fe_kernels import oof_squared_error_njit
+
+        # Intentional float64: the ridge system is formed and solved in double precision, as the BLAS form does
+        return np.asarray(
+            oof_squared_error_njit(
+                # Intentional float64: the host ridge fit solves in double precision, as the device twin's double module
+                np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), np.ascontiguousarray(folds, dtype=np.int64), RIDGE, FOLDS, 4 * get_num_threads()
+            )
+        )
+    return _oof_squared_error_blas(design, y, folds)
+
+
+def _oof_squared_error_blas(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
+    """BLAS form of ``oof_squared_error``: per fold, the training Gram is the total minus the held-out ``held.T @ held``."""
     n, k = design.shape
     full = stack_columns([np.ones(n), design])
     gram = full.T @ full
@@ -105,16 +128,18 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     variance = max(float(np.var(y)), 1e-300)
     alive = list(range(columns.shape[1]))
     dropped: "list[int]" = []
+    from ._fe_credit_parsimony_ktc import oof_squared_error_auto
+
     while len(alive) > 1:
-        base_lin = oof_squared_error(design[:, alive], y, folds).mean()
-        base_smooth = oof_squared_error(np.hstack([smooth[j] for j in alive]), y, folds).mean()
+        base_lin = oof_squared_error_auto(design[:, alive], y, folds).mean()
+        base_smooth = oof_squared_error_auto(np.hstack([smooth[j] for j in alive]), y, folds).mean()
         best = None
         for j in removable:
             if j not in alive:
                 continue
             rest = [a for a in alive if a != j]
-            loss_lin = (oof_squared_error(design[:, rest], y, folds).mean() - base_lin) / variance
-            loss_smooth = (oof_squared_error(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
+            loss_lin = (oof_squared_error_auto(design[:, rest], y, folds).mean() - base_lin) / variance
+            loss_smooth = (oof_squared_error_auto(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
             logger.debug("credit parsimony: column %d without it loses %.5f (linear head), %.5f (smooth head) of the variance; the limit is %.5f", j, loss_lin, loss_smooth, R2_DROP)
             if loss_lin < R2_DROP and loss_smooth < R2_DROP and (best is None or loss_lin + loss_smooth < best[0]):
                 best = (loss_lin + loss_smooth, j)

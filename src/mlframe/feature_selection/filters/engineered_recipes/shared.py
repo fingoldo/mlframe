@@ -25,9 +25,11 @@ from ._recipe_name_simplify import (
 )
 
 from ._recipe_dispatch import replay_value_cache
+from ._recipe_unary_binary_gpu import apply_unary_binary_gpu_resident_batch
 from ._recipe_unary_binary import _apply_unary_side as apply_unary_side, _cached_unary_transformations as cached_unary_transformations
 
 __all__ = [
+    "apply_unary_binary_gpu_resident_batch",
     "apply_orth_pre_transform",
     "apply_recipe",
     "apply_unary_side",

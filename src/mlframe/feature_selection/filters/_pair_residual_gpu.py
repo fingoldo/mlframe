@@ -28,7 +28,7 @@ _MAX_CELLS = 2048  # n_bins * n_bins cells held in the shared table (two 8-byte 
 _SRC = render(
     r"""
 extern "C" __global__ __launch_bounds__(256)
-void pair_residual_t(const signed char* __restrict__ Q, const {ACC}* __restrict__ resid, const int* __restrict__ pair_a, const int* __restrict__ pair_b,
+void pair_residual_t(const signed char* __restrict__ Q, const {ACC}* __restrict__ resid, const int* __restrict__ pair_a, const int* __restrict__ pair_b, const int* __restrict__ row_of,
                      const long long n, const long long n_even, const int n_bins, const {ACC} shrink, const {ACC} fix, {ACC}* __restrict__ t_out) {
     extern __shared__ unsigned long long sh[];            // fixed-point sum[cells], count[cells], then cell mean[cells] and 32 reduction slots ({ACC})
     const int cells = n_bins * n_bins;
@@ -46,7 +46,7 @@ void pair_residual_t(const signed char* __restrict__ Q, const {ACC}* __restrict_
     __syncthreads();
     // rows arrive with the even rows first (the host reorders them), so each pass is a plain loop without a mask load or a divergent branch
     for (long long i = threadIdx.x; i < n_even; i += blockDim.x) {
-        const int cell = (int)qa[i] * n_bins + (int)qb[i];
+        const int cell = (int)qa[row_of[i]] * n_bins + (int)qb[row_of[i]];
         atomicAdd(&s[cell], (unsigned long long)llrint(resid[i] * fix));
         atomicAdd(&c[cell], 1ULL);
     }
@@ -56,7 +56,7 @@ void pair_residual_t(const signed char* __restrict__ Q, const {ACC}* __restrict_
     {ACC} sum = 0.0;
     long long cnt = 0;
     for (long long i = n_even + threadIdx.x; i < n; i += blockDim.x) {
-        const int cell = (int)qa[i] * n_bins + (int)qb[i];
+        const int cell = (int)qa[row_of[i]] * n_bins + (int)qb[row_of[i]];
         const {ACC} mc = cell_mean[cell];
         const {ACC} e = resid[i];
         sum += e * e - (e - mc) * (e - mc);
@@ -79,7 +79,7 @@ void pair_residual_t(const signed char* __restrict__ Q, const {ACC}* __restrict_
     const {ACC} mean = mean_sh;
     {ACC} m2 = 0.0;
     for (long long i = n_even + threadIdx.x; i < n; i += blockDim.x) {
-        const int cell = (int)qa[i] * n_bins + (int)qb[i];
+        const int cell = (int)qa[row_of[i]] * n_bins + (int)qb[row_of[i]];
         const {ACC} mc = cell_mean[cell];
         const {ACC} e = resid[i];
         const {ACC} dd = (e * e - (e - mc) * (e - mc)) - mean;
@@ -131,25 +131,33 @@ def score_pairs_gpu(Q: np.ndarray, resid: np.ndarray, even: np.ndarray, pairs: n
     ev = np.asarray(even, dtype=bool)
     perm = np.concatenate([np.nonzero(ev)[0], np.nonzero(~ev)[0]])  # even rows first: no mask in the kernel
     n_even = int(ev.sum())
-    perm_d = cp.asarray(perm)
     r = np.ascontiguousarray(np.asarray(resid)[perm], dtype=np.float64)  # Intentional float64: the residual statistic is formed and summed in double, as the host does
     m = float(np.max(np.abs(r))) * n if r.size else 1.0
     fix = 2.0 ** math.floor(61.0 - math.log2(max(m, 1e-300)))
-    r_d = cp.asarray(r)
+    r_bytes = r.view(np.uint8).ravel()
+    perm_bytes = perm.astype(np.int32).view(np.uint8).ravel()
     kernel = _kernel(cp)
     shared = (3 * int(n_bins) * int(n_bins) + 32) * 8
 
     def block_work(lo: int, hi: int) -> int:
-        """Score the pairs ``lo:hi``, uploading only the code rows they reference as bytes."""
+        """Score the pairs ``lo:hi``. The residual, the row order, the two pair index rows and the code rows the pairs reference travel as bytes in one host buffer and one upload; the kernel reads them as views of that buffer."""
         sel = pairs[lo:hi]
+        k = hi - lo
         used = np.unique(sel)
         remap = np.zeros(Q.shape[0], dtype=np.int32)
         remap[used] = np.arange(used.shape[0], dtype=np.int32)
-        q_d = cp.take(cp.asarray(np.ascontiguousarray(Q[used], dtype=np.int8)), perm_d, axis=1)  # bytes up, then the even-first order is applied on the device
-        a_d = cp.asarray(remap[sel[:, 0]])
-        b_d = cp.asarray(remap[sel[:, 1]])
-        t_d = cp.empty(hi - lo, dtype=cp.float64)  # Intentional float64: statistic output
-        kernel((hi - lo,), (_THREADS,), (q_d, r_d, a_d, b_d, np.int64(n), np.int64(n_even), np.int32(n_bins), np.float64(shrink), np.float64(fix), t_d), shared_mem=shared)  # launch-ok: one block per pair is the design
+        ab = np.ascontiguousarray(remap[sel.T], dtype=np.int32)  # (2, k): row 0 the first column of each pair, row 1 the second
+        codes = np.ascontiguousarray(Q[used], dtype=np.int8)
+        buf_d = cp.asarray(np.concatenate([r_bytes, perm_bytes, ab.view(np.uint8).ravel(), codes.view(np.uint8).ravel()]))
+        o_perm, o_ab = 8 * n, 12 * n
+        o_codes = o_ab + 8 * k
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        r_d = buf_d[:o_perm].view(cp.float64)
+        perm_d = buf_d[o_perm:o_ab].view(cp.int32)
+        ab_d = buf_d[o_ab:o_codes].view(cp.int32).reshape(2, k)
+        q_d = buf_d[o_codes:].view(cp.int8).reshape(used.shape[0], Q.shape[1])
+        t_d = cp.empty(k, dtype=cp.float64)  # Intentional float64: statistic output
+        kernel((k,), (_THREADS,), (q_d, r_d, ab_d[0], ab_d[1], perm_d, np.int64(n), np.int64(n_even), np.int32(n_bins), np.float64(shrink), np.float64(fix), t_d), shared_mem=shared)  # launch-ok: one block per pair is the design
         out[lo:hi] = cp.asnumpy(t_d)
         return hi - lo
 

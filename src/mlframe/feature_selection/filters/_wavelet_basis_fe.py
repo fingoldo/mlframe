@@ -216,6 +216,7 @@ def _dyadic_haar_leg_njit_serial(z: np.ndarray, left: float, mid: float, right: 
 # below (used only pre-sweep / on tuner failure) is deliberately close to the loss side for that reason,
 # but the REAL per-host decision comes from the tuner's measured sweep, not this constant.
 # Capped at 4M rows: a 30M-row cell is ~240 MB per float64 column and repeats per variant; the fallback covers larger n.
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _HAAR_LEG_SWEEP_N = [1_000, 1_000_000, 4_000_000]
 _HAAR_LEG_SALT = 1
 
@@ -549,7 +550,9 @@ def _heldout_incremental_mi_prep(x: np.ndarray, y: np.ndarray, *, nbins: int = 1
     va = (idx % 3) == 0
     if int(va.sum()) < 32:
         return None
-    xc = _x_codes(x[va], nbins=nbins)
+    from ._wavelet_basis_fe_ktc import x_codes_auto
+
+    xc = x_codes_auto(x[va], nbins=nbins)
     y_va = np.asarray(y[va])
     base_nb = max(nbins, int(xc.max()) + 1)
     # Intentional float64: base MI of the held-out fold is a float64 binned-MI input; parity needs float64
@@ -603,7 +606,7 @@ def _heldout_incremental_mi_prep(x: np.ndarray, y: np.ndarray, *, nbins: int = 1
                 bm[_p] = _binned_mi(xc_f, Yp[:, _p], nbins=base_nb, discrete=True)
 
     # SMOOTH-refinement competitor: finer (2*nbins) location binning of raw x. Leg-independent.
-    xc_fine = _x_codes(x[va], nbins=2 * nbins)
+    xc_fine = x_codes_auto(x[va], nbins=2 * nbins)
     fine_mi = _binned_mi(
         # Intentional float64: fine-grained held-out binned-MI input is float64; parity needs float64
         xc_fine.astype(np.float64),

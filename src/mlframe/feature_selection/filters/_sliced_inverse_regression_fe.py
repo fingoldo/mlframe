@@ -28,7 +28,9 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 import scipy.linalg
+from numba import get_num_threads
 
+from ._fast_host_ops import dense_relabel
 from ._mi_greedy_cmi_fe import _quantile_bin
 import logging
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -49,6 +51,9 @@ __all__ = [
 ]
 
 
+_NJIT_MAX_COLUMNS = 32  # widest matrix the njit moment passes serve (1M x 8: 105 ms against 244 ms); at 64 columns the two tie, BLAS wins beyond
+
+
 def _dot_columns(Xc: np.ndarray, v: np.ndarray) -> np.ndarray:
     """``Xc @ v`` for one direction ``v``, summed column by column in a fixed order: a BLAS matrix-vector product blocks its sums by the shape of the call, so the same row came out one ulp apart
     in a slice and in the whole frame, and the replay of a recipe on part of the rows was not the replay on all of them."""
@@ -64,6 +69,31 @@ def _project(Xc: np.ndarray, v: np.ndarray) -> np.ndarray:
     return stack_columns(cols) if cols else np.empty((Xc.shape[0], 0), dtype=Xc.dtype)
 
 
+def _sir_moments_njit_form(X64: np.ndarray, slice_labels: np.ndarray, n_slices: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """``(x_mean, Sigma, M)`` of the double-precision columns ``X64`` by the parallel njit moment passes; ``slice_labels`` are the dense slice ids ``0 .. n_slices - 1``."""
+    from ._numba_utils_fe_kernels import sir_moments_njit
+
+    return sir_moments_njit(np.ascontiguousarray(X64), np.ascontiguousarray(slice_labels, dtype=np.int64), int(n_slices), 4 * get_num_threads())  # type: ignore[no-any-return]
+
+
+def _sir_moments_blas_form(X64: np.ndarray, slice_labels: np.ndarray, n_slices: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """``(x_mean, Sigma, M)`` of the double-precision columns ``X64`` by BLAS products and one mean per slice."""
+    n, p = X64.shape
+    x_mean = X64.mean(axis=0)
+    Xc = X64 - x_mean
+    Sigma = (Xc.T @ Xc) / n
+    # Between-slice-mean covariance M = sum_h (n_h/n) * (mean_h - x_mean) @ (mean_h - x_mean)^T.
+    M = np.zeros((p, p), dtype=np.float64)  # Intentional float64: see above
+    for s in range(int(n_slices)):
+        mask = slice_labels == s
+        n_h = int(mask.sum())
+        if n_h < 1:
+            continue
+        slice_mean_dev = X64[mask].mean(axis=0) - x_mean
+        M += (n_h / n) * np.outer(slice_mean_dev, slice_mean_dev)
+    return x_mean, Sigma, M
+
+
 def _sir_fit(X: np.ndarray, y: np.ndarray, n_slices: int, n_directions: int, caller: str) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """Frozen ``(x_mean, directions)`` of the top SIR eigendirections of ``X`` (``(n, p)``, finite) against ``y``, in the criterion dtype; ``None`` for degenerate input.
 
@@ -71,22 +101,16 @@ def _sir_fit(X: np.ndarray, y: np.ndarray, n_slices: int, n_directions: int, cal
     ``1e-8`` trace-scaled ridge (below float32 resolution), so the solve ran on a matrix that was neither regularised nor accurate."""
     n, p = X.shape
     slice_ids = _quantile_bin(y, nbins=n_slices)
-    uniq_slices = np.unique(slice_ids)
+    uniq_slices, slice_labels = dense_relabel(slice_ids)
     if uniq_slices.size < 2:
         return None
     X64 = np.asarray(X, dtype=np.float64)  # Intentional float64: the generalized eigenproblem of a covariance needs double precision
-    x_mean = X64.mean(axis=0)
-    Xc = X64 - x_mean
-    Sigma = (Xc.T @ Xc) / n
-    # Between-slice-mean covariance M = sum_h (n_h/n) * (mean_h - x_mean) @ (mean_h - x_mean)^T.
-    M = np.zeros((p, p), dtype=np.float64)  # Intentional float64: see above
-    for s in uniq_slices:
-        mask = slice_ids == s
-        n_h = int(mask.sum())
-        if n_h < 1:
-            continue
-        slice_mean_dev = X64[mask].mean(axis=0) - x_mean
-        M += (n_h / n) * np.outer(slice_mean_dev, slice_mean_dev)
+    from ._sliced_inverse_regression_route_ktc import sir_moments_route
+
+    if sir_moments_route(n, p) == "njit":
+        x_mean, Sigma, M = _sir_moments_njit_form(X64, slice_labels, int(uniq_slices.size))
+    else:
+        x_mean, Sigma, M = _sir_moments_blas_form(X64, slice_labels, int(uniq_slices.size))
     # Ridge-stabilize Sigma so the generalized eigenproblem stays solvable even when X's columns are exactly collinear: a tiny trace-scaled shift that does not move a
     # well-conditioned Sigma's eigenvectors materially.
     trace = float(np.trace(Sigma))
@@ -148,7 +172,9 @@ def sir_direction_features(
     if not (np.isfinite(X).all() and np.isfinite(y).all()):
         return np.empty((n, 0), dtype=_crit_np_dtype())
 
-    fitted = _sir_fit(X, y, n_slices, n_directions, "sir_direction_features")
+    from ._sliced_inverse_regression_ktc import sir_fit_auto
+
+    fitted = sir_fit_auto(X, y, n_slices, n_directions, "sir_direction_features")
     if fitted is None:
         return np.empty((n, 0), dtype=_crit_np_dtype())
     x_mean, top_dirs = fitted
@@ -178,7 +204,9 @@ def generate_sir_direction_features(
     if n < 2 or p < 1 or y_arr.size != n or not np.isfinite(X_cols).all() or not np.isfinite(y_arr).all():
         return pd.DataFrame(index=X.index), {}
 
-    fitted = _sir_fit(X_cols, y_arr, n_slices, n_directions, "generate_sir_direction_features")
+    from ._sliced_inverse_regression_ktc import sir_fit_auto
+
+    fitted = sir_fit_auto(X_cols, y_arr, n_slices, n_directions, "generate_sir_direction_features")
     if fitted is None:
         return pd.DataFrame(index=X.index), {}
     x_mean, top_dirs = fitted

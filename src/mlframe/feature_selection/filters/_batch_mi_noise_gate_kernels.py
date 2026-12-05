@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 from numba import cuda as _nb_cuda
 
 from ._internals import numba_cuda_can_compile as _numba_cuda_can_compile
+from ._numba_utils_fe_kernels import _gate_from_mi_njit
 
 _CUDA_AVAIL_CACHED: "bool | None" = None
 _CUPY_CACHED: "tuple | None" = None
@@ -403,27 +404,6 @@ def _reduce_counts_on_device(mi_kernel, su_kernel, blocks, threads, d_counts, d_
     fy = fy[fy > 0]
     h_y = float(-(fy * np.log(fy)).sum())
     su_kernel[blocks, threads](d_counts, d_off, d_nb, d_freq, n, K_y, d_ref, total_size, P, d_out, h_y)
-
-
-@njit(nogil=True, cache=True)
-def _gate_from_mi_njit(original_mi: np.ndarray, perm_mat: np.ndarray, npermutations: int, max_failed: int) -> np.ndarray:
-    """njit core of :func:`_gate_from_mi`: one pass over the (npermutations, K) MI matrix, the same ``pm >= om`` count on columns with
-    ``om > 0`` and the same accept rule (zero a column whose fail count reaches ``max_failed``)."""
-    K = original_mi.shape[0]
-    nfailed = np.zeros(K, dtype=np.int64)
-    for i in range(npermutations):
-        for k in range(K):
-            om = original_mi[k]
-            if om > 0.0 and perm_mat[i, k] >= om:
-                nfailed[k] += 1
-    fe_mi = np.empty(K, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-    for k in range(K):
-        om = original_mi[k]
-        if om > 0.0 and nfailed[k] >= max_failed:
-            fe_mi[k] = 0.0
-        else:
-            fe_mi[k] = om
-    return fe_mi
 
 
 def _gate_from_mi(

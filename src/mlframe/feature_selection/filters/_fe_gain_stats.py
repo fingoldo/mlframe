@@ -124,7 +124,9 @@ def pointwise_mi(codes: np.ndarray, n_codes: int, y_codes: np.ndarray, ky: int) 
 
 def plugin_mi_of_codes(codes: np.ndarray, n_codes: int, y_codes: np.ndarray, ky: int) -> float:
     """Plug-in MI (nats) of integer ``codes`` and ``y_codes``."""
-    return float(pointwise_mi(codes, n_codes, y_codes, ky).mean())
+    from ._fe_gain_stats_ktc import plugin_mi_of_codes_auto
+
+    return plugin_mi_of_codes_auto(codes, n_codes, y_codes, ky)
 
 
 def held_out_codes(feature: np.ndarray, fit_rows: np.ndarray, score_rows: np.ndarray, n_bins: int = N_BINS) -> np.ndarray:
@@ -140,5 +142,6 @@ def held_out_codes(feature: np.ndarray, fit_rows: np.ndarray, score_rows: np.nda
 def paired_gain_se(cand_codes: np.ndarray, base_codes: np.ndarray, y_codes: np.ndarray, ky: int, n_codes: int = N_BINS) -> float:
     """``(gain, standard error)`` is returned as the standard error alone: the spread of the per-row difference of the candidate's and the baseline's pointwise MIs over sqrt(n). The gain itself is
     ``plugin_mi_of_codes(cand) - plugin_mi_of_codes(base)`` on the same rows."""
-    d = pointwise_mi(cand_codes, n_codes, y_codes, ky) - pointwise_mi(base_codes, n_codes, y_codes, ky)
-    return float(d.std() / np.sqrt(len(d)))
+    from ._fe_gain_stats_ktc import paired_gain_se_auto
+
+    return paired_gain_se_auto(cand_codes, base_codes, y_codes, ky, n_codes)

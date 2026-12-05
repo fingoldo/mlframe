@@ -12,6 +12,12 @@ from tests.feature_selection.gpu._gpu_support import has_device
 pytestmark = pytest.mark.gpu
 
 
+@pytest.fixture(autouse=True)
+def _host_shuffles(monkeypatch):
+    """The comparisons with the host kernel need the host LCG shuffles (the same draws); the device shuffles have their own tests below."""
+    monkeypatch.setenv("MLFRAME_FLEURET_DEVICE_SHUFFLE", "0")
+
+
 def _frame(n, nb_list, seed):
     """A code matrix: the target depends on the first two columns, the others are noise of the declared bin counts."""
     rng = np.random.default_rng(seed)
@@ -178,3 +184,58 @@ def test_worker_segments_equal_the_sum_of_the_parallel_route():
                 nf, nc = _host(data, nbins, x, y_col, selected, load, gain, 2, 1, True, seeds[i], perm_offset=int(off))
                 total += (nf, nc)
             assert got[i] == tuple(int(v) for v in total), (gain, x, got[i], total)
+
+
+def _joint_rows(data, nbins, pairs, y_col, selected, seeds, perms, extra_x, monkeypatch):
+    """The device shuffles' x jobs, captured from the launch: ``(jobs, n)`` joint codes of the candidates."""
+    monkeypatch.setenv("MLFRAME_FLEURET_DEVICE_SHUFFLE", "1")
+    seen = {}
+    real = mod._device_x_jobs
+
+    def spy(*a, **k):
+        """Run the device builder and keep its output."""
+        seen["x"] = real(*a, **k)
+        return seen["x"]
+
+    monkeypatch.setattr(mod, "_device_x_jobs", spy)
+    got = mod.fleuret_confirm_batch(data, nbins, pairs, y_col, selected, perms, [0.0005] * len(pairs), 3, [1] * len(pairs), extra_x, seeds)
+    assert got is not None and "x" in seen, "the device x shuffle never ran"
+    return cp.asnumpy(seen["x"])
+
+
+@pytest.mark.parametrize("extra_x", [True, False])
+def test_device_x_jobs_are_permutations_of_the_joint_code(extra_x, monkeypatch):
+    """Every device x job of a two-column candidate is a permutation of the columns (shuffled one by one) combined as the mixed-radix joint code; unshuffled they are the code itself."""
+    if not has_device(cp):
+        pytest.skip("no usable device")
+    data, nbins = _frame_small()
+    y_col = data.shape[1] - 1
+    pairs, selected, perms = [(3, 4), (5, 6)], [0, 1, 2], 6
+    rows = _joint_rows(data, nbins, pairs, y_col, selected, [11, 12], perms, extra_x, monkeypatch)
+    assert rows.shape == (len(pairs) * perms, data.shape[0])
+    for ci, (a, b) in enumerate(pairs):
+        joint = data[:, a].astype(np.int64) + data[:, b].astype(np.int64) * int(nbins[a])
+        for p in range(perms):
+            row = rows[ci * perms + p].astype(np.int64)
+            lo, hi = row % int(nbins[a]), row // int(nbins[a])
+            assert np.array_equal(np.sort(lo), np.sort(data[:, a].astype(np.int64))) and np.array_equal(np.sort(hi), np.sort(data[:, b].astype(np.int64)))
+            if extra_x:
+                assert not np.array_equal(row, joint), "the shuffled x job equals the unshuffled code"
+            else:
+                assert np.array_equal(row, joint)
+    if extra_x:
+        assert not np.array_equal(rows[0], rows[1]), "two permutations of one candidate must differ"
+
+
+def test_device_shuffled_counts_stay_on_the_side_of_clear_gains(monkeypatch):
+    """With the device shuffles of x and y a clearly informative candidate is never beaten by its permutations and an uninformative one fails them all, as with the host draws."""
+    if not has_device(cp):
+        pytest.skip("no usable device")
+    monkeypatch.setenv("MLFRAME_FLEURET_DEVICE_SHUFFLE", "1")
+    data, nbins = _frame_small()
+    y_col = data.shape[1] - 1
+    selected = [2]
+    seeds = [5, 6]
+    got = mod.fleuret_confirm_batch(data, nbins, [(0,), (3,)], y_col, selected, 20, [1e9, -1e9], 100, [0, 0], True, seeds)
+    assert got is not None
+    assert got[0][0] == 0 and got[1][0] == got[1][1]

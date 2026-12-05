@@ -200,7 +200,9 @@ class StratifiedNull:
         self.n = int(x_codes.shape[0])
         self.min_rows = int(min_rows)
         self.debias = bool(debias)
-        row_m, col_m = _stratum_margins(x_codes, y_codes, s_codes, int(s_codes.max()) + 1, int(x_codes.max()) + 1, int(y_codes.max()) + 1)
+        from ._cmi_strata_tables_njit_ktc import stratum_margins_auto
+
+        row_m, col_m = stratum_margins_auto(x_codes, y_codes, s_codes, int(s_codes.max()) + 1, int(x_codes.max()) + 1, int(y_codes.max()) + 1)
         # A stratum with at most one occupied x level or at most one occupied y level has the same table in every permutation, and a table with one occupied margin level has zero MI and
         # zero Miller-Madow term, so it adds nothing to any null value and draws no random number: only the strata with two or more occupied levels on both axes are kept (near-continuous
         # supports are mostly singletons). The null values are bit for bit those of the full table.

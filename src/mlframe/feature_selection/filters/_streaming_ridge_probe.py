@@ -77,7 +77,9 @@ def heldout_ridge_r2_of_columns(columns: Sequence[np.ndarray], y: np.ndarray, *,
     if sp < MIN_SPLIT_ROWS or (n - sp) < MIN_SPLIT_ROWS or float(np.std(target[:sp])) < 1e-12:
         return None
     rows = _chunk_rows(n, p)
-    mean, scale = _train_moments(columns, sp, rows, dtype)
+    from ._streaming_ridge_probe_ktc import train_moments_auto
+
+    mean, scale = train_moments_auto(columns, sp, rows, dtype)
     # Intentional float64: the normal equations square the conditioning of the columns, so they are formed and solved in double precision
     t = target.astype(np.float64)
     t_mean = float(t[:sp].mean())

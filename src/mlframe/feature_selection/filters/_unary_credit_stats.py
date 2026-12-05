@@ -102,7 +102,8 @@ NULL_KIND = "signflip"
 def null_residuals(r: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
     """``k`` null draws (columns) of the residual vector ``r`` under the hypothesis that the tested column explains nothing of it."""
     if NULL_KIND == "signflip":
-        return np.asarray(r[:, None] * rng.choice([-1.0, 1.0], size=(r.shape[0], k)))
+        # the same stream as rng.choice([-1.0, 1.0]) (its index draw), without the generic choice path
+        return np.asarray(r[:, None] * (2.0 * rng.integers(0, 2, size=(r.shape[0], k)) - 1.0))
     block = np.empty((r.shape[0], k))
     for b in range(k):
         block[:, b] = r[rng.permutation(r.shape[0])]
@@ -180,10 +181,8 @@ def _column_stats(x: np.ndarray) -> tuple:
     return finite, float(np.median(finite)), (float(q1), float(q3)), float(finite.std())
 
 
-def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0, stats: "tuple | None" = None) -> "UnaryForm | None":
-    """The form ``name`` fitted on the column ``x`` (``None`` when its domain does not hold: log / reciprocal need a positive column, sqrt a non-negative one); ``scale_mult`` multiplies the scale of the forms that have one (``tanh``, ``asinh``).
-
-    ``stats`` is ``_column_stats(x)`` when the caller fits several forms of the same column: the sorts behind the median and the quartiles are then done once, not once per form."""
+def _fit_unfilled(name: str, x: np.ndarray, scale_mult: float = 1.0, stats: "tuple | None" = None) -> "UnaryForm | None":
+    """The form ``name`` fitted on ``x`` without its ``fill`` (the discovery-rows median of the output, set by the caller); ``None`` when the domain does not hold."""
     finite, median, (q1, q3), std = _column_stats(x) if stats is None else stats
     if finite.size < 8 or std <= 0.0:
         return None
@@ -197,15 +196,21 @@ def fit_form(name: str, x: np.ndarray, scale_mult: float = 1.0, stats: "tuple | 
 
         values, _inverse, counts = np.unique(finite, return_inverse=True, return_counts=True)
         mid = np.cumsum(counts) - 0.5 * counts
-        return _with_fill(UnaryForm(name, median, scale, tuple(values.tolist()), tuple(ndtri(mid / finite.size).tolist())), finite)
-    return _with_fill(UnaryForm(name, median, scale), finite)
+        return UnaryForm(name, median, scale, tuple(values.tolist()), tuple(ndtri(mid / finite.size).tolist()))
+    return UnaryForm(name, median, scale)
 
 
-def _with_fill(form: UnaryForm, finite_x: np.ndarray) -> UnaryForm:
-    """``form`` with ``fill`` set to the median of its finite output on the discovery rows ``finite_x`` (0.0 when none is finite)."""
-    out = _form_values(form, finite_x)
-    out = out[np.isfinite(out)]
-    return dataclasses.replace(form, fill=float(np.median(out)) if out.size else 0.0)
+def _raw_form_values(form: UnaryForm, x: np.ndarray) -> np.ndarray:
+    """The raw form output on ``x`` as :func:`_form_values` gives it, the closed forms through the njit kernel (non-finite stays NaN)."""
+    from ._unary_credit_oof_batch import FORM_CODES, _apply_form_nb
+
+    code = FORM_CODES.get(form.name)
+    if code is None:
+        return _form_values(form, x)
+    xv = np.ascontiguousarray(x, dtype=np.float64)  # Intentional float64: the statistic runs in double precision, as the host reference
+    out = np.empty(xv.size)
+    _apply_form_nb(code, xv, float(form.median), float(form.scale), float("nan"), out)
+    return out
 
 
 #: The forms with a free scale are tried at these multiples of the interquartile range of the column, a factor of the square root of two apart (``tanh(x)`` and ``tanh(x / 4)`` are different shapes on the same column,
@@ -215,14 +220,26 @@ SCALED_FORMS = ("tanh", "asinh")
 
 
 def candidate_forms(x: np.ndarray, names: "tuple[str, ...]" = CANDIDATES) -> "list[UnaryForm]":
-    """Every candidate form fitted on ``x`` (those whose domain holds), the scaled ones at each multiple of ``SCALE_MULTS``."""
-    forms = []
+    """Every candidate form fitted on ``x`` (those whose domain holds), the scaled ones at each multiple of ``SCALE_MULTS``. The ``fill`` of all forms comes from one batched transform of the discovery rows."""
+    from ._unary_credit_oof_batch import raw_values_matrix
+
     stats = _column_stats(x)  # the column's sorts once, shared by every form and scale
+    finite = stats[0]
+    fitted = []
     for name in names:
         for mult in SCALE_MULTS if name in SCALED_FORMS else (1.0,):
-            form = fit_form(name, x, mult, stats)
+            form = _fit_unfilled(name, x, mult, stats)
             if form is not None:
-                forms.append(form if mult == 1.0 else dataclasses.replace(form, variant=True))
+                fitted.append((form, mult == 1.0))
+    if not fitted:
+        return []
+    raw = raw_values_matrix([form for form, _ in fitted], finite)
+    forms = []
+    for j, (form, base) in enumerate(fitted):
+        out = raw[:, j]
+        out = out[np.isfinite(out)]
+        filled = dataclasses.replace(form, fill=float(np.median(out)) if out.size else 0.0)
+        forms.append(filled if base else dataclasses.replace(filled, variant=True))
     return forms
 
 
@@ -255,7 +272,10 @@ def _form_values(form: UnaryForm, x: np.ndarray) -> np.ndarray:
         elif name == "cos":
             out = np.cos(x)
         elif name == "rankgauss":
-            out = np.interp(x, np.asarray(form.grid_values), np.asarray(form.grid_scores))
+            from ._unary_credit_oof_batch import _grid_arrays
+
+            grid_x, grid_y = _grid_arrays(form.grid_values, form.grid_scores)
+            out = np.interp(x, grid_x, grid_y)
         else:
             raise ValueError(f"unknown unary form {name!r}")
     return np.asarray(out)
@@ -321,10 +341,15 @@ def gate_mask(forms: "list[UnaryForm]") -> np.ndarray:
     return gate if gate.any() else np.ones(len(forms), dtype=bool)
 
 
-def _partialled(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+def _partialled(forms: "list[UnaryForm]", x: np.ndarray, q: np.ndarray, values: "np.ndarray | None" = None) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(candidates, norms, ok)``: the identity and the forms of ``x``, centred and partialled on the design ``q``; their squared norms and whether each one kept a non-negligible part."""
     # Intentional float64: regression sums of squares and p-values of the credit test
-    cand = stack_columns([np.asarray(x, dtype=np.float64)] + [apply_form(f, x) for f in forms])
+    from ._unary_credit_oof_batch import apply_forms_matrix
+
+    xv = np.asarray(x, dtype=np.float64)  # Intentional float64: the statistic runs in double precision, as the host reference
+    cand = np.empty((xv.size, len(forms) + 1))
+    cand[:, 0] = xv
+    cand[:, 1:] = apply_forms_matrix(forms, xv) if values is None else values
     cand = cand - cand.mean(axis=0)
     raw_norms = np.einsum("ij,ij->j", cand, cand)
     cand = cand - q @ (q.T @ cand)
@@ -356,7 +381,10 @@ def _test_column(
     # Intentional float64: regression sums of squares and p-values of the credit test
     yc = np.asarray(y, dtype=np.float64)
     r = yc - q @ (q.T @ yc)
-    partialled = _partialled(forms, x, q)  # the candidates partialled on the design, shared by the observed scores and every batch of null draws
+    from ._unary_credit_oof_batch import apply_forms_matrix
+
+    form_values = apply_forms_matrix(forms, x)  # the transformed column once, shared by the partialled candidates and the out-of-fold fits
+    partialled = _partialled(forms, x, q, form_values)  # the candidates partialled on the design, shared by the observed scores and every batch of null draws
     s_obs = _scores(forms, x, q, r[:, None], partialled)[:, 0]
     gains = s_obs[1:] - s_obs[0]
     gate = gate_mask(forms)
@@ -375,13 +403,23 @@ def _test_column(
 
     # two tests of the same hypothesis ("the column itself leaves curvature"), each at half the level: the max over the candidate forms (best when one form is exact and strong), and an omnibus on the second and
     # third powers (best when the curvature is faint, as the cubic term of a sine on [-1, 1]: credited in 8 of 12 seeds at 3600 rows against 3 of 12 by the candidates alone)
-    p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_stats, level / 2.0)
+    draw_batch = draw_stats  # the host batch; the card runs the same products when the KTC chooser says so (sign-flip null only)
+    if NULL_KIND == "signflip":
+        from ._unary_credit_stats_gpu import column_draw_stats_dev, column_null_device_chosen
+
+        if column_null_device_chosen(n * len(forms)):
+            draw_batch = column_draw_stats_dev(partialled, q, r, curvature, gate, seed=int(rng.integers(0, 2**31 - 1)))
+    p_forms, p_omnibus = adaptive_two_pvalues((float(gains[gate].max()), omnibus_observed), draw_batch, level / 2.0)
     p = min(1.0, 2.0 * min(p_forms, p_omnibus))
     if p > level:
         return int(np.argmax(gains)), float(gains.max()), p, float(s_obs[0]), float(s_obs[1 + int(np.argmax(gains))]), float(r @ r) / max(float(((yc - yc.mean()) ** 2).sum()), 1e-300), ()
     # only a form that also wins as a REPLACEMENT out of fold may be credited (the added-variable score keeps the raw column in the design and cannot see what a replacement throws away)
     mae_id = identity_fold_mae_single(yc, others, x)  # the identity's reference, once for all forms of the column
-    fold_gains = np.array([oof_fold_gains(yc, others, x, f, mae_id=mae_id) for f in forms])
+    from ._unary_credit_oof_batch import oof_fold_gains_batch
+
+    fold_gains = oof_fold_gains_batch(yc, others, x, forms, mae_id, values=form_values)
+    if fold_gains is None:
+        fold_gains = np.array([oof_fold_gains(yc, others, x, f, mae_id=mae_id) for f in forms])
     usable = fold_gains.mean(axis=1) > 0.0
     masked = np.where(usable, gains, -np.inf)
     if not np.isfinite(masked).any() or float(masked.max()) <= 0.0:

@@ -7,7 +7,7 @@ import functools
 import logging
 import math
 import threading
-from typing import Callable, Optional
+from typing import Callable, Optional, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._device_sort_safe import device_percentile, device_unique  # thrust aborts the process on a short pool
@@ -652,47 +652,64 @@ def _fingerprint_weights(xp, n: int):
     return z.view(xp.int64)
 
 
+def _bin_resident_pool(cand_names, engineered, nbins, st, cand_bins_dev, _lazy):
+    """Narrow quantile codes of the candidate pool on the device (``cand_bins_dev``, the fingerprints in ``st.cand_fp``); ``_lazy`` is the device-generated frame when the candidates are made by the fused kernel, else None."""
+    import cupy as _cp
+
+    from ._qbin_block_gpu import resident_qbin_codes_block
+
+    _cand_cols = None if _lazy is not None else [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
+    _binned = None
+    if len(cand_names) > 1:  # one sort per block of the pool; narrow codes (device, then host) are kept, not the int64 pool
+        from ._bin_fingerprint_gpu import pool_fingerprints
+        from ._cand_code_pool import bin_candidate_pool
+        from ._device_sort_safe import device_room
+
+        if _lazy is not None:  # the candidates are made on the device, block by block, by the fused kernel
+            _binned = bin_candidate_pool(_cp, cand_names, range(len(cand_names)), nbins, _qbin_float_dtype(), _lazy.codes_block, pool_fingerprints, int(device_room(_cp)) // 6, n_rows=len(_lazy))
+            if _binned is None:
+                _cand_cols = [np.asarray(fe_column_values(_lazy, _name), dtype=_crit_np_dtype()) for _name in cand_names]
+        else:
+            _binned = bin_candidate_pool(_cp, cand_names, cast(list, _cand_cols), nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
+    elif _cand_cols is None:
+        _cand_cols = [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
+    if _binned is not None:
+        _pool, _fps = _binned
+        cand_bins_dev = _pool
+        st.cand_fp.update(_fps)
+    else:
+        from ._bin_fingerprint_gpu import pool_fingerprints
+
+        assert _cand_cols is not None  # set above whenever the pool was not binned
+        for _name, _col in zip(cand_names, _cand_cols):
+            _codes_dev = _quantile_bin_gpu_resident(_col, nbins)
+            if _codes_dev is None:
+                cand_bins_dev = {}
+                break
+            cand_bins_dev[_name] = _codes_dev
+        if cand_bins_dev:
+            for _name, _fp in zip(cand_names, pool_fingerprints(_cp, [cand_bins_dev[_name] for _name in cand_names])):
+                st.cand_fp[_name] = int(_fp)
+    if cand_bins_dev:
+        st._resident_fp_ok = True
+    return cand_bins_dev
+
+
 def _greedy_cmi_fe_constr_step1_content_hash_already(cand_names, engineered, nbins, st, _bin_fingerprint, seed, cand_bins_dev):
     """Step 1 of greedy_cmi_fe_construct: lines starting at ``try:``."""
+    _lazy = None
     try:
         from mlframe.feature_selection.filters._gpu_strict_fe import fe_gpu_strict_resident_enabled
         if fe_gpu_strict_resident_enabled():
-            import cupy as _cp
-
-            from ._mi_greedy_cmi_fe_binning import _qbin_float_dtype
-            from ._qbin_block_gpu import resident_qbin_codes_block
-
-            _cand_cols = [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
-            _binned = None
-            if len(_cand_cols) > 1:  # one sort per block of the pool; narrow codes (device, then host) are kept, not the int64 pool
-                from ._bin_fingerprint_gpu import pool_fingerprints
-                from ._cand_code_pool import bin_candidate_pool
-                from ._device_sort_safe import device_room
-
-                _binned = bin_candidate_pool(_cp, cand_names, _cand_cols, nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
-            if _binned is not None:
-                _pool, _fps = _binned
-                cand_bins_dev = _pool
-                st.cand_fp.update(_fps)
-            else:
-                from ._bin_fingerprint_gpu import pool_fingerprints
-
-                for _name, _col in zip(cand_names, _cand_cols):
-                    _codes_dev = _quantile_bin_gpu_resident(_col, nbins)
-                    if _codes_dev is None:
-                        cand_bins_dev = {}
-                        break
-                    cand_bins_dev[_name] = _codes_dev
-                if cand_bins_dev:
-                    for _name, _fp in zip(cand_names, pool_fingerprints(_cp, [cand_bins_dev[_name] for _name in cand_names])):
-                        st.cand_fp[_name] = int(_fp)
-            if cand_bins_dev:
-                st._resident_fp_ok = True
+            _lazy = engineered if hasattr(engineered, "codes_block") else None
+            cand_bins_dev = _bin_resident_pool(cand_names, engineered, nbins, st, cand_bins_dev, _lazy)
     except Exception:
         logger.warning("resident candidate binning failed; host fingerprint fallback", exc_info=True)
         cand_bins_dev = {}
         st.cand_fp = {}
         st._resident_fp_ok = False
+    if _lazy is not None:
+        _lazy.release()  # the device source columns are not needed once the pool is binned; the host columns stay available on demand
     cand_bins: dict = {}  # host codes, filled eagerly on the host path and lazily by ``_host_bins`` on the resident path (where it must still exist as a name)
     if not st._resident_fp_ok:
         cand_bins = {name: _quantile_bin(engineered[name].to_numpy(), nbins=nbins) for name in cand_names}
@@ -758,7 +775,9 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
                     # 0.95-quantile crosses back, not the bulk (K,) vector the non-resident branch below D2Hs.
                     import cupy as _cp
 
-                    _Xs_dev = _cp.stack([cand_bins_dev[_nm] for _nm in sample_names], axis=1)
+                    from ._cand_code_pool import stack_candidates
+
+                    _Xs_dev = stack_candidates(cand_bins_dev, sample_names)
                     _mi_dev = batched_cmi_gpu(_Xs_dev, y_shuf, _zc, return_device=True)
                     return float(device_percentile(_mi_dev, 95.0).item())
                 # bench-attempt-rejected (2026-07): stack_columns([cand_bins[nm] ...]).astype(int64) vs this per-column loop was noise
@@ -848,7 +867,9 @@ def _batched_cmi_argmax(st, _scan, _have_z, y_bin, z_joint_dev, z_joint, _host_b
                 names = _scan[lo:hi]
                 if cand_bins_dev:
                     # RESIDENT: the candidate codes are already device-resident (binned once up front via ``_quantile_bin_gpu_resident``) - stack them directly.
-                    _Xc = _cp.stack([cand_bins_dev[_nm] for _nm in names], axis=1)
+                    from ._cand_code_pool import stack_candidates
+
+                    _Xc = stack_candidates(cand_bins_dev, names)
                 else:
                     # bench-attempt-rejected (2026-07): stack_columns(...).astype(int64) vs this per-column loop was noise (-9.8%..+8.8%, no consistent >=5%).
                     _Xc = np.empty((_n_rows, len(names)), dtype=np.int64)

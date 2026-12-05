@@ -5,9 +5,15 @@ import pytest
 
 cp = pytest.importorskip("cupy")
 
-from mlframe.feature_selection.filters import _unary_credit_folds_gpu as G
+from mlframe.feature_selection.filters import _unary_credit_folds_gpu as folds_gpu
 from mlframe.feature_selection.filters._unary_credit_interaction import _block, _interaction_base, oof_squared_errors_interaction
 from mlframe.feature_selection.filters._unary_credit_stats import CANDIDATES, apply_form, candidate_forms, fold_mae
+
+
+@pytest.fixture(autouse=True)
+def _double_gram(monkeypatch):
+    """These tests pin the device fold fits to the host at double precision; the float32 Gram is checked in its own test."""
+    monkeypatch.setattr(folds_gpu, "GRAM_FLOAT32", False)
 
 
 def _case(seed=5, n=1500):
@@ -26,7 +32,7 @@ def test_device_fold_mae_matches_the_host_fold_mae_for_every_form():
     forms = candidate_forms(x, CANDIDATES)
     base = _interaction_base(y, mains, basis)
     blocks = np.stack([_block(apply_form(f, x), basis) for f in forms])
-    mae, _sq, ok = G.fold_fits_dev(cp.asarray(y), cp.asarray(base), cp.asarray(blocks))
+    mae, _sq, ok = folds_gpu.fold_fits_dev(cp.asarray(y), cp.asarray(base), cp.asarray(blocks))
     mae, ok = cp.asnumpy(mae), cp.asnumpy(ok)
     for k, f in enumerate(forms):
         if not ok[k]:
@@ -41,7 +47,7 @@ def test_device_squared_errors_match_the_host_pointwise_errors():
     forms = candidate_forms(x, CANDIDATES)
     base = _interaction_base(y, mains, basis)
     blocks = np.stack([_block(apply_form(f, x), basis) for f in forms])
-    _mae, sq, ok = G.fold_fits_dev(cp.asarray(y), cp.asarray(base), cp.asarray(blocks))
+    _mae, sq, ok = folds_gpu.fold_fits_dev(cp.asarray(y), cp.asarray(base), cp.asarray(blocks))
     sq, ok = cp.asnumpy(sq), cp.asnumpy(ok)
     for k, f in enumerate(forms):
         if not ok[k]:
@@ -53,6 +59,6 @@ def test_device_squared_errors_match_the_host_pointwise_errors():
 def test_host_path_is_kept_when_the_chooser_says_host(monkeypatch):
     """``MLFRAME_CREDIT_FOLDS_DEVICE=0`` keeps the host fold path: the chooser answers False whatever the size."""
     monkeypatch.setenv("MLFRAME_CREDIT_FOLDS_DEVICE", "0")
-    assert G.folds_device_chosen(10**9) is False
+    assert folds_gpu.folds_device_chosen(10**9) is False
     monkeypatch.setenv("MLFRAME_CREDIT_FOLDS_DEVICE", "1")
-    assert G.folds_device_chosen(1) is True
+    assert folds_gpu.folds_device_chosen(1) is True

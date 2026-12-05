@@ -58,7 +58,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 
-from mlframe.feature_selection.filters._relative_uplift import relative_uplift_array
+from mlframe.feature_selection.filters._relative_uplift_ktc import relative_uplift_auto
 import pandas as pd
 
 from ._orthogonal_shared import coerce_y_classif
@@ -150,7 +150,50 @@ def seeded_bootstrap_rows(rng_seed: int, y_arr: np.ndarray, n: int, sample_n: in
     return reps
 
 
+_REPLICATE_MEMO_MIN_CELLS = 1_000_000  # below this the hash of the columns costs more than the walk it can save
+_REPLICATE_MEMO_MAX = 20000
+_REPLICATE_MEMO: dict = {}  # (column signature, resamples, labels, nbins) -> the (B,) bootstrap MI of that column
+_REPLICATE_MEMO_LOCK = threading.Lock()
+
+
+def _replicate_memo_keys(arr: np.ndarray, y_arr: np.ndarray, rep_rows: "list[np.ndarray]", nbins: int) -> "Optional[list]":
+    """One memo key per column of ``arr`` (None for a small matrix): the column's content, the resamples (their number and the first one's rows) and the labels. The bootstrap MI of a column depends on those
+    and on ``nbins`` only, so the raw columns that several scorers of a fit rate against the same seeded resamples are scored once."""
+    if arr.ndim != 2 or arr.shape[0] * arr.shape[1] < _REPLICATE_MEMO_MIN_CELLS or not rep_rows:
+        return None
+    from mlframe.utils.disk_cache import hash_array_content
+
+    from ._fe_resident_operands import operand_signature
+
+    reps_sig = (len(rep_rows), hash_array_content(np.ascontiguousarray(rep_rows[0])), hash_array_content(np.ascontiguousarray(rep_rows[-1])), hash_array_content(np.ascontiguousarray(y_arr)), int(nbins))
+    return [(operand_signature(np.ascontiguousarray(arr[:, j])), reps_sig) for j in range(arr.shape[1])]
+
+
 def _replicate_mi(arr: np.ndarray, y_arr: np.ndarray, rep_rows: "list[np.ndarray]", nbins: int) -> np.ndarray:
+    """:func:`_replicate_mi_uncached` with the columns an earlier call scored against the same resamples and labels taken from the memo; only the unknown columns are scored (as one block) and stored."""
+    keys = _replicate_memo_keys(arr, y_arr, rep_rows, nbins)
+    if keys is None:
+        return _replicate_mi_uncached(arr, y_arr, rep_rows, nbins)
+    with _REPLICATE_MEMO_LOCK:
+        known = [_REPLICATE_MEMO.get(k) for k in keys]
+    missing = [j for j, v in enumerate(known) if v is None]
+    out = np.zeros((len(rep_rows), arr.shape[1]), dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs)
+    for j, v in enumerate(known):
+        if v is not None:
+            out[:, j] = v
+    if missing:
+        sub = arr if len(missing) == arr.shape[1] else np.ascontiguousarray(arr[:, missing])
+        fresh = _replicate_mi_uncached(sub, y_arr, rep_rows, nbins)
+        out[:, missing] = fresh
+        with _REPLICATE_MEMO_LOCK:
+            if len(_REPLICATE_MEMO) + len(missing) > _REPLICATE_MEMO_MAX:
+                _REPLICATE_MEMO.clear()
+            for c, j in enumerate(missing):
+                _REPLICATE_MEMO[keys[j]] = fresh[:, c].copy()
+    return out
+
+
+def _replicate_mi_uncached(arr: np.ndarray, y_arr: np.ndarray, rep_rows: "list[np.ndarray]", nbins: int) -> np.ndarray:
     """``(B, k)`` rank-binned MI of every column of ``arr`` on every resample in ``rep_rows``.
 
     Columns that are finite and (almost) all distinct are scored by :func:`bootstrap_rank_mi` (sort once, walk the order with the resample's multiplicities; bit-identical to the sorted-gather
@@ -322,7 +365,7 @@ def score_features_by_bootstrap_mi(
     for b in range(n_boot_eff):
         baseline_b = np.where(_src_valid, raw_mi[b][_src_idx_clipped], 0.0)
         engineered_b = eng_mi[b]
-        uplift_b = relative_uplift_array(engineered_b, baseline_b)
+        uplift_b = relative_uplift_auto(engineered_b, baseline_b)
         baseline_replicates.append(baseline_b)
         engineered_replicates.append(engineered_b)
         uplift_replicates.append(uplift_b)

@@ -22,7 +22,9 @@ import numpy as np
 
 from .cat_fe_state import CatFEConfig
 from ._fe_usability_signal import _crit_np_dtype
-from .info_theory import entropy, entropy_miller_madow, merge_vars, weighted_class_freqs
+from .info_theory import merge_vars
+from .info_theory.shared import entropy_auto as entropy, entropy_miller_madow_auto as entropy_miller_madow
+from .info_theory.shared import weighted_class_freqs_auto as weighted_class_freqs
 
 
 def _freqs_for_weights(freqs: np.ndarray, classes: np.ndarray, weights: Optional[np.ndarray]) -> np.ndarray:

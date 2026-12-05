@@ -41,13 +41,13 @@ def _registers_a_tuner(path: Path) -> bool:
     """Whether the file calls ``kernel_tuner(...)``, also under an import alias (a docstring or comment that merely mentions it does not count)."""
     try:
         text = path.read_text(encoding="utf-8")
-        if "kernel_tuner" not in text:
+        if "kernel_tuner" not in text and "column_entry" not in text:
             return False
         tree = ast.parse(text, filename=str(path))
     except (OSError, SyntaxError, UnicodeDecodeError) as exc:
         logger.warning("tuner discovery: cannot read %s (%s: %s); any tuner it registers is skipped", path, type(exc).__name__, exc)
         return False
-    names = {"kernel_tuner"}
+    names = {"kernel_tuner", "column_entry", "_column_entry"}  # ``column_entry`` (filters/_ktc_entry) registers a tuner for the module that calls it
     registry_modules = {_REGISTRY_MODULE}
     for node in ast.walk(tree):  # `from ...registry import kernel_tuner as _ktuner` registers under another name
         if isinstance(node, ast.ImportFrom):

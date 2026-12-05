@@ -13,6 +13,7 @@ from typing import Any
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._target_transform_ll import _PARAMETRIC
+import threading
 
 # Family codes of the kernel, in the order of ``_PARAMETRIC``.
 _FAMILY_CODE = {name: code for code, name in enumerate(_PARAMETRIC)}
@@ -65,14 +66,16 @@ extern "C" __global__ void param_forward_logjac_{REAL}(
 """
 
 _MODULES_BY_REAL: dict = {}
+_CACHE_LOCK = threading.RLock()
 
 
 def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
-    if real not in _MODULES_BY_REAL:
-        src = _SRC.replace("{REAL}", real)
-        _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"param_forward_logjac_{real}")
-    return _MODULES_BY_REAL[real]
+    with _CACHE_LOCK:
+        if real not in _MODULES_BY_REAL:
+            src = _SRC.replace("{REAL}", real)
+            _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"param_forward_logjac_{real}")
+        return _MODULES_BY_REAL[real]
 
 
 def param_forward_logjac_dev(name: str, y: Any, lam: Any, s: float = 1.0, real: str = "double") -> tuple:

@@ -38,7 +38,7 @@ import numpy as np
 from numba import njit
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
-from ._safe_scale import standardise
+from ._safe_scale_ktc import standardise_auto
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 from mlframe.utils.log_throttle import log_throttle
@@ -287,7 +287,7 @@ def _single_operand_basis(x):
     # any SEPARABLE function f(a)+g(b) lives in the span of [basis(a)] + [basis(b)], so a cross-pair form that merely sums two single-operand
     # nonlinearities (a**3 + sqrt(d)) is reconstructed here with ~0 residual, while a genuine
     # NON-separable joint form (a**2/b is a ratio, log(c)*sin(d) a product) is not.
-    xs = standardise(x)
+    xs = standardise_auto(x)
     cols = [xs, xs * xs, xs * xs * xs, np.sign(xs) * np.sqrt(np.abs(xs)), np.sign(xs) * np.log1p(np.abs(xs)), 1.0 / (np.abs(xs) + 1.0)]
     return cols
 

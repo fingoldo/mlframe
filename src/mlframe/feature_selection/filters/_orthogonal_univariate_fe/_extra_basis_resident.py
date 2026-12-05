@@ -254,9 +254,14 @@ def _build_extra_basis_matrix_gpu(cp, raw_X: pd.DataFrame, names, meta: dict, co
     cross-basis device builders use, so each distinct source column uploads ONCE per fit and is shared."""
     from .._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); hoisted so _dt is bound on every branch
-    from .._fe_resident_operands import resident_operand
+    from .._fe_resident_operands import resident_operand, resident_operands
     n = len(raw_X)
     op_cache: dict = {}
+    # the distinct source columns go up in blocks (one host-to-device copy per block of the columns the cache misses) before the per-name builders ask for them one by one
+    _sources = [src for src in dict.fromkeys(meta[nm].get("src") for nm in names if nm in meta) if src is not None and src in raw_X.columns]
+    for _b0 in range(0, len(_sources), 128):
+        _part = _sources[_b0 : _b0 + 128]
+        op_cache.update(zip(_part, resident_operands([np.ascontiguousarray(np.asarray(raw_X[c].to_numpy(), dtype=_dt)) for c in _part], dtype=_dt)))
 
     def _raw(src):
         """Device column for raw source ``src``, uploading + caching it once via the shared resident-operand cache."""

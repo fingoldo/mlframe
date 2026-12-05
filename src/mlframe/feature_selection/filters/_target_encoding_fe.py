@@ -34,7 +34,6 @@ from typing import Callable, Optional, Sequence
 
 import numpy as np
 import pandas as pd
-from numba import njit
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -60,7 +59,8 @@ __all__ = [
 # floors so rare cells fall back to the global value. Promoting the order-stat winners to the ctor default is a tracked
 # follow-up - it needs a multi-seed sweep confirming the biz_value win generalises before the default flips.
 from ._cache_release import register_cache_releaser
-from ._target_encoding_order_stats import ORDER_STATS as _TE_ORDER_STATS, global_order_stats, per_category_order_stats
+from ._numba_utils_fe_kernels import _per_cat_centered_moments_njit  # noqa: F401 -- re-exported for callers of this module
+from ._target_encoding_order_stats import ORDER_STATS as _TE_ORDER_STATS, per_category_order_stats
 from typing import TYPE_CHECKING
 from mlframe.utils.numeric_floors import SD_FLOOR
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -88,49 +88,6 @@ def engineered_name_te_stat(col: str, stat: str) -> str:
     ``{col}__te`` name (back-compat with existing recipes / grep consumers); other stats get ``{col}__te_{stat}``."""
     return engineered_name_te(col) if stat == "mean" else f"{col}__te_{stat}"
 
-@njit(cache=True, nogil=True)
-def _per_cat_centered_moments_njit(inverse: np.ndarray, y: np.ndarray, n_cats: int) -> tuple:
-    """One-pass-per-stage, numerically-STABLE per-category ``(cnt, mean, m2, m3, m4)`` where
-    ``m2/m3/m4`` are sums of CENTRED powers ``(y - mean[cat])**k``, not raw power sums.
-
-    bench-attempt-rejected (2026-08-04): the original per-category moment path here (and its sibling in
-    ``_binned_numeric_agg_fe.py``'s ``_derive_cell_stats``) derived skew/kurt from RAW power sums
-    (``sum(y)``/``sum(y**2)``/``sum(y**3)``/``sum(y**4)``) via the textbook binomial expansion -- measured
-    CATASTROPHICALLY WRONG (errors up to 5.8e13) on categories whose ``y`` has a large mean relative to its
-    spread (e.g. offset~1e4, scale~1e-1..1e-3), the classic large-nearly-equal-numbers cancellation this
-    project has already hit and fixed twice this session (``_global_stats_all`` in `_binned_numeric_agg_fe.py`,
-    the fused bootstrap bundle). Target-encoding a real regression target (price, revenue, counts - rarely
-    centred at 0) with ``stats=(...,"skew","kurt")`` hits this exact regime. Two-pass centred accumulation
-    (mean first, then ``(y-mean)**k`` directly - no algebraic expansion, no cancellation) matches what scipy's
-    own skew/kurtosis do internally, at the SAME O(n) cost (mean pass + one fused centred-power pass)."""
-    n = inverse.shape[0]
-    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
-    cnt = np.zeros(n_cats, dtype=np.float64)
-    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
-    s1 = np.zeros(n_cats, dtype=np.float64)
-    for i in range(n):
-        c = inverse[i]
-        cnt[c] += 1.0
-        s1[c] += y[i]
-    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
-    mean = np.zeros(n_cats, dtype=np.float64)
-    for c in range(n_cats):
-        if cnt[c] > 0.0:
-            mean[c] = s1[c] / cnt[c]
-    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
-    m2 = np.zeros(n_cats, dtype=np.float64)
-    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
-    m3 = np.zeros(n_cats, dtype=np.float64)
-    # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
-    m4 = np.zeros(n_cats, dtype=np.float64)
-    for i in range(n):
-        c = inverse[i]
-        d = y[i] - mean[c]
-        d2 = d * d
-        m2[c] += d2
-        m3[c] += d2 * d
-        m4[c] += d2 * d2
-    return cnt, mean, m2, m3, m4
 
 def _smooth_moments_from_centered(
     cnt: np.ndarray, mean: np.ndarray, m2: np.ndarray, m3: np.ndarray, m4: np.ndarray,
@@ -197,7 +154,8 @@ def _global_target_stats(y_arr: np.ndarray, stats: Sequence[str]) -> dict:
             g[stat] = float(_skew(y_arr)) if (y_arr.size > 2 and sd > SD_FLOOR) else 0.0
         elif stat == "kurt":
             g[stat] = float(_kurt(y_arr)) if (y_arr.size > 3 and sd > SD_FLOOR) else 0.0
-    g.update(global_order_stats(y_arr, stats))
+    from ._target_encoding_order_stats_ktc import order_stats_dispatch
+    g.update(order_stats_dispatch(y_arr, stats))
     return {k: (v if np.isfinite(v) else 0.0) for k, v in g.items()}
 
 def auto_detect_te_cols(
@@ -458,7 +416,9 @@ def _oof_encode_column(
             # that shortcut can't carry over to centred moments: the train subset's own mean differs from
             # the full-data mean, so centred moments aren't additive/subtractable the way raw power sums
             # were).
-            t_cnt, t_mean, t_m2, t_m3, t_m4 = _per_cat_centered_moments_njit(
+            from ._target_encoding_fe_ktc import per_cat_centered_moments_auto
+
+            t_cnt, t_mean, t_m2, t_m3, t_m4 = per_cat_centered_moments_auto(
                 # Intentional float64: target statistic and encoded values stay float64, matching the fit-time encoding exactly
                 np.ascontiguousarray(inverse[train_mask]), np.ascontiguousarray(y_arr[train_mask], dtype=np.float64), n_cats,
             )
@@ -589,7 +549,9 @@ def kfold_target_encode_fit(
         # Full-data lookups for transform-time replay (one table per statistic).
         full_per_cat: dict = {}
         if moment_stats:
-            f_cnt, f_mean, f_m2, f_m3, f_m4 = _per_cat_centered_moments_njit(
+            from ._target_encoding_fe_ktc import per_cat_centered_moments_auto
+
+            f_cnt, f_mean, f_m2, f_m3, f_m4 = per_cat_centered_moments_auto(
                 # Intentional float64: target statistic and encoded values stay float64, matching the fit-time encoding exactly
                 np.ascontiguousarray(inverse), np.ascontiguousarray(y_arr, dtype=np.float64), n_cats,
             )

@@ -229,6 +229,7 @@ def pooled_pair_ii_null_floor(
     # with the shuffled y changes. Precompute the columns referenced by the pool once.
     cols = np.unique(np.concatenate((pa, pb)))
     inv_n = 1.0 / n
+    from ._interaction_information_ktc import marginal_mi_codes_auto
     col_codes: dict[int, np.ndarray] = {}
     for c in cols:
         ci = int(c)
@@ -270,16 +271,16 @@ def pooled_pair_ii_null_floor(
             nb_a, nb_b = int(nb[ia]), int(nb[ib])
             cached_a = mi_cache.get(ia)
             if cached_a is None:
-                cached_a = _marginal_mi_codes(ca, y_perm, nb_a, k_y, inv_n)
+                cached_a = marginal_mi_codes_auto(ca, y_perm, nb_a, k_y, inv_n)
                 mi_cache[ia] = cached_a
             mi_a, k_a_occ = cached_a
             cached_b = mi_cache.get(ib)
             if cached_b is None:
-                cached_b = _marginal_mi_codes(cb, y_perm, nb_b, k_y, inv_n)
+                cached_b = marginal_mi_codes_auto(cb, y_perm, nb_b, k_y, inv_n)
                 mi_cache[ib] = cached_b
             mi_b, k_b_occ = cached_b
             joint = ca * nb_b + cb
-            pair_mi, k_j_occ = _marginal_mi_codes(joint, y_perm, nb_a * nb_b, k_y, inv_n)
+            pair_mi, k_j_occ = marginal_mi_codes_auto(joint, y_perm, nb_a * nb_b, k_y, inv_n)
             ii = pair_interaction_information(
                 mi_a, mi_b, pair_mi, nb_a, nb_b, k_y, n, miller_madow=miller_madow,
                 k_a_occupied=k_a_occ, k_b_occupied=k_b_occ, k_joint_occupied=k_j_occ,

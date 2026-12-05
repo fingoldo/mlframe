@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from numba import njit, prange
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 if TYPE_CHECKING:
     import pandas as pd
@@ -42,13 +43,25 @@ def _edges(x: np.ndarray, k: int = K_BINS) -> np.ndarray:
         return np.empty(0)
     return np.asarray(np.unique(np.quantile(finite, np.linspace(0.0, 1.0, k + 1)[1:-1])))
 
+@njit(cache=True, nogil=True, parallel=True)
+def _cells_njit(a: np.ndarray, b: np.ndarray, ea: np.ndarray, eb: np.ndarray) -> np.ndarray:
+    """Cell index per row: the edges at or below each value (``searchsorted(side="right")``) of both columns, ``-1`` where either value is not finite."""
+    n = a.shape[0]
+    nb = eb.shape[0] + 1
+    out = np.empty(n, dtype=np.int64)
+    for i in prange(n):
+        av = a[i]
+        bv = b[i]
+        if np.isfinite(av) and np.isfinite(bv):
+            out[i] = np.searchsorted(ea, av, side="right") * nb + np.searchsorted(eb, bv, side="right")
+        else:
+            out[i] = -1
+    return out
+
 def _cells(a: np.ndarray, b: np.ndarray, ea: np.ndarray, eb: np.ndarray) -> "tuple[np.ndarray, np.int64]":
     """Cell indices of the rows (``-1`` where either value is not finite) and the cell count ``(len(ea) + 1) * (len(eb) + 1)``."""
-    nb = len(eb) + 1
-    ia = np.searchsorted(ea, np.where(np.isfinite(a), a, 0.0), side="right")
-    ib = np.searchsorted(eb, np.where(np.isfinite(b), b, 0.0), side="right")
-    cell = ia * nb + ib
-    return np.where(np.isfinite(a) & np.isfinite(b), cell, -1), np.int64((len(ea) + 1) * nb)
+    cell = _cells_njit(np.ascontiguousarray(a), np.ascontiguousarray(b), np.ascontiguousarray(ea), np.ascontiguousarray(eb))
+    return cell, np.int64((len(ea) + 1) * (len(eb) + 1))
 
 def _table(sums: np.ndarray, counts: np.ndarray, mu: float, shrink: float) -> np.ndarray:
     """Shrunk cell means of a ``(rows, cols)`` sum / count table: the prior of a cell is ``row mean + column mean - grand mean`` (each mean shrunk toward ``mu``)."""
@@ -66,7 +79,9 @@ def fit_oof_cell2d(a: np.ndarray, b: np.ndarray, y: np.ndarray, *, n_folds: int 
     b = np.asarray(b, dtype=_crit_np_dtype())
     y = np.asarray(y, dtype=_crit_np_dtype())
     ea, eb = _edges(a), _edges(b)
-    cell, n_cell = _cells(a, b, ea, eb)
+    from ._oof_cell2d_fe_ktc import cells_auto
+
+    cell, n_cell = cells_auto(a, b, ea, eb)
     shape = (len(ea) + 1, len(eb) + 1)
     ok = (cell >= 0) & np.isfinite(y)
     fold = (np.random.default_rng(seed).permutation(len(a)) % int(n_folds)).astype(np.int64)
@@ -107,13 +122,17 @@ def apply_oof_cell2d_recipe(recipe: EngineeredRecipe, X: pd.DataFrame | pl.DataF
     ex = recipe.extra
     a = np.asarray(extract_column(X, recipe.src_names[0]), dtype=_crit_np_dtype())
     b = np.asarray(extract_column(X, recipe.src_names[1]), dtype=_crit_np_dtype())
-    cell, _ = _cells(a, b, ex["ea"], ex["eb"])
+    from ._oof_cell2d_fe_ktc import cells_auto
+
+    cell, _ = cells_auto(a, b, ex["ea"], ex["eb"])
     out = np.where(cell >= 0, ex["tab"].reshape(-1)[np.maximum(cell, 0)], ex["fill"])
     return np.asarray(np.clip(out, ex["lo"], ex["hi"]))
 
 def cell2d_pool_candidates(df: Any, y_cont: np.ndarray, base_names: Sequence[str], feature_dtype: Any, quantization_nbins: int, *, scan_rows: int = DEFAULT_SCAN_ROWS) -> list:
     """``UsableCandidate`` objects for the tables of the pairs with a significant interaction beyond the additive model (empty on any failure or when no pair is significant)."""
     from scipy.stats import rankdata
+
+    from ._oof_cell2d_fe_ktc import cells_auto
 
     from ._mi_greedy_cmi_fe import _quantile_bin, precompute_marginal_y_terms
     from ._pair_residual_screen import pair_interaction_screen
@@ -134,7 +153,7 @@ def cell2d_pool_candidates(df: Any, y_cont: np.ndarray, base_names: Sequence[str
             a = np.asarray(df[ca].to_numpy(), dtype=_crit_np_dtype())
             b = np.asarray(df[cb].to_numpy(), dtype=_crit_np_dtype())
             fit = fit_oof_cell2d(a[rows], b[rows], yr)
-            cell, _ = _cells(a, b, fit["ea"], fit["eb"])
+            cell, _ = cells_auto(a, b, fit["ea"], fit["eb"])
             col = np.where(cell >= 0, fit["tab"].reshape(-1)[np.maximum(cell, 0)], fit["fill"])
             col[rows] = fit["oof"]  # the fitting rows take their cross-fitted value, every other row the full table
             values = _scrub(col, feature_dtype)

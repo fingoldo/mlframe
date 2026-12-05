@@ -40,6 +40,9 @@ from ._hermite_robust import (
     _robust_lo_hi as robust_lo_hi,
     fit_basis_coef_robust,
     heavy_tail_memo_scope,
+    clear_heavy_tail_flags,
+    heavy_tail_flag_seen,
+    precompute_heavy_tail_flags,
 )
 from . import (
     HermiteResult,
@@ -69,6 +72,9 @@ __all__ = [
     "eval_basis_cell",
     "fit_basis_coef_robust",
     "heavy_tail_memo_scope",
+    "clear_heavy_tail_flags",
+    "heavy_tail_flag_seen",
+    "precompute_heavy_tail_flags",
     "hermeval_njit",
     "is_nonpoly",
     "l2_normalize_pair",

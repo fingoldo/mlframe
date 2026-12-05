@@ -205,7 +205,9 @@ def group_blocked_mi(
     _cap = _group_mi_bin_cap(group_offsets, min_rows)
     cx, n_bins_x = _coarsen_codes(cx, int(n_bins_x), _cap)
     cy, n_bins_y = _coarsen_codes(cy, int(n_bins_y), _cap)
-    return float(_group_blocked_mi(
+    from ._group_blocked_mi_ktc import group_blocked_mi_auto
+
+    return float(group_blocked_mi_auto(
         cx, cy, np.ascontiguousarray(sort_idx), np.ascontiguousarray(group_offsets),
         int(n_bins_x), int(n_bins_y), int(min_rows), bool(size_weighted), bool(use_mm),
     ))

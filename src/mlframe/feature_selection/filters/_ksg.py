@@ -35,7 +35,7 @@ import logging
 import math
 
 import numpy as np
-from numba import njit
+from numba import njit, prange
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
 
@@ -160,22 +160,45 @@ def _query_knn_chebyshev(arr_2d: np.ndarray, k: int) -> np.ndarray:
 
 
 def _count_within_eps(arr_1d: np.ndarray, eps: np.ndarray) -> np.ndarray:
-    """For each point i, count other points j with ``|x_j - x_i| < eps[i]``.
-    Uses sorted array + binary search; O(N log N) total."""
+    """``_count_within_eps_host`` on the side the kernel tuning cache picks for the row count."""
+    from ._ksg_count_within_eps_ktc import count_within_eps_auto
+
+    return count_within_eps_auto(arr_1d, eps)
+
+
+@njit(nogil=True, cache=True, parallel=True)
+def _band_counts_njit(arr, sorted_arr, eps):
+    """Per point, the number of sorted values in ``(x - eps, x + eps)`` less the point itself, floored at 0: both binary searches fused, parallel over points."""
+    n = arr.shape[0]
+    out = np.empty(n, dtype=np.int64)
+    for i in prange(n):
+        lo = arr[i] - eps[i] + 1e-12
+        hi = arr[i] + eps[i] - 1e-12
+        a, b = 0, n
+        while a < b:  # side="left": first index with sorted_arr[idx] >= lo
+            m = (a + b) >> 1
+            if sorted_arr[m] < lo:
+                a = m + 1
+            else:
+                b = m
+        lo_idx = a
+        a, b = 0, n
+        while a < b:  # side="right": first index with sorted_arr[idx] > hi
+            m = (a + b) >> 1
+            if sorted_arr[m] <= hi:
+                a = m + 1
+            else:
+                b = m
+        c = (a - lo_idx) - 1
+        out[i] = c if c > 0 else 0
+    return out
+
+
+def _count_within_eps_host(arr_1d: np.ndarray, eps: np.ndarray) -> np.ndarray:
+    """For each point i, count other points j with ``|x_j - x_i| < eps[i]``: the numpy sort, then the fused parallel band search (same bounds, sides, self-subtraction and clamp as the numpy form)."""
     # Intentional float64: KSG estimator: kNN distances and digamma sums need f64 accuracy (accumulator)
-    arr = arr_1d.astype(np.float64).ravel()
-    sorted_arr = np.sort(arr)
-    # Fully vectorised: searchsorted accepts the whole bound array at once, so
-    # the per-point band query becomes two O(N log N) C-level calls instead of
-    # 2*N Python-level searchsorted calls. Bit-identical to the prior loop:
-    # same lo/hi bounds, same left/right sides, same self-subtraction + clamp.
-    lo = arr - eps + 1e-12
-    hi = arr + eps - 1e-12
-    lo_idx = np.searchsorted(sorted_arr, lo, side="left")
-    hi_idx = np.searchsorted(sorted_arr, hi, side="right")
-    counts = (hi_idx - lo_idx) - 1  # subtract 1 for self (always in band)
-    np.maximum(counts, 0, out=counts)
-    return np.asarray(counts.astype(np.int64))
+    arr = np.ascontiguousarray(arr_1d, dtype=np.float64).ravel()
+    return _band_counts_njit(arr, np.sort(arr), np.ascontiguousarray(eps, dtype=np.float64).ravel())  # type: ignore[no-any-return]  # Intentional float64: the statistic runs in double precision, as the host reference
 
 
 def _jitter_ties(v: np.ndarray, intens: float, rng: np.random.Generator) -> np.ndarray:

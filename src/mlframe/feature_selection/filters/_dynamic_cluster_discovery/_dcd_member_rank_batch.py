@@ -102,4 +102,6 @@ def batched_member_relevance(
                 vin,
             )
         )
-    return np.asarray(_mi_loop_parallel(factors_data, cand, target_arr, np.asarray(factors_nbins, dtype=np.int64)))
+    from ._dcd_member_rank_batch_ktc import mi_loop_parallel_auto
+
+    return np.asarray(mi_loop_parallel_auto(factors_data, cand, target_arr, np.asarray(factors_nbins, dtype=np.int64)))

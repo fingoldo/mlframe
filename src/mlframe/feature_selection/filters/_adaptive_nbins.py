@@ -218,6 +218,20 @@ def rice_capped_nbins(n: int, alpha: float = 0.30, cap: int = DEFAULT_NBINS_CAP)
     return int(max(MIN_NBINS, min(int(cap), raw, rice)))
 
 
+def _quantile_edges_auto(x: np.ndarray, n_bins: int, facts: "tuple[np.ndarray, np.ndarray] | None" = None) -> np.ndarray:
+    """``_edges_from_quantiles`` through the kernel-tuning cache."""
+    from ._adaptive_nbins_ktc import edges_from_quantiles_auto
+
+    return edges_from_quantiles_auto(x, n_bins, facts)
+
+
+def _uniform_edges_auto(x: np.ndarray, n_bins: int) -> np.ndarray:
+    """``_edges_from_uniform`` through the kernel-tuning cache."""
+    from ._adaptive_nbins_ktc import edges_from_uniform_auto
+
+    return edges_from_uniform_auto(x, n_bins)
+
+
 def edges_partition(
     x: np.ndarray, partition: str, rule: str, cap: int = DEFAULT_NBINS_CAP, fixed_nbins: int = 10, alpha: float = 0.30, facts: "tuple[np.ndarray, np.ndarray] | None" = None
 ) -> np.ndarray:
@@ -242,23 +256,23 @@ def edges_partition(
         n_bins = int(fixed_nbins)
     else:
         raise ValueError(f"edges_partition: unknown rule {rule!r}")
-    return _edges_from_quantiles(x, n_bins, facts) if partition == "quantile" else _edges_from_uniform(x, n_bins)
+    return _quantile_edges_auto(x, n_bins, facts) if partition == "quantile" else _uniform_edges_auto(x, n_bins)
 
 
 def edges_quantile(x: np.ndarray, n_bins: int) -> np.ndarray:
     """Fixed-nbins quantile edges. Legacy MRMR default behaviour."""
-    return _edges_from_quantiles(x, n_bins)
+    return _quantile_edges_auto(x, n_bins)
 
 
 def edges_uniform(x: np.ndarray, n_bins: int) -> np.ndarray:
     """Fixed-nbins uniform-width edges."""
-    return _edges_from_uniform(x, n_bins)
+    return _uniform_edges_auto(x, n_bins)
 
 
 def edges_freedman_diaconis(x: np.ndarray, base: str = "quantile", max_bins: int = MAX_ADAPTIVE_NBINS) -> np.ndarray:
     """Freedman-Diaconis nbins + quantile/uniform edges. Default for ``auto``."""
     n_bins = freedman_diaconis_nbins(x, max_bins=max_bins)
-    return _edges_from_quantiles(x, n_bins) if base == "quantile" else _edges_from_uniform(x, n_bins)
+    return _quantile_edges_auto(x, n_bins) if base == "quantile" else _uniform_edges_auto(x, n_bins)
 
 
 def edges_knuth(x: np.ndarray, edge_type: str = "uniform", m_max_cap: int = MAX_ADAPTIVE_NBINS) -> np.ndarray:

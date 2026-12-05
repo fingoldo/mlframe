@@ -219,6 +219,8 @@ def _scores_device(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], allow
         import cupy as cp
         from pyutilz.performance.gpu_hw_launch import block_size_for
 
+        from ._device_blocks import upload_codes_widened
+
         packed = _prepare(x, y, zs, n_bins)
         if packed is None:
             return None
@@ -232,7 +234,7 @@ def _scores_device(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], allow
         ker = kernel(cp, code_dtype)
         ker(
             (k,), (block_size_for(ker, dyn_smem=shared, work_items=n),),
-            (cp.asarray(xp.astype(code_dtype, copy=False)), cp.asarray(y_i), cp.asarray(z_mat), cp.asarray(kzs), cp.asarray(np.ascontiguousarray(allowed, dtype=np.uint8)),
+            (cp.asarray(xp.astype(code_dtype, copy=False)), upload_codes_widened(cp, y_i, cp.int32), upload_codes_widened(cp, z_mat, cp.int32), cp.asarray(kzs), cp.asarray(np.ascontiguousarray(allowed, dtype=np.uint8)),
              np.int64(n), np.int32(k), np.int32(s_count), np.int32(kx), np.int32(ky), np.int32(kz_max), out),
             shared_mem=shared,
         )

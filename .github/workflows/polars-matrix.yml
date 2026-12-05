@@ -85,7 +85,7 @@ jobs:
         # pyutilz is not on PyPI; the narrow extras mlframe transitively imports, as in sklearn-matrix-ci.yml.
         run: |
           git clone https://github.com/fingoldo/pyutilz.git
-          git -C pyutilz checkout 6b512f2b6f7c9e353ee1831d0130b8b194c1706d
+          git -C pyutilz checkout bcfe10d144d2bb43aed3493146f6624fc9d8b202
           pip install "./pyutilz[system,pandas,polars,database]"
 
       - name: Install mlframe and the test tooling

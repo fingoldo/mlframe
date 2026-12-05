@@ -14,7 +14,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
-from ._quantile_bin_stages import _quantile_crossing_cuts, _quantile_crossing_offsets
+from ._quantile_bin_stages import _assign_by_cuts, _quantile_crossing_cuts, _quantile_crossing_offsets
 from collections.abc import Sequence
 from typing import Any, Optional
 
@@ -382,20 +382,9 @@ def _quantile_bin_njit(x: np.ndarray, n_bins: int) -> np.ndarray:
         if x[i] != x[i]:
             return _quantile_bin_sorted_njit(x, n_bins)  # type: ignore[no-any-return]  # a numba dispatcher call is untyped for mypy
     any_crossing, crossing, cuts, starts = _quantile_crossing_cuts(n, n_bins, x)
-    out = np.empty(n, dtype=np.int32)
     if not any_crossing:
-        for i in range(n):
-            v = x[i]
-            lo = 0
-            hi = n_bins - 1
-            while lo < hi:
-                m = (lo + hi) // 2
-                if cuts[m] <= v:
-                    lo = m + 1
-                else:
-                    hi = m
-            out[i] = lo
-        return out
+        return _assign_by_cuts(x, cuts, n_bins)  # type: ignore[no-any-return]  # a numba dispatcher call is untyped for mypy
+    out = np.empty(n, dtype=np.int32)
     # Equal values that straddle a bin boundary go, as one group, to the bin of their first sorted position (the tie rule of
     # ``_quantile_bin_sorted_njit``). ``below`` is the number of smaller values of such a run, counted once per distinct value.
     below, canon, _seen = _quantile_crossing_offsets(n_bins, cuts, crossing, n, x)

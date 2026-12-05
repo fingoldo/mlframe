@@ -2,6 +2,10 @@
 unary-transform path in ``check_prospective_fe_pairs`` (see
 ``_feature_engineering_pairs``).
 
+Placement contract: the result is always returned on the host (the production call site reads a host array), so the
+only reachable scenarios are host->host and device->host (input residency is the sweep axis ``location``). The
+host->gpu and gpu->gpu placements do not occur for this kernel and are not swept.
+
 Carved into a sibling module (the pairs file is already >1k LOC) and consumed via
 ``unary_elementwise_backend_choice``. A full ``sweep_backend_grid`` sweep over
 ``n_samples`` AND data residency (DRAM vs VRAM) is wired through
@@ -39,6 +43,7 @@ except ImportError:
 # per-host kernel_tuning_cache entry exists.
 _UNARY_DEFAULT_MIN_CELLS = 500_000
 # Capped at 3.2M rows: the 12.8M cell repeated per variant and location costs tens of seconds on a laptop-class host.
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _UNARY_SWEEP_N = [50_000, 200_000, 800_000, 3_200_000]
 _UNARY_SALT = 4  # tolerance tightened from 1e-4/1e-5 to the measured 1-ULP float32 divergence (6e-8 abs)
 

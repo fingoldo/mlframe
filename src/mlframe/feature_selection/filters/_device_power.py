@@ -17,6 +17,11 @@ def small_power(xp: Any, x: Any, p: float) -> Any:
     """``x ** p`` for the exponents 2, 3, -1, -2 and -3 of a floating cupy array by multiplication and division; every other case is ``xp.power(x, p)``."""
     if getattr(xp, "__name__", "") != "cupy" or getattr(x, "dtype", None) is None or x.dtype.kind != "f":
         return xp.power(x, p)
+    from ._device_power_ktc import small_power_auto
+
+    fused = small_power_auto(x, p)
+    if fused is not None:
+        return fused
     if p == 2:
         return x * x
     if p == 3:

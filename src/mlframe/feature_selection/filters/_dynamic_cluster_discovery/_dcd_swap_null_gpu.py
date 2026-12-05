@@ -130,7 +130,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 #: the placements of the data a caller can have, as ``(input, output)``: the fit's draws and class labels are host arrays and it reads a host count; a caller that keeps the codes on the device reads
 #: them there, and one that goes on with the count on the device does not read it back. Each is swept, so the choice follows where the data lives (``kernel_tuning_cache.residency_report`` prints them).
-_SWEEP_RESIDENCIES = [("host", "host"), ("device", "host"), ("device", "device")]
+_SWEEP_RESIDENCIES = [("host", "host"), ("host", "device"), ("device", "host"), ("device", "device")]
 
 
 def _sweep_place(inputs: tuple, residency: str) -> tuple:

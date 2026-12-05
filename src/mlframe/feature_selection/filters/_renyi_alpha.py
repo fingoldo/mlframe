@@ -50,6 +50,7 @@ import logging
 from typing import Optional, Sequence
 
 import numpy as np
+from numba import njit, prange
 
 logger = logging.getLogger(__name__)
 
@@ -84,9 +85,19 @@ def _rbf_gram(x: np.ndarray, sigma: Optional[float] = None) -> np.ndarray:
     # carries a rounding error that scales with the offset squared against a spread-sized bandwidth, corrupting the Gram matrix.
     x = x - x.mean(axis=0, keepdims=True)
     sq = np.sum(x * x, axis=1)
-    d2 = sq[:, None] + sq[None, :] - 2.0 * (x @ x.T)
-    np.maximum(d2, 0.0, out=d2)
-    return np.asarray(np.exp(-d2 / (2.0 * sigma * sigma)))
+    return _gram_exp_njit(np.ascontiguousarray(x @ x.T), sq, 1.0 / (2.0 * sigma * sigma))  # type: ignore[no-any-return]
+
+
+@njit(cache=True, nogil=True, parallel=True)
+def _gram_exp_njit(g, sq, inv2s2):
+    """``exp(-max(sq_i + sq_j - 2 g_ij, 0) / (2 sigma^2))`` in one parallel pass over the Gram product ``g``."""
+    n = g.shape[0]
+    out = np.empty_like(g)
+    for i in prange(n):
+        for j in range(n):
+            d2 = sq[i] + sq[j] - 2.0 * g[i, j]
+            out[i, j] = np.exp(-(d2 if d2 > 0.0 else 0.0) * inv2s2)
+    return out
 
 
 def _hadamard_gram(*grams: np.ndarray) -> np.ndarray:
@@ -140,6 +151,13 @@ def _maybe_subsample(arrays: Sequence[np.ndarray], max_n: int, random_state: int
     return [a[idx] for a in arrays]
 
 
+def _rbf_gram_auto(x: np.ndarray, sigma: Optional[float] = None) -> np.ndarray:
+    """``_rbf_gram`` through the kernel-tuning cache."""
+    from ._renyi_alpha_ktc import rbf_gram_auto
+
+    return rbf_gram_auto(x, sigma)
+
+
 def renyi_alpha_mi(
     x: np.ndarray,
     y: np.ndarray,
@@ -152,8 +170,8 @@ def renyi_alpha_mi(
 ) -> float:
     """Matrix-based Rényi alpha-order mutual information ``I_alpha(X; Y)`` in bits, clamped to >= 0."""
     x2, y2 = _maybe_subsample([_as_2d(x), _as_2d(y)], max_n, random_state)
-    Kx = _rbf_gram(x2, sigma_x)
-    Ky = _rbf_gram(y2, sigma_y)
+    Kx = _rbf_gram_auto(x2, sigma_x)
+    Ky = _rbf_gram_auto(y2, sigma_y)
     Sx = _renyi_entropy_from_gram(Kx, alpha)
     Sy = _renyi_entropy_from_gram(Ky, alpha)
     Sxy = _renyi_entropy_from_gram(_hadamard_gram(Kx, Ky), alpha)
@@ -189,9 +207,9 @@ def renyi_alpha_cmi(
     nats path - it would inflate the CMI by ``1/ln(2)``.
     """
     x2, y2, z2 = _maybe_subsample([_as_2d(x), _as_2d(y), _as_2d(z)], max_n, random_state)
-    Kx = _rbf_gram(x2, sigma_x)
-    Ky = _rbf_gram(y2, sigma_y)
-    Kz = _rbf_gram(z2, sigma_z)
+    Kx = _rbf_gram_auto(x2, sigma_x)
+    Ky = _rbf_gram_auto(y2, sigma_y)
+    Kz = _rbf_gram_auto(z2, sigma_z)
     Kxz = _hadamard_gram(Kx, Kz)
     Kyz = _hadamard_gram(Ky, Kz)
     Kxyz = _hadamard_gram(Kx, Ky, Kz)

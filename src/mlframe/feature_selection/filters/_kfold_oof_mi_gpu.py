@@ -8,8 +8,11 @@ entropy and observed support are the same), and the Miller-Madow MI of ``_mi_fro
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
+import threading
+from collections.abc import Iterator
 from typing import Any, Optional
 
 import numpy as np
@@ -43,6 +46,43 @@ def kfold_oof_mi_device_enabled(n_rows: int, n_cols: int) -> bool:
         return False
 
 
+_HELD = threading.local()
+
+
+def _held_matrices() -> dict:
+    """The matrices ``held_on_device`` has on the device for this thread, by ``id`` of the host array."""
+    held = getattr(_HELD, "arrays", None)
+    return held if held is not None else {}
+
+
+@contextlib.contextmanager
+def held_on_device(*arrays: np.ndarray) -> Iterator[None]:
+    """Upload each host matrix of ``arrays`` once for the folds run inside the block, and release it on exit.
+
+    The folds of one matrix used to upload their two row slices each, k times the matrix in all. The copy lives only as long as the folds: a long-lived cache (the resident-operand table) held 120 MB of a
+    pool limited to half a gigabyte and starved the allocations that followed. A matrix is held only when the pool has room for four times its size (the copy, the fold's two slices and temporaries);
+    one that does not fit keeps the per-fold upload."""
+    held: dict = {}
+    try:
+        import cupy as cp
+
+        from ._fe_gpu_vram import pool_room_bytes
+
+        for a in arrays:
+            room = pool_room_bytes(cp) - 4 * sum(int(h.nbytes) for h in held.values())
+            if a.size and a.ndim == 2 and id(a) not in held and 4 * int(a.nbytes) <= room:
+                held[id(a)] = cp.asarray(np.ascontiguousarray(a))
+    except Exception as exc:  # no device or no room: every fold uploads its own slices
+        log_throttle(logger, "_kfold_oof_mi_gpu.held_on_device", logging.INFO, "k-fold OOF MI: the matrix is not held on the device (%s: %s)", type(exc).__name__, exc)
+        held = {}
+    _HELD.arrays = held
+    try:
+        yield
+    finally:
+        _HELD.arrays = None
+        held.clear()
+
+
 def fold_mi_device(arr: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray, y_test_bin: np.ndarray, nbins: int) -> Optional[np.ndarray]:
     """``(n_cols,)`` OOF MI of every column of ``arr`` for one fold (the host ``_one_fold`` values up to round-off), or ``None`` on any device fault."""
     try:
@@ -62,8 +102,13 @@ def fold_mi_device(arr: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray,
         fold_bytes = int(arr.itemsize) * n_cols * (len(train_idx) + len(test_idx))
         if not fe_gpu_has_vram_cushion(2 * fold_bytes):
             return None
-        tr = cp.asarray(np.ascontiguousarray(arr[train_idx, :]))
-        te = cp.asarray(np.ascontiguousarray(arr[test_idx, :]))
+        held = _held_matrices().get(id(arr))
+        if held is not None:  # the folds of this matrix run inside ``held_on_device``: its rows are gathered on the device
+            tr = held[cp.asarray(np.ascontiguousarray(train_idx))]
+            te = held[cp.asarray(np.ascontiguousarray(test_idx))]
+        else:
+            tr = cp.asarray(np.ascontiguousarray(arr[train_idx, :]))
+            te = cp.asarray(np.ascontiguousarray(arr[test_idx, :]))
         qs = np.linspace(0.0, 1.0, int(nbins) + 1)[1:-1]
         if qs.size == 0:
             return None

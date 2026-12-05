@@ -70,13 +70,13 @@ if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
 try:
-    from numba import njit
+    from numba import njit, prange
 except ImportError:  # pragma: no cover - numba is a hard dep in practice
-    from mlframe._numba_fallback import njit
+    from mlframe._numba_fallback import njit, prange
 
 
 # op codes for the fused kernel: 0=mod, 1=sin, 2=cos
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     """Fused single-pass modular transform: residue ``x mod p`` (op 0), or
     ``sin``/``cos`` of its phase (ops 1/2), with NaN/inf -> 0. Replaces the
@@ -87,7 +87,7 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     n = arr.size
     out = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     k = 2.0 * math.pi / p
-    for i in range(n):
+    for i in prange(n):
         v = arr[i]
         if not np.isfinite(v):
             out[i] = 0.0
@@ -598,11 +598,50 @@ def _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=True):
     return cols_buf, filled, nxs, names, kept_sources, source_of
 
 
+def _collect_family_layout(X, src_cols, chunk, periods):
+    """``(chunk_rows, nxs, names, kept_sources, source_of)`` of the family as :func:`_collect_family_codes` returns them for a streamed family, without generating any code: the candidate names follow from the
+    numeric source columns and the periods (``nxs`` is empty, the streamed test does not read it)."""
+    periods_pos = [float(p) for p in periods if float(p) > 0.0]
+    names: list = []
+    kept_sources: list = []
+    source_of: dict = {}
+    chunk_rows: list = []
+    for c0 in range(0, len(src_cols), chunk):
+        cs = list(_numeric_cols(X, list(src_cols[c0 : c0 + chunk])))
+        if not cs or not periods_pos:
+            continue
+        chunk_rows.append((c0 // chunk, len(cs) * 3 * len(periods_pos)))
+        for c in cs:
+            for p in periods_pos:
+                for op in ("mod", "sin", "cos"):
+                    nm = engineered_name_modular(c, p, op)
+                    names.append(nm)
+                    source_of[nm] = str(c)
+        kept_sources.extend(cs)
+    return chunk_rows, [], names, kept_sources, source_of
+
+
+def _modular_family_on_device(X, src_cols, periods) -> bool:
+    """Whether the codes of the whole modular family are made on the device (the streamed family then needs no host codes to learn its layout)."""
+    from ._modular_codes_gpu import _device_applies
+
+    periods_pos = [float(p) for p in periods if float(p) > 0.0]
+    try:
+        return bool(_device_applies(X, list(_numeric_cols(X, list(src_cols))), periods_pos, len(src_cols) * 3 * len(periods_pos) * len(X)))
+    except Exception as exc:
+        logger.debug("modular family device probe failed (%s: %s); host codes", type(exc).__name__, exc)
+        return False
+
+
 def _stream_family_flags(X, y, src_cols, chunk, periods, nbins, chunk_rows, seed) -> np.ndarray:
     """The family test over every modular candidate with the codes regenerated group by group: the flags are those of ``family_maxt_pass_codes`` on the stacked codes."""
     from ._family_maxt_gate import FAMILY_MAXT_PERMUTATIONS
+    from ._family_maxt_gate_modular_device import family_flags_modular_device
     from ._family_maxt_stream import family_pass_columns_streamed
 
+    on_device = family_flags_modular_device(X, y, src_cols, periods, nbins, seed, sum(count for _k, count in chunk_rows))
+    if on_device is not None:
+        return on_device
     chunks = _ModularChunks(X, src_cols, chunk, periods, nbins, np.int8 if int(nbins) <= 127 else np.int16)
     mats = [_LazyCandidate(chunks, k, r) for k, count in chunk_rows for r in range(count)]
     return family_pass_columns_streamed(mats, y, 0.01, FAMILY_MAXT_PERMUTATIONS, seed, _STREAM_GROUP_BYTES)
@@ -623,7 +662,11 @@ def _hybrid_modular_fe_gate_first(X, y, src_cols, chunk, periods, top_k, n_boot,
         return X.copy(deep=False), pd.DataFrame()
     periods_pos = [float(p) for p in periods if float(p) > 0.0]
     stream_family = len(src_cols) * 3 * len(periods_pos) * len(X) > _STREAM_FAMILY_BYTES  # one int8 code per candidate and row
-    cols_buf, filled, nxs, names, kept_sources, source_of = _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=not stream_family)
+    if stream_family and _modular_family_on_device(X, src_cols, periods):
+        filled, nxs, names, kept_sources, source_of = _collect_family_layout(X, src_cols, chunk, periods)
+        cols_buf = None
+    else:
+        cols_buf, filled, nxs, names, kept_sources, source_of = _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=not stream_family)
     base_parts: list = []
     if not names or not kept_sources:
         return X.copy(deep=False), pd.DataFrame()

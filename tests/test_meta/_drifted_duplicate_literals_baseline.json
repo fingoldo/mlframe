@@ -32,10 +32,6 @@
       "count": 1,
       "note": "row axis of separate GPU kernel crossover sweeps; each kernel tunes independently"
     },
-    "literal-set::(1000000, 4000000)::feature_selection/filters/_wavelet_basis_fe.py feature_selection/filters/discretization/_partition_codes_gpu.py feature_selection/filters/discretization/_partition_edges_gpu.py feature_selection/filters/hermite_fe/_minmax_replay.py": {
-      "count": 1,
-      "note": "Large-n points of four independent kernel-tuning sweeps with different grids (Haar legs, partition codes, partition edges, min-max replay); only a subset match, no shared policy."
-    },
     "literal-set::(15, 20)::feature_selection/filters/_gpu_resident_operand_build.py feature_selection/importance.py reporting/report_html.py training/_overlapping_walk_forward_cv.py training/core/_phase_config_setup.py training/models.py": {
       "count": 1,
       "note": "Two unrelated defaults that happen to coincide (a display count in the importance and HTML reports, a window count in the walk-forward CV and the phase config); each belongs to its own component."
@@ -55,6 +51,10 @@
     "literal-set::(20000, 30000)::feature_selection/filters/_fe_accuracy_gate_newton.py feature_selection/filters/_gpu_resident_radix_ktc.py": {
       "count": 1,
       "note": "The newton docstring quotes the 20000 x 50 and 30000 x 100 measurement sizes as prose; the radix sweep grid is the only value that is ever read, so the two cannot drift as a source of truth."
+    },
+    "literal-set::(4000, 12000)::feature_selection/filters/_batch_mi_noise_gate_bits.py feature_selection/filters/_lof_scores_ktc.py": {
+      "count": 1,
+      "note": "A column-count sweep of the noise-gate bit kernel and the row sweep of the LOF score kernel; each kernel-tuning sweep grid is independent."
     },
     "literal-set::(5000, 10000)::feature_selection/filters/_tail_dependence_gpu.py feature_selection/shap_proxied_fs/_shap_proxy_score_margin_ktc.py models/ensembling/per_member_tuning.py preprocessing/cleaning.py": {
       "count": 1,
@@ -80,13 +80,9 @@
       "count": 1,
       "note": "row-axis sweep grids of separate GPU kernels; each kernel tunes its own crossover independently"
     },
-    "literal-set::(50000, 200000)::data_valuation/_propagate_gpu_ktc.py feature_selection/filters/_cmim_min_gpu.py feature_selection/filters/_fe_synergy_exhaustive.py feature_selection/filters/_gain_stats_codes_gpu.py feature_selection/filters/_grouped_quantile_gpu.py feature_selection/filters/_hinge_precheck_gpu.py feature_selection/filters/_meta_fingerprint_gpu.py feature_selection/filters/_resident_candidate_mi_ktc.py feature_selection/filters/_unary_elementwise_tuning.py feature_selection/filters/batch_pair_mi_gpu.py feature_selection/filters/discretization/__init__.py metrics/_gpu_metrics.py": {
+    "literal-set::(50000, 200000)::data_valuation/_propagate_gpu_ktc.py feature_selection/filters/_cmim_min_gpu.py feature_selection/filters/_fe_synergy_exhaustive.py feature_selection/filters/_gain_stats_codes_gpu.py feature_selection/filters/_grouped_quantile_gpu.py feature_selection/filters/_hinge_precheck_gpu.py feature_selection/filters/_meta_fingerprint_gpu.py feature_selection/filters/_resident_candidate_mi_ktc.py feature_selection/filters/batch_pair_mi_gpu.py metrics/_gpu_metrics.py": {
       "count": 1,
       "note": "per-kernel sweep axes anchored at each kernel's own crossover"
-    },
-    "literal-set::(500000, 2000000, 8000000, 32000000)::feature_selection/filters/_dynamic_cluster_discovery/_dcd_cmi_long_z_gpu.py feature_selection/filters/discretization/__init__.py": {
-      "count": 1,
-      "note": "The DCD long-conditioning-set sweep rows and the discretisation sweep cells share four points of two unrelated grids (rows against cells); only a subset match, no shared policy."
     },
     "literal-set::(7, 11, 13, 17, 19, 23)::feature_selection/filters/_gpu_resident_operand_build.py feature_selection/filters/_pairwise_modular_fe.py": {
       "count": 1,

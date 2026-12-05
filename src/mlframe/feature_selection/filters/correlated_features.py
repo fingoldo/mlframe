@@ -165,11 +165,10 @@ def _su_redundancy_matrix(X, nbins: int = 10) -> np.ndarray:
     h = np.array([_entropy(np.bincount(codes[:, j], minlength=int(ncats[j]))) for j in range(p)])
     # The O(p^2 * n) pair loop is the SU bottleneck: numba fuses the joint-histogram + entropy and parallelises across
     # cores (upper triangle only, then symmetrised), falling back to the pure-Python reference when numba is absent.
-    if _HAVE_NUMBA and p > 1:
-        su = np.ascontiguousarray(_su_pairs_njit(np.ascontiguousarray(codes), ncats, h))
-        su = su + su.T
-    else:
-        su = _su_pairs_python(codes, ncats, h)
+    # the KTC dispatcher runs the njit pair loop (or the Python loop) on the host and the device twin when the cache picks it
+    from .correlated_features_ktc import su_pairs_auto
+
+    su = su_pairs_auto(codes, ncats, h)
     return su
 
 def _redundancy_matrix(X, method: str) -> np.ndarray:

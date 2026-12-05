@@ -197,6 +197,25 @@ def _mi_prange_dispatch(
     use_mm: bool = False,
     use_cs: bool = False,
 ) -> tuple[int, int]:
+    """The permutation test on the side (host or device) the kernel-tuning cache picks for the row count; the host side is ``_mi_prange_host_dispatch``."""
+    from ._mi_prange_kernel_ktc import mi_prange_auto
+
+    return mi_prange_auto(classes_x, freqs_x, classes_y, freqs_y, npermutations, original_mi, base_seed, dtype, use_su, use_mm, use_cs)
+
+
+def _mi_prange_host_dispatch(
+    classes_x: np.ndarray,
+    freqs_x: np.ndarray,
+    classes_y: np.ndarray,
+    freqs_y: Optional[np.ndarray],
+    npermutations: int,
+    original_mi: float,
+    base_seed: np.uint64,
+    dtype: type = np.int32,
+    use_su: bool = False,
+    use_mm: bool = False,
+    use_cs: bool = False,
+) -> tuple[int, int]:
     """Dispatch to the serial or parallel ``parallel_mi_prange`` variant via the per-host
     kernel_tuning_cache (``_MI_PRANGE_PARALLELISM_SPEC``). Bit-identical output either way (see
     ``_parallel_mi_prange_serial``'s docstring).

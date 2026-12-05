@@ -1,0 +1,149 @@
+"""Host<->device transfers of one MRMR fit, counted by direction and by the calling site.
+
+Usage: ``fit_transfers.py ROWS COLS [all|default]`` (the fit is ``rss_scale_fit.py``'s, so the frame, target and flags are the same). The transfer entry points of cupy (``asarray``, ``array``,
+``asnumpy``, ``ndarray.get`` / ``set``, the scalar reads ``item`` / ``float`` / ``int`` / ``bool``) and of numba.cuda (``to_device``, ``copy_to_host``) are wrapped, and each call is filed under the
+first frame outside cupy / numpy / numba, as ``module:function:line``. At the end it prints ``TRANSFER_TOTAL`` per direction and the 60 sites that moved the most bytes, and writes
+``<prefix>.transfers.json`` (``direction|site -> [calls, bytes, seconds in the call]``). ``MLFRAME_PROFILE_DIR`` (see ``_paths``) says where the prefix lives; ``BENCH_LEDGER`` set by the caller wins.
+
+The counts are of the Python-level calls: a copy made inside a compiled library (cuBLAS, a thrust call) does not appear, and ``nvprof --print-gpu-trace`` is the check for those.
+"""
+
+from __future__ import annotations
+
+import collections
+import json
+import os
+import runpy
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import cupy as cp
+import numpy as np
+
+from mlframe.feature_selection._benchmarks.profiling._paths import OUT_DIR
+
+rows, cols, mode = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "all"
+lock = threading.Lock()
+acc: "dict[tuple, list]" = collections.defaultdict(lambda: [0, 0, 0.0])  # (dir, site) -> [calls, bytes, seconds the calling threads spent inside the transfer call]
+SKIP = ("cupy", "numpy", "numba", "threading", "concurrent", "contextlib", "_fe_gpu_vram")
+# modules that only forward a transfer for their caller: the site is the first frame beyond them (``FIT_TRANSFERS_FORWARD=mod1,mod2`` adds more, to see who calls a shared uploader)
+FORWARDERS = ("_lazy_host_codes", "_fe_resident_operands", "_ktc_entry", *[m for m in os.environ.get("FIT_TRANSFERS_FORWARD", "").split(",") if m])
+_SELF = os.path.abspath(__file__)
+
+def site() -> str:
+    """``module:function:line`` of the first caller outside cupy / numpy / numba (two frames up is the wrapper's caller)."""
+    f: Any = sys._getframe(2)
+    while f is not None:
+        fn = f.f_globals.get("__name__", "")
+        if not fn.startswith(SKIP) and fn.rsplit(".", 1)[-1] not in FORWARDERS and "site-packages" not in f.f_code.co_filename and os.path.abspath(f.f_code.co_filename) != _SELF:
+            return "%s:%s:%d" % (fn.replace("mlframe.feature_selection.", ""), f.f_code.co_name, f.f_lineno)
+        f = f.f_back
+    return "?"
+
+def rec(d: str, nb: int) -> list:
+    """Add one transfer of ``nb`` bytes in direction ``d`` to its calling site's tally; returns the tally so the caller can add the seconds the call took."""
+    s = site()
+    with lock:
+        a = acc[(d, s)]; a[0] += 1; a[1] += int(nb)
+    return a
+
+
+def add_seconds(a: list, t_start: float) -> None:
+    """Add the time since ``t_start`` to tally ``a`` (a device-to-host call also waits for the kernels queued before it, so its seconds include compute)."""
+    with lock:
+        a[2] += time.perf_counter() - t_start
+
+nest = threading.local()
+def wrap_h2d(orig, name):
+    """Wrap a host-to-device constructor (``name`` is the cupy function) so a numpy argument is counted, once per nested call."""
+
+    def w(obj, *a, **k):
+        """Count a numpy ``obj`` as H2D, then delegate."""
+        tally = rec("H2D", obj.nbytes) if isinstance(obj, np.ndarray) and not getattr(nest, "x", False) else None
+        nest.x = True
+        t_start = time.perf_counter()
+        try: return orig(obj, *a, **k)
+        finally:
+            nest.x = False
+            if tally is not None: add_seconds(tally, t_start)
+    return w
+cp.asarray = wrap_h2d(cp.asarray, "asarray")
+cp.array = wrap_h2d(cp.array, "array")
+_oa = cp.asnumpy
+def asnumpy(obj, *a, **k):
+    """Count ``obj`` as D2H unless a wrapped call already did, then delegate."""
+    tally = rec("D2H", getattr(obj, "nbytes", 0)) if not getattr(nest, "x", False) else None
+    nest.x = True
+    t_start = time.perf_counter()
+    try: return _oa(obj, *a, **k)
+    finally:
+        nest.x = False
+        if tally is not None: add_seconds(tally, t_start)
+cp.asnumpy = asnumpy
+_og = cp.ndarray.get
+def get(self, *a, **k):
+    """Count ``self`` as D2H unless a wrapped call already did, then delegate."""
+    tally = rec("D2H", self.nbytes) if not getattr(nest, "x", False) else None
+    nest.x = True
+    t_start = time.perf_counter()
+    try: return _og(self, *a, **k)
+    finally:
+        nest.x = False
+        if tally is not None: add_seconds(tally, t_start)
+cp.ndarray.get = get
+_os = cp.ndarray.set
+def sset(self, arr, *a, **k):
+    """Count ``arr`` as H2D, then delegate to ``ndarray.set``."""
+    tally = rec("H2D", getattr(arr, "nbytes", 0))
+    t_start = time.perf_counter()
+    try: return _os(self, arr, *a, **k)
+    finally: add_seconds(tally, t_start)
+cp.ndarray.set = sset
+for nm in ("item", "__float__", "__int__", "__bool__"):
+    o = getattr(cp.ndarray, nm)
+    def mk(o):
+        """Wrapper of one scalar-read method."""
+
+        def w(self, *a, **k):
+            """Count one scalar read, then delegate."""
+            if not getattr(nest, "x", False): rec("D2H_scalar", self.dtype.itemsize)
+            return o(self, *a, **k)
+        return w
+    setattr(cp.ndarray, nm, mk(o))
+try:
+    from numba import cuda as nc
+    _td = nc.to_device
+    def to_device(obj, *a, **k):
+        """Count a numpy ``obj`` as H2D, then delegate."""
+        if isinstance(obj, np.ndarray): rec("H2D", obj.nbytes)
+        return _td(obj, *a, **k)
+    nc.to_device = to_device
+    from numba.cuda.cudadrv import devicearray as da
+    _cth = da.DeviceNDArray.copy_to_host
+    def cth(self, *a, **k):
+        """Count ``self`` as D2H, then delegate."""
+        rec("D2H", self.nbytes); return _cth(self, *a, **k)
+    da.DeviceNDArray.copy_to_host = cth
+except Exception as e:
+    print("numba patch failed", e)
+
+prefix = os.environ.get("BENCH_LEDGER") or str(OUT_DIR / f"transfers_{rows}x{cols}_{mode}")
+os.environ["BENCH_LEDGER"] = prefix
+os.environ.setdefault("RSS_MIN_AVAILABLE_GB", "0.6")
+sys.argv = ["rss_scale_fit.py", rows, cols, mode]
+t0 = time.time()
+runpy.run_path(str(Path(__file__).with_name("rss_scale_fit.py")), run_name="__main__")
+print("TOTAL_WALL %.1f" % (time.time() - t0))
+tot: "dict[str, list]" = collections.defaultdict(lambda: [0, 0, 0.0])
+for (d, _s), (c, b, sec) in acc.items():
+    tot[d][0] += c
+    tot[d][1] += b
+    tot[d][2] += sec
+for d, (c, b, sec) in tot.items():
+    print("TRANSFER_TOTAL %s calls=%d MB=%.1f seconds_in_call=%.1f" % (d, c, b / 1e6, sec))
+for (d, s), (c, b, sec) in sorted(acc.items(), key=lambda x: -x[1][1])[:60]:
+    print("TRANSFER %-9s %9.1f MB %7d calls %7.2f s  %s" % (d, b / 1e6, c, sec, s))
+json.dump({"%s|%s" % k: v for k, v in acc.items()}, open(prefix + ".transfers.json", "w"))

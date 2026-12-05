@@ -528,7 +528,7 @@ from ._count_le_rowmajor import _count_le_2d_rowmajor_njit, _count_le_2d_rowmajo
 _COUNT_LE_MAX_EDGES = 31
 
 
-def _finite_quantile_edges(arr2d: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
+def _finite_quantile_edges_host(arr2d: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
     """``(len(quantiles), n_cols)`` linear-interpolation quantile edge_matrix of every column of a NaN-free ``arr2d`` (sort kernels; bit-identical to ``np.percentile(axis=0)``)."""
     n_rows, n_cols = arr2d.shape
     edge_matrix = np.empty((quantiles.shape[0], n_cols), dtype=np.float64)  # Intentional float64: percentile bin edge_matrix compared against the native-dtype column at full precision
@@ -553,6 +553,13 @@ def _finite_quantile_edges(arr2d: np.ndarray, quantiles: np.ndarray) -> np.ndarr
             else:
                 _quantile_edges_2d_njit(np.ascontiguousarray(arr2d), quantiles, _kths, edge_matrix)
     return edge_matrix
+
+
+def _finite_quantile_edges(arr2d: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
+    """Quantile edges of a NaN-free ``arr2d`` on the side the kernel tuning cache picks for the row count (host sort kernels or the device twin)."""
+    from ._quantile_radix_ktc import quantile_edges_auto
+
+    return quantile_edges_auto(arr2d, quantiles)
 
 
 def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: type = np.int8, parallel: bool = False, assume_finite: bool = False) -> np.ndarray:
@@ -727,6 +734,7 @@ def _discretize_2d_array_njit(
 _DISCRETIZE_2D_CUDA_MIN_CELLS = 500_000
 # Spans the ~500k crossover; capped at 2M (the catch-all extrapolates beyond) to
 # keep the one-time cold-start sweep cheap - discretize is a hot dispatch.
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _DISCRETIZE_SWEEP_CELLS = [50_000, 200_000, 500_000, 2_000_000, 8_000_000, 32_000_000]
 _DISCRETIZE_SALT = 2  # 2: the device backend is the radix column-block discretiser for float32 frames, swept up to 32 million cells of a wide float32 frame
 

@@ -205,7 +205,9 @@ def chao_shen_mi(x_binned: np.ndarray, y: np.ndarray) -> float:
     if K_x < 1 or K_y < 1:
         return 0.0
     joint = np.bincount(x_b * K_y + y_b, minlength=K_x * K_y).reshape(K_x, K_y).astype(np.int64)
-    return float(_joint_chao_shen_mi_njit(joint))
+    from ._chao_shen_ktc import chao_shen_mi_auto
+
+    return chao_shen_mi_auto(joint)
 
 
 __all__ = [

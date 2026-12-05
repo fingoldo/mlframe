@@ -19,6 +19,7 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
 
 from ._ktc_fallback import selection_view
+from ._orthogonal_hsic_fe_twin_gpu import hsic_biased_columns_dev
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,7 @@ _MODULES: dict = {}
 _MODULES_LOCK = threading.Lock()
 # k * m * m pair terms from which the device wins when the kernel-tuning cache has no measurement on this host (GTX 1050 Ti, m=500: about 5 columns)
 _HSIC_DEVICE_MIN_WORK = 1_000_000
-_HSIC_CODE_VERSION = "hsic_biased_backend-v2"  # v2: the sweep compares the selection view at the strict tolerance
+_HSIC_CODE_VERSION = "hsic_biased_backend-v3"  # v3: the device side is the full-device twin (bandwidth by bisection on the device); v2: the sweep compares the selection view at the strict tolerance
 
 
 def _hsic_kernel(real: str) -> Any:
@@ -190,8 +191,9 @@ def _run_hsic_sweep():
         return _scored_view(out)
 
     def _device(xs, lc, denom):
-        """Device kernel, including the host bandwidths and the uploads."""
-        return _scored_view(hsic_biased_columns_gpu(xs, lc, hsic_column_sigmas(xs), denom))
+        """Device kernel, including the bandwidths and the uploads."""
+        out = hsic_biased_columns_dev(xs, lc, denom)
+        return _scored_view(out if out is not None else hsic_biased_columns_gpu(xs, lc, hsic_column_sigmas(xs), denom))
 
     def _make_inputs(dims):
         """Random columns and a centred label Gram matrix of the given size."""

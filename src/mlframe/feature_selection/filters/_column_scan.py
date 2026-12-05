@@ -335,7 +335,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 #: the placements of the data a caller can have: separate host columns (the scan has to bring them to the device), or one device matrix a device-side stage already holds (the device reads it in place; the
 #: host has to read it back first). The answer is three small host arrays either way, so the output side is the host.
-_SWEEP_RESIDENCIES = [("host", "host"), ("device", "host")]
+_SWEEP_RESIDENCIES = [("host", "host"), ("host", "device"), ("device", "host"), ("device", "device")]
 
 
 def _sweep_place(inputs: tuple, residency: str) -> tuple:

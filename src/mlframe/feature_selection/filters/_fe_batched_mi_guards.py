@@ -56,8 +56,9 @@ def _assert_codes_in_range(arr, K: int, name: str, codes_trusted: bool = False) 
         lo = int(_lh[0])
         hi = int(_lh[1])
     else:
-        lo = int(xp.min(arr))
-        hi = int(xp.max(arr))
+        from ._fe_batched_mi_guards_ktc import code_range_auto
+
+        lo, hi = code_range_auto(arr)
     if lo < 0:
         raise ValueError(
             "%s contains a negative integer code (min=%d); codes must be 0-based in [0, %d). A -1 "

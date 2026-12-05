@@ -18,7 +18,7 @@ state / RNG are byte-for-byte identical to the pre-carve in-function blocks.
 """
 from __future__ import annotations
 
-from typing import cast, Any
+from typing import Any
 
 import logging
 
@@ -67,28 +67,41 @@ def _should_bind_prewarp(has_binding: bool, spec, held_gain: float, gain: float)
     return not has_binding or (spec is not None and held_gain <= 0.0 and gain > max(held_gain, 0.0))
 
 
-def _prewarp_pair_synergy_gain(vals_a, vals_b, spec_a, spec_b, y, apply_operand_prewarp) -> float:
-    """``|corr(wa*wb, y)| - max(|corr(wa, y)|, |corr(wb, y)|)`` for a pair's jointly fitted warps; ``-inf`` when unmeasurable.
-
-    How much target alignment the rank-1 product adds over its better single factor, i.e. how much the joint fit captured an
-    interaction rather than one operand's marginal effect. Used to pick which pairing a shared var's warp is bound to."""
-    if spec_a is None or spec_b is None:
-        return -np.inf
+def _prewarp_pair_synergy_gains(pairs, y, apply_operand_prewarp) -> list:
+    """The synergy gain of a batch of ``(vals_a, vals_b, spec_a, spec_b)`` pairs: the three correlations of every measurable pair come from one kernel-tuned batch call; ``-inf`` for the rest."""
+    gains = [-np.inf] * len(pairs)
+    cols_a, cols_b, idx = [], [], []
     try:
-        wa = np.nan_to_num(np.asarray(apply_operand_prewarp(np.asarray(vals_a, dtype=_crit_np_dtype()), spec_a), dtype=_crit_np_dtype()))
-        wb = np.nan_to_num(np.asarray(apply_operand_prewarp(np.asarray(vals_b, dtype=_crit_np_dtype()), spec_b), dtype=_crit_np_dtype()))
         yy = np.nan_to_num(np.asarray(y, dtype=_crit_np_dtype()))
+        for i, (va, vb, sa, sb) in enumerate(pairs):
+            if sa is None or sb is None:
+                continue
+            try:
+                cols_a.append(np.nan_to_num(np.asarray(apply_operand_prewarp(np.asarray(va, dtype=_crit_np_dtype()), sa), dtype=_crit_np_dtype())))
+                cols_b.append(np.nan_to_num(np.asarray(apply_operand_prewarp(np.asarray(vb, dtype=_crit_np_dtype()), sb), dtype=_crit_np_dtype())))
+                idx.append(i)
+            except Exception as e:
+                log_throttle(_module_logger, "prewarp_synergy_gain_failed", logging.WARNING, "prewarp pair synergy gain failed (%s: %s); keeping the earlier binding.", type(e).__name__, e)
+        if idx:
+            from .._pairs_setup_corr_ktc import pair_synergy_corr_auto
 
-        def _ac(u):
-            """Absolute Pearson correlation of ``u`` with y, or 0.0 when either side is constant."""
-            if float(np.std(u)) < 1e-12 or float(np.std(yy)) < 1e-12:
-                return 0.0
-            return abs(float(np.corrcoef(u, yy)[0, 1]))
-
-        return cast(float, _ac(wa * wb) - max(_ac(wa), _ac(wb)))
+            c = pair_synergy_corr_auto(np.stack(cols_a, axis=1), np.stack(cols_b, axis=1), yy)
+            for k, i in enumerate(idx):
+                gains[i] = float(c[k, 0] - max(c[k, 1], c[k, 2]))
     except Exception as e:
         log_throttle(_module_logger, "prewarp_synergy_gain_failed", logging.WARNING, "prewarp pair synergy gain failed (%s: %s); keeping the earlier binding.", type(e).__name__, e)
-        return -np.inf
+    return gains
+
+
+def _bind_pending_prewarps(pending: list, y, apply_operand_prewarp, spec_by_var: dict, bind_gain: dict) -> None:
+    """Bind the warps of the fitted pairs in pair order, with the synergy gains of the whole chunk from one batched correlation call; empties ``pending``."""
+    gains = _prewarp_pair_synergy_gains([(p[2], p[3], p[4], p[5]) for p in pending], y, apply_operand_prewarp)
+    for (va, vb, _, _, sa, sb), gain in zip(pending, gains):
+        for v, spec in ((va, sa), (vb, sb)):
+            if _should_bind_prewarp(v in spec_by_var, spec, bind_gain.get(v, -np.inf), gain):
+                spec_by_var[v] = spec
+                bind_gain[v] = gain
+    pending.clear()
 
 
 def _fit_prewarp_and_gate_med(
@@ -131,6 +144,8 @@ def _fit_prewarp_and_gate_med(
             prewarp_y_continuous, prewarp_y, _use_subsample, _full_n_rows, _sample_idx, _extval_raw_col, prewarp_min_val_corr, prewarp_basis,
             prewarp_max_degree,
         )
+        _pending: list = []
+
         for raw_vars_pair, _ in prospective_pairs.keys():
             _va, _vb = raw_vars_pair[0], raw_vars_pair[1]
             _vals_a = _operand_vals(_va)
@@ -146,11 +161,11 @@ def _fit_prewarp_and_gate_med(
                 _vals_a, _vals_b, _prewarp_y_eff,
                 basis=prewarp_basis, max_degree=prewarp_max_degree,
             )
-            _gain = _prewarp_pair_synergy_gain(_vals_a, _vals_b, _sa, _sb, _prewarp_y_eff, apply_operand_prewarp)
-            for _v, _s in ((_va, _sa), (_vb, _sb)):
-                if _should_bind_prewarp(_v in _prewarp_spec_by_var, _s, _pw_bind_gain.get(_v, -np.inf), _gain):
-                    _prewarp_spec_by_var[_v] = _s
-                    _pw_bind_gain[_v] = _gain
+            # the fits do not depend on the binding state: the gains of a chunk are measured together, the bindings then follow in pair order
+            _pending.append((_va, _vb, _vals_a, _vals_b, _sa, _sb))
+            if len(_pending) >= 32:
+                _bind_pending_prewarps(_pending, _prewarp_y_eff, apply_operand_prewarp, _prewarp_spec_by_var, _pw_bind_gain)
+        _bind_pending_prewarps(_pending, _prewarp_y_eff, apply_operand_prewarp, _prewarp_spec_by_var, _pw_bind_gain)
 
     # PER-OPERAND MEDIAN GATE setup. When enabled, fit ONE TRAIN
     # median per raw operand (on the subsample-aligned slice, exactly like the

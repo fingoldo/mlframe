@@ -104,7 +104,10 @@ def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_clas
         results: "list[np.ndarray]" = []
         for c0 in range(0, len(columns), COLUMN_BLOCK):
             block = columns[c0 : c0 + COLUMN_BLOCK]
-            v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c, dtype=np.float64) for c in block])))  # Intentional float64: floor(v / period) needs double precision on large values
+            if all(np.asarray(c).dtype == np.float32 for c in block):
+                v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c) for c in block]))).astype(cp.float64)  # Intentional float64: float32 widens exactly, so the kernel's double values are the same for half the upload bytes
+            else:
+                v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c, dtype=np.float64) for c in block])))  # Intentional float64: floor(v / period) needs double precision on large values
             inv_dev = cp.asarray(np.ascontiguousarray(np.stack([1.0 / np.asarray(g, dtype=np.float64) for g in grids[c0 : c0 + COLUMN_BLOCK]])))  # Intentional float64: the host multiplies by the double reciprocal of the period
             out = cp.zeros((len(block), G), dtype=cp.float64)  # Intentional float64: MI statistic vector compared with the host's
             kernel((len(block), (G + PB - 1) // PB), (block_size_for(kernel, work_items=n),), (v_dev, y_dev, inv_dev, cls_tot, np.int64(n), np.int32(G), np.int32(n_classes), out))

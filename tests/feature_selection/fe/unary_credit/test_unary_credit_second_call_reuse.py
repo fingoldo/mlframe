@@ -6,7 +6,7 @@ import numpy as np
 
 from mlframe.feature_selection.filters._fe_unary_credit import credited_forms_in_use
 from mlframe.feature_selection.filters._mrmr_fit_impl._fallback_maxt import fallback_maxt_floor
-from mlframe.feature_selection.filters._unary_credit_stats import fit_form
+from tests.feature_selection.gpu._ktc_oracles import fit_form
 
 
 def _recipe(name, kind):

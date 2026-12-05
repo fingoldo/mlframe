@@ -13,26 +13,9 @@ from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
+from ._numba_utils_fe_kernels import _partition_hashes  # noqa: F401 -- re-exported for callers of this module
+
 __all__ = ["unique_columns"]
-
-
-@njit(cache=True, parallel=True, nogil=True)
-def _partition_hashes(cols: np.ndarray, n_codes: int) -> np.ndarray:
-    """FNV-1a hash of the first-appearance relabelling of every row of ``cols`` ``(K, n)`` (rows with the same partition get the same hash)."""
-    k, n = cols.shape
-    out = np.empty(k, dtype=np.uint64)
-    for j in prange(k):
-        label = np.full(n_codes, -1, dtype=np.int64)
-        nxt = 0
-        h = np.uint64(14695981039346656037)
-        for i in range(n):
-            c = cols[j, i]
-            if label[c] < 0:
-                label[c] = nxt
-                nxt += 1
-            h = (h ^ np.uint64(label[c])) * np.uint64(1099511628211)
-        out[j] = h
-    return out
 
 
 @njit(cache=True, parallel=True, nogil=True)
@@ -67,8 +50,9 @@ def unique_columns(cols: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
         return None
     cols = np.ascontiguousarray(cols)
     n_codes = int(cols.max()) + 1
-    with parallel_kernel_entry():
-        hv = _partition_hashes(cols, n_codes)
+    from ._family_columns_dedupe_ktc import partition_hashes_auto
+
+    hv = partition_hashes_auto(cols, n_codes)
     order = np.argsort(hv, kind="stable")
     hs = hv[order]
     new_group = np.empty(k, dtype=np.bool_)

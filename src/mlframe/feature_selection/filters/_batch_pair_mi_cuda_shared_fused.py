@@ -181,6 +181,13 @@ def column_code_bounds(factors_data: np.ndarray) -> tuple[np.ndarray, np.ndarray
     return lo, hi
 
 
+def _bounds_auto(factors_data: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``column_code_bounds`` on the side the kernel-tuning cache picks (imported here: the entry module imports this one)."""
+    from ._batch_pair_mi_cuda_shared_fused_ktc import column_code_bounds_auto
+
+    return column_code_bounds_auto(factors_data)
+
+
 def _raise_on_code_bounds(
     col_lo: "np.ndarray | None",
     col_hi: "np.ndarray | None",
@@ -226,7 +233,7 @@ def validate_pair_codes(
     """
     col_lo = col_hi = None
     if factors_data.shape[0]:
-        col_lo, col_hi = bounds if bounds is not None else column_code_bounds(factors_data)
+        col_lo, col_hi = bounds if bounds is not None else _bounds_auto(factors_data)
     y_lo, y_hi = (int(classes_y.min()), int(classes_y.max())) if classes_y.size else (1, 0)
     _raise_on_code_bounds(col_lo, col_hi, y_lo, y_hi, pair_a, pair_b, nbins, n_classes_y, False)
 

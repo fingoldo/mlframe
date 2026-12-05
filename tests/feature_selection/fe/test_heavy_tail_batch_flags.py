@@ -42,3 +42,59 @@ def test_a_column_outside_the_cache_takes_the_exact_gate():
     R._HEAVY_TAIL_FLAGS.clear()
     x = np.random.default_rng(9).standard_normal(5000)
     assert R._detect_heavy_tail(x) == R._detect_heavy_tail_exact(x)
+
+
+def test_the_univariate_generator_fills_the_batch_flags_and_keeps_its_output(monkeypatch):
+    """The generator prefills the flags of its columns in a device batch, clears them after the sweep, and emits the same frame as with the batch off."""
+    import pandas as pd
+
+    import mlframe.feature_selection.filters._orthogonal_univariate_fe as U
+    import mlframe.feature_selection.filters.hermite_fe._hermite_robust as R
+
+    rng = np.random.default_rng(3)
+    n = 3000
+    X = pd.DataFrame({f"c{i}": rng.standard_normal(n) for i in range(8)})
+    X.loc[rng.integers(0, n, 4), "c1"] = 5000.0
+    y = X["c0"].to_numpy() ** 2 + X["c1"].to_numpy() * 1e-3
+    seen = []
+    real = R.precompute_heavy_tail_flags
+
+    def spy(columns, **_kw):
+        """Record the batch size, then run the real batch."""
+        seen.append(len(columns))
+        return real(columns, **_kw)
+
+    import mlframe.feature_selection.filters.hermite_fe.shared as S
+
+    monkeypatch.setattr(S, "precompute_heavy_tail_flags", spy)
+    with_batch = U._generate_univariate_basis_features_impl(X, y=y, degrees=(2, 3))
+    assert seen and sum(seen) == 8
+    assert not R._HEAVY_TAIL_FLAGS
+    monkeypatch.setattr(U, "_prefill_heavy_tail_flags", lambda X_, cols_: None)
+    without = U._generate_univariate_basis_features_impl(X, y=y, degrees=(2, 3))
+    pd.testing.assert_frame_equal(with_batch, without)
+
+
+def test_flags_of_a_second_sweep_are_restored_without_an_upload(monkeypatch):
+    """A column whose flag an earlier sweep computed is restored from the process memo: the second precompute uploads nothing and the flags equal the exact gate."""
+    import mlframe.feature_selection.filters.hermite_fe._hermite_robust as R
+
+    cols = _columns(seed=4)
+    R._HEAVY_TAIL_FLAGS.clear()
+    R._HEAVY_TAIL_SEEN.clear()
+    assert R.precompute_heavy_tail_flags(cols) == len(cols)
+    assert all(R.heavy_tail_flag_seen(c) for c in cols)
+    R.clear_heavy_tail_flags()
+    uploads = []
+    real = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the host arrays that go up."""
+        if isinstance(a, np.ndarray):
+            uploads.append(a.nbytes)
+        return real(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    assert R.precompute_heavy_tail_flags(cols) == len(cols)
+    assert uploads == []
+    assert [R._detect_heavy_tail(c) for c in cols] == [R._detect_heavy_tail_exact(c) for c in cols]

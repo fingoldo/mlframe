@@ -33,10 +33,9 @@ def _full_edge_codes(arr: np.ndarray, nbins: int, out: np.ndarray) -> np.ndarray
 
 def mean_fill_nonfinite(x: np.ndarray) -> None:
     """Replace the non-finite entries of ``x`` by the mean of its finite ones (0 when there are none), in place."""
-    finite_mask = np.isfinite(x)
-    if not finite_mask.all():
-        fill = float(np.nanmean(x[finite_mask])) if finite_mask.any() else 0.0
-        np.copyto(x, np.where(finite_mask, x, fill))
+    from ._orthogonal_shared_ktc import mean_fill_nonfinite_auto
+
+    mean_fill_nonfinite_auto(x)
 
 
 def fit_axis_column(X: Any, col: str) -> np.ndarray:

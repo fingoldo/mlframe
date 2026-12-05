@@ -51,7 +51,7 @@ from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 from mlframe.feature_selection.filters._column_dtype import is_number_dtype
 
-from ._fold_cell_stats import fold_cell_sum_cnt
+from ._fold_cell_stats_ktc import fold_cell_sum_cnt_auto as fold_cell_sum_cnt
 from ._cat_num_interaction_gpu import cat_num_device_chosen
 from ._target_encoding_fe import _column_to_str, _smooth, sorted_string_codes
 from typing import TYPE_CHECKING

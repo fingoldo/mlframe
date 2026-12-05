@@ -50,3 +50,26 @@ def test_generators_match_with_the_device_forced(monkeypatch):
     r1, d1 = nd.generate_rounding_features(X), nd.generate_digit_features(X)
     pd.testing.assert_frame_equal(r1, r0)
     pd.testing.assert_frame_equal(d1, d0)
+
+
+def test_a_narrow_out_dtype_is_cast_on_the_device_and_equals_the_cast_of_the_double_result(monkeypatch):
+    """With ``out_dtype=float32`` the block is cast before the copy back (a float32 read, half the bytes) and the values are the double result's ``astype(float32)``."""
+    _needs_gpu()
+    import cupy as cp
+
+    cols = _cols()
+    kinds, params = (0, 0, 0, 1, 1, 1), (1, 0.1, 0.01, 0, 1, 2)
+    wide = ndg.decompose_columns_gpu(cols, kinds, params)
+    seen = []
+    real = cp.asnumpy
+
+    def spy(a, *x, **kw):
+        """Record the size and dtype of every device-to-host read, then read."""
+        seen.append((int(a.size), str(a.dtype)))
+        return real(a, *x, **kw)
+
+    monkeypatch.setattr(cp, "asnumpy", spy)
+    narrow = ndg.decompose_columns_gpu(cols, kinds, params, out_dtype=np.float32)
+    assert narrow.dtype == np.float32
+    assert max(seen)[1] == "float32"
+    np.testing.assert_array_equal(narrow, wide.astype(np.float32))

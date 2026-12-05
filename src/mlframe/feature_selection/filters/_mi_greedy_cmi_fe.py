@@ -412,7 +412,8 @@ def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
 
         def _block(lo: int, hi: int) -> None:
             """Bin the columns ``lo:hi`` on the device and copy their int16 codes into ``codes``."""
-            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins).astype(cp.int16))
+            # the codes are below nbins: bytes come back when they fit one, and the assignment widens them into the int16 host block
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
 
         run_column_blocks(cp, int(v.shape[0]), first_block(cp, int(v.shape[1]), int(v.shape[0]), int(v.dtype.itemsize), 8), _block)
         return True
@@ -806,6 +807,7 @@ def _greedy_cmi_fe_construct_part1(
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     from ._mi_greedy_fe import (
         generate_mi_greedy_features,
+        generate_mi_greedy_features_resident,
         iter_candidates,
     )
     from ._orthogonal_univariate_fe import _mi_classif_batch
@@ -869,7 +871,7 @@ def _greedy_cmi_fe_construct_part1(
                 include_trig_on_bounded=False,
             )
         )
-    engineered, st.parsed = generate_mi_greedy_features(X, st.cands)
+    engineered, st.parsed = generate_mi_greedy_features_resident(X, st.cands) or generate_mi_greedy_features(X, st.cands)
     if engineered.empty:
         return True, (X, st.empty_scores)
 

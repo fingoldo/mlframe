@@ -84,17 +84,9 @@ def _candidate_values(x_a: np.ndarray, spec_a: dict, x_b: np.ndarray, spec_b: di
     return np.asarray(out)
 
 
-def _heldout_abs_corr(vals_va, y_va) -> float:
-    """Absolute correlation between candidate values ``vals_va`` and the held-out (mean-centered) target ``y_va``, sanitizing non-finite inputs and returning 0.0 for a constant/degenerate candidate."""
-    vals_va = np.nan_to_num(np.asarray(vals_va, dtype=_crit_np_dtype()), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
-    if float(np.std(vals_va)) < 1e-12:
-        return 0.0
-    cc = float(np.corrcoef(vals_va, y_va)[0, 1])
-    return abs(cc) if np.isfinite(cc) else 0.0
-
-
 def _best_pair_basis(_blocks_a, _blocks_b, y_tr, y_va, xa_tr, xb_tr):
     """Basis whose rank-1 ALS pair reconstruction has the best held-out |corr|; returns ``(basis_or_None, corr)``."""
+    from ._fe_auto_escalation_proposers_ktc import heldout_abs_corr_auto
     from .hermite_fe import warm_start_als_seed
 
     best_corr = -1.0
@@ -115,7 +107,7 @@ def _best_pair_basis(_blocks_a, _blocks_b, y_tr, y_va, xa_tr, xb_tr):
             coef_a, coef_b = warm_start_als_seed(Ba_tr, Bb_tr, y_tr, iters=3, x_a=xa_tr, x_b=xb_tr, z_a=za_tr, z_b=zb_tr, basis=basis)
             if coef_a is None or coef_b is None:
                 continue
-            c = _heldout_abs_corr((Ba_va @ np.ascontiguousarray(coef_a, dtype=np.float64)) * (Bb_va @ np.ascontiguousarray(coef_b, dtype=np.float64)), y_va)  # Intentional float64: held-out correlation statistic input
+            c = heldout_abs_corr_auto((Ba_va @ np.ascontiguousarray(coef_a, dtype=np.float64)) * (Bb_va @ np.ascontiguousarray(coef_b, dtype=np.float64)), y_va)  # Intentional float64: held-out correlation statistic input
         except Exception as e:
             log_throttle(logger, "fe_escalation.pair_basis_failed", logging.WARNING, "_best_pair_basis: basis %r skipped after %s: %s", basis, type(e).__name__, e)
             continue
@@ -154,6 +146,7 @@ def _propose_poly(x_a, x_b, y_f, *, degree: int, min_val_corr: float, pairness_m
     # - ``warm_start_als_seed`` (3 lstsq/ALS x 4 bases, ~0.95s/call) + the 8 single-operand
     # ``fit_basis_coef_robust`` solves (~0.52s/call); skipping bases or the single baseline
     # changes the pairness-guard verdict and is NOT selection-safe."""
+    from ._fe_auto_escalation_proposers_ktc import heldout_abs_corr_auto
     from .hermite_fe import build_basis_matrix, fit_pair_prewarp_als
     from mlframe.feature_selection.filters.hermite_fe.shared import POLY_BASES as _POLY_BASES
     from mlframe.feature_selection.filters.hermite_fe.shared import fit_basis_coef_robust
@@ -240,7 +233,7 @@ def _propose_poly(x_a, x_b, y_f, *, degree: int, min_val_corr: float, pairness_m
                     coef, _rb, _wn = fit_basis_coef_robust(B_tr, _y_tr_c, x_tr)
                     if coef is None or not np.all(np.isfinite(coef)):
                         continue
-                    single_best = max(single_best, _heldout_abs_corr(B_va @ np.ascontiguousarray(coef, dtype=np.float64), y_va))  # Intentional float64: held-out correlation statistic input
+                    single_best = max(single_best, heldout_abs_corr_auto(B_va @ np.ascontiguousarray(coef, dtype=np.float64), y_va))  # Intentional float64: held-out correlation statistic input
                 except Exception as e:
                     log_throttle(logger, "fe_escalation.single_basis_failed", logging.WARNING, "_propose_poly: single-operand basis %r skipped after %s: %s", _sb_basis, type(e).__name__, e)
                     continue
