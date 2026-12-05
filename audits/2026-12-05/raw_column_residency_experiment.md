@@ -40,3 +40,16 @@ copies of the frame (subsample, cast), so a second frame object uploads its colu
 The store does not reduce the bytes at any of these sizes, so a switch on the size of the frame (or of the card) would have nothing to switch on: the three wired sites upload a column once either way, and the other
 sites build their own host matrices (a subsample, a noised or scaled copy) that never hit the identity key. The walls agree within noise (the first pair's 83 s against 40 s is the cold numba cache of the first run).
 A `MLFRAME_FE_FRAME_STORE=auto` that enabled the store from 8 GB of device memory was added and reverted for this reason. The store can pay only when more sites read the frame's columns through it.
+
+## Store wired into the ksg, bootstrap, partition and baseline-MI sites (dcd9bd643)
+
+Columns are keyed by (frame, column name): a host matrix built from a frame is registered with it (`register_matrix`), the sites read blocks of it through `upload_block` / `device_block`, and the row subsample of a fit carries the signature of its rows in `DataFrame.attrs`, so the copies each stage makes of it share one device copy under (rows signature, name). A trace of `frame_columns` at 100000 x 250 showed why the identity key had missed: the fit gathers one 30000-row subsample and hands every stage a shallow copy, and the stage frames grown by appended columns are concatenations with memory of their own.
+
+| shape | store | wall | H2D | D2H | selection |
+|---|---|---|---|---|---|
+| 100000 x 250 (per-site run) | off | 56.5 s | 2538 MB | 412 MB | [2, 4] |
+| 100000 x 250 | on | 54.3 s | 2350 MB | 412 MB | [2, 4] |
+| 100000 x 1000 (`frame_store_ab.py`, off first) | off | 204.7 s | 9614 MB | 872 MB | [2, 3, 4] |
+| 100000 x 1000 | on | 193.7 s | 8975 MB | 844 MB | [2, 3, 4] |
+
+The earlier 400 MB store at 100000 x 1000 cost 56 s (277 s against 221 s); now the wall is level with the off side, the order of the two runs (off first, cold caches) is worth up to 30 s of noise at this size, so no wall win is claimed. The H2D saving is 638 MB, about 0.1 s of bus time. The store still holds device memory beside the stage pools, so it stays opt-in (`MLFRAME_FE_FRAME_STORE=1`).
