@@ -77,6 +77,7 @@ from mlframe.utils.env_flags import env_int
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
 import pandas as pd
 
+from ._fe_frame_device_store import register_matrix, select_columns
 from ._orthogonal_shared import coerce_y_classif
 from ._orthogonal_univariate_fe import (
     _mi_classif_batch,
@@ -397,7 +398,7 @@ def _matrix_fold_mi(arr: np.ndarray, finite_cols: np.ndarray, specs: list, nbins
     out = np.zeros((len(specs), arr.shape[1]), dtype=np.float64)  # Intentional float64: score statistic output contract
     finite = np.flatnonzero(finite_cols)
     for cols in _device_column_blocks(arr, finite) if finite.size else []:
-        block = arr if cols.size == arr.shape[1] else np.ascontiguousarray(arr[:, cols])
+        block = arr if cols.size == arr.shape[1] else select_columns(arr, cols)
         with held_on_device(block):
             for i, spec in enumerate(specs):
                 if spec is None:
@@ -572,6 +573,7 @@ def score_features_by_kfold_oof_mi(
 
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     raw_arr = raw_X.to_numpy(dtype=_dt)
+    register_matrix(raw_arr, raw_X, list(raw_X.columns))
     eng_arr = engineered_X.to_numpy(dtype=_dt)
 
     fold_test_idx = _stratified_fold_indices(y_arr, n_folds_eff, seed)
