@@ -31,6 +31,7 @@ from typing import Any
 
 from mlframe.utils.log_throttle import log_throttle
 import os
+import sys
 import threading
 import time
 
@@ -121,17 +122,32 @@ def _warn_cushion_refused(free_b: int, bytes_needed: int, total_b: int) -> None:
     can select differently."""
     note_gpu_oom()  # a real refusal informs the shared cooldown for every OTHER internal-probe caller in this process.
     mib = 1024 * 1024
+    asker = _asking_site()
     log_throttle(
         logger,
         "fe_gpu_vram_cushion_refused",
         logging.WARNING,
-        "GPU path declined for lack of free VRAM: %d MiB free, %d MiB needed, %d MiB cushion required (device total %d MiB); this dispatch runs on the CPU. "
+        "GPU path declined for lack of free VRAM: %d MiB free, %d MiB needed, %d MiB cushion required (device total %d MiB), asked by %s; this dispatch runs on the CPU. "
         "Free the card or lower MLFRAME_FE_GPU_MIN_FREE_MB to allow it.",
         int(free_b) // mib,
         int(bytes_needed) // mib,
         _cushion_bytes(int(total_b)) // mib,
         int(total_b) // mib,
+        asker,
     )
+
+
+def _asking_site() -> str:
+    """``module:function:line`` of the nearest caller outside this module (the dispatch that asked for the memory), ``"?"`` when the frames cannot be read."""
+    try:
+        frame = sys._getframe(1)
+        while frame is not None and frame.f_globals.get("__name__") == __name__:
+            frame = frame.f_back
+        if frame is None:
+            return "?"
+        return f"{frame.f_globals.get('__name__', '?')}:{frame.f_code.co_name}:{frame.f_lineno}"
+    except Exception:  # a diagnostic must never break the refusal path
+        return "?"
 
 
 def _cushion_bytes(total_b: int) -> int:
@@ -191,7 +207,7 @@ def _release_own_pool() -> None:
         logger.debug("fe_gpu_has_vram_cushion: releasing the pool blocks failed: %s", exc)
 
 
-def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = None, total_b: "int | None" = None) -> bool:
+def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = None, total_b: "int | None" = None, sizing: bool = False) -> bool:
     """Is there enough FREE VRAM to safely launch a GPU-FE kernel needing ``bytes_needed`` extra bytes?
 
     Returns ``free_b - bytes_needed >= cushion`` where ``cushion = min(MLFRAME_FE_GPU_MIN_FREE_MB,
@@ -207,6 +223,9 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     for its relative cap just above this call - probing twice per dispatch is redundant). Either both or
     neither must be given; a partial pair falls back to probing (never silently mixes a stale value).
 
+    ``sizing=True``: the caller is only searching for the largest batch that fits (it asks again with a smaller one on ``False``). A refusal then is an answer, not a failure: no warning, no shared
+    OOM cooldown (which would send the other stages' real dispatches to the CPU), and another site's cooldown does not make the answer ``False``.
+
     Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``)."""
     caller_supplied_probe = free_b is not None and total_b is not None
     if not caller_supplied_probe:
@@ -216,7 +235,7 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         # per-attempt cost. Caller-supplied-probe calls are deliberately NOT short-circuited here: that
         # path's return value must stay a pure function of its own free_b/total_b arguments (see the
         # docstring's no-reprobe contract, and the fix this depends on).
-        if _in_oom_cooldown():
+        if not sizing and _in_oom_cooldown():
             log_throttle(
                 logger, "fe_gpu_vram_cooldown_decline", logging.DEBUG,
                 "fe_gpu_has_vram_cushion: declining without probing - another call site noted a GPU "
@@ -270,7 +289,8 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         if pool_free > 0 and (int(free_b) + pool_free - int(bytes_needed)) >= cushion_b:
             _release_own_pool()
             return True
-        _warn_cushion_refused(free_b, bytes_needed, total_b)
+        if not sizing:
+            _warn_cushion_refused(free_b, bytes_needed, total_b)
         return False
     # ``memGetInfo``'s free counts blocks RETAINED by our own cupy pool as used - after a few FE stages the
     # pool can hold most of the card in internally-FREE blocks (instantly reusable by the next cupy alloc,
@@ -284,7 +304,8 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     try:
         import cupy as cp
         if _own_pool_free_bytes() <= 0:
-            _warn_cushion_refused(free_b, bytes_needed, total_b)
+            if not sizing:
+                _warn_cushion_refused(free_b, bytes_needed, total_b)
             return False
         _release_own_pool()
         free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
@@ -293,7 +314,7 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         note_gpu_oom()
         return False
     ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
-    if not ok:
+    if not ok and not sizing:
         _warn_cushion_refused(free_b2, bytes_needed, total_b2)
     return ok
 

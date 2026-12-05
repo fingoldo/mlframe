@@ -438,3 +438,31 @@ def test_supplied_probe_reclaims_the_own_pool_when_that_reaches_the_cushion(monk
     monkeypatch.setattr(vram, "_own_pool_free_bytes", lambda: 0)
     assert vram.fe_gpu_has_vram_cushion(22 * 1024 * 1024, free_b=885 * 1024 * 1024, total_b=4 * GB) is False
     assert released == []
+
+
+@pytest.mark.gpu
+def test_sizing_refusal_is_silent_and_sets_no_cooldown(monkeypatch, vram, caplog):
+    """A batch-size search (``sizing=True``) that is refused is only an answer: no warning, and no shared OOM cooldown that would send another dispatch's real request to the CPU."""
+    pytest.importorskip("cupy")
+    import logging
+
+    _patch_meminfo(monkeypatch, free_b=2 * GB, total_b=4 * GB)
+    with caplog.at_level(logging.WARNING):
+        assert vram.fe_gpu_has_vram_cushion(3 * GB, sizing=True) is False
+    assert not [r for r in caplog.records if "declined" in r.getMessage()]
+    assert vram.fe_gpu_has_vram_cushion(10 * MB) is True  # no cooldown was armed by the sizing refusal
+
+
+@pytest.mark.gpu
+def test_sizing_ignores_another_sites_cooldown(monkeypatch, vram):
+    """A sizing probe answers from the device, not from a cooldown another call site armed, so a batch search is not collapsed to one column."""
+    pytest.importorskip("cupy")
+    _patch_meminfo(monkeypatch, free_b=3 * GB, total_b=4 * GB)
+    vram.note_gpu_oom()
+    assert vram.fe_gpu_has_vram_cushion(1 * GB) is False
+    assert vram.fe_gpu_has_vram_cushion(1 * GB, sizing=True) is True
+
+
+def test_refusal_names_the_asking_site(vram):
+    """The refusal text carries the module:function:line of the dispatch that asked, so a declined GPU path can be traced to its caller."""
+    assert ":" in vram._asking_site()
