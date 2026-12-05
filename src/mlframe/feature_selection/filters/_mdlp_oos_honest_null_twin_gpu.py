@@ -104,6 +104,7 @@ __device__ void bitonic_f64(double* __restrict__ a, int N)
         }
 }
 
+// coalescing-ok: nvprof, 20000 rows: global load efficiency 44.6 %, read 33 GB/s of 112, multiprocessor activity 91 %; the block walks its own column through dependent phases (radix select, compaction, MDLP recursion), so they bound it, not global traffic
 extern "C" __global__ void honest_null_fused(
         const {REAL}* __restrict__ xT, const unsigned char* __restrict__ nanT, const long long* __restrict__ fcT,
         const long long* __restrict__ yraw_c, const long long* __restrict__ ycodes_c,

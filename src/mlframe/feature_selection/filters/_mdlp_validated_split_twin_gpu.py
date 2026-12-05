@@ -239,6 +239,7 @@ __device__ __forceinline__ unsigned long long next_draw(unsigned long long& xs)
 
 // one thread per permutation: the host's Fisher-Yates shuffle (splitmix seed + xorshift64*, the same draw as _permutation_null_gain_njit) of its row of ybuf, which holds y on entry.
 // The shuffle is a serial walk of n dependent steps, so the permutations are what run side by side: the device holds as many walks in flight as it has resident warps.
+// coalescing-ok: one thread per permutation walks its own row of ybuf with data-dependent Fisher-Yates swaps, so neighbouring threads touch unrelated bytes whatever the layout; nvprof: global load efficiency 3.1 %, read 9.6 GB/s of 112, multiprocessor activity 98 %, the serial walk is the cost (n dependent steps), the permutations in flight hide it
 extern "C" __global__ void fy_shuffle(unsigned char* __restrict__ ybuf, const long long n, const int count, const unsigned long long seed, const int p_base)
 {
     const int b = blockIdx.x * blockDim.x + threadIdx.x;
@@ -289,6 +290,7 @@ __device__ acc_t block_max(acc_t v, acc_t* red)
 
 // one block per permuted label row: the best-split gain. The n - 1 split points are one contiguous chunk per thread: a chunk histogram, an exclusive prefix over the chunks per class,
 // and each thread walks its chunk updating the two k log k sums by the one class that moves (table T[k] = k log k, so no logarithm in the scan).
+// coalescing-ok: each thread owns one contiguous chunk of the row so the chunk histogram and the prefix need no atomics; nvprof: global load efficiency 18 %, read 16.9 GB/s of 112, multiprocessor activity 93 %: the scan is bound by its serial walk of the chunk, not by memory throughput
 extern "C" __global__ void perm_null_gain_scan(const {REAL}* __restrict__ x, const unsigned char* __restrict__ ybuf, const acc_t* __restrict__ T, const long long n, const int C,
         const int min_split, acc_t* __restrict__ gains)
 {
