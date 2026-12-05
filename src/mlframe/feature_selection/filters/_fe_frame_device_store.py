@@ -250,16 +250,22 @@ def select_columns(host: np.ndarray, idx: Any) -> np.ndarray:
     return sub
 
 
-def _matches_frame(block: np.ndarray, frame: Any, names: Sequence[Any]) -> bool:
-    """Whether the host ``block`` still holds the frame's columns: a sample of its rows is compared with the frame (a matrix edited in place after registration is not served from the frame)."""
-    n = int(block.shape[0])
+def matches_frame(columns: Sequence[np.ndarray], frame: Any, names: Sequence[Any]) -> bool:
+    """Whether the host ``columns`` still hold the values of ``frame[names]``: a sample of their rows is compared with the frame (a matrix edited in place after registration, or a column a frame computes on
+    demand, is not served from the frame)."""
+    if not len(columns) or len(columns) != len(names):
+        return False
+    n = int(columns[0].shape[0])
     rows = np.unique(np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(np.intp))
     try:
-        sample = np.stack([frame[c].to_numpy()[rows] for c in names], axis=1).astype(block.dtype, copy=False)
+        for col, name in zip(columns, names):
+            have = np.asarray(frame[name].to_numpy())[rows].astype(col.dtype, copy=False)
+            if not np.array_equal(have, np.asarray(col)[rows], equal_nan=col.dtype.kind == "f"):
+                return False
     except Exception as exc:  # a name the frame lost: not served from the frame
         logger.debug("frame store: columns not comparable (%s: %s)", type(exc).__name__, exc)
         return False
-    return bool(np.array_equal(sample, block[rows], equal_nan=block.dtype.kind == "f"))
+    return True
 
 
 def device_block(block: np.ndarray) -> Any:
@@ -271,7 +277,7 @@ def device_block(block: np.ndarray) -> Any:
     if got is None or block.shape[1] == 0:
         return None
     frame, names, dtype = got
-    if not _matches_frame(block, frame, names):
+    if not matches_frame([block[:, j] for j in range(block.shape[1])], frame, names):
         return None
     return frame_matrix(frame, names, dtype)
 
@@ -309,4 +315,4 @@ def clear_frame_store() -> None:
         pool.free_all_blocks()
 
 
-__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_matrix", "mi_block", "register_matrix", "select_columns", "upload_block"]
+__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_matrix", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]
