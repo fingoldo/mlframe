@@ -432,6 +432,19 @@ def current_memory_pool(cp: Any) -> Any:
     return pool if isinstance(pool, cp.cuda.MemoryPool) else cp.get_default_memory_pool()
 
 
+def pool_room_bytes(cp: Any) -> int:
+    """Bytes the calling thread's memory pool can still hand out: the smaller of the device's free memory plus the pool's cached blocks, and the pool limit minus what is in use (a stage slot's private pool
+    has a limit of its own, which the device's free memory does not show). 0 when the memory cannot be read."""
+    try:
+        pool = current_memory_pool(cp)
+        free_device = int(cp.cuda.runtime.memGetInfo()[0]) + int(pool.free_bytes())
+        limit = int(pool.get_limit())
+        return int(free_device if limit <= 0 else min(free_device, max(0, limit - int(pool.used_bytes()))))
+    except Exception as exc:
+        log_throttle(logger, "_fe_gpu_vram.pool_room", logging.INFO, "pool room unreadable (%r); 0", exc)
+        return 0
+
+
 def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, budget_fraction: float, min_block: int, fallback: int, what: str, max_block: "int | None" = None) -> int:
     """Columns per launch such that a block's temporaries (``bytes_per_column_row`` per row of a column) stay within ``budget_fraction`` of what the memory pool can still
     hand out (the smaller of the device's free memory plus the pool's cached bytes, and the pool limit minus its used bytes); at least ``min_block`` and, when given, at

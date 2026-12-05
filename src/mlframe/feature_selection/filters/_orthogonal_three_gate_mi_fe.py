@@ -366,7 +366,7 @@ def _folds_on_device(raw_arr, eng_arr, y_arr, fold_test_idx, n, nbins):
     """``_one_fold`` of every fold on the device (``_kfold_oof_mi_gpu``), same ``None`` for an empty or single-class fold; ``None`` overall when the device
     is not used or any fold fails there (the host pool then runs every fold). Columns holding a NaN / inf (the device twin bins by plain train quantiles) are
     scored on the host NaN-aware binner while the rest of the block stays on the device."""
-    from ._kfold_oof_mi_gpu import kfold_oof_mi_device_enabled
+    from ._kfold_oof_mi_gpu import held_on_device, kfold_oof_mi_device_enabled
 
     if not kfold_oof_mi_device_enabled(n, raw_arr.shape[1] + eng_arr.shape[1]):
         return None
@@ -374,6 +374,13 @@ def _folds_on_device(raw_arr, eng_arr, y_arr, fold_test_idx, n, nbins):
     eng_fin = np.isfinite(eng_arr).all(axis=0)
     if not (raw_fin.any() or eng_fin.any()):
         return None
+    # the matrices every column of which is finite are scored as they are (the others as a column subset, a new array per fold): those go up once for all the folds
+    with held_on_device(*[a for a, fin in ((raw_arr, raw_fin), (eng_arr, eng_fin)) if fin.all()]):
+        return _folds_on_device_loop(raw_arr, eng_arr, y_arr, fold_test_idx, n, nbins, raw_fin, eng_fin)
+
+
+def _folds_on_device_loop(raw_arr, eng_arr, y_arr, fold_test_idx, n, nbins, raw_fin, eng_fin):
+    """The fold loop of :func:`_folds_on_device`."""
     out: "list[tuple[np.ndarray, np.ndarray] | None]" = []
     for test_idx in fold_test_idx:
         if test_idx.size == 0:

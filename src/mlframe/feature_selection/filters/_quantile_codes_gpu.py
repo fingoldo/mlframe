@@ -254,10 +254,10 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
     return True
 
 
-def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> None:
-    """``quantile_codes_block_gpu`` of a RESIDENT finite float32 block ``v_dev`` ``(columns, n)`` (C-contiguous): same edges, same code kernel, codes copied into the
-    host ``codes`` / ``nx``. Only the rows that may have at most ``n_bins`` distinct values are copied to the host: a row whose order statistics already hold more
-    than ``n_bins`` distinct values has more levels, the others are checked exactly by the host kernel and, when few-valued, take its exact level codes."""
+def _resident_f32_blocks(cp: Any, v_dev: Any, n_bins: int) -> Any:
+    """Blocks of the resident coder: yields ``(c0, c1, out, rows, codes, nx)`` for each block of at most 256 columns of ``v_dev``: ``out`` the ``(c1 - c0, n)`` int16 device codes of the block, and for
+    the rows that may hold at most ``n_bins`` distinct values the host's exact level codes: ``rows`` their indices in the block, ``codes`` their ``(len(rows), n)`` int16 codes, ``nx`` their level counts
+    (all three empty when no row is few-valued). The caller puts the exact rows over ``out``'s own, on the host or on the device."""
     from ._numba_utils import quantile_codes_block
 
     k, n = int(v_dev.shape[0]), int(v_dev.shape[1])
@@ -286,8 +286,9 @@ def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndar
         out = cp.empty((c1 - c0, n), dtype=cp.int16)
         threads = block_size_for(kernel, work_items=n)
         kernel((min(1024, (n + threads - 1) // threads), c1 - c0), (threads,), (vb, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out))
-        codes[c0:c1] = cp.asnumpy(out)
-        nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        rows = np.empty(0, dtype=np.int64)
+        sub_codes = np.empty((0, n), dtype=np.int16)
+        sub_nx = np.empty(0, dtype=np.int64)
         if maybe_few.size:
             host_rows = cp.asnumpy(vb[cp.asarray(maybe_few)])
             few = np.flatnonzero(_few_levels_mask(host_rows, int(n_bins)))
@@ -295,10 +296,36 @@ def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndar
                 sub_codes = np.empty((few.size, n), dtype=np.int16)
                 sub_nx = np.empty(few.size, dtype=np.int64)
                 quantile_codes_block(np.ascontiguousarray(host_rows[few]), int(n_bins), sub_codes, sub_nx)
-                codes[c0 + maybe_few[few]] = sub_codes
-                nx[c0 + maybe_few[few]] = sub_nx
+                rows = maybe_few[few]
+        yield c0, c1, out, rows, sub_codes, sub_nx
 
 
+def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> None:
+    """``quantile_codes_block_gpu`` of a RESIDENT finite float32 block ``v_dev`` ``(columns, n)`` (C-contiguous): same edges, same code kernel, codes copied into the
+    host ``codes`` / ``nx``. Only the rows that may have at most ``n_bins`` distinct values are copied to the host: a row whose order statistics already hold more
+    than ``n_bins`` distinct values has more levels, the others are checked exactly by the host kernel and, when few-valued, take its exact level codes."""
+    for c0, c1, out, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
+        codes[c0:c1] = cp.asnumpy(out)
+        nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        if rows.size:
+            codes[c0 + rows] = sub_codes
+            nx[c0 + rows] = sub_nx
+
+
+def quantile_codes_resident_f32_device(cp: Any, v_dev: Any, n_bins: int, dtype: Any = None) -> "tuple[Any, np.ndarray]":
+    """:func:`quantile_codes_resident_f32` that leaves the codes on the device: ``(codes, nx)`` with ``codes`` the ``(columns, n)`` device matrix of ``dtype`` (default int16) and ``nx`` the host level
+    counts. The values are the host-copy form's; only the few-valued rows (and the per-column maximum) cross the bus."""
+    k, n = int(v_dev.shape[0]), int(v_dev.shape[1])
+    codes = cp.empty((k, n), dtype=cp.dtype(dtype if dtype is not None else np.int16))
+    nx = np.empty(k, dtype=np.int64)
+    for c0, c1, out, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
+        if rows.size:
+            out[cp.asarray(rows)] = cp.asarray(sub_codes)
+        nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
+        codes[c0:c1] = out
+        if rows.size:
+            nx[c0 + rows] = sub_nx
+    return codes, nx
 def _device_min_elements() -> int:
     """Elements from which the device codes are the default: ``DEVICE_MIN_ELEMENTS``, or ``STRICT_DEVICE_MIN_ELEMENTS`` under the strict-resident path, whose contract forbids a bulk device-to-host copy that a host consumer of the codes needs (the codes are copied back here)."""
     try:
@@ -339,4 +366,4 @@ def quantile_codes_block_auto(v: np.ndarray, n_bins: int, codes: np.ndarray, nx:
     host_kernel(v, n_bins, codes, nx)
 
 
-__all__ = ["quantile_codes_block_gpu", "quantile_codes_block_auto", "quantile_codes_resident_f32"]
+__all__ = ["quantile_codes_block_gpu", "quantile_codes_block_auto", "quantile_codes_resident_f32", "quantile_codes_resident_f32_device"]

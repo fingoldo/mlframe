@@ -28,6 +28,8 @@ rows, cols, mode = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 el
 lock = threading.Lock()
 acc = collections.defaultdict(lambda: [0, 0])  # (dir, site) -> [calls, bytes]
 SKIP = ("cupy", "numpy", "numba", "threading", "concurrent", "contextlib", "_fe_gpu_vram")
+# modules that only forward a transfer for their caller: the site is the first frame beyond them
+FORWARDERS = ("_lazy_host_codes", "_fe_resident_operands", "_ktc_entry")
 _SELF = os.path.abspath(__file__)
 
 def site() -> str:
@@ -35,7 +37,7 @@ def site() -> str:
     f = sys._getframe(2)
     while f is not None:
         fn = f.f_globals.get("__name__", "")
-        if not fn.startswith(SKIP) and "site-packages" not in f.f_code.co_filename and os.path.abspath(f.f_code.co_filename) != _SELF:
+        if not fn.startswith(SKIP) and fn.rsplit(".", 1)[-1] not in FORWARDERS and "site-packages" not in f.f_code.co_filename and os.path.abspath(f.f_code.co_filename) != _SELF:
             return "%s:%s:%d" % (fn.replace("mlframe.feature_selection.", ""), f.f_code.co_name, f.f_lineno)
         f = f.f_back
     return "?"

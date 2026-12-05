@@ -15,7 +15,7 @@ a column of exactly tied values the tied group splits differently, which is arbi
 
 from __future__ import annotations
 
-from ._fe_gpu_vram import current_memory_pool
+from ._fe_gpu_vram import pool_room_bytes
 
 import logging
 import os
@@ -178,16 +178,60 @@ def kernel_for_source(cp: Any, real: Any) -> Any:
 
 def _sources_per_block(cp, n_rows: int, per_source: int, source_bytes: int = _BYTES_PER_SOURCE_ROW) -> int:
     """Source columns per launch (one column block): the double source block and its float32 candidates within ``_BUDGET_FRACTION`` of what the pool can hand out (at least 1)."""
-    try:
-        pool = current_memory_pool(cp)
-        free_device = int(cp.cuda.runtime.memGetInfo()[0]) + int(pool.free_bytes())
-        limit = int(pool.get_limit())
-        room = free_device if limit <= 0 else min(free_device, max(0, limit - int(pool.used_bytes())))
-    except Exception as exc:
-        log_throttle(logger, "_modular_codes_gpu.except_85", logging.WARNING, "modular device codes: free memory unknown (%s)", exc)
+    room = pool_room_bytes(cp)
+    if room <= 0:
         return 4
     per = (source_bytes + 4 * per_source) * max(1, n_rows)
     return int(max(1, (_BUDGET_FRACTION * room) // per))
+
+
+def _candidate_blocks(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float]) -> Any:
+    """Blocks of the modular candidate values on the device: yields ``(first row, holder)`` with ``holder`` a one-element list holding the ``(candidates of a block of source columns, n)`` float32 device
+    matrix, in the order of ``modular_candidate_block`` (per source column and period: ``mod``, ``sin``, ``cos``). The consumer pops the matrix out of the holder, so the generator does not keep it
+    alive while the consumer works on the codes made from it. The host blocks of source columns are prepared on a second thread while the device handles the current one."""
+    import cupy as cp
+
+    n = len(X)
+    per_source = 3 * len(periods)
+    # float32 sources (the project dtype) go up as float32: every value widens exactly to the double the residue is computed in, so the codes are the same
+    # Intentional float64: non-float32 sources go up as float64, the residue is double
+    src_dtype = np.float32 if all(np.dtype(X[c].dtype) == np.float32 for c in cols) else np.float64
+    kernel = kernel_for_source(cp, src_dtype)
+    p_dev = cp.asarray(np.asarray(periods, dtype=np.float64))  # Intentional float64: the residue is computed in double precision, as on the host
+    step = _sources_per_block(cp, n, per_source, np.dtype(src_dtype).itemsize)
+
+    def _host_block(s0: int) -> np.ndarray:
+        """Source columns ``s0:s0+step`` as a contiguous (columns, rows) block."""
+        # the residue v - p*floor(v/p) is double inside the kernel (a float32 timestamp ~1.6e9 has resolution 128); only the upload follows the column dtype
+        return np.ascontiguousarray(X[cols[s0 : s0 + step]].to_numpy(dtype=src_dtype).T)
+
+    starts = list(range(0, len(cols), step))
+    prefetch = ThreadPoolExecutor(max_workers=1)  # the next block is prepared on the host while the device scores the current one
+    try:
+        pending = prefetch.submit(_host_block, starts[0])
+        for k, s0 in enumerate(starts):
+            part = cols[s0 : s0 + step]
+            host = pending.result()
+            if k + 1 < len(starts):
+                pending = prefetch.submit(_host_block, starts[k + 1])
+            src = cp.asarray(host)
+            del host
+            out = cp.empty((len(part) * per_source, n), dtype=cp.float32)
+            threads = block_size_for(kernel, work_items=n)
+            kernel((min(1024, (n + threads - 1) // threads), len(part) * len(periods)), (threads,), (src, p_dev, np.int64(n), np.int32(len(periods)), out))
+            del src
+            holder = [out]
+            del out
+            yield s0 * per_source, holder
+    finally:
+        prefetch.shutdown(wait=True)
+
+
+def _device_applies(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float], family_elements: Optional[int]) -> bool:
+    """Whether the device pool applies to ``cols`` x ``periods`` of ``X`` (a usable device, enough elements; ``family_elements`` is the whole family's count when the caller chunks it)."""
+    n = len(X)
+    per_source = 3 * len(periods)
+    return bool(cols) and bool(periods) and n >= 2 and _use_device(int(family_elements) if family_elements is not None else len(cols) * per_source * n)
 
 
 def modular_family_codes_gpu(
@@ -203,48 +247,20 @@ def modular_family_codes_gpu(
     per_source = 3 * len(periods)
     # ``family_elements``: the candidate count of the whole gate (every chunk of source columns) times the rows, so all chunks of one family take the same path;
     # judged per chunk, the last, smaller chunk fell below the strict-resident bound and took the host pool while the others ran here
-    if not cols or not periods or n < 2 or not _use_device(int(family_elements) if family_elements is not None else len(cols) * per_source * n):
+    if not _device_applies(X, cols, periods, family_elements):
         return None
     try:
         import cupy as cp
 
         from ._quantile_codes_gpu import quantile_codes_resident_f32
 
-        # float32 sources (the project dtype) go up as float32: every value widens exactly to the double the residue is computed in, so the codes are the same
-        # Intentional float64: non-float32 sources go up as float64, the residue is double
-        src_dtype = np.float32 if all(np.dtype(X[c].dtype) == np.float32 for c in cols) else np.float64
-        kernel = kernel_for_source(cp, src_dtype)
-        p_dev = cp.asarray(np.asarray(periods, dtype=np.float64))  # Intentional float64: the residue is computed in double precision, as on the host
         codes = np.empty((len(cols) * per_source, n), dtype=np.int16)
         nx = np.empty(len(cols) * per_source, dtype=np.int64)
-        step = _sources_per_block(cp, n, per_source, np.dtype(src_dtype).itemsize)
-
-        def _host_block(s0: int) -> np.ndarray:
-            """Source columns ``s0:s0+step`` as a contiguous (columns, rows) block."""
-            # the residue v - p*floor(v/p) is double inside the kernel (a float32 timestamp ~1.6e9 has resolution 128); only the upload follows the column dtype
-            return np.ascontiguousarray(X[cols[s0 : s0 + step]].to_numpy(dtype=src_dtype).T)
-
-        starts = list(range(0, len(cols), step))
-        prefetch = ThreadPoolExecutor(max_workers=1)  # the next block is prepared on the host while the device scores the current one
-        try:
-            pending = prefetch.submit(_host_block, starts[0])
-            for k, s0 in enumerate(starts):
-                part = cols[s0 : s0 + step]
-                host = pending.result()
-                if k + 1 < len(starts):
-                    pending = prefetch.submit(_host_block, starts[k + 1])
-                src = cp.asarray(host)
-                del host
-                out = cp.empty((len(part) * per_source, n), dtype=cp.float32)
-                threads = block_size_for(kernel, work_items=n)
-                kernel((min(1024, (n + threads - 1) // threads), len(part) * len(periods)), (threads,), (src, p_dev, np.int64(n), np.int32(len(periods)), out))
-                del src
-                r0 = s0 * per_source
-                with parallel_kernel_entry():
-                    quantile_codes_resident_f32(cp, out, int(n_bins), codes[r0 : r0 + out.shape[0]], nx[r0 : r0 + out.shape[0]])
-                del out
-        finally:
-            prefetch.shutdown(wait=True)
+        for r0, holder in _candidate_blocks(X, cols, periods):
+            out = holder.pop()
+            with parallel_kernel_entry():
+                quantile_codes_resident_f32(cp, out, int(n_bins), codes[r0 : r0 + out.shape[0]], nx[r0 : r0 + out.shape[0]])
+            del out
     except Exception as exc:
         logger.warning("device modular candidate codes failed (%s: %s); building the pool on the host", type(exc).__name__, exc)
         return None
@@ -252,4 +268,30 @@ def modular_family_codes_gpu(
     return names, codes, nx
 
 
-__all__ = ["modular_family_codes_gpu"]
+def modular_family_code_blocks_device(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float], n_bins: int, family_elements: Optional[int] = None) -> "Optional[Any]":
+    """Generator of ``(codes, nx)`` blocks of the modular candidates of ``cols``, the codes left on the device: ``codes`` the ``(candidates, n)`` int8 device matrix, ``nx`` the host level counts. Together
+    the blocks are the rows of :func:`modular_family_codes_gpu`'s ``codes`` in its order. ``None`` when the device pool does not apply (a generator that fails midway raises)."""
+    from ._periodic_fe import _numeric_cols
+
+    cols = list(_numeric_cols(X, cols))
+    periods = tuple(float(p) for p in periods if float(p) > 0.0)
+    if int(n_bins) > 127 or not _device_applies(X, cols, periods, family_elements):
+        return None
+
+    def blocks() -> Any:
+        """The blocks, each quantile-coded on the device and narrowed to int8."""
+        import cupy as cp
+
+        from ._quantile_codes_gpu import quantile_codes_resident_f32_device
+
+        for _r0, holder in _candidate_blocks(X, cols, periods):
+            out = holder.pop()
+            with parallel_kernel_entry():
+                codes, nx = quantile_codes_resident_f32_device(cp, out, int(n_bins), np.int8)
+            del out
+            yield codes, nx
+
+    return blocks()
+
+
+__all__ = ["modular_family_code_blocks_device", "modular_family_codes_gpu"]

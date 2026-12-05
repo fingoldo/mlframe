@@ -63,9 +63,11 @@ def test_folds_of_one_matrix_upload_it_once(monkeypatch):
         return real_asarray(obj, *a, **k)
 
     monkeypatch.setattr(cp, "asarray", counting)
-    for f in range(3):
-        test_idx = np.sort(idx[f::3])
-        train_idx = np.setdiff1d(np.arange(n), test_idx)
-        got = K.fold_mi_device(arr, train_idx, test_idx, (y[test_idx] > 0).astype(np.int64), 10)
-        assert got is not None and got.shape == (7,)
+    with K.held_on_device(arr):
+        for f in range(3):
+            test_idx = np.sort(idx[f::3])
+            train_idx = np.setdiff1d(np.arange(n), test_idx)
+            got = K.fold_mi_device(arr, train_idx, test_idx, (y[test_idx] > 0).astype(np.int64), 10)
+            assert got is not None and got.shape == (7,)
     assert sum(1 for b in uploaded if b >= arr.nbytes) == 1
+    assert not K._held_matrices()  # released on exit
