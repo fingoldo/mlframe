@@ -136,7 +136,7 @@ def scan_parity_period(v: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return float(grid[g]), max(float(mis[g]), 0.0)
 
 
-def _scan_parity_columns(usable: list, y_arr: np.ndarray) -> "list[tuple[float, float]]":
+def _scan_parity_columns(usable: list, y_arr: np.ndarray, frame: Any = None) -> "list[tuple[float, float]]":
     """``scan_parity_period`` of every ``(name, values, labels, all_finite)`` entry: the all-finite columns go to the device grid scan in one batch (when it applies), the others to the host scan one by one."""
     out: "list[Any]" = [None] * len(usable)
     batch = [i for i, (_c, v, _y, fin) in enumerate(usable) if fin]
@@ -148,7 +148,7 @@ def _scan_parity_columns(usable: list, y_arr: np.ndarray) -> "list[tuple[float, 
             grids = [_parity_grid(usable[i][1]) for i in batch]
             ok_idx = [j for j, g in enumerate(grids) if g.size]
             y_codes = _dense_codes(y_arr)
-            mis = parity_mi_grids_gpu([usable[batch[j]][1] for j in ok_idx], y_codes, int(y_codes.max()) + 1, [grids[j] for j in ok_idx]) if ok_idx else None
+            mis = parity_mi_grids_gpu([usable[batch[j]][1] for j in ok_idx], y_codes, int(y_codes.max()) + 1, [grids[j] for j in ok_idx], frame, [usable[batch[j]][0] for j in ok_idx]) if ok_idx else None
             if mis is not None:
                 for j, mi in zip(ok_idx, mis):
                     best = int(np.argmax(mi))
@@ -191,7 +191,7 @@ def hybrid_parity_fe_with_recipes(
             if ok.sum() < 20:
                 continue
             usable.append((c, v[ok], y_arr[ok], bool(ok.all())))
-        scans = _scan_parity_columns(usable, y_arr)
+        scans = _scan_parity_columns(usable, y_arr, X)
         # the raw MI of a column (a sort and a quantile pass) reads that column only: the columns go to the edge-jobs pool (one thread was 40 percent CPU at 1000000 rows)
         raws = map_on_edge_pool(lambda item: _raw_mi(item[1], item[2]), usable)
         for (c, _v_ok, _y_ok, _all_finite), (period, pmi), raw in zip(usable, scans, raws):

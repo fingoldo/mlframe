@@ -83,10 +83,11 @@ extern "C" __global__ void parity_mi_grid(const {ACC}* __restrict__ V, const uns
 _MODULE = RawModuleCache(_SRC.replace("{ACC}", "double"))
 
 
-def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_classes: int, grids: "list[np.ndarray]") -> "list[np.ndarray] | None":
+def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_classes: int, grids: "list[np.ndarray]", frame: Any = None, names: "list | None" = None) -> "list[np.ndarray] | None":
     """MI of ``floor(v / p) mod 2`` against ``y_codes`` for every period ``p`` of each column's grid, one array per column (or ``None`` when the device path does not apply: more than ``NC`` classes, no cupy, a device fault).
 
     ``columns`` are all-finite double-precision vectors of one length; ``y_codes`` is the dense class code of every row (the same rows for every column); ``grids[j]`` is the period grid of column ``j``.
+    ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``, the whole column) let single-precision columns come from the frame store.
     """
     if not columns or n_classes > NC or n_classes < 1:
         return None
@@ -104,7 +105,14 @@ def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_clas
         results: "list[np.ndarray]" = []
         for c0 in range(0, len(columns), COLUMN_BLOCK):
             block = columns[c0 : c0 + COLUMN_BLOCK]
-            if all(np.asarray(c).dtype == np.float32 for c in block):
+            stored = None
+            if frame is not None and names is not None and all(np.asarray(c).dtype == np.float32 for c in block):
+                from ._fe_frame_device_store import frame_matrix
+
+                stored = frame_matrix(frame, list(names[c0 : c0 + COLUMN_BLOCK]), np.float32, rows=True)
+            if stored is not None:
+                v_dev = stored.astype(cp.float64)  # Intentional float64: float32 widens exactly, so the kernel's double values are the same
+            elif all(np.asarray(c).dtype == np.float32 for c in block):
                 v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c) for c in block]))).astype(cp.float64)  # Intentional float64: float32 widens exactly, so the kernel's double values are the same for half the upload bytes
             else:
                 v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c, dtype=np.float64) for c in block])))  # Intentional float64: floor(v / period) needs double precision on large values

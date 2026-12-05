@@ -200,7 +200,7 @@ def _cheap_mi_group_selection_device(X: pd.DataFrame, gcands: Sequence[str], y_c
     if len(usable) > 1:
         for start in range(0, len(usable), width):
             names = usable[start : start + width]
-            mis = group_mi_block_gpu([np.asarray(X[g].to_numpy(), dtype=dt) for g in names], y_codes, int(nbins))
+            mis = group_mi_block_gpu([np.asarray(X[g].to_numpy(), dtype=dt) for g in names], y_codes, int(nbins), X, names)
             if mis is None:
                 return {g: _cheap_mi_with_y(X[g].to_numpy(), y_codes, nbins) for g in gcands}
             out.update(zip(names, (float(m) for m in mis)))
