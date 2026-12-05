@@ -306,7 +306,8 @@ def _sampled_rows_batch(cands: dict, rows_dev: Any) -> "dict | None":
         return None
     import cupy as cp
 
-    block = cp.stack([v.reshape(-1) for v in values])[:, rows_dev]
+    # cast to the criterion dtype on the device: a double candidate comes back as the bytes the host keeps
+    block = cp.stack([v.reshape(-1) for v in values])[:, rows_dev].astype(_crit_np_dtype(), copy=False)
     host = np.asarray(block.get(), dtype=_crit_np_dtype())
     return {name: host[i] for i, name in enumerate(cands)}
 
