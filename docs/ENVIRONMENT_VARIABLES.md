@@ -16,13 +16,14 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `BENCH_TARGET` | `'binary'` | [src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py](../src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py#L66) |
 | `CALLERS` | `'4'` | [src/mlframe/feature_selection/_benchmarks/profiling/memory_by_function.py](../src/mlframe/feature_selection/_benchmarks/profiling/memory_by_function.py#L78) |
 | `CAP_REPEATS` | `'3'` | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_mrmr_cap_largen_cost_bench.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_mrmr_cap_largen_cost_bench.py#L21) |
-| `CI` | `''` | [src/mlframe/feature_selection/filters/_numba_utils.py](../src/mlframe/feature_selection/filters/_numba_utils.py#L431) |
+| `CI` | `''` | [src/mlframe/feature_selection/filters/_numba_utils.py](../src/mlframe/feature_selection/filters/_numba_utils.py#L420) |
 | `COMPOUND_VIEWS_LINEAR` | — | [src/mlframe/feature_selection/_benchmarks/target_lens/exp_target_mix_stage.py](../src/mlframe/feature_selection/_benchmarks/target_lens/exp_target_mix_stage.py#L53) |
 | `COMPUTERNAME` | `os.environ.get('HOSTNAME', '?')` | [src/mlframe/training/composite/discovery/_benchmarks/bench_mi_from_binned_pair_njit.py](../src/mlframe/training/composite/discovery/_benchmarks/bench_mi_from_binned_pair_njit.py#L79) |
 | `CUDA_HOME` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L131) |
 | `CUDA_PATH` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L133) |
 | `CUDA_VISIBLE_DEVICES` | — | [src/mlframe/feature_selection/_benchmarks/bench_plugin_mi_batch_dispatch_overhead.py](../src/mlframe/feature_selection/_benchmarks/bench_plugin_mi_batch_dispatch_overhead.py#L74) |
 | `FE_ACCEPT_SKIP_MADELON` | `'0'` | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_fe_accept_bench.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_fe_accept_bench.py#L268) |
+| `FIT_TRANSFERS_FORWARD` | `''` | [src/mlframe/feature_selection/_benchmarks/profiling/fit_transfers.py](../src/mlframe/feature_selection/_benchmarks/profiling/fit_transfers.py#L32) |
 | `FRAMES` | `'1'` | [src/mlframe/feature_selection/_benchmarks/profiling/memory_by_function.py](../src/mlframe/feature_selection/_benchmarks/profiling/memory_by_function.py#L58) |
 | `FS` | `'rfecv'` | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_fs_campaign_profile.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_fs_campaign_profile.py#L21) |
 | `FS_HYBRID_BLIND` | `''` | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/analyze.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/analyze.py#L126) |
@@ -93,7 +94,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CQR_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py](../src/mlframe/feature_selection/filters/_conditional_quantile_rank_gpu.py#L25) |
 | `MLFRAME_CRASH_HEARTBEAT_S` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L352) |
 | `MLFRAME_CRASH_LOG_DIR` | `''` | [src/mlframe/training/crash_diagnostics.py](../src/mlframe/training/crash_diagnostics.py#L113) |
-| `MLFRAME_CREDIT_GRAM_F32` | — | [src/mlframe/feature_selection/filters/_unary_credit_folds_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_folds_gpu.py#L35) |
+| `MLFRAME_CREDIT_GRAM_F32` | — | [src/mlframe/feature_selection/filters/_unary_credit_folds_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_folds_gpu.py#L36) |
 | `MLFRAME_CREDIT_NULL_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py](../src/mlframe/feature_selection/filters/_unary_credit_null_gpu.py#L146) |
 | `MLFRAME_CREDIT_SHORTLIST` | `''` | [src/mlframe/feature_selection/filters/_unary_credit_interaction.py](../src/mlframe/feature_selection/filters/_unary_credit_interaction.py#L88) |
 | `MLFRAME_CREDIT_SPECULATE` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_credit_speculation.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_credit_speculation.py#L24) |
@@ -187,11 +188,11 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_GPU_HISTGATE_CM` | `'1'` | [src/mlframe/feature_selection/filters/_batch_mi_noise_gate_gpu_helpers.py](../src/mlframe/feature_selection/filters/_batch_mi_noise_gate_gpu_helpers.py#L136) |
 | `MLFRAME_FE_GPU_MATERIALISE` | `'1'` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_core_parts.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_core_parts.py#L147) |
 | `MLFRAME_FE_GPU_MATERIALISE_CM` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_materialise.py](../src/mlframe/feature_selection/filters/_gpu_resident_materialise.py#L303) |
-| `MLFRAME_FE_GPU_MIN_FREE_MB` | `1024` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L98) |
+| `MLFRAME_FE_GPU_MIN_FREE_MB` | `1024` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L99) |
 | `MLFRAME_FE_GPU_MIN_FREE_VRAM_MB` | `shared` | [src/mlframe/feature_selection/filters/_gpu_resident_shared.py](../src/mlframe/feature_selection/filters/_gpu_resident_shared.py#L71) |
-| `MLFRAME_FE_GPU_OOM_COOLDOWN_S` | `2.0` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L84) |
-| `MLFRAME_FE_GPU_POOL_CAP_FROM_FREE` | `'0'` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L346) |
-| `MLFRAME_FE_GPU_POOL_FRACTION` | `0.6` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L107) |
+| `MLFRAME_FE_GPU_OOM_COOLDOWN_S` | `2.0` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L85) |
+| `MLFRAME_FE_GPU_POOL_CAP_FROM_FREE` | `'0'` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L367) |
+| `MLFRAME_FE_GPU_POOL_FRACTION` | `0.6` | [src/mlframe/feature_selection/filters/_fe_gpu_vram.py](../src/mlframe/feature_selection/filters/_fe_gpu_vram.py#L108) |
 | `MLFRAME_FE_GPU_RADIX_EDGES` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_kernels.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_kernels.py#L911) |
 | `MLFRAME_FE_GPU_RESIDENT` | `''` | [src/mlframe/feature_selection/filters/_gpu_resident_fe.py](../src/mlframe/feature_selection/filters/_gpu_resident_fe.py#L200) |
 | `MLFRAME_FE_GPU_RESIDENT_BASIS_MI` | — | [src/mlframe/feature_selection/filters/_gpu_resident_fe.py](../src/mlframe/feature_selection/filters/_gpu_resident_fe.py#L221) |
@@ -226,7 +227,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_PAIR_NBINS_LEGACY` | `''` | [src/mlframe/feature_selection/filters/_binning_spec.py](../src/mlframe/feature_selection/filters/_binning_spec.py#L147) |
 | `MLFRAME_FE_PAIR_WORKERS` | `''` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_concurrent.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_concurrent.py#L45) |
 | `MLFRAME_FE_PIPELINE_CHUNKS` | `'1'` | [src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_core_helpers.py](../src/mlframe/feature_selection/filters/_feature_engineering_pairs/_pairs_core_helpers.py#L300) |
-| `MLFRAME_FE_PLANNER` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_planned.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_planned.py#L37) |
+| `MLFRAME_FE_PLANNER` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_planned.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_planned.py#L38) |
 | `MLFRAME_FE_POOL_CM` | `'1'` | [src/mlframe/feature_selection/filters/_usability_pool_resident.py](../src/mlframe/feature_selection/filters/_usability_pool_resident.py#L101) |
 | `MLFRAME_FE_PROJECTION_OPERANDS` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pool.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pool.py#L137) |
 | `MLFRAME_FE_RECURSION_BACKEND` | `''` | [src/mlframe/feature_engineering/_recursion_dispatch.py](../src/mlframe/feature_engineering/_recursion_dispatch.py#L53) |
@@ -286,8 +287,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_HONEST_ACCEPT_LABEL_TRANSPOSE` | `'kernel'` | [src/mlframe/feature_selection/filters/_honest_null_accept_bits.py](../src/mlframe/feature_selection/filters/_honest_null_accept_bits.py#L570) |
 | `MLFRAME_HONEST_ACCEPT_MODE` | `''` | [src/mlframe/feature_selection/filters/_honest_null_accept_bits.py](../src/mlframe/feature_selection/filters/_honest_null_accept_bits.py#L624) |
 | `MLFRAME_HONEST_ACCEPT_PRE_SCAN` | `'coalesced'` | [src/mlframe/feature_selection/filters/_honest_null_accept_bits.py](../src/mlframe/feature_selection/filters/_honest_null_accept_bits.py#L586) |
-| `MLFRAME_HONEST_COLUMN_POOL` | `'1'` | [src/mlframe/feature_selection/filters/_honest_mdlp_null.py](../src/mlframe/feature_selection/filters/_honest_mdlp_null.py#L465) |
-| `MLFRAME_HONEST_FDR_POOL` | `'1'` | [src/mlframe/feature_selection/filters/_honest_mdlp_null.py](../src/mlframe/feature_selection/filters/_honest_mdlp_null.py#L444) |
+| `MLFRAME_HONEST_COLUMN_POOL` | `'1'` | [src/mlframe/feature_selection/filters/_honest_mdlp_null.py](../src/mlframe/feature_selection/filters/_honest_mdlp_null.py#L476) |
+| `MLFRAME_HONEST_FDR_POOL` | `'1'` | [src/mlframe/feature_selection/filters/_honest_mdlp_null.py](../src/mlframe/feature_selection/filters/_honest_mdlp_null.py#L455) |
 | `MLFRAME_HONEST_NULL_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_honest_mdlp_null.py](../src/mlframe/feature_selection/filters/_honest_mdlp_null.py#L73) |
 | `MLFRAME_HONEST_OJ_FUSED` | `'1'` | [src/mlframe/feature_selection/filters/_honest_oj_fused.py](../src/mlframe/feature_selection/filters/_honest_oj_fused.py#L252) |
 | `MLFRAME_HONEST_OJ_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_honest_oj_fused_gpu.py](../src/mlframe/feature_selection/filters/_honest_oj_fused_gpu.py#L408) |
@@ -300,7 +301,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_HONEST_ROOT_SPLIT_K4` | `''` | [src/mlframe/feature_selection/filters/_honest_null_accept.py](../src/mlframe/feature_selection/filters/_honest_null_accept.py#L68) |
 | `MLFRAME_HONEST_ROOT_SPLIT_V2` | `'1'` | [src/mlframe/feature_selection/filters/_honest_null_device.py](../src/mlframe/feature_selection/filters/_honest_null_device.py#L158) |
 | `MLFRAME_HOST_BLOCK_BUDGET_MB` | `''` | [src/mlframe/utils/host_block_budget.py](../src/mlframe/utils/host_block_budget.py#L93) |
-| `MLFRAME_HSIC_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_hsic_gpu.py](../src/mlframe/feature_selection/filters/_hsic_gpu.py#L136) |
+| `MLFRAME_HSIC_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_hsic_gpu.py](../src/mlframe/feature_selection/filters/_hsic_gpu.py#L137) |
 | `MLFRAME_HYP_PROFILE` | `'mlframe-fast'` | [src/mlframe/testing/parametric.py](../src/mlframe/testing/parametric.py#L108) |
 | `MLFRAME_II_NULL_KERNEL` | `'1'` | [src/mlframe/feature_selection/filters/_interaction_information.py](../src/mlframe/feature_selection/filters/_interaction_information.py#L176) |
 | `MLFRAME_IMPORT_PREWARM` | `'1'` | [src/mlframe/feature_selection/filters/_numba_warmup.py](../src/mlframe/feature_selection/filters/_numba_warmup.py#L120) |
@@ -312,7 +313,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_KEEP_PREDICTION_DATAMODULE` | — | [src/mlframe/training/neural/base/_base_fit_helpers.py](../src/mlframe/training/neural/base/_base_fit_helpers.py#L537) |
 | `MLFRAME_KEEP_T_SCALE_COMPOSITE_REPORTS` | — | [src/mlframe/training/reporting/_reporting_regression/__init__.py](../src/mlframe/training/reporting/_reporting_regression/__init__.py#L364) |
 | `MLFRAME_KERNEL_TUNER_MODULES` | — | [src/mlframe/system/kernel_tuning_cache/_discovery.py](../src/mlframe/system/kernel_tuning_cache/_discovery.py#L92) |
-| `MLFRAME_KFOLD_OOF_MI_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_kfold_oof_mi_gpu.py](../src/mlframe/feature_selection/filters/_kfold_oof_mi_gpu.py#L31) |
+| `MLFRAME_KFOLD_OOF_MI_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_kfold_oof_mi_gpu.py](../src/mlframe/feature_selection/filters/_kfold_oof_mi_gpu.py#L34) |
 | `MLFRAME_KSG_F32` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cd_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cd_gpu.py#L117) |
 | `MLFRAME_KSG_GPU` | `'1'` | [src/mlframe/feature_selection/filters/_ksg_cc_fast.py](../src/mlframe/feature_selection/filters/_ksg_cc_fast.py#L130) |
 | `MLFRAME_KSG_GPU_DTYPE` | `''` | [src/mlframe/feature_selection/filters/_ksg_cc_gpu.py](../src/mlframe/feature_selection/filters/_ksg_cc_gpu.py#L120) |
@@ -409,7 +410,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_QBIN_BLOCK_RADIX` | `'1'` | [src/mlframe/feature_selection/filters/_qbin_block_gpu.py](../src/mlframe/feature_selection/filters/_qbin_block_gpu.py#L77) |
 | `MLFRAME_QBIN_COLUMNS_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_mi_greedy_cmi_fe.py](../src/mlframe/feature_selection/filters/_mi_greedy_cmi_fe.py#L404) |
 | `MLFRAME_QBIN_RADIX` | `'1'` | [src/mlframe/feature_selection/filters/discretization/_quantile_radix.py](../src/mlframe/feature_selection/filters/discretization/_quantile_radix.py#L570) |
-| `MLFRAME_QUANTILE_CODES_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L319) |
+| `MLFRAME_QUANTILE_CODES_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_quantile_codes_gpu.py](../src/mlframe/feature_selection/filters/_quantile_codes_gpu.py#L346) |
 | `MLFRAME_RADIX_F32_V4` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py#L134) |
 | `MLFRAME_RADIX_F32_V5` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_compact.py#L267) |
 | `MLFRAME_RADIX_F32_V6` | `'0'` | [src/mlframe/feature_selection/filters/_gpu_resident_select_f32_wide.py](../src/mlframe/feature_selection/filters/_gpu_resident_select_f32_wide.py#L88) |
@@ -429,7 +430,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_RFF_GRAM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py](../src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py#L33) |
 | `MLFRAME_ROBUST_AXIS` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L64) |
 | `MLFRAME_ROBUST_MEAN_PARALLEL_MIN_N` | `50000` | [src/mlframe/core/robust_location.py](../src/mlframe/core/robust_location.py#L40) |
-| `MLFRAME_ROBUST_WARP_FIT` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L360) |
+| `MLFRAME_ROBUST_WARP_FIT` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L366) |
 | `MLFRAME_ROUTING_HOST_LEAN` | `'1'` | [src/mlframe/feature_selection/filters/_orthogonal_routing_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_routing_fe.py#L556) |
 | `MLFRAME_ROW_ARGMAX_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_row_argmax_gpu.py](../src/mlframe/feature_selection/filters/_row_argmax_gpu.py#L148) |
 | `MLFRAME_ROW_ROLE_LEDGER` | — | [src/mlframe/training/composite/_row_roles.py](../src/mlframe/training/composite/_row_roles.py#L39) |
