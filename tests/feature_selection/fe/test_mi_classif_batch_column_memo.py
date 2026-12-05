@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_mi_backends as B
-from mlframe.feature_selection.filters._fe_resident_operands import clear_fe_resident_operands
+from mlframe.feature_selection.filters._fe_resident_operands import clear_column_mi_memo, clear_fe_resident_operands
 
 
 @pytest.fixture(autouse=True)
@@ -12,8 +12,10 @@ def _fresh(monkeypatch):
     """A small memo threshold and empty memos around each test."""
     monkeypatch.setattr(B, "_COLUMN_MEMO_MIN_CELLS", 1000)
     clear_fe_resident_operands()
+    clear_column_mi_memo()
     yield
     clear_fe_resident_operands()
+    clear_column_mi_memo()
 
 
 def _data(n=4000, k=8, seed=0):
@@ -76,3 +78,14 @@ def test_small_matrix_skips_the_memo(monkeypatch):
     B._mi_classif_batch(X, y, nbins=10)
     B._mi_classif_batch(X, y, nbins=10)
     assert len(calls) == 2
+
+
+def test_memo_survives_the_operand_cache_teardown(monkeypatch):
+    """The FE-step teardown drops the device operands but not the stored MI values: a column scored before it is a lookup after it."""
+    X, y = _data()
+    B._mi_classif_batch(X, y, nbins=10)
+    clear_fe_resident_operands()
+    calls = []
+    monkeypatch.setattr(B, "_mi_classif_batch_uncached", lambda *a, **kw: calls.append(1))
+    B._mi_classif_batch(X, y, nbins=10)
+    assert calls == []

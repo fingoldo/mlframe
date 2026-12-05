@@ -614,7 +614,13 @@ def shared_leg_put(key: tuple, leg: Any) -> None:
 
 
 _COLUMN_MI: dict = {}  # (device, column signature, label signature, nbins) -> plug-in MI of that column
-_COLUMN_MI_MAX_ENTRIES = 4096
+_COLUMN_MI_MAX_ENTRIES = 32768  # a float and a key per entry; the table outlives the FE-step teardowns (it holds values, not device memory), so the raw columns scored in one stage are known to the next
+
+
+def clear_column_mi_memo() -> None:
+    """Forget every stored per-column MI (the table is content-keyed, so this is for tests and for a caller that changes the scorer under the same data)."""
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        _COLUMN_MI.clear()
 
 
 def column_mi_lookup(keys: Sequence[tuple]) -> list:
@@ -672,7 +678,6 @@ def clear_fe_resident_operands() -> None:
         _QBIN_HOST_CODES.clear()
         _SHARED_LEGS.clear()
         _COLUMN_MAJOR_VIEWS.clear()
-        _COLUMN_MI.clear()
     clear_hash_memo()
     from ._fe_frame_device_store import clear_frame_store
 
@@ -687,5 +692,6 @@ __all__ = [
     "resident_qbin_codes",
     "assemble_resident_matrix",
     "clear_fe_resident_operands",
+    "clear_column_mi_memo",
     "clear_hash_memo",
 ]
