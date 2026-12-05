@@ -288,7 +288,7 @@ def _registered_matrix(frame: "pd.DataFrame") -> np.ndarray:
     """The criterion-dtype host matrix of ``frame``, registered under its column names so the device scorers read the frame store's columns."""
     from ._fe_frame_device_store import register_matrix
 
-    host = frame.to_numpy(dtype=_crit_np_dtype())
+    host: np.ndarray = frame.to_numpy(dtype=_crit_np_dtype())
     register_matrix(host, frame, list(frame.columns))
     return host
 

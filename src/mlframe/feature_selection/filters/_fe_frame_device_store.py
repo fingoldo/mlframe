@@ -235,6 +235,11 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None, rows: bool
 _MATRICES: "dict[int, tuple]" = {}  # id(owner of a host matrix) -> (weak reference to the owner, weak reference to the frame, column names, dtype, shape, strides, data address of the registered view)
 
 
+def _matrix_forgetter(key: int) -> "Callable[[Any], None]":
+    """The weakref callback that forgets the registration ``key`` when its host matrix dies."""
+    return lambda ref: _forget_matrix(key, ref)
+
+
 def _forget_matrix(key: int, ref: Any) -> None:
     """Weakref callback: forget the registration of a collected host matrix (only when it is still the one this reference made)."""
     with _LOCK:
@@ -255,7 +260,7 @@ def register_matrix(host: np.ndarray, frame: Any, names: Sequence[Any]) -> None:
     except TypeError:
         return
     key = id(root)
-    entry = (weakref.ref(root, lambda ref, key=key: _forget_matrix(key, ref)), frame_ref, tuple(names), host.dtype, host.shape, host.strides, int(host.__array_interface__["data"][0]))
+    entry = (weakref.ref(root, _matrix_forgetter(key)), frame_ref, tuple(names), host.dtype, host.shape, host.strides, int(host.__array_interface__["data"][0]))
     with _LOCK:
         _MATRICES[key] = entry
 

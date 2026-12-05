@@ -220,6 +220,7 @@ def _candidate_blocks(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[fl
                 first = None
                 del dev
             else:
+                assert pending is not None  # the host path submits the first block before the loop
                 host = pending.result()
                 if k + 1 < len(starts):
                     pending = prefetch.submit(_host_block, starts[k + 1])

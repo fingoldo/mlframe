@@ -170,7 +170,7 @@ def _frame_block(frame: pd.DataFrame, j0: int, j1: int, stored: bool = True) -> 
     (a frame of one-shot engineered columns is not registered: the store would keep columns nothing reads again and push the raw ones out)."""
     from ._fe_frame_device_store import register_matrix
 
-    host = frame.iloc[:, j0:j1].to_numpy(dtype=_crit_np_dtype())
+    host: np.ndarray = frame.iloc[:, j0:j1].to_numpy(dtype=_crit_np_dtype())
     if stored:
         register_matrix(host, frame, list(frame.columns[j0:j1]))
     return host
