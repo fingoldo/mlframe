@@ -40,6 +40,21 @@ class CandidateCodePool(dict):
         dev = stored if isinstance(stored, cp.ndarray) else cp.asarray(stored)
         return dev.astype(cp.int64)
 
+    def stack(self, names: Sequence[str]) -> Any:
+        """The ``(n, len(names))`` int64 device matrix of the candidates ``names``: the columns kept on the host go up as ONE ``(k, n)`` narrow block (one upload instead of one per column), the device-resident ones are widened in place."""
+        cp = self._cp
+        stored = [super(CandidateCodePool, self).__getitem__(nm) for nm in names]
+        n = int(stored[0].shape[0]) if stored else 0
+        out = cp.empty((n, len(stored)), dtype=cp.int64)
+        host = [i for i, st in enumerate(stored) if not isinstance(st, cp.ndarray)]
+        if host:
+            block = cp.asarray(np.stack([stored[i] for i in host]))  # (hosted columns, n) in the narrow dtype
+            out[:, cp.asarray(np.asarray(host))] = block.T.astype(cp.int64)
+        for i, st in enumerate(stored):
+            if isinstance(st, cp.ndarray):
+                out[:, i] = st
+        return out
+
     def __getitem__(self, name: str) -> Any:
         """Widened device codes of ``name`` (``KeyError`` when absent)."""
         return self._widen(super().__getitem__(name))
@@ -78,3 +93,12 @@ def bin_candidate_pool(
             pool.put(nm, c, narrow_dtype)
         del codes
     return pool, fps
+
+
+def stack_candidates(pool: Any, names: Sequence[str]) -> Any:
+    """``(n, len(names))`` device matrix of the candidate codes ``names`` of ``pool``: one block upload for a :class:`CandidateCodePool`, a plain stack for a dict of device arrays."""
+    if isinstance(pool, CandidateCodePool):
+        return pool.stack(names)
+    import cupy as cp
+
+    return cp.stack([pool[nm] for nm in names], axis=1)

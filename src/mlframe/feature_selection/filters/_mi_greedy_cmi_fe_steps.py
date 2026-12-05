@@ -774,7 +774,9 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
                     # 0.95-quantile crosses back, not the bulk (K,) vector the non-resident branch below D2Hs.
                     import cupy as _cp
 
-                    _Xs_dev = _cp.stack([cand_bins_dev[_nm] for _nm in sample_names], axis=1)
+                    from ._cand_code_pool import stack_candidates
+
+                    _Xs_dev = stack_candidates(cand_bins_dev, sample_names)
                     _mi_dev = batched_cmi_gpu(_Xs_dev, y_shuf, _zc, return_device=True)
                     return float(device_percentile(_mi_dev, 95.0).item())
                 # bench-attempt-rejected (2026-07): stack_columns([cand_bins[nm] ...]).astype(int64) vs this per-column loop was noise
@@ -864,7 +866,9 @@ def _batched_cmi_argmax(st, _scan, _have_z, y_bin, z_joint_dev, z_joint, _host_b
                 names = _scan[lo:hi]
                 if cand_bins_dev:
                     # RESIDENT: the candidate codes are already device-resident (binned once up front via ``_quantile_bin_gpu_resident``) - stack them directly.
-                    _Xc = _cp.stack([cand_bins_dev[_nm] for _nm in names], axis=1)
+                    from ._cand_code_pool import stack_candidates
+
+                    _Xc = stack_candidates(cand_bins_dev, names)
                 else:
                     # bench-attempt-rejected (2026-07): stack_columns(...).astype(int64) vs this per-column loop was noise (-9.8%..+8.8%, no consistent >=5%).
                     _Xc = np.empty((_n_rows, len(names)), dtype=np.int64)
