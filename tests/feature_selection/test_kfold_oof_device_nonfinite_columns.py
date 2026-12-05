@@ -71,3 +71,43 @@ def test_folds_of_one_matrix_upload_it_once(monkeypatch):
             assert got is not None and got.shape == (7,)
     assert sum(1 for b in uploaded if b >= arr.nbytes) == 1
     assert not K._held_matrices()  # released on exit
+
+
+def test_matrix_too_big_for_the_pool_goes_up_once_in_column_blocks(monkeypatch):
+    """With a pool room that holds only a few columns, the folds run block by block: every column crosses H2D once for all the folds, and the values equal the whole-matrix run's."""
+    pytest.importorskip("cupy")
+    if _cuda_device_count() == 0:
+        pytest.skip("no CUDA device")
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _fe_gpu_vram as V
+    from mlframe.feature_selection.filters import _kfold_oof_mi_gpu as K
+    from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as M
+
+    monkeypatch.setattr(K, "kfold_oof_mi_device_enabled", lambda n, c: True)
+    rng = np.random.default_rng(3)
+    n = 6000
+    raw = rng.standard_normal((n, 12)).astype(np.float32)
+    eng = rng.standard_normal((n, 9)).astype(np.float32)
+    y = (raw[:, 0] + 0.5 * rng.standard_normal(n) > 0).astype(np.int64)
+    folds = M._stratified_fold_indices(y, 3, 0)
+    whole = M._folds_on_device(raw, eng, y, folds, n, 10)
+    assert whole is not None
+    column = n * 4
+    monkeypatch.setattr(V, "pool_room_bytes", lambda _cp: 5 * 4 * column)  # five columns per block
+    uploaded: list = []
+    real_asarray = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Record the byte size of every host matrix handed to ``cp.asarray``."""
+        if isinstance(obj, np.ndarray) and obj.ndim == 2:
+            uploaded.append(int(obj.nbytes))
+        return real_asarray(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    blocked = M._folds_on_device(raw, eng, y, folds, n, 10)
+    assert blocked is not None
+    for a, b in zip(whole, blocked):
+        np.testing.assert_allclose(a[0], b[0], atol=1e-9)
+        np.testing.assert_allclose(a[1], b[1], atol=1e-9)
+    assert sum(uploaded) == (raw.shape[1] + eng.shape[1]) * column, (sum(uploaded), uploaded)
