@@ -155,12 +155,12 @@ def generate_conditional_quantile_rank_features(
             xi = col_vals[x_i]
             device_out = None
             if use_device_cqr(len(xi)):
-                device_out = conditional_quantile_rank_device_with_bins(xi, codes_j)
+                device_out = conditional_quantile_rank_device_with_bins(xi, codes_j, _crit_np_dtype())  # emitted in the criterion dtype: cast before the copy back
             vals = device_out[0] if device_out is not None else conditional_quantile_rank_fe(xi, codes_j)
             # Skip a degenerate constant emission (every row lands in the same rank, e.g. all-tied
             # x_i within every bin) - it carries no information and only burdens the screen.
             finite_vals = vals[np.isfinite(vals)]
-            if finite_vals.size == 0 or float(np.std(finite_vals)) <= 1e-12:
+            if finite_vals.size == 0 or float(np.std(finite_vals, dtype=np.float64)) <= 1e-12:  # Intentional float64: the spread test accumulates in double whatever the column dtype
                 continue
             name = engineered_name_conditional_quantile_rank(x_i, x_j)
             encoded[name] = vals.astype(_crit_np_dtype())
