@@ -806,6 +806,7 @@ def _greedy_cmi_fe_construct_part1(
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     from ._mi_greedy_fe import (
         generate_mi_greedy_features,
+        generate_mi_greedy_features_resident,
         iter_candidates,
     )
     from ._orthogonal_univariate_fe import _mi_classif_batch
@@ -869,7 +870,7 @@ def _greedy_cmi_fe_construct_part1(
                 include_trig_on_bounded=False,
             )
         )
-    engineered, st.parsed = generate_mi_greedy_features(X, st.cands)
+    engineered, st.parsed = generate_mi_greedy_features_resident(X, st.cands) or generate_mi_greedy_features(X, st.cands)
     if engineered.empty:
         return True, (X, st.empty_scores)
 

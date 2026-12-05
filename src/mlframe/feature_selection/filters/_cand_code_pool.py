@@ -51,15 +51,15 @@ class CandidateCodePool(dict):
 
 
 def bin_candidate_pool(
-    cp: Any, names: Sequence[str], columns: Sequence[np.ndarray], nbins: int, qbin_dtype: Any, block_codes: Callable[..., "list | None"], fingerprints: Callable[..., "list[int]"], budget_rows_bytes: int
+    cp: Any, names: Sequence[str], columns: Sequence[np.ndarray], nbins: int, qbin_dtype: Any, block_codes: Callable[..., "list | None"], fingerprints: Callable[..., "list[int]"], budget_rows_bytes: int, n_rows: "int | None" = None
 ) -> "tuple[CandidateCodePool, dict[str, int]] | None":
     """Bin the candidate ``columns`` in blocks, fingerprint each block while its int64 codes are alive and keep only the narrow codes in a :class:`CandidateCodePool`.
 
-    ``block_codes(columns, nbins, qbin_dtype)`` is ``resident_qbin_codes_block``, ``fingerprints(cp, columns)`` is ``pool_fingerprints``; ``budget_rows_bytes`` bounds the int64 bytes of one block. ``None`` when
+    ``block_codes(columns, nbins, qbin_dtype)`` is ``resident_qbin_codes_block``, ``fingerprints(cp, columns)`` is ``pool_fingerprints``; ``budget_rows_bytes`` bounds the int64 bytes of one block; ``columns`` may be any handles ``block_codes`` understands (positions of device-made candidates) when ``n_rows`` gives the row count. ``None`` when
     a block cannot be binned on the device (the caller keeps its own fallback)."""
     from ._device_sort_safe import device_room
 
-    n = int(columns[0].shape[0])
+    n = int(columns[0].shape[0]) if n_rows is None else int(n_rows)
     per_col = max(1, 8 * n)
     step = max(2, int(max(per_col, int(budget_rows_bytes)) // per_col))
     room = int(device_room(cp))

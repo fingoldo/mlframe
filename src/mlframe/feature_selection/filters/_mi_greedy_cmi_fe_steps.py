@@ -654,6 +654,7 @@ def _fingerprint_weights(xp, n: int):
 
 def _greedy_cmi_fe_constr_step1_content_hash_already(cand_names, engineered, nbins, st, _bin_fingerprint, seed, cand_bins_dev):
     """Step 1 of greedy_cmi_fe_construct: lines starting at ``try:``."""
+    _lazy = None
     try:
         from mlframe.feature_selection.filters._gpu_strict_fe import fe_gpu_strict_resident_enabled
         if fe_gpu_strict_resident_enabled():
@@ -662,14 +663,24 @@ def _greedy_cmi_fe_constr_step1_content_hash_already(cand_names, engineered, nbi
             from ._mi_greedy_cmi_fe_binning import _qbin_float_dtype
             from ._qbin_block_gpu import resident_qbin_codes_block
 
-            _cand_cols = [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
+            _lazy = engineered if hasattr(engineered, "codes_block") else None
+            _cand_cols = None if _lazy is not None else [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
             _binned = None
-            if len(_cand_cols) > 1:  # one sort per block of the pool; narrow codes (device, then host) are kept, not the int64 pool
+            if len(cand_names) > 1:  # one sort per block of the pool; narrow codes (device, then host) are kept, not the int64 pool
                 from ._bin_fingerprint_gpu import pool_fingerprints
                 from ._cand_code_pool import bin_candidate_pool
                 from ._device_sort_safe import device_room
 
-                _binned = bin_candidate_pool(_cp, cand_names, _cand_cols, nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
+                if _lazy is not None:  # the candidates are made on the device, block by block, by the fused kernel
+                    _binned = bin_candidate_pool(
+                        _cp, cand_names, range(len(cand_names)), nbins, _qbin_float_dtype(), _lazy.codes_block, pool_fingerprints, int(device_room(_cp)) // 6, n_rows=len(_lazy)
+                    )
+                    if _binned is None:
+                        _cand_cols = [np.asarray(fe_column_values(_lazy, _name), dtype=_crit_np_dtype()) for _name in cand_names]
+                else:
+                    _binned = bin_candidate_pool(_cp, cand_names, _cand_cols, nbins, _qbin_float_dtype(), resident_qbin_codes_block, pool_fingerprints, int(device_room(_cp)) // 6)
+            elif _cand_cols is None:
+                _cand_cols = [np.asarray(fe_column_values(engineered, _name), dtype=_crit_np_dtype()) for _name in cand_names]
             if _binned is not None:
                 _pool, _fps = _binned
                 cand_bins_dev = _pool
@@ -693,6 +704,8 @@ def _greedy_cmi_fe_constr_step1_content_hash_already(cand_names, engineered, nbi
         cand_bins_dev = {}
         st.cand_fp = {}
         st._resident_fp_ok = False
+    if _lazy is not None:
+        _lazy.release()  # the device source columns are not needed once the pool is binned; the host columns stay available on demand
     cand_bins: dict = {}  # host codes, filled eagerly on the host path and lazily by ``_host_bins`` on the resident path (where it must still exist as a name)
     if not st._resident_fp_ok:
         cand_bins = {name: _quantile_bin(engineered[name].to_numpy(), nbins=nbins) for name in cand_names}
