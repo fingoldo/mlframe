@@ -19,7 +19,6 @@ logger = logging.getLogger("mlframe.feature_selection.filters._conditional_gate_
 
 # The gate-grid build kernels live in a sibling (file-size carve only); re-exported here because the parent
 # is their only caller and `_conditional_gate_fe._gate_select_grid_njit` is the name benchmarks reference.
-from mlframe.utils.env_flags import env_int
 
 from ._conditional_gate_naming import (
     build_conditional_gate_recipe,
@@ -33,12 +32,6 @@ from ._conditional_gate_naming import (
 # Margin the engineered column's MI must beat its operand baseline by (mirrors _pairwise_modular_fe._MIN_MARGIN). Below it the
 # selector can already recover the signal from a raw / cheap-op column, so the engineered column adds no genuine structure.
 _MIN_MARGIN = 0.02
-
-# Row threshold above which _build_feats fuses the per-tau (n, 17) mask/select block into one njit(prange) kernel
-# instead of the numpy per-tau loop. The isolated build kernel wins at all n, but an earlier reject found
-# it LOSES end-to-end at small n (build is a tiny fraction of the scan + its prange contends with the MI prange);
-# gated ON only for large n where the build is a real fraction of the scan (validated end-to-end). Env-overridable.
-_GATE_BUILD_NJIT_MIN_N = env_int("MLFRAME_GATE_BUILD_NJIT_MIN_N", 20000, minimum=0)
 
 # Absolute floor the engineered MI must clear ABOVE the permutation-null band (not just `> null_hi`); mirrors _pairwise_modular_fe._MIN_NULL_MARGIN.
 # Guards the cardinality-inflation false positive on a few-class y (a ~10-bin regression/quantized target), where a select/mask column's

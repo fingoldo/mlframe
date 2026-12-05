@@ -98,7 +98,14 @@ Measurement note: the development PC has 4 physical cores and 8 logical CPUs (`o
 
 The rescue constant was the one that sent a measurable share of calls to the slower form on this machine (20000 rows, 8 to 16 columns). The stored measurement overrides it here; the constants stay the fallback on machines that have not been swept. The route entries are `host_route_*` in the tuning cache and are re-measured by the same offline sweep as the other entries.
 
+### The other sites of the scope list, checked on 2026-12-05 and not routed
+
+- `_LBFGS_MIN_WORK` (`_linear_probes.py`): a solver choice, not two forms of one result. With the parallel Newton Hessian of 2026-12-05, L-BFGS ties or beats Newton at every size measured (100000 x 20: 0.07 s against 0.10 s; 50000 x 200: 0.28 s against 0.81 s) and the coefficients differ by up to 3e-6. The gain is a few hundredths of a second per probe and the answers are not identical, so the rule stays as it is.
+- `_GRAM_MAX_COLUMNS` (`_elastic_net_cd.py`): a memory cap (a (p, p) float64 matrix, 128 MB at 4000), not a speed crossover.
+- `_GATE_BUILD_NJIT_MIN_N` (`_conditional_gate_fe.py`): in isolation the njit build wins from 1000 rows (5000 rows: 0.08 ms against 0.58 ms), but the comment on the constant records that the build loses end to end at small n because its threads contend with the MI scan. An isolated sweep would repeat the earlier mistake, so the end-to-end threshold stays. Two unused copies of the constant (`_conditional_gate_fe_helpers.py`, `_conditional_gate_hybrid.py`) are removed.
+- `_SINCOS_MIN_ROWS` (`_fourier_block_host.py`): the crossover on this PC is about 7000 rows against the constant 20000, a difference of tens of microseconds per call.
+- `_DETECT_HEAVY_TAIL_NJIT_MAX_N` (`hermite_fe/_hermite_robust.py`): measured by its own benchmark on the development box and overridable by environment; the call is micro-seconds.
+
 ### Still open
 
-- A pyutilz release (and the pin in `pyproject.toml`) before the mlframe wrappers can be pushed: they import `pyutilz.performance.kernel_tuning.host_routing`.
-- The extra sites of the scope list (`_LBFGS_MIN_WORK`, `_GRAM_MAX_COLUMNS`, the gate-build row threshold, the heavy-tail detection and the sin/cos row thresholds) are not routed yet.
+- The pin is bumped to pyutilz `bcfe10d`; the mlframe commits are not pushed (25-commit rule, CI run pending).
