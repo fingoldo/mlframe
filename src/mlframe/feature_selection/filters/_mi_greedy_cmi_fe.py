@@ -396,13 +396,18 @@ def _support_scorer(y_bin: np.ndarray, z_joint: np.ndarray) -> "Callable":
 _QBIN_DEVICE_MIN_CELLS = 2_000_000  # rows x columns of a block from which the device binner pays (100 columns x 100000 rows: host 0.116 s, device 0.04 s with both transfers)
 
 
-def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
-    """Fill ``codes`` ``(k, n)`` int16 with the codes of the all-finite host block ``v`` ``(k, n)`` from the device twin of ``quantile_bin_block`` (``_qbin_block_gpu.sync_free_qbin_codes_block``, equal to the
-    host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
+def _qbin_device_wanted(dtype: Any, cells: int) -> bool:
+    """Whether a block of ``cells`` values of ``dtype`` is binned on the device: a float32 block from ``_QBIN_DEVICE_MIN_CELLS``; ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
     import os
 
     forced = os.environ.get("MLFRAME_QBIN_COLUMNS_DEVICE", "").strip()
-    if forced == "0" or (forced != "1" and (v.dtype != np.float32 or int(v.size) < _QBIN_DEVICE_MIN_CELLS)):
+    return forced == "1" or (forced != "0" and dtype == np.float32 and cells >= _QBIN_DEVICE_MIN_CELLS)
+
+
+def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
+    """Fill ``codes`` ``(k, n)`` int16 with the codes of the all-finite host block ``v`` ``(k, n)`` from the device twin of ``quantile_bin_block`` (``_qbin_block_gpu.sync_free_qbin_codes_block``, equal to the
+    host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
+    if not _qbin_device_wanted(v.dtype, int(v.size)):
         return False
     try:
         import cupy as cp
@@ -422,6 +427,48 @@ def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
         return False
 
 
+def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.ndarray | None":
+    """The ``(j1 - j0, n)`` int16 codes of the columns ``j0:j1`` of ``X`` when ``X`` is a matrix the frame store or the cell registry can rebuild on the device and every one of those values is finite: the columns
+    come from the stored device copies (not uploaded from the host) and are binned there. ``None`` when ``X`` is not registered, the block is below the device bound, or the device cannot serve it: the caller
+    bins the host block."""
+    n = int(X.shape[0])
+    if X.dtype != np.float32 or np.dtype(_crit_np_dtype()) != X.dtype or n < 2 or not _qbin_device_wanted(X.dtype, n * (j1 - j0)):
+        return None
+    from ._fe_cells_device import cells_of
+    from ._fe_frame_device_store import _enabled, columns_of, device_block
+
+    if not _enabled() or (columns_of(X) is None and cells_of(X) is None):
+        return None
+    try:
+        import cupy as cp
+
+        from ._device_blocks import first_block, run_column_blocks
+        from ._qbin_block_gpu import sync_free_qbin_codes_block
+
+        codes = np.empty((j1 - j0, n), dtype=np.int16)
+
+        def _chunk(lo: int, hi: int) -> None:
+            """Bin the columns ``lo:hi`` of the block from their device copies; ``_NotStoredError`` when a column is not served or not finite."""
+            dev = device_block(X[:, j0 + lo : j0 + hi])
+            if dev is None or not bool(cp.isfinite(dev).all()):
+                raise _NotStoredError
+            v = cp.ascontiguousarray(dev.T)
+            del dev
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
+
+        run_column_blocks(cp, j1 - j0, first_block(cp, j1 - j0, n, int(X.dtype.itemsize), 8), _chunk)
+        return codes
+    except _NotStoredError:
+        return None
+    except Exception as exc:
+        log_throttle(logger, "mi_greedy_cmi_fe_stored_quantile_binning_failed", logging.WARNING, "device quantile binning of stored columns failed (%s: %s); host binner", type(exc).__name__, exc)
+        return None
+
+
+class _NotStoredError(Exception):
+    """A block of columns the frame store does not serve (or that holds a non-finite value): the host path bins it."""
+
+
 def quantile_bin_columns(X: np.ndarray, nbins: int, dtype: Any = np.int64) -> "list[np.ndarray]":
     """``_quantile_bin`` of every column of the host matrix ``X`` ``(n, k)``, as one int64 vector per column (the codes are consumed on the host).
 
@@ -436,6 +483,10 @@ def quantile_bin_columns(X: np.ndarray, nbins: int, dtype: Any = np.int64) -> "l
     block = max(1, (128 << 20) // (np.dtype(dt).itemsize * max(n, 1)))
     for j0 in range(0, k, block):
         j1 = min(k, j0 + block)
+        stored = _qbin_stored_columns(X, int(nbins), j0, j1)
+        if stored is not None:
+            out[j0:j1] = [stored[j].astype(dtype) for j in range(j1 - j0)]
+            continue
         v = np.ascontiguousarray(np.asarray(X[:, j0:j1], dtype=dt).T)
         ok = np.isfinite(v).all(axis=1)
         if ok.any():

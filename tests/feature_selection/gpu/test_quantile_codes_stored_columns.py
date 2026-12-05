@@ -88,3 +88,46 @@ def test_an_unregistered_matrix_takes_the_old_path(monkeypatch):
     monkeypatch.setenv("MLFRAME_QUANTILE_CODES_DEVICE", "1")
     np.testing.assert_array_equal(quantile_bin_batched(arr, 10, np.uint8), expected)
     store.clear_frame_store()
+
+
+def test_quantile_bin_columns_reads_registered_columns_from_the_store(monkeypatch):
+    """``quantile_bin_columns`` of a registered raw matrix bins the stored device columns: the host kernel's codes and no upload of the matrix."""
+    from mlframe.feature_selection.filters._mi_greedy_cmi_fe import quantile_bin_columns
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    X, _ = _data()
+    arr = np.ascontiguousarray(X.to_numpy(dtype=np.float32))
+    with monkeypatch.context() as m:
+        m.setenv("MLFRAME_QBIN_COLUMNS_DEVICE", "0")
+        expected = quantile_bin_columns(arr, 10, dtype=np.int16)
+    store.register_matrix(arr, X, list(X.columns))
+    assert store.frame_matrix(X, list(X.columns), np.float32) is not None
+    monkeypatch.setenv("MLFRAME_QBIN_COLUMNS_DEVICE", "1")
+    seen = _count_uploads(monkeypatch)
+    got = quantile_bin_columns(arr, 10, dtype=np.int16)
+    for a, b in zip(got, expected):
+        np.testing.assert_array_equal(a, b)
+    assert arr.shape not in seen and arr.T.shape not in seen, seen
+    store.clear_frame_store()
+
+
+def test_quantile_bin_columns_bins_registered_cells_on_the_device(monkeypatch):
+    """The cells of a registered expansion are binned from the device build; codes differ from the host kernel's only for values within float32 rounding of an edge."""
+    from mlframe.feature_selection.filters._mi_greedy_cmi_fe import quantile_bin_columns
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    X, y = _data()
+    eng = generate_univariate_basis_features(X, degrees=(2, 3), basis="auto", y=y)
+    host = np.ascontiguousarray(eng.to_numpy(dtype=np.float32))
+    with monkeypatch.context() as m:
+        m.setenv("MLFRAME_QBIN_COLUMNS_DEVICE", "0")
+        expected = quantile_bin_columns(host, 10, dtype=np.int16)
+    cells.register_cells(host, X, list(eng.columns))
+    monkeypatch.setenv("MLFRAME_QBIN_COLUMNS_DEVICE", "1")
+    seen = _count_uploads(monkeypatch)
+    got = quantile_bin_columns(host, 10, dtype=np.int16)
+    assert host.shape not in seen and host.T.shape not in seen, seen
+    assert float(np.mean(np.concatenate(got) != np.concatenate(expected))) < 1e-3
+    store.clear_frame_store()

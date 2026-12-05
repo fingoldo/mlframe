@@ -75,3 +75,6 @@ The expansion the basis memo hands to every orthogonal scorer is the same 30000 
 `quantile_codes_stored_columns` first: each block of at most 256 columns comes from the store (or is built from the stored raw columns) and goes through the resident radix coder.
 100000 x 1000 default: H2D 4490 -> 4130 MB, D2H 847 MB, selection [2, 3, 4], wall 204 s, out-of-memory messages unchanged (2). The float64 matrices of the three-gate scorer take the host kernel and never crossed the bus.
 Codes of engineered cells are computed from the device-built cells, which differ from the host cells by float32 rounding (about 3e-5): a value within that of a bin edge can change bin (test bound: under 0.1% of cells).
+
+`quantile_bin_columns` (the cmim binner) takes the same route: `_qbin_stored_columns` bins the columns of a registered matrix from their device copies in chunks sized by `first_block`, falling back to the host block when a column is not stored or not finite.
+`_shared_quantile_codes` registers the support columns and the engineered cells. 100000 x 1000 default: H2D 4130 -> 3890 MB, D2H 849 MB, selection [2, 3, 4], wall 203 s, out-of-memory messages unchanged (2).
