@@ -590,7 +590,8 @@ def _column_memo_keys(X: Any, y: Any, nbins: int, rank_binning: bool) -> "Option
         return None
     from .._fe_resident_operands import operand_signature
 
-    y_sig = operand_signature(np.ascontiguousarray(y).ravel())
+    y_flat = np.ascontiguousarray(y).ravel()
+    y_sig = operand_signature(y_flat.astype(np.int64, copy=False) if y_flat.dtype.kind in "iub" else y_flat)  # integer labels of any width are one key
     return [("raw_col_mi", operand_signature(np.ascontiguousarray(X[:, j])), y_sig, int(nbins), bool(rank_binning)) for j in range(X.shape[1])]
 
 

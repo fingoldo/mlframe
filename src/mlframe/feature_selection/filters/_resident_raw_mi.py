@@ -120,12 +120,28 @@ def resident_raw_baseline_mi(
         # the (n, k) matrix is stacked on the card in column blocks that fit the pool: the MI of a column does not depend on the others, and a whole-matrix stack of a wide frame (240 MB at 50000 x 1200) did not fit
         # the slot pool beside the cached operands, which sent the whole baseline to the host
         out = np.empty(k, dtype=_crit_np_dtype())
-        width = _block_width(n, k)
-        for j0 in range(0, k, width):
-            j1 = min(k, j0 + width)
-            names_b = _names[j0:j1] if (_names is not None and len(_names) == k) else None
-            key_b = role_key if (j0 == 0 and j1 == k) else (role_key, j0, j1)
-            Xd = assemble_resident_matrix(host[:, j0:j1] if (j0 or j1 < k) else host, names_b, key_b, dtype=crit_float_dtype())
+        # the plug-in MI of a column is the one ``_mi_classif_batch`` stores per column (same estimator, labels, nbins and binning): the columns an earlier scorer of this fit already scored are not scored again
+        from ._fe_resident_operands import column_mi_lookup, column_mi_store
+        from ._orthogonal_univariate_fe._orth_mi_backends import _column_memo_keys
+
+        memo_keys = _column_memo_keys(host, _yi, int(nbins), bool(rank_binning))
+        known = column_mi_lookup(memo_keys) if memo_keys is not None else [None] * k
+        todo = np.asarray([j for j, v in enumerate(known) if v is None], dtype=np.int64)
+        for j, v in enumerate(known):
+            if v is not None:
+                out[j] = v
+        if todo.size == 0:
+            return out
+        if todo.size < k:
+            host = np.ascontiguousarray(host[:, todo])
+            _names = tuple(_names[j] for j in todo) if (_names is not None and len(_names) == k) else None
+            role_key = (role_key, "unknown_columns", tuple(int(j) for j in todo[:8]), int(todo.size))
+        width = _block_width(n, int(todo.size))
+        for j0 in range(0, int(todo.size), width):
+            j1 = min(int(todo.size), j0 + width)
+            names_b = _names[j0:j1] if (_names is not None and len(_names) == todo.size) else None
+            key_b = role_key if (j0 == 0 and j1 == todo.size) else (role_key, j0, j1)
+            Xd = assemble_resident_matrix(host[:, j0:j1] if (j0 or j1 < todo.size) else host, names_b, key_b, dtype=crit_float_dtype())
             if rank_binning:
                 from ._gpu_resident_rank_bin import plugin_mi_classif_batch_rank_cuda_resident
 
@@ -134,7 +150,10 @@ def resident_raw_baseline_mi(
                     return None  # rank resident path unavailable -> host fallback (caller takes the CPU njit rank MI).
             else:
                 part = _plugin_mi_classif_batch_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls)
-            out[j0:j1] = np.asarray(part, dtype=_crit_np_dtype())
+            got = np.asarray(part, dtype=_crit_np_dtype())
+            out[todo[j0:j1] if todo.size < k else slice(j0, j1)] = got
+            if memo_keys is not None:
+                column_mi_store([memo_keys[int(j)] for j in (todo[j0:j1] if todo.size < k else range(j0, j1))], got.tolist())
             del Xd
         return out
     except Exception as _exc:
