@@ -16,7 +16,7 @@ import contextlib
 import logging
 import os
 import time
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .. import _stage_ledger as stage_ledger
 from .._fe_plan import plan
@@ -77,7 +77,7 @@ def _plan_report(group: str, first: Any, replans: int, stages: "dict[str, dict[s
     )
 
 
-def _slot_budgets(machines: Sequence[str], demands: Sequence[dict], capacity: dict) -> "list[int | None]":
+def _slot_budgets(machines: Sequence[str], demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float]) -> "list[int | None]":
     """The pool budget of every stage's device slot: its planned memory demand scaled by what the stages that can run together leave of the card (``None`` for a host stage).
 
     The memory of a card used to be split among all the stages placed on it, but the dispatcher runs a few of them at a time (cores and the interpreter lock bound it), so each pool got a fraction of what it
