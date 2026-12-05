@@ -244,6 +244,25 @@ def _cache_allocator(cp: Any) -> Any:
     return cp.cuda.using_allocator(pool.malloc)
 
 
+#: Largest narrow + wide pair (bytes) of one operand that is widened on the device: both are alive at once there, so a big array keeps the host-side conversion.
+_DEVICE_WIDEN_MAX_BYTES = 64 << 20
+
+
+def _widens_on_device(src: Any, target: Any) -> bool:
+    """Whether the host array ``src`` is best converted to ``target`` on the device: the conversion is an exact widening (``float32`` to ``float64``, ``int8`` to ``int64``) and the narrow plus the wide copy
+    are small enough to sit on the device together. The bus then carries the narrow bytes."""
+    s, t = _np.dtype(src.dtype), _np.dtype(target)
+    return bool(s != t and s.itemsize < t.itemsize and _np.can_cast(s, t, "safe") and int(src.size) * (s.itemsize + t.itemsize) <= _DEVICE_WIDEN_MAX_BYTES)
+
+
+def _upload_as(cp: Any, src: Any, target: Any, contiguous: bool = True) -> Any:
+    """The device array of the host array ``src`` as ``target``: an exact widening happens on the device (the narrow bytes cross the bus), anything else is converted on the host first."""
+    if _widens_on_device(src, target):
+        return cp.asarray(_np.ascontiguousarray(src) if contiguous else src).astype(target)
+    host = src.astype(target, copy=False)
+    return cp.asarray(_np.ascontiguousarray(host) if contiguous else host)
+
+
 def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool = True) -> Any:
     """Return a cached device copy of host ``arr`` (uploaded ONCE per fit), keyed on its CONTENT.
 
@@ -280,8 +299,7 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
     target = np.dtype(dtype) if dtype is not None else src.dtype
 
     if _disabled():
-        host = src.astype(target, copy=False)
-        return cp.asarray(np.ascontiguousarray(host) if contiguous else host)
+        return _upload_as(cp, src, target, contiguous)
 
     # The key is the content of the array the caller passed, with its dtype and the target dtype: the conversion is a pure function of those, so equal keys
     # give equal device bytes. Hashing the caller's array (not the converted copy) lets ``_content_hash_memoized`` serve a fit-constant column passed again by
@@ -293,11 +311,8 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
         if g is not None:
             _FE_RESIDENT_OPERANDS.move_to_end(sig)  # LRU: this content is hot
             return g
-    host = src.astype(target, copy=False)
-    if contiguous:
-        host = np.ascontiguousarray(host)
     with _cache_allocator(cp):
-        g = cp.asarray(host)
+        g = _upload_as(cp, src, target, contiguous)
     return _insert_resident(cp, sig, g)
 
 
@@ -372,11 +387,15 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None) -> list:
         if len(group) == 1:
             j = group[0]
             with _cache_allocator(cp):
-                single = cp.asarray(np.ascontiguousarray(srcs[j].astype(targets[j], copy=False)))
+                single = _upload_as(cp, srcs[j], targets[j])
             out[j] = _insert_resident(cp, sigs[j], single)
             continue
         with _cache_allocator(cp):
-            block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
+            first = srcs[group[0]]
+            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= _DEVICE_WIDEN_MAX_BYTES:
+                block = cp.asarray(np.stack([srcs[j] for j in group])).astype(targets[group[0]])  # one host-to-device copy of the narrow bytes, widened here (exact)
+            else:
+                block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
             copies = [block[r].copy() for r in range(len(group))]
         for j, one in zip(group, copies):
             out[j] = _insert_resident(cp, sigs[j], one)
