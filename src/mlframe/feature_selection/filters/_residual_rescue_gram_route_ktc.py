@@ -17,7 +17,7 @@ _SALT = 1
 
 
 def _sweep_inputs(dims: dict) -> tuple:
-    """A standardised float64 design of the cell's rows and columns and one target (fixed seed)."""
+    """A standardised double-precision design of the cell's rows and columns and one target (fixed seed)."""
     rng = np.random.default_rng(0)
     n, p = int(dims["n"]), int(dims["p"])
     A = rng.standard_normal((n, p))

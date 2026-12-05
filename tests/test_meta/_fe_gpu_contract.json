@@ -461,6 +461,7 @@
     "_family_maxt_gate_modular_device": "Orchestration only: generates the modular candidate codes with the resident coder, packs them with the bit-set pack kernel and scores them with the family null kernels (all registered and profiled in their own modules); it adds no kernel of its own.",
     "_fe_accuracy_gate_newton_route_ktc": "Host route table only: registers the measured choice between host forms of the Newton Hessian with the kernel-tuning cache (pyutilz host_route); the numeric kernels are the host forms themselves, profiled in their own modules.",
     "_fe_credit_parsimony_route_ktc": "Host route table only: registers the measured choice between host forms of the credit-parsimony out-of-fold fit with the kernel-tuning cache (pyutilz host_route); the numeric kernels are the host forms themselves, profiled in their own modules.",
+    "_orth_pretransform_twin_gpu": "Pre-transform stage of the routing device path, which the basis_cells tuner entry (use_device_cells) already dispatches: one fused kernel makes the (source column, pre-transform) matrix from the uploaded source columns, so it has no entry or host twin of its own (the host builder is apply_orth_pre_transform); profiled in audits/2026-10-22/profiles/_orth_pretransform_twin_gpu.md.",
     "_fe_probe_ridge_route_ktc": "Host route table only: registers the measured choice between host forms of the probe-ridge normal equations with the kernel-tuning cache (pyutilz host_route); the numeric kernels are the host forms themselves, profiled in their own modules."
   },
   "pending": [],

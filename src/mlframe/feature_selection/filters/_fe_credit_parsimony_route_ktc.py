@@ -33,7 +33,9 @@ def oof_njit_form(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.nd
     # Intentional float64: the ridge system is formed and solved in double precision, as the BLAS form does
     return np.asarray(
         oof_squared_error_njit(
+            # Intentional float64: the host forms solve in double precision, so the sweep inputs are double
             np.ascontiguousarray(design, dtype=np.float64),
+            # Intentional float64: the host forms solve in double precision, so the sweep inputs are double
             np.ascontiguousarray(y, dtype=np.float64),
             np.ascontiguousarray(folds, dtype=np.int64),
             _site.RIDGE,

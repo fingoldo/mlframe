@@ -20,7 +20,7 @@ NJIT_MAX_COLUMNS = 24
 
 @njit(cache=True, nogil=True, parallel=True)
 def _centred_normal_equations_njit(A, T, nchunk):
-    """``(gram, rhs, x_mean, y_mean)`` of the centred columns ``A`` (rows, p) and targets ``T`` (rows, t), float64: the column means by one parallel pass over row chunks, then the centred cross-products of the upper triangle (mirrored at the end)."""
+    """``(gram, rhs, x_mean, y_mean)`` of the centred columns ``A`` (rows, p) and targets ``T`` (rows, t), double-precision: the column means by one parallel pass over row chunks, then the centred cross-products of the upper triangle (mirrored at the end)."""
     n, p = A.shape
     t = T.shape[1]
     step = (n + nchunk - 1) // nchunk
@@ -63,7 +63,7 @@ def _centred_normal_equations_blas(A: np.ndarray, T: np.ndarray) -> "tuple[np.nd
 
 
 def _centred_normal_equations(A: np.ndarray, T: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
-    """``(gram, rhs, x_mean, y_mean)`` of float64 columns ``A`` (rows, p) and targets ``T`` (rows, t): the parallel njit passes or BLAS, as the machine's measured route says
+    """``(gram, rhs, x_mean, y_mean)`` of double-precision columns ``A`` (rows, p) and targets ``T`` (rows, t): the parallel njit passes or BLAS, as the machine's measured route says
     (``_fe_probe_ridge_route_ktc``; until it is measured, the njit passes up to ``NJIT_MAX_COLUMNS`` columns)."""
     from ._fe_probe_ridge_route_ktc import normal_equations_route
 

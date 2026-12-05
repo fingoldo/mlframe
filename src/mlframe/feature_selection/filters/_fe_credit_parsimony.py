@@ -79,6 +79,7 @@ def oof_squared_error(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> n
         # Intentional float64: the ridge system is formed and solved in double precision, as the BLAS form does
         return np.asarray(
             oof_squared_error_njit(
+                # Intentional float64: the host ridge fit solves in double precision, as the device twin's double module
                 np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), np.ascontiguousarray(folds, dtype=np.int64), RIDGE, FOLDS, 4 * get_num_threads()
             )
         )

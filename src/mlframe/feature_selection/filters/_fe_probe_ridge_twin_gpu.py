@@ -84,10 +84,11 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "auto", 
     """Device twin of ``fit_ridge_closed_form(X, y, alpha)``: ``(weights, intercept)`` as a device array and a float, or ``None`` on a singular or non-finite fit.
 
     ``real`` is the value type of the design on the device: ``"auto"`` keeps a float32 design in float32 (half the bytes over the bus; the kernels widen every value to 64 bits, which is what the host
-    does to the same values), anything else is carried as float64. The target is always float64."""
+    does to the same values), anything else is carried as double-precision. The target is always double-precision."""
     import cupy as cp
 
     if real == "auto":
+        # Intentional float64: the pivots, the column sums and the penalty of the centred Gram are double precision, as the host's
         real = "float" if np.dtype(getattr(X, "dtype", np.float64)) == np.float32 else "double"
     # Intentional float64: the normal equations square the conditioning of the columns, so they are formed and solved in double precision
     dtype = cp.float64 if real == "double" else cp.float32
@@ -122,15 +123,19 @@ def fit_ridge_closed_form_dev(X: Any, y: Any, alpha: float, real: str = "auto", 
         if pivot_x is None:
             pivot_x = cp.ascontiguousarray(A.mean(axis=0))
             pivot_y = float(tt.mean())
+        # Intentional float64: the pivots, the column sums and the penalty of the centred Gram are double precision, as the host's
         col_sum += A.sum(axis=0, dtype=cp.float64)
+        # Intentional float64: the pivots, the column sums and the penalty of the centred Gram are double precision, as the host's
         y_sum += float(tt.sum(dtype=cp.float64))
         if split:
             # row chunks across blocks: the serial form launches 272 threads that each walk every row
+            # Intentional float64: the pivots, the column sums and the penalty of the centred Gram are double precision, as the host's
             _kernel(cp, real, "ridge_centred_gram_split")((256,), (p * (p + 1),), (A, tt, cp.int64(r1 - r0), cp.int32(p), pivot_x, np.float64(pivot_y), Bd))  # launch-ok: one thread per (i, j) entry, rows split over 256 blocks; the kernel keeps no per-block layout
         else:
             B = cp.empty((p, p + 1), dtype=cp.float64)  # Intentional float64: the Gram entries are written in double precision
             total = p * (p + 1)
             threads = threads_for(_kernel(cp, real), total)
+            # Intentional float64: the pivots, the column sums and the penalty of the centred Gram are double precision, as the host's
             _kernel(cp, real)(((total + threads - 1) // threads,), (threads,), (A, tt, cp.int64(n), cp.int32(p), pivot_x, np.float64(pivot_y), np.float64(alpha), B))
     mu64 = col_sum / n  # Intentional float64: the means are carried in double precision
     ym = y_sum / n

@@ -324,7 +324,7 @@ def _codes_by_bisection(v, a, inclusive):
 
 
 def x_codes_host(v: np.ndarray, nbins: int = 10) -> np.ndarray:
-    """Host codes of a finite float64 column, equal to ``_wavelet_basis_fe._x_codes``: the rank among the distinct values when there are at most ``nbins`` of them, else the digitize code against the
+    """Host codes of a finite double-precision column, equal to ``_wavelet_basis_fe._x_codes``: the rank among the distinct values when there are at most ``nbins`` of them, else the digitize code against the
     ``nbins - 1`` interior linear quantiles. The distinct count stops at the first value past the cap (no full sort of a continuous column); the quantile edges stay numpy's (one partition); the per-element
     code is a parallel bisection.
     """
@@ -337,7 +337,7 @@ def x_codes_host(v: np.ndarray, nbins: int = 10) -> np.ndarray:
 
 @njit(cache=True, nogil=True, parallel=True)
 def gram_rhs_njit(A, B, nchunk):
-    """``(A'A, A'B)`` of a float64 design ``A`` (rows, p) and target ``B`` (rows, t): row chunks summed in parallel over the upper triangle, mirrored at the end.
+    """``(A'A, A'B)`` of a double-precision design ``A`` (rows, p) and target ``B`` (rows, t): row chunks summed in parallel over the upper triangle, mirrored at the end.
 
     Faster than BLAS ``A.T @ A`` for a narrow design on few rows (p up to about 16 at 10k rows); BLAS wins for wide designs.
     """
@@ -364,7 +364,7 @@ def gram_rhs_njit(A, B, nchunk):
 
 @njit(cache=True, nogil=True, parallel=True)
 def oof_squared_error_njit(design, y, folds, ridge, n_folds, nchunk):
-    """Per-row out-of-fold squared error of a ridge fit of ``y`` on an intercept and ``design`` (float64), folds given by ``folds`` (0..n_folds-1).
+    """Per-row out-of-fold squared error of a ridge fit of ``y`` on an intercept and ``design`` (double-precision), folds given by ``folds`` (0..n_folds-1).
 
     One parallel pass over row chunks accumulates, per fold, the held-out Gram and moment of ``[1, design, y]``; each fold's training system is the total minus its held-out part plus the ridge penalty
     ``ridge * n`` on the slopes, solved with ``np.linalg.solve``; a second parallel pass gives each row's squared error under its own fold's weights. Faster than the BLAS form up to about 64 design columns.
@@ -413,7 +413,7 @@ def oof_squared_error_njit(design, y, folds, ridge, n_folds, nchunk):
 
 @njit(cache=True, nogil=True, parallel=True)
 def sir_moments_njit(X, lab, n_slices, nchunk):
-    """Mean, covariance and between-slice covariance of a float64 matrix ``X`` (rows, p) whose rows carry slice labels ``lab`` in ``0..n_slices-1``: ``(mean, Sigma, M)`` as the SIR fit forms them.
+    """Mean, covariance and between-slice covariance of a double-precision matrix ``X`` (rows, p) whose rows carry slice labels ``lab`` in ``0..n_slices-1``: ``(mean, Sigma, M)`` as the SIR fit forms them.
 
     Two parallel passes over row chunks: the column sums per slice (the mean, the slice means and counts), then the centred cross-products of the upper triangle (mirrored at the end), so the covariance is
     centred before it is summed, as the host's ``Xc.T @ Xc`` is. ``M = sum_h (n_h / n) (mean_h - mean)(mean_h - mean)'`` over the non-empty slices.
@@ -459,7 +459,7 @@ def sir_moments_njit(X, lab, n_slices, nchunk):
 
 @njit(cache=True, nogil=True, parallel=True)
 def huber_residual_njit(B, y, coef):
-    """``y - B @ coef`` of a float64 design ``B`` (rows, d), summed column by column per row, in parallel over the rows."""
+    """``y - B @ coef`` of a double-precision design ``B`` (rows, d), summed column by column per row, in parallel over the rows."""
     n, d = B.shape
     out = np.empty(n)  # Intentional float64: residuals of a double precision solve
     for i in prange(n):
@@ -472,7 +472,7 @@ def huber_residual_njit(B, y, coef):
 
 @njit(cache=True, nogil=True, parallel=True)
 def huber_normal_njit(B, y, resid, rw, has_rw, thr, nchunk):
-    """Huber-weighted normal equations ``(G, b)`` of a float64 design ``B`` (rows, d): ``G = sum w x x'`` and ``b = sum w x y`` with ``w = min(1, thr / |resid|) * rw`` (``rw`` read only when ``has_rw``), the
+    """Huber-weighted normal equations ``(G, b)`` of a double-precision design ``B`` (rows, d): ``G = sum w x x'`` and ``b = sum w x y`` with ``w = min(1, thr / |resid|) * rw`` (``rw`` read only when ``has_rw``), the
     upper triangle summed over row chunks in parallel and mirrored at the end. ``thr = inf`` gives the plain (``rw``-weighted) normal equations."""
     n, d = B.shape
     step = (n + nchunk - 1) // nchunk

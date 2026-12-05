@@ -70,14 +70,14 @@ def _project(Xc: np.ndarray, v: np.ndarray) -> np.ndarray:
 
 
 def _sir_moments_njit_form(X64: np.ndarray, slice_labels: np.ndarray, n_slices: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
-    """``(x_mean, Sigma, M)`` of the float64 columns ``X64`` by the parallel njit moment passes; ``slice_labels`` are the dense slice ids ``0 .. n_slices - 1``."""
+    """``(x_mean, Sigma, M)`` of the double-precision columns ``X64`` by the parallel njit moment passes; ``slice_labels`` are the dense slice ids ``0 .. n_slices - 1``."""
     from ._numba_utils_fe_kernels import sir_moments_njit
 
     return sir_moments_njit(np.ascontiguousarray(X64), np.ascontiguousarray(slice_labels, dtype=np.int64), int(n_slices), 4 * get_num_threads())  # type: ignore[no-any-return]
 
 
 def _sir_moments_blas_form(X64: np.ndarray, slice_labels: np.ndarray, n_slices: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
-    """``(x_mean, Sigma, M)`` of the float64 columns ``X64`` by BLAS products and one mean per slice."""
+    """``(x_mean, Sigma, M)`` of the double-precision columns ``X64`` by BLAS products and one mean per slice."""
     n, p = X64.shape
     x_mean = X64.mean(axis=0)
     Xc = X64 - x_mean

@@ -107,7 +107,7 @@ def _order_stats_f32(a: np.ndarray, ks: np.ndarray, nchunk: int) -> np.ndarray:
 
 @njit(parallel=True, nogil=True, cache=True)
 def _order_stats_f64(a: np.ndarray, ks: np.ndarray, nchunk: int) -> np.ndarray:
-    """Values of the ascending, distinct ranks ``ks`` (0-based) of the finite float64 column ``a``."""
+    """Values of the ascending, distinct ranks ``ks`` (0-based) of the finite double-precision column ``a``."""
     n = a.shape[0]
     bits = a.view(np.uint64)
     step = (n + nchunk - 1) // nchunk
@@ -140,7 +140,7 @@ def _order_stats_f64(a: np.ndarray, ks: np.ndarray, nchunk: int) -> np.ndarray:
 
 
 def _linear_quantiles(a: np.ndarray, qs: np.ndarray) -> np.ndarray:
-    """``np.quantile(a, qs)`` for a contiguous finite float32 / float64 column by the parallel order-statistic kernels."""
+    """``np.quantile(a, qs)`` for a contiguous finite float32 / double-precision column by the parallel order-statistic kernels."""
     n = a.shape[0]
     virtual = (n - 1) * qs
     prev = np.floor(virtual)
@@ -187,9 +187,11 @@ def _self_check(dtype: np.dtype) -> bool:
 
 
 def finite_quantile(a: np.ndarray, qs: np.ndarray) -> np.ndarray:
-    """``np.quantile(a, qs)`` of an all-finite 1-D column, multi-core for a large float32 / float64 column (same values), numpy otherwise."""
+    """``np.quantile(a, qs)`` of an all-finite 1-D column, multi-core for a large float32 / double-precision column (same values), numpy otherwise."""
     a = np.asarray(a)
+    # Intentional float64: the quantile points are taken in double precision, as np.quantile does
     qs = np.asarray(qs, dtype=np.float64)
+    # Intentional float64: the quantile points are taken in double precision, as np.quantile does
     if a.ndim != 1 or a.size < _PARALLEL_MIN_N or a.dtype not in (np.float32, np.float64) or qs.ndim != 1 or not _self_check(a.dtype):
         return np.asarray(np.quantile(a, qs))
     return _linear_quantiles(np.ascontiguousarray(a), qs)

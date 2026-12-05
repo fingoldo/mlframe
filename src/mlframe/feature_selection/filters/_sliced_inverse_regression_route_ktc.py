@@ -18,7 +18,7 @@ _SALT = 1
 
 
 def _sweep_inputs(dims: dict) -> tuple:
-    """A float64 matrix of the cell's rows and columns and dense slice labels of ten slices (fixed seed)."""
+    """A double-precision matrix of the cell's rows and columns and dense slice labels of ten slices (fixed seed)."""
     rng = np.random.default_rng(0)
     n, p = int(dims["n"]), int(dims["p"])
     X = rng.standard_normal((n, p))

@@ -158,7 +158,7 @@ _GRAM_RANK_CUTOFF = (
 
 
 def _gram_rhs_njit_form(A64: np.ndarray, B: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
-    """``(A'A, A'B)`` of the float64 design ``A64`` by the parallel njit pass; the right-hand side comes back two-dimensional."""
+    """``(A'A, A'B)`` of the double-precision design ``A64`` by the parallel njit pass; the right-hand side comes back two-dimensional."""
     from ._numba_utils_fe_kernels import gram_rhs_njit
 
     return gram_rhs_njit(np.ascontiguousarray(A64), np.ascontiguousarray(B, dtype=np.float64).reshape(A64.shape[0], -1), 4 * get_num_threads())  # type: ignore[no-any-return]  # Intentional float64: as above
