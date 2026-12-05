@@ -52,4 +52,6 @@ Columns are keyed by (frame, column name): a host matrix built from a frame is r
 | 100000 x 1000 (`frame_store_ab.py`, off first) | off | 204.7 s | 9614 MB | 872 MB | [2, 3, 4] |
 | 100000 x 1000 | on | 193.7 s | 8975 MB | 844 MB | [2, 3, 4] |
 
-The earlier 400 MB store at 100000 x 1000 cost 56 s (277 s against 221 s); now the wall is level with the off side, the order of the two runs (off first, cold caches) is worth up to 30 s of noise at this size, so no wall win is claimed. The H2D saving is 638 MB, about 0.1 s of bus time. The store still holds device memory beside the stage pools, so it stays opt-in (`MLFRAME_FE_FRAME_STORE=1`).
+The earlier 400 MB store at 100000 x 1000 cost 56 s (277 s against 221 s); now the wall is level with the off side, the order of the two runs (off first, cold caches) is worth up to 30 s of noise at this size, so no wall win is claimed. The H2D saving is 638 MB, about 0.1 s of bus time.
+
+Further A/B with the sites wired (`frame_store_ab.py`, off first): 100000 x 100 wall 40.2 / 40.6 s, H2D 1437 -> 1322 MB; 20000 x 1000 wall 148.3 / 138.0 s, H2D 5040 -> 4394 MB; the store never lost on wall and saved 7 to 13 percent of the bytes. It is therefore on by default for frames that fit its budget (15 percent of the device memory; `frame_fits`), `MLFRAME_FE_FRAME_STORE=0` switches it off, `1` forces it for any size. Default fit at 100000 x 1000: H2D 8575 MB against 9614 MB off, D2H 843 MB, wall 212.6 s against 185.6 to 204.7 s off (the run-to-run spread at this size is of that order), selection [2, 3, 4] in both.

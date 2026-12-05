@@ -8,11 +8,11 @@ of the frame's block (``X[c].to_numpy()`` of a numpy-backed pandas frame) has th
 entry is dropped. A 257-element sample of the live column is compared on every hit, so a column refilled in place is re-uploaded. Entries sit in a device pool of their own, outside the memory limit of the
 stage pools, and are bounded by ``_FRAME_FRACTION`` of the device memory (the coldest go first).
 
-Measured 2026-12-05 at 100000 x 1000 on the 4 GB card (``audits/2026-12-05/raw_column_residency_experiment.md``): off by default. The stored 400 MB leaves 1.2 to 1.7 GB of free memory to the stage pools,
-the family pass of the code batches then runs on the host (D2H 1.0 to 4.7 GB) and the fit takes 277 s against 221 s; the stages also hold their own copies of the frame (a subsample, a cast), each a
-different owner, so the dedup is smaller than the frame count suggests.
+Measured 2026-12-05 on the 4 GB card (``audits/2026-12-05/raw_column_residency_experiment.md``): with only three sites reading through the store, 400 MB of it at 100000 x 1000 cost 56 s (the family pass of the
+code batches ran on the host). With the sites wired by (frame, column name) the same fit takes as long as without it and sends 6 to 13 percent fewer bytes (100000 x 100, 250, 1000 and 20000 x 1000).
+It is therefore on by default for frames that fit its budget (``frame_fits``); ``MLFRAME_FE_FRAME_STORE=0`` switches it off and ``1`` forces it for any frame size.
 
-``frame_columns`` returns ``None`` whenever the store does not apply (cupy missing, a column that is not a view, the store not switched on by ``MLFRAME_FE_FRAME_STORE=1``), and the caller then uploads as before.
+``frame_columns`` returns ``None`` whenever the store does not apply (cupy missing, a column that is not a view, the store switched off by ``MLFRAME_FE_FRAME_STORE=0``), and the caller then uploads as before.
 """
 
 from __future__ import annotations
@@ -42,11 +42,34 @@ _BYTES = [0]
 _POOL: dict = {}
 
 
-def _enabled() -> bool:
-    """Whether the store is on: opt-in with ``MLFRAME_FE_FRAME_STORE=1``. Measured at 100000 x 1000 on the 4 GB card it cost more than it saved (see the module note)."""
+def _mode() -> str:
+    """``"on"`` / ``"off"`` / ``"auto"`` from ``MLFRAME_FE_FRAME_STORE`` (``1`` / ``0`` / unset or ``auto``)."""
     import os
 
-    return os.environ.get("MLFRAME_FE_FRAME_STORE", "0").strip().lower() in ("1", "true", "on", "yes")
+    raw = os.environ.get("MLFRAME_FE_FRAME_STORE", "auto").strip().lower()
+    if raw in ("1", "true", "on", "yes"):
+        return "on"
+    return "off" if raw in ("0", "false", "off", "no") else "auto"
+
+
+def _enabled() -> bool:
+    """Whether the store may be used at all (``MLFRAME_FE_FRAME_STORE`` is not ``0``); whether a frame of a given size uses it is :func:`frame_fits`."""
+    return _mode() != "off"
+
+
+def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
+    """Whether a frame of ``n_rows`` x ``n_cols`` cells is served by the store: always with ``MLFRAME_FE_FRAME_STORE=1``, never with ``0``, and by default when the frame fits the store's budget
+    (``_FRAME_FRACTION`` of the device memory), so that the stored columns do not push each other out and the stage pools keep their room."""
+    mode = _mode()
+    if mode != "auto":
+        return mode == "on"
+    try:
+        import cupy as cp
+
+        return int(n_rows) * int(n_cols) * int(itemsize) <= _budget(cp)
+    except Exception as exc:  # no device: nothing to store
+        logger.debug("frame store size gate: no device (%s: %s)", type(exc).__name__, exc)
+        return False
 
 
 def _owner(a: np.ndarray) -> "np.ndarray | None":
@@ -181,6 +204,8 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
     try:
         import cupy as cp
 
+        if not frame_fits(len(frame), frame.shape[1], np.dtype(dtype).itemsize if dtype is not None else 4):
+            return None
         views = [frame[c].to_numpy() for c in names]
     except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
@@ -207,7 +232,7 @@ def register_matrix(host: np.ndarray, frame: Any, names: Sequence[Any]) -> None:
     """Record that column ``j`` of the host matrix ``host`` (rows, columns) is ``frame[names[j]]`` in the dtype of ``host``: the key ``(frame, column name)`` of its columns. Sites that upload a block of ``host``
     (:func:`upload_block`) then read the stored device columns of the frame instead of crossing the bus again. A no-op unless the store is on; a matrix that is not 2-D, a frame that cannot be weakly
     referenced or a name count that differs from the column count are ignored."""
-    if not _enabled() or host.ndim != 2 or len(names) != host.shape[1]:
+    if host.ndim != 2 or len(names) != host.shape[1] or not frame_fits(host.shape[0], host.shape[1], host.dtype.itemsize):
         return
     root = _root(host)
     try:
@@ -315,4 +340,4 @@ def clear_frame_store() -> None:
         pool.free_all_blocks()
 
 
-__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_matrix", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]
+__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_fits", "frame_matrix", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]

@@ -91,11 +91,28 @@ def test_a_dead_owner_drops_its_entries():
     assert fs._BYTES[0] == 0 and not fs._STORE
 
 
-def test_off_unless_switched_on(monkeypatch):
-    """Without ``MLFRAME_FE_FRAME_STORE=1`` every call declines."""
-    monkeypatch.delenv("MLFRAME_FE_FRAME_STORE")
+def test_off_when_switched_off(monkeypatch):
+    """With ``MLFRAME_FE_FRAME_STORE=0`` every call declines."""
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
     X = _frame()
     assert fs.frame_columns([X["c0"].to_numpy()]) is None
+    assert fs.frame_matrix(X, ["c0"], np.float32) is None
+    assert not fs.frame_fits(10, 10)
+
+
+def test_by_default_a_frame_is_served_when_it_fits_the_budget_and_not_when_it_does_not(monkeypatch):
+    """Unset, the store serves a frame whose cells fit its budget (a share of the device memory) and declines a larger one; ``1`` forces any size."""
+    monkeypatch.delenv("MLFRAME_FE_FRAME_STORE")
+    X = _frame()
+    assert fs.frame_matrix(X, ["c0", "c1"], np.float32) is not None
+    monkeypatch.setattr(fs, "_budget", lambda _cp: 1000)
+    assert not fs.frame_fits(len(X), X.shape[1])
+    assert fs.frame_matrix(X, ["c0", "c1"], np.float32) is None
+    host = X.to_numpy(dtype=np.float32).copy()
+    fs.register_matrix(host, X, list(X.columns))
+    assert fs.device_block(host[:, :2]) is None
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    assert fs.frame_fits(len(X), X.shape[1])
 
 
 def _host_matrix(X: pd.DataFrame) -> np.ndarray:
