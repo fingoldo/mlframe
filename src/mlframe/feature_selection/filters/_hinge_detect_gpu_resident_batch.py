@@ -37,7 +37,7 @@ result cached per (n, K) so repeat calls at the same shape skip re-benching."""
 from __future__ import annotations
 
 import logging
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 import numpy as np
 from mlframe.utils.log_throttle import log_throttle
@@ -105,19 +105,26 @@ def _precheck_block_width(cp, n: int, itemsize: int) -> int:
     return max(16, int(room // (3 * 14 * max(1, n) * max(8, itemsize)))) if room > 0 else 256
 
 
-def _blocked_precheck(cp, x_cols, n: int, yg, precheck_qs, precheck_min_sse_drop: float, min_seg_rows: int):
-    """Host ``(K,)`` bool array of the plausibility precheck, the columns uploaded and checked in blocks that fit the pool (every column's verdict depends on that column alone, so the blocks agree with one whole-matrix pass); None for a ragged column."""
+def _blocked_precheck(cp, x_cols, n: int, yg, precheck_qs, precheck_min_sse_drop: float, min_seg_rows: int, frame=None, names=None):
+    """Host ``(K,)`` bool array of the plausibility precheck, the columns uploaded and checked in blocks that fit the pool (every column's verdict depends on that column alone, so the blocks agree with one whole-matrix pass); None for a ragged column. ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``) let a block come from the frame store."""
     dtype = _crit_np_dtype()
     width = _precheck_block_width(cp, n, np.dtype(dtype).itemsize)
     parts = []
     for j0 in range(0, len(x_cols), width):
         block = x_cols[j0 : j0 + width]
+        if any(np.asarray(xc).size != n for xc in block):
+            return None
+        stored = None
+        if frame is not None and names is not None:
+            from ._fe_frame_device_store import frame_matrix
+
+            stored = frame_matrix(frame, list(names[j0 : j0 + width]), dtype)  # the frame store's columns when it holds them
+        if stored is not None:
+            parts.append(_batched_precheck_gpu(cp, stored, yg, precheck_qs, precheck_min_sse_drop, min_seg_rows))
+            continue
         X_host = np.empty((n, len(block)), dtype=dtype)
         for j, xc in enumerate(block):
-            xj = np.asarray(xc, dtype=dtype).ravel()
-            if xj.size != n:
-                return None
-            X_host[:, j] = xj
+            X_host[:, j] = np.asarray(xc, dtype=dtype).ravel()
         parts.append(_batched_precheck_gpu(cp, cp.asarray(X_host), yg, precheck_qs, precheck_min_sse_drop, min_seg_rows))
         del X_host
     return np.concatenate(parts) if parts else np.zeros(0, dtype=bool)
@@ -137,6 +144,8 @@ def detect_hinge_breakpoints_gpu_batch(
     min_rows: int,
     min_seg_rows: int,
     scan_on_train_rows: bool = True,
+    frame: Any = None,
+    names: "Sequence[Any] | None" = None,
 ) -> Optional[list]:
     """Batched twin of ``detect_hinge_breakpoints_gpu``: runs the plausibility precheck for EVERY column
     in ``x_cols`` in ONE closed-form GPU pass, then only the columns that pass go through the exact
@@ -162,7 +171,7 @@ def detect_hinge_breakpoints_gpu_batch(
             return None
         # Intentional float64: target labels kept f64 (exact binning / comparison contract)
         yg = resident_operand(y_arr, "hinge_y", dtype=np.float64)
-        passes = _blocked_precheck(cp, x_cols, n, yg, precheck_qs, precheck_min_sse_drop, min_seg_rows)
+        passes = _blocked_precheck(cp, x_cols, n, yg, precheck_qs, precheck_min_sse_drop, min_seg_rows, frame, names)
         if passes is None:
             return None  # ragged input - precondition violated, caller must use per-column path
 
