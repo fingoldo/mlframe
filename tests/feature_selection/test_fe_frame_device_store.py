@@ -244,3 +244,10 @@ def test_tagged_subsample_copies_share_the_stored_columns(monkeypatch):
     got = fs.frame_matrix(other, ["c1"], np.float32)
     np.testing.assert_array_equal(cp.asnumpy(got)[:, 0], other["c1"].to_numpy())
     assert a is not None and host is not None
+
+
+def test_a_column_that_does_not_cast_makes_the_store_decline_not_raise():
+    """A nullable column with a missing value cannot be cast to float32 on its own: the store returns ``None`` and the caller builds the host matrix."""
+    X = _frame()
+    X["n"] = pd.array(np.where(np.arange(len(X)) % 5 == 0, None, 1), dtype="Int64")
+    assert fs.frame_matrix(X, ["c0", "n"], np.float32) is None

@@ -211,7 +211,11 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
     token = frame.attrs.get(ROWS_ATTR) if hasattr(frame, "attrs") else None
-    cols = frame_columns(views, dtype, None if token is None else [(token, str(c)) for c in names])
+    try:
+        cols = frame_columns(views, dtype, None if token is None else [(token, str(c)) for c in names])
+    except Exception as exc:  # a column that does not cast (nullable dtype with NA), a device fault: the caller uploads the host matrix
+        logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
+        return None
     if cols is None:
         return None
     return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
