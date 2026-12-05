@@ -97,11 +97,12 @@ def _batched_precheck_gpu(cp, X_batch, yg, precheck_qs, precheck_min_sse_drop: f
 
 
 def _precheck_block_width(cp, n: int, itemsize: int) -> int:
-    """Columns per precheck block: the precheck holds about 14 ``(n, width)`` temporaries at once (centred columns, relu legs, residuals, the quantile sort copy), so the width is what the pool room carries."""
+    """Columns per precheck block: the precheck holds about 14 ``(n, width)`` temporaries at once (centred columns, relu legs, residuals, the double-precision quantile sort copy), so the width is what a third of the pool room carries
+    (the rest is left to the other stages of the slot and to the cached blocks the pool cannot hand back at once)."""
     from ._fe_gpu_vram import pool_room_bytes
 
     room = pool_room_bytes(cp)
-    return max(16, int(room // (14 * max(1, n) * max(1, itemsize)))) if room > 0 else 256
+    return max(16, int(room // (3 * 14 * max(1, n) * max(8, itemsize)))) if room > 0 else 256
 
 
 def _blocked_precheck(cp, x_cols, n: int, yg, precheck_qs, precheck_min_sse_drop: float, min_seg_rows: int):
