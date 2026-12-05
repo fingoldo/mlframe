@@ -28,6 +28,10 @@ class _NotApplicableError(Exception):
     """The family cannot be scored by the bit-set kernels on this device."""
 
 
+class _TooBigError(_NotApplicableError):
+    """The bit sets of the whole family do not fit the card at once; the family is scored in column blocks (:class:`_ChunkedFamily`)."""
+
+
 def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     """The device array behind every batch (a ``LazyHostCodes``), or ``None`` when any batch is a plain host array."""
     out = []
@@ -277,7 +281,7 @@ class _FamilyOnDevice:
             raise _NotApplicableError("shape outside the bit-set kernels")
         free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
         if cap * words * k_total * 8 > min(_BUDGET_CAP_BYTES, free_bytes // 3):
-            raise _NotApplicableError("bit sets do not fit the card")
+            raise _TooBigError("bit sets do not fit the card")
         self.cap, self.words = cap, words
         self.n_x = n_x
         table_host = xlogx_table(n)
@@ -379,6 +383,80 @@ class _FamilyOnDevice:
         return out
 
 
+class _ChunkedFamily:
+    """A family whose bit sets do not fit the card together, scored in blocks of columns: the same observed values and null maxima as one :class:`_FamilyOnDevice`, without the codes leaving the device.
+
+    The null maximum of the family is the maximum over its columns for each permutation, so it is the elementwise maximum of the blocks' null maxima under the same permutations: every block replays
+    the permutation stream from the same generator state, and the caller's generator is left where one block left it. A block's bit sets live only while it is scored (they are packed again by
+    the next call), so the card holds one block at a time."""
+
+    def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
+        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES
+
+        self.cp, self.y, self.n_y = cp, y, int(n_y)
+        self.n = int(devs[0].shape[0])
+        words = (self.n + 63) // 64
+        cap = int(max(int(cp.concatenate([d.max(axis=0) for d in devs]).max()) + 1, 1))
+        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        per_column = cap * words * 8
+        width = int(min(_BUDGET_CAP_BYTES, free_bytes // 3) // per_column)
+        if width < 1:
+            raise _NotApplicableError("one column's bit sets do not fit the card")
+        self.blocks: list = []  # lists of device column slices, each at most ``width`` columns
+        cur: list = []
+        room = width
+        for d in devs:
+            c0, k = 0, int(d.shape[1])
+            while c0 < k:
+                take = min(room, k - c0)
+                cur.append(d[:, c0 : c0 + take])
+                c0 += take
+                room -= take
+                if room == 0:
+                    self.blocks.append(cur)
+                    cur, room = [], width
+        if cur:
+            self.blocks.append(cur)
+        observed, occupied = [], []
+        for block in self.blocks:
+            fam = _FamilyOnDevice(cp, block, y, n_y)
+            observed.append(np.asarray(fam.observed()))
+            occupied.append(np.asarray(fam.nx_occ))
+            del fam
+        self._observed = np.concatenate(observed)
+        self.nx_occ = np.concatenate(occupied)
+
+    def observed(self) -> np.ndarray:
+        """Observed MI of every column, in column order."""
+        return self._observed
+
+    def null_max(self, m: int, rng: np.random.Generator) -> np.ndarray:
+        """The next ``m`` null maxima over every column: the elementwise maximum of the blocks' maxima under the same permutations; ``rng`` advances as one block advances it."""
+        import copy
+
+        best = None
+        first_state = None
+        for block in self.blocks:
+            fam = _FamilyOnDevice(self.cp, block, self.y, self.n_y)
+            replay = copy.deepcopy(rng)
+            part = fam.null_max(m, replay)
+            del fam
+            if first_state is None:
+                first_state = replay.bit_generator.state
+            best = part if best is None else np.maximum(best, part)
+        if first_state is not None:
+            rng.bit_generator.state = first_state
+        return best if best is not None else np.empty(0, dtype=np.float64)  # Intentional float64: null maxima
+
+
+def _build_family(cp: Any, devs: "list", y: np.ndarray, n_y: int) -> Any:
+    """The family on the device: whole when its bit sets fit the card, in column blocks otherwise."""
+    try:
+        return _FamilyOnDevice(cp, devs, y, n_y)
+    except _TooBigError:
+        return _ChunkedFamily(cp, devs, y, n_y)
+
+
 def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alpha: float, n_perm: int, seed: int, decide: "Optional[Sequence[bool]]" = None) -> "Optional[list]":
     """Family-wise pass flags of resident device batches (see ``family_pass_batches``), or ``None`` when the device path does not apply. ``decide`` limits the exact test to the batches whose flag is read."""
     merged = _merged_device_codes(batches)
@@ -408,10 +486,10 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:
-            fam = _FamilyOnDevice(cp, devs, y, n_y)
+            fam = _build_family(cp, devs, y, n_y)
         else:
             compact, inverse = deduped
-            fam = _FamilyOnDevice(cp, [compact], y, n_y)  # the null runs over the distinct partitions; the observed values and the triage below still cover every column
+            fam = _build_family(cp, [compact], y, n_y)  # the null runs over the distinct partitions; the observed values and the triage below still cover every column
         observed = _observed_from_noise_gate(batches, y)
         if observed is None:
             observed = fam.observed()
