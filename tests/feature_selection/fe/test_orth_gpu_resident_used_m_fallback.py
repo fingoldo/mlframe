@@ -64,8 +64,9 @@ def test_used_m_fallback_dedups_raw_column_upload_across_calls(monkeypatch):
 
     def _counting_asarray(arr, *a, **kw):
         """Counting asarray."""
-        if isinstance(arr, np.ndarray) and arr.shape == a64.shape and arr.dtype == a64.dtype and np.array_equal(arr, a64):
-            upload_calls["n"] += 1
+        if isinstance(arr, np.ndarray) and arr.dtype == a64.dtype:
+            rows = arr[None, :] if arr.ndim == 1 else arr  # the missing columns of a call go up as one (k, n) block: a column is uploaded when one of its rows is this one
+            upload_calls["n"] += int(sum(1 for r in rows if r.shape == a64.shape and np.array_equal(r, a64)))
         return orig_asarray(arr, *a, **kw)
 
     monkeypatch.setattr(cp, "asarray", _counting_asarray)

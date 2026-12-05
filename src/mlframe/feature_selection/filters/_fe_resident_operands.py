@@ -192,7 +192,15 @@ _BIGGEST_SEEN = [0]  # the largest operand uploaded so far (an upper bound of an
 # nothing hot is ever evicted (and the operands are <=200k-row subsample columns, a few MB each -> ~330 MB of
 # VRAM worst case, comfortable alongside the chunked candidate buffers on a 4 GB card). On overflow the LRU
 # evicts only the single coldest entry (a fit-scoped re-upload of that one if reused), never the whole table.
-_MAX_ENTRIES = 192
+def _entries_from_env() -> int:
+    """Entry cap of the operand cache: ``MLFRAME_FE_RESIDENT_MAX_ENTRIES`` (default 192). The byte budget still applies, so a larger cap only lets a frame's raw columns stay resident through the fit."""
+    import os
+
+    raw = os.environ.get("MLFRAME_FE_RESIDENT_MAX_ENTRIES", "").strip()
+    return int(raw) if raw.isdigit() and int(raw) > 0 else 192
+
+
+_MAX_ENTRIES = _entries_from_env()
 
 
 #: Share of the device memory the resident operands may hold together.
@@ -217,6 +225,23 @@ def _disabled() -> bool:
     # to reproduce the pre-cache H2D churn for the wall/util A/B. NOT a perf gate - always on in prod.
     raw = _read_resident_operands_switch()
     return raw is not None and raw.strip().lower() in ("0", "false", "off", "no")
+
+
+_CACHE_POOL: dict = {}
+
+
+def _cache_allocator(cp: Any) -> Any:
+    """Context in which the cache's device arrays are allocated: a pool of their own, outside the memory limit of the stage pool the calling thread works in, so a resident column neither takes its share nor trips its limit (opt-in with ``MLFRAME_FE_RESIDENT_OWN_POOL=1``; off by default because it is only measured at 100000 x 1000)."""
+    import contextlib
+    import os
+
+    if os.environ.get("MLFRAME_FE_RESIDENT_OWN_POOL", "0").strip().lower() not in ("1", "true", "on", "yes"):
+        return contextlib.nullcontext()
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        pool = _CACHE_POOL.get("pool")
+        if pool is None:
+            pool = _CACHE_POOL["pool"] = cp.cuda.MemoryPool()
+    return cp.cuda.using_allocator(pool.malloc)
 
 
 def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool = True) -> Any:
@@ -271,7 +296,13 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
     host = src.astype(target, copy=False)
     if contiguous:
         host = np.ascontiguousarray(host)
-    g = cp.asarray(host)
+    with _cache_allocator(cp):
+        g = cp.asarray(host)
+    return _insert_resident(cp, sig, g)
+
+
+def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:
+    """Store the device array ``g`` under ``sig`` (the entry another thread stored meanwhile wins), evict the coldest entries past the count and byte bounds and return the stored array."""
     with _FE_RESIDENT_OPERANDS_LOCK:
         hit = _FE_RESIDENT_OPERANDS.get(sig)
         if hit is not None:  # another thread uploaded the same content meanwhile
@@ -289,6 +320,71 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
         while len(_FE_RESIDENT_OPERANDS) * biggest > budget and len(_FE_RESIDENT_OPERANDS) > 1 and _RESIDENT_BYTES[0] > budget:
             _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict-ok: a miss re-uploads the operand
         return g
+
+
+#: Host bytes of the columns one block upload of :func:`resident_operands` carries.
+_BLOCK_UPLOAD_BYTES = 64 << 20
+
+
+def resident_operands(arrs: Sequence[Any], *, dtype: Any = None) -> list:
+    """:func:`resident_operand` of every 1-D column in ``arrs`` (same content-keyed cache and the same entries), with the columns the cache misses uploaded in blocks: one host-to-device copy per
+    ``_BLOCK_UPLOAD_BYTES`` of missing columns instead of one per column (a 100000-row float32 column is 400 KB, a copy of it costs 0.4 ms of mostly call overhead). Each missing column is cached as its own
+    device array (a device copy out of the block), so eviction and the byte budget account for it as before."""
+    import cupy as cp
+    import numpy as np
+
+    from mlframe.utils.cupy_pinned import install_pinned_policy
+
+    arrs = list(arrs)
+    if _disabled() or len(arrs) < 2:
+        return [resident_operand(a, ("op", j), dtype=dtype) for j, a in enumerate(arrs)]
+    install_pinned_policy()
+    device_id = int(cp.cuda.Device().id)
+    srcs = [np.asarray(a) for a in arrs]
+    if any(x.ndim != 1 for x in srcs):
+        return [resident_operand(a, ("op", j), dtype=dtype) for j, a in enumerate(arrs)]
+    targets = [np.dtype(dtype) if dtype is not None else x.dtype for x in srcs]
+    sigs = [(device_id, x.shape, tg.str, x.dtype.str, True, _content_hash_memoized(x)) for x, tg in zip(srcs, targets)]
+    out: list = [None] * len(arrs)
+    missing: list = []
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        for j, sig in enumerate(sigs):
+            g = _FE_RESIDENT_OPERANDS.get(sig)
+            if g is not None:
+                _FE_RESIDENT_OPERANDS.move_to_end(sig)
+                out[j] = g
+            else:
+                missing.append(j)
+    pending = missing
+    pos = 0
+    while pos < len(pending):
+        group = [pending[pos]]
+        size = int(srcs[pending[pos]].shape[0]) * targets[pending[pos]].itemsize
+        pos += 1
+        while pos < len(pending):
+            j = pending[pos]
+            same = srcs[j].shape == srcs[group[0]].shape and targets[j] == targets[group[0]]
+            if not same or size + srcs[j].shape[0] * targets[j].itemsize > _BLOCK_UPLOAD_BYTES:
+                break
+            group.append(j)
+            size += srcs[j].shape[0] * targets[j].itemsize
+            pos += 1
+        if len(group) == 1:
+            j = group[0]
+            with _cache_allocator(cp):
+                single = cp.asarray(np.ascontiguousarray(srcs[j].astype(targets[j], copy=False)))
+            out[j] = _insert_resident(cp, sigs[j], single)
+            continue
+        with _cache_allocator(cp):
+            block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
+            copies = [block[r].copy() for r in range(len(group))]
+        for j, one in zip(group, copies):
+            out[j] = _insert_resident(cp, sigs[j], one)
+        del block, copies
+        own = _CACHE_POOL.get("pool")
+        if own is not None:
+            own.free_all_blocks()  # the staging block is not kept in the cache pool: only the cached columns hold its memory
+    return out
 
 
 @_contextlib.contextmanager
@@ -352,10 +448,7 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
     if columns is not None and (not _disabled()) and names is not None and len(names) == len(columns) and len(columns) >= 1:
         try:
             # contiguous, in the requested dtype: the form the matrix route hands over, so a column hits the operand another consumer uploaded (a strided view hashes in another domain)
-            cols = [
-                resident_operand(np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)), ("xbasis_op", names[j]), dtype=dtype)
-                for j, c in enumerate(columns)
-            ]
+            cols = resident_operands([np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns], dtype=dtype)
             return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             logger.debug("per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
@@ -373,7 +466,7 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
     _n, _k = host.shape
     if columns is None and (not _disabled()) and names is not None and len(names) == _k and _k >= 1:
         try:
-            cols = [resident_operand(np.ascontiguousarray(host[:, j]), ("xbasis_op", names[j]), dtype=dtype) for j in range(_k)]
+            cols = resident_operands([np.ascontiguousarray(host[:, j]) for j in range(_k)], dtype=dtype)
             return cp.stack(cols, axis=1) if _k > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             log_throttle(logger, "_fe_resident_operands.assemble", logging.WARNING, "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
@@ -585,6 +678,7 @@ def clear_fe_resident_operands() -> None:
 
 __all__ = [
     "resident_operand",
+    "resident_operands",
     "resident_code_operand",
     "resident_column_major",
     "resident_qbin_codes",

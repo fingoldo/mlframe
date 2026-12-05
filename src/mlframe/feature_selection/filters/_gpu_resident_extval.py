@@ -63,6 +63,15 @@ _STACKED_EXT_LOCK = threading.Lock()
 _STACKED_EXT_MAX = 4
 
 
+def _resident_operands_of(param_b_list, resident_operand, dtype):
+    """The resident operands of the external columns: one block upload for the columns the cache misses (``resident_operands``), the caller's per-column ``resident_operand`` for any other uploader."""
+    from ._fe_resident_operands import resident_operand as shared_operand, resident_operands
+
+    if resident_operand is shared_operand:
+        return resident_operands(param_b_list, dtype=dtype)
+    return [resident_operand(pb, ("extval_ext",), dtype=dtype) for pb in param_b_list]
+
+
 def _stacked_externals(cp, param_b_list, n, dtype, resident_operand):
     """The ``(n_ext, n)`` device matrix of the external columns, or ``None`` when one has the wrong length. Every candidate of a pair step validates against the SAME external
     columns: the matrix is built once per list of column objects (106 resident-operand lookups, each a content probe, per candidate before: 0.45 s of the binary 100000 x 100 pair search)."""
@@ -72,8 +81,8 @@ def _stacked_externals(cp, param_b_list, n, dtype, resident_operand):
         if hit is not None and all(ref() is pb for ref, pb in zip(hit[0], param_b_list)):
             return hit[1]
         bs = []
-        for _pb in param_b_list:
-            b = resident_operand(_pb, ("extval_ext",), dtype=dtype).ravel()  # the crit dtype of the candidate matrix (float32 by default)
+        for b in _resident_operands_of(param_b_list, resident_operand, dtype):  # the crit dtype of the candidate matrix (float32 by default)
+            b = b.ravel()
             if b.shape[0] != n:
                 return None
             bs.append(b)

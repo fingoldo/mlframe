@@ -235,14 +235,23 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         out = cp.full(k, cp.inf)
         from ._device_sort_safe import device_room
         block = max(1, min(k, (device_room(cp) // 8) // max(1, n * (1 if kx <= 255 else 8))))
+        # the references go up once, with their joint code with y, when they fit beside a block of candidates: every block of candidates reads all of them (one upload per block and reference before)
+        refs_dev = None
+        if len(sel_bins) * 2 * n * 8 <= int(device_room(cp)) // 4:
+            z_block = cp.asarray(np.stack([np.ascontiguousarray(z_, dtype=np.int64) for z_ in sel_bins]))  # one copy for all the references
+            refs_dev = [(z_block[i], yd * int(kz_) + z_block[i]) for i, kz_ in enumerate(sel_ks)]
+            del z_block
         for b0 in range(0, k, block):
             b1 = min(k, b0 + block)
             Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
-            for z, kz in zip(sel_bins, sel_ks):
+            for ri, (z, kz) in enumerate(zip(sel_bins, sel_ks)):
                 kz = int(kz)
-                zd = cp.asarray(np.ascontiguousarray(z, dtype=np.int64))
+                zd, yz = refs_dev[ri] if refs_dev is not None else (None, None)
+                if zd is None:
+                    zd = cp.asarray(np.ascontiguousarray(z, dtype=np.int64))
+                    yz = yd * kz + zd
                 h_xz = _joint_h(Xd, zd, kx, kz)
-                h_xzy = _joint_h(Xd, yd * kz + zd, kx, int(K_y) * kz)
+                h_xzy = _joint_h(Xd, yz, kx, int(K_y) * kz)
                 out[b0:b1] = cp.minimum(out[b0:b1], cp.maximum(h_xz + h_y - h_xzy, 0.0))
             del Xd
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: score statistic

@@ -130,7 +130,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_EXEC_LOG` | `'1'` | [src/mlframe/feature_selection/filters/_fe_execution_log.py](../src/mlframe/feature_selection/filters/_fe_execution_log.py#L47) |
 | `MLFRAME_EXTENSIONS_SOFT_FAIL` | — | [src/mlframe/training/core/_predict_pre_pipeline.py](../src/mlframe/training/core/_predict_pre_pipeline.py#L180) |
 | `MLFRAME_EXTRA_BASIS_ORDER_CACHE` | `'0'` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe_helpers.py#L383) |
-| `MLFRAME_EXTVAL_FUSED` | `True` | [src/mlframe/feature_selection/filters/_gpu_resident_extval.py](../src/mlframe/feature_selection/filters/_gpu_resident_extval.py#L103) |
+| `MLFRAME_EXTVAL_FUSED` | `True` | [src/mlframe/feature_selection/filters/_gpu_resident_extval.py](../src/mlframe/feature_selection/filters/_gpu_resident_extval.py#L112) |
 | `MLFRAME_FAMILY_BITS_V3` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py](../src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py#L228) |
 | `MLFRAME_FAMILY_BITS_V4` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py](../src/mlframe/feature_selection/filters/_family_maxt_cuda_bits.py#L313) |
 | `MLFRAME_FAMILY_GATE_UPLOAD` | `'1'` | [src/mlframe/feature_selection/filters/_family_maxt_gate_device.py](../src/mlframe/feature_selection/filters/_family_maxt_gate_device.py#L55) |
@@ -232,6 +232,8 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_PROJECTION_OPERANDS` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pool.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pool.py#L137) |
 | `MLFRAME_FE_RECURSION_BACKEND` | `''` | [src/mlframe/feature_engineering/_recursion_dispatch.py](../src/mlframe/feature_engineering/_recursion_dispatch.py#L53) |
 | `MLFRAME_FE_REPLAY_KEEP_F64` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_helpers.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_helpers.py#L696) |
+| `MLFRAME_FE_RESIDENT_MAX_ENTRIES` | `''` | [src/mlframe/feature_selection/filters/_fe_resident_operands.py](../src/mlframe/feature_selection/filters/_fe_resident_operands.py#L199) |
+| `MLFRAME_FE_RESIDENT_OWN_POOL` | `'0'` | [src/mlframe/feature_selection/filters/_fe_resident_operands.py](../src/mlframe/feature_selection/filters/_fe_resident_operands.py#L238) |
 | `MLFRAME_FE_RUNG_KEEP_FRAC` | `''` | [src/mlframe/feature_selection/filters/_fe_rung_schedule.py](../src/mlframe/feature_selection/filters/_fe_rung_schedule.py#L132) |
 | `MLFRAME_FE_STAGE_CONCURRENCY` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L53) |
 | `MLFRAME_FE_STAGE_CONCURRENCY_EARLY_A` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py#L173) |
