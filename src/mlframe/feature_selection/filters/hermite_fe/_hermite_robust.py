@@ -190,6 +190,17 @@ def heavy_tail_memo_scope() -> Iterator[None]:
 #: Flags computed in one batch on the card, keyed by the content hash of the column (a miss runs the exact per-column gate below).
 _HEAVY_TAIL_FLAGS: "dict[tuple, bool]" = {}
 _HEAVY_TAIL_FLAGS_LOCK = _threading.Lock()
+#: Every flag the batch has computed, kept after a sweep drops ``_HEAVY_TAIL_FLAGS``: the next sweep over the same columns (another orth family of the same fit) restores its flags from here instead of
+#: uploading the columns again. The key is the content of the column, so a flag stays right for any array of these values; it is only read by the batch precompute, never by ``_detect_heavy_tail``.
+_HEAVY_TAIL_SEEN: "dict[tuple, bool]" = {}
+_HEAVY_TAIL_SEEN_MAX = 500_000
+
+
+def heavy_tail_flag_seen(x: np.ndarray) -> bool:
+    """Whether the batch has already computed the flag of a column with the content of ``x`` (an earlier sweep of this process): the precompute then restores it without the column going up."""
+    key = _heavy_tail_key(np.asarray(x))
+    with _HEAVY_TAIL_FLAGS_LOCK:
+        return key is not None and key in _HEAVY_TAIL_SEEN
 
 
 def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any = None) -> int:
@@ -206,9 +217,26 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any =
     ok = [c for c in cols if c.ndim == 1 and c.size >= 8 and c.size == cols[0].size]
     if not ok or len({c.size for c in ok}) != 1:
         return 0
+    restored = 0
+    stack_rows = device_stack if (device_stack is not None and len(ok) == len(cols) and tuple(device_stack.shape) == (len(ok), ok[0].size)) else None
+    with _HEAVY_TAIL_FLAGS_LOCK:
+        todo = []
+        for i, c in enumerate(ok):
+            key = _heavy_tail_key(c)
+            if key is not None and key in _HEAVY_TAIL_SEEN:
+                _HEAVY_TAIL_FLAGS[key] = _HEAVY_TAIL_SEEN[key]
+                restored += 1
+            else:
+                todo.append(i)
+    if not todo:
+        return restored
+    if len(todo) < len(ok):
+        if stack_rows is not None:
+            stack_rows = stack_rows[cp.asarray(np.asarray(todo))]
+        ok = [ok[i] for i in todo]
     try:
-        if device_stack is not None and len(ok) == len(cols) and tuple(device_stack.shape) == (len(ok), ok[0].size):
-            X = device_stack
+        if stack_rows is not None:
+            X = stack_rows
         else:
             X = cp.asarray(np.stack([c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.nan) for c in ok]))
         med = cp.nanmedian(X, axis=1, keepdims=True)
@@ -228,8 +256,11 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any =
                 key = _heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))
                 if key is not None:
                     _HEAVY_TAIL_FLAGS[key] = bool(f)
+                    _HEAVY_TAIL_SEEN[key] = bool(f)
                     stored += 1
-        return stored
+            if len(_HEAVY_TAIL_SEEN) > _HEAVY_TAIL_SEEN_MAX:
+                _HEAVY_TAIL_SEEN.clear()
+        return stored + restored
     except Exception as exc:  # a device failure leaves the exact per-column gate in charge
         from mlframe.utils.log_throttle import log_throttle
 

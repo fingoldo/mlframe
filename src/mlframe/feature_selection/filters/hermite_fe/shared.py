@@ -41,6 +41,7 @@ from ._hermite_robust import (
     fit_basis_coef_robust,
     heavy_tail_memo_scope,
     clear_heavy_tail_flags,
+    heavy_tail_flag_seen,
     precompute_heavy_tail_flags,
 )
 from . import (
@@ -72,6 +73,7 @@ __all__ = [
     "fit_basis_coef_robust",
     "heavy_tail_memo_scope",
     "clear_heavy_tail_flags",
+    "heavy_tail_flag_seen",
     "precompute_heavy_tail_flags",
     "hermeval_njit",
     "is_nonpoly",

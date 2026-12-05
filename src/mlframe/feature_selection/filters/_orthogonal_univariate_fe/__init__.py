@@ -574,7 +574,7 @@ def _run_columns_with_heavy_tail_flags(X: Any, cols: list, flag_cols: list, one_
 
 def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
     """The heavy-tail verdict of every column the host will route, in device batches bounded in bytes: the per-column median and MAD pass costs 20 ms at 100000 rows, the batch 3 ms."""
-    from mlframe.feature_selection.filters.hermite_fe.shared import precompute_heavy_tail_flags
+    from mlframe.feature_selection.filters.hermite_fe.shared import heavy_tail_flag_seen, precompute_heavy_tail_flags
 
     if len(cols) < 4:
         return
@@ -585,19 +585,34 @@ def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
         block = [np.asarray(X[c].to_numpy(), dtype=np.float64) for c in part]  # Intentional float64: the key is the dtype the per-column call sees
         finite = [bool(np.isfinite(b).all()) for b in block]
         kept = [b for b, ok in zip(block, finite) if ok]
-        stack = None
-        try:
-            # the stored device copies of the frame's own columns, widened on the device (the same values as the host cast above), instead of an upload of the widened block
-            import cupy as cp
+        native = [X[c].to_numpy() for c, ok in zip(part, finite) if ok]
+        # columns whose flag an earlier sweep of this process computed are restored by the precompute without going up: only the new ones are uploaded
+        fresh = [j for j, b in enumerate(kept) if not heavy_tail_flag_seen(b)]
+        stack = _fresh_device_stack([native[j] for j in fresh]) if fresh else None
+        if stack is not None and len(fresh) < len(kept):
+            known = set(fresh)
+            precompute_heavy_tail_flags([kept[j] for j in fresh], device_stack=stack)
+            precompute_heavy_tail_flags([b for j, b in enumerate(kept) if j not in known])
+        else:
+            precompute_heavy_tail_flags(kept, device_stack=stack)
 
-            from .._fe_frame_device_store import frame_columns
 
-            dev = frame_columns([X[c].to_numpy() for c, ok in zip(part, finite) if ok])
-            if dev is not None and len(dev) == len(kept) and kept:
-                stack = cp.stack(dev).astype(cp.float64)  # Intentional float64: the host cast above is float64, widening is exact
-        except Exception as exc:  # no device or no numpy view of the frame: the block is uploaded as before
-            logger.debug("heavy-tail prefill: frame store not used (%s: %s)", type(exc).__name__, exc)
-        precompute_heavy_tail_flags(kept, device_stack=stack)
+def _fresh_device_stack(native: list) -> Any:
+    """The ``(k, n)`` double-precision device matrix of the columns: the stored device copies of the frame's own columns, else one float32 block upload (float32 widens exactly), widened on the device; None when neither applies."""
+    try:
+        import cupy as cp
+
+        from .._fe_frame_device_store import frame_columns
+
+        dev = frame_columns(native)
+        if dev is not None and len(dev) == len(native):
+            return cp.stack(dev).astype(cp.float64)  # Intentional float64: the host cast is float64, widening is exact
+        if all(c.dtype == np.float32 for c in native):
+            return cp.asarray(np.stack(native)).astype(cp.float64)  # Intentional float64: the flags see the host cast's values for half the upload bytes
+    except Exception as exc:  # no device or no numpy view of the frame: the block is uploaded as before
+        logger.debug("heavy-tail prefill: device block not built (%s: %s)", type(exc).__name__, exc)
+    return None
+
 
 # Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the
 # package-facade names and all internal callers keep working.
