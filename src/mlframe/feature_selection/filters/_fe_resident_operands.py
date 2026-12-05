@@ -341,10 +341,31 @@ def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:
 _BLOCK_UPLOAD_BYTES = 64 << 20
 
 
-def resident_operands(arrs: Sequence[Any], *, dtype: Any = None) -> list:
+def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list | None":
+    """The frame store's device columns of ``frame[names]`` in ``dtype`` (uploaded into the store when it lacks them), or ``None`` when the store does not apply: a frame that is not pandas, a ``dtype`` left to
+    the columns, a frame too big for the store's budget, a name the frame lacks."""
+    if dtype is None or not hasattr(frame, "attrs"):
+        return None
+    try:
+        from ._fe_frame_device_store import ROWS_ATTR, frame_columns, frame_fits
+
+        if not frame_fits(len(frame), frame.shape[1], _np.dtype(dtype).itemsize):
+            return None
+        token = frame.attrs.get(ROWS_ATTR)
+        got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
+    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before
+        logger.debug("frame store columns not used for the operands (%s: %s)", type(exc).__name__, exc)
+        return None
+    return got
+
+
+def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = None, names: "Sequence[Any] | None" = None) -> list:
     """:func:`resident_operand` of every 1-D column in ``arrs`` (same content-keyed cache and the same entries), with the columns the cache misses uploaded in blocks: one host-to-device copy per
     ``_BLOCK_UPLOAD_BYTES`` of missing columns instead of one per column (a 100000-row float32 column is 400 KB, a copy of it costs 0.4 ms of mostly call overhead). Each missing column is cached as its own
-    device array (a device copy out of the block), so eviction and the byte budget account for it as before."""
+    device array (a device copy out of the block), so eviction and the byte budget account for it as before.
+
+    ``frame`` and ``names`` (column ``j`` of ``arrs`` is ``frame[names[j]]``) let the columns the cache misses come from the frame store: the store's device column itself is entered in the cache, so the column
+    is on the device once for both and crosses the bus once for every stage of the fit."""
     import cupy as cp
     import numpy as np
 
@@ -371,6 +392,12 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None) -> list:
             else:
                 missing.append(j)
     pending = missing
+    if frame is not None and names is not None and len(names) == len(arrs) and missing:
+        stored = _stored_frame_columns(frame, [names[j] for j in missing], dtype)
+        if stored is not None and all(g.dtype == targets[j] for j, g in zip(missing, stored)):
+            for j, g in zip(missing, stored):
+                out[j] = _insert_resident(cp, sigs[j], g)  # the store's array itself: one copy on the device
+            pending = []
     pos = 0
     while pos < len(pending):
         group = [pending[pos]]
@@ -442,7 +469,7 @@ def with_raised_capacity(entries: int) -> "Any":
     return decorate
 
 
-def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | None, fallback_key: Any, *, dtype: type | None = None, columns: "Sequence[_np.ndarray] | None" = None) -> Any:
+def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | None, fallback_key: Any, *, dtype: type | None = None, columns: "Sequence[_np.ndarray] | None" = None, frame: Any = None) -> Any:
     """Return a resident ``(n, k)`` device matrix DEVICE-ASSEMBLED from its per-column resident operands.
 
     Several FE scorers upload a fit-constant raw baseline matrix WHOLE via a single ``resident_operand`` keyed
@@ -460,14 +487,16 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
     into every per-column upload so all consumers of a column share one buffer).
 
     ``columns``: the columns as separate 1-D host arrays, when the caller has them (``host`` may then be ``None``). They are handed to the operand cache as they are, so the host
-    matrix is neither stacked by the caller nor sliced back into contiguous columns here (1486 strided column copies in a 100000 x 100 fit); it is built only for the fallback."""
+    matrix is neither stacked by the caller nor sliced back into contiguous columns here (1486 strided column copies in a 100000 x 100 fit); it is built only for the fallback.
+
+    ``frame``: the pandas frame whose columns ``names`` are, when they are: a column the operand cache misses is then taken from the frame store (see :func:`resident_operands`)."""
     import cupy as cp
     import numpy as np
 
     if columns is not None and (not _disabled()) and names is not None and len(names) == len(columns) and len(columns) >= 1:
         try:
             # contiguous, in the requested dtype: the form the matrix route hands over, so a column hits the operand another consumer uploaded (a strided view hashes in another domain)
-            cols = resident_operands([np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns], dtype=dtype)
+            cols = resident_operands([np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns], dtype=dtype, frame=frame, names=names)
             return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             logger.debug("per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
@@ -485,7 +514,7 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
     _n, _k = host.shape
     if columns is None and (not _disabled()) and names is not None and len(names) == _k and _k >= 1:
         try:
-            cols = resident_operands([np.ascontiguousarray(host[:, j]) for j in range(_k)], dtype=dtype)
+            cols = resident_operands([np.ascontiguousarray(host[:, j]) for j in range(_k)], dtype=dtype, frame=frame, names=names)
             return cp.stack(cols, axis=1) if _k > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             log_throttle(logger, "_fe_resident_operands.assemble", logging.WARNING, "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)

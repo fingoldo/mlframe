@@ -84,3 +84,27 @@ def test_mixed_dtypes_and_lengths_keep_their_own_form():
     out = ro.resident_operands([a, b, c])
     assert [o.dtype for o in out] == [np.float32, np.float64, np.float32]
     assert [o.shape for o in out] == [(100,), (100,), (50,)]
+
+
+def test_columns_of_a_frame_come_from_the_frame_store_and_are_shared(monkeypatch):
+    """With ``frame`` the missing columns are the frame store's device arrays themselves (one copy on the device for the store and the cache), equal to the plain upload, and a second call uploads nothing."""
+    import pandas as pd
+
+    from mlframe.feature_selection.filters import _fe_frame_device_store as fs
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    fs.clear_frame_store()
+    cols = _cols(6)
+    frame = pd.DataFrame({f"c{j}": c for j, c in enumerate(cols)})
+    names = list(frame.columns)
+    got = ro.resident_operands([frame[c].to_numpy() for c in names], dtype=np.float32, frame=frame, names=names)
+    for g, c in zip(got, cols):
+        np.testing.assert_array_equal(cp.asnumpy(g), c)
+    stored = fs.frame_columns([frame[c].to_numpy() for c in names], np.float32)
+    assert all(a is b for a, b in zip(got, stored))
+    copies: list = []
+    real = cp.asarray
+    monkeypatch.setattr(cp, "asarray", lambda obj, *a, **k: (copies.append(1) if isinstance(obj, np.ndarray) else None, real(obj, *a, **k))[1])
+    again = ro.resident_operands([frame[c].to_numpy() for c in names], dtype=np.float32, frame=frame, names=names)
+    assert all(a is b for a, b in zip(got, again)) and not copies
+    fs.clear_frame_store()
