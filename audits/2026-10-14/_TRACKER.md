@@ -4,8 +4,8 @@ Each finding has one disposition line in its own file. Statuses: OPEN, COMPLETED
 
 | File | Findings | Status |
 |---|---|---|
-| `pair_family_threshold_critique.md` | F01-F10 | all OPEN |
-| `level_strictness_critique.md` | F01-F08 | all OPEN |
+| `pair_family_threshold_critique.md` | F01-F10 | CLOSED (2026-12-07): 9 RESOLVED, 1 REJECTED |
+| `level_strictness_critique.md` | F01-F08 | CLOSED (2026-12-07): 2 COMPLETED, 4 RESOLVED, 1 REJECTED, 1 FUTURE with a trigger |
 
 ## Open questions carried over
 - Choice between an exact per-pair threshold and a cascade (table pre-filter, exact test on survivors). Recommended: cascade plus a family over all pairs x configurations.
