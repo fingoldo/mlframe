@@ -165,3 +165,9 @@ Every yes/no memory gate (upload fits, scratch fits, resident block fits) compar
 (0.25 share = 4.0, 0.3 = 3.4, 0.2 = 5.0, 0.5 = 2.0). Removing the shares without the slack made the KSG packed-key sort and the bootstrap walk ask 106 to 350 MB beyond the pool limit (thrust abort at
 100000 x 500). After: 100000 x 500 H2D 1462 MB / D2H 492 MB, 108 s, no out-of-memory fallbacks, selection [0, 2, 3, 4]; 100000 x 1000 H2D 2602 / D2H 764, 215 s, selection [2, 3, 4].
 Pre-existing failures at HEAD (not touched here): test_mdlp_gpu_presort bit_for_bit[2,5], test_regression_mdlp_oos_validated_duplicate_rows, test_cuda_kernels_offline_per_arch, xgb dmatrix shim, 1k-LOC meta for three modules.
+
+### 2026-12-06: what is left at 100000 x 500 (H2D 1462 MB, D2H 492 MB, REPEATED_H2D 0)
+
+No array of 8 MB or more is uploaded twice. Every remaining site is a host-born input (raw frame 298 MB, usability operands 78 MB, external factors 61 MB, dedup tile 60 MB) or a host-kept output
+returned to a host consumer (basis cells `_block_cells` 120 MB, `decompose_columns_gpu` 89 MB, int8 codes of `quantile_order_stats_device` 57 MB). Cutting the second group needs the consumer to take
+device columns (a lazy host copy on the candidate dict of `generate_univariate_basis_features`), not a change at the transfer site; the first group needs the frame to be born on the device.
