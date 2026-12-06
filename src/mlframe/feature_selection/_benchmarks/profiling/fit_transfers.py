@@ -2,7 +2,7 @@
 
 Usage: ``fit_transfers.py ROWS COLS [all|default]`` (the fit is ``rss_scale_fit.py``'s, so the frame, target and flags are the same). The transfer entry points of cupy (``asarray``, ``array``,
 ``asnumpy``, ``ndarray.get`` / ``set``, the scalar reads ``item`` / ``float`` / ``int`` / ``bool``) and of numba.cuda (``to_device``, ``copy_to_host``) are wrapped, and each call is filed under the
-first frame outside cupy / numpy / numba, as ``module:function:line``. At the end it prints ``TRANSFER_TOTAL`` per direction and the 60 sites that moved the most bytes, and writes
+first frame outside cupy / numpy / numba, as ``module:function:line``. At the end it prints ``TRANSFER_TOTAL`` per direction and the 60 sites that moved the most bytes, and prints ``GPU_UTIL`` (the mean utilisation of the card over the fit, sampled by NVML every 0.2 s) and writes
 ``<prefix>.transfers.json`` (``direction|site -> [calls, bytes, seconds in the call]``). ``MLFRAME_PROFILE_DIR`` (see ``_paths``) says where the prefix lives; ``BENCH_LEDGER`` set by the caller wins.
 
 The counts are of the Python-level calls: a copy made inside a compiled library (cuBLAS, a thrust call) does not appear, and ``nvprof --print-gpu-trace`` is the check for those.
@@ -134,9 +134,45 @@ prefix = os.environ.get("BENCH_LEDGER") or str(OUT_DIR / f"transfers_{rows}x{col
 os.environ["BENCH_LEDGER"] = prefix
 os.environ.setdefault("RSS_MIN_AVAILABLE_GB", "0.6")
 sys.argv = ["rss_scale_fit.py", rows, cols, mode]
+
+
+def sample_gpu_utilization(stop: threading.Event, out: list, interval: float = 0.2) -> None:
+    """Append ``(seconds since start, GPU utilisation %)`` of device 0 to ``out`` every ``interval`` seconds until ``stop`` is set (NVML; the sampler reads a counter, it launches nothing on the card)."""
+    import pynvml
+
+    pynvml.nvmlInit()
+    handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+    t_start = time.perf_counter()
+    while not stop.wait(interval):
+        out.append((time.perf_counter() - t_start, int(pynvml.nvmlDeviceGetUtilizationRates(handle).gpu)))
+
+
+def report_gpu_utilization(samples: list, wall: float) -> None:
+    """Print ``GPU_UTIL``: the mean share of time a kernel was running (NVML's own window), the quartiles, the share of samples under 10 % and the longest idle run, over the whole fit including its data build."""
+    if not samples:
+        print("GPU_UTIL no samples")
+        return
+    u = np.array([v for _, v in samples], dtype=np.float32)
+    idle = u < 10.0
+    longest = run = 0
+    for flag in idle:
+        run = run + 1 if flag else 0
+        longest = max(longest, run)
+    step = wall / max(1, len(u))
+    print("GPU_UTIL mean=%.1f%% p25=%.0f p50=%.0f p75=%.0f idle_share(<10%%)=%.1f%% longest_idle=%.1fs samples=%d" % (float(u.mean()), *np.percentile(u, [25, 50, 75]), 100.0 * float(idle.mean()), longest * step, len(u)))
+
+
+util_samples: list = []
+util_stop = threading.Event()
+try:
+    threading.Thread(target=sample_gpu_utilization, args=(util_stop, util_samples), daemon=True).start()
+except Exception as exc:  # no NVML: the transfer counts still print
+    print("GPU utilisation sampler not started:", exc)
 t0 = time.time()
 runpy.run_path(str(Path(__file__).with_name("rss_scale_fit.py")), run_name="__main__")
+util_stop.set()
 print("TOTAL_WALL %.1f" % (time.time() - t0))
+report_gpu_utilization(list(util_samples), time.time() - t0)
 tot: "dict[str, list]" = collections.defaultdict(lambda: [0, 0, 0.0])
 for (d, _s), (c, b, sec) in acc.items():
     tot[d][0] += c
