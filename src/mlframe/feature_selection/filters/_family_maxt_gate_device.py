@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from . import _fe_execution_log as _xlog
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
@@ -396,6 +396,39 @@ class _FamilyOnDevice:
         return out
 
 
+def _halve_block(block: "list") -> "tuple[list, list]":
+    """The column slices of ``block`` cut into two lists of about equal width (a slice that straddles the cut is split)."""
+    half = sum(int(d.shape[1]) for d in block) // 2
+    head: list = []
+    tail: list = []
+    seen = 0
+    for d in block:
+        k = int(d.shape[1])
+        take = max(0, min(k, half - seen))
+        if take:
+            head.append(d[:, :take])
+        if take < k:
+            tail.append(d[:, take:])
+        seen += k
+    return head, tail
+
+
+def _each_fitting(cp: Any, block: "list", y: np.ndarray, n_y: int, fn: Callable[[Any], Any]) -> list:
+    """``fn(family)`` for the family of ``block``, in column order; a block whose bit sets no longer fit (the card gave some of its room away since the width was chosen) is scored as two halves,
+    each from a fresh family and the same permutation stream, so the answer is the elementwise combination the whole block would give. Each family is dropped before the next is built."""
+    try:
+        fam = _FamilyOnDevice(cp, block, y, n_y)
+    except _TooBigError:
+        if sum(int(d.shape[1]) for d in block) < 2:
+            raise
+        log_throttle(logger, "family_gate.block_split", logging.WARNING, "device family gate: a block of %d columns no longer fits the card; scoring it in two halves", sum(int(d.shape[1]) for d in block))
+        head, tail = _halve_block(block)
+        return _each_fitting(cp, head, y, n_y, fn) + _each_fitting(cp, tail, y, n_y, fn)
+    out = [fn(fam)]
+    del fam
+    return out
+
+
 class _ChunkedFamily:
     """A family whose bit sets do not fit the card together, scored in blocks of columns: the same observed values and null maxima as one :class:`_FamilyOnDevice`, without the codes leaving the device.
 
@@ -432,10 +465,9 @@ class _ChunkedFamily:
             self.blocks.append(cur)
         observed, occupied = [], []
         for block in self.blocks:
-            fam = _FamilyOnDevice(cp, block, y, n_y)
-            observed.append(np.asarray(fam.observed()))
-            occupied.append(np.asarray(fam.nx_occ))
-            del fam
+            for obs, occ in _each_fitting(cp, block, y, n_y, lambda fam: (np.asarray(fam.observed()), np.asarray(fam.nx_occ))):
+                observed.append(obs)
+                occupied.append(occ)
         self._observed: np.ndarray = np.concatenate(observed)
         self.nx_occ = np.concatenate(occupied)
 
@@ -449,14 +481,16 @@ class _ChunkedFamily:
 
         best = None
         first_state = None
-        for block in self.blocks:
-            fam = _FamilyOnDevice(self.cp, block, self.y, self.n_y)
+        def null_of(fam: Any) -> "tuple[np.ndarray, Any]":
+            """The null maxima of one family under a copy of the permutation stream, and where that copy ended."""
             replay = copy.deepcopy(rng)
-            part = fam.null_max(m, replay)
-            del fam
-            if first_state is None:
-                first_state = replay.bit_generator.state
-            best = part if best is None else np.maximum(best, part)
+            return fam.null_max(m, replay), replay.bit_generator.state
+
+        for block in self.blocks:
+            for part, state in _each_fitting(self.cp, block, self.y, self.n_y, null_of):
+                if first_state is None:
+                    first_state = state
+                best = part if best is None else np.maximum(best, part)
         if first_state is not None:
             rng.bit_generator.state = first_state
         return best if best is not None else np.empty(0, dtype=np.float64)  # Intentional float64: null maxima
@@ -529,7 +563,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         return [bool(f) for f in flags]
     except _NotApplicableError as exc:
         _xlog.annotate(family_gate="host", family_gate_reason=str(exc))
-        log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.INFO, "device family gate does not apply (%s); the host gate runs", exc)
+        log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.WARNING, "device family gate does not apply (%s); the host gate runs", exc)
         return None
     except Exception as exc:  # any device failure: the host gate gives the decisions
         logger.warning("device family gate failed (%s: %s); the host gate runs", type(exc).__name__, exc)

@@ -250,9 +250,10 @@ def _is_cupy_out_of_memory(exc: BaseException) -> bool:
     """Whether ``exc`` is cupy's device or pool out-of-memory error (recoverable, unlike a launch fault that poisons the context)."""
     try:
         import cupy as cp
-    except ImportError:  # no cupy, no cupy error
+
+        return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
+    except Exception:  # no cupy, or a cupy that cannot name its own error classes (a poisoned context): not the recoverable kind
         return False
-    return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
 
 
 def _free_device_pool() -> None:

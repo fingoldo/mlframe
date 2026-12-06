@@ -321,18 +321,42 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
 #: Share of the device memory that must stay free above the VRAM cushion for the cache to keep an operand past its usual entry count (the stages after it need that room: a pair stage ran a
 #: tenth of the card above its cushion at 100000 x 1000 and moved to the host-chunk path, 3 GB more host-to-device, once a resident table took it).
 _GROWTH_RESERVE_SHARE = 1 / 8
+#: The same reserve for a whole code matrix kept for a second consumer: at 100000 x 1000 on a 4 GB card two such matrices (100 MB each) took the room the family gate needs and it fell to the host gate (2.5 GB device-to-host).
+_SHARING_RESERVE_SHARE = 1 / 4
 
 
-def _may_grow(cp: Any, nbytes: int) -> bool:
-    """Whether the cache may hold one more operand of ``nbytes`` past its usual entry count: the card has ``nbytes`` plus a reserve of an eighth of its memory free above the cushion."""
+def _may_grow(cp: Any, nbytes: int, reserve_share: float = _GROWTH_RESERVE_SHARE) -> bool:
+    """Whether the cache may hold one more operand of ``nbytes``: the card has ``nbytes`` plus a reserve of ``reserve_share`` (an eighth by default) of its memory free above the cushion."""
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
     try:
-        reserve = int(_GROWTH_RESERVE_SHARE * cp.cuda.Device().mem_info[1])
+        reserve = int(reserve_share * cp.cuda.Device().mem_info[1])
     except Exception as exc:  # no device information: the usual count stands
         logger.debug("device memory query failed (%r); the resident cache keeps its usual entry count", exc)
         return False
     return bool(fe_gpu_has_vram_cushion(int(nbytes) + reserve, sizing=True))
+
+
+def _is_resident(cp: Any, src: Any) -> bool:
+    """Whether the cache already holds the device copy of ``src`` (a contiguous host array uploaded as its own dtype)."""
+    sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        return sig in _FE_RESIDENT_OPERANDS
+
+
+def resident_if_room(arr: Any, role: str) -> Any:
+    """The device copy of the host array ``arr`` for a consumer that reads it in place; kept in the resident cache, so a second consumer of the same bytes (another stage's code matrix) does not cross the bus again, while the card keeps its reserve.
+
+    Without the room (``arr`` plus a quarter of the device free above the cushion) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
+    import cupy as cp
+
+    src = _np.asarray(arr)
+    if _disabled() or not src.flags.c_contiguous or not src.size:
+        return cp.asarray(src)
+    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes), _SHARING_RESERVE_SHARE):
+        return resident_operand(src, role)
+    _ledger.note("resident_operands", "refused", int(src.nbytes))
+    return cp.asarray(src)
 
 
 def _evict_coldest() -> None:
@@ -771,6 +795,7 @@ def clear_fe_resident_operands() -> None:
 __all__ = [
     "resident_operand",
     "resident_operands",
+    "resident_if_room",
     "resident_code_operand",
     "resident_column_major",
     "resident_qbin_codes",

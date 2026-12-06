@@ -33,7 +33,7 @@ def _reset(monkeypatch, entries: int) -> None:
 def test_cache_grows_past_the_usual_count_while_the_card_has_room(monkeypatch):
     """With room on the card, six operands stay resident under a usual count of three, and none is uploaded twice."""
     _reset(monkeypatch, 3)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes: True)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
     arrays = [np.full(1000, float(i)) for i in range(6)]
     got = [R.resident_operand(a, ("g", i)) for i, a in enumerate(arrays)]
     assert len(R._FE_RESIDENT_OPERANDS) == 6
@@ -46,7 +46,7 @@ def test_cache_grows_past_the_usual_count_while_the_card_has_room(monkeypatch):
 def test_cache_holds_the_usual_count_and_warns_when_the_card_has_no_room(monkeypatch, caplog):
     """Without room the table stays at the usual count, the coldest go first, and the refused growth is logged as a warning."""
     _reset(monkeypatch, 3)
-    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes: False)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: False)
     with caplog.at_level("WARNING", logger=ledger.logger.name):
         for i in range(6):
             R.resident_operand(np.full(1000, float(i)), ("n", i))
@@ -70,3 +70,44 @@ def test_growth_probe_keeps_the_reserve(monkeypatch):
     total = int(cp.cuda.Device().mem_info[1])
     assert R._may_grow(cp, 4096) is False
     assert seen and seen[0][0] == 4096 + total // 8 and seen[0][1].get("sizing") is True
+
+
+def test_resident_if_room_serves_one_device_copy_to_two_consumers(monkeypatch):
+    """Two consumers of the same host byte matrix get one device array while the card has the reserve, and the bytes are the host's."""
+    _reset(monkeypatch, 192)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    host = np.random.default_rng(0).integers(0, 200, (6, 4096)).astype(np.uint8)
+    a = R.resident_if_room(host, "t")
+    b = R.resident_if_room(host.copy(), "t")
+    assert a is b
+    np.testing.assert_array_equal(cp.asnumpy(a), host)
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0
+
+
+def test_resident_if_room_uploads_for_the_caller_alone_without_room(monkeypatch):
+    """Without the reserve each call uploads its own copy, nothing stays in the cache, and the refusal is in the ledger."""
+    _reset(monkeypatch, 192)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: False)
+    host = np.arange(6 * 4096, dtype=np.int64).astype(np.uint8).reshape(6, 4096)
+    a = R.resident_if_room(host, "t")
+    b = R.resident_if_room(host, "t")
+    assert a is not b and not R._FE_RESIDENT_OPERANDS
+    np.testing.assert_array_equal(cp.asnumpy(b), host)
+    assert ledger.snapshot()[("resident_operands", "refused")][0] == 2
+
+
+def test_resident_if_room_asks_for_a_quarter_of_the_device_as_reserve(monkeypatch):
+    """Keeping a whole code matrix for a second consumer needs a quarter of the device free above the cushion, twice the reserve of an operand past the usual count."""
+    _reset(monkeypatch, 192)
+    seen = []
+
+    def probe(bytes_needed=0, **kw):
+        """Record the ask and refuse."""
+        seen.append(bytes_needed)
+        return False
+
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
+    host = np.zeros((4, 4096), dtype=np.uint8)
+    R.resident_if_room(host, "t")
+    assert seen == [host.nbytes + int(cp.cuda.Device().mem_info[1]) // 4]

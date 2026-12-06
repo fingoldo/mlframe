@@ -24,6 +24,7 @@ import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._column_gather import gather_columns_cm
+from ._fe_resident_operands import resident_if_room
 from ._kernel_types import render
 
 #: Dynamic shared memory the outcome table may use (the 48 KB every device grants, less the driver's reserve): the same budget as the package kernel.
@@ -451,7 +452,7 @@ def launch_pairs_binary(
     kb_of = np.where(valid, (perms_per_pass16 if use16 else perms_per_pass)(np.where(valid, joint, 1), k_total), 1)
     if int(kb_of.min(initial=1)) < 1:
         raise ValueError("a pair joint table does not fit the shared memory of the outcome-code kernel")
-    d_cols = cp.asarray(gather_columns_cm(factors_data, np.arange(factors_data.shape[1]) if columns is None else columns, pad_to=ROW_ALIGN))
+    d_cols = resident_if_room(gather_columns_cm(factors_data, np.arange(factors_data.shape[1]) if columns is None else columns, pad_to=ROW_ALIGN), "padded_code_bytes")  # the bytes the conditional max-T gate pads: one device copy for both
     d_nb = cp.asarray(nb64.astype(np.int32))
     d_fy = cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))  # Intentional float64: frequency vector of the MI formula (kernel contract double*)
     use_lut = lut_enabled()

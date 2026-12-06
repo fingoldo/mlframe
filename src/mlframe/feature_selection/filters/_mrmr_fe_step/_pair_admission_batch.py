@@ -131,12 +131,12 @@ class _ResidentColumns:
 def _resident_codes(data: np.ndarray, stride: int, columns: "Sequence[int] | None" = None) -> Any:
     """The (strided) code matrix uploaded once in its own narrow dtype: the blocks gather their columns on the device. With ``columns`` only those columns go up (the pass reads the anchors and candidates of its
     blocks, a fraction of the matrix) and the result is addressed by the full-matrix column numbers."""
-    import cupy as cp
+    from .._fe_resident_operands import resident_if_room
 
     if columns is None:
-        return cp.asarray(np.ascontiguousarray(data[::stride]))
+        return resident_if_room(np.ascontiguousarray(data[::stride]), "pair_admission_codes")
     cols = sorted({int(c) for c in columns})
-    return _ResidentColumns(cp.asarray(np.ascontiguousarray(data[::stride][:, cols])), {c: i for i, c in enumerate(cols)})
+    return _ResidentColumns(resident_if_room(np.ascontiguousarray(data[::stride][:, cols]), "pair_admission_codes"), {c: i for i, c in enumerate(cols)})
 
 
 @fe_timed("stage:pair_perm_null_admissions")

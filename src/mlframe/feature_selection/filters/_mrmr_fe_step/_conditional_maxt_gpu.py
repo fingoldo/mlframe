@@ -168,6 +168,13 @@ def _kernel_u8(cp, ky: int = 16):
 
 def _padded_bytes(cp, a2d, stride):
     """``a2d`` (host or device, integer values below 256) as a device uint8 matrix whose rows are ``stride`` bytes (the pad is zero and never counted)."""
+    if isinstance(a2d, np.ndarray) and a2d.dtype == np.uint8:
+        # a host byte matrix padded here is the same bytes the pair-MI kernels pad on the host: the resident cache serves one device copy to both (``cp.asarray`` of it was the second upload of the code matrix)
+        host = np.zeros((int(a2d.shape[0]), int(stride)), dtype=np.uint8)
+        host[:, : int(a2d.shape[1])] = a2d
+        from .._fe_resident_operands import resident_if_room
+
+        return resident_if_room(host, "padded_code_bytes")
     out = cp.zeros((int(a2d.shape[0]), int(stride)), dtype=cp.uint8)
     out[:, : int(a2d.shape[1])] = cp.asarray(a2d).astype(cp.uint8, copy=False)
     return out
