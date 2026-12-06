@@ -92,7 +92,9 @@ def device_chunk_cols_cap(n_rows: int) -> int | None:
     except Exception as e:  # nosec B110 - no readable device: the RAM budget alone bounds the chunk
         logger.debug("device_chunk_cols_cap: no device budget (%s)", e)
         return None
-    budget = min(_DEVICE_CHUNK_BUDGET_BYTES, int(free_b * 0.5))
+    from mlframe.feature_selection.filters._device_budget import fit_bytes
+
+    budget = min(_DEVICE_CHUNK_BUDGET_BYTES, fit_bytes(free_b) // 2)
     return int(budget // max(1, int(n_rows)))
 
 

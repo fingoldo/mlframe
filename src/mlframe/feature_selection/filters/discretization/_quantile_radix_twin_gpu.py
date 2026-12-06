@@ -95,9 +95,10 @@ def quantile_edges_2d_radix_dev(arr2d: np.ndarray, quantiles: np.ndarray, real: 
     while N < n_rows:
         N *= 2
     kern = _kernel(cp, real)
+    from .._device_budget import fit_bytes
     from .._device_sort_safe import device_room
 
-    block_cols = max(1, min(n_cols, min(_SORT_BLOCK_BYTES, device_room(cp) // 5) // (8 * N)))  # the padded double sort matrix plus its sorted copy stay within a fifth of the room under the pool
+    block_cols = max(1, min(n_cols, min(_SORT_BLOCK_BYTES, fit_bytes(device_room(cp)) // 2) // (8 * N)))  # the padded double sort matrix plus its sorted copy (two live copies) fit the room under the pool with their margin
     for c0 in range(0, n_cols, block_cols):
         c1 = min(n_cols, c0 + block_cols)
         kb = c1 - c0

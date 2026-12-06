@@ -13,6 +13,7 @@ import threading
 from typing import Any, Optional, cast
 
 import numpy as np
+from .._device_budget import fit_items
 
 from .._device_sort_safe import releases_cached_blocks
 
@@ -22,7 +23,6 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["edge_codes_block_device", "partition_codes_device", "partition_codes_device_chosen"]
 
-_BLOCK_SHARE = 0.3
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
@@ -96,7 +96,7 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
         from .._device_sort_safe import device_room
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * (4 + 2 * dt.itemsize)))))
+        col_block = fit_items(free, n * (4 + 2 * dt.itemsize), k, slack=3.4)
         out = np.empty((n, k), dtype=dt)
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
         for j0 in range(0, k, col_block):

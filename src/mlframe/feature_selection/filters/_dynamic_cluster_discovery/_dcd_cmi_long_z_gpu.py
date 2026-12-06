@@ -15,6 +15,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from .._device_budget import fit_items
 
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
@@ -30,7 +31,6 @@ _SWEEP_COLS = 12
 _SALT = 1
 #: device bytes per cell of a candidate block: the keys, their sorted copy, the sort scratch and the run bookkeeping.
 _BYTES_PER_CELL = 56
-_BLOCK_SHARE = 0.3
 _COL_SHIFT = 44  # the column of a block sits above the 44 bits of ``class * nbins + x`` (classes < 2^26 at 4 million rows x 64 bins)
 
 
@@ -95,7 +95,7 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
             s_z = float(_xlogx_sum(cp, device_sort(z_code.astype(cp.int64)))[0]) if kz else 0.0
             s_yz = float(_xlogx_sum(cp, device_sort(yz_code.astype(cp.int64)))[0])
             out = np.empty(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
-            col_block = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
+            col_block = fit_items(device_room(cp), n * _BYTES_PER_CELL, p, slack=3.4)
             for c0 in range(0, p, col_block):
                 block = cand[c0 : c0 + col_block]
                 b = int(block.shape[0])
@@ -138,7 +138,7 @@ def cmi_from_class_codes_device(cand_rows: np.ndarray, z_code: np.ndarray, yz_co
             s_z = float(_xlogx_sum(cp, device_sort(z_d))[0])
             s_yz = float(_xlogx_sum(cp, device_sort(yz_d))[0])
             out = np.empty(p, dtype=np.float64)  # Intentional float64: MI statistic output vector
-            col_block = int(max(1, min(p, (_BLOCK_SHARE * device_room(cp)) // (n * _BYTES_PER_CELL))))
+            col_block = fit_items(device_room(cp), n * _BYTES_PER_CELL, p, slack=3.4)
             for c0 in range(0, p, col_block):
                 x = cp.asarray(np.ascontiguousarray(cand_rows[c0 : c0 + col_block])).astype(cp.int64)
                 b = int(x.shape[0])

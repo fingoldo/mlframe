@@ -28,7 +28,7 @@ def _case(k=40):
 
 
 def test_blocks_equal_one_call_and_a_fitting_matrix_is_one_call(monkeypatch):
-    """Under a tiny slot pool the matrix is split (width 16) and equals the single call; with room it is a single call."""
+    """Under a tiny slot pool the matrix is split (width 16, the floor) and equals the single call; with room it is a single call."""
     _require_device()
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT", "1")
     X, y = _case()
@@ -36,12 +36,12 @@ def test_blocks_equal_one_call_and_a_fitting_matrix_is_one_call(monkeypatch):
     assert whole is not None, "strict resident MI must run on a host with a CUDA device"
     calls = []
     real = M._strict_resident_mi
-    monkeypatch.setattr(M, "_strict_resident_mi", lambda Xc, *a: (calls.append(int(Xc.shape[1])), real(Xc, *a))[1])
+    monkeypatch.setattr(M, "_strict_resident_mi", lambda Xc, *a, **k: (calls.append(int(Xc.shape[1])), real(Xc, *a, **k))[1])
     assert np.array_equal(M._strict_mi_in_room_blocks(X, y, 10, False), np.asarray(whole, dtype=np.float64))
     assert calls == [40]
     calls.clear()
     slot = cp.cuda.MemoryPool()
-    slot.set_limit(size=4 * 1024 * 1024)  # room 4 MB: 0.5 * 4 MB / (24 B * 4000 rows) = 21 columns
+    slot.set_limit(size=6 * 1024 * 1024)  # room 6 MB: (6 MB less the 5 MB margin) / (24 B * 4000 rows) = 10 columns, raised to the width floor 16
     with cp.cuda.using_allocator(slot.malloc):
         out = M._strict_mi_in_room_blocks(X, y, 10, False)
     assert len(calls) > 1 and sum(calls) == 40

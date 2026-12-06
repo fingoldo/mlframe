@@ -11,7 +11,7 @@ next one does not need:
 
 The rank sums are integer counts, so every term is an integer held exactly in a double and the block sums are exact in any order (``{ACC}`` is double and is never lowered): the result equals the
 host's value to the last bit. Values are ``{REAL}`` (float32 here; a double column goes to the host kernel). Operands may already be resident: ``cols`` is a numpy array that is uploaded, or a cupy array
-that is used as is. Columns go in blocks that fit ``_BUDGET_FRACTION`` of the free device memory; any device fault returns ``None`` and the caller runs the host kernel. The host/device choice is the
+that is used as is. Columns go in blocks that fit the free device memory; any device fault returns ``None`` and the caller runs the host kernel. The host/device choice is the
 kernel-tuning cache entry ``fe_xi_columns_device`` (fallback: the host).
 """
 
@@ -21,6 +21,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from ._device_budget import fit_items
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
@@ -31,7 +32,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_BUDGET_FRACTION = 0.25
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host kernel runs
 _THREADS = 256
 
@@ -166,7 +166,7 @@ def xi_columns_device(cols: Any, seeds: np.ndarray, r_row: np.ndarray, l_row: np
         resident = isinstance(cols, cp.ndarray)
         free = device_room(cp)
         per_col = n * (8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8) if wide else n * (4 + 8 + 8 + 8 + 8 + 16)  # values, keys, order, sort temporaries
-        block = int(max(1, min(kk, (_BUDGET_FRACTION * free) // per_col)))
+        block = fit_items(free, per_col, kk, slack=4.0)
         # xi_sort_keys has no shared memory (its block size is a free occupancy choice); xi_walk's block is fixed at 256 - its `red_s[256]`/`red_d[256]` reduction buffers are that size at
         # compile time, so a wider block would read past them - the walk kernel keeps _THREADS and carries its own launch-ok marker below.
         keys_threads = block_size_for(keys_w, work_items=n, pow2=True)

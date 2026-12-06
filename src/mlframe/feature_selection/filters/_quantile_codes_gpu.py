@@ -37,7 +37,6 @@ logger = logging.getLogger(__name__)
 STRICT_DEVICE_MIN_ELEMENTS = 20_000_000  # the strict-resident path keeps its bulk device-to-host traffic out of this coding unless the block is large (tests/feature_selection/gpu/test_cmi_residency_traffic.py)
 DEVICE_MIN_ELEMENTS = 1_500_000  # measured crossover on the GTX 1050 Ti (8 host threads): the device wins from about 1M elements at 20000 to 100000 rows (audits note), 20M was the first conservative bound
 #: Fraction of the memory the pool can still hand out that one launch may use, and the device bytes held per column row (input, sorted copy, sort workspace, codes).
-_BUDGET_FRACTION = 0.25
 _BYTES_PER_COLUMN_ROW = 20
 _SRC = r"""
 extern "C" __global__ void quantile_codes_{TAG}(const {REAL}* __restrict__ V, const double* __restrict__ EDGES, const unsigned char* __restrict__ KEEP,
@@ -191,8 +190,8 @@ def _edge_positions(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.nd
 
 
 def _quantile_codes_column_block(cp, n_rows: int) -> int:
-    """Columns per launch within ``_BUDGET_FRACTION`` of what the memory pool can still hand out (at least 4)."""
-    return pool_column_block(cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, budget_fraction=_BUDGET_FRACTION, min_block=4, fallback=16, what="device quantile codes")
+    """Columns per launch within what the memory pool can still hand out (at least 4)."""
+    return pool_column_block(cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=4, fallback=16, what="device quantile codes", slack=4.0)
 
 
 def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray, method: str = "radix") -> bool:

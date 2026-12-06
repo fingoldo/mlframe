@@ -35,7 +35,6 @@ PAIR_WORK_BUDGET = 4_000_000_000  # pair-rows scored per check on the CPU: a few
 PAIR_WORK_BUDGET_GPU = PAIR_WORK_BUDGET
 PAIR_MIN_ROWS = 1500  # fewer rows than this cannot certify a pair: the caller keeps the FE search running
 BLOCK_COLS = 256  # raw columns per streamed block: two blocks of int8 codes are all that is held at once
-BLOCK_RAM_FRACTION = 0.2  # share of the free RAM the two code blocks may take
 
 
 @njit(cache=True, parallel=True, nogil=True)
@@ -380,13 +379,15 @@ def _block_best_gpu(a_t: np.ndarray, b_t: np.ndarray, r: np.ndarray, k: int, kr:
 
 
 def _block_cols_for(n_used: int, p: int) -> int:
-    """Columns per streamed block: two int8 blocks of ``n_used`` rows stay inside ``BLOCK_RAM_FRACTION`` of the free RAM."""
+    """Columns per streamed block: two int8 blocks of ``n_used`` rows fit, with their margin, the free RAM."""
     try:
         free = host_memory()[0]
     except Exception as exc:
         logger.warning("_block_cols_for: psutil free-RAM probe failed (%s); using the fixed block width %d", exc, BLOCK_COLS)
         return int(min(BLOCK_COLS, p))
-    fit = int(free * BLOCK_RAM_FRACTION // (2 * max(1, n_used)))
+    from ._device_budget import fit_items
+
+    fit = fit_items(free, 2 * max(1, n_used))
     return int(max(16, min(BLOCK_COLS, fit, p)))
 
 

@@ -9,7 +9,7 @@ The device transforms are the host transforms written with cupy at the criterion
 (``std <= 1e-12``). Elementwise transcendentals (``log1p``, ``tanh``, ``sin``, ``cos``, ``expm1``) can differ from numpy's in the last float32 bit; the MI is computed on quantile codes, so the
 only effect is a boundary row moving to the neighbouring bin, which is selection-equivalent, not bit-identical (``tests/feature_selection/fe/test_mi_greedy_device_matches_host.py``).
 
-Columns go to the MI kernel in blocks that fit ``_BUDGET_FRACTION`` of the free device memory; any device fault returns ``None`` and the caller runs the host path. The host/device choice is the
+Columns go to the MI kernel in blocks that fit the free device memory; any device fault returns ``None`` and the caller runs the host path. The host/device choice is the
 kernel-tuning cache entry ``fe_mi_greedy_candidates_device`` (fallback: the host).
 """
 
@@ -19,6 +19,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from ._device_budget import fit_items
 import pandas as pd
 
 from ._device_sort_safe import device_room
@@ -28,7 +29,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_BUDGET_FRACTION = 0.25
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host path runs
 _EPS = 1e-12
 
@@ -109,7 +109,7 @@ def score_candidates_device(
         resident = {c: cp.asarray(np.ascontiguousarray(X[c].to_numpy(), dtype=dt)) for c in sources}
         n = len(X)
         free = device_room(cp)
-        block = int(max(1, min(len(candidates), (_BUDGET_FRACTION * free) // (4 * n * np.dtype(dt).itemsize))))
+        block = fit_items(free, 4 * n * np.dtype(dt).itemsize, len(candidates), slack=4.0)
         names: list[str] = []
         parsed: list[tuple] = []
         mi: list[float] = []

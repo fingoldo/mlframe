@@ -288,7 +288,7 @@ def _pair_combo_mi_cupy(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, x
 
     cap_columns = max(1, min(nc, _GPU_BATCH_BYTES // (8 * n)))
     # columns per batch from what the pool can hand out now (about three float64 copies of the block are live while it is sorted), at most the ceiling above
-    batch = pool_column_block(cp, n, bytes_per_column_row=3 * 8, budget_fraction=0.25, min_block=1, fallback=cap_columns, what="usability pair-combo candidate block", max_block=cap_columns)
+    batch = pool_column_block(cp, n, bytes_per_column_row=3 * 8, min_block=1, fallback=cap_columns, what="usability pair-combo candidate block", max_block=cap_columns, slack=4.0)
     for start in range(0, nc, batch):
         stop = min(start + batch, nc)
         m = stop - start

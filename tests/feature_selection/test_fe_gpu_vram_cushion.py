@@ -432,6 +432,7 @@ def test_supplied_probe_reclaims_the_own_pool_when_that_reaches_the_cushion(monk
     released = []
     monkeypatch.setattr(vram, "_own_pool_free_bytes", lambda: 2 * GB)
     monkeypatch.setattr(vram, "_release_own_pool", lambda: released.append(1))
+    monkeypatch.setattr(vram, "_relieve_pressure", lambda *a, **k: 0)  # the cache valve has its own tests
     assert vram.fe_gpu_has_vram_cushion(22 * 1024 * 1024, free_b=885 * 1024 * 1024, total_b=4 * GB) is True
     assert released == [1]
     released.clear()

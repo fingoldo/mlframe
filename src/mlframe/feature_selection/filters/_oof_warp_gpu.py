@@ -24,6 +24,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from ._device_budget import fit_items
 
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from mlframe.utils.log_throttle import log_throttle
@@ -31,7 +32,6 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host pool runs
-_BUDGET_FRACTION = 0.33
 _BYTES_PER_ELEMENT = 96  # peak device bytes per (column, row) of a block: the block, its sorted copy, codes, keys, weights, the warp and the pointwise terms
 
 _KERNELS: dict = {}
@@ -271,7 +271,7 @@ def warp_scores_device(
         y_odd = resident_operand(np.ascontiguousarray(np.asarray(y_codes)[1::2], dtype=np.int32), "oof_warp_y_odd", dtype=np.int32)
         fold_d = resident_operand(np.ascontiguousarray(fold, dtype=np.int32), "oof_warp_fold", dtype=np.int32)
         targets_d = [cp.asarray(np.ascontiguousarray(t, dtype=np.float64)) for t in targets]  # Intentional float64: the warp target, as the host service takes it
-        per_block = max(1, int(device_room(cp) * _BUDGET_FRACTION) // (m * _BYTES_PER_ELEMENT * max(1, len(targets) // 2 + 1)))
+        per_block = fit_items(device_room(cp), m * _BYTES_PER_ELEMENT * max(1, len(targets) // 2 + 1), slack=3.0)
 
         def block_work(lo: int, hi: int) -> tuple:
             """The flags and statistics of columns ``lo .. hi``."""

@@ -7,6 +7,7 @@ import pytest
 
 from mlframe.feature_selection.filters import _family_maxt_gate as gate
 from mlframe.feature_selection.filters import _family_maxt_stream as stream
+from mlframe.feature_selection.filters._device_budget import with_margin
 from mlframe.feature_selection.filters._orthogonal_univariate_fe import _streamed_gpu_mi as sg
 
 
@@ -22,7 +23,7 @@ def _family(seed: int = 0, n: int = 2500):
 
 def _budget(monkeypatch, columns_per_group: int, n: int):
     """Make the free host memory allow about ``columns_per_group`` one-byte columns per group."""
-    monkeypatch.setattr(sg, "_host_free_bytes", lambda: int(columns_per_group * n / stream._STACK_FREE_FRACTION) + 1)
+    monkeypatch.setattr(sg, "_host_free_bytes", lambda: with_margin(columns_per_group * n) + 1)
 
 
 def test_the_plan_is_none_when_the_family_fits_and_cuts_batches_when_it_does_not(monkeypatch):

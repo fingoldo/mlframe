@@ -34,7 +34,9 @@ def tiled_permutation_counts(cp: Any, d_base: Any, d_y_all: Any, n: int, K: int,
             e,
         )
         free_b = 512 * 1024 * 1024  # conservative default
-    budget = int(free_b * 0.35)
+    from mlframe.feature_selection.filters._device_budget import fit_bytes
+
+    budget = fit_bytes(free_b) // 3  # the per-row figure lists the live arrays only; the scatter-add temporaries come on top
     # Per y-row device cost of a tile: the flat index array (n*K int64) + the
     # bincount output slot (total_size int64) + the y-codes (n int64). The n*K
     # index array dominates; keep the divisor honest so the 1050 Ti never OOMs.

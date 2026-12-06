@@ -520,18 +520,17 @@ def pool_room_bytes(cp: Any) -> int:
         return 0
 
 
-_STAGING_ROOM_SHARE = 1.0 / 16.0  # the share of the pool's room one staging block of an upload may take
-
-
 def staging_block_bytes(cp: Any, cap: int) -> int:
-    """Bytes of one staging block of a host-to-device upload: ``cap``, or ``_STAGING_ROOM_SHARE`` of what the calling thread's pool can still hand out when that is smaller (so a stage under a small pool, or on a
-    nearly full card, stages in smaller blocks instead of asking for the fixed size). ``cap`` when the room cannot be read."""
+    """Bytes of one staging block of a host-to-device upload: ``cap``, or the largest block that fits, with its margin, what the calling thread's pool can still hand out when that is smaller (so a stage under a small pool,
+    or on a nearly full card, stages in smaller blocks instead of asking for the fixed size). ``cap`` when the room cannot be read."""
+    from ._device_budget import fit_bytes
+
     room = pool_room_bytes(cp)
-    return int(cap) if room <= 0 else max(1, min(int(cap), int(_STAGING_ROOM_SHARE * room)))
+    return int(cap) if room <= 0 else max(1, min(int(cap), fit_bytes(room) // 4))
 
 
-def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, budget_fraction: float, min_block: int, fallback: int, what: str, max_block: "int | None" = None) -> int:
-    """Columns per launch such that a block's temporaries (``bytes_per_column_row`` per row of a column) stay within ``budget_fraction`` of what the memory pool can still
+def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, min_block: int, fallback: int, what: str, max_block: "int | None" = None, slack: float = 1.0) -> int:
+    """Columns per launch such that a block's temporaries (``bytes_per_column_row`` per row of a column), with their margin, fit what the memory pool can still
     hand out (the smaller of the device's free memory plus the pool's cached bytes, and the pool limit minus its used bytes); at least ``min_block`` and, when given, at
     most ``max_block``. ``fallback`` is returned when the device's memory cannot be read; ``what`` names the caller in that debug line."""
     try:
@@ -542,7 +541,9 @@ def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, budget
     except Exception as exc:
         logger.debug("%s: free memory unknown (%s); small blocks", what, exc)
         return fallback
-    width = (budget_fraction * room) // (bytes_per_column_row * max(1, n_rows))
+    from ._device_budget import fit_bytes
+
+    width = fit_bytes(room) // max(1, int(bytes_per_column_row * slack) * max(1, n_rows))
     if max_block is not None:
         width = min(max_block, width)
     return int(max(min_block, width))

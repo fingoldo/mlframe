@@ -628,8 +628,10 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     except Exception as e:
         logger.warning("cp.cuda.runtime.memGetInfo() failed, assuming 1GiB free: %s", e)
         free_b = 1 << 30
-    # 0.30 of free VRAM leaves headroom for batched_cmi_gpu's sort / entropy temporaries beyond the dense joint.
-    chunk = max(1, min(nperm, int(free_b * 0.30) // joint_bytes))
+    # a permutation costs its dense joint twice: batched_cmi_gpu's sort / entropy temporaries come on top of it.
+    from mlframe.feature_selection.filters._device_budget import fit_items
+
+    chunk = fit_items(free_b, joint_bytes, nperm, slack=3.4)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     nulls_dev = cp.empty(nperm, dtype=cp.float64)  # assembled RESIDENT -> reduced on-device by caller
     s = 0

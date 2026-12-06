@@ -17,6 +17,7 @@ import threading
 from typing import Any
 
 import numpy as np
+from ._device_budget import with_margin
 
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
@@ -30,7 +31,6 @@ _SWEEP_ROWS_OF_FRAME = 10_000
 _SWEEP_ROWS = [_SWEEP_ROWS_OF_FRAME * k for k in (32, 128, 512, 2048)]
 _SALT = 1
 #: share of the device room the working set may take.
-_ROOM_SHARE = 0.3
 
 
 def null_scores_host(residual: np.ndarray, q0: np.ndarray, blocks: "list[np.ndarray]", signs: np.ndarray) -> np.ndarray:
@@ -98,7 +98,7 @@ def _fits_device(design: Any, draws: int) -> bool:
     n = int(design.q0.shape[0])
     width = int(design.q0.shape[1]) + sum(int(q.shape[1]) for q in design.blocks)
     need = 4 * (n * width + 3 * n * int(draws) + width * int(draws))
-    return bool(need <= _ROOM_SHARE * device_room(cp))
+    return bool(with_margin(need) <= device_room(cp))
 
 
 def _null_scores_device_array(design: Any, signs: np.ndarray) -> Any:

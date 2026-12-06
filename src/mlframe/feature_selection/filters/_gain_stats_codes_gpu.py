@@ -59,7 +59,6 @@ extern "C" __global__ void quantile_codes_right(const {REAL}* __restrict__ x, co
 _MODULES = {"float": RawModuleCache(_SRC.replace("{REAL}", "float")), "double": RawModuleCache(_SRC.replace("{REAL}", "double"))}
 
 _THREADS = 256
-_BUDGET_FRACTION = 0.25  # of what the memory pool can still hand out
 _BLOCKS_PER_SM = 8
 MAX_DEVICE_BINS = 255  # the codes are one byte
 DEVICE_FALLBACK_ROWS = 20_000  # the hand-set mark used until a sweep has run on this host (a single block of 100 columns pays from about here)
@@ -128,7 +127,7 @@ def _block_width(cp: Any, n: int, k: int, itemsize: int) -> int:
     """Columns per device block (the column blocks the launch loop streams through): the input block, its sorted copy, the gathered order statistics and the byte codes must fit the VRAM cushion; halved from ``k``."""
     from ._fe_gpu_vram import pool_column_block
 
-    return min(int(k), pool_column_block(cp, n, bytes_per_column_row=3 * itemsize + 6, budget_fraction=_BUDGET_FRACTION, min_block=1, fallback=16, what="device gain-stats codes"))
+    return min(int(k), pool_column_block(cp, n, bytes_per_column_row=3 * itemsize + 6, min_block=1, fallback=16, what="device gain-stats codes", slack=4.0))
 
 
 def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Optional[list]:

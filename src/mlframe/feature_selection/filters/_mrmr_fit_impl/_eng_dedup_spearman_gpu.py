@@ -30,8 +30,6 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 THREADS = 1024  # 84 pairs give one block per pair and ~1 resident block per SM: wide blocks hide the dependent-gather latency (84 pairs x 200000 rows per launch: 128 threads 82 ms, 256 86 ms, 512 63 ms, 1024 53 ms)
-_CACHE_FRACTION = 0.3  # share of the free device memory the cached kept columns may hold
-_SCRATCH_FRACTION = 0.15  # share the per-pair prefix-sum and rank scratch of one launch may hold
 DEVICE_FALLBACK_ROWS = 100_000  # until the kernel-tuning cache has a measured crossover
 
 _SRC = r"""
@@ -219,9 +217,11 @@ def _free_device_bytes(cp: Any) -> int:
 
 
 def _device_columns(cp: Any, cols: "list[np.ndarray]", orders: "list[np.ndarray]") -> "Optional[list[_DeviceColumn]]":
-    """Device copies of ``cols`` (uploaded when not cached), or ``None`` when all of them do not fit within the cache share of the free memory."""
+    """Device copies of ``cols`` (uploaded when not cached), or ``None`` when all of them do not fit within the free memory (with their margin)."""
     held = sum(c.nbytes for c in _COLUMN_CACHE.values())
-    budget = int(_CACHE_FRACTION * (_free_device_bytes(cp) + held))
+    from .._device_budget import fit_bytes
+
+    budget = fit_bytes(_free_device_bytes(cp) + held)
     need = sum(int(c.shape[0]) * 8 + 12 * int(o.shape[0]) for c, o in zip(cols, orders))
     if need > budget:
         return None
@@ -279,7 +279,9 @@ def masked_abs_spearman_device(a: np.ndarray, order_a: np.ndarray, others: "list
         kernel = _MODULE.get(cp).get_function("masked_spearman")
         n_words = int(cand.bits.shape[0])
         per_pair = 8 * n + 4 * n_words
-        chunk = int(max(1, min(len(cols), (_SCRATCH_FRACTION * _free_device_bytes(cp)) // per_pair)))
+        from .._device_budget import fit_items
+
+        chunk = fit_items(_free_device_bytes(cp), per_pair, len(cols), slack=6.5)
         cs = cp.empty((chunk, n), dtype=cp.int32)
         ra = cp.empty((chunk, n), dtype=cp.float32)  # ranks are half-integers below 2**23, exact at float32; the sums read them back as double
         jm = cp.empty((chunk, n_words), dtype=cp.uint32)

@@ -658,23 +658,23 @@ def _vram_guard_passes(n: int, p: int, joint_size: int) -> bool:
     # set would exceed a conservative slice of free VRAM (leave headroom for the model / other
     # worker). Best-effort free-VRAM probe; falls back to a fixed cap.
     bytes_needed = p * n * 4 + p * joint_size * 4
-    cap = 1536 * 1024 * 1024  # 1.5 GB conservative cap (shared 4 GB card)
     free_b: Optional[int] = None
     total_b: Optional[int] = None
     try:
         import cupy as cp
 
         free_b, total_b = cp.cuda.runtime.memGetInfo()
-        cap = min(cap, int(free_b * 0.5))
     except Exception as e:
         # Unknown free VRAM: falling through would ALLOW CUDA, and one launch fault latches _CMI_GPU_FAILED for the whole process.
         log_throttle(logger, "cmi_cuda.vram_probe_failed", logging.WARNING, "_should_use_cuda: VRAM probe failed (%s: %s); keeping CMI on the CPU for %.2fGB of device buffers", type(e).__name__, e, bytes_needed / 1024**3)
         return False
-    if bytes_needed > cap:
+    from mlframe.feature_selection.filters._device_budget import with_margin
+
+    if with_margin(bytes_needed) > free_b:
         log_throttle(
             logger, "cmi_cuda.vram_cap_exceeded", logging.WARNING,
-            "_should_use_cuda: batched CMI needs %.2fGB of device buffers, over the %.2fGB free-VRAM cap; keeping CMI on the CPU (n=%d, p=%d)",
-            bytes_needed / 1024**3, cap / 1024**3, n, p,
+            "_should_use_cuda: batched CMI needs %.2fGB of device buffers (with its margin), more than the %.2fGB free VRAM; keeping CMI on the CPU (n=%d, p=%d)",
+            bytes_needed / 1024**3, free_b / 1024**3, n, p,
         )
         return False
     # ABSOLUTE cushion guard: the relative cap above is computed only AFTER the cupy pool may

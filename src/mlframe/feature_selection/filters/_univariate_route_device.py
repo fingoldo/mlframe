@@ -23,16 +23,12 @@ def _native_column(series: Any) -> np.ndarray:
     return a if a.dtype.kind == "f" else a.astype(np.float32)
 
 
-#: Share of the free device memory one whole-block upload (the row-major block and its transposed copy) may take; a larger block is filled column by column.
-_BLOCK_UPLOAD_FRACTION = 0.25
-
-
 def _upload_columns(cp: Any, columns: list, dtype: Any, frame: Any = None, names: "list | None" = None) -> Any:
     """The ``(n, k)`` device matrix of the host columns; with ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``) the frame store's device columns when it holds them (nothing crosses the bus).
 
     The columns are copied as the rows of one host block (a contiguous copy each, no strided ``column_stack`` write), uploaded in one transfer and transposed on the device: two launches
     for the block. Filling the device matrix column by column was one transfer and one assignment launch per column (420 transfers of 120 kB, 0.48 s of a 100000 x 100 fit). A block whose two
-    device copies do not fit the free-memory share keeps the column-by-column fill."""
+    device copies (with their margin) do not fit the free device memory keeps the column-by-column fill."""
     if frame is not None and names is not None:
         from ._fe_frame_device_store import frame_matrix
 
@@ -42,9 +38,10 @@ def _upload_columns(cp: Any, columns: list, dtype: Any, frame: Any = None, names
     n, k = int(columns[0].shape[0]), len(columns)
     need = 2 * n * k * int(np.dtype(dtype).itemsize)
     try:
+        from ._device_budget import with_margin
         from ._device_sort_safe import device_room
 
-        fits = need <= _BLOCK_UPLOAD_FRACTION * device_room(cp)
+        fits = with_margin(need) <= device_room(cp)
     except Exception as exc:
         log_throttle(logger, "univariate_route_device_room", logging.WARNING, "device room unknown (%s: %s); column-by-column upload", type(exc).__name__, exc)
         fits = False

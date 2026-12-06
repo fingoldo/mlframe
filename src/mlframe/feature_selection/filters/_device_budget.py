@@ -22,6 +22,21 @@ def with_margin(need: int) -> int:
     return int(int(need) * (1.0 + MARGIN_FRACTION)) + MARGIN_FIXED_BYTES
 
 
+def fit_bytes(room: int) -> int:
+    """The largest ``need`` whose :func:`with_margin` fits ``room`` bytes (0 when ``room`` is below the fixed margin)."""
+    return max(0, int((int(room) - MARGIN_FIXED_BYTES) / (1.0 + MARGIN_FRACTION)))
+
+
+def fit_items(room: int, per_item: int, n_items: "int | None" = None, fixed: int = 0, slack: float = 1.0) -> int:
+    """The number of items of ``per_item`` bytes a block can carry beside ``fixed`` bytes of scratch so that the block with its margin fits ``room`` bytes: at least 1, at most ``n_items`` when given (a block of one
+    that does not fit fails on the device and the caller's out-of-memory path decides).
+
+    ``slack`` multiplies ``per_item`` for the temporaries the per-item figure does not list (a sort's scratch, the expression temporaries of a packing, a sibling stage allocating in the same pool): a site whose
+    figure was measured only as the arrays it keeps says so with the factor it needs, which is its own and not a share of the card."""
+    items = (fit_bytes(room) - int(fixed)) // max(1, int(per_item * slack))
+    return int(max(1, items if n_items is None else min(int(n_items), items)))
+
+
 def room_bytes(cp: Any) -> int:
     """The bytes the calling thread's allocations can still get (the room under its pool's limit and the free device memory, idle cached blocks included)."""
     from ._device_sort_safe import device_room
@@ -34,11 +49,10 @@ def fits(cp: Any, need: int) -> bool:
     return with_margin(need) <= room_bytes(cp)
 
 
-def max_items(cp: Any, n_items: int, per_item: int, fixed: int = 0) -> int:
+def max_items(cp: Any, n_items: int, per_item: int, fixed: int = 0, slack: float = 1.0) -> int:
     """The number of items (1 to ``n_items``) of ``per_item`` bytes a block can carry beside ``fixed`` bytes of scratch so that the block with its margin fits the room now; at least 1 (a block of one that does not fit
     fails on the device and the caller's out-of-memory path decides)."""
-    usable = int((room_bytes(cp) - MARGIN_FIXED_BYTES) / (1.0 + MARGIN_FRACTION)) - int(fixed)
-    return int(max(1, min(int(n_items), usable // max(1, int(per_item)))))
+    return fit_items(room_bytes(cp), per_item, n_items, fixed, slack)
 
 
 def spare_bytes(cp: Any, nbytes: int = 0) -> int:
@@ -59,4 +73,4 @@ def cache_budget(cp: Any, held: int, fallback: int = 1 << 30) -> int:
         return int(fallback)
 
 
-__all__ = ["MARGIN_FIXED_BYTES", "MARGIN_FRACTION", "cache_budget", "fits", "max_items", "room_bytes", "spare_bytes", "with_margin"]
+__all__ = ["MARGIN_FIXED_BYTES", "MARGIN_FRACTION", "cache_budget", "fit_bytes", "fit_items", "fits", "max_items", "room_bytes", "spare_bytes", "with_margin"]

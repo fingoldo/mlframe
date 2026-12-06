@@ -540,7 +540,6 @@ def _strict_mi_keeps_float32(X: Any) -> bool:
 
 #: Device bytes the resident MI holds per element of a candidate block at its peak: the block, its column-major copy and the select / sort scratch (float32 candidates; float64 ones are charged by ``itemsize``).
 _STRICT_MI_BYTES_PER_ELEMENT_FACTOR = 6
-_STRICT_MI_BUDGET_FRACTION = 0.5
 
 
 def _strict_resident_vector(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
@@ -561,7 +560,7 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
 
         k = int(X.shape[1])
         col_block = pool_column_block(
-            cp, int(X.shape[0]), bytes_per_column_row=_STRICT_MI_BYTES_PER_ELEMENT_FACTOR * int(X.dtype.itemsize), budget_fraction=_STRICT_MI_BUDGET_FRACTION, min_block=16, fallback=k, what="strict resident MI"
+            cp, int(X.shape[0]), bytes_per_column_row=_STRICT_MI_BYTES_PER_ELEMENT_FACTOR * int(X.dtype.itemsize), min_block=16, fallback=k, what="strict resident MI", slack=2.0
         )
     except Exception as exc:  # no cupy or no readable pool: one call, as before
         logger.debug("strict resident MI: block width unknown (%r); one call", exc)
