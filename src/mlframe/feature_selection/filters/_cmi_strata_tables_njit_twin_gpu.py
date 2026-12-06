@@ -11,6 +11,7 @@ from typing import Any
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
     with _CACHE_LOCK:
         if name not in _MODULES:
@@ -59,16 +60,7 @@ def _kernel(cp: Any, name: str) -> Any:
         return _MODULES[name]
 
 
-def _cuda(cp: Any) -> bool:
-    """Return True when cupy reports at least one CUDA device, False when the query fails or finds none."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
-
-
-def stratum_margins_dev(x_codes, y_codes, s_codes, n_s, n_x, n_y):
+def stratum_margins_dev(x_codes: Any, y_codes: Any, s_codes: Any, n_s: Any, n_x: Any, n_y: Any) -> Any:
     """Device twin of the per-stratum contingency margins. Counts (stratum, x) and (stratum, y) pairs on the GPU and returns host int64 arrays
     of shape (n_s, n_x)
     and (n_s, n_y), or None without CUDA.

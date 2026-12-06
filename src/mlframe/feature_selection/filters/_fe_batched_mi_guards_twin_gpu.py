@@ -16,6 +16,7 @@ import numpy as np
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 #: Blocks of the range launch: enough to fill the card, few enough that the per-block atomics stay negligible.
 _MAX_BLOCKS = 256
@@ -56,16 +57,6 @@ def _kernel(cp: Any) -> Any:
         if "k" not in _MODULE:
             _MODULE["k"] = cp.RawModule(code=_SRC.replace("{XT}", "long long"), options=("--std=c++14",)).get_function("code_range")
         return _MODULE["k"]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def code_range_dev(codes: Any) -> "Optional[tuple[int, int]]":

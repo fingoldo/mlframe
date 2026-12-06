@@ -146,7 +146,8 @@ def _asking_site() -> str:
         if frame is None:
             return "?"
         return f"{frame.f_globals.get('__name__', '?')}:{frame.f_code.co_name}:{frame.f_lineno}"
-    except Exception:  # a diagnostic must never break the refusal path
+    except Exception as exc:  # best-effort: a diagnostic must never break the refusal path
+        log_throttle(logger, "fe_gpu_vram_caller_site", logging.DEBUG, "caller site unreadable (%s: %s)", type(exc).__name__, exc)
         return "?"
 
 
@@ -206,23 +207,6 @@ def register_pressure_release(name: str, release: "Callable[[int], int]") -> Non
     """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed."""
     with _PRESSURE_LOCK:
         _PRESSURE_RELEASERS[name] = release
-
-
-def release_for_pressure(bytes_wanted: int) -> int:
-    """Ask the registered caches, in order, to free ``bytes_wanted`` bytes; returns the bytes freed (the caches give blocks back to their pools; the caller returns the pools' idle blocks to the device)."""
-    freed = 0
-    with _PRESSURE_LOCK:
-        releasers = list(_PRESSURE_RELEASERS.items())
-    for name, release in releasers:
-        if freed >= bytes_wanted:
-            break
-        try:
-            got = int(release(int(bytes_wanted) - freed))
-        except Exception as exc:  # a cache that cannot release is skipped; the dispatch is declined as before if nothing else frees
-            log_throttle(logger, f"pressure_release.{name}", logging.WARNING, "device cache %s could not release memory under pressure (%s: %s)", name, type(exc).__name__, exc)
-            continue
-        freed += max(0, got)
-    return freed
 
 
 _PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) has asked this process to keep above the cushion

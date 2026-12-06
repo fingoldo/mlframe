@@ -17,6 +17,7 @@ from typing import Any, Optional, Sequence
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 // one thread per row: mixed-radix cell of the row's order codes, then integer counts of (cell, target), cell and target
@@ -68,16 +69,6 @@ def _kernels(cp: Any, real: str) -> "tuple[Any, Any]":
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("mm_count"), mod.get_function(f"mm_terms_{real}"))
         return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def combo_mm_mi_dev(combo_codes: Any, cards: Sequence[int], target: Any, kt: int, n_cells: int, real: str = "double") -> "Optional[float]":

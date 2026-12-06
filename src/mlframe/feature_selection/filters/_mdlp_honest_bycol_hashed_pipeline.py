@@ -18,6 +18,8 @@ The device path is not one fused launch: its launch count is reported.
 
 from __future__ import annotations
 
+
+from typing import Any
 import math
 
 import numpy as np
@@ -174,15 +176,15 @@ def _ref_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
     return plain, corrected, cuts_out, gains_out
 
 
-def honest_null_columns_bycol_hashed_ref(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, seed, min_split=5, max_depth=8, alpha=0.05,
-                                         a_min_n=10**9, a_min_cell=5.0):
+def honest_null_columns_bycol_hashed_ref(raw_cont: Any, y: Any, n_classes: Any, q_fb: Any, q_fb_len: Any, q_rf: Any, q_rf_len: Any, n_perm: Any, seed: Any, min_split: int=5, max_depth: int=8, alpha: float=0.05,
+                                         a_min_n: Any=10**9, a_min_cell: float=5.0) -> Any:
     """Host reference: ``(plain, corrected)``, each ``(n_perm, k)``, every draw from the counter hash, node gains in numba."""
     plain, corrected, _, _ = _ref_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, seed, min_split, max_depth, alpha, a_min_n, a_min_cell)
     return plain, corrected
 
 
-def honest_null_columns_bycol_ref_cuts(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, seed, min_split=5, max_depth=8, alpha=0.05,
-                                       a_min_n=10**9, a_min_cell=5.0):
+def honest_null_columns_bycol_ref_cuts(raw_cont: Any, y: Any, n_classes: Any, q_fb: Any, q_fb_len: Any, q_rf: Any, q_rf_len: Any, n_perm: Any, seed: Any, min_split: int=5, max_depth: int=8, alpha: float=0.05,
+                                       a_min_n: Any=10**9, a_min_cell: float=5.0) -> Any:
     """Reference cut outputs ``{(j, b): cuts}`` and node gains ``{(j, b, node): gains}`` (for the device parity test)."""
     _, _, cuts, gains = _ref_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, seed, min_split, max_depth, alpha, a_min_n, a_min_cell)
     return cuts, gains
@@ -273,8 +275,8 @@ def _dev_pass(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, se
     return plain, corrected, cuts_out, gains_out, launches[0]
 
 
-def honest_null_columns_bycol_dev(raw_cont, y, n_classes, q_fb, q_fb_len, q_rf, q_rf_len, n_perm, seed, min_split=5, max_depth=8, alpha=0.05,
-                                  a_min_n=10**9, a_min_cell=5.0):
+def honest_null_columns_bycol_dev(raw_cont: Any, y: Any, n_classes: Any, q_fb: Any, q_fb_len: Any, q_rf: Any, q_rf_len: Any, n_perm: Any, seed: Any, min_split: int=5, max_depth: int=8, alpha: float=0.05,  # audit-exempt: duplicate_function_body_subset -- the device path shares a prefix with its host reference by design; the two are compared by the equivalence tests
+                                  a_min_n: Any=10**9, a_min_cell: float=5.0) -> Any:
     """Device path of the hashed bycol pipeline.
 
     Returns ``(plain, corrected, info)`` with ``info = {"cuts": {(j, b): cuts}, "gains": {(j, b, node): gains}, "launches": int}``, or ``None``

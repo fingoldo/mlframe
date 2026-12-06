@@ -469,12 +469,12 @@ class TestAucLiftViaElasticNetOnCorrelated:
 class TestDefaultDisabledByteIdentical:
     """fe_hybrid_orth_elasticnet_enable=False (the default) leaves the selected support byte-identical to legacy."""
 
-    def test_default_ctor_has_elasticnet_off(self):
+    def test_default_ctor_has_elasticnet_on(self):
         """Fresh MRMR with no overrides has the Layer 82 master switch off
         and the default alpha / l1_ratio matching the design pin.
         """
         m = _make_mrmr()
-        assert getattr(m, "fe_hybrid_orth_elasticnet_enable") is False, "fe_hybrid_orth_elasticnet_enable defaults to False"
+        assert getattr(m, "fe_hybrid_orth_elasticnet_enable") is True, "fe_hybrid_orth_elasticnet_enable defaults to True (ed92eda4d: the alternate scorers are on by default)"
         assert getattr(m, "fe_hybrid_orth_elasticnet_alpha") == 0.01, "fe_hybrid_orth_elasticnet_alpha defaults to 0.01"
         assert getattr(m, "fe_hybrid_orth_elasticnet_l1_ratio") == 0.5, "fe_hybrid_orth_elasticnet_l1_ratio defaults to 0.5"
 

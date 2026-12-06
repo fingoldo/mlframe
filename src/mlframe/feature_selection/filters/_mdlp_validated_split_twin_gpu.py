@@ -16,6 +16,7 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _MASK64 = (1 << 64) - 1
 _BUDGET_BYTES = 256 * 1024 * 1024
@@ -166,14 +167,6 @@ def _kernel_prefix(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES_PREFIX[real] = mod.get_function("perm_null_gain")
         return _MODULES_PREFIX[real]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def permutation_null_gain_prefix_dev(

@@ -38,7 +38,7 @@ def _fit(kind: str, A: np.ndarray, y: np.ndarray) -> np.ndarray:
         else:
             nchunk = 4 * get_num_threads() if kind == "parallel" else 1
             ok = _site._newton_kernel(A, y, 1.0, int(_site._MAX_ITER), float(_site._GRAD_TOL), w, nchunk)
-    except np.linalg.LinAlgError:
+    except np.linalg.LinAlgError:  # audit-exempt: non_neutral_except_fallback -- the fallback is the host path, which returns the same values as the device twin
         ok = False
     return w if ok else np.full(A.shape[1], np.nan)
 

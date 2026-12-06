@@ -534,10 +534,7 @@ def _generate_univariate_basis_features_impl(
             if not chosen_basis:
                 chosen_basis = _choose_univariate_basis(x, y, basis, basis_routing, degrees, aux_col)
             if chosen_basis not in _POLY_BASES:
-                log_throttle(
-                    logger, "univariate_basis_unknown_basis", logging.WARNING,
-                    "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col,
-                )
+                log_throttle(logger, "univariate_basis_unknown_basis", logging.WARNING, "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col)
                 return {}
             # FIT-ONCE-PER-COLUMN: the basis preprocess ``z`` + params depend ONLY on
             # (x, basis), NOT on degree - the degree only swaps the one-hot coefficient. Re-fitting it
@@ -552,9 +549,7 @@ def _generate_univariate_basis_features_impl(
                 if _z_cached is not None:
                     vals = np.asarray(eval_basis_cell(chosen_basis, _z_cached, int(d), _p_fit)).astype(_crit_np_dtype(), copy=False)  # one rounding to the output dtype, as the replay's cast
                 else:
-                    vals = _evaluate_basis_column(
-                        x, chosen_basis, int(d), aux_for_fit=aux_col,
-                    )
+                    vals = _evaluate_basis_column(x, chosen_basis, int(d), aux_for_fit=aux_col)
                 cells[f"{col}__{code.get(chosen_basis, chosen_basis)}{d}"] = vals
             except Exception as exc:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
                 log_throttle(

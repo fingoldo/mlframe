@@ -3,6 +3,8 @@ numpy host loop against the device twin ``top_gains_dev``, swept in every placem
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 import pandas as pd
 from numba import njit, prange
@@ -25,7 +27,7 @@ def _sweep_state() -> tuple:
         if not _STATE:
             rng = np.random.default_rng(0)
             n = 3000
-            X = pd.DataFrame({"g": rng.standard_normal(n), "a": rng.standard_normal(n)})
+            X = pd.DataFrame({"g": rng.standard_normal(n), "a": rng.standard_normal(n)}, copy=False)
             st = _pair_state(X, ["g", "a"], rng.integers(0, 3, n), rng.integers(0, _SWEEP_CELLS, n), "ktc_sweep")
             _STATE["v"] = (st["prep"], st["sums"], rng.standard_normal((_SWEEP_CANDS, st["n_cells"])), st["n_cells"])
         return _STATE["v"]  # type: ignore[no-any-return]
@@ -162,7 +164,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 _SPEC, _auto = column_entry(__name__, "binned_agg_top_gains_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-9, atol=1e-9, salt=3)
 
 
-def top_gains_auto(uniforms: np.ndarray, prep: dict, sums: dict, means) -> np.ndarray:
+def top_gains_auto(uniforms: np.ndarray, prep: dict, sums: dict, means: Any) -> np.ndarray:
     """Per-draw candidate maxima of the mean fold gain on the side the cache picks for the draw count."""
     return np.asarray(_auto(uniforms, prep, sums, np.asarray(means)))
 

@@ -18,6 +18,7 @@ import numpy as np
 from .._twin_launch import threads_for
 import threading
 import logging
+from .._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -143,22 +144,13 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The kernel compiled once per name; ``{REAL}`` and ``{ACC}`` are double on every device."""
     with _CACHE_LOCK:
         if name not in _MODULES:
             code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
             _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
         return _MODULES[name]
-
-
-def _cuda(cp: Any) -> bool:
-    """Return True when CuPy reports at least one CUDA device; any error while querying the runtime counts as no device."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
 
 
 def _joint_on_device(cp: Any, classes_x, classes_y, Ky: int, cells: int, n: int):
@@ -195,7 +187,7 @@ def _score_block(cp: Any, name: str, classes_x, freqs_x, classes_y, freqs_y) -> 
     return float(out.get()[0])
 
 
-def compute_mi_from_classes_dev(classes_x, freqs_x, classes_y, freqs_y, dtype=None) -> "float | None":
+def compute_mi_from_classes_dev(classes_x: Any, freqs_x: Any, classes_y: Any, freqs_y: Any, dtype: Any = None) -> "float | None":
     """Plug-in MI on the device, equal to ``_class_mi_kernels.compute_mi_from_classes``."""
     try:
         import cupy as cp
@@ -206,7 +198,7 @@ def compute_mi_from_classes_dev(classes_x, freqs_x, classes_y, freqs_y, dtype=No
     return _score_block(cp, "mi_from_freqs", classes_x, freqs_x, classes_y, freqs_y)
 
 
-def compute_su_from_classes_dev(classes_x, freqs_x, classes_y, freqs_y, dtype=None) -> "float | None":
+def compute_su_from_classes_dev(classes_x: Any, freqs_x: Any, classes_y: Any, freqs_y: Any, dtype: Any = None) -> "float | None":
     """Symmetric uncertainty on the device, equal to ``_class_mi_kernels.compute_su_from_classes``."""
     try:
         import cupy as cp
@@ -217,7 +209,7 @@ def compute_su_from_classes_dev(classes_x, freqs_x, classes_y, freqs_y, dtype=No
     return _score_block(cp, "su_from_freqs", classes_x, freqs_x, classes_y, freqs_y)
 
 
-def compute_relevance_score_dev(use_su, classes_x, freqs_x, classes_y, freqs_y, dtype=None, use_mm=False, use_cs=False) -> "float | None":
+def compute_relevance_score_dev(use_su: Any, classes_x: Any, freqs_x: Any, classes_y: Any, freqs_y: Any, dtype: Any=None, use_mm: bool=False, use_cs: bool=False) -> "float | None":
     """Relevance dispatcher on the device: SU when ``use_su``, else MI; ``None`` for the Miller-Madow and Chao-Shen branches (host path)."""
     if use_cs or use_mm:
         return None
@@ -226,7 +218,7 @@ def compute_relevance_score_dev(use_su, classes_x, freqs_x, classes_y, freqs_y, 
     return compute_mi_from_classes_dev(classes_x, freqs_x, classes_y, freqs_y)
 
 
-def weighted_class_freqs_dev(classes, weights, n_classes) -> "np.ndarray | None":
+def weighted_class_freqs_dev(classes: Any, weights: Any, n_classes: Any) -> "np.ndarray | None":
     """Weighted class frequencies on the device, equal to ``_class_mi_kernels.weighted_class_freqs(classes, weights, n_classes)``."""
     try:
         import cupy as cp

@@ -642,7 +642,7 @@ def _modular_family_on_device(X, src_cols, periods) -> bool:
     try:
         return bool(_device_applies(X, list(_numeric_cols(X, list(src_cols))), periods_pos, len(src_cols) * 3 * len(periods_pos) * len(X)))
     except Exception as exc:
-        logger.debug("modular family device probe failed (%s: %s); host codes", type(exc).__name__, exc)
+        log_throttle(logger, "periodic_fe_modular_device_probe_failed", logging.WARNING, "modular family device probe failed (%s: %s); host codes", type(exc).__name__, exc)
         return False
 
 

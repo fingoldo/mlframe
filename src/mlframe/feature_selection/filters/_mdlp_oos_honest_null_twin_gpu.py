@@ -31,6 +31,8 @@ from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 from ._mdlp_oos_honest_twin_gpu import _MASK64, _mask_bits, _n_hold, oos_mdlp_cuts_hashed_ref
 import threading
+from mlframe.utils.array_shape import length_of, ndim_of, shape_of
+from ._twin_launch import pow2_floor as _block
 
 _BUDGET_BYTES = 256 * 1024 * 1024
 _SHARED_LIMIT = 48 * 1024
@@ -618,15 +620,7 @@ def _kernel(cp: Any, stop: int = 99, reference: bool = False) -> Any:
         return _MODULES[key]
 
 
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads`` (the bitonic network and the tree argmax need one)."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
-
-
-def _pow2(v: int) -> int:
+def _pow2(v: int) -> int:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The smallest power of two not below ``v`` (at least 2)."""
     p = 2
     while p < v:
@@ -635,9 +629,9 @@ def _pow2(v: int) -> int:
 
 
 def honest_validated_null_columns_fused_dev(
-    raw_cont, is_cont, fixed_codes, fixed_nbins, y_raw, y_codes, n_classes_total, perms, min_split, max_depth, tol, val_min, holdout_frac, seed,
-    q_fallback, q_fallback_len, q_refine, q_refine_len, eval_rows, col_slot, nan_cont,
-):
+    raw_cont: Any, is_cont: Any, fixed_codes: Any, fixed_nbins: Any, y_raw: Any, y_codes: Any, n_classes_total: Any, perms: Any, min_split: Any, max_depth: Any, tol: Any, val_min: Any, holdout_frac: Any, seed: Any,
+    q_fallback: Any, q_fallback_len: Any, q_refine: Any, q_refine_len: Any, eval_rows: Any, col_slot: Any, nan_cont: Any,
+) -> Any:
     """Device twin of ``honest_validated_null_columns``: ``(plain, corrected, cuts)`` with ``cuts[b][j]`` the sorted cut points of the continuous column ``j``
     on permutation ``b`` (an empty array for a fixed column), or ``None`` without a usable device. ``LAST_LAUNCHES`` holds the launches of the last call."""
     global LAST_LAUNCHES
@@ -654,8 +648,8 @@ def honest_validated_null_columns_fused_dev(
     if not np.isfinite(raw).all() or (yr_all_h < 0).any() or (yr_all_h >= C).any() or (yc_all_h < 0).any() or (yc_all_h >= C).any():
         return None
     n = raw.shape[0]
-    P, k = perms_h.shape[0], int(np.asarray(is_cont).shape[0])
-    m = int(np.asarray(eval_rows).shape[0])
+    P, k = perms_h.shape[0], int(length_of(is_cont))
+    m = int(length_of(eval_rows))
     is_cont_h = np.asarray(is_cont, dtype=bool)
     col_slot_h = np.asarray(col_slot, dtype=np.int32)
     nan_h = np.asarray(nan_cont, dtype=bool)
@@ -676,8 +670,8 @@ def honest_validated_null_columns_fused_dev(
     n_hold = _n_hold(n, holdout_frac)
     nt = n - n_hold
     mask = (1 << _mask_bits(n)) - 1
-    Qf = int(np.asarray(q_fallback).shape[1]) if np.asarray(q_fallback).ndim == 2 else 0
-    Qr = int(np.asarray(q_refine).shape[1]) if np.asarray(q_refine).ndim == 2 else 0
+    Qf = int(shape_of(q_fallback)[1]) if ndim_of(q_fallback) == 2 else 0
+    Qr = int(shape_of(q_refine)[1]) if ndim_of(q_refine) == 2 else 0
     Nm = _pow2(n + Qf + Qr + 2)
     cut_fb_h = np.ascontiguousarray(np.asarray(q_fallback, dtype=np.float64).reshape(k, Qf))  # Intentional float64: the twin's statistic is compared with the host at double precision
     cut_rf_h = np.ascontiguousarray(np.asarray(q_refine, dtype=np.float64).reshape(k, Qr))
@@ -770,9 +764,9 @@ def honest_validated_null_columns_fused_dev(
 
 
 def honest_validated_null_columns_hashed_ref(
-    raw_cont, is_cont, fixed_codes, fixed_nbins, y_raw, y_codes, n_classes_total, perms, min_split, max_depth, tol, val_min, holdout_frac, seed,
-    q_fallback, q_fallback_len, q_refine, q_refine_len, eval_rows, col_slot, nan_cont,
-):
+    raw_cont: Any, is_cont: Any, fixed_codes: Any, fixed_nbins: Any, y_raw: Any, y_codes: Any, n_classes_total: Any, perms: Any, min_split: Any, max_depth: Any, tol: Any, val_min: Any, holdout_frac: Any, seed: Any,
+    q_fallback: Any, q_fallback_len: Any, q_refine: Any, q_refine_len: Any, eval_rows: Any, col_slot: Any, nan_cont: Any,
+) -> Any:
     """Host reference of the fused twin: the counter-hash holdout (``oos_mdlp_cuts_hashed_ref``) with the host edge, code and MI steps of
     ``_oos_column_codes`` and ``honest_validated_null_columns``. Returns ``(plain, corrected, cuts)`` like the device call."""
     from ._numba_utils_cross_module import _codes_from_cuts, _mi_codes, _n_unique_codes, _supervised_edges

@@ -79,5 +79,5 @@ def test_sort_xy_keeps_input_order_inside_a_tie_of_both_zero_signs():
     got = qr.sort_xy(x, y)
     assert got is not None
     order = np.argsort(x, kind="stable")
-    np.testing.assert_array_equal(got[0], x[order])
-    np.testing.assert_array_equal(got[1], y[order])
+    assert np.array_equal(got[0], x[order], equal_nan=True)
+    assert np.array_equal(got[1], y[order], equal_nan=True)

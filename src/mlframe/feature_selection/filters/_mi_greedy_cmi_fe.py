@@ -7,6 +7,8 @@ selected winners post-hoc via Spearman, THIS module ranks by CONDITIONAL
 the NEW information the candidate adds on top of the already-selected
 columns.
 
+Carved out of this family: the chunked batched CMI (`_mi_greedy_cmi_chunks`, imported below) and the dense joint renumbering (`_mi_greedy_cmi_joint`, re-exported through `_mi_greedy_cmi_fe_steps`).
+
 Why CMI ranking matters
 -----------------------
 
@@ -401,7 +403,7 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
 
         run_column_blocks(cp, j1 - j0, first_block(cp, j1 - j0, n, int(X.dtype.itemsize), 8), _chunk)
         return codes
-    except _NotStoredError:
+    except _NotStoredError:  # best-effort: the columns are not in the frame store, the caller bins them from the host block
         return None
     except Exception as exc:
         log_throttle(logger, "mi_greedy_cmi_fe_stored_quantile_binning_failed", logging.WARNING, "device quantile binning of stored columns failed (%s: %s); host binner", type(exc).__name__, exc)
@@ -865,7 +867,7 @@ def _greedy_cmi_fe_construct_part1(
                 include_trig_on_bounded=False,
             )
         )
-    engineered, st.parsed = generate_mi_greedy_features_resident(X, st.cands) or generate_mi_greedy_features(X, st.cands)
+    engineered, st.parsed = generate_mi_greedy_features_resident(X, st.cands) or generate_mi_greedy_features(X, st.cands)  # audit-exempt: default_via_or -- the left operand is None or a non-empty object, never a falsy value that should be kept
     if engineered.empty:
         return True, (X, st.empty_scores)
 

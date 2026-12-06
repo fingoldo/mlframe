@@ -77,7 +77,7 @@ def mi_from_joint_counts_dev(hist_xy: np.ndarray, hist_x: np.ndarray, hist_y: np
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("mi_from_joint_counts_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     hxy = np.ascontiguousarray(hist_xy, dtype=np.int64)

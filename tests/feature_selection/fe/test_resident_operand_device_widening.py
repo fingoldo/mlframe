@@ -38,6 +38,7 @@ def test_a_float32_column_asked_as_float64_goes_up_as_float32_with_the_same_valu
     seen = _spy(monkeypatch)
     one = R.resident_operand(cols[0], "x", dtype=np.float64)
     many = R.resident_operands(cols[1:], dtype=np.float64)
+    assert len(many) == 3
     assert one.dtype == cp.float64 and all(m.dtype == cp.float64 for m in many)
     assert seen and all(d == np.float32 for d, _ in seen)
     np.testing.assert_array_equal(cp.asnumpy(one), cols[0].astype(np.float64))

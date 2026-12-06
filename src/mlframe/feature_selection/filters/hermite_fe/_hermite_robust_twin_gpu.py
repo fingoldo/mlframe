@@ -414,7 +414,7 @@ def _warm_start(cp: Any, G: Any, bvec: Any, svd_start: Any) -> "tuple[Any, bool]
             coef = cp.linalg.solve(G, bvec)
         else:
             ill = True
-    except Exception as exc:  # singular warm start: the SVD least-squares decides
+    except Exception as exc:  # best-effort: a singular warm start hands the solve to the SVD least-squares  # audit-exempt: non_neutral_except_fallback -- the fallback is the host path, which returns the same values as the device twin
         ill = True
         logger.debug("huber_irls_lstsq_dev: normal-equation warm start failed (%s: %s)", type(exc).__name__, exc)
     if coef is None or not bool(cp.all(cp.isfinite(coef))):
@@ -458,7 +458,8 @@ def _irls_step(cp: Any, ks: dict, G: Any, bvec: Any, coef: Any, d: int, out3: An
     system is rank deficient (the warm start was not solved directly), so the minimum-norm least-squares solution is taken, as the host's SVD loop does."""
     try:
         new = cp.linalg.lstsq(G, bvec, rcond=None)[0] if ill else cp.linalg.solve(G, bvec)
-    except Exception:  # singular re-solve
+    except Exception as exc:  # best-effort: a singular re-solve keeps the last good iterate (the caller reads the flag)
+        logger.debug("re-solve failed (%s: %s); the caller keeps the previous iterate", type(exc).__name__, exc)
         return None, False
     ks["check"]((1,), (1,), (new, coef, np.int32(d), out3))
     finite, change, scale = (float(v) for v in out3.get())

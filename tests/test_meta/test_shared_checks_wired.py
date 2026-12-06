@@ -487,6 +487,14 @@ def test_no_lock_held_across_io():
 # Accepted check-then-act sites: a cache read, an unlocked compute, then a locked write. A concurrent miss computes the same
 # pure value twice, which is the cost of not holding the lock across the compute. Each entry is (file suffix, function name).
 _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
+    ("filters/_mi_greedy_cmi_chunks.py", "_batched_cmi_in_chunks"): (
+        "the chunk width that fitted last time is a starting HINT: the lookup and the later store each take the lock, and a concurrent call that stores a different width only changes where the next "
+        "attempt starts, because every attempt halves on an out-of-memory error until it fits; no result depends on which width was stored."
+    ),
+    ("filters/_orthogonal_bootstrap_mi_fe.py", "_replicate_mi"): (
+        "memo of per-column MI against fixed resamples and labels, keyed by the content of the column, the resamples and the labels: the lookup and the store each take the lock and the scoring is "
+        "deliberately not held under it; two calls that both miss compute the same vector and store an identical value."
+    ),
     ("filters/_unary_credit_design_gpu.py", "_design_arrays_device_impl"): (
         "design and residual memos of pure functions of the design content and the target: the build is on the card and takes tens of milliseconds, so the lock covers each lookup and each "
         "store-then-evict and is not held across it; a concurrent call for the same design waits on its per-key event (_DESIGN_PENDING) instead of building, and two calls that both miss the residual "
@@ -508,9 +516,6 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
     ("filters/_confirm_predictor_helpers.py", "top_up"): (
         "prefetch table of one walk: top_up and result run only on the walk's own thread (confirm_in_gain_order calls both in sequence); "
         "the pool workers run confirm() and never touch the table."
-    ),
-    ("filters/_fe_resident_operands.py", "resident_operand"): (
-        "resident-operand memo keyed by the content hash of the source and the target layout; a concurrent miss uploads the same bytes."
     ),
     ("filters/_gpu_resident_select.py", "_quantile_plan"): (
         "quantile plan is a pure function of (n, quantile fractions, device); a concurrent miss rebuilds the identical plan."
@@ -555,10 +560,6 @@ _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
     ("filters/_target_encoding_fe.py", "column_string_codes"): (
         "string coding of a column is a pure function of its content. Measured only 1.18x on 4 threads (GIL-bound), kept as an exemption "
         "by explicit owner choice to keep even that."
-    ),
-    ("filters/_mi_greedy_cmi_fe.py", "_batched_cmi_in_chunks"): (
-        "not a cache: the chunk width that fitted last is a hint for the next call; the newest width is meant to win, and a stale hint only costs one "
-        "failed allocation attempt (the chunk loop then halves)."
     ),
     ("filters/discretization/_null_binner.py", "_slot"): (
         "code column of (column, edges) is a pure function of both; re-checked under the lock before the insert. Encoding outside the lock: "

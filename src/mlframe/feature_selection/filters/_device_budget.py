@@ -6,12 +6,16 @@ rules here start from the bytes the operation will hold (``need``), add a margin
 * :func:`with_margin` is ``need`` plus its margin;
 * :func:`spare_bytes` is the memory free above the VRAM cushion and the headroom the next dispatch asks for (a cache may grow by that much);
 * :func:`cache_budget` is what a cache holding ``held`` bytes may hold: ``held`` plus the spare memory (it is below ``held`` when the card is short, which evicts the difference);
-* :func:`max_items` is the number of items of ``per_item`` bytes (plus ``fixed`` bytes of scratch) a block may carry so that the block with its margin fits the room the calling thread's pool has now.
 """
 
 from __future__ import annotations
 
+import logging
+
 from typing import Any
+
+logger = logging.getLogger(__name__)
+
 
 MARGIN_FRACTION = 0.10
 MARGIN_FIXED_BYTES = 5 << 20
@@ -49,12 +53,6 @@ def fits(cp: Any, need: int) -> bool:
     return with_margin(need) <= room_bytes(cp)
 
 
-def max_items(cp: Any, n_items: int, per_item: int, fixed: int = 0, slack: float = 1.0) -> int:
-    """The number of items (1 to ``n_items``) of ``per_item`` bytes a block can carry beside ``fixed`` bytes of scratch so that the block with its margin fits the room now; at least 1 (a block of one that does not fit
-    fails on the device and the caller's out-of-memory path decides)."""
-    return fit_items(room_bytes(cp), per_item, n_items, fixed, slack)
-
-
 def spare_bytes(cp: Any, nbytes: int = 0) -> int:
     """The memory free above the VRAM cushion and above the headroom the next dispatch is likely to ask for, less the margin of ``nbytes`` (may be negative: the card is short by that much)."""
     from ._fe_gpu_vram import _cushion_bytes, _own_pool_free_bytes, peak_request_bytes
@@ -69,8 +67,9 @@ def cache_budget(cp: Any, held: int, fallback: int = 1 << 30) -> int:
     """The bytes a device cache that holds ``held`` bytes may hold: ``held`` plus the spare memory. ``fallback`` when the device cannot be read."""
     try:
         return max(0, int(held) + spare_bytes(cp))
-    except Exception:  # no device information: a fixed budget
+    except Exception as exc:  # no device information: a fixed budget
+        logger.debug("cache_budget: %s: %s; the fixed budget serves", type(exc).__name__, exc)
         return int(fallback)
 
 
-__all__ = ["MARGIN_FIXED_BYTES", "MARGIN_FRACTION", "cache_budget", "fit_bytes", "fit_items", "fits", "max_items", "room_bytes", "spare_bytes", "with_margin"]
+__all__ = ["MARGIN_FIXED_BYTES", "MARGIN_FRACTION", "cache_budget", "fit_bytes", "fit_items", "fits", "room_bytes", "spare_bytes", "with_margin"]

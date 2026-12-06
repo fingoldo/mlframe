@@ -5,6 +5,7 @@ import pytest
 
 from tests.feature_selection.gpu.test_mdlp_oos_honest_null_twin import _fixture
 
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 from mlframe.feature_selection.filters._mdlp_oos_honest_njit import honest_validated_null_columns
 from mlframe.feature_selection.filters._mdlp_oos_null_pyloop import honest_null_columns_pyloop
 
@@ -20,13 +21,9 @@ def test_pyloop_cpu_equals_production_bit_for_bit(seed):
 
 
 @pytest.mark.parametrize("seed", [3, 11, 29])
+@pytest.mark.skipif(not cuda_available(), reason="no usable CUDA device")
 def test_pyloop_device_provider_equals_cpu_provider_bit_for_bit(seed):
     """The Python-loop null with the device provider equals the one with the host provider bit for bit."""
-    cupy = pytest.importorskip("cupy")
-    from tests.feature_selection.gpu._gpu_support import has_device
-
-    if not has_device(cupy):
-        pytest.skip("no usable CUDA device")
     from mlframe.feature_selection.filters._mdlp_oos_null_pyloop import device_cuts, honest_null_columns_pyloop
 
     fx = _fixture(seed)

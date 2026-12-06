@@ -13,6 +13,7 @@ import numpy as np
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
     with _CACHE_LOCK:
         if name not in _MODULES:
@@ -77,16 +78,7 @@ def _kernel(cp: Any, name: str) -> Any:
         return _MODULES[name]
 
 
-def _cuda(cp: Any) -> bool:
-    """Return True when cupy reports at least one CUDA device, False on any error."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
-
-
-def mi_from_joint_counts_dev(joint_counts, fx_counts, freqs_y, n_samples, joint_cards):
+def mi_from_joint_counts_dev(joint_counts: Any, fx_counts: Any, freqs_y: Any, n_samples: Any, joint_cards: Any) -> Any:
     """Device twin of ``_batch_pair_mi_cuda_kernels.mi_from_joint_counts``: per-pair MI of the counts, double array of length P, or None without CUDA."""
     try:
         import cupy as cp

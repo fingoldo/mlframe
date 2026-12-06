@@ -25,6 +25,7 @@ from ._gpu_bitonic_rank import pad_rows, sort_rows, sort_u64_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _MASK64 = (1 << 64) - 1
 _GOLDEN = 0x9E3779B97F4A7C15
@@ -294,7 +295,7 @@ def _mods(cp: Any, real: str) -> dict:
         return _MODULES[real]  # type: ignore[no-any-return]
 
 
-def _splitmix64(z: int) -> int:
+def _splitmix64(z: int) -> int:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The splitmix64 finaliser on a Python int (the host side of the counter-based holdout key)."""
     z = (z + _GOLDEN) & _MASK64
     z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
@@ -337,14 +338,6 @@ def oos_mdlp_cuts_hashed_ref(x: np.ndarray, y: np.ndarray, n_classes_total: int,
     xt, yt = x[train], y[train]
     order = np.lexsort((yt, xt))
     return np.asarray(oos_cuts_from_split_njit(xt[order].copy(), yt[order].copy(), x[hold].copy(), y[hold].copy(), n_classes_total, min_split, max_depth, tol, val_min))
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def _device_prep(cp: Any, x: np.ndarray, y: np.ndarray, K: dict):

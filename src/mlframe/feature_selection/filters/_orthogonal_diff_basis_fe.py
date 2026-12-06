@@ -275,7 +275,7 @@ def _pair_cells_batched(diff: np.ndarray, basis: str, degrees: tuple) -> Optiona
     try:
         z, params = _POLY_BASES[basis]["fit"](diff)
         cells = batched_cells_auto(diff, z, basis, degrees)
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("diff-basis batched cells unavailable (%r); per-degree path", exc)
         return None
     if cells is None:

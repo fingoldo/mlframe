@@ -74,7 +74,7 @@ def held_on_device(*arrays: np.ndarray) -> Iterator[None]:
             room = pool_room_bytes(cp) - 4 * sum(int(h.nbytes) for h in held.values())
             if a.size and a.ndim == 2 and id(a) not in held and 4 * int(a.nbytes) <= room:
                 held[id(a)] = upload_block(cp, a, 0, int(a.shape[1]))  # the frame store's columns when ``a`` is a registered frame matrix
-    except Exception as exc:  # no device or no room: every fold uploads its own slices
+    except Exception as exc:  # best-effort: no device or no room, every fold uploads its own slices (same values)
         log_throttle(logger, "_kfold_oof_mi_gpu.held_on_device", logging.INFO, "k-fold OOF MI: the matrix is not held on the device (%s: %s)", type(exc).__name__, exc)
         held = {}
     _HELD.arrays = held

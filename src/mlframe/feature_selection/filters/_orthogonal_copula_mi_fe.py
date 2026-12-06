@@ -373,7 +373,7 @@ def _copula_mi_batch(
                 rows = np.ascontiguousarray(X_arr[:, cols_idx].T)
                 vals = _copula_block_values(rows, vi_fast, nb_fast)
             out[cols_idx] = vals
-            done[cols_idx] = True
+            done[cols_idx] = True  # audit-exempt: effect_flag_outside_its_effect -- the batch is flagged done after its values were stored on the lines above, inside the same loop trip
     for j in range(X_arr.shape[1]):
         if done[j]:
             continue

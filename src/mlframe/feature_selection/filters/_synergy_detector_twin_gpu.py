@@ -18,6 +18,7 @@ import numpy as np
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy
 
 logger = logging.getLogger(__name__)
 
@@ -52,20 +53,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _cupy() -> Any:
-    """Return the ``cupy`` module when it imports and reports at least one CUDA device, otherwise None."""
-    try:
-        import cupy as cp
-
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            return None
-        return cp
-    except Exception as exc:
-        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
-
-
-def _module(cp: Any, real: str) -> Any:
+def _module(cp: Any, real: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """Compile and cache the CUDA raw module for the value type ``real``, substituting ``{REAL}`` and ``{ACC}`` into the source."""
     with _CACHE_LOCK:
         if real not in _MODULES:

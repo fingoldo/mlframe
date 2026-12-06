@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 # literal-set-ok: numbers quoted in this kernel's source: its own measurement note, or a hash constant that must equal the host's
 _SRC = r"""
@@ -43,16 +44,6 @@ def _kernel(cp: Any) -> Any:
         if "k" not in _MODULE:
             _MODULE["k"] = cp.RawModule(code=_SRC, options=("--std=c++14",)).get_function("partition_hashes")
         return _MODULE["k"]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def partition_hashes_dev(cols: Any, n_codes: int) -> "Optional[Any]":

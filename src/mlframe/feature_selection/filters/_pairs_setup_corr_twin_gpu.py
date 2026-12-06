@@ -18,8 +18,8 @@ import numpy as np
 
 from ._device_blocks import item_blocks
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
-from ._twin_launch import threads_for
 import threading
+from ._twin_launch import block_for as _block
 
 _BLOCK_BYTES = 256 << 20  # device bytes of one pair block of the two (P, n) operands
 
@@ -109,12 +109,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = mod.get_function(f"pair_synergy_corr_{real}")
         return _MODULES[real]
-
-
-def _block(kern: Any, work: int) -> int:
-    """Threads per block from the device, rounded down to a power of two (the block reduction needs one)."""
-    t = max(32, int(threads_for(kern, max(1, int(work)))))
-    return 1 << (t.bit_length() - 1)
 
 
 def pair_synergy_corr_dev(wa: np.ndarray, wb: np.ndarray, y: np.ndarray, real: str = "double") -> "np.ndarray | None":

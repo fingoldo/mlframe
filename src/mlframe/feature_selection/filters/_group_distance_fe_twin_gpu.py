@@ -19,6 +19,7 @@ from ._gpu_bitonic_rank import sort_u64_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _KL_EPS = 1e-9
 _SRC = r"""
@@ -178,14 +179,6 @@ def _kernels(cp: Any, real: str) -> dict:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("kl_from_bin_counts", "wasserstein_keys", "group_w1")}
         return _MODULES[real]  # type: ignore[no-any-return]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def kl_from_bin_counts_dev(g_counts: np.ndarray, global_hist: np.ndarray, real: str = "double") -> "np.ndarray | None":

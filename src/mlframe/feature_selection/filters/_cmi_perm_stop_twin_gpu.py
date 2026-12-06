@@ -103,7 +103,7 @@ def cmi_plugin_dev(x: np.ndarray, y: np.ndarray, z_comp: np.ndarray, K_x: int, K
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("cmi_plugin_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     n = int(x.shape[0])

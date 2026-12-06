@@ -3,6 +3,8 @@ twins, swept in every placement. The key is the number of bins of the vector (th
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 
 from .._ktc_entry import column_entry
@@ -49,7 +51,7 @@ _SPEC, _h_auto = column_entry(__name__, "entropy_backend", _h_host, _h_dev, _swe
 _MM_SPEC, _mm_auto = column_entry(__name__, "entropy_miller_madow_backend", _mm_host, _mm_dev, _sweep_inputs, _SWEEP_BINS, rtol=1e-9, atol=1e-12)
 
 
-def entropy_auto(freqs, min_occupancy: float = 0) -> float:
+def entropy_auto(freqs: Any, min_occupancy: float = 0) -> float:
     """``entropy(freqs, min_occupancy)`` on the side the cache picks for the number of bins."""
     f = np.asarray(freqs)
     if f.ndim != 1 or f.dtype.kind != "f" or not f.size:
@@ -57,7 +59,7 @@ def entropy_auto(freqs, min_occupancy: float = 0) -> float:
     return float(_h_auto(f, float(min_occupancy))[0])
 
 
-def entropy_miller_madow_auto(freqs, n_samples: int, min_occupancy: float = 0) -> float:
+def entropy_miller_madow_auto(freqs: Any, n_samples: int, min_occupancy: float = 0) -> float:
     """``entropy_miller_madow(freqs, n_samples, min_occupancy)`` on the side the cache picks for the number of bins."""
     f = np.asarray(freqs)
     if f.ndim != 1 or f.dtype.kind != "f" or not f.size:

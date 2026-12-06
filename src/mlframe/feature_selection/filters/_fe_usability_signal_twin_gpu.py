@@ -17,6 +17,7 @@ import numpy as np
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 __device__ {REAL} block_sum({REAL} x, {REAL}* sh)
@@ -146,16 +147,6 @@ def _abs_pearson_blocks(cp: Any, a: Any, b: Any, n: int, real: str, dt: Any) -> 
         r = abs(sxy / float(np.sqrt(sxx * syy)))
         return r if np.isfinite(r) else 0.0
     return 0.0
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def abs_pearson_dev(y: Any, v: Any, real: str = "double") -> "Optional[float]":

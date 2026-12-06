@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 
 from .._apply_minmax_twin_gpu import apply_minmax_dev as _dev_fn
@@ -34,14 +36,14 @@ def _dev(x, lo=0.0, span=10.0, has_clip=True, clip_val=1.0):
 _SPEC, _auto = column_entry(__name__, "minmax_replay_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0)
 
 
-def minmax_device_if_chosen(x: np.ndarray, lo: float, span: float, has_clip: bool, clip_val: float):
+def minmax_device_if_chosen(x: np.ndarray, lo: float, span: float, has_clip: bool, clip_val: float) -> Any:
     """The device replay of ``x`` when the cache picks the device for ``len(x)`` rows and the device answers, else ``None``."""
     if _SPEC is None:
         return None
     try:
         if str(_SPEC.choose(n_samples=int(np.shape(x)[0]))) == "device":
             return _dev_fn(x, lo, span, has_clip, clip_val)
-    except Exception as exc:  # the cache is optional: the host choice stands
+    except Exception as exc:  # the cache is optional: the host choice stands  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("minmax_device_if_chosen: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     return None

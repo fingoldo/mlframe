@@ -11,6 +11,7 @@ import numpy as np
 from .._ktc_fallback import host_device_sweep, rows_fallback
 from ._class_mi_kernels import compute_mi_from_classes as _host_mi
 from ._class_mi_kernels_twin_gpu import compute_mi_from_classes_dev as _dev_mi
+from mlframe.utils.array_shape import size_of
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
 
 def compute_mi_from_classes_auto(classes_x: Any, freqs_x: Any, classes_y: Any, freqs_y: Any, dtype: type = np.int32) -> float:
     """Plug-in MI of two class arrays on the side the kernel tuning cache picks for their row count (device where it wins and cupy answers, else host)."""
-    n = int(np.asarray(classes_x).size) if not hasattr(classes_x, "__cuda_array_interface__") else int(classes_x.size)
+    n = int(size_of(classes_x))
     if _SPEC is not None:
         try:
             if str(_SPEC.choose(n_samples=n)) == "device":

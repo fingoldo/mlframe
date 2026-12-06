@@ -151,7 +151,7 @@ def test_a_transposed_stack_is_served_too():
     X = _frame()
     host = np.ascontiguousarray(np.stack([X[c].to_numpy() for c in X.columns])).T
     fs.register_matrix(host, X, list(X.columns))
-    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, host, 2, 5)), host[:, 2:5])
+    assert np.array_equal(cp.asnumpy(fs.upload_block(cp, host, 2, 5)), host[:, 2:5], equal_nan=True)
     assert fs.device_block(host[:, 2:5]) is not None
 
 

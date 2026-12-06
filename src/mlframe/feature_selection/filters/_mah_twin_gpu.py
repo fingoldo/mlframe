@@ -13,6 +13,7 @@ import numpy as np
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +111,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """Compile the kernel source with double types once per kernel name and return the cached CUDA function."""
     with _CACHE_LOCK:
         if name not in _MODULES:
@@ -131,7 +132,7 @@ def _scratch(cp: Any, Kx: int, Ky: int) -> tuple:
         return _SCRATCH[key]  # type: ignore[no-any-return]
 
 
-def mi_from_joint_batch_dev(joints, ns):
+def mi_from_joint_batch_dev(joints: Any, ns: Any) -> Any:
     """Device plug-in MI of ``T`` joint tables of one shape ``(T, Kx, Ky)`` with row counts ``ns`` (length ``T``): one launch, one block per table. Returns a double array of ``T`` values,
     or None without CUDA."""
     try:
@@ -155,16 +156,7 @@ def mi_from_joint_batch_dev(joints, ns):
     return out.get()
 
 
-def _cuda(cp: Any) -> bool:
-    """Return True when cupy reports at least one CUDA device, False when the query fails or finds none."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
-
-
-def mi_from_joint_dev(joint, n=None):
+def mi_from_joint_dev(joint: Any, n: Any = None) -> Any:
     """Device twin of the plug-in MI of a 2-D joint count table ``joint``, with ``n`` defaulting to its sum. Returns a Python float, 0.0 for an empty table, or
     None without CUDA.
     """

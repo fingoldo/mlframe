@@ -2,12 +2,11 @@
 
 import numpy as np
 import pytest
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 
 cupy = pytest.importorskip("cupy")
 
-try:
-    cupy.cuda.runtime.getDeviceCount()
-except Exception:  # no CUDA runtime: the twins cannot run
+if not cuda_available():  # no CUDA runtime: the twins cannot run
     pytest.skip("no CUDA device", allow_module_level=True)
 
 from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as host_newton

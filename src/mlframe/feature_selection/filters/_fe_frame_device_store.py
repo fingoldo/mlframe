@@ -18,6 +18,8 @@ It is therefore on by default for frames that fit its budget (``frame_fits``); `
 from __future__ import annotations
 
 import logging
+
+from mlframe.utils.log_throttle import log_throttle
 import threading
 import weakref
 from collections import OrderedDict
@@ -70,7 +72,7 @@ def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
         from ._device_budget import with_margin
 
         return with_margin(int(n_rows) * int(n_cols) * int(itemsize)) <= _budget(cp)
-    except Exception as exc:  # no device: nothing to store
+    except Exception as exc:  # no device: nothing to store  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store size gate: no device (%s: %s)", type(exc).__name__, exc)
         return False
 
@@ -89,7 +91,7 @@ def _root(a: np.ndarray) -> np.ndarray:
     return a if owner is None else owner
 
 
-def _probe(a: np.ndarray) -> bytes:
+def _content_probe(a: np.ndarray) -> bytes:
     """Bytes of about 257 evenly spaced elements of ``a`` (first and last included)."""
     n = int(a.size)
     idx = np.unique(np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(np.intp))
@@ -177,7 +179,7 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     else:
         keys = [(device, "tag", tag, c.shape, c.dtype.str, t.str) for c, tag, t in zip(cols, tags, targets)]
         owners = [None] * len(cols)
-    probes = [_probe(c) for c in cols]
+    probes = [_content_probe(c) for c in cols]
     out: list = [None] * len(cols)
     with _LOCK:
         for j, key in enumerate(keys):
@@ -230,12 +232,12 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None, rows: bool
         if not frame_fits(len(frame), frame.shape[1], np.dtype(dtype).itemsize if dtype is not None else 4):
             return None
         views = [frame[c].to_numpy() for c in names]
-    except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path
+    except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
     try:
         cols = frame_columns(views, dtype, frame_tags(frame, names))
-    except Exception as exc:  # a column that does not cast (nullable dtype with NA), a device fault: the caller uploads the host matrix
+    except Exception as exc:  # a column that does not cast (nullable dtype with NA), a device fault: the caller uploads the host matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
     if cols is None:
@@ -270,7 +272,7 @@ def register_matrix(host: np.ndarray, frame: Any, names: Sequence[Any]) -> None:
     root = _root(host)
     try:
         frame_ref = weakref.ref(frame)
-    except TypeError:
+    except TypeError:  # best-effort: a frame that cannot be weakly referenced is simply not registered, its columns upload as before
         return
     key = id(root)
     entry = (weakref.ref(root, _matrix_forgetter(key)), frame_ref, tuple(names), host.dtype, host.shape, host.strides, int(host.__array_interface__["data"][0]))
@@ -327,7 +329,7 @@ def matches_frame(columns: Sequence[np.ndarray], frame: Any, names: Sequence[Any
             if not np.array_equal(have, np.asarray(col)[rows], equal_nan=col.dtype.kind == "f"):
                 return False
     except Exception as exc:  # a name the frame lost: not served from the frame
-        logger.debug("frame store: columns not comparable (%s: %s)", type(exc).__name__, exc)
+        log_throttle(logger, "frame_store_columns_not_comparable", logging.WARNING, "frame store: columns not comparable (%s: %s); not served from the frame", type(exc).__name__, exc)
         return False
     return True
 

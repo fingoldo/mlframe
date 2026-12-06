@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
+
 from mlframe.feature_selection.filters import _apply_bin_edges_ktc as K
 from mlframe.feature_selection.filters.supervised_binning import apply_bin_edges, apply_bin_edges_host
 
@@ -35,14 +37,10 @@ def test_host_equals_the_numpy_form(bins):
     np.testing.assert_array_equal(got, want)
 
 
+@pytest.mark.skipif(not cuda_available(), reason="no usable CUDA device")
 def test_device_equals_host():
     """The device codes equal the host codes; skipped without a device."""
     cp = pytest.importorskip("cupy")
-    try:
-        if cp.cuda.runtime.getDeviceCount() <= 0:
-            pytest.skip("no device")
-    except Exception:
-        pytest.skip("no device")
     x, edges = _case(n=40000)
     np.testing.assert_array_equal(cp.asnumpy(K._dev(x, edges)), K._host(x, edges))
 

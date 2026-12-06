@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 // one thread per row: joint count of (codes[i], y[i]) and the two marginal counts; out-of-range codes raise a flag and are not counted
@@ -70,16 +71,6 @@ def _kernels(cp: Any, real: str) -> "tuple[Any, Any, Any]":
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("pmi_count"), mod.get_function(f"pmi_rows_{real}"), mod.get_function(f"pmi_diff_{real}"))
         return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def _counts(cp: Any, count_k: Any, codes: Any, n_codes: int, y_codes: Any, ky: int) -> "tuple[Any, Any, Any, Any, Any, int]":

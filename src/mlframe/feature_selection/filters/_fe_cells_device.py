@@ -48,7 +48,7 @@ def register_cells(host: np.ndarray, raw_frame: Any, names: Sequence[Any]) -> No
     root = _root(host)
     try:
         frame_ref = weakref.ref(raw_frame)
-    except TypeError:
+    except TypeError:  # best-effort: a frame that cannot be weakly referenced is simply not registered, its columns upload as before
         return
     key = id(root)
     entry = (weakref.ref(root, _forgetter(key)), frame_ref, tuple(names), host.dtype, host.shape, host.strides, int(host.__array_interface__["data"][0]))
@@ -207,7 +207,7 @@ def cells_block(block: np.ndarray) -> Any:
             logger.debug("device cells differ from the host cells on the probe rows; the block is uploaded")
             return None
         return dev
-    except Exception as exc:  # no device, out of memory, an evaluator fault: the block is uploaded
+    except Exception as exc:  # no device, out of memory, an evaluator fault: the block is uploaded  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("device cells not used (%s: %s)", type(exc).__name__, exc)
         return None
 

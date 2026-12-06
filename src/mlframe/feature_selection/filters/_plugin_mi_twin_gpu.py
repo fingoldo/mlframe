@@ -15,6 +15,7 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from mlframe.utils.array_shape import length_of
 
 _MAX_CELLS = 10000  # int32 joint table plus marginals within the 48 KB default shared-memory budget
 
@@ -90,7 +91,7 @@ def plugin_mi_dev(codes_x: np.ndarray, codes_y: np.ndarray, n_x: int, n_y: int) 
         return None
     if n_x * n_y > _MAX_CELLS:
         return None
-    n = int(np.asarray(codes_x).shape[0])
+    n = int(length_of(codes_x))
     if n == 0:
         return 0.0
     import cupy as cp

@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
+
 from mlframe.feature_selection.filters import _target_transform_proposer_ktc as K
 from mlframe.feature_selection.filters import _target_transform_search as T
 
@@ -27,18 +29,14 @@ def test_host_pass_equals_the_per_pair_numpy_mutual_information():
             assert got[t, j] == pytest.approx(want, abs=1e-12)
 
 
+@pytest.mark.skipif(not cuda_available(), reason="no usable CUDA device")
 def test_device_equals_host():
     """The device table equals the host table to 1e-12; skipped without a device."""
-    cp = pytest.importorskip("cupy")
-    try:
-        if cp.cuda.runtime.getDeviceCount() <= 0:
-            pytest.skip("no device")
-    except Exception:
-        pytest.skip("no device")
+    pytest.importorskip("cupy")
     X, zc, kz = _inputs(n=20000, p=17, seed=1)
     dev = K._dev(X, zc, kz, 10)
     assert dev is not None
-    np.testing.assert_allclose(dev, K._host(X, zc, kz, 10), rtol=0, atol=1e-12)
+    assert np.allclose(dev, K._host(X, zc, kz, 10), rtol=0, atol=1e-12, equal_nan=True)
 
 
 def test_dispatcher_returns_the_host_table_when_the_device_declines(monkeypatch):

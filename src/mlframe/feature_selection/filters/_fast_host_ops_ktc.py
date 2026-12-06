@@ -11,6 +11,7 @@ import numpy as np
 from ._fast_host_ops import searchsorted_right as _host_search
 from ._fast_host_ops_twin_gpu import searchsorted_right_dev as _dev_search
 from ._ktc_fallback import host_device_sweep, rows_fallback
+from mlframe.utils.array_shape import size_of
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
 
 def searchsorted_right_auto(edges: np.ndarray, x: np.ndarray) -> np.ndarray:
     """``searchsorted_right(edges, x)`` on the side the kernel tuning cache picks for ``len(x)`` (device where it wins and cupy answers, else the host search); returns a host array."""
-    n = int(np.asarray(x).size)
+    n = int(size_of(x))
     if _SPEC is not None:
         try:
             if str(_SPEC.choose(n_samples=n)) == "device":

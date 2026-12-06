@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
-from ._twin_launch import threads_for
+from ._twin_launch import pow2_floor as _block, threads_for
 import threading
 
 _MASK64 = (1 << 64) - 1
@@ -107,14 +107,6 @@ def _kernel(cp: Any) -> Any:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", "double"), options=("--std=c++14",))
             _MODULE["k"] = mod.get_function("parallel_mi_prange_perm")
         return _MODULE["k"]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def parallel_mi_prange_dev(classes_x: np.ndarray, freqs_x: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray, npermutations: int,

@@ -3,6 +3,8 @@ the stored combiner weights): njit host against the device twin, swept in every 
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 
 from ._ktc_entry import column_entry
@@ -43,7 +45,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 _SPEC, _auto = column_entry(__name__, "cluster_linear_aggregate_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-9, atol=1e-12, salt=1)
 
 
-def cluster_linear_aggregate_auto(block: np.ndarray, mean, std, signs, weights) -> np.ndarray:
+def cluster_linear_aggregate_auto(block: np.ndarray, mean: Any, std: Any, signs: Any, weights: Any) -> np.ndarray:
     """The linear replay aggregate of the raw ``(n, m)`` member block on the side the cache picks for the row count."""
     return _auto(block, mean, std, signs, weights)  # type: ignore[no-any-return]
 

@@ -34,7 +34,7 @@ def test_tie_free_column_equals_cpu(seed):
     perm, nh = holdout_perm_njit(n, 0.3)
     dev = oos_cuts_dev_if_tie_free(xs, ys, perm[:nh], 2, 10, 5, 0.0, 5)
     assert dev is not None
-    np.testing.assert_array_equal(np.asarray(dev), np.asarray(ref))
+    assert np.array_equal(np.asarray(dev), np.asarray(ref), equal_nan=True)
 
 
 def test_column_with_repeats_stays_on_cpu():

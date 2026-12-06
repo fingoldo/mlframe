@@ -45,6 +45,7 @@ from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from ._fe_gpu_batch._devices import crit_float_dtype
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._device_sort_safe import device_quantile  # thrust aborts the process on a short pool
+from mlframe.utils.array_shape import size_of
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,7 @@ def _blocked_precheck(cp, x_cols, n: int, yg, precheck_qs, precheck_min_sse_drop
     parts = []
     for j0 in range(0, len(x_cols), width):
         block = x_cols[j0 : j0 + width]
-        if any(np.asarray(xc).size != n for xc in block):
+        if any(size_of(xc) != n for xc in block):
             return None
         stored = None
         if frame is not None and names is not None:

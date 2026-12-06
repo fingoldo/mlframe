@@ -87,7 +87,7 @@ def gather_columns_cm_dev(data: np.ndarray, cols: np.ndarray, *, pad_to: int = 1
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("gather_columns_cm_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     dt = np.dtype(dtype)

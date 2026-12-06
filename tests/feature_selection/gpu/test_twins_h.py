@@ -31,7 +31,7 @@ def test_fourier_twin_matches_host(real):
 def test_cluster_linear_aggregate_twin_matches_host_replay(real):
     """The device linear cluster aggregate, replayed from the host stats on data with NaNs, matches the host ``compute_cluster_aggregate``.
 
-    Skips when the host combiner is non-linear for the input, because then there are no linear weights to replay.
+    The input is fixed, so the host combiner is linear for it and the stats carry the weights to replay.
     """
     import pandas as pd
 
@@ -40,14 +40,13 @@ def test_cluster_linear_aggregate_twin_matches_host_replay(real):
     X = pd.DataFrame({f"m{j}": base + 0.3 * rng.standard_normal(300) for j in range(4)})
     members = list(X.columns)
     _, stats = compute_cluster_aggregate(X, members, aggregator="mean_z", return_stats=True)
-    if stats["weights"] is None:
-        pytest.skip("host combiner is non-linear for this input")
+    assert stats["weights"] is not None, "the host combiner must be linear for this input"
     X_test = X.copy()
     X_test.iloc[::17, 1] = np.nan
     host = compute_cluster_aggregate(X_test, members, aggregator="mean_z", stats=stats)
     cols = [X_test[m].to_numpy() for m in members]
     dev = cp.asnumpy(cluster_linear_aggregate_dev(cols, stats["member_mean"], stats["member_std"], stats["signs"], stats["weights"], real=real))
-    np.testing.assert_allclose(dev, host, rtol=1e-4 if real == "float" else 1e-9, atol=1e-5 if real == "float" else 1e-10)
+    assert np.allclose(dev, host, rtol=1e-4 if real == "float" else 1e-9, atol=1e-5 if real == "float" else 1e-10, equal_nan=True)
 
 
 @pytest.mark.parametrize("stat", ["count", "mean", "std", "min", "max"])

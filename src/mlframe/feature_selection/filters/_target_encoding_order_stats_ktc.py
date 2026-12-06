@@ -11,6 +11,7 @@ import numpy as np
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._target_encoding_order_stats import ORDER_STATS, global_order_stats
 from ._target_encoding_order_stats_twin_gpu import global_order_stats_dev
+from mlframe.utils.array_shape import size_of
 
 logger = logging.getLogger(__name__)
 
@@ -62,12 +63,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
 __all__ = ["DEVICE_FALLBACK_ROWS", "_SPEC", "_SWEEP_ROWS", "_sweep_inputs", "_sweep_device", "_sweep_host"]
 
 
-def order_stats_dispatch(y_arr, stats):
+def order_stats_dispatch(y_arr: Any, stats: Any) -> Any:
     """The global order statistics of ``y_arr`` on the side the kernel tuning cache picks for its row count: the device twin where the cache says the device wins
     (and cupy answers), else the host ``global_order_stats``. Both return the same values to 1e-12."""
     from ._target_encoding_order_stats import global_order_stats
 
-    n = int(np.asarray(y_arr).size)
+    n = int(size_of(y_arr))
     if _SPEC is not None:
         try:
             if str(_SPEC.choose(n_samples=n)) == "device":

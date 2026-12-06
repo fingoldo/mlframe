@@ -19,6 +19,7 @@ from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 from ._twin_pad_device import pad_device_rows
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _BLOCK_BYTES = 256 << 20  # device bytes of one column block of the scored matrix and its rank tables
 
@@ -111,14 +112,6 @@ def _kernels(cp: Any, real: str) -> dict:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("pearson_rows", "abs_centered", "combine_best")}
         return _MODULES[real]  # type: ignore[no-any-return]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def _pearson(cp: Any, K: dict, X: Any, ldx: int, y: Any, m: int, k: int) -> Any:

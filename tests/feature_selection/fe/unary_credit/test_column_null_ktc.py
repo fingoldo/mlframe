@@ -3,17 +3,15 @@
 import numpy as np
 import pytest
 
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
+
 from mlframe.feature_selection.filters import _column_null_ktc as K
 
 
+@pytest.mark.skipif(not cuda_available(), reason="no usable CUDA device")
 def test_host_sign_matrix_has_the_card_sign_stream_for_a_seed():
     """The host reproduces the device ``signed_draws`` signs bit for bit, so both sides score the same sign matrix."""
     cp = pytest.importorskip("cupy")
-    try:
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            pytest.skip("no CUDA device")
-    except Exception:
-        pytest.skip("no CUDA device")
     from mlframe.feature_selection.filters._unary_credit_stats_gpu import _modules
 
     n, k, seed = 1000, 16, 12345

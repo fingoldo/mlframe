@@ -44,7 +44,7 @@ def note_evicted(site: str, key: Hashable, nbytes: int) -> None:
     with _LOCK:
         _EVICTED[(site, key)] = int(nbytes)
         while len(_EVICTED) > _EVICTED_KEYS_MAX:
-            _EVICTED.popitem(last=False)
+            _EVICTED.popitem(last=False)  # evict-ok: the ledger only remembers which keys were evicted (for was_evicted); losing the oldest note changes a statistic, never a result
 
 
 def was_evicted(site: str, key: Hashable) -> bool:

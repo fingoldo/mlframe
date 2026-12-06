@@ -67,7 +67,7 @@ def ii3_device_or_none(ca: np.ndarray, cb: np.ndarray, cc: np.ndarray, y: np.nda
             return None
         y_b, k_y = _bin_y_for_mi(np.asarray(y))
         r = None if k_y == 0 else _dev(ca, cb, cc, y_b, k_y)
-    except Exception as exc:  # the cache is optional
+    except Exception as exc:  # the cache is optional  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("ii3_device_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     return None if r is None else float(r[0])

@@ -34,7 +34,7 @@ def test_chunked_references_give_the_same_scores(monkeypatch):
     monkeypatch.setattr(D, "device_room", lambda _cp: 4 * (2 * n * 8) + 8 * n)  # a quarter of it is two references of 8 bytes per row
     chunked = J._jmim_scores_device(*args)
     assert chunked is not None
-    np.testing.assert_allclose(chunked, roomy, rtol=0, atol=1e-12)
+    assert np.allclose(chunked, roomy, rtol=0, atol=1e-12, equal_nan=True)
 
 
 def test_references_are_uploaded_once_per_chunk(monkeypatch):

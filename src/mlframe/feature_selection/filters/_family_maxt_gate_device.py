@@ -500,7 +500,7 @@ def _build_family(cp: Any, devs: "list", y: np.ndarray, n_y: int) -> Any:
     """The family on the device: whole when its bit sets fit the card, in column blocks otherwise."""
     try:
         return _FamilyOnDevice(cp, devs, y, n_y)
-    except _TooBigError:
+    except _TooBigError:  # best-effort: a family too big for one card is built in column blocks, the same sets and the same gate
         return _ChunkedFamily(cp, devs, y, n_y)
 
 

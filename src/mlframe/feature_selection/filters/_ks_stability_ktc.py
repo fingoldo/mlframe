@@ -50,7 +50,7 @@ def _dev(a, b):
         n1 = int(np.isfinite(np.asarray(a)).sum())
         n2 = int(np.isfinite(np.asarray(b)).sum())
         return np.asarray([d, _pvalue_from_statistic(d, n1, n2)])
-    except Exception as exc:  # scipy private helper moved: the host answers
+    except Exception as exc:  # scipy private helper moved: the host answers  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
 

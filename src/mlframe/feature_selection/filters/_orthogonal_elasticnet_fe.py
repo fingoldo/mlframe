@@ -92,7 +92,7 @@ def _fit_elasticnet_abs_coefs(  # unused-ok: the coordinate-descent solver is de
     l1_ratio=0.0 reproduces pure Ridge - sklearn's ElasticNet handles both
     edges via internal dispatch.
     """
-    from ._elastic_net_cd import elastic_net_coef
+    from ._orthogonal_elastic_net_ktc import elastic_net_abs_coef_auto
 
     X_arr = np.asarray(X_stack, dtype=np.float64)  # Intentional float64: standardising a float32 cast loses columns with a large offset
     y_arr = np.asarray(y, dtype=np.float64).ravel()
@@ -101,25 +101,9 @@ def _fit_elasticnet_abs_coefs(  # unused-ok: the coordinate-descent solver is de
     n_rows, n_cols = X_arr.shape
     if n_rows == 0 or n_cols == 0:
         return np.zeros(n_cols, dtype=np.float64)  # Intentional float64: elastic-net score statistic and batch input, kept at double like the lasso path
-    X_clean = np.where(np.isfinite(X_arr), X_arr, 0.0)
-    if standardize:
-        col_mean = X_clean.mean(axis=0, keepdims=True)
-        col_std = X_clean.std(axis=0, keepdims=True)
-        safe_std = np.where(col_std > 1e-12, col_std, 1.0)
-        X_scaled = (X_clean - col_mean) / safe_std
-        const_mask = (col_std <= 1e-12).ravel()
-        if const_mask.any():
-            X_scaled[:, const_mask] = 0.0
-    else:
-        X_scaled = X_clean
-    # Surface (do NOT blanket-ignore) non-convergence: a coordinate descent that ran out of sweeps returns coefficients that silently drive feature selection, so the caller must at least see a WARN.
-    coef, converged = elastic_net_coef(X_scaled, y_arr, float(alpha), float(l1_ratio), max_iter=5000)
-    if not converged:
-        logger.warning(
-            "ElasticNet did not converge in max_iter=5000 (alpha=%s, l1_ratio=%s); "
-            "|coef| feature scores may be unreliable.", alpha, l1_ratio,
-        )
-    return np.abs(np.asarray(coef, dtype=np.float64)).ravel()  # Intentional float64: elastic-net score statistic and batch input, kept at double like the lasso path
+    # scrub, z-score and coordinate descent (a non-converged fit is warned about inside the entry) on the side the kernel-tuning cache picks for the row count
+    return np.asarray(elastic_net_abs_coef_auto(X_arr, y_arr[:, None], alpha, l1_ratio, standardize)[:, 0], dtype=np.float64)  # Intentional float64: elastic-net score statistic and batch input, kept at double like the lasso path
+
 
 def score_features_by_elasticnet_coef(
     raw_X: pd.DataFrame,

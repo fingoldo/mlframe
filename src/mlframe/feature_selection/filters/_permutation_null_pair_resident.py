@@ -55,6 +55,9 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 # array. We tile over perms so ``pb * n_pairs * n * 8`` bytes stays well inside a 4GB card. Below ~24M cells
 # -> ~192MB per int64 buffer, comfortably under 4GB with headroom for the resident cls_x matrix and uploads.
 # Mirrors ``_permutation_null_resident._PERMNULL_TILE_CELLS``.
+logger = logging.getLogger(__name__)
+
+
 _PERMNULL_PAIR_TILE_CELLS = 24_000_000  # pb * n_pairs * n upper bound (int64 cells)
 
 
@@ -252,7 +255,8 @@ def _is_cupy_out_of_memory(exc: BaseException) -> bool:
         import cupy as cp
 
         return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
-    except Exception:  # no cupy, or a cupy that cannot name its own error classes (a poisoned context): not the recoverable kind
+    except Exception as exc:  # no cupy, or a cupy that cannot name its own error classes (a poisoned context): not the recoverable kind  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        logging.getLogger(__name__).debug("out-of-memory probe failed (%s: %s); not the recoverable kind", type(exc).__name__, exc)
         return False
 
 

@@ -20,8 +20,8 @@ import numpy as np
 from ._device_blocks import item_blocks
 from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
-from ._twin_launch import threads_for
 import threading
+from ._twin_launch import block_for as _block
 
 _BLOCK_BYTES = 256 << 20  # device bytes of the padded, sorted and ranked tables of one column block
 
@@ -86,7 +86,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, real: str) -> Any:
+def _kernel(cp: Any, real: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The correlation kernel compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
     with _CACHE_LOCK:
         if real not in _MODULES:
@@ -94,12 +94,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = mod.get_function(f"masked_corr_rows_{real}")
         return _MODULES[real]
-
-
-def _block(kern: Any, work: int) -> int:
-    """Threads per block from the device, rounded down to a power of two (the block reduction needs one)."""
-    t = max(32, int(threads_for(kern, max(1, int(work)))))
-    return 1 << (t.bit_length() - 1)
 
 
 def nonfinite_column_scores_dev(columns: list, y: np.ndarray, real: str = "double") -> "np.ndarray | None":

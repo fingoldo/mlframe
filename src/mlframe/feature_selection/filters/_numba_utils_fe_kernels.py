@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 from numba import njit, prange
 
@@ -336,7 +338,7 @@ def x_codes_host(v: np.ndarray, nbins: int = 10) -> np.ndarray:
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def gram_rhs_njit(A, B, nchunk):
+def gram_rhs_njit(A: Any, B: Any, nchunk: Any) -> Any:
     """``(A'A, A'B)`` of a double-precision design ``A`` (rows, p) and target ``B`` (rows, t): row chunks summed in parallel over the upper triangle, mirrored at the end.
 
     Faster than BLAS ``A.T @ A`` for a narrow design on few rows (p up to about 16 at 10k rows); BLAS wins for wide designs.
@@ -363,7 +365,7 @@ def gram_rhs_njit(A, B, nchunk):
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def oof_squared_error_njit(design, y, folds, ridge, n_folds, nchunk):
+def oof_squared_error_njit(design: Any, y: Any, folds: Any, ridge: Any, n_folds: Any, nchunk: Any) -> Any:
     """Per-row out-of-fold squared error of a ridge fit of ``y`` on an intercept and ``design`` (double-precision), folds given by ``folds`` (0..n_folds-1).
 
     One parallel pass over row chunks accumulates, per fold, the held-out Gram and moment of ``[1, design, y]``; each fold's training system is the total minus its held-out part plus the ridge penalty
@@ -412,7 +414,7 @@ def oof_squared_error_njit(design, y, folds, ridge, n_folds, nchunk):
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def sir_moments_njit(X, lab, n_slices, nchunk):
+def sir_moments_njit(X: Any, lab: Any, n_slices: Any, nchunk: Any) -> Any:
     """Mean, covariance and between-slice covariance of a double-precision matrix ``X`` (rows, p) whose rows carry slice labels ``lab`` in ``0..n_slices-1``: ``(mean, Sigma, M)`` as the SIR fit forms them.
 
     Two parallel passes over row chunks: the column sums per slice (the mean, the slice means and counts), then the centred cross-products of the upper triangle (mirrored at the end), so the covariance is
@@ -458,7 +460,7 @@ def sir_moments_njit(X, lab, n_slices, nchunk):
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def huber_residual_njit(B, y, coef):
+def huber_residual_njit(B: Any, y: Any, coef: Any) -> Any:
     """``y - B @ coef`` of a double-precision design ``B`` (rows, d), summed column by column per row, in parallel over the rows."""
     n, d = B.shape
     out = np.empty(n)  # Intentional float64: residuals of a double precision solve
@@ -471,7 +473,7 @@ def huber_residual_njit(B, y, coef):
 
 
 @njit(cache=True, nogil=True, parallel=True)
-def huber_normal_njit(B, y, resid, rw, has_rw, thr, nchunk):
+def huber_normal_njit(B: Any, y: Any, resid: Any, rw: Any, has_rw: Any, thr: Any, nchunk: Any) -> Any:
     """Huber-weighted normal equations ``(G, b)`` of a double-precision design ``B`` (rows, d): ``G = sum w x x'`` and ``b = sum w x y`` with ``w = min(1, thr / |resid|) * rw`` (``rw`` read only when ``has_rw``), the
     upper triangle summed over row chunks in parallel and mirrored at the end. ``thr = inf`` gives the plain (``rw``-weighted) normal equations."""
     n, d = B.shape

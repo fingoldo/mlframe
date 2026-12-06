@@ -14,6 +14,7 @@ import numpy as np
 from .._gpu_bitonic_rank import sort_rows
 from .._twin_launch import threads_for
 import threading
+from mlframe.feature_selection.filters._cuda_probe import cuda_available as _cuda_ok
 
 _SRC = r"""
 // thread (j, i): the equi-frequency bin of sample i in column j. lower = count of the column's sorted values below x (the first sorted position of its tie group)
@@ -103,16 +104,6 @@ _SORT_BLOCK_BYTES = 1 << 28
 # The per-block histogram lives in shared memory; the host kernel is used above these bounds (the caller sees None).
 _MAX_BINS = 64
 _MAX_CLASSES = 64
-
-
-def _cuda_ok() -> bool:
-    """Return True when CuPy imports and reports at least one CUDA device; any import or runtime error counts as unavailable."""
-    try:
-        import cupy as cp
-
-        return cp.cuda.runtime.getDeviceCount() >= 1  # type: ignore[no-any-return]
-    except Exception:
-        return False
 
 
 def _kernels(cp: Any, real: str) -> tuple:

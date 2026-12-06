@@ -65,12 +65,12 @@ def test_a_column_slice_and_a_selected_copy_are_built_too(monkeypatch):
     cells.register_cells(host, X, list(eng.columns))
     part = store.device_block(host[:, 3:9])
     assert part is not None
-    np.testing.assert_allclose(cp.asnumpy(part), host[:, 3:9], rtol=1e-5, atol=1e-6)
+    assert np.allclose(cp.asnumpy(part), host[:, 3:9], rtol=1e-5, atol=1e-6, equal_nan=True)
     idx = np.array([1, 4, 5, 10])
     sub = store.select_columns(host, idx)
     again = store.device_block(sub)
     assert again is not None
-    np.testing.assert_allclose(cp.asnumpy(again), host[:, idx], rtol=1e-5, atol=1e-6)
+    assert np.allclose(cp.asnumpy(again), host[:, idx], rtol=1e-5, atol=1e-6, equal_nan=True)
     store.clear_frame_store()
 
 

@@ -20,6 +20,7 @@ from ._gpu_bitonic_rank import sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the lgamma posterior, the block likelihoods and the edges are compared at full precision
@@ -286,14 +287,6 @@ def _kernels(cp: Any, real: str, fit: str = "double") -> dict:
         return _MODULES[(real, fit)]  # type: ignore[no-any-return]
 
 
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
-
-
 def knuth_best_M_dev(a_sorted: np.ndarray, a_min: float, a_max: float, M_max: int, real: str = "double", variant: str = "multi") -> "int | None":
     """Device twin of ``_knuth_best_M``: the optimal bin count in ``[2, M_max]`` for the sorted column, or ``None`` without a usable device.
 
@@ -468,7 +461,7 @@ def _flags_of(cp: Any, E: dict, kern: str, x: Any, n: int) -> Any:
 
 def _bb_dp(cp: Any, t_d: Any, N: int, ncp_prior: float, real: str = "double", fit: "str | None" = None, variant: str = "warp") -> tuple:
     """The Bayesian Blocks DP on the device: ``(collected, count)`` with the change points in backtrack order (the host reverses them)."""
-    D = _kernels(cp, real, fit or _crit_fit(cp))
+    D = _kernels(cp, real, fit or _crit_fit(cp))  # audit-exempt: default_via_or -- the left operand is None or a non-empty object, never a falsy value that should be kept
     edges = cp.zeros(N + 1, dtype=cp.float64)  # Intentional float64: block edges and likelihoods are float64
     best = cp.zeros(max(N, 1), dtype=cp.float64)  # Intentional float64: as above
     last = cp.zeros(max(N, 1), dtype=cp.int32)

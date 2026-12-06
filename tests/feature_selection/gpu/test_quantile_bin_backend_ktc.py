@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 
 from mlframe.feature_selection.filters import _quantile_bin_ktc as K
 from mlframe.feature_selection.filters._numba_utils import _quantile_bin_njit
@@ -11,11 +12,8 @@ from mlframe.feature_selection.filters._numba_utils import _quantile_bin_njit
 
 def _need_device():
     """Skip without a usable CUDA device."""
-    cp = pytest.importorskip("cupy")
-    try:
-        if cp.cuda.runtime.getDeviceCount() <= 0:
-            pytest.skip("no device")
-    except Exception:
+    pytest.importorskip("cupy")
+    if not cuda_available():
         pytest.skip("no device")
 
 

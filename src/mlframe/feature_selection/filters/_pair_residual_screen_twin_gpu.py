@@ -18,6 +18,7 @@ import numpy as np
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -79,17 +80,6 @@ def _kernel(cp: Any, real: str) -> Any:
         if real not in _MODULES_BY_REAL:
             _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("1e300", "1e30f" if real == "float" else "1e300"), options=("--std=c++14",)).get_function(f"score_pairs_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cupy_or_none() -> Any:
-    """The cupy module when a CUDA device is present, else None."""
-    try:
-        import cupy as cp
-
-        return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception as exc:
-        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
 
 
 def score_pairs_gpu(Q: Any, resid: Any, even: Any, pairs: Any, n_bins: int, shrink: float) -> "np.ndarray | None":

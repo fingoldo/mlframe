@@ -159,7 +159,8 @@ def generate_grouped_agg_features(
                 _m, _s = grouped_moments_auto(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cur_num_cols]), np.asarray(_codes, dtype=np.int64))  # Intentional float64: group statistics
                 if _m.shape[0] == len(_uniques):
                     batch_moments = (_m, _s, _uniques)
-            except Exception:  # the batch is an accelerator: the groupby answer stands
+            except Exception as exc:  # best-effort: the batch is an accelerator, the groupby answer stands (same values)
+                log_throttle(logger, "grouped_agg_batch_moments", logging.DEBUG, "batched moments failed (%s: %s); the groupby answer stands", type(exc).__name__, exc)
                 batch_moments = None
         for num_idx, num_col in enumerate(cur_num_cols):
             x = np.asarray(X[num_col].to_numpy(), dtype=_crit_np_dtype())

@@ -382,7 +382,7 @@ def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = N
         if derive is not None and resident_cached(src) is None:
             try:
                 built = derive()
-            except Exception as exc:  # a device fault or no memory for the transient: the bytes are uploaded
+            except Exception as exc:  # best-effort: a device fault or no memory for the transient, the bytes are uploaded instead (same values)
                 logger.debug("device derivation of a resident operand failed (%s: %s); uploading it", type(exc).__name__, exc)
                 built = None
             if built is not None and tuple(built.shape) == tuple(src.shape) and built.dtype == src.dtype:
@@ -425,11 +425,12 @@ def can_keep_resident(arr: Any, *, evict_low_value: bool = True, quiet: bool = F
 
 def _evict_coldest() -> int:
     """Drop the coldest resident operand (the lock is held by the caller), keep the byte total and tell the placement ledger; returns its bytes."""
-    sig, old = _FE_RESIDENT_OPERANDS.popitem(last=False)
-    _LOW_VALUE_SIGS.discard(sig)
-    nbytes = int(getattr(old, "nbytes", 0))
-    _RESIDENT_BYTES[0] -= nbytes
-    _ledger.note_evicted("resident_operands", sig, nbytes)
+    with _FE_RESIDENT_OPERANDS_LOCK:  # re-entrant: the callers already hold it
+        sig, old = _FE_RESIDENT_OPERANDS.popitem(last=False)
+        _LOW_VALUE_SIGS.discard(sig)
+        nbytes = int(getattr(old, "nbytes", 0))
+        _RESIDENT_BYTES[0] -= nbytes
+        _ledger.note_evicted("resident_operands", sig, nbytes)
     return nbytes
 
 
@@ -515,7 +516,7 @@ def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list
             return None
         token = frame.attrs.get(ROWS_ATTR)
         got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
-    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before
+    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store columns not used for the operands (%s: %s)", type(exc).__name__, exc)
         return None
     return got

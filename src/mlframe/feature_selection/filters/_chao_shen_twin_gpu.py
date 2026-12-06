@@ -144,7 +144,7 @@ def chao_shen_mi_dev(joint: np.ndarray) -> "float | None":
     try:
         if int(cp.cuda.runtime.getDeviceCount()) <= 0:
             return None
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("chao_shen_mi_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     joint = cp.ascontiguousarray(cp.asarray(joint, dtype=cp.int64))

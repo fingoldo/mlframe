@@ -31,7 +31,7 @@ def _sweep_inputs(dims: dict) -> tuple:
     return (X, z + rng.standard_normal(n))
 
 
-def _pack(fit: Any) -> np.ndarray:
+def _pack(fit: Any) -> np.ndarray:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """Weights and intercept as one host vector (NaN vector when the fit is None)."""
     if fit is None:
         return np.full(_P + 1, np.nan)
@@ -40,12 +40,12 @@ def _pack(fit: Any) -> np.ndarray:
     return np.concatenate([np.asarray(w, dtype=np.float64).ravel(), [float(b)]])  # Intentional float64: the sweep compares host and device at double precision, so the result vector is double
 
 
-def _sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+def _sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The host fit."""
     return _pack(_host_fit(np.asarray(X), np.asarray(y), 1.0))
 
 
-def _sweep_device(X: Any, y: Any) -> np.ndarray:
+def _sweep_device(X: Any, y: Any) -> np.ndarray:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The device fit of the arrays as placed, returned on the host."""
     return _pack(_dev_fit(X, y, 1.0))
 

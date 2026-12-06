@@ -3,6 +3,8 @@ against the batched device twin, swept in every placement. The key is the row co
 
 from __future__ import annotations
 
+import logging
+
 from typing import Sequence
 
 import numpy as np
@@ -12,6 +14,9 @@ from ._fe_auto_escalation_corr_twin_gpu import duplicate_operand_rank_corr_dev a
 from ._ktc_entry import column_entry
 
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
+logger = logging.getLogger(__name__)
+
+
 _SWEEP_ROWS = [5_000, 20_000, 100_000]
 _PAIRS = 6
 
@@ -116,8 +121,8 @@ def duplicate_operand_rank_corr_auto(pairs: Sequence[tuple]) -> np.ndarray:
                 dev = _dev_fn(list(pairs))
                 if dev is not None:
                     return np.asarray(dev, dtype=np.float64)  # Intentional float64: the sweep compares host and device at double precision, so the result vector is double
-        except Exception:  # the cache is optional: the host loop stands
-            pass
+        except Exception as exc:  # the cache is optional: the host loop stands
+            logger.debug("device cache unavailable (%s: %s); the host loop stands", type(exc).__name__, exc)
     return _host_pairs(list(pairs))
 
 

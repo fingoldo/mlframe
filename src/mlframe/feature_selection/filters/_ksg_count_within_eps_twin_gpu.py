@@ -15,6 +15,7 @@ from ._gpu_bitonic_rank import pad_rows, sort_rows
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -70,15 +71,6 @@ def _kernel(cp: Any) -> Any:
             code = _SRC.replace("{REAL}", "double")  # Intentional float64: band bounds compared exactly with the host searchsorted form
             _MODULES["count"] = cp.RawModule(code=code, options=("--std=c++14",)).get_function("count_within_eps")
         return _MODULES["count"]
-
-
-def _cuda(cp: Any) -> bool:
-    """Return True when the given cupy module reports at least one CUDA device; False on any error."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
 
 
 def count_within_eps_dev(arr_1d: np.ndarray, eps: np.ndarray, variant: str = "sort") -> "np.ndarray | None":

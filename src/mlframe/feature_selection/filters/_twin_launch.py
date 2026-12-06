@@ -16,3 +16,17 @@ def threads_for(kernel: Any, work_items: int) -> int:
 
 
 __all__ = ["threads_for"]
+
+
+def pow2_floor(threads: int) -> int:
+    """The largest power of two not above ``threads`` (tree reductions, bitonic networks and tree argmax need one)."""
+    b = 1
+    while b * 2 <= max(1, int(threads)):
+        b *= 2
+    return b
+
+
+def block_for(kernel: Any, work: int) -> int:
+    """Block size for a launch over ``work`` items: the occupancy size from ``threads_for``, clamped to 32..1024 and rounded down to a power of two."""
+    t = max(32, int(threads_for(kernel, max(1, int(work)))))
+    return min(1024, 1 << t.bit_length() - 1)

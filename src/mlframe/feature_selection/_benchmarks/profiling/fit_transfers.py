@@ -87,7 +87,9 @@ def wrap_h2d(orig, name):
         try: return orig(obj, *a, **k)
         finally:
             nest.x = False
-            if tally is not None: add_seconds(tally, t_start)
+            if tally is not None:
+                cp.cuda.runtime.deviceSynchronize()  # the copy may be queued behind earlier device work; stop the timer when it is done
+                add_seconds(tally, t_start)
     return w
 cp.asarray = wrap_h2d(cp.asarray, "asarray")
 cp.array = wrap_h2d(cp.array, "array")
@@ -212,4 +214,4 @@ repeated = sorted(((len(v) - 1) * v[0][1], v) for v in big_uploads.values() if l
 print("REPEATED_H2D arrays of >= %d MB uploaded more than once: %d, wasted %.1f MB" % (BIG_H2D_BYTES >> 20, len(repeated), sum(w for w, _ in repeated) / 1e6))
 for waste, ups in repeated[:15]:
     print("REPEATED_H2D %8.1f MB wasted, %d uploads of %.1f MB: %s" % (waste / 1e6, len(ups), ups[0][1] / 1e6, " | ".join(x[0] for x in ups)))
-json.dump({"%s|%s" % k: v for k, v in acc.items()}, open(prefix + ".transfers.json", "w"))
+json.dump({"%s|%s" % k: v for k, v in acc.items()}, open(prefix + ".transfers.json", "w", encoding="utf-8"))

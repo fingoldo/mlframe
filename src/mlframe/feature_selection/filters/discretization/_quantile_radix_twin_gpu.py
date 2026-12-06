@@ -15,6 +15,7 @@ import numpy as np
 from .._gpu_bitonic_rank import sort_rows
 from .._twin_launch import threads_for
 import threading
+from mlframe.feature_selection.filters._cuda_probe import cuda_available as _cuda_ok
 
 logger = logging.getLogger(__name__)
 
@@ -61,16 +62,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = mod.get_function(f"quantile_edges_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cuda_ok() -> bool:
-    """Return True when cupy reports at least one CUDA device; False on any import or runtime error."""
-    try:
-        import cupy as cp
-
-        return cp.cuda.runtime.getDeviceCount() >= 1  # type: ignore[no-any-return]
-    except Exception:
-        return False
 
 
 def quantile_edges_2d_radix_dev(arr2d: np.ndarray, quantiles: np.ndarray, real: str = "double") -> Optional[Any]:

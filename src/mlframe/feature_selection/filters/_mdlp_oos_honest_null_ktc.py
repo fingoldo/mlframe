@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 
+from mlframe.utils.log_throttle import log_throttle
+
 import numpy as np
 
 from ._ktc_entry import column_entry
@@ -86,5 +88,5 @@ def fused_null_chosen(n_rows: int) -> bool:
     try:
         return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
     except Exception as e:  # the cache is optional: the host kernel stands
-        logger.debug("mdlp_oos_honest_null_backend choice failed (%s): the host kernel stands", type(e).__name__)
+        log_throttle(logger, "mdlp_oos_honest_null_choice_failed", logging.WARNING, "mdlp_oos_honest_null_backend choice failed (%s): the host kernel stands", type(e).__name__)
         return False

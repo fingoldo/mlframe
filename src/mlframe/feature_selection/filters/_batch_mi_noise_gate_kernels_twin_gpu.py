@@ -14,6 +14,7 @@ from ._device_blocks import item_blocks
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
     with _CACHE_LOCK:
         if name not in _MODULES:
@@ -73,16 +74,7 @@ def _kernel(cp: Any, name: str) -> Any:
         return _MODULES[name]
 
 
-def _cuda(cp: Any) -> bool:
-    """Return True when cupy reports at least one CUDA device, False when the query fails or finds none."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
-
-
-def gate_from_mi_dev(original_mi, perm_mat, npermutations, max_failed):
+def gate_from_mi_dev(original_mi: Any, perm_mat: Any, npermutations: Any, max_failed: Any) -> Any:
     """Device twin of ``gate_from_mi``. Column k is zeroed when its count of permuted MI values at or above original_mi[k] reaches max_failed, otherwise its
     original MI is kept. Returns a host double array of length K, or None without cupy or CUDA.
     """

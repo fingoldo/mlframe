@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 from numba import njit, prange
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 from ._unary_credit_stats import _form_values, _GRAM_RIDGE, OOF_FOLDS, UnaryForm, apply_form, stack_columns
 import logging
@@ -116,7 +117,8 @@ def raw_values_matrix(forms: "list[UnaryForm]", x: np.ndarray) -> np.ndarray:
     if fast:
         tmp = np.empty((xv.size, len(fast)))
         nans = np.full(len(fast), np.nan)
-        _apply_forms_nb(np.asarray(codes, dtype=np.int64), xv, np.asarray(medians), np.asarray(scales), nans, tmp)
+        with parallel_kernel_entry():
+            _apply_forms_nb(np.asarray(codes, dtype=np.int64), xv, np.asarray(medians), np.asarray(scales), nans, tmp)
         out[:, fast] = tmp
     return out
 
@@ -146,7 +148,8 @@ def apply_forms_matrix(forms: "list[UnaryForm]", x: np.ndarray) -> np.ndarray:
         fast.append(j)
     if fast:
         tmp = np.empty((xv.size, len(fast)))
-        _apply_forms_nb(np.asarray(codes, dtype=np.int64), xv, np.asarray(medians), np.asarray(scales), np.asarray(fills), tmp)
+        with parallel_kernel_entry():
+            _apply_forms_nb(np.asarray(codes, dtype=np.int64), xv, np.asarray(medians), np.asarray(scales), np.asarray(fills), tmp)
         out[:, fast] = tmp
     for j in slow:
         out[:, j] = apply_form(forms[j], x)

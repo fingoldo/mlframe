@@ -15,6 +15,7 @@ from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the ranks, the uniform values and the tail rates are compared at full precision
@@ -86,14 +87,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=_SRC.replace("{ACC}", real), options=("--std=c++14",))
             _MODULES[real] = mod.get_function("tail_counts")
         return _MODULES[real]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def tail_dep_columns_dev(cols_rows: np.ndarray, y: np.ndarray, q: float = 0.95, real: str = "double") -> "np.ndarray | None":

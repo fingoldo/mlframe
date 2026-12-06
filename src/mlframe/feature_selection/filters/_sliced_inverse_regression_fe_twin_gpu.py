@@ -21,9 +21,10 @@ from typing import Any, Optional
 import numpy as np
 
 from ._device_blocks import item_blocks
-from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy
+from ._twin_launch import block_for as _block
 
 logger = logging.getLogger(__name__)
 
@@ -109,19 +110,6 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _cupy() -> Any:
-    """Return the cupy module when at least one CUDA device is available, otherwise None."""
-    try:
-        import cupy as cp
-
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            return None
-        return cp
-    except Exception as exc:
-        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
-
-
 def _module(cp: Any, real: str) -> Any:
     """Compile the kernel source for the value type ``real`` once and return the cached RawModule."""
     with _CACHE_LOCK:
@@ -131,15 +119,9 @@ def _module(cp: Any, real: str) -> Any:
         return _MODULES[real]
 
 
-def _kernel(cp: Any, real: str, name: str) -> Any:
+def _kernel(cp: Any, real: str, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """Return the function ``{name}_{real}`` from the compiled module for the value type ``real``."""
     return _module(cp, real).get_function(f"{name}_{real}")
-
-
-def _block(kernel: Any, work: int) -> int:
-    """Return a block size for ``kernel`` covering ``work`` items: at least 32, at most 1024, rounded down to a power of two."""
-    t = max(32, int(threads_for(kernel, max(1, int(work)))))
-    return min(1024, 1 << (t.bit_length() - 1))
 
 
 def _mean_and_slice_means(cp: Any, real: str, blocks: list, block_of: Any, lab: Any, cnt: Any, n: int, p: int, H: int) -> tuple:
@@ -214,7 +196,7 @@ def sir_fit_dev(X: Any, slice_ids: Any, n_directions: int, real: str = "double",
     S = Sigma + (1e-8 * trace / p) * cp.eye(p, dtype=cp.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     try:
         L = cp.linalg.cholesky(S)
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("sir_fit_dev: %s: %s; the host path serves", type(exc).__name__, exc)
         return None
     Z = cp.linalg.solve(L, M)

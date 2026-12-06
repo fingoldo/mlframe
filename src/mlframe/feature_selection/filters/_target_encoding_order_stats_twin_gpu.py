@@ -21,9 +21,10 @@ from typing import Any, Optional, Sequence
 import numpy as np
 
 from ._target_encoding_order_stats import ORDER_STATS, _TRIM_FRAC
-from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy
+from ._twin_launch import block_for as _block
 
 logger = logging.getLogger(__name__)
 
@@ -77,32 +78,13 @@ _KEY_MIN = -(2**63 - 1)
 _KEY_MAX = 2**63 - 1
 
 
-def _cupy() -> Any:
-    """Return the cupy module when a CUDA device is visible, else None."""
-    try:
-        import cupy as cp
-
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            return None
-        return cp
-    except Exception as exc:
-        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
-
-
-def _module(cp: Any, real: str) -> Any:
+def _module(cp: Any, real: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """Compile the fused source once per value type and cache the RawModule in _MODULES."""
     with _CACHE_LOCK:
         if real not in _MODULES:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
             _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",))
         return _MODULES[real]
-
-
-def _block(kernel: Any, work: int) -> int:
-    """Block size for a launch over ``work`` items: the occupancy size from ``threads_for``, clamped to 32..1024 and rounded down to a power of two."""
-    t = max(32, int(threads_for(kernel, max(1, int(work)))))
-    return min(1024, 1 << (t.bit_length() - 1))
 
 
 def keys_of(cp: Any, y: Any, real: str = "double") -> tuple:

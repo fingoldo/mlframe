@@ -451,6 +451,7 @@ def _batch_kernels(cp: Any, dt: Any) -> "tuple[Any, Any]":
         return _BATCH_KERNELS[real]  # type: ignore[no-any-return]
 
 
+# unwired-ok: col_cache is a caller-supplied memo shared across calls; only tests inject one
 def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]", X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> "dict[str, Any]":
     """Batched resident replay of many ``unary_binary`` recipes -> ``{name: cupy 1-D | None}`` (None where the recipe is not batchable).
 

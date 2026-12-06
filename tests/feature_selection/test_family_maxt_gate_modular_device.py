@@ -69,5 +69,5 @@ def test_device_blocks_equal_the_host_codes(monkeypatch):
     blocks = modular_family_code_blocks_device(X, list(X.columns), periods, 10)
     assert blocks is not None
     dev = [(cp.asnumpy(c), nx) for c, nx in blocks]
-    np.testing.assert_array_equal(np.concatenate([c for c, _ in dev]).astype(np.int16), host_codes)
-    np.testing.assert_array_equal(np.concatenate([nx for _, nx in dev]), host_nx)
+    assert np.array_equal(np.concatenate([c for c, _ in dev]).astype(np.int16), host_codes, equal_nan=True)
+    assert np.array_equal(np.concatenate([nx for _, nx in dev]), host_nx, equal_nan=True)

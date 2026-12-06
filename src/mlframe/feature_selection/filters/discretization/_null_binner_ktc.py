@@ -3,6 +3,8 @@ every placement. The key is the row length of the table."""
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 
 from .._gather_code_columns_twin_gpu import gather_code_columns_dev as _dev_fn
@@ -10,6 +12,9 @@ from .._ktc_entry import column_entry
 from ._null_binner import _gather_code_columns as _host_fn
 
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
+logger = logging.getLogger(__name__)
+
+
 _SWEEP_ROWS = [100_000, 1_000_000, 4_000_000]
 
 
@@ -44,8 +49,8 @@ def gather_code_columns_auto(table: np.ndarray, slots: np.ndarray, out: np.ndarr
                 if dev is not None:
                     out[...] = dev
                     return
-        except Exception:  # the cache is optional: the host gather stands
-            pass
+        except Exception as exc:  # the cache is optional: the host gather stands
+            logger.debug("device cache unavailable (%s: %s); the host gather stands", type(exc).__name__, exc)
     _host_fn(table, slots, out)
 
 

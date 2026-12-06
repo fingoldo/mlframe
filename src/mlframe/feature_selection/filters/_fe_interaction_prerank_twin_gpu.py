@@ -15,6 +15,7 @@ import numpy as np
 from ._device_blocks import item_blocks
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _BLOCK_BYTES = 256 << 20  # device bytes of one column block of M
 
@@ -51,16 +52,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = mod.get_function(f"abs_col_corr_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def abs_col_corr_dev(M: Any, v: Any, real: str = "double") -> "Optional[Any]":

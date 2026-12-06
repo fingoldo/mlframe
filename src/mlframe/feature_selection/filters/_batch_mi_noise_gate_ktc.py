@@ -3,6 +3,8 @@ swept in every placement. Both sides return the gated MI vector; the key is the 
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 
 from ._batch_mi_noise_gate_kernels import _gate_from_mi
@@ -42,7 +44,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 _SPEC, _auto = column_entry(__name__, "gate_from_mi_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0, salt=1)
 
 
-def gate_from_mi_auto(original_mi, perm_mis, npermutations: int, min_nonzero_confidence: float) -> np.ndarray:
+def gate_from_mi_auto(original_mi: Any, perm_mis: Any, npermutations: int, min_nonzero_confidence: float) -> np.ndarray:
     """``_gate_from_mi`` with the reduction on the side the cache picks for the column count."""
     if npermutations <= 0:
         return _gate_from_mi(original_mi, perm_mis, npermutations, min_nonzero_confidence)
