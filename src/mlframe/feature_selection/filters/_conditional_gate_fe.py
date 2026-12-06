@@ -623,10 +623,8 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
     # cache so it uploads ONCE. Same (rank|edge) resident estimator the host STRICT path uses -> byte-identical
     # per-column MI -> identical ``argsort(mis)`` ranking (cols are pre-sorted at :393 so ties resolve
     # deterministically). None on any cupy failure / non-strict -> the EXACT host scorer (byte-identical default).
-    from ._fe_frame_device_store import register_matrix
     from ._resident_raw_mi import resident_raw_baseline_mi
 
-    register_matrix(mat, X, list(cols))  # the frame store serves the matrix's device copy when it holds these columns
     mis = resident_raw_baseline_mi(mat, yi, ("gate_prune_raw", tuple(cols)), nbins=nbins, rank_binning=_rb)
     if mis is None:
         mis = _mi_classif_batch(mat, yi, nbins=nbins, rank_binning=_rb)
@@ -654,11 +652,7 @@ def _rank_and_prune(X, cols: Sequence[str], yi: np.ndarray, nbins: int, k_gate: 
         if _grs():
             import cupy as _cp
             from ._fe_resident_operands import assemble_resident_matrix, resident_operand
-            from ._fe_frame_device_store import device_block
-
-            _mat_dev = device_block(mat)  # the stored device columns when the store serves the matrix
-            if _mat_dev is None:
-                _mat_dev = assemble_resident_matrix(mat, cols, ("gate_prune_raw", tuple(cols)), dtype=_crit_np_dtype())
+            _mat_dev = assemble_resident_matrix(mat, cols, ("gate_prune_raw", tuple(cols)), dtype=_crit_np_dtype())
             _yi_dev = resident_operand(np.ascontiguousarray(np.asarray(yi)).astype(np.int64), "y_mi_classif", dtype=np.int64)
             _gate_dev = (_cp, _mat_dev, _yi_dev, _mat_dev[:, probe_idx])
     except Exception as _gate_dev_exc:
