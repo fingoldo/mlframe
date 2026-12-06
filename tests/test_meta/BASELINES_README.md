@@ -77,3 +77,5 @@ Run from the repository root. The script re-runs each meta-test in
 ## Entries that are decisions, not debt
 
 - `_function_length_baseline.json` `MRMR.__init__` and `_loc_over_1k_baseline.json` `_mrmr_class.py`: DO NOT TOUCH, DO NOT TRY TO "FIX" (user decision, 2026-11-14). `MRMR.__init__` has 551 parameters; 2282 of the 2843 signature lines are the per-parameter comments, and the 150-line function limit is only reachable by redesigning the public API (a config object or a generated signature), which is not wanted. Moving comments out, splitting the class or regenerating these two baselines is out of scope for every audit, ratchet and cleanup pass; the ceilings stay as they are (adding even a comment line to the file would trip the "may not grow" rule, so leave the file alone).
+- `_cuda_memory_share_gates_baseline.json` - memory budgets sized as a share of free room (py_ci_shared.cuda_memory_share_gates; shrink-only, seed with `PY_CI_SHARED_REFRESH_ALLOW_GROW=1 PY_CI_SHARED_REFRESH=cuda-memory-share-gates`)
+- `_cuda_block_slack_declared_baseline.json` - block sizing in device-sorting functions without `slack=` (py_ci_shared.cuda_block_slack_declared; empty)

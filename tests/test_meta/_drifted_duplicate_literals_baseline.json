@@ -16,7 +16,7 @@
       "count": 1,
       "note": "A text-colour default in two plot renderers (a plotly layout and the pareto slice plot); each renderer owns its own palette."
     },
-    "literal-set::(10000, 30000, 100000)::feature_selection/filters/_scorer_device_dispatch.py feature_selection/filters/_tail_dependence_gpu.py feature_selection/shap_proxied_fs/_shap_proxy_score_margin_ktc.py": {
+    "literal-set::(10000, 30000, 100000)::feature_selection/filters/_fe_accuracy_gate_newton.py feature_selection/filters/_scorer_device_dispatch.py feature_selection/filters/_tail_dependence_gpu.py feature_selection/shap_proxied_fs/_shap_proxy_score_margin_ktc.py": {
       "count": 1,
       "note": "Row-count points of three independent kernel-tuning sweeps (each module's grid is its own list, the common points are where the kernels' crossovers were measured); only a subset match, no shared policy."
     },
@@ -32,7 +32,7 @@
       "count": 1,
       "note": "row axis of separate GPU kernel crossover sweeps; each kernel tunes independently"
     },
-    "literal-set::(15, 20)::feature_selection/filters/_gpu_resident_operand_build.py feature_selection/importance.py reporting/report_html.py training/_overlapping_walk_forward_cv.py training/core/_phase_config_setup.py training/models.py": {
+    "literal-set::(15, 20)::feature_selection/filters/_gpu_resident_operand_build.py feature_selection/filters/_mi_greedy_fe_twin_gpu.py feature_selection/importance.py reporting/report_html.py training/_overlapping_walk_forward_cv.py training/core/_phase_config_setup.py training/models.py": {
       "count": 1,
       "note": "Two unrelated defaults that happen to coincide (a display count in the importance and HTML reports, a window count in the walk-forward CV and the phase config); each belongs to its own component."
     },
@@ -48,10 +48,6 @@
       "count": 1,
       "note": "row-count sweep grids of separate kernels (basis cells, LOF, the summary-pair prerank and per-member tuning), each sized to its own crossover"
     },
-    "literal-set::(20000, 30000)::feature_selection/filters/_fe_accuracy_gate_newton.py feature_selection/filters/_gpu_resident_radix_ktc.py": {
-      "count": 1,
-      "note": "The newton docstring quotes the 20000 x 50 and 30000 x 100 measurement sizes as prose; the radix sweep grid is the only value that is ever read, so the two cannot drift as a source of truth."
-    },
     "literal-set::(4000, 12000)::feature_selection/filters/_batch_mi_noise_gate_bits.py feature_selection/filters/_lof_scores_ktc.py": {
       "count": 1,
       "note": "A column-count sweep of the noise-gate bit kernel and the row sweep of the LOF score kernel; each kernel-tuning sweep grid is independent."
@@ -64,7 +60,7 @@
       "count": 1,
       "note": "row axis of separate GPU kernel sweeps (tail dependence, fused Hermite basis) and an unrelated per-member tuning grid; each sweep is anchored at its own kernel's crossover"
     },
-    "literal-set::(5000, 20000)::feature_selection/filters/_basis_cells_ktc.py feature_selection/filters/_binned_agg_cheap_mi.py feature_selection/filters/_cmim_min_gpu.py feature_selection/filters/_fe_additive_fusion_ktc.py feature_selection/filters/_fe_cmi_perm_null_gpu.py feature_selection/filters/_fe_sufficient_summary_pairs.py feature_selection/filters/_fleuret_confirm_gpu.py feature_selection/filters/_gain_stats_codes_gpu.py feature_selection/filters/_gate_rank_divergence.py feature_selection/filters/_grouped_quantile_gpu.py feature_selection/filters/_hinge_precheck_gpu.py feature_selection/filters/_meta_fingerprint_gpu.py feature_selection/filters/_order_stats_gpu.py feature_selection/filters/_orthogonal_univariate_fe/_fourier_detect_batch.py feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py feature_selection/filters/_pairwise_modular_rank_gpu.py feature_selection/filters/_parity_gpu.py feature_selection/filters/_polynom_search_backend.py feature_selection/filters/_ratio_delta_screen_gpu.py feature_selection/filters/_rolling_window_gpu.py feature_selection/filters/_wavelet_legs_tuner.py feature_selection/filters/friend_graph_gpu.py models/ensembling/per_member_tuning.py": {
+    "literal-set::(5000, 20000)::feature_selection/filters/_basis_cells_ktc.py feature_selection/filters/_binned_agg_cheap_mi.py feature_selection/filters/_cmim_min_gpu.py feature_selection/filters/_fe_accuracy_gate_newton.py feature_selection/filters/_fe_additive_fusion_ktc.py feature_selection/filters/_fe_cmi_perm_null_gpu.py feature_selection/filters/_fe_sufficient_summary_pairs.py feature_selection/filters/_fleuret_confirm_gpu.py feature_selection/filters/_gain_stats_codes_gpu.py feature_selection/filters/_gate_rank_divergence.py feature_selection/filters/_grouped_quantile_gpu.py feature_selection/filters/_hinge_precheck_gpu.py feature_selection/filters/_meta_fingerprint_gpu.py feature_selection/filters/_order_stats_gpu.py feature_selection/filters/_orthogonal_univariate_fe/_fourier_detect_batch.py feature_selection/filters/_orthogonal_univariate_fe/_orth_dedup.py feature_selection/filters/_pairwise_modular_rank_gpu.py feature_selection/filters/_parity_gpu.py feature_selection/filters/_polynom_search_backend.py feature_selection/filters/_ratio_delta_screen_gpu.py feature_selection/filters/_rolling_window_gpu.py feature_selection/filters/_wavelet_legs_tuner.py feature_selection/filters/friend_graph_gpu.py models/ensembling/per_member_tuning.py": {
       "count": 1,
       "note": "row-count sweep grids of separate kernels (basis cells, the summary-pair prerank, pairwise modular rank and the friend graph), each sized to its own crossover"
     },
