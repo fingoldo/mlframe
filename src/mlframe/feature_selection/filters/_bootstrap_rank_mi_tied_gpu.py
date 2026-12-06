@@ -375,8 +375,7 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
                     # the rank of every draw, gathered once per (column, resample) by cheap parallel gathers: the kernel then reads its draws in order instead of
                     # chasing idx -> rank -> level table per draw (the load efficiency of the in-kernel gather was 15 percent)
                     lv = cp.empty((c_hi - c_lo, n_rep, m_max), dtype=cp.int16)
-                    for jj in range(c_hi - c_lo):
-                        cp.take(rk_dev[c_lo + jj], idx, out=lv[jj])
+                    cp.take(rk_dev[c_lo:c_hi], idx, axis=1, out=lv)  # one launch for the whole sub-block of columns
                 except cp.cuda.memory.OutOfMemoryError:
                     if sub <= _MIN_SUB_BLOCK:
                         raise
