@@ -178,3 +178,9 @@ H2D 1459.8 MB (2.2 s in call), D2H 491.6 MB (20.3 s in call), 108 s fit.
 
 - `_block_cells` D2H 120 MB: 0.13 s. No stage re-uploads these cells (the dedup tile of 60 MB is built from the SOURCE columns, `_dedup_collinear_source_cols(X, ...)`), so a device-born frame would save only that 0.13 s. Closed as an accepted floor, not worth an API change.
 - The seconds of D2H are device waits, not copies: `_pairs_analytic_gpu:_fused_observed_mi_and_bins:314` 3.25 s over 433 calls (3.9 MB; one fused copy per pair already), `_pair_mi_perm_cuda_bin:launch_pairs_binary:511` 2.03 s (1 call), `_gpu_resident_extval:gpu_materialise_extval_codes_host:181` 1.68 s (265 calls). Fewer bytes do not shorten them; pipelining the per-pair gate across pairs (`_pairs_dispatch.py:326`) is the lever, and GPU idle share is 36.9 % (mean util 34.4 %).
+
+## 2026-12-06 stage sampler at 100000 x 100 (all_families_stage_sampler, gpu mode, one fit after warm-up)
+
+GPU busy mean 24.3 % (below 10 % for 45 % of the time), CPU mean 49 %. Per stage: `honest_null_columns_device` 15.6 s at 9.6 % GPU busy, `_fe_stage_cascade_early_a_part1` 11.2 s at 32.9 %.
+Innermost frames: 21.2 s of the main thread waits on stage threads (`run_stages_concurrently`), then numba host code inside `honest_null_columns_device` (llvmlite ffi, 4.6 s at line 592; `host_prep` 2.4 + 0.8 + 0.6 s).
+The per-pair analytic gate (`_fused_observed_mi_and_bins`) is 0.6 s here, so pipelining it is not the lever. The idle GPU time sits behind the host half of the honest-null column build; that is where the wall is to be taken from, not transfer bytes.
