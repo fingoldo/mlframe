@@ -83,9 +83,12 @@ def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, f
     lo = int(np.floor(pos))
     hi = min(lo + 1, m - 1)
     frac = pos - lo
-    q_dev = vs[lo] + (vs[hi] - vs[lo]) * frac  # device 0-dim; numpy's interpolation form, exact when the two order statistics tie
-    both = cp.asnumpy(cp.stack([q_dev, cp.mean(nulls_dev)]))  # single D2H for (floor, mean)
-    return float(both[0]), float(both[1])
+    # the two order statistics are a view of the sorted vector (no launch) and travel with the mean in ONE concatenate and ONE D2H; numpy's interpolation form is applied on the host (exact when the two tie).
+    # The device form of this line was a subtraction, a multiplication, an addition and a stack of two 0-dim arrays: four more launches per call, 431 calls in a 10000 x 5 fit.
+    packed = cp.asnumpy(cp.concatenate([vs[lo : hi + 1], cp.mean(nulls_dev).reshape(1)]))  # the order statistics and the mean in the dtype of the null vector (the mean is the same device value as before)
+    v_lo = float(packed[0])
+    v_hi = float(packed[1 if hi > lo else 0])
+    return v_lo + (v_hi - v_lo) * frac, float(packed[-1])
 
 
 def perm_null_gpu_resident_enabled() -> bool:

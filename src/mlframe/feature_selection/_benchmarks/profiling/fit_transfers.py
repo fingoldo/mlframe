@@ -151,6 +151,53 @@ try:
 except Exception as e:
     print("numba patch failed", e)
 
+# Device launches by calling site: the cupy functions that fill a new array (a memset) and the ndarray methods that run a kernel, counted per ``module:function:line``. Not every launch of cupy goes
+# through these (indexing, operators and the numba kernels are not counted), so the table ranks the known loops; ``nvprof --print-gpu-summary`` has the exact totals.
+launches: "dict[str, int]" = collections.defaultdict(int)
+
+
+def _count_launch(kind: str) -> None:
+    """Add one launch of ``kind`` to the calling site's tally."""
+    s = site()
+    with lock:
+        launches["%s|%s" % (kind, s)] += 1
+
+
+def _wrap_launch_fn(mod: Any, name: str) -> None:
+    """Wrap the function ``name`` of ``mod`` so each call is counted as one launch."""
+    orig = getattr(mod, name)
+
+    def w(*a, **k):
+        """Count one launch, then delegate."""
+        _count_launch(name)
+        return orig(*a, **k)
+
+    setattr(mod, name, w)
+
+
+def _wrap_launch_method(name: str) -> None:
+    """Wrap the ndarray method ``name`` so each call is counted as one launch."""
+    orig = getattr(cp.ndarray, name)
+
+    def w(self, *a, **k):
+        """Count one launch (an ``astype`` that returns its input, ``copy=False`` with the same dtype, launches nothing and is not counted), then delegate."""
+        if not (name == "astype" and (k.get("copy") is False or (len(a) > 1 and a[1] is False)) and np.dtype(a[0] if a else k.get("dtype")) == self.dtype):
+            _count_launch("ndarray." + name)
+        return orig(self, *a, **k)
+
+    try:
+        setattr(cp.ndarray, name, w)
+    except (TypeError, AttributeError):
+        pass
+
+
+for _fn in ("zeros", "ones", "full", "zeros_like", "ones_like", "full_like", "take", "cumsum", "argsort", "sort", "where", "concatenate", "stack", "bincount"):
+    if hasattr(cp, _fn):
+        _wrap_launch_fn(cp, _fn)
+for _m in ("sum", "max", "min", "any", "all", "argmax", "argmin", "astype", "copy", "fill", "cumsum", "take", "mean", "nonzero"):
+    if hasattr(cp.ndarray, _m):
+        _wrap_launch_method(_m)
+
 prefix = os.environ.get("BENCH_LEDGER") or str(OUT_DIR / f"transfers_{rows}x{cols}_{mode}")
 os.environ["BENCH_LEDGER"] = prefix
 os.environ.setdefault("RSS_MIN_AVAILABLE_GB", "0.6")
@@ -214,4 +261,7 @@ repeated = sorted(((len(v) - 1) * v[0][1], v) for v in big_uploads.values() if l
 print("REPEATED_H2D arrays of >= %d MB uploaded more than once: %d, wasted %.1f MB" % (BIG_H2D_BYTES >> 20, len(repeated), sum(w for w, _ in repeated) / 1e6))
 for waste, ups in repeated[:15]:
     print("REPEATED_H2D %8.1f MB wasted, %d uploads of %.1f MB: %s" % (waste / 1e6, len(ups), ups[0][1] / 1e6, " | ".join(x[0] for x in ups)))
+print("LAUNCH_TOTAL counted=%d (zeros / full / take / sort / reductions / astype / copy of cupy, not every launch)" % sum(launches.values()))
+for _key, _cnt in sorted(launches.items(), key=lambda x: -x[1])[:40]:
+    print("LAUNCH %7d  %s" % (_cnt, _key))
 json.dump({"%s|%s" % k: v for k, v in acc.items()}, open(prefix + ".transfers.json", "w", encoding="utf-8"))
