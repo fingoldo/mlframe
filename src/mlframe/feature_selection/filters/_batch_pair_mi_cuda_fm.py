@@ -211,7 +211,12 @@ def _launch_pairs(
         pa, pb = inverse[:n_pairs].astype(np.int64), inverse[n_pairs:].astype(np.int64)
     else:
         # transpose on the device: upload the row-major bytes once, then one (features, rows) copy with the rows padded to whole words
-        d_rm = _cp.asarray(np.ascontiguousarray(factors_data, dtype=np.uint8))
+        if factors_data.dtype == np.int8 and factors_data.flags.c_contiguous:
+            from ._fe_resident_operands import resident_if_room
+
+            d_rm = resident_if_room(factors_data, "pair_codes").view(_cp.uint8)  # the same bits as the uint8 cast; the pair-admission pass reads the same resident matrix
+        else:
+            d_rm = _cp.asarray(np.ascontiguousarray(factors_data, dtype=np.uint8))
         d_cm = _cp.zeros((int(factors_data.shape[1]), n_pad), dtype=_cp.uint8)
         d_cm[:, :n_samples] = d_rm.T
         del d_rm

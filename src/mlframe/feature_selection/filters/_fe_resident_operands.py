@@ -351,12 +351,22 @@ def resident_if_room(arr: Any, role: str) -> Any:
     import cupy as cp
 
     src = _np.asarray(arr)
-    if _disabled() or not src.flags.c_contiguous or not src.size:
-        return cp.asarray(src)
-    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes), _SHARING_RESERVE_SHARE):
+    if can_keep_resident(src):
         return resident_operand(src, role)
-    _ledger.note("resident_operands", "refused", int(src.nbytes))
     return cp.asarray(src)
+
+
+def can_keep_resident(arr: Any) -> bool:
+    """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus the sharing reserve free (a refusal is logged by the placement ledger)."""
+    import cupy as cp
+
+    src = _np.asarray(arr)
+    if _disabled() or not src.flags.c_contiguous or not src.size:
+        return False
+    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes), _SHARING_RESERVE_SHARE):
+        return True
+    _ledger.note("resident_operands", "refused", int(src.nbytes))
+    return False
 
 
 def _evict_coldest() -> None:
@@ -796,6 +806,7 @@ __all__ = [
     "resident_operand",
     "resident_operands",
     "resident_if_room",
+    "can_keep_resident",
     "resident_code_operand",
     "resident_column_major",
     "resident_qbin_codes",

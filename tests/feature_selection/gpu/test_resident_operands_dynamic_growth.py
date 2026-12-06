@@ -111,3 +111,20 @@ def test_resident_if_room_asks_for_a_quarter_of_the_device_as_reserve(monkeypatc
     host = np.zeros((4, 4096), dtype=np.uint8)
     R.resident_if_room(host, "t")
     assert seen == [host.nbytes + int(cp.cuda.Device().mem_info[1]) // 4]
+
+
+def test_pair_admission_columns_come_from_the_resident_whole_matrix(monkeypatch):
+    """With room, the admission pass reads its columns from the resident whole byte matrix (the pair-MI kernel's upload is the same array); they equal the host columns, with and without a row stride."""
+    from mlframe.feature_selection.filters._mrmr_fe_step import _pair_admission_batch as P
+
+    _reset(monkeypatch, 192)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    data = np.random.default_rng(1).integers(0, 9, (3000, 12)).astype(np.int8)
+    for stride in (1, 3):
+        view = P._resident_codes(data, stride, [7, 2, 7, 11])
+        got = cp.asnumpy(view[:, [2, 7]])
+        np.testing.assert_array_equal(got, data[::stride][:, [2, 7]])
+        np.testing.assert_array_equal(cp.asnumpy(view[:, 11]), data[::stride][:, 11])
+    assert any(v.shape == data.shape for v in R._FE_RESIDENT_OPERANDS.values())
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0

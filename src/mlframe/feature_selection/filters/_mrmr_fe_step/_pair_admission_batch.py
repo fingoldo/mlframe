@@ -136,6 +136,14 @@ def _resident_codes(data: np.ndarray, stride: int, columns: "Sequence[int] | Non
     if columns is None:
         return resident_if_room(np.ascontiguousarray(data[::stride]), "pair_admission_codes")
     cols = sorted({int(c) for c in columns})
+    from .._fe_resident_operands import can_keep_resident
+
+    whole = data if stride == 1 else np.ascontiguousarray(data[::stride])
+    if data.dtype == np.int8 and can_keep_resident(whole):
+        # the whole byte matrix stays resident (the feature-major pair-MI kernel reads the same bytes); the columns of this pass are gathered from it on the device
+        import cupy as cp
+
+        return _ResidentColumns(cp.ascontiguousarray(resident_if_room(whole, "pair_codes")[:, cols]), {c: i for i, c in enumerate(cols)})
     return _ResidentColumns(resident_if_room(np.ascontiguousarray(data[::stride][:, cols]), "pair_admission_codes"), {c: i for i, c in enumerate(cols)})
 
 
