@@ -136,3 +136,12 @@ Fixed later the same day: `test_mdlp_edges_do_not_change[tied]` failed because t
 
 `_pooled_shuffle_maxima` read the whole `(K, n_pairs)` float64 MI matrix of `pair_mi_perm_matrix_cuda` back to the host only to take `max(MI - mm_bias)` per shuffle. `pair_mi_perm_matrix_cuda(..., maxima_only=True, pair_bias=...)` now takes that maximum on the device (per kb group in the binary kernel, per pair block in the streamed path) and K numbers cross the bus. The subtraction is the host's float64 difference and the maximum is exact, so the floor is unchanged.
 100000 x 1000: D2H 861 -> 759 MB (the 101 MB site `launch_pairs_binary:476` is gone), selection [2, 3, 4] unchanged, H2D unchanged.
+
+## Column-major padded code bytes derived on the card (2026-12-06)
+
+The pair maxT floor kernel reads the code matrix as padded column-major bytes (`gather_columns_cm`), the pair-MI kernel as the row-major matrix itself; both are about 100 MB at 100000 x 1000 and each crossed the bus. `resident_if_room(arr, role, derive=...)` now builds the padded form on the card from the resident row-major matrix (`resident_cached`, blocks of about 64 MB of gathered columns) and stores it under the content key of the host padded array, so the conditional max-T gate still finds it there. The host gather stays (it is the key and the fallback).
+H2D 100000 x 1000: 2611 -> 2510 MB, 100000 x 500: 1600 -> 1549 MB; selection unchanged; ledger line `derived_on_device`.
+
+## Survey of the remaining sites (2026-12-06, 100000 x 1000)
+
+D2H 759 MB: engineered basis cells for the host frame (`_block_cells`, 240 MB), int8 code matrices kept on the host (`quantile_order_stats_device`, `quantile_codes_resident_f32`, 109 + 90 MB), the Fourier cells (`fourier_eval_auto`, 91 MB, the host/device choice is the tuning cache's). H2D 2510 MB: the raw frame (567 MB), host-built operand matrices (usability 153 MB, external factors 121 MB, dedup tiles 120 MB). Each is a host-born input or an output the host keeps; a smaller number needs the consumer on the card, not a cheaper copy.

@@ -351,14 +351,42 @@ def _is_resident(cp: Any, src: Any) -> bool:
         return sig in _FE_RESIDENT_OPERANDS
 
 
-def resident_if_room(arr: Any, role: str) -> Any:
+def resident_cached(arr: Any) -> Any:
+    """The device copy of the host array ``arr`` the cache already holds (as its own dtype), or ``None``; nothing is uploaded."""
+    import cupy as cp
+
+    src = _np.asarray(arr)
+    if _disabled() or not src.flags.c_contiguous or not src.size:
+        return None
+    sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        g = _FE_RESIDENT_OPERANDS.get(sig)
+        if g is not None:
+            _FE_RESIDENT_OPERANDS.move_to_end(sig)
+        return g
+
+
+def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = None) -> Any:
     """The device copy of the host array ``arr`` for a consumer that reads it in place; kept in the resident cache, so a second consumer of the same bytes (another stage's code matrix) does not cross the bus again, while the card keeps its reserve.
+
+    ``derive`` builds the same bytes on the device from an array that is resident already (a transposed or padded form of a code matrix), or returns ``None``; it runs only when the cache misses and the card has the room, so the
+    bytes of ``arr`` do not cross the bus. A device array of another shape or dtype than ``arr`` is not used.
 
     Without the room (``arr`` plus a quarter of the device free above the cushion) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
     import cupy as cp
 
     src = _np.asarray(arr)
     if can_keep_resident(src):
+        if derive is not None and resident_cached(src) is None:
+            try:
+                built = derive()
+            except Exception as exc:  # a device fault or no memory for the transient: the bytes are uploaded
+                logger.debug("device derivation of a resident operand failed (%s: %s); uploading it", type(exc).__name__, exc)
+                built = None
+            if built is not None and tuple(built.shape) == tuple(src.shape) and built.dtype == src.dtype:
+                sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
+                _ledger.note("resident_operands", "derived_on_device", int(src.nbytes))
+                return _insert_resident(cp, sig, built)
         return resident_operand(src, role)
     return cp.asarray(src)
 
@@ -814,6 +842,7 @@ __all__ = [
     "resident_operands",
     "resident_if_room",
     "can_keep_resident",
+    "resident_cached",
     "resident_code_operand",
     "resident_column_major",
     "resident_qbin_codes",

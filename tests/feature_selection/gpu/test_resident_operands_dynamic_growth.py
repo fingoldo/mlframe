@@ -128,3 +128,24 @@ def test_pair_admission_columns_come_from_the_resident_whole_matrix(monkeypatch)
     assert any(v.shape == data.shape for v in R._FE_RESIDENT_OPERANDS.values())
     R._FE_RESIDENT_OPERANDS.clear()
     R._RESIDENT_BYTES[0] = 0
+
+
+def test_padded_columns_are_built_on_the_device_from_the_resident_row_major_matrix(monkeypatch):
+    """With the row-major code matrix resident, the column-major padded form is derived on the card (equal to the host gather, nothing uploaded for it); without it the bytes are uploaded as before."""
+    from mlframe.feature_selection.filters._column_gather import gather_columns_cm
+    from mlframe.feature_selection.filters._pair_mi_perm_cuda_bin import ROW_ALIGN, _padded_columns_on_device
+
+    _reset(monkeypatch, 192)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    data = np.random.default_rng(2).integers(0, 9, (3001, 40)).astype(np.int8)
+    columns = np.array([3, 0, 39, 17, 17, 5], dtype=np.int64)
+    padded = gather_columns_cm(data, columns, pad_to=ROW_ALIGN)
+    assert _padded_columns_on_device(cp, data, columns, int(padded.shape[1])) is None  # not resident: nothing to derive from
+    R.resident_if_room(data, "pair_codes")
+    got = R.resident_if_room(padded, "padded_code_bytes", derive=lambda: _padded_columns_on_device(cp, data, columns, int(padded.shape[1])))
+    np.testing.assert_array_equal(cp.asnumpy(got), padded)
+    assert ledger.snapshot()[("resident_operands", "derived_on_device")][0] == 1
+    assert R.resident_if_room(padded, "padded_code_bytes") is got  # the second consumer of the bytes (the conditional max-T gate) is served from the cache
+    assert ledger.snapshot()[("resident_operands", "derived_on_device")][0] == 1
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0

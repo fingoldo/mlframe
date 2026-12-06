@@ -428,6 +428,25 @@ def pack_planes(y_perms: np.ndarray, kb: int, stride: int) -> np.ndarray:
     return out
 
 
+def _padded_columns_on_device(cp: Any, factors_data: np.ndarray, columns: np.ndarray, stride: int) -> Any:
+    """The ``(len(columns), stride)`` uint8 matrix ``gather_columns_cm(factors_data, columns, pad_to=ROW_ALIGN)`` builds on the host, made on the device from the resident copy of the row-major byte matrix ``factors_data``
+    (zero-padded rows); ``None`` when the cache does not hold that matrix or it is not made of bytes."""
+    from ._fe_resident_operands import resident_cached
+
+    if factors_data.ndim != 2 or factors_data.dtype not in (np.dtype(np.int8), np.dtype(np.uint8)):
+        return None
+    whole = resident_cached(factors_data)
+    if whole is None:
+        return None
+    n = int(factors_data.shape[0])
+    rows = whole.view(cp.uint8)
+    out = cp.zeros((int(columns.shape[0]), stride), dtype=cp.uint8)
+    step = max(1, (64 << 20) // max(1, n))  # about 64 MB of gathered columns at a time on top of the result
+    for j0 in range(0, int(columns.shape[0]), step):
+        out[j0 : j0 + step, :n] = rows[:, cp.asarray(columns[j0 : j0 + step])].T
+    return out
+
+
 def launch_pairs_binary(
     cp: Any,
     factors_data: np.ndarray,
@@ -456,7 +475,10 @@ def launch_pairs_binary(
     kb_of = np.where(valid, (perms_per_pass16 if use16 else perms_per_pass)(np.where(valid, joint, 1), k_total), 1)
     if int(kb_of.min(initial=1)) < 1:
         raise ValueError("a pair joint table does not fit the shared memory of the outcome-code kernel")
-    d_cols = resident_if_room(gather_columns_cm(factors_data, np.arange(factors_data.shape[1]) if columns is None else columns, pad_to=ROW_ALIGN), "padded_code_bytes")  # the bytes the conditional max-T gate pads: one device copy for both
+    used = np.arange(factors_data.shape[1]) if columns is None else np.ascontiguousarray(columns, dtype=np.int64)
+    padded = gather_columns_cm(factors_data, used, pad_to=ROW_ALIGN)
+    # the bytes the conditional max-T gate pads: one device copy for both, built from the resident row-major code matrix when another stage kept it there (no second crossing of the bus)
+    d_cols = resident_if_room(padded, "padded_code_bytes", derive=lambda: _padded_columns_on_device(cp, factors_data, used, int(padded.shape[1])))
     d_nb = cp.asarray(nb64.astype(np.int32))
     d_fy = cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))  # Intentional float64: frequency vector of the MI formula (kernel contract double*)
     use_lut = lut_enabled()
