@@ -108,7 +108,9 @@ def _cmi_forder_view(factors_data: np.ndarray) -> np.ndarray:
         return factors_data
     if getattr(factors_data, "ndim", 0) != 2 or factors_data.flags.f_contiguous:
         return factors_data
-    if factors_data.nbytes > _CMI_FORDER_MAX_MB * (1 << 20):
+    from .._feature_engineering_mem_budget import host_share_bytes
+
+    if factors_data.nbytes > host_share_bytes(int(_CMI_FORDER_MAX_MB * (1 << 20)), 0.25):  # the cap, or a quarter of the RAM free now when that is less
         return factors_data
     key = id(factors_data)
     with _FORDER_LOCK:

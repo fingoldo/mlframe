@@ -377,10 +377,13 @@ def _generate_and_store_basis(
         X, cols=cols, degrees=degrees, basis=basis, dedup_collinear_sources=dedup_collinear_sources, dedup_corr_threshold=dedup_corr_threshold, y=y, basis_routing=basis_routing,
     )
     if key is not None and isinstance(result, pd.DataFrame):
+        from .._feature_engineering_mem_budget import host_share_bytes
+
         size = int(result.memory_usage(index=False).sum())
-        if size <= _BASIS_MEMO_MAX_BYTES:
+        memo_cap = host_share_bytes(_BASIS_MEMO_MAX_BYTES, 0.1)  # the cap, or a tenth of the RAM free now when that is less
+        if size <= memo_cap:
             with _BASIS_MEMO_LOCK:
-                while _BASIS_MEMO and (len(_BASIS_MEMO) >= _BASIS_MEMO_MAX_ENTRIES or sum(int(d.memory_usage(index=False).sum()) for d in _BASIS_MEMO.values()) + size > _BASIS_MEMO_MAX_BYTES):
+                while _BASIS_MEMO and (len(_BASIS_MEMO) >= _BASIS_MEMO_MAX_ENTRIES or sum(int(d.memory_usage(index=False).sum()) for d in _BASIS_MEMO.values()) + size > memo_cap):
                     _BASIS_MEMO.pop(next(iter(_BASIS_MEMO)), None)  # evict-ok: a miss regenerates the basis columns
                 _BASIS_MEMO.setdefault(key, result.copy(deep=not _copy_on_write_active()))  # shallow under copy-on-write: the stored and the returned frame share blocks until one is written, then that block alone is copied
     return result

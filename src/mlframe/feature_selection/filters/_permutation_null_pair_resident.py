@@ -66,14 +66,11 @@ def _tile_cell_budget(cp: Any) -> int:
     """Histogram cells one permutation tile may hold: ``_PERMNULL_PAIR_TILE_CELLS``, or less when the device (or the fit's pool cap, ``fe_gpu_pool``) has less than ``_TILE_BYTES_PER_CELL`` bytes per cell free.
 
     A fixed 24M cells needed about 1.5 GB at once; with 2.1 GB of a 2.6 GB pool already in use the 463 MB temporary of the entropy step failed, the OOM tripped the circuit breaker and every later floor of the process ran on the CPU."""
-    try:
-        pool = cp.get_default_memory_pool()
-        avail = int(cp.cuda.Device().mem_info[0]) + int(pool.free_bytes())
-        limit = int(pool.get_limit())
-        if limit > 0:
-            avail = min(avail, max(0, limit - int(pool.used_bytes())))
-    except Exception as exc:  # an unreadable device keeps the fixed budget; the OOM handler below still guards the call
-        logging.getLogger(__name__).debug("permutation null: device budget unreadable, using the fixed tile: %s", exc)
+    from ._fe_gpu_vram import pool_room_bytes
+
+    avail = pool_room_bytes(cp)  # the room under the calling stage's own pool (a stage slot's pool has a limit of its own)
+    if avail <= 0:  # an unreadable device keeps the fixed budget; the OOM handler below still guards the call
+        logging.getLogger(__name__).debug("permutation null: device budget unreadable, using the fixed tile")
         return _PERMNULL_PAIR_TILE_CELLS
     return max(1, min(_PERMNULL_PAIR_TILE_CELLS, int(avail * 0.5) // _TILE_BYTES_PER_CELL))
 

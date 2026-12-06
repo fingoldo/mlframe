@@ -111,7 +111,10 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
     d_best = cp.zeros(nperm, dtype=cp.float64)  # Intentional float64: plug-in entropy terms accumulated in f64
 
     # Tile both candidates and perms so the (cc * pb * n) joint-code intermediate fits a small card.
-    cand_chunk = max(1, min(ncand, _PERMNULL_TILE_CELLS // max(1, n)))
+    from ._permutation_null_pair_resident import _tile_cell_budget
+
+    tile_cells = min(_PERMNULL_TILE_CELLS, _tile_cell_budget(cp))  # the cap, or what the pool's room holds at the bytes per cell of the entropy step
+    cand_chunk = max(1, min(ncand, tile_cells // max(1, n)))
     for c0 in range(0, ncand, cand_chunk):
         c1 = min(c0 + cand_chunk, ncand)
         cc = c1 - c0
@@ -128,7 +131,7 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
         d_hx_c = d_hx[c0:c1][:, None]
         d_mm_c = d_mm[c0:c1][:, None]
 
-        perm_chunk = max(1, _PERMNULL_TILE_CELLS // max(1, cc * n))
+        perm_chunk = max(1, tile_cells // max(1, cc * n))
         for p0 in range(0, nperm, perm_chunk):
             p1 = min(p0 + perm_chunk, nperm)
             pb = p1 - p0
