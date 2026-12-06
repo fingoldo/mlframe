@@ -159,7 +159,10 @@ def pytest_addoption(parser):
     from py_ci_shared.import_cycles import REFRESH_FLAG as IMPORT_CYCLES_FLAG
     from py_ci_shared.no_xfail_to_defer import REFRESH_FLAG as XFAIL_FLAG
 
-    register_refresh_options(parser, [IMPORT_CYCLES_FLAG, XFAIL_FLAG])  # _import_cycles_baseline.json, _xfail_baseline.json
+    from py_ci_shared.cuda_block_slack_declared import REFRESH_FLAG as CUDA_SLACK_FLAG
+    from py_ci_shared.cuda_memory_share_gates import REFRESH_FLAG as CUDA_SHARE_FLAG
+
+    register_refresh_options(parser, [IMPORT_CYCLES_FLAG, XFAIL_FLAG, CUDA_SLACK_FLAG, CUDA_SHARE_FLAG])  # _import_cycles_baseline.json, _xfail_baseline.json, the two _cuda_* baselines
 
 
 @pytest.fixture(autouse=True)
