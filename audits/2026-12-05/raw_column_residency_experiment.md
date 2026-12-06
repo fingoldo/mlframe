@@ -171,3 +171,10 @@ Pre-existing failures at HEAD (not touched here): test_mdlp_gpu_presort bit_for_
 No array of 8 MB or more is uploaded twice. Every remaining site is a host-born input (raw frame 298 MB, usability operands 78 MB, external factors 61 MB, dedup tile 60 MB) or a host-kept output
 returned to a host consumer (basis cells `_block_cells` 120 MB, `decompose_columns_gpu` 89 MB, int8 codes of `quantile_order_stats_device` 57 MB). Cutting the second group needs the consumer to take
 device columns (a lazy host copy on the candidate dict of `generate_univariate_basis_features`), not a change at the transfer site; the first group needs the frame to be born on the device.
+
+## 2026-12-06 ledger read at 100000 x 500 (default)
+
+H2D 1459.8 MB (2.2 s in call), D2H 491.6 MB (20.3 s in call), 108 s fit.
+
+- `_block_cells` D2H 120 MB: 0.13 s. No stage re-uploads these cells (the dedup tile of 60 MB is built from the SOURCE columns, `_dedup_collinear_source_cols(X, ...)`), so a device-born frame would save only that 0.13 s. Closed as an accepted floor, not worth an API change.
+- The seconds of D2H are device waits, not copies: `_pairs_analytic_gpu:_fused_observed_mi_and_bins:314` 3.25 s over 433 calls (3.9 MB; one fused copy per pair already), `_pair_mi_perm_cuda_bin:launch_pairs_binary:511` 2.03 s (1 call), `_gpu_resident_extval:gpu_materialise_extval_codes_host:181` 1.68 s (265 calls). Fewer bytes do not shorten them; pipelining the per-pair gate across pairs (`_pairs_dispatch.py:326`) is the lever, and GPU idle share is 36.9 % (mean util 34.4 %).
