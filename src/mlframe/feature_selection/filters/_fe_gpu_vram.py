@@ -27,7 +27,7 @@ and independent of any STRICT override.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from mlframe.utils.log_throttle import log_throttle
 import os
@@ -196,6 +196,47 @@ def _own_pool_free_bytes() -> int:
         return 0
 
 
+# Device caches that can give their bytes back on demand (the resident operands, the frame store): ``name -> fn(bytes_wanted) -> bytes_freed``, tried in registration order. A cache entry is a bet that a later reader
+# will find the array; when a later dispatch cannot get its cushion, the entries go before the dispatch is declined, so what a cache holds never costs a route (a refusal at the pair stage moved 3 GB through the host).
+_PRESSURE_RELEASERS: "dict[str, Callable[[int], int]]" = {}
+_PRESSURE_LOCK = threading.Lock()
+
+
+def register_pressure_release(name: str, release: "Callable[[int], int]") -> None:
+    """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed."""
+    with _PRESSURE_LOCK:
+        _PRESSURE_RELEASERS[name] = release
+
+
+def release_for_pressure(bytes_wanted: int) -> int:
+    """Ask the registered caches, in order, to free ``bytes_wanted`` bytes; returns the bytes freed (the caches give blocks back to their pools; the caller returns the pools' idle blocks to the device)."""
+    freed = 0
+    with _PRESSURE_LOCK:
+        releasers = list(_PRESSURE_RELEASERS.items())
+    for name, release in releasers:
+        if freed >= bytes_wanted:
+            break
+        try:
+            got = int(release(int(bytes_wanted) - freed))
+        except Exception as exc:  # a cache that cannot release is skipped; the dispatch is declined as before if nothing else frees
+            log_throttle(logger, f"pressure_release.{name}", logging.WARNING, "device cache %s could not release memory under pressure (%s: %s)", name, type(exc).__name__, exc)
+            continue
+        freed += max(0, got)
+    return freed
+
+
+def _relieve_pressure(bytes_needed: int, free_b: int, total_b: int) -> int:
+    """Evict cache entries for a dispatch that needs ``bytes_needed`` above the cushion and has ``free_b`` free; returns the bytes the caches freed (the pools' idle blocks are returned to the device)."""
+    want = int(bytes_needed) + _cushion_bytes(int(total_b)) - int(free_b)
+    if want <= 0:
+        return 0
+    freed = release_for_pressure(want)
+    if freed > 0:
+        _release_own_pool()
+        logger.info("device caches released %d MB for a dispatch that needed %d MB above the cushion (%d MB free)", freed >> 20, int(bytes_needed) >> 20, int(free_b) >> 20)
+    return freed
+
+
 def _release_own_pool() -> None:
     """Give the cached unused blocks of our pools (default and stage slots) back to the device."""
     try:
@@ -290,6 +331,9 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
             _release_own_pool()
             return True
         if not sizing:
+            freed = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
+            if freed > 0 and (int(free_b) + pool_free + freed - int(bytes_needed)) >= cushion_b:
+                return True
             _warn_cushion_refused(free_b, bytes_needed, total_b)
         return False
     # ``memGetInfo``'s free counts blocks RETAINED by our own cupy pool as used - after a few FE stages the
@@ -303,17 +347,19 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     # (free_b/total_b were not supplied), since a caller-supplied probe returns immediately above.
     try:
         import cupy as cp
-        if _own_pool_free_bytes() <= 0:
-            if not sizing:
-                _warn_cushion_refused(free_b, bytes_needed, total_b)
-            return False
-        _release_own_pool()
-        free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
+        if _own_pool_free_bytes() > 0:
+            _release_own_pool()
+            free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
+        else:
+            free_b2, total_b2 = free_b, total_b
+        ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
+        if not ok and not sizing and _relieve_pressure(bytes_needed, int(free_b2), int(total_b2)) > 0:
+            free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
+            ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
     except Exception as exc:
         logger.warning("fe_gpu_has_vram_cushion: pool free_all_blocks/re-probe failed (%s); declining", exc)
         note_gpu_oom()
         return False
-    ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
     if not ok and not sizing:
         _warn_cushion_refused(free_b2, bytes_needed, total_b2)
     return ok

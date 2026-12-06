@@ -411,12 +411,32 @@ def can_keep_resident(arr: Any, reserve_share: float = _SHARING_RESERVE_SHARE, *
     return False
 
 
-def _evict_coldest() -> None:
-    """Drop the coldest resident operand (the lock is held by the caller), keep the byte total and tell the placement ledger."""
+def _evict_coldest() -> int:
+    """Drop the coldest resident operand (the lock is held by the caller), keep the byte total and tell the placement ledger; returns its bytes."""
     sig, old = _FE_RESIDENT_OPERANDS.popitem(last=False)
     nbytes = int(getattr(old, "nbytes", 0))
     _RESIDENT_BYTES[0] -= nbytes
     _ledger.note_evicted("resident_operands", sig, nbytes)
+    return nbytes
+
+
+def _release_under_pressure(bytes_wanted: int) -> int:
+    """Evict the coldest operands until about ``bytes_wanted`` bytes are dropped (a dispatch elsewhere cannot get its cushion); returns the bytes dropped. What a reader still holds is freed when it lets go."""
+    freed = 0
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        while _FE_RESIDENT_OPERANDS and freed < bytes_wanted:
+            freed += _evict_coldest()
+    return freed
+
+
+def _register_pressure_release() -> None:
+    """Let the cushion check evict this cache before it declines a dispatch."""
+    from ._fe_gpu_vram import register_pressure_release
+
+    register_pressure_release("resident_operands", _release_under_pressure)
+
+
+_register_pressure_release()
 
 
 def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:

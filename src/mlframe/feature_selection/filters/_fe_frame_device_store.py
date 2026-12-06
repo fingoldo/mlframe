@@ -378,6 +378,32 @@ def mi_block(frame: Any, names: Sequence[str], dtype: Any) -> Any:
     return frame[list(names)].to_numpy(dtype=dtype)
 
 
+def _release_under_pressure(bytes_wanted: int) -> int:
+    """Evict the coldest stored columns until about ``bytes_wanted`` bytes are dropped (a dispatch elsewhere cannot get its cushion) and return the pool's idle blocks to the device; returns the bytes dropped."""
+    freed = 0
+    with _LOCK:
+        while _STORE and freed < bytes_wanted:
+            old_key, old = _STORE.popitem(last=False)  # evict-ok: a miss uploads the column again
+            nbytes = int(old[2].nbytes)
+            _BYTES[0] -= nbytes
+            freed += nbytes
+            _ledger.note_evicted("frame_store", old_key, nbytes)
+        pool = _POOL.get("pool")
+    if freed and pool is not None:
+        pool.free_all_blocks()
+    return freed
+
+
+def _register_pressure_release() -> None:
+    """Let the cushion check evict the store before it declines a dispatch."""
+    from ._fe_gpu_vram import register_pressure_release
+
+    register_pressure_release("frame_store", _release_under_pressure)
+
+
+_register_pressure_release()
+
+
 def clear_frame_store() -> None:
     """Drop every stored column and return the pool's memory (call at the end of an FE step, with the operand cache)."""
     with _LOCK:
