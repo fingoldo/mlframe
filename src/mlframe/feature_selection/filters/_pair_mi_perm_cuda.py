@@ -228,6 +228,35 @@ def _launch_pairs(
     return host
 
 
+def _stream_pair_blocks(
+    cp: Any, factors_data: np.ndarray, a: np.ndarray, b: np.ndarray, nb: np.ndarray, y_perms: np.ndarray, freqs_y: np.ndarray, cap: int, n_pairs: int, max_joint: int, free: int, maxima_only: bool, bias: "np.ndarray | None"
+) -> Optional[np.ndarray]:
+    """The pool does not fit the card: stream it in column blocks. A chunk of pairs touches a bounded set of byte columns; only those are gathered and uploaded, so the card holds
+    ``chunk_columns * n + K * n`` bytes of data and ``chunk_pairs * K * 8`` of output at a time (one pair block per launch, each launch the full kernel). ``None`` when no block fits."""
+    n, K = int(factors_data.shape[0]), int(y_perms.shape[0])
+    budget = free // 4 - K * n
+    max_columns = budget // max(1, n + 16)
+    if max_columns < 2:
+        return None
+    max_pairs = max(1, int((free // 4) // (K * 8 + 16)))
+    out = np.zeros((K, n_pairs), dtype=np.float64)  # Intentional float64: MI output matrix returned to the host (kernel contract double*)
+    best = None  # the running (K,) maximum of ``maxima_only``
+    for chunk in pair_chunks_by_operand_block(a, b, int(max_columns), max_pairs):
+        cols_used, inverse = np.unique(np.concatenate([a[chunk], b[chunk]]), return_inverse=True)
+        k = chunk.shape[0]
+        sub = _launch_pairs(
+            cp, factors_data, inverse[:k].astype(np.int64), inverse[k:].astype(np.int64), nb[cols_used], y_perms, freqs_y, cap, k, max_joint, columns=cols_used,
+            maxima_only=maxima_only, pair_bias=None if bias is None else bias[chunk],
+        )
+        if sub is None:
+            return None
+        if maxima_only:
+            best = sub if best is None else np.maximum(best, sub)
+        else:
+            out[:, chunk] = sub
+    return best if maxima_only else out
+
+
 def pair_mi_perm_matrix_cuda(
     factors_data: np.ndarray,
     pair_a: np.ndarray,
@@ -293,30 +322,7 @@ def pair_mi_perm_matrix_cuda(
                 cp, factors_data, slot[:n_pairs].astype(np.int64), slot[n_pairs:].astype(np.int64), nb[every], y_perms, freqs_y, cap, n_pairs, max_joint, columns=every,
                 maxima_only=maxima_only, pair_bias=bias,
             )
-        # the whole pool does not fit: stream it in column blocks. A chunk of pairs touches a bounded set of byte columns; only those are gathered and uploaded, so the card holds
-        # ``chunk_columns * n + K * n`` bytes of data and ``chunk_pairs * K * 8`` of output at a time (one pair block per launch, each launch the full kernel).
-        budget = free // 4 - K * n
-        max_columns = budget // max(1, n + 16)
-        if max_columns < 2:
-            return None
-        max_pairs = max(1, int((free // 4) // (K * 8 + 16)))
-        out = np.zeros((K, n_pairs), dtype=np.float64)  # Intentional float64: MI output matrix returned to the host (kernel contract double*)
-        best = None  # the running (K,) maximum of ``maxima_only``
-        pair_blocks = pair_chunks_by_operand_block(a, b, int(max_columns), max_pairs)
-        for chunk in pair_blocks:
-            cols_used, inverse = np.unique(np.concatenate([a[chunk], b[chunk]]), return_inverse=True)
-            k = chunk.shape[0]
-            sub = _launch_pairs(
-                cp, factors_data, inverse[:k].astype(np.int64), inverse[k:].astype(np.int64), nb[cols_used], y_perms, freqs_y, cap, k, max_joint, columns=cols_used,
-                maxima_only=maxima_only, pair_bias=None if bias is None else bias[chunk],
-            )
-            if sub is None:
-                return None
-            if maxima_only:
-                best = sub if best is None else np.maximum(best, sub)
-            else:
-                out[:, chunk] = sub
-        return best if maxima_only else out
+        return _stream_pair_blocks(cp, factors_data, a, b, nb, y_perms, freqs_y, cap, n_pairs, max_joint, free, maxima_only, bias)
     except Exception as exc:  # nosec B110 - a device fault or an allocation failure falls back to the exact CPU kernel
         logger.warning("pair_mi_perm_matrix_cuda failed (%s: %s); using the CPU kernel", type(exc).__name__, exc)
         return None
