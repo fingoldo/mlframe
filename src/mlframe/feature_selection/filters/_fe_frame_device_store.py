@@ -356,7 +356,11 @@ def upload_block(cp: Any, host: np.ndarray, c0: int, c1: int) -> Any:
     """The device copy of the columns ``c0:c1`` of ``host`` (rows, columns), C-contiguous: the frame store's when ``host`` is a registered frame matrix, else the upload of ``np.ascontiguousarray(host[:, c0:c1])``."""
     sl = host[:, c0:c1]
     dev = device_block(sl)
-    return dev if dev is not None else cp.asarray(np.ascontiguousarray(sl))
+    if dev is not None:
+        return dev
+    from ._fe_resident_operands import resident_if_room
+
+    return resident_if_room(np.ascontiguousarray(sl), "frame_block", low_value=True)  # kept while the card has plenty of room: a second stage reading the same candidate block finds it there
 
 
 def mi_block(frame: Any, names: Sequence[str], dtype: Any) -> Any:

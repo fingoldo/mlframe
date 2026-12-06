@@ -330,6 +330,9 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
 _GROWTH_RESERVE_SHARE = 1 / 8
 #: The same reserve for a whole code matrix kept for a second consumer: at 100000 x 1000 on a 4 GB card two such matrices (100 MB each) took the room the family gate needs and it fell to the host gate (2.5 GB device-to-host).
 _SHARING_RESERVE_SHARE = 1 / 4
+#: The reserve for a repeat that saves little (a candidate block or a code-matrix subset another stage reads once more, 25-35 MB at 100000 x 1000): half of the device free above the cushion. Such entries are first come, and on a
+#: full card they took the room the 100 MB whole code matrix needs for its three consumers (H2D 2510 -> 2788 MB); with that much free they cannot starve it, and a card with less keeps the matrices that save the most.
+_LOW_VALUE_RESERVE_SHARE = 1 / 2
 
 
 def _may_grow(cp: Any, nbytes: int, reserve_share: float = _GROWTH_RESERVE_SHARE) -> bool:
@@ -366,17 +369,20 @@ def resident_cached(arr: Any) -> Any:
         return g
 
 
-def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = None) -> Any:
+def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = None, *, low_value: bool = False) -> Any:
     """The device copy of the host array ``arr`` for a consumer that reads it in place; kept in the resident cache, so a second consumer of the same bytes (another stage's code matrix) does not cross the bus again, while the card keeps its reserve.
 
     ``derive`` builds the same bytes on the device from an array that is resident already (a transposed or padded form of a code matrix), or returns ``None``; it runs only when the cache misses and the card has the room, so the
     bytes of ``arr`` do not cross the bus. A device array of another shape or dtype than ``arr`` is not used.
 
+    ``low_value`` marks a repeat that saves little (one more reader of a small block): it is kept only while half of the device is free above the cushion, so it never takes the room of the larger shared matrices; when
+    it is not kept the array is uploaded for the caller alone and the ledger counts a ``skipped_low_value``.
+
     Without the room (``arr`` plus a quarter of the device free above the cushion) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
     import cupy as cp
 
     src = _np.asarray(arr)
-    if can_keep_resident(src):
+    if can_keep_resident(src, _LOW_VALUE_RESERVE_SHARE if low_value else _SHARING_RESERVE_SHARE, quiet=low_value):
         if derive is not None and resident_cached(src) is None:
             try:
                 built = derive()
@@ -391,16 +397,17 @@ def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = N
     return cp.asarray(src)
 
 
-def can_keep_resident(arr: Any) -> bool:
-    """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus the sharing reserve free (a refusal is logged by the placement ledger)."""
+def can_keep_resident(arr: Any, reserve_share: float = _SHARING_RESERVE_SHARE, *, quiet: bool = False) -> bool:
+    """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus ``reserve_share`` of the device free above the cushion (a refusal is logged by the placement
+    ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room)."""
     import cupy as cp
 
     src = _np.asarray(arr)
     if _disabled() or not src.flags.c_contiguous or not src.size:
         return False
-    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes), _SHARING_RESERVE_SHARE):
+    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes), reserve_share):
         return True
-    _ledger.note("resident_operands", "refused", int(src.nbytes))
+    _ledger.note("resident_operands", "skipped_low_value" if quiet else "refused", int(src.nbytes))
     return False
 
 

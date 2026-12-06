@@ -149,3 +149,34 @@ def test_padded_columns_are_built_on_the_device_from_the_resident_row_major_matr
     assert ledger.snapshot()[("resident_operands", "derived_on_device")][0] == 1
     R._FE_RESIDENT_OPERANDS.clear()
     R._RESIDENT_BYTES[0] = 0
+
+
+def test_a_low_value_repeat_needs_half_the_device_free_and_never_warns(monkeypatch, caplog):
+    """A low-value repeat asks for half of the device as reserve (twice a whole code matrix's quarter); when the card has less it is uploaded for the caller alone and counted as ``skipped_low_value``, which is not a warning."""
+    _reset(monkeypatch, 192)
+    seen = []
+
+    def probe(bytes_needed=0, **kw):
+        """Record the ask and refuse."""
+        seen.append(bytes_needed)
+        return False
+
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
+    host = np.zeros((4, 4096), dtype=np.uint8)
+    with caplog.at_level("WARNING", logger=ledger.logger.name):
+        a = R.resident_if_room(host, "t", low_value=True)
+        b = R.resident_if_room(host, "t", low_value=True)
+    assert seen == [host.nbytes + int(cp.cuda.Device().mem_info[1]) // 2] * 2
+    assert a is not b and not R._FE_RESIDENT_OPERANDS
+    assert ledger.snapshot()[("resident_operands", "skipped_low_value")][0] == 2
+    assert ("resident_operands", "refused") not in ledger.snapshot() and not caplog.records
+
+
+def test_a_low_value_repeat_is_shared_when_the_card_has_plenty_of_room(monkeypatch):
+    """With the reserve free, two readers of the same low-value block get one device array."""
+    _reset(monkeypatch, 192)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: True)
+    host = np.random.default_rng(5).integers(0, 9, (4, 4096)).astype(np.int8)
+    assert R.resident_if_room(host, "t", low_value=True) is R.resident_if_room(host.copy(), "t", low_value=True)
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0
