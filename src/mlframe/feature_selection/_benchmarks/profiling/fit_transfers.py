@@ -173,6 +173,13 @@ runpy.run_path(str(Path(__file__).with_name("rss_scale_fit.py")), run_name="__ma
 util_stop.set()
 print("TOTAL_WALL %.1f" % (time.time() - t0))
 report_gpu_utilization(list(util_samples), time.time() - t0)
+try:
+    from mlframe.feature_selection.filters import _fe_placement_ledger as _placement
+
+    for _line in _placement.lines():
+        print(_line)
+except Exception as exc:  # the ledger is optional: the transfer counts still print
+    print("placement ledger unavailable:", exc)
 tot: "dict[str, list]" = collections.defaultdict(lambda: [0, 0, 0.0])
 for (d, _s), (c, b, sec) in acc.items():
     tot[d][0] += c

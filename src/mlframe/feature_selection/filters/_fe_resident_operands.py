@@ -45,6 +45,8 @@ import numpy as _np
 
 from mlframe.utils.log_throttle import log_throttle
 
+from . import _fe_placement_ledger as _ledger
+
 logger = logging.getLogger(__name__)
 
 # _FE_RESIDENT_OPERANDS used to be read/evicted
@@ -316,6 +318,31 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
     return _insert_resident(cp, sig, g)
 
 
+#: Share of the device memory that must stay free above the VRAM cushion for the cache to keep an operand past its usual entry count (the stages after it need that room: a pair stage ran a
+#: tenth of the card above its cushion at 100000 x 1000 and moved to the host-chunk path, 3 GB more host-to-device, once a resident table took it).
+_GROWTH_RESERVE_SHARE = 1 / 8
+
+
+def _may_grow(cp: Any, nbytes: int) -> bool:
+    """Whether the cache may hold one more operand of ``nbytes`` past its usual entry count: the card has ``nbytes`` plus a reserve of an eighth of its memory free above the cushion."""
+    from ._fe_gpu_vram import fe_gpu_has_vram_cushion
+
+    try:
+        reserve = int(_GROWTH_RESERVE_SHARE * cp.cuda.Device().mem_info[1])
+    except Exception as exc:  # no device information: the usual count stands
+        logger.debug("device memory query failed (%r); the resident cache keeps its usual entry count", exc)
+        return False
+    return bool(fe_gpu_has_vram_cushion(int(nbytes) + reserve, sizing=True))
+
+
+def _evict_coldest() -> None:
+    """Drop the coldest resident operand (the lock is held by the caller), keep the byte total and tell the placement ledger."""
+    sig, old = _FE_RESIDENT_OPERANDS.popitem(last=False)
+    nbytes = int(getattr(old, "nbytes", 0))
+    _RESIDENT_BYTES[0] -= nbytes
+    _ledger.note_evicted("resident_operands", sig, nbytes)
+
+
 def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:
     """Store the device array ``g`` under ``sig`` (the entry another thread stored meanwhile wins), evict the coldest entries past the count and byte bounds and return the stored array."""
     with _FE_RESIDENT_OPERANDS_LOCK:
@@ -324,16 +351,21 @@ def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:
             return hit
         g = _FE_RESIDENT_OPERANDS.setdefault(sig, g)
         _RESIDENT_BYTES[0] += int(getattr(g, "nbytes", 0))
+        _ledger.note("resident_operands", "reupload_after_evict" if _ledger.was_evicted("resident_operands", sig) else "placed", int(getattr(g, "nbytes", 0)))
         if len(_FE_RESIDENT_OPERANDS) > _MAX_ENTRIES:
-            # evict-ok: a miss re-uploads the operand
-            _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict ONLY the coldest entry, never the whole table
+            if _may_grow(cp, int(getattr(g, "nbytes", 0))):
+                _ledger.note("resident_operands", "grown", int(getattr(g, "nbytes", 0)))  # the card keeps its reserve with one more operand resident
+            else:
+                _ledger.note("resident_operands", "refused", int(getattr(g, "nbytes", 0)))
+                # evict-ok: a miss re-uploads the operand
+                _evict_coldest()  # evict ONLY the coldest entry, never the whole table
         # bounded in bytes as well: 192 entries were fine at 100000 rows but up to 15 GB of columns at 10 million on a 4 GB card; the coldest go first, the newest stays
         budget = _resident_bytes_budget(cp)
         biggest = max(_BIGGEST_SEEN[0], int(getattr(g, "nbytes", 0)))
         _BIGGEST_SEEN[0] = biggest
         # the byte total is checked only when the table could exceed the budget at all: no entry seen so far is larger than ``biggest``
         while len(_FE_RESIDENT_OPERANDS) * biggest > budget and len(_FE_RESIDENT_OPERANDS) > 1 and _RESIDENT_BYTES[0] > budget:
-            _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict-ok: a miss re-uploads the operand
+            _evict_coldest()  # evict-ok: a miss re-uploads the operand
         return g
 
 
@@ -453,7 +485,7 @@ def raised_capacity(entries: int) -> "Any":
         with _FE_RESIDENT_OPERANDS_LOCK:
             _MAX_ENTRIES = previous
             while len(_FE_RESIDENT_OPERANDS) > previous:
-                _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict-ok: a miss re-uploads the operand
+                _evict_coldest()  # evict-ok: a miss re-uploads the operand
 
 
 def with_raised_capacity(entries: int) -> "Any":

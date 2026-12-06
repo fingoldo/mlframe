@@ -26,6 +26,7 @@ from typing import Any, Callable, cast
 
 import numpy as np
 
+from . import _fe_placement_ledger as _ledger
 from ._fe_gpu_vram import staging_block_bytes
 
 logger = logging.getLogger(__name__)
@@ -138,13 +139,17 @@ def _store_copies(group: "list[int]", copies: list, keys: list, owners: list, pr
         for j, dev in zip(group, copies):
             out[j] = dev
             if int(dev.nbytes) > budget:
+                _ledger.note("frame_store", "refused", int(dev.nbytes))
                 continue
             if keys[j] in _STORE:
                 _BYTES[0] -= int(_STORE[keys[j]][2].nbytes)
             _STORE[keys[j]] = (None if owners[j] is None else weakref.ref(owners[j], _dropper(keys[j])), probes[j], dev)
             _BYTES[0] += int(dev.nbytes)
+            _ledger.note("frame_store", "placed", int(dev.nbytes))
         while _BYTES[0] > budget and len(_STORE) > 1:
-            _BYTES[0] -= int(_STORE.popitem(last=False)[1][2].nbytes)  # evict-ok: a miss uploads the column again
+            old_key, old = _STORE.popitem(last=False)  # evict-ok: a miss uploads the column again
+            _BYTES[0] -= int(old[2].nbytes)
+            _ledger.note_evicted("frame_store", old_key, int(old[2].nbytes))
 
 
 def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
@@ -185,6 +190,9 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
     missing = [j for j, g in enumerate(out) if g is None]
     if lookup_only and missing:
         return None
+    for j in missing:
+        if _ledger.was_evicted("frame_store", keys[j]):
+            _ledger.note("frame_store", "reupload_after_evict", int(cols[j].size * targets[j].itemsize))
     pos = 0
     pool = _pool(cp)
     block_limit = staging_block_bytes(cp, _BLOCK_BYTES)  # the cap, or a sixteenth of the room the pool has now when that is less

@@ -1,0 +1,72 @@
+"""The resident-operand cache grows past its usual entry count only while the card keeps room, and says so when it cannot."""
+
+import numpy as np
+import pytest
+
+cp = pytest.importorskip("cupy")
+
+from mlframe.feature_selection.filters import _fe_placement_ledger as ledger
+from mlframe.feature_selection.filters import _fe_resident_operands as R
+
+
+def _device_ok() -> bool:
+    """Whether a CUDA device answers."""
+    try:
+        return cp.cuda.runtime.getDeviceCount() > 0
+    except Exception:  # no driver: skipped
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
+
+
+def _reset(monkeypatch, entries: int) -> None:
+    """Empty the cache and set the usual entry count."""
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0
+    R._BIGGEST_SEEN[0] = 0
+    ledger.reset()
+    monkeypatch.setattr(R, "_MAX_ENTRIES", entries)
+    monkeypatch.setattr(R, "_resident_bytes_budget", lambda _cp: 10**9)
+
+
+def test_cache_grows_past_the_usual_count_while_the_card_has_room(monkeypatch):
+    """With room on the card, six operands stay resident under a usual count of three, and none is uploaded twice."""
+    _reset(monkeypatch, 3)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes: True)
+    arrays = [np.full(1000, float(i)) for i in range(6)]
+    got = [R.resident_operand(a, ("g", i)) for i, a in enumerate(arrays)]
+    assert len(R._FE_RESIDENT_OPERANDS) == 6
+    assert all(R.resident_operand(a, ("g", i)) is got[i] for i, a in enumerate(arrays))
+    assert ("resident_operands", "evicted") not in ledger.snapshot()
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0
+
+
+def test_cache_holds_the_usual_count_and_warns_when_the_card_has_no_room(monkeypatch, caplog):
+    """Without room the table stays at the usual count, the coldest go first, and the refused growth is logged as a warning."""
+    _reset(monkeypatch, 3)
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes: False)
+    with caplog.at_level("WARNING", logger=ledger.logger.name):
+        for i in range(6):
+            R.resident_operand(np.full(1000, float(i)), ("n", i))
+    assert len(R._FE_RESIDENT_OPERANDS) == 3
+    assert ledger.snapshot()[("resident_operands", "refused")][0] == 3
+    assert any("refused" in r.getMessage() for r in caplog.records)
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0
+
+
+def test_growth_probe_keeps_the_reserve(monkeypatch):
+    """The growth check asks the card for the operand plus a reserve of an eighth of the device: a card without that much free above its cushion refuses."""
+    seen = []
+
+    def probe(bytes_needed=0, **kw):
+        """Record what the check asked for and refuse."""
+        seen.append((bytes_needed, kw))
+        return False
+
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
+    total = int(cp.cuda.Device().mem_info[1])
+    assert R._may_grow(cp, 4096) is False
+    assert seen and seen[0][0] == 4096 + total // 8 and seen[0][1].get("sizing") is True
