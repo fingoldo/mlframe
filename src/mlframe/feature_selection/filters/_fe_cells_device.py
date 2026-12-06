@@ -130,10 +130,12 @@ def _build_elementwise(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any
         if M is None:
             return False
         where = {s: i for i, s in enumerate(chunk)}
+        groups: "dict[tuple, list[int]]" = {}
         for j in todo:
-            s, kind, arg = specs[j]
-            if s in where:
-                out[:, j] = _elementwise(cp, M[:, where[s]], kind, arg, np.dtype(dtype))
+            if specs[j][0] in where:
+                groups.setdefault((specs[j][1], specs[j][2]), []).append(j)
+        for (kind, arg), js in groups.items():  # one launch set per (kind, parameter) over all its columns, not one per column
+            out[:, js] = _elementwise(cp, M[:, [where[specs[j][0]] for j in js]], kind, arg, np.dtype(dtype))
         del M
     return True
 

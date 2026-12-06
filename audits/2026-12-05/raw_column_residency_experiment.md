@@ -86,3 +86,5 @@ Tied-column dense ranks and rounding/digit cells (2026-12-06): `tied_replicate_m
 made on the device from the stored columns (`device_dense_ranks`: argsort, running count of value changes, scatter; equal to the host kernel including -0.0 and the level counts), and a block the store does not
 serve takes the host ranks as before. The rounding and digit columns of the numeric decomposition (`{src}__round_0p1`, `{src}__digit_2`, the matrices of those tied scorers) are rebuilt on the device by
 `_fe_cells_device` too (`_elementwise`). 100000 x 1000 default: H2D 3890 -> 3554 MB, D2H 865 MB, selection [2, 3, 4], out-of-memory messages unchanged (2).
+
+Wall regression found and fixed (2026-12-06): the first form of `_build_elementwise` made the rounding and digit cells column by column (about ten small launches per column, 11 s of `cells_block` in a fit) and the wall of 100000 x 1000 went from 203-209 s to 240-258 s. The cells of one (kind, parameter) are now made in one launch set over all their columns: `cells_block` 15.8 -> 6.1 s, wall back to 207 s (two plain runs), H2D 3554 MB.
