@@ -6,9 +6,9 @@ Four read-only agents (E CPU / GIL, F GPU / kernels, G overlap / scheduling, H r
 | --- | --- | --- | --- |
 | IMPLEMENTED, NEUTRAL | E-F01 live stage count for the edge workers | 1-2 s | old 39.95 s, new 40.05 s (4 pairs, GPU 64-74 C) |
 | IMPLEMENTED, NEUTRAL | E-F02 edge pool sized to the cores | 0-5 s | same A/B |
-| **TODO** | G-F01 honest null on the idle slot | 1.0-1.4 s |  |
-| **TODO** | G-F02, G-F03 | 0.5-0.8 s, 0.3-0.6 s |  |
-| **TODO** | E-F03..F07, F-F01..F06, H-F01..F05 | 0.02-0.5 s each |  |
+| **DEFERRED** (see the row below: not selection-equivalent without restructuring the permuted-label stream) | G-F01 honest null on the idle slot | 1.0-1.4 s | blocker stated below |
+| **DEFERRED** (implementation pass 2026-11-20: blocker in G_overlap_scheduling.md; each below the 1.3 s resolution of the A/B) | G-F02, G-F03 | 0.5-0.8 s, 0.3-0.6 s | not measured: estimate under the noise floor |
+| **DEFERRED** (E-F06, F-F01, F-F02, H-F01, H-F02, H-F03, H-F05; blockers in the reports) / IMPLEMENTED (E-F07, F-F03, F-F04, F-F06) / REJECTED (E-F03, E-F05, F-F05, H-F04) | E-F03..F07, F-F01..F06, H-F01..F05 | 0.02-0.5 s each | see the implementation pass paragraph |
 | **REJECTED** (measured) | F-F05 `Device().attributes` per call | 0.05-0.3 s | 3.1 us a call, 30 ms for 10000 calls |
 | **DEFERRED** | G-F01 honest null on the idle slot | 1.0-1.4 s | the permuted labels are drawn from one rng stream in call order (`_permuted_labels_cached`): a worker that fills the cache earlier changes the draws and the floors, so it is not selection-equivalent without restructuring the stream; the gain is also inside the noise |
 | **REJECTED** (measured) | E-F03 honest spec serial prep | 0.1-0.3 s | 0.032 s for 100 columns |
