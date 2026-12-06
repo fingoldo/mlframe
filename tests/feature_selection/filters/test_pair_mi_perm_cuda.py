@@ -84,3 +84,40 @@ def test_floor_is_the_same_through_both_backends_and_device_only_declines_on_the
     assert on_device == pytest.approx(on_cpu, abs=1e-12)
     with pytest.raises(mod.DeviceKernelDeclinedError):
         pooled_pair_permutation_null_joint_mi_floor(device_only=True, **kw)
+
+
+@pytest.mark.parametrize("ky,bins", [(2, 4), (5, 7)])
+@pytest.mark.parametrize("with_bias", [False, True])
+def test_device_maxima_equal_the_maxima_of_the_matrix(ky, bins, with_bias):
+    """``maxima_only`` returns exactly ``max over pairs of (MI - bias)`` of the matrix, for the binary-target kernel (ky=2) and the general one, with and without a per-pair bias."""
+    from mlframe.feature_selection.filters._pair_mi_perm_cuda import pair_mi_perm_matrix_cuda
+    from mlframe.feature_selection.filters.info_theory.shared import joint_cardinality_cap
+
+    data, pa, pb, nb, perms, fy = _pool(n=2500, p=24, ky=ky, bins=bins)
+    cap = joint_cardinality_cap()
+    bias = np.random.default_rng(3).random(pa.shape[0]) * 1e-3 if with_bias else None
+    matrix = pair_mi_perm_matrix_cuda(data, pa, pb, nb, perms, fy, cap)
+    got = pair_mi_perm_matrix_cuda(data, pa, pb, nb, perms, fy, cap, maxima_only=True, pair_bias=bias)
+    assert matrix is not None and got is not None and got.shape == (perms.shape[0],)
+    expected = (matrix - (0.0 if bias is None else bias)).max(axis=1)
+    np.testing.assert_array_equal(got, expected)
+
+
+def test_device_maxima_through_the_streamed_blocks_and_without_a_valid_pair(monkeypatch):
+    """When the pool is streamed in pair blocks the running maximum over the blocks equals the one-launch maximum, and a pool with no valid pair gives ``max(0 - bias)``."""
+    from mlframe.feature_selection.filters import _pair_mi_perm_cuda as mod
+    from mlframe.feature_selection.filters.info_theory.shared import joint_cardinality_cap
+
+    data, pa, pb, nb, perms, fy = _pool(n=2000, p=20, ky=2, bins=4)
+    cap = joint_cardinality_cap()
+    bias = np.random.default_rng(4).random(pa.shape[0]) * 1e-3
+    whole = mod.pair_mi_perm_matrix_cuda(data, pa, pb, nb, perms, fy, cap, maxima_only=True, pair_bias=bias)
+    free = int(cp.cuda.runtime.memGetInfo()[0])
+    need_for_one_launch = data.shape[1] * data.shape[0] + perms.shape[0] * data.shape[0] + perms.shape[0] * pa.shape[0] * 8
+    monkeypatch.setattr(cp.cuda.runtime, "memGetInfo", lambda: (int(1.9 * need_for_one_launch), free))  # under 2x what the whole pool needs, with room for several columns: the pair-block path
+    streamed = mod.pair_mi_perm_matrix_cuda(data, pa, pb, nb, perms, fy, cap, maxima_only=True, pair_bias=bias)
+    monkeypatch.undo()
+    assert whole is not None and streamed is not None
+    np.testing.assert_array_equal(streamed, whole)
+    none_valid = mod.pair_mi_perm_matrix_cuda(data, pa, pb, nb, perms, fy, 1, maxima_only=True, pair_bias=bias)
+    np.testing.assert_array_equal(none_valid, np.full(perms.shape[0], float((-bias).max())))

@@ -438,10 +438,14 @@ def launch_pairs_binary(
     freqs_y: np.ndarray,
     cap: int,
     columns: "np.ndarray | None" = None,
+    maxima_only: bool = False,
+    pair_bias: "np.ndarray | None" = None,
 ) -> np.ndarray:
     """The ``(K, n_pairs)`` plug-in joint MI of every pair against each of the K permuted binary targets (zeros for a pair whose joint cardinality exceeds ``cap``).
 
-    ``a`` and ``b`` index into ``columns`` (the columns of ``factors_data`` that go up; ``None`` is every column), ``nb`` is the bin count of each of them. The pairs are grouped by their ``kb`` and launched one group at a time."""
+    ``a`` and ``b`` index into ``columns`` (the columns of ``factors_data`` that go up; ``None`` is every column), ``nb`` is the bin count of each of them. The pairs are grouped by their ``kb`` and launched one group at a time.
+
+    ``maxima_only`` returns the ``(K,)`` maximum over the pairs of ``MI - pair_bias`` (``pair_bias`` is one value per pair, ``None`` is zero) taken on the device: K numbers cross the bus instead of the matrix."""
     n = int(factors_data.shape[0])
     k_total, n_pairs = int(y_perms.shape[0]), int(a.shape[0])
     stride = -(-n // ROW_ALIGN) * ROW_ALIGN
@@ -460,6 +464,7 @@ def launch_pairs_binary(
     if use_lut:
         d_fy = cp.asarray(_xlogx_host(n))  # the kernel reads the table of c ln c where the logarithm kernel reads the class frequencies
     out = np.zeros((k_total, n_pairs), dtype=np.float64)  # Intentional float64: MI matrix returned to the host (kernel contract double*)
+    best = None  # the running (K,) device maximum of ``maxima_only``
     for kb in np.unique(kb_of).tolist():
         pick = np.flatnonzero(kb_of == kb)
         shared = (int(joint[pick][valid[pick]].max(initial=1)) << int(kb)) * (2 if use16 else 4)
@@ -473,5 +478,13 @@ def launch_pairs_binary(
             (d_cols, d_a, d_b, d_nb, d_planes, d_fy, np.int64(n), np.int64(stride), np.int32(pick.shape[0]), np.int32(k_total), np.int32(kb), np.int64(cap), np.float64(1.0 / n), d_out),  # Intentional float64: scalar of a double-typed kernel parameter
             shared_mem=shared,
         )
-        out[:, pick] = cp.asnumpy(d_out)
+        if maxima_only:
+            if pair_bias is not None:
+                d_out -= cp.asarray(np.ascontiguousarray(pair_bias[pick], dtype=np.float64))[None, :]  # Intentional float64: the statistic is the host's float64 difference
+            part = d_out.max(axis=1)
+            best = part if best is None else cp.maximum(best, part)
+        else:
+            out[:, pick] = cp.asnumpy(d_out)
+    if maxima_only:
+        return np.asarray(cp.asnumpy(best), dtype=np.float64)  # Intentional float64: statistic vector
     return out
