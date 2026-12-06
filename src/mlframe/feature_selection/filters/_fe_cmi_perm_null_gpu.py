@@ -306,7 +306,7 @@ def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: An
             z_rank_d[:, 0].astype(cp.int32)[None, :],
             x_sorted_d.astype(cp.int32, copy=False)[None, :],
             rs.randint(0, 1 << r32, size=(nperm, n), dtype=cp.int32),
-            cp.arange(nperm, dtype=cp.int32)[:, None],
+            _permutation_index_column(cp, nperm, cp.int32),
             r32 + x_bits,
             x_bits,
             low32,
@@ -320,13 +320,31 @@ def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: An
         z_rank_d[:, 0].astype(cp.int64)[None, :],
         x_sorted_d.astype(cp.int64, copy=False)[None, :],
         rs.randint(0, 1 << rand_bits, size=(nperm, n), dtype=cp.int64),
-        cp.arange(nperm, dtype=cp.int64)[:, None],
+        _permutation_index_column(cp, nperm, cp.int64),
         rand_bits + x_bits,
         x_bits,
         low,
     )
     flat = cp.sort(key.ravel())
     return (flat & np.int64((1 << x_bits) - 1)).reshape(nperm, n)
+
+
+_PERM_INDEX_COLUMNS_LOCK = threading.Lock()
+_PERM_INDEX_COLUMNS: dict = {}  # (device, nperm, dtype) -> the (nperm, 1) device column 0..nperm-1; read-only input of the key-pack kernel
+
+
+def _permutation_index_column(cp, nperm: int, dtype):
+    """The ``(nperm, 1)`` column ``0..nperm-1`` of ``dtype`` on the current device, built once per ``(device, nperm, dtype)`` (the flat shuffle asked for a fresh ``arange`` on every candidate of every round).
+
+    The kernel only reads it. The table holds a handful of entries (one per permutation count in use), each a few hundred bytes."""
+    key = (int(cp.cuda.Device().id), int(nperm), np.dtype(dtype).str)
+    with _PERM_INDEX_COLUMNS_LOCK:
+        col = _PERM_INDEX_COLUMNS.get(key)
+        if col is None:
+            if len(_PERM_INDEX_COLUMNS) >= 16:
+                _PERM_INDEX_COLUMNS.clear()  # evict-ok: a miss rebuilds the column, a pure function of its key
+            col = _PERM_INDEX_COLUMNS[key] = cp.arange(int(nperm), dtype=dtype)[:, None]
+        return col
 
 
 _MARGINAL_PERM_CACHE: list = []  # [(key, perm)], newest last; one entry: the permutations are a pure function of (seed, rows, draws)
