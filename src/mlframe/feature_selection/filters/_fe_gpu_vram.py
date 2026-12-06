@@ -225,16 +225,42 @@ def release_for_pressure(bytes_wanted: int) -> int:
     return freed
 
 
+_PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) has asked this process to keep above the cushion
+
+
+def peak_request_bytes() -> int:
+    """The largest amount a dispatch has asked for above the cushion so far: the headroom a cache should leave for the next one."""
+    return _PEAK_REQUEST[0]
+
+
 def _relieve_pressure(bytes_needed: int, free_b: int, total_b: int) -> int:
-    """Evict cache entries for a dispatch that needs ``bytes_needed`` above the cushion and has ``free_b`` free; returns the bytes the caches freed (the pools' idle blocks are returned to the device)."""
-    want = int(bytes_needed) + _cushion_bytes(int(total_b)) - int(free_b)
-    if want <= 0:
+    """Evict cache entries for a dispatch that needs ``bytes_needed`` above the cushion and has ``free_b`` free. A cache says how many bytes it dropped, but a dropped array that something still reads frees
+    nothing, so after each cache the pools' idle blocks go back to the device and the free memory is read again; the caches are asked in turn until it reaches the target. Returns the bytes the device gained."""
+    try:
+        import cupy as cp
+    except ImportError:  # no cupy: no cache of ours holds device memory
         return 0
-    freed = release_for_pressure(want)
-    if freed > 0:
+    target = int(bytes_needed) + _cushion_bytes(int(total_b))
+    if target <= int(free_b):
+        return 0
+    with _PRESSURE_LOCK:
+        releasers = list(_PRESSURE_RELEASERS.items())
+    start = int(cp.cuda.runtime.memGetInfo()[0])  # the caller's figure is its own probe; only what the device gains from here on counts
+    free_now = int(free_b)
+    for name, release in releasers:
+        if free_now >= target:
+            break
+        try:
+            release(target - free_now)
+        except Exception as exc:  # a cache that cannot release is skipped; the dispatch is declined as before if nothing else frees
+            log_throttle(logger, f"pressure_release.{name}", logging.WARNING, "device cache %s could not release memory under pressure (%s: %s)", name, type(exc).__name__, exc)
+            continue
         _release_own_pool()
-        logger.info("device caches released %d MB for a dispatch that needed %d MB above the cushion (%d MB free)", freed >> 20, int(bytes_needed) >> 20, int(free_b) >> 20)
-    return freed
+        free_now = int(free_b) + max(0, int(cp.cuda.runtime.memGetInfo()[0]) - start)
+    gained = max(0, free_now - int(free_b))
+    if gained > 0:
+        logger.info("device caches gave back %d MB for a dispatch that needed %d MB above the cushion (%d MB free before)", gained >> 20, int(bytes_needed) >> 20, int(free_b) >> 20)
+    return gained
 
 
 def _release_own_pool() -> None:
@@ -269,6 +295,8 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
 
     Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``)."""
     caller_supplied_probe = free_b is not None and total_b is not None
+    if not sizing and bytes_needed > _PEAK_REQUEST[0]:
+        _PEAK_REQUEST[0] = int(bytes_needed)
     if not caller_supplied_probe:
         # GPU11-13 circuit breaker: skip the probe ENTIRELY while another call site's recent OOM/refusal
         # is still within its cooldown - the pool cannot usefully recover faster than that window, so a
@@ -331,8 +359,8 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
             _release_own_pool()
             return True
         if not sizing:
-            freed = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
-            if freed > 0 and (int(free_b) + pool_free + freed - int(bytes_needed)) >= cushion_b:
+            gained = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
+            if gained > 0 and (int(free_b) + pool_free + gained - int(bytes_needed)) >= cushion_b:
                 return True
             _warn_cushion_refused(free_b, bytes_needed, total_b)
         return False

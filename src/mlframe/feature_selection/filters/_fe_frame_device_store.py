@@ -6,7 +6,7 @@ of ``_fe_resident_operands`` is keyed by content, and hashing a strided 400 KB c
 Here the key is the identity of the column's memory: the live array that owns the buffer (the block of the frame), the address, the strides, the shape and the dtype. A column handed over as a VIEW
 of the frame's block (``X[c].to_numpy()`` of a numpy-backed pandas frame) has the same key at every call; a copy (a stacked matrix, a fresh array) has a base of its own, which dies with it, and its
 entry is dropped. A 257-element sample of the live column is compared on every hit, so a column refilled in place is re-uploaded. Entries sit in a device pool of their own, outside the memory limit of the
-stage pools, and are bounded by ``_FRAME_FRACTION`` of the device memory (the coldest go first).
+stage pools, and are bounded by what the card has free beyond its cushion (the coldest go first).
 
 Measured 2026-12-05 on the 4 GB card (``audits/2026-12-05/raw_column_residency_experiment.md``): with only three sites reading through the store, 400 MB of it at 100000 x 1000 cost 56 s (the family pass of the
 code batches ran on the host). With the sites wired by (frame, column name) the same fit takes as long as without it and sends 6 to 13 percent fewer bytes (100000 x 100, 250, 1000 and 20000 x 1000).
@@ -31,8 +31,6 @@ from ._fe_gpu_vram import staging_block_bytes
 
 logger = logging.getLogger(__name__)
 
-#: Share of the device memory the stored columns may take together.
-_FRAME_FRACTION = 0.15
 #: Host bytes of the columns one block upload carries.
 _BLOCK_BYTES = 64 << 20
 _PROBE_POINTS = 257
@@ -62,14 +60,16 @@ def _enabled() -> bool:
 
 def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
     """Whether a frame of ``n_rows`` x ``n_cols`` cells is served by the store: always with ``MLFRAME_FE_FRAME_STORE=1``, never with ``0``, and by default when the frame fits the store's budget
-    (``_FRAME_FRACTION`` of the device memory), so that the stored columns do not push each other out and the stage pools keep their room."""
+    (with its margin, in the memory the card has free beyond the cushion and the next dispatch's headroom), so that the stored columns do not push each other out and the stage pools keep their room."""
     mode = _mode()
     if mode != "auto":
         return mode == "on"
     try:
         import cupy as cp
 
-        return int(n_rows) * int(n_cols) * int(itemsize) <= _budget(cp)
+        from ._device_budget import with_margin
+
+        return with_margin(int(n_rows) * int(n_cols) * int(itemsize)) <= _budget(cp)
     except Exception as exc:  # no device: nothing to store
         logger.debug("frame store size gate: no device (%s: %s)", type(exc).__name__, exc)
         return False
@@ -102,12 +102,10 @@ def _key(a: np.ndarray, owner: np.ndarray, target: np.dtype, device: int) -> tup
 
 
 def _budget(cp: Any) -> int:
-    """Bytes the stored columns may hold."""
-    try:
-        return int(_FRAME_FRACTION * cp.cuda.Device().mem_info[1])
-    except Exception as exc:  # no device information: a fixed budget
-        logger.debug("device memory query failed (%r); using a fixed 512 MB frame-store budget", exc)
-        return 512 << 20
+    """Bytes the stored columns may hold: what they hold now plus the memory free above the cushion and the headroom of the next dispatch (a fixed 512 MB without device information)."""
+    from ._device_budget import cache_budget
+
+    return cache_budget(cp, _BYTES[0], 512 << 20)
 
 
 def _pool(cp: Any) -> Any:

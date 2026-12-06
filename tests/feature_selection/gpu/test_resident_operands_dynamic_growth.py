@@ -57,8 +57,10 @@ def test_cache_holds_the_usual_count_and_warns_when_the_card_has_no_room(monkeyp
     R._RESIDENT_BYTES[0] = 0
 
 
-def test_growth_probe_keeps_the_reserve(monkeypatch):
-    """The growth check asks the card for the operand plus a reserve of an eighth of the device: a card without that much free above its cushion refuses."""
+def test_growth_probe_keeps_an_absolute_headroom(monkeypatch):
+    """The growth check asks the card for the operand plus a headroom measured in bytes (two operands of the biggest size seen, or the biggest dispatch request when that is more), not a share of the device."""
+    from mlframe.feature_selection.filters import _fe_gpu_vram as V
+
     seen = []
 
     def probe(bytes_needed=0, **kw):
@@ -67,9 +69,14 @@ def test_growth_probe_keeps_the_reserve(monkeypatch):
         return False
 
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
-    total = int(cp.cuda.Device().mem_info[1])
+    V._PEAK_REQUEST[0] = 0
+    R._BIGGEST_SEEN[0] = 0
     assert R._may_grow(cp, 4096) is False
-    assert seen and seen[0][0] == 4096 + total // 8 and seen[0][1].get("sizing") is True
+    assert seen[0][0] == 4096 + 2 * 4096 and seen[0][1].get("sizing") is True
+    V._PEAK_REQUEST[0] = 10_000_000  # a stage asked for 10 MB above the cushion: that is the headroom now
+    R._may_grow(cp, 4096)
+    assert seen[1][0] == 4096 + 10_000_000
+    V._PEAK_REQUEST[0] = 0
 
 
 def test_resident_if_room_serves_one_device_copy_to_two_consumers(monkeypatch):
@@ -97,9 +104,12 @@ def test_resident_if_room_uploads_for_the_caller_alone_without_room(monkeypatch)
     assert ledger.snapshot()[("resident_operands", "refused")][0] == 2
 
 
-def test_resident_if_room_asks_for_a_quarter_of_the_device_as_reserve(monkeypatch):
-    """Keeping a whole code matrix for a second consumer needs a quarter of the device free above the cushion, twice the reserve of an operand past the usual count."""
+def test_resident_if_room_asks_for_its_bytes_plus_the_headroom_whatever_the_card(monkeypatch):
+    """Keeping a code matrix for a second consumer asks for its bytes plus the absolute headroom: the size does not change with the size of the card."""
+    from mlframe.feature_selection.filters import _fe_gpu_vram as V
+
     _reset(monkeypatch, 192)
+    V._PEAK_REQUEST[0] = 0
     seen = []
 
     def probe(bytes_needed=0, **kw):
@@ -110,7 +120,7 @@ def test_resident_if_room_asks_for_a_quarter_of_the_device_as_reserve(monkeypatc
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
     host = np.zeros((4, 4096), dtype=np.uint8)
     R.resident_if_room(host, "t")
-    assert seen == [host.nbytes + int(cp.cuda.Device().mem_info[1]) // 4]
+    assert seen == [host.nbytes + 2 * host.nbytes]
 
 
 def test_pair_admission_columns_come_from_the_resident_whole_matrix(monkeypatch):
@@ -151,25 +161,36 @@ def test_padded_columns_are_built_on_the_device_from_the_resident_row_major_matr
     R._RESIDENT_BYTES[0] = 0
 
 
-def test_a_low_value_repeat_needs_half_the_device_free_and_never_warns(monkeypatch, caplog):
-    """A low-value repeat asks for half of the device as reserve (twice a whole code matrix's quarter); when the card has less it is uploaded for the caller alone and counted as ``skipped_low_value``, which is not a warning."""
+def test_a_low_value_repeat_without_room_is_uploaded_alone_and_never_warns(monkeypatch, caplog):
+    """When the card has no room a low-value repeat is uploaded for the caller alone and counted as ``skipped_low_value``, which is not a warning."""
     _reset(monkeypatch, 192)
-    seen = []
-
-    def probe(bytes_needed=0, **kw):
-        """Record the ask and refuse."""
-        seen.append(bytes_needed)
-        return False
-
-    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", lambda bytes_needed=0, **kw: False)
     host = np.zeros((4, 4096), dtype=np.uint8)
     with caplog.at_level("WARNING", logger=ledger.logger.name):
         a = R.resident_if_room(host, "t", low_value=True)
         b = R.resident_if_room(host, "t", low_value=True)
-    assert seen == [host.nbytes + int(cp.cuda.Device().mem_info[1]) // 2] * 2
     assert a is not b and not R._FE_RESIDENT_OPERANDS
     assert ledger.snapshot()[("resident_operands", "skipped_low_value")][0] == 2
     assert ("resident_operands", "refused") not in ledger.snapshot() and not caplog.records
+
+
+def test_a_whole_matrix_evicts_the_low_value_repeats_before_it_is_refused(monkeypatch):
+    """A matrix that is not low-value takes the room of the low-value repeats: they are evicted, then the matrix is kept."""
+    _reset(monkeypatch, 192)
+    room = {"free": True}
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: room["free"])
+    small = [np.full((4, 4096), i, dtype=np.uint8) for i in range(3)]
+    for m in small:
+        R.resident_if_room(m, "t", low_value=True)
+    assert len(R._FE_RESIDENT_OPERANDS) == 3 and len(R._LOW_VALUE_SIGS) == 3
+    room["free"] = False
+    monkeypatch.setattr(R, "_may_grow", lambda cp_, nbytes, share=0: not R._LOW_VALUE_SIGS)  # the room appears once the repeats are gone
+    whole = np.full((6, 4096), 9, dtype=np.uint8)
+    kept = R.resident_if_room(whole, "t")
+    assert R.resident_cached(whole) is kept and not R._LOW_VALUE_SIGS
+    assert len(R._FE_RESIDENT_OPERANDS) == 1
+    R._FE_RESIDENT_OPERANDS.clear()
+    R._RESIDENT_BYTES[0] = 0
 
 
 def test_a_low_value_repeat_is_shared_when_the_card_has_plenty_of_room(monkeypatch):

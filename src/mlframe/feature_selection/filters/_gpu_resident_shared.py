@@ -164,19 +164,16 @@ _DEFERRED_HOST_FILL_MAX = 8
 _DEFERRED_HOST_FILL_LOCK = threading.Lock()
 
 
-#: Share of the memory pool's limit the device codes parked in the two registries may hold together (an entry count of 8 is 724 MB at 30000 rows x 3018 columns, a third of a 2.58 GB pool).
-_STASH_POOL_FRACTION = 0.10
-
-
 def _stash_byte_budget() -> int:
-    """Bytes the parked device codes may take: ``_STASH_POOL_FRACTION`` of the pool limit (256 MB without a limit or without cupy)."""
+    """Bytes the parked device codes may take: what they hold now plus the memory free above the cushion and the next dispatch's headroom (256 MB without cupy)."""
     try:
         import cupy as cp
 
-        limit = int(cp.get_default_memory_pool().get_limit())
-        return max(1, int(limit * _STASH_POOL_FRACTION)) if limit > 0 else 256 * 1024 * 1024
+        from ._device_budget import cache_budget
+
+        return cache_budget(cp, _parked_device_bytes(), 256 * 1024 * 1024)
     except Exception as exc:  # only the stash budget is affected, the parked codes stay correct
-        logger.debug("stash budget: pool limit unreadable, using the fixed 256 MB: %s", exc)
+        logger.debug("stash budget: device memory unreadable, using the fixed 256 MB: %s", exc)
         return 256 * 1024 * 1024
 
 

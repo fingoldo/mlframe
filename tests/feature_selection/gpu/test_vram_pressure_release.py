@@ -17,42 +17,77 @@ pytestmark = pytest.mark.skipif(not _HAS_DEVICE, reason="needs a CUDA device")
 GB = 1 << 30
 
 
+class _FakeCard:
+    """A device whose free memory the test controls: ``memGetInfo`` reads it and a cache that releases raises it by the bytes it really gives back."""
+
+    def __init__(self, monkeypatch, free: int, total: int) -> None:
+        self.free, self.total = free, total
+        monkeypatch.setattr(cp.cuda.runtime, "memGetInfo", lambda: (self.free, self.total))
+        monkeypatch.setattr(V, "_own_pool_free_bytes", lambda: 0)
+        monkeypatch.setattr(V, "_release_own_pool", lambda: None)
+
+
 def _only(monkeypatch, releasers: dict) -> None:
     """Replace the registered caches with ``releasers`` for the test."""
     monkeypatch.setattr(V, "_PRESSURE_RELEASERS", dict(releasers))
 
 
 def test_caches_release_before_a_supplied_probe_is_declined(monkeypatch):
-    """With 0.5 GB free of 4 GB (cushion 1 GB when the card is that small) a 0.2 GB request is declined unless the caches give back enough: the cache is asked for the missing bytes and the answer follows what it freed."""
+    """With 100 MB too little above the cushion a 200 MB request is declined unless the caches give back enough: the cache is asked for the missing bytes and the answer follows the memory the device really gained."""
+    total = 4 * GB
+    cushion = V._cushion_bytes(total)
+    card = _FakeCard(monkeypatch, cushion - (100 << 20), total)
     asked = []
 
     def release(want: int) -> int:
-        """A cache that frees 800 MB."""
+        """A cache that gives back 800 MB."""
         asked.append(want)
+        card.free += 800 << 20
         return 800 << 20
 
     _only(monkeypatch, {"c": release})
-    total = 4 * GB
-    cushion = V._cushion_bytes(total)
-    free = cushion - (100 << 20)
-    assert V.fe_gpu_has_vram_cushion(200 << 20, free_b=free, total_b=total) is True
-    missing = (200 << 20) + cushion - free  # less whatever idle blocks our own pools held, which are counted as free first
-    assert len(asked) == 1 and 0 < asked[0] <= missing and missing - asked[0] < (64 << 20)
+    assert V.fe_gpu_has_vram_cushion(200 << 20, free_b=card.free, total_b=total) is True
+    assert asked == [(200 << 20) + (100 << 20)]
 
 
-def test_a_cache_that_frees_too_little_leaves_the_dispatch_declined(monkeypatch):
-    """When the caches free less than is missing the answer stays False."""
-    _only(monkeypatch, {"c": lambda want: 1 << 20})
+def test_a_cache_whose_bytes_never_reach_the_device_leaves_the_dispatch_declined(monkeypatch):
+    """A cache that reports bytes dropped for arrays a reader still holds frees nothing on the device: the answer stays False (the device is read again, the report is not trusted)."""
     total = 4 * GB
-    assert V.fe_gpu_has_vram_cushion(2 * GB, free_b=V._cushion_bytes(total), total_b=total) is False
+    card = _FakeCard(monkeypatch, V._cushion_bytes(total), total)
+    _only(monkeypatch, {"c": lambda want: GB})
+    assert V.fe_gpu_has_vram_cushion(GB, free_b=card.free, total_b=total) is False
+
+
+def test_the_next_cache_is_asked_when_the_first_freed_too_little(monkeypatch):
+    """The caches are asked in turn until the device has the room."""
+    total = 4 * GB
+    card = _FakeCard(monkeypatch, V._cushion_bytes(total), total)
+    calls = []
+
+    def first(want: int) -> int:
+        """Frees 10 MB."""
+        calls.append("a")
+        card.free += 10 << 20
+        return 10 << 20
+
+    def second(want: int) -> int:
+        """Frees what is wanted."""
+        calls.append("b")
+        card.free += want
+        return want
+
+    _only(monkeypatch, {"a": first, "b": second})
+    assert V.fe_gpu_has_vram_cushion(300 << 20, free_b=card.free, total_b=total) is True
+    assert calls == ["a", "b"]
 
 
 def test_a_sizing_probe_does_not_take_the_caches_memory(monkeypatch):
     """``sizing=True`` asks what fits; the caches are left alone."""
+    total = 4 * GB
+    card = _FakeCard(monkeypatch, V._cushion_bytes(total), total)
     called = []
     _only(monkeypatch, {"c": lambda want: called.append(want) or (GB)})
-    total = 4 * GB
-    assert V.fe_gpu_has_vram_cushion(GB, free_b=V._cushion_bytes(total), total_b=total, sizing=True) is False
+    assert V.fe_gpu_has_vram_cushion(GB, free_b=card.free, total_b=total, sizing=True) is False
     assert not called
 
 

@@ -213,16 +213,13 @@ _MAX_ENTRIES = _entries_from_env()
 
 
 #: Share of the device memory the resident operands may hold together.
-_RESIDENT_BYTES_FRACTION = 0.25
 
 
 def _resident_bytes_budget(cp: Any) -> int:
-    """Bytes the resident-operand cache may hold: a quarter of the device memory (1 GB without device information)."""
-    try:
-        return int(_RESIDENT_BYTES_FRACTION * cp.cuda.Device().mem_info[1])
-    except Exception as exc:  # no device information: a fixed budget
-        logger.debug("device memory query failed (%r); using a fixed 1 GB resident budget", exc)
-        return 1 << 30
+    """Bytes the resident-operand cache may hold: what it holds now plus the memory free above the cushion and the headroom of the next dispatch (a fixed 1 GB without device information)."""
+    from ._device_budget import cache_budget
+
+    return cache_budget(cp, _RESIDENT_BYTES[0])
 
 
 _read_resident_operands_switch = env_reader("MLFRAME_FE_RESIDENT_OPERANDS")  # read on every resident_operand call (about 10 000 per fit): the live reader, not os.environ.get
@@ -325,25 +322,24 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
     return _insert_resident(cp, sig, g)
 
 
-#: Share of the device memory that must stay free above the VRAM cushion for the cache to keep an operand past its usual entry count (the stages after it need that room: a pair stage ran a
-#: tenth of the card above its cushion at 100000 x 1000 and moved to the host-chunk path, 3 GB more host-to-device, once a resident table took it).
-_GROWTH_RESERVE_SHARE = 1 / 8
-#: The same reserve for a whole code matrix kept for a second consumer: at 100000 x 1000 on a 4 GB card two such matrices (100 MB each) took the room the family gate needs and it fell to the host gate (2.5 GB device-to-host).
-_SHARING_RESERVE_SHARE = 1 / 4
-#: The reserve for a repeat that saves little (a candidate block or a code-matrix subset another stage reads once more, 25-35 MB at 100000 x 1000): half of the device free above the cushion. Such entries are first come, and on a
-#: full card they took the room the 100 MB whole code matrix needs for its three consumers (H2D 2510 -> 2788 MB); with that much free they cannot starve it, and a card with less keeps the matrices that save the most.
-_LOW_VALUE_RESERVE_SHARE = 1 / 2
+#: Sigs of the entries kept as ``low_value`` (a second reader of a small block, 25-35 MB at 100000 x 1000): the first to go when another dispatch or a larger shared matrix needs the room.
+_LOW_VALUE_SIGS: set = set()
 
 
-def _may_grow(cp: Any, nbytes: int, reserve_share: float = _GROWTH_RESERVE_SHARE) -> bool:
-    """Whether the cache may hold one more operand of ``nbytes``: the card has ``nbytes`` plus a reserve of ``reserve_share`` (an eighth by default) of its memory free above the cushion."""
+def _headroom_bytes(nbytes: int) -> int:
+    """The room the cache leaves free above the cushion when it keeps ``nbytes`` more: what the next stage is likely to ask, measured on this fit and not a share of the card. It is the larger of the biggest request a
+    dispatch has made so far (``peak_request_bytes``) and room for two more operands of the biggest size the cache has seen. A card of any size reads the same rule: 100 MB matrices leave 200 MB or a stage's own peak, not
+    a quarter of 180 GB. What the headroom misses is covered by the pressure valve (the cushion check evicts cache entries, low-value ones first, before it declines a dispatch)."""
+    from ._fe_gpu_vram import peak_request_bytes
+
+    return max(int(peak_request_bytes()), 2 * max(int(_BIGGEST_SEEN[0]), int(nbytes)))
+
+
+def _may_grow(cp: Any, nbytes: int, headroom: "int | None" = None) -> bool:
+    """Whether the cache may hold one more operand of ``nbytes``: the card has ``nbytes`` plus the headroom (``_headroom_bytes`` unless given) free above the cushion."""
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
-    try:
-        reserve = int(reserve_share * cp.cuda.Device().mem_info[1])
-    except Exception as exc:  # no device information: the usual count stands
-        logger.debug("device memory query failed (%r); the resident cache keeps its usual entry count", exc)
-        return False
+    reserve = _headroom_bytes(int(nbytes)) if headroom is None else int(headroom)
     return bool(fe_gpu_has_vram_cushion(int(nbytes) + reserve, sizing=True))
 
 
@@ -375,14 +371,14 @@ def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = N
     ``derive`` builds the same bytes on the device from an array that is resident already (a transposed or padded form of a code matrix), or returns ``None``; it runs only when the cache misses and the card has the room, so the
     bytes of ``arr`` do not cross the bus. A device array of another shape or dtype than ``arr`` is not used.
 
-    ``low_value`` marks a repeat that saves little (one more reader of a small block): it is kept only while half of the device is free above the cushion, so it never takes the room of the larger shared matrices; when
-    it is not kept the array is uploaded for the caller alone and the ledger counts a ``skipped_low_value``.
+    ``low_value`` marks a repeat that saves little (one more reader of a small block): it is the first entry evicted when a larger shared matrix or another dispatch needs the room, and a refusal for lack of room is not
+    a warning (the ledger counts a ``skipped_low_value``). A matrix that is not ``low_value`` evicts the low-value entries before it is refused.
 
-    Without the room (``arr`` plus a quarter of the device free above the cushion) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
+    Without the room (``arr`` plus the headroom free above the cushion, after the low-value entries went) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
     import cupy as cp
 
     src = _np.asarray(arr)
-    if can_keep_resident(src, _LOW_VALUE_RESERVE_SHARE if low_value else _SHARING_RESERVE_SHARE, quiet=low_value):
+    if can_keep_resident(src, evict_low_value=not low_value, quiet=low_value):
         if derive is not None and resident_cached(src) is None:
             try:
                 built = derive()
@@ -392,20 +388,36 @@ def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = N
             if built is not None and tuple(built.shape) == tuple(src.shape) and built.dtype == src.dtype:
                 sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
                 _ledger.note("resident_operands", "derived_on_device", int(src.nbytes))
-                return _insert_resident(cp, sig, built)
-        return resident_operand(src, role)
+                kept = _insert_resident(cp, sig, built)
+                _mark_low_value(sig, low_value)
+                return kept
+        kept = resident_operand(src, role)
+        if low_value:
+            _mark_low_value((int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src)), True)
+        return kept
     return cp.asarray(src)
 
 
-def can_keep_resident(arr: Any, reserve_share: float = _SHARING_RESERVE_SHARE, *, quiet: bool = False) -> bool:
-    """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus ``reserve_share`` of the device free above the cushion (a refusal is logged by the placement
-    ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room)."""
+def _mark_low_value(sig: tuple, low_value: bool) -> None:
+    """Remember that the entry ``sig`` is a low-value repeat (when it is in the cache)."""
+    if not low_value:
+        return
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        if sig in _FE_RESIDENT_OPERANDS:
+            _LOW_VALUE_SIGS.add(sig)
+
+
+def can_keep_resident(arr: Any, *, evict_low_value: bool = True, quiet: bool = False) -> bool:
+    """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus the headroom free above the cushion; with ``evict_low_value`` the low-value entries are evicted first
+    when that makes the room (a refusal is logged by the placement ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room)."""
     import cupy as cp
 
     src = _np.asarray(arr)
     if _disabled() or not src.flags.c_contiguous or not src.size:
         return False
-    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes), reserve_share):
+    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes)):
+        return True
+    if evict_low_value and _LOW_VALUE_SIGS and _evict_low_value(int(src.nbytes) + _headroom_bytes(int(src.nbytes))) > 0 and _may_grow(cp, int(src.nbytes)):
         return True
     _ledger.note("resident_operands", "skipped_low_value" if quiet else "refused", int(src.nbytes))
     return False
@@ -414,15 +426,37 @@ def can_keep_resident(arr: Any, reserve_share: float = _SHARING_RESERVE_SHARE, *
 def _evict_coldest() -> int:
     """Drop the coldest resident operand (the lock is held by the caller), keep the byte total and tell the placement ledger; returns its bytes."""
     sig, old = _FE_RESIDENT_OPERANDS.popitem(last=False)
+    _LOW_VALUE_SIGS.discard(sig)
     nbytes = int(getattr(old, "nbytes", 0))
     _RESIDENT_BYTES[0] -= nbytes
     _ledger.note_evicted("resident_operands", sig, nbytes)
     return nbytes
 
 
-def _release_under_pressure(bytes_wanted: int) -> int:
-    """Evict the coldest operands until about ``bytes_wanted`` bytes are dropped (a dispatch elsewhere cannot get its cushion); returns the bytes dropped. What a reader still holds is freed when it lets go."""
+def _evict_low_value(bytes_wanted: int) -> int:
+    """Drop the coldest low-value entries until about ``bytes_wanted`` bytes are gone and give the pools' idle blocks back to the device; returns the bytes dropped."""
     freed = 0
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        for sig in [s for s in _FE_RESIDENT_OPERANDS if s in _LOW_VALUE_SIGS]:  # the table is in least-recently-used order
+            if freed >= bytes_wanted:
+                break
+            old = _FE_RESIDENT_OPERANDS.pop(sig)
+            _LOW_VALUE_SIGS.discard(sig)
+            nbytes = int(getattr(old, "nbytes", 0))
+            _RESIDENT_BYTES[0] -= nbytes
+            _ledger.note_evicted("resident_operands", sig, nbytes)
+            freed += nbytes
+    if freed:
+        from ._fe_gpu_vram import _release_own_pool
+
+        _release_own_pool()
+    return freed
+
+
+def _release_under_pressure(bytes_wanted: int) -> int:
+    """Evict operands until about ``bytes_wanted`` bytes are dropped (a dispatch elsewhere cannot get its cushion), the low-value repeats first, then the coldest; returns the bytes dropped. What a reader still holds is
+    freed when it lets go."""
+    freed = _evict_low_value(bytes_wanted)
     with _FE_RESIDENT_OPERANDS_LOCK:
         while _FE_RESIDENT_OPERANDS and freed < bytes_wanted:
             freed += _evict_coldest()
@@ -853,6 +887,7 @@ def clear_fe_resident_operands() -> None:
     """Drop the fit-constant FE operand + qbin-code device caches (call at FE-step teardown; mirrors mempool free)."""
     with _FE_RESIDENT_OPERANDS_LOCK:
         _FE_RESIDENT_OPERANDS.clear()
+        _LOW_VALUE_SIGS.clear()
         _RESIDENT_BYTES[0] = 0
         _FE_RESIDENT_QBIN_CODES.clear()
         _QBIN_HOST_CODES.clear()

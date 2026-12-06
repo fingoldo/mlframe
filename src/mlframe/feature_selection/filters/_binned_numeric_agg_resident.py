@@ -379,12 +379,10 @@ class _BytesLRU(OrderedDict):
 
 
 def _device_cache_budget(cp: Any) -> int:
-    """A fifth of the device's memory for each of the build's column caches (1 GB without device information)."""
-    try:
-        return int(0.2 * cp.cuda.Device().mem_info[1])
-    except Exception as exc:  # no device information: a fixed budget
-        logger.debug("device memory query failed (%r); using a fixed 1 GB cache budget", exc)
-        return 1 << 30
+    """The bytes each of the build's three column caches may hold: a third of the memory free above the cushion and the next dispatch's headroom (1 GB without device information); an evicted entry is rebuilt."""
+    from ._device_budget import cache_budget
+
+    return max(64 << 20, cache_budget(cp, 0) // 3)
 
 
 def _row_cell_index(cp, code_cache: dict, gcol, fold_g, codes_g, n_cells: int):
