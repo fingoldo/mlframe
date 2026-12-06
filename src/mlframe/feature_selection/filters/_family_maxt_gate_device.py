@@ -21,6 +21,8 @@ import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
 
+from ._device_sort_safe import device_room
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,13 +45,19 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     return out
 
 
-#: Bytes of host codes the device gate uploads for one family; a larger family keeps the host gate (its streamed path bounds host memory).
-_UPLOAD_MAX_BYTES = 256 << 20
+#: The share of the room the calling stage can still allocate that the uploaded host codes of one family may take (the bit sets and the kernels' tables are built from them on the card).
+_UPLOAD_ROOM_SHARE = 0.25
+
+
+def _upload_limit_bytes(cp: Any) -> int:
+    """Bytes of host codes the device gate uploads for one family: ``_UPLOAD_ROOM_SHARE`` of the room of the calling stage's pool; a larger family keeps the host gate (its streamed path bounds host memory)."""
+
+    return int(_UPLOAD_ROOM_SHARE * device_room(cp))
 
 
 def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
     """``([device matrix], widths)`` of a family of plain host integer code matrices, uploaded as one stacked device array; ``None`` when a batch is not a 2-D integer host
-    array of the code types the bit-set pack reads, the rows differ, the family is above ``_UPLOAD_MAX_BYTES``, no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
+    array of the code types the bit-set pack reads, the rows differ, the family is above ``_upload_limit_bytes`` (a share of the free room), no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
     try:
         from ._batch_mi_noise_gate_bits import _C_TYPES
         from ._gpu_policy import cuda_available_for_run
@@ -63,9 +71,14 @@ def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]
             if type(b).__module__.split(".", 1)[0] != "numpy" or getattr(b, "ndim", 0) != 2 or b.dtype not in _C_TYPES:
                 return None
             mats.append(b)
-        if len({int(m.shape[0]) for m in mats}) != 1 or sum(int(m.nbytes) for m in mats) > _UPLOAD_MAX_BYTES:
+        if len({int(m.shape[0]) for m in mats}) != 1:
             return None
         import cupy as cp
+
+        total, limit = sum(int(m.nbytes) for m in mats), _upload_limit_bytes(cp)
+        if total > limit:
+            log_throttle(logger, "family_gate.upload_over_room", logging.WARNING, "device family gate not used: %d MB of codes exceed the %d MB of free device room it may take; the host gate runs", total >> 20, limit >> 20)
+            return None
 
         dtype = np.result_type(*[m.dtype for m in mats])
         if dtype not in _C_TYPES:
@@ -188,7 +201,7 @@ def _distinct_columns_on_device(cp: Any, devs: "list") -> "tuple[Any, np.ndarray
         return None
     n = int(devs[0].shape[0])
     dtype = devs[0].dtype
-    if n * k_total * int(dtype.itemsize) > min(DEDUPE_MAX_BYTES, int(cp.cuda.runtime.memGetInfo()[0]) // 8):
+    if n * k_total * int(dtype.itemsize) > min(DEDUPE_MAX_BYTES, device_room(cp) // 8):
         return None
     layout = _multi_layout(cp, list(devs), n)
     block: Any = None
@@ -279,7 +292,7 @@ class _FamilyOnDevice:
         words = (n + 63) // 64
         if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, self.n_y, words):
             raise _NotApplicableError("shape outside the bit-set kernels")
-        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
         if cap * words * k_total * 8 > min(_BUDGET_CAP_BYTES, free_bytes // 3):
             raise _TooBigError("bit sets do not fit the card")
         self.cap, self.words = cap, words
@@ -397,7 +410,7 @@ class _ChunkedFamily:
         self.n = int(devs[0].shape[0])
         words = (self.n + 63) // 64
         cap = int(max(int(cp.concatenate([d.max(axis=0) for d in devs]).max()) + 1, 1))
-        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
         per_column = cap * words * 8
         width = int(min(_BUDGET_CAP_BYTES, free_bytes // 3) // per_column)
         if width < 1:

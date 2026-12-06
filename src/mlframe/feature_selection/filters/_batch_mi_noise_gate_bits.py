@@ -281,10 +281,11 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
         table = cp.asarray(xlogx_table(n))
         const_b = table[n] - table[cnt].sum(axis=1)
         # the per-column bin counts are constant across a fit's dispatches: a content-keyed resident upload, not a fresh copy per call
+        from ._device_sort_safe import device_room
         from ._fe_resident_operands import resident_operand
 
         n_x_all = resident_operand(nbins, "bits_gate_nbins", dtype=np.int64)
-        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
         group = max(_MIN_GROUP_COLUMNS, min(_BUDGET_CAP_BYTES, free_bytes // 4) // (cap * words * 8))
         out = cp.empty((n_perm, k_total), dtype=table.dtype)
         for lo in range(0, k_total, group):

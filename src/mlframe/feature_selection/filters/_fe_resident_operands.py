@@ -371,6 +371,8 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
 
     from mlframe.utils.cupy_pinned import install_pinned_policy
 
+    from ._fe_gpu_vram import staging_block_bytes
+
     arrs = list(arrs)
     if _disabled() or len(arrs) < 2:
         return [resident_operand(a, ("op", j), dtype=dtype) for j, a in enumerate(arrs)]
@@ -392,6 +394,8 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
             else:
                 missing.append(j)
     pending = missing
+    block_limit = staging_block_bytes(cp, _BLOCK_UPLOAD_BYTES)  # the caps, or a sixteenth of the room the pool has now when that is less
+    widen_limit = staging_block_bytes(cp, _DEVICE_WIDEN_MAX_BYTES)
     if frame is not None and names is not None and len(names) == len(arrs) and missing:
         stored = _stored_frame_columns(frame, [names[j] for j in missing], dtype)
         if stored is not None and all(g.dtype == targets[j] for j, g in zip(missing, stored)):
@@ -406,7 +410,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
         while pos < len(pending):
             j = pending[pos]
             same = srcs[j].shape == srcs[group[0]].shape and targets[j] == targets[group[0]]
-            if not same or size + srcs[j].shape[0] * targets[j].itemsize > _BLOCK_UPLOAD_BYTES:
+            if not same or size + srcs[j].shape[0] * targets[j].itemsize > block_limit:
                 break
             group.append(j)
             size += srcs[j].shape[0] * targets[j].itemsize
@@ -419,7 +423,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
             continue
         with _cache_allocator(cp):
             first = srcs[group[0]]
-            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= _DEVICE_WIDEN_MAX_BYTES:
+            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= widen_limit:
                 block = cp.asarray(np.stack([srcs[j] for j in group])).astype(targets[group[0]])  # one host-to-device copy of the narrow bytes, widened here (exact)
             else:
                 block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group

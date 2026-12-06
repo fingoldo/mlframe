@@ -26,6 +26,8 @@ from typing import Any, Callable, cast
 
 import numpy as np
 
+from ._fe_gpu_vram import staging_block_bytes
+
 logger = logging.getLogger(__name__)
 
 #: Share of the device memory the stored columns may take together.
@@ -185,13 +187,14 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any
         return None
     pos = 0
     pool = _pool(cp)
+    block_limit = staging_block_bytes(cp, _BLOCK_BYTES)  # the cap, or a sixteenth of the room the pool has now when that is less
     while pos < len(missing):
         group = [missing[pos]]
         pos += 1
         size = cols[group[0]].size * targets[group[0]].itemsize
         while pos < len(missing):
             j = missing[pos]
-            if cols[j].shape != cols[group[0]].shape or targets[j] != targets[group[0]] or size + cols[j].size * targets[j].itemsize > _BLOCK_BYTES:
+            if cols[j].shape != cols[group[0]].shape or targets[j] != targets[group[0]] or size + cols[j].size * targets[j].itemsize > block_limit:
                 break
             group.append(j)
             size += cols[j].size * targets[j].itemsize
