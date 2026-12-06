@@ -56,6 +56,23 @@ def add_seconds(a: list, t_start: float) -> None:
     with lock:
         a[2] += time.perf_counter() - t_start
 
+BIG_H2D_BYTES = 8 << 20
+big_uploads: "dict[int, list]" = collections.defaultdict(list)  # content hash of a host array of at least BIG_H2D_BYTES -> [(site, bytes), ...] of every upload of it
+try:
+    import xxhash as _xxhash
+except ImportError:  # the repeat report is optional
+    _xxhash = None
+
+
+def note_big(obj: Any) -> None:
+    """Remember which site uploaded the host array ``obj`` when it is large, keyed by its content, so the report can show what crossed the bus more than once."""
+    if _xxhash is None or obj.nbytes < BIG_H2D_BYTES or not obj.flags["C_CONTIGUOUS"]:
+        return
+    digest = _xxhash.xxh3_64_intdigest(obj)
+    with lock:
+        big_uploads[digest].append((site(), int(obj.nbytes)))
+
+
 nest = threading.local()
 def wrap_h2d(orig, name):
     """Wrap a host-to-device constructor (``name`` is the cupy function) so a numpy argument is counted, once per nested call."""
@@ -63,6 +80,8 @@ def wrap_h2d(orig, name):
     def w(obj, *a, **k):
         """Count a numpy ``obj`` as H2D, then delegate."""
         tally = rec("H2D", obj.nbytes) if isinstance(obj, np.ndarray) and not getattr(nest, "x", False) else None
+        if tally is not None:
+            note_big(obj)
         nest.x = True
         t_start = time.perf_counter()
         try: return orig(obj, *a, **k)
@@ -189,4 +208,8 @@ for d, (c, b, sec) in tot.items():
     print("TRANSFER_TOTAL %s calls=%d MB=%.1f seconds_in_call=%.1f" % (d, c, b / 1e6, sec))
 for (d, s), (c, b, sec) in sorted(acc.items(), key=lambda x: -x[1][1])[:60]:
     print("TRANSFER %-9s %9.1f MB %7d calls %7.2f s  %s" % (d, b / 1e6, c, sec, s))
+repeated = sorted(((len(v) - 1) * v[0][1], v) for v in big_uploads.values() if len(v) > 1)[::-1]
+print("REPEATED_H2D arrays of >= %d MB uploaded more than once: %d, wasted %.1f MB" % (BIG_H2D_BYTES >> 20, len(repeated), sum(w for w, _ in repeated) / 1e6))
+for waste, ups in repeated[:15]:
+    print("REPEATED_H2D %8.1f MB wasted, %d uploads of %.1f MB: %s" % (waste / 1e6, len(ups), ups[0][1] / 1e6, " | ".join(x[0] for x in ups)))
 json.dump({"%s|%s" % k: v for k, v in acc.items()}, open(prefix + ".transfers.json", "w"))
