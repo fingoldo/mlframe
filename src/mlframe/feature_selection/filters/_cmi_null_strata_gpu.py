@@ -178,6 +178,8 @@ def strata_joint_entropy(cp: Any, xs: Any, ys: Any, starts: Any, kx: int, ky: in
         kernel_rows(cp)((blocks, P), (_THREADS,), (xs, ys, srank, starts, np.int32(S), np.int32(n), np.int32(ky), np.int32(cells), ent, h_part, k_part), shared_mem=smem)  # launch-ok: 128 threads each own one stratum's histogram row in the block's table, and the tree reduction is sized for 128 threads
     else:
         kernel(cp)((blocks, P), (_THREADS,), (xs, ys, starts, np.int32(S), np.int32(n), np.int32(ky), np.int32(cells), ent, h_part, k_part), shared_mem=smem)  # launch-ok: each of the 128 threads owns one stratum's private histogram, and the tree reduction is sized for 128 threads
+    if blocks == 1:
+        return h_part[:, 0], k_part[:, 0].astype(cp.int64)  # one block holds every stratum: its partial is the total (a view, no reduction launch)
     return h_part.sum(axis=1), k_part.sum(axis=1, dtype=cp.int64)
 
 
