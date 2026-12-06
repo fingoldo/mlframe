@@ -154,3 +154,19 @@ def test_mi_columns_blocks_are_registered_with_the_store(monkeypatch):
     assert seen and all(seen)
     assert set(got) == set(X.columns)
     store.clear_frame_store()
+
+
+def test_gate_prune_ranking_is_the_same_with_the_store_on_and_off(monkeypatch):
+    """``_rank_and_prune`` picks the same gate and operand columns whether its raw matrix is served by the frame store or not."""
+    from mlframe.feature_selection.filters._conditional_gate_fe import _rank_and_prune
+
+    X, y = _data(n=4000, p=10)
+    X["x3"] = np.where(X["x1"] > 0, X["x2"], -X["x2"]).astype(np.float32)
+    picks = []
+    for mode in ("0", "1"):
+        with monkeypatch.context() as m:
+            m.setenv("MLFRAME_FE_FRAME_STORE", mode)
+            store.clear_frame_store()
+            picks.append(_rank_and_prune(X, list(X.columns), y, 10, 4, 4))
+    store.clear_frame_store()
+    assert picks[0] == picks[1]
