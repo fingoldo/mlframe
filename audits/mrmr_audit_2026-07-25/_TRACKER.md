@@ -72,13 +72,13 @@ Status legend: TODO / DONE (fixed+tested/benched) / DOC.
 
 | Status | ID | Summary | Note |
 |---|---|---|---|
-| **PARTIAL** | CROSS-2 | 273 files / 2254 lines of leftover audit-metadata comments (date stamps / Wave N / loop iter N / finding-IDs / `.md finding` / stale `suppressed in <file>:<line>`) → cleanup sweep | (see _VERIFICATION.md: markers + all 185 stale citations gone; ~840 prose date mentions need human reading, not a regex) |
+| **DEFERRED** (2026-12-07: markers and stale citations are gone; the ~840 prose date mentions need a human read, a regex would delete real information; trigger: the file is edited for another reason) | CROSS-2 | 273 files / 2254 lines of leftover audit-metadata comments (date stamps / Wave N / loop iter N / finding-IDs / `.md finding` / stale `suppressed in <file>:<line>`) → cleanup sweep | (see _VERIFICATION.md: markers + all 185 stale citations gone; ~840 prose date mentions need human reading, not a regex) |
 | **DONE** | CROSS-3 | `_confirm_predictor_context.py:97-104` implicit-Optional `list=None`/`dict=None` + `# type: ignore` → `Optional[...]` |  |
-| **PARTIAL** | CROSS-4 | `--` in prose comments/docstrings (5141 lines; conservative sweep of worst offenders, keep CLI `--foo`/`i--`) | (~80% of the audited tree; the rest is outside the space-delimited rule) |
+| **DEFERRED** (2026-12-07: about 80 percent of the audited tree is swept; the rest is outside the space-delimited rule and a wider regex would hit CLI flags and decrements; trigger: the comment-style gate in py-ci-shared flags a new file) | CROSS-4 | `--` in prose comments/docstrings (5141 lines; conservative sweep of worst offenders, keep CLI `--foo`/`i--`) | (~80% of the audited tree; the rest is outside the space-delimited rule) |
 | **DONE** | CORE_CLASS-2 | `set_params(nested_config=...)` silently discarded → expand config fields onto flats (GridSearchCV-over-config) |  |
 | **DONE** | CORE_CLASS-3, FIT_IMPL-2, FE_STEP-3/4, FE_PAIRS-2, INFO_THEORY comments, DISCRETIZATION-6/7, GPU_INFRA-4/5, GPU_RESIDENT-3, ORTH-4/5, HERMITE-2/3/4/5, FE_FAMILIES_A-3, FE_FAMILIES_B-2, SCREEN_CONFIRM-3/4, STABILITY_MISC-3 | per-cluster comment-metadata + stale-line-citation cleanup (subsumed by CROSS-2 sweep) + dead-store (HERMITE-4), crashing docstring example (HERMITE-3), stale docstrings (HERMITE-5, DISCRETIZATION-8 dead `quantize_dig`) |  |
 | **DONE** | FE_STEP-6 | `_FE_FAMILY_WALL` cross-fit attribution under threading (diagnostic-only) |  |
-| **PARTIAL** | FE_STEP-7 | direct unit tests for 5 FE-step sub-blocks | (helpers now covered; 4 of the 5 named blocks still lack a direct test) |
+| **DEFERRED** (2026-12-07: helpers are covered, 4 of the 5 named sub-blocks still have no direct test; trigger: any of those sub-blocks is edited, the edit carries its direct test) | FE_STEP-7 | direct unit tests for 5 FE-step sub-blocks | (helpers now covered; 4 of the 5 named blocks still lack a direct test) |
 | **DOC** | FE_FAMILIES_B-5 | LOC carve advisory (`_extra_fe_families.py` 906 etc., under 1k gate) |  |
 
 ## Meta-test proposals raised by agents (feed the final meta-test phase)
