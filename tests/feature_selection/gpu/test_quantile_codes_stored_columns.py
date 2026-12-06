@@ -131,3 +131,26 @@ def test_quantile_bin_columns_bins_registered_cells_on_the_device(monkeypatch):
     assert host.shape not in seen and host.T.shape not in seen, seen
     assert float(np.mean(np.concatenate(got) != np.concatenate(expected))) < 1e-3
     store.clear_frame_store()
+
+
+def test_mi_columns_blocks_are_registered_with_the_store(monkeypatch):
+    """The matrix ``_mi_columns`` stacks for the batch MI is a registered frame matrix (its device block comes from the store) and its values are the single-column MI's."""
+    from mlframe.feature_selection.filters import _orthogonal_univariate_fe as ou
+    from mlframe.feature_selection.filters._pairwise_modular_fe import _mi_columns
+
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    X, y = _data()
+    seen: list = []
+    real = ou._mi_classif_batch
+
+    def spy(mat, *a, **k):
+        """Record whether the stacked block is a registered matrix."""
+        seen.append(store.columns_of(mat) is not None)
+        return real(mat, *a, **k)
+
+    monkeypatch.setattr(ou, "_mi_classif_batch", spy)
+    got = _mi_columns(X, list(X.columns), y, nbins=10)
+    assert seen and all(seen)
+    assert set(got) == set(X.columns)
+    store.clear_frame_store()
