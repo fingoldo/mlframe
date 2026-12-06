@@ -24,7 +24,7 @@
 
 | Статус | Отчёт | Пунктов | Область |
 |---|---|---|---|
-| **OPEN** | [01_triplet_findings.md](01_triplet_findings.md) | 82 | триплетный стейдж: порядок колонок, базис, гейт, биз-тесты |
+| **CLOSED** (2026-12-07: every finding of the report is RESOLVED, DOC, REJECTED or FUTURE with a trigger) | [01_triplet_findings.md](01_triplet_findings.md) | 82 | триплетный стейдж: порядок колонок, базис, гейт, биз-тесты |
 | **FUTURE-ONLY** | (пункты с триггером) | 41 | см. раздел «Открыто» |
 
 ## Что исправлено и чем подтверждено
