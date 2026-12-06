@@ -237,7 +237,10 @@ def run_final_subsumption_prune(
         dropped_eng = dropped_set - dropped_raw
         if dropped_raw:
             selected_vars = [v for v in selected_vars if not (0 <= int(v) < len(raw_names) and raw_names[int(v)] in dropped_raw)]
+            self.support_ = np.array(selected_vars, dtype=np.int64)  # the pruned raw columns leave the support the transform reads, not only the local list
             self._raw_redundancy_dropped_ = set(getattr(self, "_raw_redundancy_dropped_", None) or set()) | dropped_raw
+            if not selected_vars and any(str(getattr(r, "name", "")) not in dropped_eng for r in recipes):
+                self._redundancy_emptied_raw_ = True  # every raw column is subsumed by a surviving compound: the engineered-only support is complete, no stand-in is re-attached
         if dropped_eng:
             self._engineered_recipes_ = [r for r in recipes if str(getattr(r, "name", "")) not in dropped_eng]
             self._engineered_features_ = [f for f in (self._engineered_features_ or []) if str(f) not in dropped_eng]

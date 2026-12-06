@@ -30,7 +30,8 @@ Backends and memory (2026-11-16): the guard scores one re-attached form at a tim
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence, cast
+from collections.abc import Sequence
+from typing import Any, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -134,6 +135,9 @@ def _device_max_conditional_excess(z_dev, zcard: int, y: np.ndarray, null_mean: 
     # Intentional float64: joint counts accumulated in double so large cell counts stay exact
     joint = cp.bincount(z_dev.astype(cp.int64) * ky + cp.asarray(yi), minlength=int(zcard) * ky).astype(cp.float64).reshape(-1, ky)
     return _power_ceiling_from_joint(cp.asnumpy(joint), null_mean)
+
+
+_MIN_ROWS_PER_SUPPORT_CELL = 30  # rows per cell of the incumbents' joint support above which the power guard is moot (the stratum floor of the conditional estimators)
 
 
 def _verdict_is_subsumed(cmi: float, floor: float, excess: float, marg_excess: float, retain_frac: float, power_ceiling: float) -> bool:
@@ -293,6 +297,10 @@ def retention_form_is_subsumed(
             power_ceiling = _device_max_conditional_excess(z_support_dev, _zcard, y_arr, null_mean)
         else:
             power_ceiling = _max_conditional_excess(z_support, y_arr, null_mean)
+        if int(n) >= _MIN_ROWS_PER_SUPPORT_CELL * max(1, int(_zcard)):
+            # a well-populated support: H(y | Z) near zero is then the incumbents' own determinism of y (a XOR composite names the target), not a collapse of sparse cells, so the
+            # power guard does not apply and a zero conditional information is a real verdict
+            power_ceiling = float("inf")
     except Exception as e:
         logger.warning("retention_form_is_subsumed: CMI/perm-null scoring failed, treating the candidate as NOT subsumed (conservative keep): %s", e)
         return False
