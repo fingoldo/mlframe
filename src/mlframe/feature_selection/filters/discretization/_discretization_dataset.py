@@ -74,6 +74,7 @@ def _discretize_input_dtype():
 from collections import OrderedDict as _OrderedDict
 from mlframe._array_buffer import array_buffer
 from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
+from mlframe.feature_selection.filters._fe_frame_device_store import register_matrix
 
 _NUMERIC_CODE_CACHE: "_OrderedDict[bytes, np.ndarray]" = _OrderedDict()
 # Total bytes of cached column-code arrays to retain (column codes are n_rows*dtype; gate so a 100GB-frame
@@ -703,6 +704,8 @@ def categorize_dataset(
         # available) so _handle_missing does not rescan ``arr`` for NaN a second time.
         if _any_nan:
             arr = _handle_missing(arr, strategy=missing_strategy, nan_mask=_nan_mask)
+        elif not _is_polars and arr.ndim == 2 and arr.shape[1] == len(cols):
+            register_matrix(arr, df, list(cols))  # the frame store serves the device upload of these columns (a matrix with a filled NaN is not the frame's column)
 
         # per-column adaptive bin chooser.
         # When ``binning`` is a per-column spec (not ``None`` and not ``nbins_rule='fixed'``), compute per-column edges via the

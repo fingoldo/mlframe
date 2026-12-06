@@ -249,6 +249,17 @@ def _numeric_rows(raw_X: Any, num_cols: Sequence[str]) -> np.ndarray:
     return rows
 
 
+def _blocked_floor_key(raw_X: Any, num_cols: list, y_bin: np.ndarray, nbins: int, mad_mult: float) -> "tuple | None":
+    """Memo key of the blocked raw-MI floor: a hash of an even sample of the rows of every column (the whole matrix is never held), ``None`` when it cannot be computed."""
+    try:
+        _step = max(1, len(raw_X) // 2048)
+        _sample = np.stack([np.asarray(_column_values(raw_X, c, _crit_np_dtype()))[::_step] for c in num_cols])
+        return ("blocked", tuple(num_cols), len(raw_X), _buffer_hash(np.ascontiguousarray(_sample)), _buffer_hash(y_bin), int(nbins), float(mad_mult))
+    except Exception as e:
+        logger.warning("blocked raw-MI-floor memo key computation failed, skipping the memo: %s", e)
+        return None
+
+
 def raw_mi_noise_floor(
     raw_X: pd.DataFrame,
     y: np.ndarray | pd.Series,
@@ -292,13 +303,7 @@ def raw_mi_noise_floor(
         # rounds the blocks differently from the whole matrix, and the floor moves in the last digits.
         # The memo key of this branch is a hash of an even sample of the rows of every column (the whole matrix is never held): four gates ask for this floor within one fit, and each scan of 1000 columns x 500000 rows took
         # a minute of host scoring. The raw columns and ``y`` do not change inside a fit; the lock stays held while the first caller computes, so concurrent callers wait for the value instead of repeating the scan.
-        _blocked_key = None
-        try:
-            _step = max(1, len(raw_X) // 2048)
-            _sample = np.stack([np.asarray(_column_values(raw_X, c, _crit_np_dtype()))[::_step] for c in num_cols])
-            _blocked_key = ("blocked", tuple(num_cols), len(raw_X), _buffer_hash(np.ascontiguousarray(_sample)), _buffer_hash(y_bin), int(nbins), float(mad_mult))
-        except Exception as e:
-            logger.warning("blocked raw-MI-floor memo key computation failed, skipping the memo: %s", e)
+        _blocked_key = _blocked_floor_key(raw_X, num_cols, y_bin, nbins, mad_mult)
         with _FE_GATE_MEMO_LOCK:
             if _blocked_key is not None:
                 _blocked_hit = _RAW_MI_FLOOR_MEMO.get(_blocked_key)
@@ -346,9 +351,12 @@ def raw_mi_noise_floor(
         # STRICT path uses -> byte-identical per-column MI -> byte-identical median+MAD floor. None on any cupy
         # failure / non-strict -> the EXACT host scorer below (byte-identical default path untouched).
         from ._numba_utils import rows_to_columns
+        from ._fe_frame_device_store import register_matrix
         from ._resident_raw_mi import resident_raw_baseline_mi
 
         arr = rows_to_columns(rows)
+        if is_pandas(raw_X):
+            register_matrix(arr, raw_X, list(num_cols))  # the frame store serves the baseline's device block when it holds these columns
         raw_mi = resident_raw_baseline_mi(arr, y_bin, ("raw_noise_floor", tuple(num_cols)), nbins=nbins)
         if raw_mi is None:
             raw_mi = _mi_classif_batch(arr, y_bin, nbins=nbins)

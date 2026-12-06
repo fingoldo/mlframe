@@ -56,3 +56,26 @@ def test_references_are_uploaded_once_per_chunk(monkeypatch):
     assert J._jmim_scores_device(*args) is not None
     assert (3, n) in sizes, f"references were not uploaded as one (3, n) block: {sizes}"
     assert sum(1 for s in sizes if s == (3, n)) == 1
+
+
+def test_candidate_codes_of_one_block_go_up_once_for_all_chunks(monkeypatch):
+    """Candidates that form one block are uploaded once, not once per chunk of references, and the scores equal the roomy run's."""
+    monkeypatch.setattr(J, "_JMIM_DEVICE_MIN_CELLS", 0)
+    args = _inputs(k=5, r=4)
+    n = len(args[2])
+    roomy = J._jmim_scores_device(*args)
+    monkeypatch.setattr(D, "device_room", lambda _cp: 4 * (2 * n * 8) * 1 + 8 * n * 8)  # two references per chunk, every candidate in one block
+    sizes = []
+    orig = cp.asarray
+
+    def spy(a, *x, **kw):
+        """Record the integer uploads of candidate codes."""
+        if isinstance(a, np.ndarray) and a.dtype.kind in "iu":
+            sizes.append(a.shape)
+        return orig(a, *x, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    chunked = J._jmim_scores_device(*args)
+    assert chunked is not None
+    assert sum(1 for s in sizes if s == (n, 5)) == 1, sizes
+    np.testing.assert_allclose(chunked, roomy, rtol=0, atol=1e-12)

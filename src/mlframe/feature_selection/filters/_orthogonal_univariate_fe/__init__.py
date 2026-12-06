@@ -50,6 +50,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric
 from .._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name
+from .._fe_frame_device_store import ROWS_ATTR, frame_fits, register_matrix
 from .._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -594,9 +595,12 @@ def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
         finite = [bool(np.isfinite(b).all()) for b in block]
         kept = [b for b, ok in zip(block, finite) if ok]
         native = [X[c].to_numpy() for c, ok in zip(part, finite) if ok]
+        kept_names = [c for c, ok in zip(part, finite) if ok]
+        rows_tag = getattr(X, "attrs", {}).get(ROWS_ATTR)
         # columns whose flag an earlier sweep of this process computed are restored by the precompute without going up: only the new ones are uploaded
         fresh = [j for j, b in enumerate(kept) if not heavy_tail_flag_seen(b)]
-        stack = _fresh_device_stack([native[j] for j in fresh]) if fresh else None
+        tags = None if rows_tag is None else [(rows_tag, str(kept_names[j])) for j in fresh]
+        stack = _fresh_device_stack([native[j] for j in fresh], tags, frame_fits(len(X), len(cols))) if fresh else None
         if stack is not None and len(fresh) < len(kept):
             known = set(fresh)
             precompute_heavy_tail_flags([kept[j] for j in fresh], device_stack=stack)
@@ -605,14 +609,14 @@ def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
             precompute_heavy_tail_flags(kept, device_stack=stack)
 
 
-def _fresh_device_stack(native: list) -> Any:
-    """The ``(k, n)`` double-precision device matrix of the columns: the stored device copies of the frame's own columns, else one float32 block upload (float32 widens exactly), widened on the device; None when neither applies."""
+def _fresh_device_stack(native: list, tags: "list | None" = None, use_store: bool = True) -> Any:
+    """The ``(k, n)`` double-precision device matrix of the columns: the stored device copies of the frame's own columns, else one float32 block upload (float32 widens exactly), widened on the device; None when neither applies. ``tags`` key the columns by the rows signature and the column name (see ``frame_columns``)."""
     try:
         import cupy as cp
 
         from .._fe_frame_device_store import frame_columns
 
-        dev = frame_columns(native)
+        dev = frame_columns(native, None, tags) if use_store else None
         if dev is not None and len(dev) == len(native):
             return cp.stack(dev).astype(cp.float64)  # Intentional float64: the host cast is float64, widening is exact
         if all(c.dtype == np.float32 for c in native):
@@ -661,6 +665,7 @@ def score_features_by_mi_uplift(
     raw_cols = list(raw_X.columns)
     from .._fe_usability_signal import _crit_np_dtype
     raw_np = raw_X.to_numpy(dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); scale-robust MI
+    register_matrix(raw_np, raw_X, raw_cols)
     # SF1a class-B :311 collapse: the RAW baseline matrix is the fit-constant raw columns verbatim;
     # under STRICT it already routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311.
     # Ride the resident-operand cache so it uploads ONCE. Same percentile-edge resident estimator the host STRICT

@@ -496,6 +496,7 @@ def _resident_candidate_pass(X: pd.DataFrame, specs: "list[tuple[str, tuple[str,
     import cupy as cp
 
     from ._device_sort_safe import device_room
+    from ._fe_frame_device_store import frame_matrix
     from ._mi_greedy_fe_twin_gpu import FORM_CODE, UNARY_CODE, candidate_matrix_dev
 
     codes = {**FORM_CODE, **UNARY_CODE}
@@ -507,7 +508,8 @@ def _resident_candidate_pass(X: pd.DataFrame, specs: "list[tuple[str, tuple[str,
     where = {c: i for i, c in enumerate(src_names)}
     sources = cp.empty((len(src_names), n), dtype=dt)
     for b0 in range(0, len(src_names), 128):
-        sources[b0 : b0 + 128] = cp.asarray(np.stack([np.asarray(X[c].to_numpy(), dtype=dt) for c in src_names[b0 : b0 + 128]]))
+        part = frame_matrix(X, src_names[b0 : b0 + 128], dt, rows=True)  # the frame store's columns when it holds them
+        sources[b0 : b0 + 128] = part if part is not None else cp.asarray(np.stack([np.asarray(X[c].to_numpy(), dtype=dt) for c in src_names[b0 : b0 + 128]]))
     ia = np.array([where[sc[0]] for _n, sc, _t in specs], dtype=np.int32)
     ib = np.array([where[sc[1]] if len(sc) == 2 else 0 for _n, sc, _t in specs], dtype=np.int32)
     code = np.array([codes[t] for _n, _sc, t in specs], dtype=np.int32)

@@ -240,6 +240,7 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         # blocks are bytes, so one more upload of them per chunk costs far less than one upload of every reference per block)
         n_refs = len(sel_bins)
         per_chunk = max(1, min(n_refs, (int(device_room(cp)) // 4) // max(1, 2 * n * 8)))
+        held_x = None  # the candidate codes when they form ONE block: they go up once, not once per chunk of references
         for r0 in range(0, n_refs, per_chunk):
             r1 = min(n_refs, r0 + per_chunk)
             z_block = upload_codes_widened(cp, sel_bins[r0:r1], cp.int64)  # one copy for the chunk of references, over the bus as bytes when the codes fit and widened here
@@ -247,7 +248,12 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
             del z_block
             for b0 in range(0, k, block):
                 b1 = min(k, b0 + block)
-                Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
+                if held_x is not None:
+                    Xd = held_x
+                else:
+                    Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
+                    if block >= k and n_refs > per_chunk:
+                        held_x = Xd
                 for (zd, yz), kz_ in zip(refs_dev, sel_ks[r0:r1]):
                     kz = int(kz_)
                     h_xz = _joint_h(Xd, zd, kx, kz)
@@ -255,6 +261,7 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
                     out[b0:b1] = cp.minimum(out[b0:b1], cp.maximum(h_xz + h_y - h_xzy, 0.0))
                 del Xd
             del refs_dev
+        del held_x
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: score statistic
     except Exception as exc:
         log_throttle(logger, "_orthogonal_jmim_fe.except_230", logging.WARNING, "device JMIM not used (%s: %s); host loop", type(exc).__name__, exc)

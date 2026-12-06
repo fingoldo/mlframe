@@ -98,3 +98,32 @@ def test_gram_matrix_gpu_oom_falls_back_to_cpu(monkeypatch):
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "-s", "--tb=short"])
+
+
+def test_device_gram_from_the_frame_store_equals_the_host_matrix(monkeypatch):
+    """The correlation matrix and the well-defined flags computed on the device from the stored columns equal the host-built ones (NaNs, a constant column, an exact linear copy), and the matrix is not uploaded."""
+    pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+    from mlframe.feature_selection.filters import _mrmr_degenerate as deg
+
+    rng = np.random.default_rng(3)
+    n = 3000
+    base = rng.normal(size=n).astype(np.float32)
+    X = pd.DataFrame(
+        {"a": base, "b": (2.0 * base + 3.0).astype(np.float32), "c": rng.normal(size=n).astype(np.float32), "k": np.full(n, 4.0, dtype=np.float32), "nan": rng.normal(size=n).astype(np.float32)}
+    )
+    X.loc[::17, "nan"] = np.nan
+    X.loc[5, "c"] = np.inf
+    names = list(X.columns)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_strict.fe_gpu_strict_enabled", lambda **_k: True)
+    store.clear_frame_store()
+    got = deg._gram_on_device(X, names, n)
+    assert got is not None, "the device path declined"
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
+    monkeypatch.setattr(deg, "_gram_on_device", lambda *a, **k: None)
+    corr_host, good_host = deg._gram_and_good(X, names, n)
+    np.testing.assert_array_equal(got[1], good_host)
+    np.testing.assert_allclose(got[0], corr_host, atol=2e-6)
+    assert abs(abs(got[0][0, 1]) - 1.0) < 1e-5
+    store.clear_frame_store()

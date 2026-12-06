@@ -102,7 +102,13 @@ def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], tr
 
     if np.dtype(dt) != np.float32 or any(pt not in PRETRANSFORM_CODE for pt in transform_variants):
         return None
-    src = cp.asarray(np.stack([_finite_filled(X, col, dt) for col in block_cols]))
+    from ._fe_frame_device_store import frame_matrix
+
+    src = frame_matrix(X, list(block_cols), dt, rows=True)  # the frame store's columns when it holds them
+    if src is not None and not bool(cp.isfinite(src).all()):
+        src = None  # a column with a non-finite value takes the host fill
+    if src is None:
+        src = cp.asarray(np.stack([_finite_filled(X, col, dt) for col in block_cols]))
     sd = cp.asnumpy(src.astype(cp.float64).std(axis=1))  # Intentional float64: the tanh scale is the std of the column in double precision, as the host takes it
     from mlframe.utils.numeric_floors import SD_FLOOR
 

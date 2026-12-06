@@ -78,3 +78,29 @@ def test_gathered_draws_split_into_sub_blocks(monkeypatch):
     monkeypatch.setattr(tied, "_MIN_SUB_BLOCK", 8)
     got, _ = bootstrap_rank_mi(arr, y, reps, 10)
     np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
+
+
+def test_ranks_of_few_level_columns_cross_the_bus_as_bytes(monkeypatch):
+    """Columns with at most 256 levels send their dense ranks as uint8 (not int16) and the MI equals the host's."""
+    rng = np.random.default_rng(5)
+    n = 8000
+    arr = np.ascontiguousarray(rng.integers(0, 9, size=(n, 40)).astype(np.float32))
+    y = rng.integers(0, 2, n)
+    reps = [rng.integers(0, n, int(0.8 * n)) for _ in range(4)]
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_DEVICE", "0")
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE", "0")
+    want, _ = bootstrap_rank_mi(arr, y, reps, 10)
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE", "1")
+    sent: list = []
+    real = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Record the dtype of the 2-D host blocks copied to the device."""
+        if isinstance(obj, np.ndarray) and obj.ndim == 2 and obj.shape[1] == n:
+            sent.append(obj.dtype)
+        return real(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    got, _ = bootstrap_rank_mi(arr, y, reps, 10)
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
+    assert sent and all(d == np.uint8 for d in sent), sent

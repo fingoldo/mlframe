@@ -28,3 +28,42 @@ Tried next: `frame_columns` / `frame_matrix` / `mi_block` keep a view of the fra
 Wired into the heavy-tail prefill, `_top_mi_num_cols` and the blocked raw-MI floor of the unified gate. Result at 100000 x 1000 default: wall 277 s (221 s without), D2H 1.0 to 4.7 GB, H2D 12.5 GB (against 13.3),
 selection [2, 3, 4]. The 400 MB the store keeps leaves the stage pools 1.2 to 1.7 GB free; `family_pass_batches_device` then declines and its 3.6 GB of code batches are copied to the host. The stages also work on their own
 copies of the frame (subsample, cast), so a second frame object uploads its columns again. Off by default (`MLFRAME_FE_FRAME_STORE=1` switches it on), the sites stay wired and fall back to the host matrix.
+
+## Does a smaller frame make the store pay? (`frame_store_ab.py`, same card, `fit_transfers.py ROWS COLS default`, store off vs `MLFRAME_FE_FRAME_STORE=1`)
+
+| Frame | Store off: H2D / D2H | Store on: H2D / D2H | Difference | Selection |
+|---|---|---|---|---|
+| 100000 x 100 (40 MB) | 1469 / 297 MB | 1484 / 299 MB | H2D +15 MB | [2, 3, 4] both |
+| 100000 x 250 (100 MB) | 2570 / 419 MB | 2637 / 412 MB | H2D +68 MB | [2, 4] both |
+| 100000 x 500 (200 MB) | 4922 / 736 MB | 5115 / 736 MB | H2D +193 MB | [0, 2, 3, 4] both |
+
+The store does not reduce the bytes at any of these sizes, so a switch on the size of the frame (or of the card) would have nothing to switch on: the three wired sites upload a column once either way, and the other
+sites build their own host matrices (a subsample, a noised or scaled copy) that never hit the identity key. The walls agree within noise (the first pair's 83 s against 40 s is the cold numba cache of the first run).
+A `MLFRAME_FE_FRAME_STORE=auto` that enabled the store from 8 GB of device memory was added and reverted for this reason. The store can pay only when more sites read the frame's columns through it.
+
+## Store wired into the ksg, bootstrap, partition and baseline-MI sites (dcd9bd643)
+
+Columns are keyed by (frame, column name): a host matrix built from a frame is registered with it (`register_matrix`), the sites read blocks of it through `upload_block` / `device_block`, and the row subsample of a fit carries the signature of its rows in `DataFrame.attrs`, so the copies each stage makes of it share one device copy under (rows signature, name). A trace of `frame_columns` at 100000 x 250 showed why the identity key had missed: the fit gathers one 30000-row subsample and hands every stage a shallow copy, and the stage frames grown by appended columns are concatenations with memory of their own.
+
+| shape | store | wall | H2D | D2H | selection |
+|---|---|---|---|---|---|
+| 100000 x 250 (per-site run) | off | 56.5 s | 2538 MB | 412 MB | [2, 4] |
+| 100000 x 250 | on | 54.3 s | 2350 MB | 412 MB | [2, 4] |
+| 100000 x 1000 (`frame_store_ab.py`, off first) | off | 204.7 s | 9614 MB | 872 MB | [2, 3, 4] |
+| 100000 x 1000 | on | 193.7 s | 8975 MB | 844 MB | [2, 3, 4] |
+
+The earlier 400 MB store at 100000 x 1000 cost 56 s (277 s against 221 s); now the wall is level with the off side, the order of the two runs (off first, cold caches) is worth up to 30 s of noise at this size, so no wall win is claimed. The H2D saving is 638 MB, about 0.1 s of bus time.
+
+Further A/B with the sites wired (`frame_store_ab.py`, off first): 100000 x 100 wall 40.2 / 40.6 s, H2D 1437 -> 1322 MB; 20000 x 1000 wall 148.3 / 138.0 s, H2D 5040 -> 4394 MB; the store never lost on wall and saved 7 to 13 percent of the bytes. It is therefore on by default for frames that fit its budget (15 percent of the device memory; `frame_fits`), `MLFRAME_FE_FRAME_STORE=0` switches it off, `1` forces it for any size. Default fit at 100000 x 1000: H2D 8575 MB against 9614 MB off, D2H 843 MB, wall 212.6 s against 185.6 to 204.7 s off (the run-to-run spread at this size is of that order), selection [2, 3, 4] in both.
+
+## Later steps at 100000 x 1000 (default fit)
+
+H2D / D2H in MB, selection [2, 3, 4] unchanged at every step: store + tied ranks + device Gram 8498 / 843; k-fold 8262; modular codes 7902; engineered KSG columns kept out of the store (one-shot columns pushed the raw ones out of the budget, which uploaded them again) 7500; operand cache takes its missing columns from the store (same device array, one copy) 6951; JMIM candidate codes uploaded once for all reference chunks 6410; column scan reads the tagged subsample columns from the store 6170 / 839.
+
+A profile with `FIT_TRANSFERS_FORWARD=_quantile_codes_gpu` reads 10070 MB: the wrapper changes the routing of the pair binning, so it is a different run, not the fit's number.
+
+Further steps, same selection: pre-transform, greedy candidate and extra-basis blocks 5810; univariate routing and adaptive-degree blocks 5570; parity scan and grouped qbin MI (about 0 MB each at the site); the copula store path took the host-resident verdict when the device-resident one has no measurement (a raw block of 120 MB was uploaded in some runs) 5571 / 843. The frame store itself holds 567 MB at the end of a fit (frame 400, subsample 120, 47 of other full-height columns) against its 600 MB budget, and its first fills are the whole `frame_columns` traffic: the remaining sites are host-born matrices (the 30000 x 2000 basis expansion read by five scorers, 240 MB each) and host dense ranks.
+
+### Tried and reverted: the basis expansion tagged and registered in the store
+
+The expansion the basis memo hands to every orthogonal scorer is the same 30000 x 2000 matrix (240 MB) uploaded by the KSG, bootstrap and k-fold scorers each. Tagging it by the memo key (`attrs`) and registering it with the store so the second and third scorer read the first's device columns gave H2D 7541 MB and D2H 1201 MB against 6170 / 839 MB: the 240 MB beside the 400 MB frame and the 120 MB subsample exceeds the 600 MB budget, the raw columns were evicted and uploaded again (`frame_columns` 567 -> 1207 MB), and the smaller free VRAM moved the pair binning to the path that uploads its candidate matrix (`gpu_discretize_codes_host` 0 -> 1449 MB). Without a larger budget (more VRAM load) or the expansion built on the device, sharing it through the store loses.

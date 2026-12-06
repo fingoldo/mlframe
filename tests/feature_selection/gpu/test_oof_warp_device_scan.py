@@ -109,3 +109,31 @@ def test_row_quantiles_are_numpys_to_the_bit():
         got = cp.asnumpy(_row_quantiles(cp, cp.asarray(rows), cp.asarray(counts), probs))
         want = np.stack([np.quantile(rows[r, :c], probs) for r, c in enumerate(counts)])
         np.testing.assert_array_equal(got, want)
+
+
+def test_device_scan_through_the_frame_store_equals_the_upload_and_sends_less(monkeypatch):
+    """With the frame store on the scan reads the frame's stored device columns: the same statistics, and a second scan of the frame uploads no column again."""
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+
+    X, y = _frame()
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
+    _host, plain = _scan_both(X, y)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    stored = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert stored and all(c["scored_on"] == "device" for c in stored)
+    _assert_same(plain, stored)
+    sent = [0]
+    real = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Count the host bytes copied to the device."""
+        if isinstance(obj, np.ndarray) and obj.ndim == 2:
+            sent[0] += obj.nbytes
+        return real(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    again = warp.warp_candidates(X, y, list(X.columns), device=True)
+    _assert_same(plain, again)
+    assert sent[0] == 0, "the frame's columns were uploaded again"
+    store.clear_frame_store()

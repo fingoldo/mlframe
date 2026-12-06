@@ -579,13 +579,14 @@ def build_binned_numeric_agg_recipe(name: str, info: dict) -> EngineeredRecipe:
 def _auto_detect_numeric_cols(X: pd.DataFrame) -> list:
     """RAW numeric columns eligible as group / aggregate sources (finite, non-constant)."""
     from ._column_scan import finite_non_constant
+    from ._fe_frame_device_store import frame_tags
 
     crit = np.dtype(_crit_np_dtype())
     numeric = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
     # the columns of the criterion dtype (the usual case) are scanned in one pass each, on the backend the tuning entry chooses (7.4 s of numpy for 405 columns of 500000 rows on the host's numpy);
     # any other numeric dtype keeps the per-column test that casts before it looks
     scanned = [c for c in numeric if X[c].dtype == crit]
-    keep = dict(zip(scanned, finite_non_constant([X[c].to_numpy() for c in scanned]).tolist())) if scanned else {}
+    keep = dict(zip(scanned, finite_non_constant([X[c].to_numpy() for c in scanned], frame_tags(X, scanned)).tolist())) if scanned else {}
     out = []
     for c in numeric:
         if c in keep:

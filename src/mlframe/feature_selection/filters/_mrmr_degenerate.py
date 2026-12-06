@@ -242,6 +242,62 @@ def _gram_matrix(M: np.ndarray) -> np.ndarray:
         return np.asarray(M @ M.T)
 
 
+def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray] | None":
+    """``(corr, good)`` of the columns ``names`` of the pandas frame ``X`` computed on the device from the frame store's columns: the standardisation of ``_standardise_rows`` (a non-finite value takes the
+    row's finite mean, the row is centred and divided by the root of its sum of squares, a row with no spread is zeroed, sums in double precision) and the GEMM of ``_gram_matrix``, so the ``(K, n)``
+    matrix is neither built on the host nor uploaded. ``None`` when the store does not hold the columns or the device declines (the host path builds the matrix)."""
+    if not isinstance(X, pd.DataFrame):
+        return None
+    try:
+        from ._fe_gpu_strict import fe_gpu_strict_enabled
+
+        if not fe_gpu_strict_enabled(n=n_rows, p=len(names)):
+            return None
+        import cupy as cp
+
+        from ._fe_frame_device_store import frame_matrix
+
+        dev = frame_matrix(X, names, _crit_np_dtype())
+        if dev is None:
+            return None
+        k = len(names)
+        std = cp.empty((k, n_rows), dtype=dev.dtype)
+        good = cp.empty(k, dtype=bool)
+        block = max(1, (64 << 20) // (8 * max(1, n_rows)))  # rows per pass: the double-precision temporaries stay within a few 64 MB
+        for r0 in range(0, k, block):
+            r1 = min(k, r0 + block)
+            x = dev[:, r0:r1].T.astype(cp.float64)  # Intentional float64: sums and the centred values in double precision, as the host pass
+            finite = cp.isfinite(x)
+            cnt = finite.sum(axis=1)
+            fill = cp.where(cnt > 0, cp.where(finite, x, 0.0).sum(axis=1) / cp.maximum(cnt, 1), 0.0)
+            x = cp.where(finite, x, fill[:, None])
+            x -= x.mean(axis=1, keepdims=True)
+            sd = cp.sqrt((x * x).sum(axis=1))
+            ok = sd > 0.0
+            x = cp.where((ok & cp.isfinite(sd))[:, None], x / cp.where(ok, sd, 1.0)[:, None], 0.0)
+            std[r0:r1] = x.astype(dev.dtype)
+            good[r0:r1] = ok
+            del x, finite
+        del dev
+        return np.asarray(cp.asnumpy(std @ std.T)), cp.asnumpy(good)
+    except Exception as exc:  # cupy missing / OOM / driver error: the host builds the matrix
+        logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
+def _gram_and_good(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
+    """``(correlation matrix, well-defined flags)`` of the columns ``names``: from the frame store's device columns when it holds them, else from the row-major host matrix."""
+    got = _gram_on_device(X, names, n_rows)
+    if got is not None:
+        return got
+    M = np.empty((len(names), n_rows), dtype=_crit_np_dtype())
+    for k, name in enumerate(names):
+        M[k, :] = _column_values(X, name)  # casts into the row; no separate dtype copy of the column
+    # standardised by one parallel pass per row; zero-variance columns (shouldn't reach here - caught as constant) get scale 0 and are zeroed, so they cannot spuriously read |corr|=1
+    good = _standardise_rows(M) > 0
+    return _gram_matrix(M), good  # unit-norm rows -> Gram matrix == correlation matrix
+
+
 _COLLINEARITY_PASS_MAX_COLS = 4000
 # The collinearity pass builds one (K, n) float64 matrix; above this many bytes the diagnostic pass is skipped rather than allocated.
 _COLLINEARITY_PASS_MAX_BYTES = 2 * 1024**3
@@ -631,17 +687,12 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         # ~13ms/column on a 99401x~500 wellbore-shaped frame, 15% of this whole scan's wall). The GEMM
         # below is transposed to match (``M @ M.T`` instead of ``M.T @ M``) - same Gram matrix, same
         # BLAS call, just the operand layout that lets each per-column write stay contiguous.
-        M = np.empty((len(live), n_rows), dtype=_crit_np_dtype())
-        for k, name in enumerate(live):
-            M[k, :] = _column_values(X, name)  # casts into the row; no separate dtype copy of the column
-        # standardised by one parallel pass per row; zero-variance columns (shouldn't reach here - caught as constant) get scale 0 and are zeroed, so they cannot spuriously read |corr|=1
-        good = _standardise_rows(M) > 0
-        corr = _gram_matrix(M)  # unit-norm rows -> Gram matrix == correlation matrix
+        corr, good = _gram_and_good(X, names, n_rows)
         np.fill_diagonal(corr, 0.0)
         abs_corr = np.abs(corr)
         # the Gram matrix carries the rounding of the dtype it was accumulated in: an exact linear duplicate reads |corr| = 1 within about eps * sqrt(n), so the tolerance is the
         # float64 contract 1e-9 or that bound, whichever is larger (a float32 matrix cannot resolve 1e-9)
-        collinear_tol = max(_COLLINEAR_TOL, 4.0 * float(np.finfo(M.dtype).eps) * float(np.sqrt(n_rows)))
+        collinear_tol = max(_COLLINEAR_TOL, 4.0 * float(np.finfo(_crit_np_dtype()).eps) * float(np.sqrt(n_rows)))
         _flag_collinear(names, good, lambda j: np.where(np.abs(abs_corr[j, :j] - 1.0) <= collinear_tol)[0], degenerate)
 
     return degenerate

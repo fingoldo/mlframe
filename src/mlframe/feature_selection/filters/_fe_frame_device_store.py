@@ -8,11 +8,11 @@ of the frame's block (``X[c].to_numpy()`` of a numpy-backed pandas frame) has th
 entry is dropped. A 257-element sample of the live column is compared on every hit, so a column refilled in place is re-uploaded. Entries sit in a device pool of their own, outside the memory limit of the
 stage pools, and are bounded by ``_FRAME_FRACTION`` of the device memory (the coldest go first).
 
-Measured 2026-12-05 at 100000 x 1000 on the 4 GB card (``audits/2026-12-05/raw_column_residency_experiment.md``): off by default. The stored 400 MB leaves 1.2 to 1.7 GB of free memory to the stage pools,
-the family pass of the code batches then runs on the host (D2H 1.0 to 4.7 GB) and the fit takes 277 s against 221 s; the stages also hold their own copies of the frame (a subsample, a cast), each a
-different owner, so the dedup is smaller than the frame count suggests.
+Measured 2026-12-05 on the 4 GB card (``audits/2026-12-05/raw_column_residency_experiment.md``): with only three sites reading through the store, 400 MB of it at 100000 x 1000 cost 56 s (the family pass of the
+code batches ran on the host). With the sites wired by (frame, column name) the same fit takes as long as without it and sends 6 to 13 percent fewer bytes (100000 x 100, 250, 1000 and 20000 x 1000).
+It is therefore on by default for frames that fit its budget (``frame_fits``); ``MLFRAME_FE_FRAME_STORE=0`` switches it off and ``1`` forces it for any frame size.
 
-``frame_columns`` returns ``None`` whenever the store does not apply (cupy missing, a column that is not a view, the store not switched on by ``MLFRAME_FE_FRAME_STORE=1``), and the caller then uploads as before.
+``frame_columns`` returns ``None`` whenever the store does not apply (cupy missing, a column that is not a view, the store switched off by ``MLFRAME_FE_FRAME_STORE=0``), and the caller then uploads as before.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ _FRAME_FRACTION = 0.15
 #: Host bytes of the columns one block upload carries.
 _BLOCK_BYTES = 64 << 20
 _PROBE_POINTS = 257
+#: ``DataFrame.attrs`` key under which the row-subsample frames of a fit carry the signature of their rows (pandas hands ``attrs`` on to slices and copies of a frame).
+ROWS_ATTR = "mlframe_fe_rows"
 
 _LOCK = threading.RLock()
 _STORE: "OrderedDict[tuple, tuple]" = OrderedDict()  # key -> (weak reference to the owning array, probe bytes, device column)
@@ -40,11 +42,34 @@ _BYTES = [0]
 _POOL: dict = {}
 
 
-def _enabled() -> bool:
-    """Whether the store is on: opt-in with ``MLFRAME_FE_FRAME_STORE=1``. Measured at 100000 x 1000 on the 4 GB card it cost more than it saved (see the module note)."""
+def _mode() -> str:
+    """``"on"`` / ``"off"`` / ``"auto"`` from ``MLFRAME_FE_FRAME_STORE`` (``1`` / ``0`` / unset or ``auto``)."""
     import os
 
-    return os.environ.get("MLFRAME_FE_FRAME_STORE", "0").strip().lower() in ("1", "true", "on", "yes")
+    raw = os.environ.get("MLFRAME_FE_FRAME_STORE", "auto").strip().lower()
+    if raw in ("1", "true", "on", "yes"):
+        return "on"
+    return "off" if raw in ("0", "false", "off", "no") else "auto"
+
+
+def _enabled() -> bool:
+    """Whether the store may be used at all (``MLFRAME_FE_FRAME_STORE`` is not ``0``); whether a frame of a given size uses it is :func:`frame_fits`."""
+    return _mode() != "off"
+
+
+def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
+    """Whether a frame of ``n_rows`` x ``n_cols`` cells is served by the store: always with ``MLFRAME_FE_FRAME_STORE=1``, never with ``0``, and by default when the frame fits the store's budget
+    (``_FRAME_FRACTION`` of the device memory), so that the stored columns do not push each other out and the stage pools keep their room."""
+    mode = _mode()
+    if mode != "auto":
+        return mode == "on"
+    try:
+        import cupy as cp
+
+        return int(n_rows) * int(n_cols) * int(itemsize) <= _budget(cp)
+    except Exception as exc:  # no device: nothing to store
+        logger.debug("frame store size gate: no device (%s: %s)", type(exc).__name__, exc)
+        return False
 
 
 def _owner(a: np.ndarray) -> "np.ndarray | None":
@@ -53,6 +78,12 @@ def _owner(a: np.ndarray) -> "np.ndarray | None":
     while isinstance(root.base, np.ndarray):
         root = root.base
     return root if root is not a else None
+
+
+def _root(a: np.ndarray) -> np.ndarray:
+    """The array that owns the memory of ``a``: ``a`` itself when it owns it."""
+    owner = _owner(a)
+    return a if owner is None else owner
 
 
 def _probe(a: np.ndarray) -> bytes:
@@ -99,9 +130,29 @@ def _drop(key: tuple, ref: Any) -> None:
             del _STORE[key]
 
 
-def frame_columns(columns: Sequence[Any], dtype: Any = None) -> "list | None":
+def _store_copies(group: "list[int]", copies: list, keys: list, owners: list, probes: list, out: list, budget: int) -> None:
+    """Put the device copies of the columns ``group`` into ``out`` and into the store (a column bigger than the budget is not stored), then evict the coldest entries past the budget."""
+    with _LOCK:
+        for j, dev in zip(group, copies):
+            out[j] = dev
+            if int(dev.nbytes) > budget:
+                continue
+            if keys[j] in _STORE:
+                _BYTES[0] -= int(_STORE[keys[j]][2].nbytes)
+            _STORE[keys[j]] = (None if owners[j] is None else weakref.ref(owners[j], _dropper(keys[j])), probes[j], dev)
+            _BYTES[0] += int(dev.nbytes)
+        while _BYTES[0] > budget and len(_STORE) > 1:
+            _BYTES[0] -= int(_STORE.popitem(last=False)[1][2].nbytes)  # evict-ok: a miss uploads the column again
+
+
+def frame_columns(columns: Sequence[Any], dtype: Any = None, tags: "Sequence[Any] | None" = None, lookup_only: bool = False) -> "list | None":
     """Device copies of the 1-D host ``columns`` (each a view of the frame's memory), in ``dtype`` (each column's own when ``None``), uploaded once per fit: the columns the store holds are returned
-    as they are, the others go up in blocks and are stored. ``None`` when the store does not apply to these columns."""
+    as they are, the others go up in blocks and are stored. ``None`` when the store does not apply to these columns.
+
+    ``tags`` (one hashable per column, e.g. ``(rows signature, column name)``) key the columns by what they ARE instead of where their memory sits: the frames of the stages of a fit are copies of one
+    subsample, each with a memory of its own, and a tagged column is found again in any of them (the 257-point probe still has to agree).
+
+    ``lookup_only`` takes the columns the store holds and uploads nothing: ``None`` unless every column is stored (a caller whose columns may be copies that nothing else reads must not fill the store with them)."""
     if not _enabled():
         return None
     try:
@@ -112,20 +163,26 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None) -> "list | None":
     if not cols or any(c.ndim != 1 or c.size == 0 for c in cols):
         return None
     owners = [_owner(c) for c in cols]
-    if any(o is None for o in owners):
+    if tags is None and any(o is None for o in owners):
         return None
     device = int(cp.cuda.Device().id)
     targets = [np.dtype(dtype) if dtype is not None else c.dtype for c in cols]
-    keys = [_key(c, cast(np.ndarray, o), t, device) for c, o, t in zip(cols, owners, targets)]
+    if tags is None:
+        keys = [_key(c, cast(np.ndarray, o), t, device) for c, o, t in zip(cols, owners, targets)]
+    else:
+        keys = [(device, "tag", tag, c.shape, c.dtype.str, t.str) for c, tag, t in zip(cols, tags, targets)]
+        owners = [None] * len(cols)
     probes = [_probe(c) for c in cols]
     out: list = [None] * len(cols)
     with _LOCK:
         for j, key in enumerate(keys):
             ent = _STORE.get(key)
-            if ent is not None and ent[0]() is owners[j] and ent[1] == probes[j]:
+            if ent is not None and (ent[0]() if ent[0] is not None else None) is owners[j] and ent[1] == probes[j]:
                 _STORE.move_to_end(key)
                 out[j] = ent[2]
     missing = [j for j, g in enumerate(out) if g is None]
+    if lookup_only and missing:
+        return None
     pos = 0
     pool = _pool(cp)
     while pos < len(missing):
@@ -143,37 +200,142 @@ def frame_columns(columns: Sequence[Any], dtype: Any = None) -> "list | None":
             block = cp.asarray(np.stack([cols[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
             copies = [block[r].copy() for r in range(len(group))]
         del block
-        budget = _budget(cp)
-        with _LOCK:
-            for j, dev in zip(group, copies):
-                out[j] = dev
-                if int(dev.nbytes) > budget:
-                    continue
-                if keys[j] in _STORE:
-                    _BYTES[0] -= int(_STORE[keys[j]][2].nbytes)
-                _STORE[keys[j]] = (weakref.ref(owners[j], _dropper(keys[j])), probes[j], dev)
-                _BYTES[0] += int(dev.nbytes)
-            while _BYTES[0] > budget and len(_STORE) > 1:
-                _BYTES[0] -= int(_STORE.popitem(last=False)[1][2].nbytes)  # evict-ok: a miss uploads the column again
+        _store_copies(group, copies, keys, owners, probes, out, _budget(cp))
         del copies
         pool.free_all_blocks()  # the staging block is not kept: only the stored columns hold device memory
     return out
 
 
-def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None) -> Any:
-    """The ``(n, k)`` device matrix of the columns ``names`` of the pandas ``frame`` (column ``j`` is ``frame[names[j]]``), assembled on the device from the stored columns; ``None`` when the store does
+def frame_tags(frame: Any, names: Sequence[Any]) -> "list | None":
+    """The ``tags`` of :func:`frame_columns` for the columns ``names`` of ``frame``: ``(rows signature, name)`` each when the frame is a tagged copy of the fit's row subsample, else ``None``."""
+    token = frame.attrs.get(ROWS_ATTR) if hasattr(frame, "attrs") else None
+    return None if token is None else [(token, str(c)) for c in names]
+
+
+def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None, rows: bool = False) -> Any:
+    """The ``(n, k)`` device matrix (``(k, n)`` with ``rows``) of the columns ``names`` of the pandas ``frame`` (column ``j`` is ``frame[names[j]]``), assembled on the device from the stored columns; ``None`` when the store does
     not apply (the caller builds and uploads the host matrix). The matrix is a fresh array in the caller's pool; the stored columns stay."""
     try:
         import cupy as cp
 
+        if not frame_fits(len(frame), frame.shape[1], np.dtype(dtype).itemsize if dtype is not None else 4):
+            return None
         views = [frame[c].to_numpy() for c in names]
     except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None
-    cols = frame_columns(views, dtype)
+    try:
+        cols = frame_columns(views, dtype, frame_tags(frame, names))
+    except Exception as exc:  # a column that does not cast (nullable dtype with NA), a device fault: the caller uploads the host matrix
+        logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
+        return None
     if cols is None:
         return None
+    if rows:
+        return cp.stack(cols, axis=0)
     return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
+
+
+_MATRICES: "dict[int, tuple]" = {}  # id(owner of a host matrix) -> (weak reference to the owner, weak reference to the frame, column names, dtype, shape, strides, data address of the registered view)
+
+
+def _matrix_forgetter(key: int) -> "Callable[[Any], None]":
+    """The weakref callback that forgets the registration ``key`` when its host matrix dies."""
+    return lambda ref: _forget_matrix(key, ref)
+
+
+def _forget_matrix(key: int, ref: Any) -> None:
+    """Weakref callback: forget the registration of a collected host matrix (only when it is still the one this reference made)."""
+    with _LOCK:
+        ent = _MATRICES.get(key)
+        if ent is not None and ent[0] is ref:
+            del _MATRICES[key]
+
+
+def register_matrix(host: np.ndarray, frame: Any, names: Sequence[Any]) -> None:
+    """Record that column ``j`` of the host matrix ``host`` (rows, columns) is ``frame[names[j]]`` in the dtype of ``host``: the key ``(frame, column name)`` of its columns. Sites that upload a block of ``host``
+    (:func:`upload_block`) then read the stored device columns of the frame instead of crossing the bus again. A no-op unless the store is on; a matrix that is not 2-D, a frame that cannot be weakly
+    referenced or a name count that differs from the column count are ignored."""
+    if host.ndim != 2 or len(names) != host.shape[1] or not frame_fits(host.shape[0], host.shape[1], host.dtype.itemsize):
+        return
+    root = _root(host)
+    try:
+        frame_ref = weakref.ref(frame)
+    except TypeError:
+        return
+    key = id(root)
+    entry = (weakref.ref(root, _matrix_forgetter(key)), frame_ref, tuple(names), host.dtype, host.shape, host.strides, int(host.__array_interface__["data"][0]))
+    with _LOCK:
+        _MATRICES[key] = entry
+
+
+def columns_of(block: np.ndarray) -> "tuple[Any, tuple, Any] | None":
+    """``(frame, names, dtype)`` of the registered matrix whose whole-height column slice ``block`` is, with ``names`` those of the block's columns; ``None`` when ``block`` is not such a slice (a row slice, a
+    copy, another dtype or layout)."""
+    if block.ndim != 2:
+        return None
+    root = _root(block)
+    with _LOCK:
+        ent = _MATRICES.get(id(root))
+    if ent is None or ent[0]() is not root:
+        return None
+    _, frame_ref, names, dtype, shape, strides, addr = ent
+    frame = frame_ref()
+    col_stride = int(strides[1])
+    off = int(block.__array_interface__["data"][0]) - addr
+    if frame is None or block.dtype != dtype or block.strides != strides or block.shape[0] != shape[0] or col_stride <= 0 or off < 0 or off % col_stride:
+        return None
+    c0 = off // col_stride
+    return (frame, names[c0 : c0 + block.shape[1]], dtype) if c0 + block.shape[1] <= shape[1] else None
+
+
+def select_columns(host: np.ndarray, idx: Any) -> np.ndarray:
+    """``np.ascontiguousarray(host[:, idx])`` that stays registered: the copy is recorded under the names of the columns it holds."""
+    sub = np.ascontiguousarray(host[:, idx])
+    if _enabled():
+        got = columns_of(host)
+        if got is not None:
+            register_matrix(sub, got[0], [got[1][int(j)] for j in np.arange(host.shape[1])[idx]])
+    return sub
+
+
+def matches_frame(columns: Sequence[np.ndarray], frame: Any, names: Sequence[Any]) -> bool:
+    """Whether the host ``columns`` still hold the values of ``frame[names]``: a sample of their rows is compared with the frame (a matrix edited in place after registration, or a column a frame computes on
+    demand, is not served from the frame)."""
+    if not len(columns) or len(columns) != len(names):
+        return False
+    n = int(columns[0].shape[0])
+    rows = np.unique(np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(np.intp))
+    try:
+        for col, name in zip(columns, names):
+            have = np.asarray(frame[name].to_numpy())[rows].astype(col.dtype, copy=False)
+            if not np.array_equal(have, np.asarray(col)[rows], equal_nan=col.dtype.kind == "f"):
+                return False
+    except Exception as exc:  # a name the frame lost: not served from the frame
+        logger.debug("frame store: columns not comparable (%s: %s)", type(exc).__name__, exc)
+        return False
+    return True
+
+
+def device_block(block: np.ndarray) -> Any:
+    """The ``(n, w)`` device matrix of ``block``, a whole-height column slice of a registered host matrix, assembled from the stored device columns of the frame; ``None`` when the store does not apply
+    (off, a block that is not a registered slice, a frame that changed): the caller uploads ``block``."""
+    if not _enabled():
+        return None
+    got = columns_of(block)
+    if got is None or block.shape[1] == 0:
+        return None
+    frame, names, dtype = got
+    if not matches_frame([block[:, j] for j in range(block.shape[1])], frame, names):
+        return None
+    return frame_matrix(frame, names, dtype)
+
+
+def upload_block(cp: Any, host: np.ndarray, c0: int, c1: int) -> Any:
+    """The device copy of the columns ``c0:c1`` of ``host`` (rows, columns), C-contiguous: the frame store's when ``host`` is a registered frame matrix, else the upload of ``np.ascontiguousarray(host[:, c0:c1])``."""
+    sl = host[:, c0:c1]
+    dev = device_block(sl)
+    return dev if dev is not None else cp.asarray(np.ascontiguousarray(sl))
 
 
 def mi_block(frame: Any, names: Sequence[str], dtype: Any) -> Any:
@@ -195,10 +357,11 @@ def clear_frame_store() -> None:
     """Drop every stored column and return the pool's memory (call at the end of an FE step, with the operand cache)."""
     with _LOCK:
         _STORE.clear()
+        _MATRICES.clear()
         _BYTES[0] = 0
         pool = _POOL.get("pool")
     if pool is not None:
         pool.free_all_blocks()
 
 
-__all__ = ["clear_frame_store", "frame_columns", "frame_matrix", "mi_block"]
+__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_fits", "frame_matrix", "frame_tags", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]

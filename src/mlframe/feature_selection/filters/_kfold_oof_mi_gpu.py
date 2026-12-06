@@ -18,6 +18,8 @@ from typing import Any, Optional
 import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 
+from ._fe_frame_device_store import upload_block
+
 logger = logging.getLogger(__name__)
 
 
@@ -71,7 +73,7 @@ def held_on_device(*arrays: np.ndarray) -> Iterator[None]:
         for a in arrays:
             room = pool_room_bytes(cp) - 4 * sum(int(h.nbytes) for h in held.values())
             if a.size and a.ndim == 2 and id(a) not in held and 4 * int(a.nbytes) <= room:
-                held[id(a)] = cp.asarray(np.ascontiguousarray(a))
+                held[id(a)] = upload_block(cp, a, 0, int(a.shape[1]))  # the frame store's columns when ``a`` is a registered frame matrix
     except Exception as exc:  # no device or no room: every fold uploads its own slices
         log_throttle(logger, "_kfold_oof_mi_gpu.held_on_device", logging.INFO, "k-fold OOF MI: the matrix is not held on the device (%s: %s)", type(exc).__name__, exc)
         held = {}

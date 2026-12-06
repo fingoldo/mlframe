@@ -36,6 +36,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
+from mlframe.feature_selection.filters._fe_frame_device_store import device_block, select_columns
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,24 @@ def _block_width(n: int, k: int) -> int:
     if room <= 0:
         return k
     return max(1, min(k, max(32, int(room // (4 * max(1, n) * 8)))))
+
+
+def _resident_baseline_available() -> bool:
+    """Whether the resident raw-baseline MI may run: the strict-residency switch is on and cupy imports (otherwise the caller runs the exact host ``_mi_classif_batch``)."""
+    try:
+        from ._gpu_strict_fe import fe_gpu_resident_raw_baseline_enabled
+
+        if not fe_gpu_resident_raw_baseline_enabled():
+            return False
+    except Exception as e:
+        log_throttle(logger, "_resident_raw_mi.enabled_check", logging.WARNING, "resident_raw_baseline_mi: fe_gpu_resident_raw_baseline_enabled() check failed, caller falls back to the exact host _mi_classif_batch: %s", e)
+        return False
+    try:
+        import cupy  # noqa: F401 - availability probe; crit_float_dtype() imports cupy lazily
+    except ImportError as _exc:
+        logger.debug("resident_raw_baseline_mi fell back to its default after %s", type(_exc).__name__)
+        return False
+    return True
 
 
 def resident_raw_baseline_mi(
@@ -79,18 +98,7 @@ def resident_raw_baseline_mi(
     Returns a host ``(k,)`` double precision MI array, OR ``None`` when STRICT-residency is off / cupy is unavailable /
     any cupy fault - in which case the caller MUST fall back to the EXACT host ``_mi_classif_batch`` (the
     byte-identical default path)."""
-    try:
-        from ._gpu_strict_fe import fe_gpu_resident_raw_baseline_enabled
-
-        if not fe_gpu_resident_raw_baseline_enabled():
-            return None
-    except Exception as e:
-        log_throttle(logger, "_resident_raw_mi.enabled_check", logging.WARNING, "resident_raw_baseline_mi: fe_gpu_resident_raw_baseline_enabled() check failed, caller falls back to the exact host _mi_classif_batch: %s", e)
-        return None
-    try:
-        import cupy  # noqa: F401 - availability probe; crit_float_dtype() imports cupy lazily
-    except ImportError as _exc:
-        logger.debug("resident_raw_baseline_mi fell back to its default after %s", type(_exc).__name__)
+    if not _resident_baseline_available():
         return None
     try:
         host = np.ascontiguousarray(np.asarray(mat, dtype=_crit_np_dtype()))
@@ -133,7 +141,7 @@ def resident_raw_baseline_mi(
         if todo.size == 0:
             return out
         if todo.size < k:
-            host = np.ascontiguousarray(host[:, todo])
+            host = select_columns(host, todo)
             _names = tuple(_names[j] for j in todo) if (_names is not None and len(_names) == k) else None
             role_key = (role_key, "unknown_columns", tuple(int(j) for j in todo[:8]), int(todo.size))
         width = _block_width(n, int(todo.size))
@@ -141,7 +149,9 @@ def resident_raw_baseline_mi(
             j1 = min(int(todo.size), j0 + width)
             names_b = _names[j0:j1] if (_names is not None and len(_names) == todo.size) else None
             key_b = role_key if (j0 == 0 and j1 == todo.size) else (role_key, j0, j1)
-            Xd = assemble_resident_matrix(host[:, j0:j1] if (j0 or j1 < todo.size) else host, names_b, key_b, dtype=crit_float_dtype())
+            Xd = device_block(host[:, j0:j1])  # the frame store's columns when ``host`` is a registered frame matrix
+            if Xd is None:
+                Xd = assemble_resident_matrix(host[:, j0:j1] if (j0 or j1 < todo.size) else host, names_b, key_b, dtype=crit_float_dtype())
             if rank_binning:
                 from ._gpu_resident_rank_bin import plugin_mi_classif_batch_rank_cuda_resident
 

@@ -54,6 +54,14 @@ def _mean_filled_columns(X: Any, cols: Sequence[str], dt: Any) -> list:
     return columns
 
 
+def _stored_finite_block(cp: Any, X: Any, names: list, dt: Any) -> Any:
+    """The ``(n, k)`` device matrix of the columns ``names`` from the frame store, or ``None`` when the store does not hold them or one has a non-finite value (the host mean fill then applies)."""
+    from ._fe_frame_device_store import frame_matrix
+
+    M = frame_matrix(X, names, dt)
+    return M if M is not None and bool(cp.isfinite(M).all()) else None
+
+
 def adaptive_degree_cells_on_device(
     X: Any, cols: Sequence[str], y_arr: np.ndarray, degree_range: tuple, basis: str, nbins: int
 ) -> "tuple[list, list, np.ndarray] | None":
@@ -100,7 +108,9 @@ def adaptive_degree_cells_on_device(
 
         def block_cells(lo: int, hi: int) -> "list | None":
             """``(column, degree, basis, MI)`` of the usable cells of the columns ``lo:hi`` (columns numbered as in ``cols``), or ``None`` when a routing is degenerate."""
-            M = cp.asarray(stack_columns(columns[lo:hi]), dtype=dt)
+            M = _stored_finite_block(cp, X, list(cols[lo:hi]), dt)
+            if M is None:
+                M = cp.asarray(stack_columns(columns[lo:hi]), dtype=dt)
             if basis == "auto":
                 chosen = _gpu_route_bases_batched(cp, M, y_route, list(evaluable_bases()), tuple(degree_range), robust_axis=robust)
                 if any(c is None for c in chosen):

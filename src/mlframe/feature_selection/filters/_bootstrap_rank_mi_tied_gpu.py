@@ -21,6 +21,7 @@ from typing import Optional
 
 import numpy as np
 
+from ._device_blocks import upload_codes_widened
 from ._ktc_fallback import device_from_rows
 
 from ._kernel_types import render
@@ -317,7 +318,7 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
             nl = n_levels[local].astype(np.int32)
             width = _block_width(kernel, _launch_shared_bytes(nl, 8, int(n_bins), n_classes), m_max)
             shared = _launch_shared_bytes(nl, width // 32, int(n_bins), n_classes)
-            rk_dev = cp.asarray(np.ascontiguousarray(rk[local]).astype(np.int16))
+            rk_dev = upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
             nl_dev = cp.asarray(nl)
             res = cp.zeros((n_rep, local.size), dtype=cp.float64)  # Intentional float64: MI statistic matrix
             sub = int(max(_MIN_SUB_BLOCK, min(local.size, _GATHER_BYTES // max(1, 2 * n_rep * m_max))))

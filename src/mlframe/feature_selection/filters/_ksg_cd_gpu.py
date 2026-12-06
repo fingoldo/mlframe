@@ -21,6 +21,7 @@ import numpy as np
 
 
 from ._device_sort_safe import device_argsort, device_room, device_exclusive
+from ._fe_frame_device_store import upload_block
 from ._gpu_resident_select_kernels import _transpose_to_cm
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._kernel_types import render
@@ -283,7 +284,7 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
         partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: double-precision accumulator / output buffer: sums keep full precision
         sum_m = np.empty(n_cols, dtype=np.float64)  # Intentional float64: the statistic of the blocks
         for c0 in range(0, n_cols, block):
-            xd = _transpose_to_cm(cp.asarray(np.ascontiguousarray(X[:, c0 : c0 + block])))
+            xd = _transpose_to_cm(upload_block(cp, X, c0, c0 + block))  # the frame store's columns when X is a registered frame matrix
             x64 = _prepare_block_device(cp, xd, draw_dev, keep_idx)
             del xd
             width = x64.shape[0]

@@ -28,6 +28,7 @@ from mlframe.utils.array_shape import size_of
 from pyutilz.performance.gpu_hw_launch import block_size_for
 import pandas as pd
 
+from ._fe_frame_device_store import frame_matrix
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -206,16 +207,25 @@ def _candidate_blocks(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[fl
         return np.ascontiguousarray(X[cols[s0 : s0 + step]].to_numpy(dtype=src_dtype).T)
 
     starts = list(range(0, len(cols), step))
+    first = frame_matrix(X, cols[:step], src_dtype)  # the frame store's columns when it serves this frame: no host block is built or sent
+    use_store = first is not None
     prefetch = ThreadPoolExecutor(max_workers=1)  # the next block is prepared on the host while the device scores the current one
     try:
-        pending = prefetch.submit(_host_block, starts[0])
+        pending = None if use_store else prefetch.submit(_host_block, starts[0])
         for k, s0 in enumerate(starts):
             part = cols[s0 : s0 + step]
-            host = pending.result()
-            if k + 1 < len(starts):
-                pending = prefetch.submit(_host_block, starts[k + 1])
-            src = cp.asarray(host)
-            del host
+            if use_store:
+                dev = first if k == 0 else frame_matrix(X, part, src_dtype)
+                src = cp.ascontiguousarray(dev.T) if dev is not None else cp.asarray(_host_block(s0))
+                first = None
+                del dev
+            else:
+                assert pending is not None  # the host path submits the first block before the loop
+                host = pending.result()
+                if k + 1 < len(starts):
+                    pending = prefetch.submit(_host_block, starts[k + 1])
+                src = cp.asarray(host)
+                del host
             out = cp.empty((len(part) * per_source, n), dtype=cp.float32)
             threads = block_size_for(kernel, work_items=n)
             kernel((min(1024, (n + threads - 1) // threads), len(part) * len(periods)), (threads,), (src, p_dev, np.int64(n), np.int32(len(periods)), out))

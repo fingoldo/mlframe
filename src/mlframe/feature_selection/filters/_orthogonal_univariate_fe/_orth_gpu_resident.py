@@ -163,7 +163,7 @@ def _uplift_scores_frame(names: list, name_src: list, raw_mi_map: dict, eng_mi: 
     return scores
 
 
-def _used_operand_matrix(_Mr: Any, used_idx: list, used_x: list, used_src: list) -> Any:
+def _used_operand_matrix(_Mr: Any, used_idx: list, used_x: list, used_src: list, frame: Any = None) -> Any:
     """Operand matrix of the surviving columns: a device slice of the routing matrix when present, else assembled from per-column resident operands."""
     from .._fe_resident_operands import assemble_resident_matrix
 
@@ -186,12 +186,12 @@ def _used_operand_matrix(_Mr: Any, used_idx: list, used_x: list, used_src: list)
         # same-fit caller later requesting the same column at float64 - without ever re-uploading the
         # whole (n, n_used) matrix as one un-deduped blob (the prior behaviour here).
         M = assemble_resident_matrix(
-            None, used_src, ("orth_used_M", tuple(used_src)), dtype=crit_float_dtype(), columns=used_x,
+            None, used_src, ("orth_used_M", tuple(used_src)), dtype=crit_float_dtype(), columns=used_x, frame=frame,
         )
     return M
 
 
-def _gpu_route_candidate_bases(cp: Any, cand_x: list, cand_cols: list, basis: str, y: Any, _ya: np.ndarray, degrees: Any, ra: bool) -> tuple:
+def _gpu_route_candidate_bases(cp: Any, cand_x: list, cand_cols: list, basis: str, y: Any, _ya: np.ndarray, degrees: Any, ra: bool, frame: Any = None) -> tuple:
     """Opt-in GPU routing of every candidate column's basis; returns ``(gpu_routed, resident_matrix)`` (both None when routing is off, inapplicable or failed)."""
     from .._fe_resident_operands import resident_operand, assemble_resident_matrix
     from . import evaluable_bases
@@ -218,7 +218,7 @@ def _gpu_route_candidate_bases(cp: Any, cand_x: list, cand_cols: list, basis: st
                 # Column j is the raw column verbatim -> same bytes -> selection-equivalent; a name/shape
                 # mismatch or cupy fault falls back to the whole-matrix upload.
                 _Mr = assemble_resident_matrix(
-                    None, cand_cols, ("orth_Mr", tuple(cand_cols)), dtype=crit_float_dtype(), columns=cand_x,
+                    None, cand_cols, ("orth_Mr", tuple(cand_cols)), dtype=crit_float_dtype(), columns=cand_x, frame=frame,
                 )
                 # _yc is the FIT-CONSTANT routing target, re-uploaded per orth-family call (a fresh cp.asarray
                 # each time). Route through the content-keyed resident cache so it uploads ONCE per fit and
@@ -302,7 +302,7 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
         from .._fe_usability_signal import _crit_np_dtype
         _rm_dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
         raw_mat = assemble_resident_matrix(
-            X[raw_cols].to_numpy(dtype=_rm_dt), raw_cols, ("orth_raw_mat", tuple(raw_cols)), dtype=_rm_dt,
+            X[raw_cols].to_numpy(dtype=_rm_dt), raw_cols, ("orth_raw_mat", tuple(raw_cols)), dtype=_rm_dt, frame=X,
         )
     code = _BASIS_CODE
     # Routing + skips run on the HOST (cheap njit / moment fingerprint), mirroring the host builder;
@@ -312,7 +312,7 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
     if not cand_x:
         return None, [], _empty
     from .._gpu_resident_fe import _gpu_evaluate_basis_matrix
-    _gpu_routed, _Mr = _gpu_route_candidate_bases(cp, cand_x, cand_cols, basis, y, _ya, degrees, ra)
+    _gpu_routed, _Mr = _gpu_route_candidate_bases(cp, cand_x, cand_cols, basis, y, _ya, degrees, ra, frame=X)
     used_x: list = []
     used_bases: list = []
     used_src: list = []
@@ -337,7 +337,7 @@ def _gpu_build_and_score_univariate(X, cols, degrees, basis, y, nbins):
     # ONE H2D of the (n, n_used) operand matrix, then ONE vectorised preprocess+Clenshaw per (basis, robust)
     # group/degree. When GPU routing already uploaded the candidate matrix, REUSE it (device slice, no second
     # H2D) - in residency mode the operands are already on the GPU; re-uploading would be a redundant copy.
-    M = _used_operand_matrix(_Mr, used_idx, used_x, used_src)
+    M = _used_operand_matrix(_Mr, used_idx, used_x, used_src, frame=X)
     if _blocked:
         return _build_and_score_in_blocks(cp, M, used_bases, used_src, list(degrees), ra, raw_mat, raw_cols, y_gpu, nbins, _ymin, _ncls, code)
     eng_mat, meta = _gpu_evaluate_basis_matrix(cp, M, used_bases, list(degrees), robust_axis=ra)

@@ -167,7 +167,7 @@ def _device_candidates(X: "pd.DataFrame", cols: Sequence[str], rows: np.ndarray,
         columns = list(fe_stack_rows([fe_column_values(X, c) for c in names], dtype))  # contiguous rows: the form the operand cache hashes
         got = warp_scores_device(
             columns, names, None if len(rows) == n_total else rows, target_arrays, codes, ky, fold,
-            n_folds=N_FOLDS, n_bins=N_BINS, shrink=SHRINK, mi_bins=N_MI_BINS, min_rows=_MIN_ROWS, few_cap=FEW_CLASSES_MAX, bulk_trim=BULK_TRIM,
+            n_folds=N_FOLDS, n_bins=N_BINS, shrink=SHRINK, mi_bins=N_MI_BINS, min_rows=_MIN_ROWS, few_cap=FEW_CLASSES_MAX, bulk_trim=BULK_TRIM, frame=X,
         )  # fmt: skip
         if got is None:
             return None
