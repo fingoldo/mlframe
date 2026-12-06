@@ -146,13 +146,20 @@ def _forget_hash(key: int, ref: Any) -> None:  # called as partial(key)(ref)
 _PROBE_POINTS = 257
 
 
+@functools.lru_cache(maxsize=64)
+def _probe_index(n: int) -> Any:
+    """The ~257 evenly spaced element positions (first and last included) probed in an operand of ``n`` elements; they depend on ``n`` alone."""
+    return _np.unique(_np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(_np.intp))
+
+
 def _content_probe(host: Any) -> bytes:
     """Bytes of ~257 evenly spaced elements (incl. first and last): a cheap O(1) check that catches an in-place refill of a memoized operand."""
     n = int(host.size)
     if n == 0:
         return b""
-    idx = _np.unique(_np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(_np.intp))
-    return bytes(host.flat[idx].tobytes())
+    idx = _probe_index(n)
+    flat = host.reshape(-1) if host.flags["C_CONTIGUOUS"] else host.flat  # a view for a contiguous array, never a copy of the whole operand
+    return bytes(flat[idx].tobytes())
 
 
 def _content_hash_memoized(host: Any) -> int:
