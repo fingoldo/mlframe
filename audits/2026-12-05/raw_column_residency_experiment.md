@@ -88,3 +88,5 @@ serve takes the host ranks as before. The rounding and digit columns of the nume
 `_fe_cells_device` too (`_elementwise`). 100000 x 1000 default: H2D 3890 -> 3554 MB, D2H 865 MB, selection [2, 3, 4], out-of-memory messages unchanged (2).
 
 Wall regression found and fixed (2026-12-06): the first form of `_build_elementwise` made the rounding and digit cells column by column (about ten small launches per column, 11 s of `cells_block` in a fit) and the wall of 100000 x 1000 went from 203-209 s to 240-258 s. The cells of one (kind, parameter) are now made in one launch set over all their columns: `cells_block` 15.8 -> 6.1 s, wall back to 207 s (two plain runs), H2D 3554 MB.
+
+`_pair_admission_batch._resident_codes` (2026-12-06) uploads only the columns the blocks read (anchors and candidates, through `_ResidentColumns`) instead of the whole code matrix: 223 -> 202 MB, H2D 3554 -> 3532 MB, wall 206 s; most columns are read, so the gain is small. Sharing the matrix between the admission and the relaxation pass would hold 111 MB more of VRAM and is not done.
