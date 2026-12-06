@@ -28,6 +28,7 @@ def _isolated_governor(monkeypatch):
     monkeypatch.setattr(governor, "_clearers", [])
     monkeypatch.delenv("MLFRAME_META_CACHE_MB", raising=False)
     monkeypatch.delenv("PYTEST_XDIST_WORKER_COUNT", raising=False)
+    monkeypatch.delenv("MLFRAME_META_ASSUME_FREE_MB", raising=False)
 
 
 def _free_memory(monkeypatch, available_bytes: int) -> None:
