@@ -86,6 +86,6 @@ Generated from each report's `**Disposition**` line: OPEN is recorded as TODO an
 | **RESOLVED** | F03 | `family_gate_statistics_critique.md` | Sequential stopping (Besag-Clifford style) |
 | **RESOLVED** | F04 | `family_gate_statistics_critique.md` | Early rejection changes the level only if its premise fails |
 | **RESOLVED** | F05 | `family_gate_statistics_critique.md` | Table floor is a nearest-neighbour lookup, not a test |
-| **PARTIAL** | F06 | `family_gate_statistics_critique.md` | Possible leakage through configuration construction |
+| **DOC** | F06 | `family_gate_statistics_critique.md` | Possible leakage through configuration construction |
 | **RESOLVED** | F07 | `family_gate_statistics_critique.md` | Overall level is a union over gates |
 | **RESOLVED** | F08 | `family_gate_statistics_critique.md` | Regression test for the level |
