@@ -77,7 +77,7 @@ def _kernel(cp: Any, real: str) -> Any:
     """The fused kernel compiled for ``real``; only ``"double"`` is requested (see the module docstring)."""
     with _CACHE_LOCK:
         if real not in _MODULES_BY_REAL:
-            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"score_pairs_{real}")
+            _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("1e300", "1e30f" if real == "float" else "1e300"), options=("--std=c++14",)).get_function(f"score_pairs_{real}")
         return _MODULES_BY_REAL[real]
 
 

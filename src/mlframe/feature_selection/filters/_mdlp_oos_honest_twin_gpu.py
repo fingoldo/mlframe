@@ -288,7 +288,7 @@ def _mods(cp: Any, real: str) -> dict:
     """The kernels compiled for ``real``, one module per type."""
     with _CACHE_LOCK:
         if real not in _MODULES:
-            mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real).replace("1e300", "1e30f" if real == "float" else "1e300"), options=("--std=c++14",))
             names = ("holdout_keys", "lower_rank", "pair_keys", "mark_hold", "hold_gather", "decode_keys", "unique_flags", "oos_cuts_split_par")
             _MODULES[real] = {n: mod.get_function(n) for n in names}
         return _MODULES[real]  # type: ignore[no-any-return]

@@ -31,7 +31,6 @@ extern "C" __global__ void plain_null_mi_maxt(
     const long long b = job / k;
     const long long j = job - b * k;
     const int nx = n_x[j];
-    const int cells = nx * n_y;
     extern __shared__ int joint[];
     for (int c = threadIdx.x; c < n_x_max * n_y; c += blockDim.x) joint[c] = 0;
     __syncthreads();

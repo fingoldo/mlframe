@@ -306,8 +306,6 @@ extern "C" __global__ void honest_null_fused(
 #endif
         }
         if (HN_STOP == 3) return;
-        {REAL}* Sl_w = Sl + (long long)w * ntA;
-        {REAL}* Sr_w = Sr + (long long)w * ntA;
         long long* st_ts = st + (long long)w * 5 * max_nodes;
         long long* st_te = st_ts + max_nodes;
         long long* st_hs = st_ts + 2 * max_nodes;
