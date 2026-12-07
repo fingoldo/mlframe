@@ -256,7 +256,7 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
         for s in pending:
             values[s][b] = scorer_call(s, xb, yb, int(random_state) + b)
     for s in SCORER_NAMES:
-        per_scorer[s] = _compute_lcb(values[s] if s in values else pre[s])
+        per_scorer[s] = _compute_lcb(values[s] if s in values else (pre or {})[s])
     return per_scorer
 
 
