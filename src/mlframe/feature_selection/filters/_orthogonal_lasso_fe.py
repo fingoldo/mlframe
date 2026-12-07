@@ -307,7 +307,7 @@ def hybrid_orth_mi_lasso_fe(
         scores : the full Lasso-coef ranking DataFrame (winners + rejects).
     """
     engineered = generate_univariate_basis_features(
-        X, cols=cols, degrees=degrees, basis=basis,
+        X, cols=cols, degrees=degrees, basis=basis, y=y,
     )
     if engineered.empty:
         return X, pd.DataFrame(columns=[

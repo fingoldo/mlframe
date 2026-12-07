@@ -559,7 +559,12 @@ def _generate_univariate_basis_features_impl(
                 continue
         return cells
 
-    _run_columns_with_heavy_tail_flags(X, cols, [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)], _one_column, out_cols)
+    _host_cols = [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)]
+    logger.info(
+        "generate_univariate_basis_features: %d of %d columns built on the device, %d on the host (%d with an aux pool); basis=%r routing=%r",
+        len(_device_cells), len(cols), len(_host_cols), len(cols) - len(_host_cols) - len([c for c in cols if c in _device_cells]), basis, basis_routing,
+    )
+    _run_columns_with_heavy_tail_flags(X, cols, _host_cols, _one_column, out_cols)
     return fe_frame_from_columns(out_cols, X.index)
 
 

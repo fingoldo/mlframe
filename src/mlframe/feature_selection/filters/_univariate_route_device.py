@@ -107,7 +107,13 @@ def route_columns_on_device(
         log_throttle(logger, "univariate_route_device_imports", logging.DEBUG, "device routing of the univariate columns unavailable (%s: %s)", type(exc).__name__, exc)
         return {}
     n = len(X)
-    if y is None or aux_pool is not None or not fe_gpu_resident_basis_mi_enabled() or not fe_gpu_routing_enabled() or not use_device_cells(n, operands=(X,)):
+    _gates = {"y_given": y is not None, "no_aux_pool": aux_pool is None}
+    if all(_gates.values()):
+        _gates.update(resident_basis_mi=fe_gpu_resident_basis_mi_enabled(), routing=fe_gpu_routing_enabled())
+    if all(_gates.values()):
+        _gates["device_cells"] = use_device_cells(n, operands=(X,))
+    if not all(_gates.values()):
+        log_throttle(logger, "univariate_route_device_gate", logging.INFO, "device routing of the univariate columns declined by gate(s) %s", [k for k, v in _gates.items() if not v])
         return {}
     bases = list(evaluable_bases())
     if any(b not in device_bases() for b in bases):

@@ -528,7 +528,7 @@ def hybrid_orth_mi_jmim_fe(
         scores : the full ranking DataFrame (winners + rejects).
     """
     engineered = generate_univariate_basis_features(
-        X, cols=cols, degrees=degrees, basis=basis,
+        X, cols=cols, degrees=degrees, basis=basis, y=y,
     )
     empty_cols = [
         "engineered_col", "source_col",
