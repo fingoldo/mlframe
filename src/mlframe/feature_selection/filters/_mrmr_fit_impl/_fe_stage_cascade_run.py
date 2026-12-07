@@ -37,6 +37,8 @@ def _run_four_stages_together(self, stages, after_early_a, _y_np, _X_step_input,
     # dev box (four stages' buffers ran the host out of pinned memory), so the default keeps early_a ahead of the three concurrent cascades.
     # Re-measured at 100000 x 100 after the slot-pool fixes (pinned staging now falls back to pageable uploads instead of failing), one process, pairs in opposite
     # orders: 91.5 / 115.5 s with early_a beside the others against 94.1 / 101.4 s with early_a first; the streamed MI still lost its pinned staging, so it stays opt-in.
+    # Re-measured 2026-12-07 at 100000 x 1000 on the 4 GB card: 315.4 s, H2D 5948 MB, 19 out-of-memory tracebacks with early_a beside the others against 252.7 s, H2D 3696 MB, 1 with early_a first;
+    # the four stages' device buffers do not fit the card, so it stays opt-in.
     dominant: dict = {}
 
     def _keep(outcomes: list) -> int:
