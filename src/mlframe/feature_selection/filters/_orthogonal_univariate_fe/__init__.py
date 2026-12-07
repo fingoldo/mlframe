@@ -469,6 +469,8 @@ def _generate_univariate_basis_features_impl(
     from .._univariate_route_device import route_columns_on_device
 
     # The routing of all eligible columns in one device pass when the signal router applies (a column it cannot route is decided by the host router below).
+    # Whether the device pass runs at all is the kernel-tuning cache's answer (``use_device_cells``, entry ``fe_basis_cells_device``, asked inside ``route_columns_on_device``); this switch only turns off building the cells of the
+    # routed columns in that same pass (``=0`` builds them on the host), a diagnostic opt-out.
     _cells_on_device = os.environ.get("MLFRAME_UNIVARIATE_CELLS_DEVICE", "1").strip() != "0"
     # the cells of the device-routed columns are built on the device too (float32; selection-equivalent to the host cells, see ``build_cells_on_device``), from the block that routed them
     _device_cells: dict = {}
