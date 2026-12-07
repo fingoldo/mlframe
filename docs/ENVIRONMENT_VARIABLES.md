@@ -53,9 +53,9 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_BENCH_OUT` | — | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/_bench_out.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/_bench_out.py#L16) |
 | `MLFRAME_BENCH_WAIT_COOL_C` | — | [src/mlframe/feature_selection/_benchmarks/profiling/all_families_wall.py](../src/mlframe/feature_selection/_benchmarks/profiling/all_families_wall.py#L91) |
 | `MLFRAME_BENCH_WORKERS` | — | [src/mlframe/feature_selection/_benchmarks/fs_hybrid/_runner_pool.py](../src/mlframe/feature_selection/_benchmarks/fs_hybrid/_runner_pool.py#L69) |
-| `MLFRAME_BINAGG_DEVICE_PERMS_MIN_ROWS` | `'2000000'` | [src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py](../src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py#L573) |
-| `MLFRAME_BINAGG_GATE_BLOCK` | `''` | [src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py](../src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py#L700) |
-| `MLFRAME_BINAGG_NULL_BATCHED` | `'1'` | [src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py](../src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py#L586) |
+| `MLFRAME_BINAGG_DEVICE_PERMS_MIN_ROWS` | `''` | [src/mlframe/feature_selection/filters/_binagg_perms_ktc.py](../src/mlframe/feature_selection/filters/_binagg_perms_ktc.py#L79) |
+| `MLFRAME_BINAGG_GATE_BLOCK` | `''` | [src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py](../src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py#L695) |
+| `MLFRAME_BINAGG_NULL_BATCHED` | `'1'` | [src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py](../src/mlframe/feature_selection/filters/_binned_numeric_agg_resident.py#L581) |
 | `MLFRAME_BIN_CODES_F32E_V2` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_discretize.py](../src/mlframe/feature_selection/filters/_gpu_resident_discretize.py#L268) |
 | `MLFRAME_BOOTSTRAP_BACKEND` | `'threading'` | [src/mlframe/evaluation/bootstrap.py](../src/mlframe/evaluation/bootstrap.py#L417) |
 | `MLFRAME_BOOTSTRAP_RANK_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_bootstrap_rank_mi_gpu.py](../src/mlframe/feature_selection/filters/_bootstrap_rank_mi_gpu.py#L291) |

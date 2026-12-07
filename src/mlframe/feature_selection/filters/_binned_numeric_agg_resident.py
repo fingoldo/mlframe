@@ -566,16 +566,11 @@ def build_binagg_oof_matrix_gpu(
     return block
 
 
-def _device_perms_min_rows() -> int:
-    """Rows from which the binned-agg null draws its permutations on the device (``MLFRAME_BINAGG_DEVICE_PERMS_MIN_ROWS``, default 2 million; 0 always, a huge value never)."""
-    import os
+def _device_perms(n_rows: int) -> bool:
+    """Whether the binned-aggregate null draws its permutations on the device: the kernel-tuning cache (``fe_binagg_perms_device``), or ``MLFRAME_BINAGG_DEVICE_PERMS_MIN_ROWS`` as an integer row count."""
+    from ._binagg_perms_ktc import use_device_perms
 
-    raw = os.environ.get("MLFRAME_BINAGG_DEVICE_PERMS_MIN_ROWS", "2000000")
-    try:
-        return int(raw)
-    except ValueError:
-        log_throttle(logger, "binagg_device_perms_min_rows_invalid", logging.WARNING, "MLFRAME_BINAGG_DEVICE_PERMS_MIN_ROWS=%r is not an integer; using the default 2000000", raw)
-        return 2_000_000
+    return use_device_perms(int(n_rows))
 
 
 def _batched_null_max(cp: Any, mat_gpu: Any, y_gpu: Any, _yi: np.ndarray, _ymin: int, _ncls: int, nbins: int, rng: Any) -> "Optional[np.ndarray]":
@@ -593,7 +588,7 @@ def _batched_null_max(cp: Any, mat_gpu: Any, y_gpu: Any, _yi: np.ndarray, _ymin:
         # the same permutations in the same order as the eager stack drew them, but one block at a time (the stack was 16 GB at 10 million rows)
         n_rows = int(_yi.size)
         rng_tag = repr(rng.bit_generator.state)  # the generator's state before any draw: equal states draw equal permutations
-        if n_rows >= _device_perms_min_rows():
+        if _device_perms(n_rows):
             # long frames: the host draw (0.6 s per permutation of 10 million rows, one thread, the device idle) is the cost of this null; the permutations are drawn on the
             # device from one seed taken from ``rng`` (0.12 s each). They are other permutations than the host stream's, so the null maxima differ by permutation noise.
             dev_rs = cp.random.RandomState(int(rng.integers(0, 2**62)))
@@ -607,7 +602,7 @@ def _batched_null_max(cp: Any, mat_gpu: Any, y_gpu: Any, _yi: np.ndarray, _ymin:
             # the caller passes a freshly seeded generator, so every block of candidates is scored against the same permutations: the packed labels are reused across blocks
             from mlframe.utils.disk_cache import hash_array_content
 
-            labels_key = ("binagg", hash_array_content(np.ascontiguousarray(_yi)), int(_ymin), int(_ncls), n_rows >= _device_perms_min_rows(), _LOCAL_GATE_NULL_PERMUTATIONS, rng_tag)
+            labels_key = ("binagg", hash_array_content(np.ascontiguousarray(_yi)), int(_ymin), int(_ncls), _device_perms(n_rows), _LOCAL_GATE_NULL_PERMUTATIONS, rng_tag)
             return null_max_mi_perms_gpu(cp, x_cm, interior, y_shift, perms, int(nbins), int(_ncls), labels_key=labels_key)
         finally:
             if perms.drawn():
