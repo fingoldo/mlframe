@@ -280,6 +280,11 @@ def _rff_analytic_mixed_partial_energy_gram(rbf, ridge, Xs: np.ndarray, pairs, c
     on_device = rff_gram_energies_device(rbf, ridge, Xs, pairs, chunk)
     if on_device is not None:
         return on_device
+    return _rff_gram_energies_host(rbf, ridge, Xs, pairs, chunk)
+
+
+def _rff_gram_energies_host(rbf, ridge, Xs: np.ndarray, pairs, chunk: int = 1024):
+    """The Gram-matrix energies of :func:`_rff_analytic_mixed_partial_energy_gram` on the host (BLAS): the twin the device kernel is swept against."""
     W = rbf.random_weights_
     b = rbf.random_offset_
     D = W.shape[1]

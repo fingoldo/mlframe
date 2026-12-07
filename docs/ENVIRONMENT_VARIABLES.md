@@ -157,7 +157,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_EARLY_A_PART2_CONCURRENT` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_early_a.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_early_a.py#L110) |
 | `MLFRAME_FE_EDGE_BINNING` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_mi_backends.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_mi_backends.py#L106) |
 | `MLFRAME_FE_FAMILY_RSS` | `''` | [src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py](../src/mlframe/feature_selection/_benchmarks/profiling/rss_scale_fit.py#L351) |
-| `MLFRAME_FE_FRAME_STORE` | `'auto'` | [src/mlframe/feature_selection/filters/_fe_frame_device_store.py](../src/mlframe/feature_selection/filters/_fe_frame_device_store.py#L52) |
+| `MLFRAME_FE_FRAME_STORE` | `'auto'` | [src/mlframe/feature_selection/filters/_fe_frame_device_store.py](../src/mlframe/feature_selection/filters/_fe_frame_device_store.py#L53) |
 | `MLFRAME_FE_FUSION_AB` | `'1'` | [src/mlframe/feature_selection/filters/_gpu_resident_materialise.py](../src/mlframe/feature_selection/filters/_gpu_resident_materialise.py#L767) |
 | `MLFRAME_FE_FUSION_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_fe_additive_fusion_ktc.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion_ktc.py#L96) |
 | `MLFRAME_FE_FUSION_MAX_ROWS` | `250000` | [src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py](../src/mlframe/feature_selection/filters/_fe_additive_fusion_gpu_resident.py#L165) |
@@ -432,7 +432,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_REGRESSION_RECALIBRATION` | `''` | [src/mlframe/training/core/_phase_finalize_calibration.py](../src/mlframe/training/core/_phase_finalize_calibration.py#L380) |
 | `MLFRAME_RETENTION_NULL_MAX_ROWS` | `'250000'` | [src/mlframe/feature_selection/filters/_fe_retention_subsumption.py](../src/mlframe/feature_selection/filters/_fe_retention_subsumption.py#L173) |
 | `MLFRAME_RFECV_CB_CACHED_BORDERS` | `'1'` | [src/mlframe/feature_selection/wrappers/rfecv/_cb_border_cache.py](../src/mlframe/feature_selection/wrappers/rfecv/_cb_border_cache.py#L97) |
-| `MLFRAME_RFF_GRAM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py](../src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py#L33) |
+| `MLFRAME_RFF_GRAM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py](../src/mlframe/feature_selection/filters/_rff_gram_energy_gpu.py#L32) |
 | `MLFRAME_ROBUST_AXIS` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L64) |
 | `MLFRAME_ROBUST_MEAN_PARALLEL_MIN_N` | `50000` | [src/mlframe/core/robust_location.py](../src/mlframe/core/robust_location.py#L40) |
 | `MLFRAME_ROBUST_WARP_FIT` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L401) |
