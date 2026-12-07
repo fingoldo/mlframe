@@ -40,7 +40,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Why it is costly:** the KTC `choose()` is memoised per dims (`_unary_elementwise_tuning.py:117-125` docstring), so the per-call saving is a lookup, not a sweep. The strided column write is the larger cost, and its size depends on the buffer layout, which I did not verify (`transformed_vars` is allocated outside this function).
 **Fix:** resolve the backend once per `(n, location)` before the variable loop, and write columns into a Fortran-ordered buffer or into a contiguous scratch that is copied once. Verify the allocation layout first.
 **Bench:** `bench_pairs_setup_unary.py`: 100000 x 100 operands, all plain unaries, time of `check_prospective_fe_pairs` setup with the current vs a hoisted backend choice.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). `transformed_vars` is a C-ordered `(n, n_unique_keys)` float32 (`_pairs_core_parts.py:343`) and the pair kernels read it row-wise. Filling 100 columns of 100000 rows strided costs 0.103 s against 0.0045 s into a `(K, n)` buffer, once per setup; a transpose back into the C-ordered buffer would cost about what the strided fill does, so the layout change buys nothing. The backend choice per column is a memoised lookup of the same order as HOST-7 (microseconds per column).
 
 ### HOST-4 — permutation labels materialised as `(K, n)` int64 with a double copy  [P2, memory]
 **Where:** `_permutation_null.py:513` (`_sequential_label_shuffles`) and `:827` (the triple variant): `y_perm = np.ascontiguousarray(classes_y).astype(np.int64).copy()`, then `y_perms = np.empty((k, n), dtype=np.int64)` (`:514`, `:828`), filled in a `for` loop.
@@ -72,7 +72,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Why it is costly:** the cost is not measured. With thousands of raw pairs it is worth one measurement.
 **Fix:** `functools.lru_cache` on `(n, K)` inside the function, or hoist the call out of the per-pair loop when `n` and `K` are constant across the pair loop.
 **Bench:** time 10000 calls of `_tuned_noise_gate_backend(100000, 100)` against a local dict memo.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). `_tuned_noise_gate_backend(100000, 100)` costs 17.9 us per call (10000 calls after warm-up); thousands of raw pairs are tens of milliseconds, below the run-to-run spread, so an `lru_cache` would not be visible.
 
 ### HOST-8 — float64 scalar division in the float32 materialise kernel  [P3]
 **Where:** `_pairs_materialise.py:115`, `:138`, `:183`, `:205`, `:222`, `:243`, `:398-424`: `np.float32(np.float64(a) / (np.float64(b) if b != zero else 1e-9))`.
