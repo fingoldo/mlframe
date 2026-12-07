@@ -41,8 +41,8 @@
 | DONE | ORCH-2 | P2 | Per-pair Python loop in the prevalence debias, once per FE step | 3b6dacfc9: vectorised under-sample guard, test_undersample_guarded_bias.py |
 | REJECTED | ORCH-3 | P2 | Whole-frame copies and column-at-a-time DataFrame inserts in the FE materialise path | py-spy: the named insert sites are 0 to 1 samples of 4336; pandas block manager 2.35 percent in total |
 | REJECTED | ORCH-4 | P2 | Fixed per-call overhead on small fits: planner solve, machine probe, thread pools | A/B 10000 x 5: planner on 21.2 s, off 21.1 s |
-| TODO | ORCH-5 | P3 | Dominance check on the serial path at 100k rows scores every column at full length |  |
-| TODO | ORCH-6 | P3 | Full-matrix code copy in every materialise call |  |
+| REJECTED | ORCH-5 | P3 | Dominance check on the serial path at 100k rows scores every column at full length | 0.60 s total, screen would save ~0.2 s |
+| REJECTED | ORCH-6 | P3 | Full-matrix code copy in every materialise call | 36 ms per 100 MB append, 4 sites |
 | REJECTED | ORCH-7 | P2 | Serial host phases between the hybrid lanes and the group-2 stages | g2 phases ~1 s; the gap is planner waves |
 | TODO | ORCH-8 | P3 | Process-wide edge-job count without a lock on the read |  |
 | TODO | ORCH-9 | P3 | Stage-state merge uses O(n*m) identity-or-equality scans |  |

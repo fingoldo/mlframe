@@ -46,7 +46,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **Bench:** `fit_transfers.py 10000 5` with `MLFRAME_FE_PLANNER=0` and `=1`, cProfile filtered to `plan`, `probe_machine`, `map_on_edge_pool`; 3 runs each, same process, alternating order.
 
 ### ORCH-5 — Dominance check on the serial path at 100k rows scores every column at full length  [P3, 100k x 1000]
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). `dominant_candidate` on a 100000 x 1000 float32 pandas frame takes 0.60 s warm (the linear estimate of 1.5 s was high). Screening on a 65536-row sample from 100000 rows would save a fraction of that, at most about 0.2 s of a 250 s fit, while changing the verdict path that the PLAN-SPEED-15 fixtures pin; not worth the equivalence risk.
 **Where:** `_fe_dominant_candidate.py:47-48` (`_SCREEN_ROWS = 65_536`, `_SCREEN_MIN_ROWS = 4 * _SCREEN_ROWS`), `_fe_dominant_candidate.py:121-127` (`_screened` returns all names below `_SCREEN_MIN_ROWS`); call at `_fe_stage_cascade_run.py:182`.
 **What:** The screen only runs from 262 144 rows. At 100 000 rows every numeric column of the frame (raw plus engineered) is scored at full length on the single serial thread between early_a and the later cascades.
 **Why:** Serial and device-idle. The 2026-11-09 tracker measured 0.22 s for 150 columns x 100 000 rows after the buffer fix (`audits/2026-11-09/_TRACKER.md:965`); at 1000 columns that scales to roughly 1.5 s (linear estimate, unverified). The screen itself is prior work (PLAN-SPEED-15, `audits/2026-11-23/_TRACKER.md:473`); only its threshold is re-opened here.
@@ -54,7 +54,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **Test:** `test_dominant_screen_same_verdict_at_100k` — the verdict with the screen equals the verdict without it on the 100 000-row fixtures of PLAN-SPEED-15.
 
 ### ORCH-6 — Full-matrix code copy in every materialise call  [P3, 100k x 1000]
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). Appending 5 columns to a 100000 x 1000 int8 code matrix copies 100 MB in 0.036 s (hstack, mean of 5). There are four call sites (`_step_score_parts2.py` 547 and 671, `_cluster_aggregate.py` 691, `_group2.py` 89), each reached once per FE step or stage, so about 0.1 to 0.2 s per fit; preallocating spare capacity would touch the code-matrix ownership of every consumer for that.
 **Where:** `discretization/_code_dtype.py:52-` (`append_code_columns` returns `np.append`-style new array), called at `_mrmr_fe_step/_step_score_parts2.py` (escalation block around line 530, fused block around line 670, and the unary/binary survivor block) — 3 call sites in `_mrmr_fe_step` and `_mrmr_fit_impl`.
 **What:** Each call rebuilds the whole int code matrix (n x p, int8 or int16) to add a few columns.
 **Why:** At 100 000 x 1000 int8 that is 100 MB copied per call, several calls per FE step. Unverified magnitude (memory bandwidth, expected tens of ms per call).
