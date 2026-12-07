@@ -9,7 +9,7 @@
 | REJECTED | CORE-2 | P2 | Per-round Python fan-out over every candidate in `score_candidates` | py-spy: skip loop 0 samples, score_candidates 3.25 percent (evaluate_candidate 2.77) |
 | TODO | CORE-3 | P3 | Local import executed per candidate inside `should_skip_candidate` |  |
 | DONE-PART | CORE-4 | P2 | Numba cache digest re-stats every dependency on every cache load | digest 2.26 s to 1.67 s, wall unchanged 21.0 s; real cost is the per-process `_facts` source read, FUTURE |
-| TODO | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread |  |
+| REJECTED | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread | A/B 10000 x 5: prewarm on 21.1 s, off 22.0 s |
 | DONE | CORE-6 | P2 | `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path | warning via log_throttle, test_ktc_entry_device_failure_is_visible.py |
 | TODO | CORE-7 | P3 | Uncached GPU probes on the fallback path |  |
 | TODO | CORE-8 | P3 | Object-column inf scan runs a Python per-cell loop on any non-string object column |  |

@@ -63,7 +63,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Fix:** none proposed without a measurement. Make the default decision from data: the existing env var gives the switch.
 **Bench:** `fit_transfers.py 10000 5` with `MLFRAME_IMPORT_PREWARM=0` against default, three alternating pairs in fresh processes (protocol of the 2026-11-21 note). Record fit wall, and time from import to first fit call.
 **Test:** `test_import_prewarm_thread_not_started_when_opted_out` — with `MLFRAME_IMPORT_PREWARM=0` the module must not start the thread (spy on `threading.Thread`); currently no test asserts the opt-out path.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED by A/B (`fit_transfers.py 10000 5`, warm, three alternating pairs: `MLFRAME_IMPORT_PREWARM=1` 21.0 / 21.3 / 21.1 s against `=0` 22.0 / 21.9 / 22.0 s; the import-time warm-up overlaps the fit set-up and saves about 0.9 s, so it stays on)
 
 ### CORE-6 — `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path  [P2, silent-failure class]
 **Where:** `_ktc_entry.py:74–81`: `try: if str(spec.choose(n_samples=...)) == "device": ... except Exception as exc: logger.debug("%s KTC choose failed (%s); host path", kernel_name, exc)`.
