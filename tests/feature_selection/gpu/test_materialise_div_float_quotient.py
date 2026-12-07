@@ -35,3 +35,24 @@ def test_div_equals_the_double_quotient_rounded_to_float(seed):
     got = cp.asnumpy(out)[:, 0]
     want = _reference(cols[0], cols[1])
     assert np.array_equal(got.view(np.uint32), want.view(np.uint32))
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+def test_ratio_abs_in_single_precision_stays_within_one_float_ulp_of_the_double_quotient(seed):
+    """``a / (|b| + 1)`` is computed in single precision on the device; against the double-precision value rounded to float it differs by at most one ulp, non-finite values are scrubbed to 0."""
+    rng = np.random.default_rng(seed)
+    n = 60000
+    cols = rng.standard_normal((2, n)).astype(np.float32) * np.exp(rng.uniform(-20, 20, (2, n))).astype(np.float32)
+    cols[:, ::97] = np.nan
+    cols[0, 5::101] = 0.0
+    cols[1, 7::103] = -1.0  # |b| + 1 = 2 exactly
+    tv = cp.asarray(np.ascontiguousarray(cols.T))
+    out = M._fe_materialise_block_gpu(tv, np.array([0], dtype=np.int64), np.array([1], dtype=np.int64), np.array([8], dtype=np.int8))
+    got = cp.asnumpy(out)[:, 0]
+    with np.errstate(all="ignore"):
+        want = (cols[0].astype(np.float64) / (np.abs(cols[1].astype(np.float64)) + 1.0)).astype(np.float32)
+    want = np.where(np.isfinite(want), want, np.float32(0.0)).astype(np.float32)
+    ok = np.abs(want) >= np.finfo(np.float32).tiny
+    ulp = np.spacing(np.abs(want[ok]))
+    assert np.all(np.abs(got[ok].astype(np.float64) - want[ok]) <= ulp), float(np.max(np.abs(got[ok].astype(np.float64) - want[ok]) / ulp))
+    assert np.all(np.isfinite(got))

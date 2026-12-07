@@ -33,7 +33,7 @@
 | REJECTED | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices | 8% / 2.6% on transposed write, sort dominates |
 | DONE-PART | HOST-6 | P2 | copula residual columns: scipy rank and numpy bins per column, y re-ranked per column | y rank memoised per NaN pattern (4 columns sharing a pattern: one y rank), test added; the per-column rank and bin count stay on scipy/numpy, loop reached only by NaN columns, no profile shows it |
 | REJECTED | HOST-7 | P3 | kernel-tuning lookup per raw pair, not memoised per (n, K) | 17.9 us per call |
-| FUTURE | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel | no profile names the kernel |
+| DONE | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel | device kernels: op 3 correctly rounded float quotient (bit-equal), op 8 in single precision (within one ulp); fit 100000 x 500 selects the same 3 columns, 124.9 s against 140.0 s, GPU 34.8 against 31.5 percent; host njit kernel unchanged |
 | DONE | HOST-9 | P3 | bootstrap fallback re-gathers the resample for each scorer | one gather per draw |
 | REJECTED | HOST-10 | P3 | njit kernel defined inside a lazy getter, with fastmath | NaN propagates as numpy; cache reused |
 | REJECTED | HOST-11 | P3 | `_xi` and `_copula` per-block Python loops | note only, nothing to measure |
