@@ -504,10 +504,10 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
 
     The batched CMI without a conditioning code is the marginal MI with the Miller-Madow term, the value of the per-column call (to rounding)."""
     try:
-        from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
+        from ._mi_greedy_cmi_fe_steps import _cmi_candidates_on_device
 
         n = int(length_of(y_bin))
-        if len(cols) < 2 or not _cmi_gpu_enabled(n=n, p=len(cols), min_p=2):
+        if len(cols) < 2 or not _cmi_candidates_on_device(n=n, p=len(cols), min_p=2):
             return None
         from ._fe_batched_mi import batched_cmi_gpu
 

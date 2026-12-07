@@ -187,7 +187,8 @@ def _collect_relevant_halves(
     y_dense: np.ndarray, seed: int,
 ) -> list:
     """Candidate additive halves: engineered features with a recipe and continuous values whose relevance MI clears their permutation floor."""
-    from ._mi_greedy_cmi_fe import _cmi_from_binned, _cmi_gpu_enabled
+    from ._mi_greedy_cmi_fe import _cmi_from_binned
+    from ._mi_greedy_cmi_fe_steps import _cmi_candidates_on_device
     from ._fe_cmi_redundancy_gate import _conditional_perm_null
 
     # Candidate halves: engineered features just admitted that have BOTH a replayable
@@ -201,7 +202,7 @@ def _collect_relevant_halves(
     _collect_engineered_candidates(newly_engineered_names, engineered_recipes, engineered_continuous, n_rows, raw_name_set, nbins, _pre)
     _mis = None
     try:
-        if _cmi_gpu_enabled() and len(_pre) > 1:
+        if _cmi_candidates_on_device(n=int(n_rows), p=len(_pre)) and len(_pre) > 1:
             from ._binned_numeric_agg_batches import _free_device_bytes, _free_host_bytes, rows_per_batch
             from ._fe_batched_mi import batched_cmi_gpu
 

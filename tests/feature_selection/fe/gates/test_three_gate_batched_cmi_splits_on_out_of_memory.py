@@ -7,6 +7,7 @@ back to one launch set per column. Every column's CMI is independent of the othe
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from mlframe.feature_selection.filters import _fe_batched_mi_blocks as blocks
 from mlframe.feature_selection.filters import _mi_greedy_cmi_fe_steps as steps
@@ -62,3 +63,11 @@ def test_the_swept_candidate_batch_crossover_routes_the_block_to_the_device_with
     assert got is not None and calls == [6]
     monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: False)
     assert gate._cmi_gate_scores_batched(mat, y, y) is None
+
+
+@pytest.mark.parametrize("strict,swept", [(True, False), (False, True), (True, True), (False, False)])
+def test_candidate_batch_gate_is_strict_or_the_swept_crossover(monkeypatch, strict, swept):
+    """``_cmi_candidates_on_device`` is true when STRICT holds or the swept crossover chooses the device, and false only when both decline."""
+    monkeypatch.setattr(steps, "_cmi_gpu_enabled", lambda **_k: strict)
+    monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: swept)
+    assert steps._cmi_candidates_on_device(n=50000, p=100) is (strict or swept)

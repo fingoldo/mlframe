@@ -416,6 +416,12 @@ def _cmi_candidate_batch_on_device(*, n: int, p: int) -> bool:
         return False
 
 
+def _cmi_candidates_on_device(*, n: int, p: int, min_p: Optional[int] = None) -> bool:
+    """Whether a batch of ``p`` candidate columns over ``n`` rows is scored by the batched device CMI: STRICT (the per-call shape floors of ``_cmi_gpu_enabled``) or the swept candidate-batch crossover of
+    :func:`_cmi_candidate_batch_on_device`, which holds without STRICT. The batched pass counts the same partitions as the host loop, so the scores equal the host's to rounding."""
+    return _cmi_gpu_enabled(n=n, p=p, min_p=min_p) or _cmi_candidate_batch_on_device(n=n, p=p)
+
+
 _CARD_MAX_CACHE: dict = {}
 
 
@@ -598,7 +604,7 @@ def _greedy_cmi_fe_constr_step2_rng_raw_small(cand_names, rng_floor, y_bin, z_jo
         # CMI in ONE batched_cmi_gpu workload instead of a per-candidate loop. The floor is the 0.95 quantile
         # (order-independent) -> selection-equivalent. Per-candidate loop fallback on any error / GPU-off.
         try:
-            if _cmi_gpu_enabled(n=int(y_shuf.size), p=len(sample_names)) and len(sample_names) > 1:
+            if _cmi_candidates_on_device(n=int(y_shuf.size), p=len(sample_names)) and len(sample_names) > 1:
                 from mlframe.feature_selection.filters._fe_batched_mi import batched_cmi_gpu
 
                 _zc = z_joint_dev if z_joint_dev is not None else (z_joint if (z_joint is not None and z_joint.size > 0) else None)
@@ -675,7 +681,7 @@ def _batched_cmi_argmax(st, _scan, _have_z, y_bin, z_joint_dev, z_joint, _host_b
     best_cmi = -1.0
     _batched_done = False
     try:
-        if _cmi_gpu_enabled(n=int(y_bin.shape[0]), p=len(_scan)) and len(_scan) > 1:
+        if _cmi_candidates_on_device(n=int(y_bin.shape[0]), p=len(_scan)) and len(_scan) > 1:
             from mlframe.feature_selection.filters._fe_batched_mi import batched_cmi_gpu, cmi_device_argmax
 
             import cupy as _cp

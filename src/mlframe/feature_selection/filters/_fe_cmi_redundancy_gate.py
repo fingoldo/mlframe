@@ -411,9 +411,9 @@ def _gate_round_batched(g: Any, _rem_list: list, _z_scored: Any, quantile: float
     _round_floor: dict = {}
     _round_cards: dict = {}  # nm -> (k_z, k_xz, k_yz, k_xyz) from the batched return_cards workload
     try:
-        from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
+        from ._mi_greedy_cmi_fe_steps import _cmi_candidates_on_device
 
-        if _cmi_gpu_enabled(n=int(y_dense.shape[0]), p=len(_rem_list)) and len(_rem_list) > 1:
+        if _cmi_candidates_on_device(n=int(y_dense.shape[0]), p=len(_rem_list)) and len(_rem_list) > 1:
             from ._fe_batched_mi import batched_cmi_gpu
 
             # RESIDENT candidate-matrix build: when every round candidate has a device-resident code
