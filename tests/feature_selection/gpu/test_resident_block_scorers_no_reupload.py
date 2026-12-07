@@ -79,3 +79,42 @@ def test_plug_in_operand_without_a_resident_block_is_the_host_block():
 
     X = np.zeros((10, 3), dtype=np.float32)
     assert auto._plug_in_operand(X, None) is X
+
+
+def test_resample_is_cut_on_the_device_from_the_stored_columns(monkeypatch):
+    """A resample of columns the frame store holds is cut on the device (the rows of the stored columns), equal to the host block, and nothing is uploaded but the index."""
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+    from mlframe.feature_selection.filters import _orth_auto_scorer_fe as auto
+
+    rng = np.random.default_rng(3)
+    n, k = 12000, 10
+    cols = [rng.standard_normal(n).astype(np.float32) for _ in range(k)]
+    tags = [("test-rows", f"c{j}") for j in range(k)]
+    assert store.frame_columns(cols, np.float32, tags) is not None
+    idx = rng.integers(0, n, 3000)
+    monkeypatch.setattr(auto, "_device_block_wanted", lambda n_rows: True)
+    sizes = []
+    real = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the bytes of every host array that goes up."""
+        if isinstance(a, np.ndarray):
+            sizes.append(a.nbytes)
+        return real(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    got = auto._gathered_device_block(cols, tags, idx)
+    assert got is not None and got.shape == (k, idx.size)
+    assert max(sizes, default=0) <= idx.nbytes
+    np.testing.assert_array_equal(cp.asnumpy(got), np.stack([c[idx] for c in cols]))
+
+
+def test_resample_without_stored_columns_or_tags_is_left_to_the_upload(monkeypatch):
+    """No tags, or columns the store does not hold: ``None``, and nothing is stored for the lookup."""
+    from mlframe.feature_selection.filters import _orth_auto_scorer_fe as auto
+
+    monkeypatch.setattr(auto, "_device_block_wanted", lambda n_rows: True)
+    cols = [np.arange(500, dtype=np.float32) for _ in range(3)]
+    idx = np.arange(100)
+    assert auto._gathered_device_block(cols, None, idx) is None
+    assert auto._gathered_device_block(cols, [("never-stored", f"c{j}") for j in range(3)], idx) is None

@@ -267,12 +267,7 @@ def _device_block(block: np.ndarray) -> "object | None":
     The ``(n, k)`` block is uploaded as it is and transposed on the device by the coalesced tiled kernel: transposing it on the host cost 14 ms at 30000 rows and 134 ms at 100000 for each scorer that did it."""
     if block.dtype != np.float32 or not np.isfinite(block).all():
         return None
-    from ._orthogonal_copula_gpu import use_device as copula_on
-    from ._orthogonal_xi_gpu import use_device as xi_on
-    from ._tail_dependence_gpu import use_device as tail_on
-    from ._ksg_cd_gpu import use_device as ksg_on
-
-    if not (xi_on(int(block.shape[0])) or copula_on(int(block.shape[0])) or tail_on(int(block.shape[0])) or ksg_on(int(block.shape[0]))):
+    if not _device_block_wanted(int(block.shape[0])):
         return None
     try:
         import cupy as cp
@@ -283,6 +278,42 @@ def _device_block(block: np.ndarray) -> "object | None":
         return device_block
     except Exception as exc:
         log_throttle(logger, "orth_auto_scorer.device_block", logging.WARNING, "resample upload failed (%s: %s); the scorers use the host", type(exc).__name__, exc)
+        return None
+
+
+def _device_block_wanted(n_rows: int) -> bool:
+    """Whether a scorer that reads the resample as one resident ``(k, n)`` block (xi, copula MI, tail dependence, KSG) is routed to the device for ``n_rows`` rows."""
+    from ._ksg_cd_gpu import use_device as ksg_on
+    from ._orthogonal_copula_gpu import use_device as copula_on
+    from ._orthogonal_xi_gpu import use_device as xi_on
+    from ._tail_dependence_gpu import use_device as tail_on
+
+    return bool(xi_on(n_rows) or copula_on(n_rows) or tail_on(n_rows) or ksg_on(n_rows))
+
+
+def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) -> "object | None":
+    """The ``(k, len(idx))`` block of the resample ``idx`` of ``columns`` cut on the device from the columns the frame store already holds (looked up by ``tags``; nothing is uploaded and nothing is stored), or ``None``
+    when ``tags`` is missing, the store lacks a column or the device is not wanted: the caller then uploads the host block."""
+    if tags is None or not columns or not _device_block_wanted(len(idx)):
+        return None
+    try:
+        import cupy as cp
+
+        from ._fe_frame_device_store import frame_columns
+
+        dt = _crit_np_dtype()
+        if np.dtype(dt) != np.float32:
+            return None
+        stored = frame_columns(columns, dt, tags, lookup_only=True)
+        if stored is None:
+            return None
+        idx_d = cp.asarray(np.ascontiguousarray(idx, dtype=np.int64))
+        out = cp.empty((len(stored), len(idx)), dtype=cp.float32)
+        for j, col in enumerate(stored):
+            cp.take(col, idx_d, out=out[j])
+        return out
+    except Exception as exc:
+        log_throttle(logger, "orth_auto_scorer.gathered_block", logging.WARNING, "device cut of the resample failed (%s: %s); the host block is uploaded", type(exc).__name__, exc)
         return None
 
 
@@ -307,7 +338,7 @@ _BOOTSTRAP_KERNELS_WARM = False  # set after the first batched bootstrap of the 
 _BATCHED_BOOTSTRAP_SCORERS = ("plug_in", "ksg", "copula", "dcor", "hsic", "xi", "tail_dep")
 
 
-def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, hyper: dict) -> "dict | None":
+def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, hyper: dict, tags: "list | None" = None) -> "dict | None":
     """``{scorer: (len(columns), len(boot_idx)) values}`` of the column-separable scorers, one batched call per bootstrap resample.
 
     Each value equals the per-column scorer call on that column and resample: the batch kernels are the ones the per-column calls route to (plug-in, copula, xi, dCor, HSIC), and the KSG batch draws
@@ -349,7 +380,9 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         block = stack_columns([np.asarray(c[idx], dtype=dt) for c in columns])
         yb = y_arr[idx]
         seed = int(random_state) + b
-        dev = _device_block(block)
+        dev = _gathered_device_block(columns, tags, idx)
+        if dev is None:
+            dev = _device_block(block)
         # Only the plug-in and KSG batches reach numba ``parallel=True`` kernels, which must be entered by one thread at a time (see ``mlframe._numba_parallel_guard``); the copula, xi, dCor and HSIC
         # batches are numpy / scipy / serial njit and overlap across the pool threads.
         if labels_are_integer:
@@ -397,7 +430,7 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
 _BOOTSTRAP_BLOCK_BYTES = 64 * 1024 * 1024
 
 
-def _batched_bootstrap_values_in_column_blocks(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, hyper: dict) -> "dict | None":
+def _batched_bootstrap_values_in_column_blocks(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, hyper: dict, tags: "list | None" = None) -> "dict | None":
     """:func:`_batched_bootstrap_values` over column blocks sized by ``_BOOTSTRAP_BLOCK_BYTES``: the scorers are column-separable (each column's value depends on that column, the resample and its seed
     only), so the blocks laid side by side are the values of one call, and the host and the device never hold more than one block of each resample (a 1000-column frame of a million rows was a 4 GB block)."""
     if not columns:
@@ -405,10 +438,10 @@ def _batched_bootstrap_values_in_column_blocks(columns: list, y_arr: np.ndarray,
     itemsize = int(np.dtype(_crit_np_dtype()).itemsize)
     width = max(1, _BOOTSTRAP_BLOCK_BYTES // max(1, len(boot_idx[0]) * itemsize)) if len(boot_idx) else len(columns)
     if len(columns) <= width:
-        return _batched_bootstrap_values(columns, y_arr, boot_idx, random_state, hyper)
+        return _batched_bootstrap_values(columns, y_arr, boot_idx, random_state, hyper, tags)
     parts = []
     for a in range(0, len(columns), width):
-        part = _batched_bootstrap_values(columns[a : a + width], y_arr, boot_idx, random_state, hyper)
+        part = _batched_bootstrap_values(columns[a : a + width], y_arr, boot_idx, random_state, hyper, None if tags is None else tags[a : a + width])
         if part is None:
             return None
         parts.append(part)
@@ -421,7 +454,7 @@ def _guarded_bootstrap_lcb(x, y_arr: np.ndarray, boot_idx: list, random_state: i
         return _bootstrap_lcb_per_scorer(x, y_arr, boot_idx, random_state, scorer_call, pre)
 
 
-def _bootstrap_lcb_tables(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, scorer_call: Callable, n_jobs: "int | None", hyper: "dict | None" = None) -> list:
+def _bootstrap_lcb_tables(columns: list, y_arr: np.ndarray, boot_idx: list, random_state: int, scorer_call: Callable, n_jobs: "int | None", hyper: "dict | None" = None, tags: "list | None" = None) -> list:
     """``_bootstrap_lcb_per_scorer`` of every column vector in ``columns``, in order.
 
     The columns are independent and every bootstrap seed is ``random_state + b``, so the tables do not depend on the order or the thread they are computed on: they are
@@ -437,7 +470,7 @@ def _bootstrap_lcb_tables(columns: list, y_arr: np.ndarray, boot_idx: list, rand
     if hyper is not None:
         # The batched scorers need all-finite columns: the finite columns are batched together and only a column with a missing value takes the per-column path (a single NaN column used to send every column there).
         finite_idx = [i for i, c in enumerate(columns) if np.isfinite(c).all()]
-        batched = _batched_bootstrap_values_in_column_blocks([columns[i] for i in finite_idx], y_arr, boot_idx, random_state, hyper) if finite_idx else None
+        batched = _batched_bootstrap_values_in_column_blocks([columns[i] for i in finite_idx], y_arr, boot_idx, random_state, hyper, None if tags is None else [tags[i] for i in finite_idx]) if finite_idx else None
         if batched is not None:
             for pos, i in enumerate(finite_idx):
                 precomputed[i] = {s: v[pos] for s, v in batched.items()}
@@ -563,7 +596,9 @@ def select_best_scorer_per_column(
     _batch_hyper = {"nbins": nbins, "n_neighbors": n_neighbors, "copula_n_bins": copula_n_bins, "dcor_n_sample": dcor_n_sample, "n_jobs": n_jobs}
     # Per-source baseline: { source_col: { scorer: lcb } }. Computed
     # ONCE per source - many engineered columns share the same source.
-    source_tables = _bootstrap_lcb_tables([raw_X[src].to_numpy(dtype=_crit_np_dtype()) for src in raw_cols], y_arr, boot_idx, random_state, _scorer_call, n_jobs, _batch_hyper)
+    from ._fe_frame_device_store import frame_tags
+
+    source_tables = _bootstrap_lcb_tables([raw_X[src].to_numpy(dtype=_crit_np_dtype()) for src in raw_cols], y_arr, boot_idx, random_state, _scorer_call, n_jobs, _batch_hyper, frame_tags(raw_X, raw_cols))  # the frame store holds the raw columns of the fit: a resample is cut from them on the device
     source_lcb = dict(zip(raw_cols, source_tables))
 
     per_scorer_max, per_scorer_scale = _per_scorer_headroom_scales(source_lcb, raw_cols)
