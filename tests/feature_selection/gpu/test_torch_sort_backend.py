@@ -91,3 +91,33 @@ def test_device_sort_routes_through_the_chosen_backend(monkeypatch):
     want = safe.device_argsort(x, axis=1)
     assert not calls
     np.testing.assert_array_equal(cp.asnumpy(got), cp.asnumpy(want))
+
+
+@pytest.mark.parametrize("own_stream", [False, True])
+def test_threads_sorting_at_once_get_cupys_order(own_stream):
+    """Several threads, each with a pool of its own, sort on the caller's stream (the legacy default stream, or one of their own) at the same time: every result is cupy's order, so the sort is ordered with the caller's work."""
+    import threading
+
+    if not ts.torch_sort_available():
+        pytest.skip("torch without a device")
+    errors: list = []
+
+    def work(seed: int) -> None:
+        """Sort 40 matrices with ties and compare each with cupy's order."""
+        try:
+            rng = np.random.default_rng(seed)
+            pool = cp.cuda.MemoryPool()
+            stream = cp.cuda.Stream(non_blocking=True) if own_stream else cp.cuda.Stream.null
+            with cp.cuda.using_allocator(pool.malloc), stream:
+                for _ in range(40):
+                    x = cp.asarray(np.round(rng.random((64, 20000)) * 100).astype("float32"))
+                    got = ts.torch_sorted(cp, x, 1, True)
+                    assert bool((got == cp.argsort(x, axis=1)).all())
+            cp.cuda.Device().synchronize()
+        except Exception as exc:  # collected for the main thread
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors

@@ -12,6 +12,7 @@ holds more than ``_CACHE_KEEP_BYTES``. ``stable=True`` gives the order of equal 
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any
 
 from mlframe.utils.log_throttle import log_throttle
@@ -40,6 +41,16 @@ def _torch() -> Any:
     return _STATE["torch"]
 
 
+def _stream_of_thread(torch: Any) -> Any:
+    """The torch stream the sorts of the calling thread run on (one per thread, made once): torch's scratch space is tied to its stream, and the legacy default stream the caller may be on is shared by every
+    thread, so the sort runs on a stream of its own and is ordered with the caller by events."""
+    local = _STATE.setdefault("local", threading.local())
+    stream = getattr(local, "stream", None)
+    if stream is None:
+        stream = local.stream = torch.cuda.Stream()
+    return stream
+
+
 def torch_sort_available() -> bool:
     """Whether :func:`torch_sorted` can run in this process."""
     return _torch() is not None
@@ -60,8 +71,16 @@ def torch_sorted(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
         ax = int(a.ndim) - 1
         idx = cp.empty(a.shape, dtype=cp.int64)
         vals = cp.empty(a.shape, dtype=a.dtype)
-        with torch.cuda.device(int(a.device.id)), torch.cuda.stream(torch.cuda.ExternalStream(int(cp.cuda.get_current_stream().ptr))):
+        mine = _stream_of_thread(torch)
+        caller = cp.cuda.get_current_stream()
+        ready = cp.cuda.Event()
+        ready.record(caller)
+        done = torch.cuda.Event()
+        with torch.cuda.device(int(a.device.id)), torch.cuda.stream(mine):
+            cp.cuda.runtime.streamWaitEvent(int(mine.cuda_stream), int(ready.ptr))  # the inputs are ready on the caller's stream
             torch.sort(torch.as_tensor(a, device="cuda"), dim=ax, stable=True, out=(torch.as_tensor(vals, device="cuda"), torch.as_tensor(idx, device="cuda")))
+            done.record(mine)
+        cp.cuda.runtime.streamWaitEvent(int(caller.ptr), int(done.cuda_event), 0)  # what the caller queues next waits for the sort
         if torch.cuda.memory_reserved() > _CACHE_KEEP_BYTES:
             torch.cuda.empty_cache()
         return idx if argsort else vals
