@@ -311,13 +311,14 @@ def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) 
         out = cp.empty((len(stored), len(idx)), dtype=cp.float32)
         for j, col in enumerate(stored):
             cp.take(col, idx_d, out=out[j])
-        return out
+        gathered: object = out
+        return gathered
     except Exception as exc:
         log_throttle(logger, "orth_auto_scorer.gathered_block", logging.WARNING, "device cut of the resample failed (%s: %s); the host block is uploaded", type(exc).__name__, exc)
         return None
 
 
-def _plug_in_operand(block: np.ndarray, dev: "object | None") -> object:
+def _plug_in_operand(block: np.ndarray, dev: "object | None") -> Any:
     """The matrix the plug-in MI of a resample reads: the ``(n, k)`` copy of the resident ``(k, n)`` block ``dev`` when the strict-resident MI takes this shape (the host block is not uploaded a second time), else the host ``block``."""
     if dev is None:
         return block
