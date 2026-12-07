@@ -23,7 +23,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Gate:** a nested `prange` under joblib threads deadlocks (the repo rule, `_pairs_materialise.py:86-93`). `_jmim_ktc` calls this from the threaded path, so the parallel kernel needs the `serial_main_thread` gate or a `nogil` serial variant for the threaded case.
 **Bench:** new `filters/_benchmarks/bench_jmim_host_fused.py`: 100000 x 40 refs x 150 candidates, serial vs fused, best-of-5 with the event recorder (NUMBA.md section 2 point 4), selected features compared.
 **Test:** `test_jmim_fused_min_matches_per_reference_loop` (equal minima on a support of 0, 1 and 5 members, and on an all-zero MI candidate that exercises the early exit).
-- **Disposition**: OPEN
+- **Disposition**: FUTURE (at 100000 rows the JMIM scores run on the device twin by the `fe_jmim_device` KTC entry, so the host loop is the sub-crossover and no-GPU path only and not on the 100000 x 1000 critical path; a fused prange kernel needs the `serial_main_thread` gate and a bench, `bench_jmim_host_fused.py`, once a CPU-only profile shows it)
 
 ### HOST-2 — KSG missing-value path copies the whole row block per column  [P2]
 **Where:** `_orthogonal_ksg_mi_fe.py:109-113` (`_ksg_mi_batch_with_missing`).
