@@ -8,7 +8,7 @@
 | REJECTED | CORE-1 | P2 | CMI prefill rebuilds all candidate keys and scans every (candidate, selected var) pair on every confirmation round | py-spy: prefill 0.53 percent |
 | REJECTED | CORE-2 | P2 | Per-round Python fan-out over every candidate in `score_candidates` | py-spy: skip loop 0 samples, score_candidates 3.25 percent (evaluate_candidate 2.77) |
 | REJECTED | CORE-3 | P3 | Local import executed per candidate inside `should_skip_candidate` | 0.66 us per call; lazy by design |
-| DONE-PART | CORE-4 | P2 | Numba cache digest re-stats every dependency on every cache load | digest 2.26 s to 1.67 s, wall unchanged 21.0 s; real cost is the per-process `_facts` source read, FUTURE |
+| DONE | CORE-4 | P2 | Numba cache digest re-stats every dependency on every cache load | digest memoised per process (2.26 s to 1.67 s, wall unchanged); parsed jit facts persisted between processes keyed by (mtime, size): time in `_facts` on a cold subpackage import 0.44 s to 0.20 s, tests added |
 | REJECTED | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread | A/B 10000 x 5: prewarm on 21.1 s, off 22.0 s |
 | DONE | CORE-6 | P2 | `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path | warning via log_throttle, test_ktc_entry_device_failure_is_visible.py |
 | REJECTED | CORE-7 | P3 | Uncached GPU probes on the fallback path | 0.083 us per probe |
