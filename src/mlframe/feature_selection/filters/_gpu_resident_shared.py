@@ -63,11 +63,11 @@ def _cuda_present() -> bool:
 def _gpu_min_free_vram_mb() -> int:
     """Minimum FREE device VRAM (MB) for the FE GPU paths to default ON. Below this the (n, K) FE matrices cannot
     fit and the GPU work stalls/OOM-falls-back while the (parallelized) CPU cores idle - so default to CPU instead.
-    Env-tunable ``MLFRAME_FE_GPU_MIN_FREE_VRAM_MB`` (default 1024). 0 disables the check (legacy: present-only gate)."""
+    Env-tunable ``MLFRAME_FE_GPU_MIN_FREE_VRAM_MB`` (default 0: each dispatch judges its own bytes against the free memory). 0 disables the check (legacy: present-only gate)."""
     from mlframe.utils.env_flags import env_int
 
     # ``MLFRAME_FE_GPU_MIN_FREE_MB`` is the documented knob shared with the other FE GPU gates; the longer name stays as an override for this gate.
-    shared = env_int("MLFRAME_FE_GPU_MIN_FREE_MB", 1024, minimum=0)
+    shared = env_int("MLFRAME_FE_GPU_MIN_FREE_MB", 0, minimum=0)
     return env_int("MLFRAME_FE_GPU_MIN_FREE_VRAM_MB", shared, minimum=0)
 
 

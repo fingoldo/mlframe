@@ -40,13 +40,13 @@ def _declined(caplog) -> list:
 
 
 def test_a_refusal_warns_with_the_numbers_and_still_returns_false(caplog):
-    """1.5 GiB free of 4 GiB with 1 GiB needed leaves 0.5 GiB against a 1 GiB cushion: refused, and the warning says how much was free, needed and required."""
+    """1.1 GiB free of 4 GiB with 1 GiB needed is below the need plus its margin: refused, and the warning says how much was free and needed."""
     with caplog.at_level(logging.WARNING, logger=v.logger.name):
-        ok = v.fe_gpu_has_vram_cushion(1024 * _MIB, free_b=1536 * _MIB, total_b=4096 * _MIB)
+        ok = v.fe_gpu_has_vram_cushion(1024 * _MIB, free_b=1100 * _MIB, total_b=4096 * _MIB)
     assert ok is False
     msgs = _declined(caplog)
     assert len(msgs) == 1
-    assert "1536 MiB free" in msgs[0] and "1024 MiB needed" in msgs[0] and "1024 MiB cushion" in msgs[0] and "4096 MiB" in msgs[0]
+    assert "1100 MiB free" in msgs[0] and "1024 MiB needed" in msgs[0] and "0 MiB cushion" in msgs[0] and "4096 MiB" in msgs[0]
 
 
 def test_a_granted_request_is_silent(caplog):

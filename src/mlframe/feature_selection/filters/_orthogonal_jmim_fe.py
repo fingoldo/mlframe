@@ -89,7 +89,8 @@ from __future__ import annotations
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 from typing import Any
 
@@ -203,31 +204,19 @@ def _bin_columns(
         ks.append(max(1, k))
     return bins, ks, names
 
-#: Smallest n x candidates x references for the device JMIM pass. Measured against the 8-thread host loop on idle cores (GTX 1050 Ti): 1M cells 0.010 vs
-#: 0.005 s, 20M 0.024 vs 0.017 s, 120M 0.059 vs 0.066 s, 674M 0.25 vs 0.40 s; the crossover sits near 100M, and in a fit the host loop shares the cores.
-_JMIM_DEVICE_MIN_CELLS = 100_000_000
-
-
 def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
     """``(K,)`` JMIM scores on the device: for every reference ``z`` the plug-in ``I((x, z); y) = H(x, z) + H(y) - H(x, z, y)`` of all candidates from the
     batched per-column joint entropies, clipped at 0 like ``_joint_mi_3d_njit``, and the minimum over the references (the host loop's early exit at 0 is
-    the minimum of the clipped values). Equal to the host up to summation order. ON by default (``MLFRAME_JMIM_DEVICE=0`` turns it off). Alone it only ties the
+    the minimum of the clipped values). Equal to the host up to summation order. Whether a call uses it is the kernel-tuning cache's answer (``_jmim_ktc.use_device_jmim``), asked by the caller. Alone it only ties the
     host (2026-11-03, 100k rows x 40 references x 150 candidates, warm: host 2.68 s, device 2.59 s), but in a full fit the host kernel competes with the other FE
     stages for the cores: warm all-families 100k x 100 fits, one process, pairs in opposite orders, 79.7 / 103.5 s with it against 91.2 / 102.6 s without. ``None`` when not used (off, no GPU, the plug-in MI dispatcher's choice is the host, or a fault)."""
-    import os
-
-    if os.environ.get("MLFRAME_JMIM_DEVICE", "1").strip() == "0" or not len(sel_bins) or not len(eng_bins):
+    if not len(sel_bins) or not len(eng_bins):
         return None
     try:
         from ._gpu_policy import cuda_available_for_run
 
         n = int(np.size(y_bin))
         if not cuda_available_for_run():
-            return None
-        # The work is n x candidates x references joint-entropy cells. The plug-in MI dispatcher's choice (lookup_mi_classif_backend) measures one MI per
-        # column, not this per-reference pass, and kept the host loop at 30000 rows x 210 candidates x 107 references (4.8 s of worker time in a warm
-        # 100k fit); only work too small to amortise the uploads stays on the host.
-        if n * len(eng_bins) * len(sel_bins) < _JMIM_DEVICE_MIN_CELLS:
             return None
         import cupy as cp
 
@@ -259,14 +248,16 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         for r0 in range(0, n_refs, per_chunk):
             r1 = min(n_refs, r0 + per_chunk)
             z_block = upload_codes_widened(cp, sel_bins[r0:r1], cp.int64)  # one copy for the chunk of references, over the bus as bytes when the codes fit and widened here
-            refs_dev = [(z_block[i], yd * int(kz_) + z_block[i]) for i, kz_ in enumerate(sel_ks[r0:r1])]
-            del z_block
+            yz_block = yd[None, :] * cp.asarray(np.asarray(sel_ks[r0:r1], dtype=np.int64))[:, None] + z_block  # the joint codes with y of the whole chunk in two launches, not two per reference
+            refs_dev = [(z_block[i], yz_block[i]) for i in range(r1 - r0)]
+            del yz_block
             for b0 in range(0, k, block):
                 b1 = min(k, b0 + block)
                 if held_x is not None:
                     Xd = held_x
                 else:
-                    Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
+                    # bytes when the codes fit (the histogram kernels read an eighth of the traffic per reference); the columns go up as rows and are transposed on the card, not in a host copy
+                    Xd = cp.ascontiguousarray(cp.asarray(np.stack(eng_bins[b0:b1]).astype(np.uint8 if kx <= 255 else np.int64, copy=False)).T)
                     if block >= k and n_refs > per_chunk:
                         held_x = Xd
                 for (zd, yz), kz_ in zip(refs_dev, sel_ks[r0:r1]):
@@ -306,6 +297,24 @@ def _jmim_min_score(x_c: np.ndarray, K_x: int, y_bin_c: np.ndarray, K_y: int, se
                 break
         score = float(best) if best != np.inf else 0.0
     return score
+
+
+def _jmim_scores_host(eng_bins, eng_ks, y_bin_c, K_y: int, sel_bins_c, sel_ks_arr, has_support: bool) -> list:
+    """JMIM scores of the candidates on the host: the njit kernel releases the GIL, so the candidates run side by side on the edge-jobs threads."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ._adaptive_nbins import _resolve_edge_jobs
+
+    def _candidate_score(j: int) -> float:
+        """JMIM score of engineered column ``j``."""
+        return _jmim_min_score(np.ascontiguousarray(eng_bins[j], dtype=np.int64), int(eng_ks[j]), y_bin_c, K_y, sel_bins_c, sel_ks_arr, has_support)
+
+    jobs = _resolve_edge_jobs(None, len(eng_bins))
+    if jobs > 1 and len(eng_bins) > 3:
+        _candidate_score(0)  # compiles the kernel on this thread before the workers start
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            return list(pool.map(_candidate_score, range(len(eng_bins))))
+    return [_candidate_score(j) for j in range(len(eng_bins))]
 
 
 def _jmim_reference_bins(raw_X: pd.DataFrame, engineered_X: pd.DataFrame, current_support: Optional[pd.DataFrame], n_bins: int) -> tuple[list, list]:
@@ -426,24 +435,12 @@ def score_features_by_jmim(
     sel_ks_arr = list(sel_ks)
     has_support = bool(sel_bins_c)
 
-    def _candidate_score(j: int) -> float:
-        """JMIM score of engineered column ``j`` (the njit kernel releases the GIL, so the candidates run side by side)."""
-        return _jmim_min_score(np.ascontiguousarray(eng_bins[j], dtype=np.int64), int(eng_ks[j]), y_bin_c, K_y, sel_bins_c, sel_ks_arr, has_support)
+    from ._jmim_ktc import use_device_jmim
 
-    from concurrent.futures import ThreadPoolExecutor
-
-    from ._adaptive_nbins import _resolve_edge_jobs
-
-    jobs = _resolve_edge_jobs(None, len(eng_names))
-    _dev = _jmim_scores_device(eng_bins, eng_ks, y_bin_c, K_y, sel_bins_c, sel_ks_arr) if has_support else None
-    if _dev is not None:
-        scores = [float(v) for v in _dev]
-    elif jobs > 1 and len(eng_names) > 3:
-        _candidate_score(0)  # compiles the kernel on this thread before the workers start
-        with ThreadPoolExecutor(max_workers=jobs) as pool:
-            scores = list(pool.map(_candidate_score, range(len(eng_names))))
-    else:
-        scores = [_candidate_score(j) for j in range(len(eng_names))]
+    _dev = None
+    if has_support and use_device_jmim(int(y_bin_c.size), len(eng_bins)):
+        _dev = _jmim_scores_device(eng_bins, eng_ks, y_bin_c, K_y, sel_bins_c, sel_ks_arr)
+    scores = [float(v) for v in _dev] if _dev is not None else _jmim_scores_host(eng_bins, eng_ks, y_bin_c, K_y, sel_bins_c, sel_ks_arr, has_support)
 
     rows: list[dict] = []
     for j, eng_name in enumerate(eng_names):
@@ -528,7 +525,7 @@ def hybrid_orth_mi_jmim_fe(
         scores : the full ranking DataFrame (winners + rejects).
     """
     engineered = generate_univariate_basis_features(
-        X, cols=cols, degrees=degrees, basis=basis,
+        X, cols=cols, degrees=degrees, basis=basis, y=y,
     )
     empty_cols = [
         "engineered_col", "source_col",

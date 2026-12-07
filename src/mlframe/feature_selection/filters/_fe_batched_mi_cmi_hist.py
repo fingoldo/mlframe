@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import logging
+import os
 
 import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
@@ -256,6 +257,16 @@ def kernel_batched_joint_hist2_i32_smem_u8(cp: Any, real: Any = None) -> Any:
 def kernel_batched_joint_hist2_i32_smem_u8_v2(cp: Any, real: Any = None) -> Any:
     """``batched_joint_hist2_i32_smem_u8_v2`` (integer histogram kernel, ``real`` unused); registry factory."""
     return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v2")
+
+
+def kernel_batched_joint_hist2_i32_smem_u8_v4(cp: Any, real: Any = None) -> Any:
+    """``batched_joint_hist2_i32_smem_u8_v4`` (v3 with four rows in flight per thread, ``real`` unused); registry factory."""
+    return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v4")
+
+
+def kernel_batched_joint_hist2_i32_smem_u8_v3(cp: Any, real: Any = None) -> Any:
+    """``batched_joint_hist2_i32_smem_u8_v3`` (v2 with bank-padded per-column histograms, ``real`` unused); registry factory."""
+    return _hist_entry(cp, _JOINT_HIST_U8_SRC, "batched_joint_hist2_i32_smem_u8_v3")
 
 
 def kernel_batched_joint_hist1_i32_u8(cp: Any, real: Any = None) -> Any:
@@ -563,6 +574,90 @@ void batched_joint_hist2_i32_smem_u8_v2(const unsigned char* __restrict__ X, con
         if (v) atomicAdd(&counts[(long long)c0 * cells + i], v);
     }
 }
+// v3 of the shared-histogram kernel: the same layout as v2 with the per-column histograms padded to an ODD stride (``cells | 1``). In v2 the 32 lanes of a warp are 32 different columns whose
+// histograms sit ``cells`` ints apart, so with cells = 100 the lanes land on 8 of the 32 banks (4-way conflicts on every atomic); an odd stride puts each column in its own bank (the [32][33] pad of CUDA.md).
+// Win axis: any cells value that shares a factor with 32 (even cells, so every power-of-two bin count); no loss for odd cells, where the stride is unchanged.
+extern "C" __global__
+void batched_joint_hist2_i32_smem_u8_v3(const unsigned char* __restrict__ X, const long long* __restrict__ b,
+                                        const int Kx, const int Kb, const long long n, const int K,
+                                        const int tile, const int tile_shift, const long long rows_per_block, int* __restrict__ counts) {
+    extern __shared__ int hist[];
+    const int cells = Kx * Kb;
+    const int hs = cells | 1;
+    const int c0 = blockIdx.y * tile;
+    const int tc = min(tile, K - c0);
+    for (int i = threadIdx.x; i < tc * hs; i += blockDim.x) hist[i] = 0;
+    __syncthreads();
+    const int c = threadIdx.x & (tile - 1);
+    const int lane = threadIdx.x >> tile_shift;
+    const int lanes = blockDim.x >> tile_shift;
+    const long long r0 = (long long)blockIdx.x * rows_per_block;
+    const long long r1 = min(r0 + rows_per_block, n);
+    if (c < tc) {
+        const unsigned char* col = X + c0 + c;
+        int* h = hist + c * hs;
+        for (long long row = r0 + lane; row < r1; row += lanes) {
+            const long long row_off = row * (long long)K;
+            atomicAdd(&h[(int)col[row_off] * Kb + (int)b[row]], 1);
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < tc * hs; i += blockDim.x) {
+        const int cc = i / hs;
+        const int cell = i - cc * hs;
+        const int v = hist[i];
+        if (v && cell < cells) atomicAdd(&counts[(long long)(c0 + cc) * cells + cell], v);
+    }
+}
+// v4: v3 with four rows in flight per thread. The profile of v3 (GTX 1050 Ti, 100000 rows x 150 columns x 100 cells): IPC 2.68, issue slots 65% used, 70% of the stalls waiting on global loads, so each thread
+// loads the codes and the target of four rows before the four shared atomics start, instead of one row at a time.
+// Win axis: row ranges of at least four rows per lane (rows_per_block in the thousands); the remainder loop keeps every other range exact.
+#ifndef UNR
+#define UNR 2
+#endif
+extern "C" __global__
+void batched_joint_hist2_i32_smem_u8_v4(const unsigned char* __restrict__ X, const long long* __restrict__ b,
+                                        const int Kx, const int Kb, const long long n, const int K,
+                                        const int tile, const int tile_shift, const long long rows_per_block, int* __restrict__ counts) {
+    extern __shared__ int hist[];
+    const int cells = Kx * Kb;
+    const int hs = cells | 1;
+    const int c0 = blockIdx.y * tile;
+    const int tc = min(tile, K - c0);
+    for (int i = threadIdx.x; i < tc * hs; i += blockDim.x) hist[i] = 0;
+    __syncthreads();
+    const int c = threadIdx.x & (tile - 1);
+    const int lane = threadIdx.x >> tile_shift;
+    const int lanes = blockDim.x >> tile_shift;
+    const long long r0 = (long long)blockIdx.x * rows_per_block;
+    const long long r1 = min(r0 + rows_per_block, n);
+    if (c < tc) {
+        const unsigned char* col = X + c0 + c;
+        int* h = hist + c * hs;
+        long long row = r0 + lane;
+        for (; row + (UNR - 1LL) * lanes < r1; row += (long long)UNR * lanes) {
+            int xs[UNR];
+            int ys[UNR];
+#pragma unroll
+            for (int u = 0; u < UNR; ++u) {
+                xs[u] = col[(row + (long long)u * lanes) * (long long)K];
+                ys[u] = (int)b[row + (long long)u * lanes];
+            }
+#pragma unroll
+            for (int u = 0; u < UNR; ++u) atomicAdd(&h[xs[u] * Kb + ys[u]], 1);
+        }
+        for (; row < r1; row += lanes) {
+            atomicAdd(&h[(int)col[row * (long long)K] * Kb + (int)b[row]], 1);
+        }
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < tc * hs; i += blockDim.x) {
+        const int cc = i / hs;
+        const int cell = i - cc * hs;
+        const int v = hist[i];
+        if (v && cell < cells) atomicAdd(&counts[(long long)(c0 + cc) * cells + cell], v);
+    }
+}
 extern "C" __global__
 void batched_joint_hist1_i32_u8(const unsigned char* __restrict__ X, const int Kx, const long long n, const int K,
                                 int* __restrict__ counts) {
@@ -589,6 +684,8 @@ def _get_batched_joint_hist_u8_kernels():
             kernel_batched_joint_hist2_i32_u8(cp),
             kernel_batched_joint_hist2_i32_smem_u8(cp),
             kernel_batched_joint_hist2_i32_smem_u8_v2(cp),
+            kernel_batched_joint_hist2_i32_smem_u8_v3(cp),
+            kernel_batched_joint_hist2_i32_smem_u8_v4(cp),
         )
     return _BATCHED_JOINT_HIST_U8_KERNELS
 
@@ -633,10 +730,11 @@ def _batched_joint_counts2(X, b, Kx, Kb):
         col_tiles = (K + tile - 1) // tile
         rows_per_block = _hist_rows_per_block(n, col_tiles)
         grid = ((n + rows_per_block - 1) // rows_per_block, col_tiles)
-        shared = tile * int(Kx) * int(Kb) * 4
+        v3 = u8 and os.environ.get("MLFRAME_HIST_SMEM_V3", "1").strip() != "0"  # the bank-padded version of the byte-code kernel (v2 stays selectable)
+        shared = tile * ((int(Kx) * int(Kb)) | 1 if v3 else int(Kx) * int(Kb)) * 4
         # the lane layout is blockDim.x / tile lanes over the tile's columns, so any warp multiple works; the width is the device's occupancy answer for the kernel (256 on the GTX 1050 Ti)
         if u8:
-            tile_kernel = _get_batched_joint_hist_u8_kernels()[3]
+            tile_kernel = _get_batched_joint_hist_u8_kernels()[_u8_variant_index() if v3 else 3]
             tile_kernel(
                 grid,
                 (block_size_for(tile_kernel, dyn_smem=shared, work_items=rows_per_block * tile),),
@@ -710,6 +808,11 @@ def _sm_count() -> int:
             logging.getLogger(__name__).debug("multiprocessor count unavailable; assuming 16", exc_info=True)
             _SM_COUNT.append(16)
     return int(_SM_COUNT[0])
+
+
+def _u8_variant_index() -> int:
+    """Index in ``_get_batched_joint_hist_u8_kernels`` of the byte-code shared-histogram kernel: 4 = v3 (bank-padded), 5 = v4 (four rows in flight; the default); ``MLFRAME_HIST_SMEM_VARIANT=v3|v4``."""
+    return 4 if os.environ.get("MLFRAME_HIST_SMEM_VARIANT", "v4").strip().lower() == "v3" else 5
 
 
 def _hist_smem_tile(cells: int, n_cols: int, u8: bool = False) -> int:

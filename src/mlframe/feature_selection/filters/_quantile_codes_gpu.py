@@ -360,7 +360,14 @@ def _device_wanted(dtype: Any, elements: int, host_consumer: bool = False) -> bo
     forced = os.environ.get("MLFRAME_QUANTILE_CODES_DEVICE", "").strip()
     if forced in ("0", "1"):
         return forced == "1"
-    return bool(dtype == np.float32 and elements >= (DEVICE_MIN_ELEMENTS if host_consumer else _device_min_elements()))
+    if dtype != np.float32:
+        return False
+    strict_bound = DEVICE_MIN_ELEMENTS if host_consumer else _device_min_elements()
+    if elements < strict_bound:  # the strict-resident bound is a contract, not a speed choice: below it the host codes whatever the cache says
+        return False
+    from ._quantile_codes_ktc import use_device_quantile_codes
+
+    return bool(use_device_quantile_codes(int(elements)))
 
 
 def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> bool:

@@ -30,7 +30,8 @@ Backends and memory (2026-11-16): the guard scores one re-attached form at a tim
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence, cast
+from collections.abc import Sequence
+from typing import Any, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -136,6 +137,9 @@ def _device_max_conditional_excess(z_dev, zcard: int, y: np.ndarray, null_mean: 
     return _power_ceiling_from_joint(cp.asnumpy(joint), null_mean)
 
 
+_MIN_ROWS_PER_SUPPORT_CELL = 30  # rows per cell of the incumbents' joint support above which the power guard is moot (the stratum floor of the conditional estimators)
+
+
 def _verdict_is_subsumed(cmi: float, floor: float, excess: float, marg_excess: float, retain_frac: float, power_ceiling: float) -> bool:
     """The subsumption verdict from the observed conditional MI, its permutation floor and the debiased excesses.
 
@@ -149,6 +153,18 @@ def _verdict_is_subsumed(cmi: float, floor: float, excess: float, marg_excess: f
         logger.debug("retention_form_is_subsumed: the support leaves no power (H(y|Z) - null bias < relative bar); candidate kept")
         return False
     return not (cmi > floor and excess >= bar)
+
+
+def _support_power_ceiling(z_support: Any, z_support_dev: Any, zcard: int, y_arr: np.ndarray, null_mean: float, n: int) -> float:
+    """The largest conditional excess any candidate could show given the incumbents' joint support (``inf`` when the support is well populated)."""
+    if int(n) >= _MIN_ROWS_PER_SUPPORT_CELL * max(1, int(zcard)):
+        # a well-populated support: H(y | Z) near zero is then the incumbents' own determinism of y (a XOR composite names the target), not a collapse of sparse cells, so the
+        # power guard does not apply and a zero conditional information is a real verdict
+        return float("inf")
+    # The power guard reads the support only through its (z, y) counts: on the resident path those counts are built on the device.
+    if z_support is None:
+        return float(_device_max_conditional_excess(z_support_dev, zcard, y_arr, null_mean))
+    return float(_max_conditional_excess(z_support, y_arr, null_mean))
 
 
 def _subsample_retention_rows(cand: np.ndarray, y_arr: np.ndarray, inc: list, n: int) -> tuple:
@@ -288,11 +304,7 @@ def retention_form_is_subsumed(
         cmi = float(_cmi_from_binned(_cb, y_arr, _zc, kx=_cbkx, kz=int(_zcard)))
         floor, null_mean = _conditional_perm_null(_cb, y_arr, z_support, seed=seed, z_support_dev=z_support_dev)
         excess = max(0.0, cmi - null_mean)
-        # The power guard reads the support only through its (z, y) counts: on the resident path those counts are built on the device.
-        if z_support is None:
-            power_ceiling = _device_max_conditional_excess(z_support_dev, _zcard, y_arr, null_mean)
-        else:
-            power_ceiling = _max_conditional_excess(z_support, y_arr, null_mean)
+        power_ceiling = _support_power_ceiling(z_support, z_support_dev, _zcard, y_arr, null_mean, n)
     except Exception as e:
         logger.warning("retention_form_is_subsumed: CMI/perm-null scoring failed, treating the candidate as NOT subsumed (conservative keep): %s", e)
         return False

@@ -29,7 +29,7 @@ MIN_STAGE_BYTES = 256 << 20
 #: Rows the stage VRAM peaks were measured at.
 VRAM_MEASURED_ROWS = 50_000
 #: The share of the cores and of the interpreter lock one stage holds.
-STAGE_SHARE = 1.0 / 3.0
+STAGE_SHARE = 1.0 / 3.0  # bench-attempt-rejected (2026-12-07): 1/5 lets more stages in at once, 100000 x 500 wall 115.7 / 113.7 s against 112.7-114.0 s at 1/3, GPU 33.5% against 31-35%: the lock share is not what limits the wall
 #: A host mode on a machine with cards runs this many times longer than the stage's device estimate, until the store has measured it.
 HOST_SLOWDOWN = 2.0
 

@@ -25,7 +25,7 @@ from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed, record_fe_family_wall
 
 logger = logging.getLogger(__name__)
-_TOKEN_SPLIT = re.compile(r"[(),|\s]+|__")
+_TOKEN_SPLIT = re.compile(r"[(),|*\s]+|__")  # ``*`` joins the operands of a triplet / cross-basis name (``x1*x2*x3__T1_T1_T1``)
 
 __all__ = ["run_residual_rescue"]
 

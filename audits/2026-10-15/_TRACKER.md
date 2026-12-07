@@ -4,8 +4,8 @@ Each finding has one disposition line in its own file. Statuses: OPEN, COMPLETED
 
 | File | Findings | Status |
 |---|---|---|
-| `family_gate_statistics_critique.md` | F01 COMPLETED; F02-F08 OPEN | 1 of 8 completed (no change in this session) |
-| `family_gate_engineering_critique.md` | COMPLETED: F01, F04, F09, F11, F13, F15, F18, F19, F20, F21; REJECTED: F08; OPEN: F02, F03, F05, F06, F07, F10, F12, F14, F16, F17 | 10 completed, 1 rejected, 10 open |
+| `family_gate_statistics_critique.md` | CLOSED (2026-12-07): 7 COMPLETED, 1 DOC | 8 of 8 have a disposition |
+| `family_gate_engineering_critique.md` | CLOSED (2026-12-07): 19 COMPLETED/RESOLVED, 2 WON'T FIX (F07, F12), 1 REJECTED (F08) | 22 of 22 have a disposition |
 
 ## Done in code (2026-10-15)
 - Exact permutation p-value replaces the quantile rule in the family gate and in the empty-support fallback (`_family_maxt_gate.py`: `exact_pvalue_pass`; `_fallback_maxt.py`; `_mrmr_fit_impl/_finalise.py`).

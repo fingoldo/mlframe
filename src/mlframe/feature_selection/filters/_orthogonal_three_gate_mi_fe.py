@@ -819,7 +819,7 @@ def hybrid_orth_mi_three_gate_fe(
         X,
         cols=cols,
         degrees=degrees,
-        basis=basis,
+        basis=basis, y=y,
     )
     empty_cols = [
         "engineered_col",

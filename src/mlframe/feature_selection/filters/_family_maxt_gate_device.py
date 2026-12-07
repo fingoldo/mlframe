@@ -418,15 +418,19 @@ def _each_fitting(cp: Any, block: "list", y: np.ndarray, n_y: int, fn: Callable[
     each from a fresh family and the same permutation stream, so the answer is the elementwise combination the whole block would give. Each family is dropped before the next is built."""
     try:
         fam = _FamilyOnDevice(cp, block, y, n_y)
-    except _TooBigError:
+        try:
+            out = [fn(fam)]  # ``fn`` replays a copy of the permutation stream, so a retry after running out of memory draws the same permutations
+        finally:
+            del fam
+        return out
+    except (_TooBigError, cp.cuda.memory.OutOfMemoryError) as exc:
         if sum(int(d.shape[1]) for d in block) < 2:
             raise
-        log_throttle(logger, "family_gate.block_split", logging.WARNING, "device family gate: a block of %d columns no longer fits the card; scoring it in two halves", sum(int(d.shape[1]) for d in block))
+        if not isinstance(exc, _TooBigError):
+            cp.get_default_memory_pool().free_all_blocks()
+        log_throttle(logger, "family_gate.block_split", logging.WARNING, "device family gate: a block of %d columns no longer fits the card (%s); scoring it in two halves", sum(int(d.shape[1]) for d in block), type(exc).__name__)
         head, tail = _halve_block(block)
         return _each_fitting(cp, head, y, n_y, fn) + _each_fitting(cp, tail, y, n_y, fn)
-    out = [fn(fam)]
-    del fam
-    return out
 
 
 class _ChunkedFamily:
@@ -500,7 +504,7 @@ def _build_family(cp: Any, devs: "list", y: np.ndarray, n_y: int) -> Any:
     """The family on the device: whole when its bit sets fit the card, in column blocks otherwise."""
     try:
         return _FamilyOnDevice(cp, devs, y, n_y)
-    except _TooBigError:  # best-effort: a family too big for one card is built in column blocks, the same sets and the same gate
+    except (_TooBigError, cp.cuda.memory.OutOfMemoryError):  # best-effort: a family too big for one card is built in column blocks, the same sets and the same gate
         return _ChunkedFamily(cp, devs, y, n_y)
 
 

@@ -30,6 +30,7 @@ import logging
 from typing import Any, Callable
 
 from mlframe.utils.log_throttle import log_throttle
+from ._device_budget import with_margin
 import os
 import sys
 import threading
@@ -37,19 +38,13 @@ import time
 
 logger = logging.getLogger(__name__)
 
-# Require at least this many MB free before touching the GPU (absolute floor, NOT relative to the
-# already-consumed pool). Default 1024 = >=1 GB free. Env-overridable per host / per contention level.
-_DEFAULT_MIN_FREE_MB = 1024
+# Extra MB that must stay free beside what a dispatch needs. Default 0: a dispatch is judged from the bytes it needs (plus the margin of ``_device_budget.with_margin``, a tenth and 5 MB)
+# against the memory that is free now, never from a share of the card (a fixed gigabyte is a quarter of a 4 GB card and declined a 43 MiB dispatch with 1063 MiB free). Env-overridable per host.
+_DEFAULT_MIN_FREE_MB = 0
 
 # Cap MRMR's OWN cupy default pool to this fraction of TOTAL device memory so it leaves headroom for
 # concurrent processes / the model / the next kernel launch. Env-overridable per host.
 _DEFAULT_POOL_FRACTION = 0.6
-
-# On a hypothetical very small device a fixed 1 GB cushion could be most/all of the card. Take the MIN of
-# the absolute floor and HALF the TOTAL so the cushion never demands more headroom than a small card can
-# offer - while still using the FULL absolute floor on any normal card. At 0.5 the clamp only bites for
-# cards <= 2*floor (i.e. <= ~2 GB at the 1 GB default); a 4 GB GTX 1050 Ti keeps the full 1 GB cushion.
-_TINY_CARD_CUSHION_FRACTION = 0.5
 
 # Set once ``ensure_fe_gpu_pool_limit`` has (attempted to) install the pool cap. Idempotent guard.
 _POOL_LIMIT_DONE = False
@@ -157,11 +152,7 @@ def _cushion_bytes(total_b: int) -> int:
     on ONE definition of "the reserved headroom" instead of each independently choosing a fraction that
     could, in combination, exceed total device memory on a small card (see ``ensure_fe_gpu_pool_limit``'s
     docstring for why the two must be computed jointly)."""
-    cushion_b = _min_free_mb() * 1024 * 1024
-    tiny = int(total_b * _TINY_CARD_CUSHION_FRACTION)
-    if tiny > 0:
-        cushion_b = min(cushion_b, tiny)
-    return cushion_b
+    return _min_free_mb() * 1024 * 1024
 
 
 def _own_pools(cp: Any) -> list:
@@ -224,7 +215,7 @@ def _relieve_pressure(bytes_needed: int, free_b: int, total_b: int) -> int:
         import cupy as cp
     except ImportError:  # no cupy: no cache of ours holds device memory
         return 0
-    target = int(bytes_needed) + _cushion_bytes(int(total_b))
+    target = with_margin(bytes_needed) + _cushion_bytes(int(total_b))
     if target <= int(free_b):
         return 0
     with _PRESSURE_LOCK:
@@ -261,8 +252,8 @@ def _release_own_pool() -> None:
 def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = None, total_b: "int | None" = None, sizing: bool = False) -> bool:
     """Is there enough FREE VRAM to safely launch a GPU-FE kernel needing ``bytes_needed`` extra bytes?
 
-    Returns ``free_b - bytes_needed >= cushion`` where ``cushion = min(MLFRAME_FE_GPU_MIN_FREE_MB,
-    _TINY_CARD_CUSHION_FRACTION * total)`` - an ABSOLUTE floor (default >=1 GB free), unlike the
+    Returns ``free_b >= with_margin(bytes_needed) + cushion`` where ``with_margin`` adds a tenth and 5 MB to the bytes the dispatch needs and ``cushion`` is the extra ``MLFRAME_FE_GPU_MIN_FREE_MB`` (default 0).
+    The question is the absolute free memory against what the dispatch needs, never a share of the card; unlike the
     existing relative ``free_b * 0.5`` caps which are computed only AFTER the pool already ate the card.
 
     Cheap (one ``memGetInfo``); safe to call per-dispatch. PERMISSIVE (returns ``True``) whenever cupy
@@ -327,7 +318,7 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         ensure_fe_gpu_pool_limit()
     assert free_b is not None and total_b is not None  # guaranteed by the two branches above
     cushion_b = _cushion_bytes(total_b)
-    if (free_b - int(bytes_needed)) >= cushion_b:
+    if int(free_b) >= with_margin(bytes_needed) + cushion_b:
         return True
     # The caller supplied its OWN probe (already did its own memGetInfo, possibly for a different
     # purpose -- see the docstring's redundant-probe-avoidance rationale). Honor that value exactly:
@@ -339,12 +330,12 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         # The caller's free figure counts the blocks our own pool keeps cached as used. When those cached-free blocks would bring the device to the cushion, release them (they are ours and
         # idle) and allow the dispatch: observed with 2.4 GB of pool total, 0.4 GB in use and 885 MiB free, every dispatch of the caller was declined to the CPU for the rest of the fit.
         pool_free = _own_pool_free_bytes()
-        if pool_free > 0 and (int(free_b) + pool_free - int(bytes_needed)) >= cushion_b:
+        if pool_free > 0 and (int(free_b) + pool_free) >= with_margin(bytes_needed) + cushion_b:
             _release_own_pool()
             return True
         if not sizing:
             gained = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
-            if gained > 0 and (int(free_b) + pool_free + gained - int(bytes_needed)) >= cushion_b:
+            if gained > 0 and (int(free_b) + pool_free + gained) >= with_margin(bytes_needed) + cushion_b:
                 return True
             _warn_cushion_refused(free_b, bytes_needed, total_b)
         return False
@@ -364,10 +355,10 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
             free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
         else:
             free_b2, total_b2 = free_b, total_b
-        ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
+        ok = bool(int(free_b2) >= with_margin(bytes_needed) + _cushion_bytes(int(total_b2)))
         if not ok and not sizing and _relieve_pressure(bytes_needed, int(free_b2), int(total_b2)) > 0:
             free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
-            ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
+            ok = bool(int(free_b2) >= with_margin(bytes_needed) + _cushion_bytes(int(total_b2)))
     except Exception as exc:
         logger.warning("fe_gpu_has_vram_cushion: pool free_all_blocks/re-probe failed (%s); declining", exc)
         note_gpu_oom()

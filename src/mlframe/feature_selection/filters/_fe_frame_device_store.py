@@ -17,6 +17,7 @@ It is therefore on by default for frames that fit its budget (``frame_fits``); `
 
 from __future__ import annotations
 
+import functools
 import logging
 
 from mlframe.utils.log_throttle import log_throttle
@@ -91,11 +92,17 @@ def _root(a: np.ndarray) -> np.ndarray:
     return a if owner is None else owner
 
 
+@functools.lru_cache(maxsize=64)
+def _probe_rows(n: int) -> np.ndarray:
+    """The row indices of about ``_PROBE_POINTS`` evenly spaced elements of an ``n``-element column (first and last included); one array per length, read-only."""
+    idx = np.unique(np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(np.intp))
+    idx.flags.writeable = False
+    return idx
+
+
 def _content_probe(a: np.ndarray) -> bytes:
     """Bytes of about 257 evenly spaced elements of ``a`` (first and last included)."""
-    n = int(a.size)
-    idx = np.unique(np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(np.intp))
-    return bytes(a[idx].tobytes())
+    return bytes(a[_probe_rows(int(a.size))].tobytes())
 
 
 def _key(a: np.ndarray, owner: np.ndarray, target: np.dtype, device: int) -> tuple:
@@ -322,10 +329,12 @@ def matches_frame(columns: Sequence[np.ndarray], frame: Any, names: Sequence[Any
     if not len(columns) or len(columns) != len(names):
         return False
     n = int(columns[0].shape[0])
-    rows = np.unique(np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(np.intp))
+    rows = _probe_rows(n)
+    from ._fe_frame_ops import fe_column_values
+
     try:
         for col, name in zip(columns, names):
-            have = np.asarray(frame[name].to_numpy())[rows].astype(col.dtype, copy=False)
+            have = fe_column_values(frame, name)[rows].astype(col.dtype, copy=False)
             if not np.array_equal(have, np.asarray(col)[rows], equal_nan=col.dtype.kind == "f"):
                 return False
     except Exception as exc:  # a name the frame lost: not served from the frame

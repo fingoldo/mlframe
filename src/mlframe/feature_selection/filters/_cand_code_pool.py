@@ -30,7 +30,7 @@ class CandidateCodePool(dict):
         narrow = codes.astype(narrow_dtype, copy=False)
         if int(narrow.nbytes) <= self._device_left:
             self._device_left -= int(narrow.nbytes)
-            super().__setitem__(name, cp.array(narrow, copy=True))
+            super().__setitem__(name, narrow if narrow is not codes else cp.array(narrow, copy=True))
         else:
             super().__setitem__(name, cp.asnumpy(narrow))
 
@@ -42,7 +42,7 @@ class CandidateCodePool(dict):
             narrow = c.astype(narrow_dtype, copy=False)
             if int(narrow.nbytes) <= self._device_left:
                 self._device_left -= int(narrow.nbytes)
-                super().__setitem__(nm, cp.array(narrow, copy=True))
+                super().__setitem__(nm, narrow if narrow is not c else cp.array(narrow, copy=True))  # astype already made a private copy when the dtype changed
             else:
                 spilled.append((nm, narrow))
         if spilled:

@@ -1264,6 +1264,8 @@ _OPTIN = {
 
 #: Twins measured against their host form (or the wired device path) and kept as references: each is runnable, tested and listed with its verdict in audits/2026-12-04/profiles/twin_wiring_candidates.md; none is deleted (keep-all-kernels rule).
 _MEASURED_REFERENCE_TWINS = {
+    # The Fourier cell of the basis FE is one harmonic: one sin or cos per sample on the host (a millisecond for 48k rows) beat the KTC-routed device round trip, which waited behind the fit's other device work (236 calls, 3.7 s, 181 MB); the KTC entry stays runnable and tested, none is deleted (keep-all-kernels rule).
+    "fourier_eval_auto",
     # Scalar statistics of one small table: a standalone device placement pays a launch, an upload and a sync (about 0.4 ms) and loses 20x to 240x up to 64 x 16 cells; both parents already run their device form inside their own fused passes, so the twin has no wiring site where it wins (section mi_from_joint_counts_dev against the host function)
     "mi_from_joint_counts_dev",
     "mi_of_hist_dev",

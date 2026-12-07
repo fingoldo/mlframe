@@ -84,7 +84,7 @@ def _dense_renumber_device(cp, keys):
     is_new = cp.empty(ks.shape, dtype=cp.bool_)
     is_new[0] = True
     is_new[1:] = ks[1:] != ks[:-1]
-    dense_sorted = cp.cumsum(is_new.astype(cp.int64)) - 1  # dense ids in sorted-value order
+    dense_sorted = cp.cumsum(is_new, dtype=cp.int64) - 1  # dense ids in sorted-value order (the cast rides inside the scan: one launch less than astype + cumsum)
     inv = cp.empty(keys.shape, dtype=cp.int64)
     inv[order] = dense_sorted
     return inv, dense_sorted[-1] + 1  # k stays a device 0-dim scalar
