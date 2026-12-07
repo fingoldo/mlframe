@@ -374,6 +374,7 @@ def _copula_mi_batch(
                 vals = _copula_block_values(rows, vi_fast, nb_fast)
             out[cols_idx] = vals
             done[cols_idx] = True  # audit-exempt: effect_flag_outside_its_effect -- the batch is flagged done after its values were stored on the lines above, inside the same loop trip
+    y_rank_by_mask: "dict[bytes, np.ndarray]" = {}  # y ranked on a NaN pattern: columns that share the pattern reuse it (a few patterns cover the columns of one frame)
     for j in range(X_arr.shape[1]):
         if done[j]:
             continue
@@ -387,7 +388,12 @@ def _copula_mi_batch(
             v = v_full
         elif finite.sum() >= 2:
             u = _rank_to_uniform(col[finite])
-            v = _rank_to_uniform(y_arr[finite])
+            mask_key = np.packbits(finite).tobytes()
+            v = y_rank_by_mask.get(mask_key)
+            if v is None:
+                v = _rank_to_uniform(y_arr[finite])
+                if len(y_rank_by_mask) < 8:
+                    y_rank_by_mask[mask_key] = v
         else:
             out[j] = 0.0
             continue
