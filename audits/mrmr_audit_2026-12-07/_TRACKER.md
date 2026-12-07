@@ -43,7 +43,7 @@
 | REJECTED | ORCH-4 | P2 | Fixed per-call overhead on small fits: planner solve, machine probe, thread pools | A/B 10000 x 5: planner on 21.2 s, off 21.1 s |
 | TODO | ORCH-5 | P3 | Dominance check on the serial path at 100k rows scores every column at full length |  |
 | TODO | ORCH-6 | P3 | Full-matrix code copy in every materialise call |  |
-| TODO | ORCH-7 | P2 | Serial host phases between the hybrid lanes and the group-2 stages |  |
+| REJECTED | ORCH-7 | P2 | Serial host phases between the hybrid lanes and the group-2 stages | g2 phases ~1 s; the gap is planner waves |
 | TODO | ORCH-8 | P3 | Process-wide edge-job count without a lock on the read |  |
 | TODO | ORCH-9 | P3 | Stage-state merge uses O(n*m) identity-or-equality scans |  |
 | TODO | ORCH-10 | P3 | `plan_stage_waves` fallback is reachable only with the planner off |  |
