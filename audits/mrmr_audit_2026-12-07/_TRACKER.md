@@ -40,7 +40,7 @@
 | REJECTED-PRIOR | ORCH-1 | P2 | Critical path: early_a runs alone, then the dominance gate, then the three later cascades; the planner never sees early_a | four-way run measured 315.4 s against 252.7 s on the 4 GB card (3e0a33e92); a single planned early_a instance is still open as a separate bench |
 | DONE | ORCH-2 | P2 | Per-pair Python loop in the prevalence debias, once per FE step | 3b6dacfc9: vectorised under-sample guard, test_undersample_guarded_bias.py |
 | REJECTED | ORCH-3 | P2 | Whole-frame copies and column-at-a-time DataFrame inserts in the FE materialise path | py-spy: the named insert sites are 0 to 1 samples of 4336; pandas block manager 2.35 percent in total |
-| TODO | ORCH-4 | P2 | Fixed per-call overhead on small fits: planner solve, machine probe, thread pools |  |
+| REJECTED | ORCH-4 | P2 | Fixed per-call overhead on small fits: planner solve, machine probe, thread pools | A/B 10000 x 5: planner on 21.2 s, off 21.1 s |
 | TODO | ORCH-5 | P3 | Dominance check on the serial path at 100k rows scores every column at full length |  |
 | TODO | ORCH-6 | P3 | Full-matrix code copy in every materialise call |  |
 | TODO | ORCH-7 | P2 | Serial host phases between the hybrid lanes and the group-2 stages |  |

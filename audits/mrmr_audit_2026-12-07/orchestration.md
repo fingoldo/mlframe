@@ -38,7 +38,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **Bench:** `fit_transfers.py 100000 1000`, count `concat` and `__setitem__` calls with cProfile on the mid_a stage only, plus `tracemalloc` peak for the stage. Unverified gain.
 
 ### ORCH-4 — Fixed per-call overhead on small fits: planner solve, machine probe, thread pools  [P2, 10000 x 5]
-- **Disposition**: OPEN
+- **Disposition**: REJECTED by A/B (`fit_transfers.py 10000 5`, warm, three alternating pairs: `MLFRAME_FE_PLANNER=1` 21.2 / 21.2 / 21.2 s against `=0` 20.9 / 21.1 / 21.3 s, a mean difference of 0.1 s; the planner, its solver budget and its probe cost no measurable wall at this size, so skipping them changes nothing)
 **Where:** `_fe_stage_planned.py:124` (`probe_machine()` on every `run_planned_lanes` call when `facts` is None), `:131` (`plan(model.instance, time_limit_s=PLAN_TIME_LIMIT_S)`, `PLAN_TIME_LIMIT_S = 0.2` at line 32); `_fe_plan/_solve.py:27-30` (CP-SAT runs for up to 0.2 s whenever the list schedule is not provably optimal and there are at least `_SOLVER_MIN_TASKS` tasks); `_edge_pool.py:85` (`ThreadPoolExecutor(max_workers=jobs)` created per `map_on_edge_pool` call); `_fe_stage_concurrency.py:353` (a new executor per concurrent section).
 **What:** The planner runs twice per fit (cascades and hybrid lanes), each with a solver budget of up to 0.2 s, plus a device and RAM probe. The thread pools are rebuilt for every family call.
 **Why:** 10000 x 5 fits wall 21 s with GPU 10 % (measured figure from the brief, not re-measured); a fixed 0.4 s of solver time is about 2 % of that and is paid even when the planner has nothing to choose among three stages. Magnitude unverified.
