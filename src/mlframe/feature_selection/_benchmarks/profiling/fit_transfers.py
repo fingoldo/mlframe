@@ -61,7 +61,7 @@ big_uploads: "dict[int, list]" = collections.defaultdict(list)  # content hash o
 try:
     import xxhash as _xxhash
 except ImportError:  # the repeat report is optional
-    _xxhash = None
+    _xxhash = None  # type: ignore[assignment]
 
 
 def note_big(obj: Any) -> None:
