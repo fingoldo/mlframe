@@ -44,7 +44,7 @@ Sampled, not exhaustive: about 200 `*gpu*`, `*cuda*`, `_device_*`, `_fe_gpu_*` m
 **Test:** `test_bootstrap_walk_reuses_device_block` — assert `upload_block` is not called when `device_block` returns a matching array; `test_bootstrap_walk_pool_not_released_on_success` — spy `_release_pool_cache` call count is 0 on a successful call.
 
 ### GPU-5 — Per-sub-block allocations in the tied replicate loop  [P3]
-- **Disposition**: OPEN
+- **Disposition**: DONE (partly). The int16 gather buffer and the float64 result buffer are allocated once per column block and sliced per sub-block (`part` is zero-filled on a reused flat buffer, so the kernel's stride is unchanged); `res` stays per block because it is handed to the pending D2H. `test_sub_blocks_reuse_the_gather_and_result_buffers` counts int16 allocations (one per block instead of one per sub-block); the equality tests with host MI pass (10 passed). No wall claim: the allocations come from the cupy pool, and a full-fit wall (run-to-run spread about 25 s) cannot resolve it. Writing `part` straight into `res[:, c_lo:c_hi]` was not done: the kernel indexes `part` with a stride of the sub-block width.
 **Where:** `src/mlframe/feature_selection/filters/_bootstrap_rank_mi_tied_gpu.py:371` (`res = cp.zeros((n_rep, local.size), float64)` per column block), `:379` (`lv = cp.empty(...int16)` per sub-block), `:386` (`part = cp.zeros(...float64)` per sub-block, then copied into `res` at `:392`).
 **What:** three allocations per sub-block, none reused. `part` exists only to be copied into `res`.
 **Why it is costly:** pool churn at the same size on every sub-block; `_GATHER_BYTES` (128 MB, `:43`) keeps each allocation large, so the churn is real VRAM traffic on the 4 GB card.

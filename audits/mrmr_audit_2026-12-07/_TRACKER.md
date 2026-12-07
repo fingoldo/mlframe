@@ -20,7 +20,7 @@
 | DONE | GPU-2 | P2 | Raw cupy sorts bypass the OOM guard; redundant int64 copy and a per-call recomputed sort | guarded wrappers, test added |
 | DONE | GPU-3 | P2 | Two device-to-host syncs per column block where the comment promises one | 3b6dacfc9: ok flags and level counts read back in one transfer |
 | REJECTED | GPU-4 | P2 | Pool cache released on every call; the bootstrap walk re-uploads the matrix the tied path already holds on the device | upload_block already used, claim refuted by reading |
-| TODO | GPU-5 | P3 | Per-sub-block allocations in the tied replicate loop |  |
+| DONE | GPU-5 | P3 | Per-sub-block allocations in the tied replicate loop | buffers reused per block; test counts allocations |
 | TODO | GPU-6 | P3 | Launch geometry hard-coded behind `launch-ok` markers |  |
 | DOC | GPU-7 | P3 | Docstring contradicts the default of the free-VRAM floor | docstring fixed, test added |
 | TODO | GPU-8 | P2 | Device routes decided by env-only switches or constants without a KTC entry |  |
