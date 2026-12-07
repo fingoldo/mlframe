@@ -204,7 +204,9 @@ def run_planned_lanes(
     if report is not None:
         report.update(_plan_report(group, first, 0, stages, names, planned_waves, fx, rows, cols, vram_rows))
         report["admitted"] = [names[i] for i in dispatcher.admitted]
+        report["waited"] = {names[i]: (round(sec, 2), why) for i, (sec, why) in dispatcher.waited.items()}
     logger.info("FE planner (%s): planned waves %s run without a barrier, planned makespan %.1f s (lower bound %.1f s, %s)", group, planned_waves, first.makespan, first.lower_bound, first.status)
+    logger.info("FE planner (%s): stages held at the dispatcher (seconds, what held them): %s", group, {names[i]: (round(sec, 1), why) for i, (sec, why) in dispatcher.waited.items() if sec >= 0.5})
     return outs
 
 

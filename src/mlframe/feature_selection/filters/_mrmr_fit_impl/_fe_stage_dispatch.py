@@ -9,6 +9,7 @@ machine of a stage is the plan's; only the moment of the start follows the reali
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -30,6 +31,7 @@ class StageDispatcher:
         self._running = 0
         self._cond = threading.Condition()
         self.admitted: "list[int]" = []
+        self.waited: "dict[int, tuple[float, str]]" = {}  # stage -> (seconds blocked in ``enter``, what blocked it first: "order" or the resource names)
 
     def __getstate__(self) -> "dict[str, Any]":
         """Everything but the condition (a live resource that cannot be pickled)."""
@@ -49,8 +51,14 @@ class StageDispatcher:
     def enter(self, i: int) -> None:
         """Block until stage ``i`` is next in the order and fits, then take its demand."""
         with self._cond:
+            t0 = time.perf_counter()
+            why = ""
             while not (self._order[self._next] == i and self._fits(i)):
+                if not why:
+                    why = "order" if self._order[self._next] != i else ",".join(r for r, a in self._demands[i].items() if self._used.get(r, 0.0) + float(a) > self._capacity.get(r, 0.0) + _EPS)
                 self._cond.wait(timeout=1.0)
+            if why:
+                self.waited[i] = (time.perf_counter() - t0, why)
             for r, a in self._demands[i].items():
                 self._used[r] = self._used.get(r, 0.0) + float(a)
             self._running += 1
