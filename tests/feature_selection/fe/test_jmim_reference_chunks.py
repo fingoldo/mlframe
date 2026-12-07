@@ -26,7 +26,6 @@ def _inputs(n: int = 4000, k: int = 5, r: int = 4, seed: int = 0):
 
 def test_chunked_references_give_the_same_scores(monkeypatch):
     """A room that holds one reference per chunk and one candidate per block gives the scores of the roomy run."""
-    monkeypatch.setattr(J, "_JMIM_DEVICE_MIN_CELLS", 0)
     args = _inputs()
     roomy = J._jmim_scores_device(*args)
     assert roomy is not None
@@ -39,7 +38,6 @@ def test_chunked_references_give_the_same_scores(monkeypatch):
 
 def test_references_are_uploaded_once_per_chunk(monkeypatch):
     """With room for every reference and a one-candidate block, the references still go up as one block."""
-    monkeypatch.setattr(J, "_JMIM_DEVICE_MIN_CELLS", 0)
     args = _inputs(k=6, r=3)
     n = len(args[2])
     monkeypatch.setattr(D, "device_room", lambda _cp: 8 * n * 2 * 3 * 4 + 8 * n * 8)
@@ -60,7 +58,6 @@ def test_references_are_uploaded_once_per_chunk(monkeypatch):
 
 def test_candidate_codes_of_one_block_go_up_once_for_all_chunks(monkeypatch):
     """Candidates that form one block are uploaded once, not once per chunk of references, and the scores equal the roomy run's."""
-    monkeypatch.setattr(J, "_JMIM_DEVICE_MIN_CELLS", 0)
     args = _inputs(k=5, r=4)
     n = len(args[2])
     roomy = J._jmim_scores_device(*args)
@@ -77,5 +74,5 @@ def test_candidate_codes_of_one_block_go_up_once_for_all_chunks(monkeypatch):
     monkeypatch.setattr(cp, "asarray", spy)
     chunked = J._jmim_scores_device(*args)
     assert chunked is not None
-    assert sum(1 for s in sizes if s == (n, 5)) == 1, sizes
+    assert sum(1 for s in sizes if s == (5, n)) == 1, sizes  # the rows go up as one (candidates, rows) block and are transposed on the card
     np.testing.assert_allclose(chunked, roomy, rtol=0, atol=1e-12)

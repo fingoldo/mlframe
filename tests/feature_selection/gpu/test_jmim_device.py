@@ -27,7 +27,6 @@ def test_device_equals_host(monkeypatch):
     monkeypatch.setenv("MLFRAME_JMIM_DEVICE", "0")
     want = M.score_features_by_jmim(raw, eng, y)
     monkeypatch.setenv("MLFRAME_JMIM_DEVICE", "1")
-    monkeypatch.setattr(M, "_JMIM_DEVICE_MIN_CELLS", 0)
     called = []
     real = M._jmim_scores_device
     monkeypatch.setattr(M, "_jmim_scores_device", lambda *a, **k: (lambda r: called.append(r is not None) or r)(real(*a, **k)))
@@ -38,9 +37,32 @@ def test_device_equals_host(monkeypatch):
     assert (want["engineered_mi"] > 0).sum() >= 2
 
 
-def test_small_work_stays_on_the_host():
-    """Below the measured crossover the device pass declines, so a small scoring keeps the host loop."""
-    rng = np.random.default_rng(1)
-    bins = [rng.integers(0, 4, 500).astype(np.int64) for _ in range(3)]
-    assert 500 * 3 * 3 < M._JMIM_DEVICE_MIN_CELLS
-    assert M._jmim_scores_device(bins, [4, 4, 4], rng.integers(0, 2, 500).astype(np.int64), 2, bins, [4, 4, 4]) is None
+def test_small_work_stays_on_the_host(monkeypatch):
+    """Below the measured crossover the choice (here the pre-sweep fallback, the cache being out of the picture) is the host loop; above it the device."""
+    from mlframe.feature_selection.filters import _jmim_ktc as K
+
+    monkeypatch.delenv("MLFRAME_JMIM_DEVICE", raising=False)
+    monkeypatch.setattr(K, "_SPEC", None)
+    assert K.use_device_jmim(500, 3) is False
+    assert K.use_device_jmim(30_000, 210) is True
+
+
+def test_the_override_forces_either_side(monkeypatch):
+    """``MLFRAME_JMIM_DEVICE=0|1`` forces the host or the device whatever the cache says."""
+    from mlframe.feature_selection.filters import _jmim_ktc as K
+
+    monkeypatch.setenv("MLFRAME_JMIM_DEVICE", "1")
+    assert K.use_device_jmim(10, 1) is True
+    monkeypatch.setenv("MLFRAME_JMIM_DEVICE", "0")
+    assert K.use_device_jmim(10**6, 500) is False
+
+
+def test_the_sweep_picks_the_host_for_few_candidates_and_the_device_for_many(monkeypatch):
+    """A reduced sweep grid on this host: a handful of candidates stays on the host, a few hundred go to the device, and the device scores agree with the host's."""
+    from mlframe.feature_selection.filters import _jmim_ktc as K
+
+    monkeypatch.setattr(K, "_SWEEP_ROWS", [2000, 30_000])
+    monkeypatch.setattr(K, "_SWEEP_CANDIDATES", [3, 210])
+    regions = {(r["n_samples_max"], r["n_candidates_max"]): r["backend_choice"] for r in K._run_sweep() if r.get("n_samples_max") is not None and r.get("n_candidates_max") is not None}
+    assert regions[(2000, 3)] == "host"
+    assert regions[(30_000, 210)] == "device"

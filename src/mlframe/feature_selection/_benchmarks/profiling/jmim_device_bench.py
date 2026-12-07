@@ -31,7 +31,6 @@ def main(n: int, k: int, r: int) -> None:
         """The device pass."""
         return J._jmim_scores_device(eng, eks, y, 2, refs, rks)
 
-    J._JMIM_DEVICE_MIN_CELLS = 0
     h = host()
     d = dev()
     for name, fn in (("host", host), ("device", dev)):
