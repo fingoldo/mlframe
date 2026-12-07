@@ -10,6 +10,8 @@ from typing import Any, Callable, Tuple
 
 import numpy as np
 
+from mlframe.utils.log_throttle import log_throttle
+
 from ._ktc_fallback import host_device_sweep, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -76,8 +78,8 @@ def column_entry(
                     dev = dev_fn(arr, *args)
                     if dev is not None:
                         return _to_host(dev)
-            except Exception as exc:  # the cache is optional
-                logger.debug("%s KTC choose failed (%s); host path", kernel_name, exc)
+            except Exception as exc:  # the cache is optional; the host answer stands, and the downgrade is visible at warning level (once per kernel)
+                log_throttle(logger, f"ktc_entry.{kernel_name}.device_failed", logging.WARNING, "%s: the device route failed or the tuning-cache choice raised (%s: %s); the host kernel answers", kernel_name, type(exc).__name__, exc)
         return host_fn(arr, *args)  # type: ignore[no-any-return]
 
     auto._owner = owner  # type: ignore[attr-defined]

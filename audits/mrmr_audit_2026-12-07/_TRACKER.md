@@ -10,7 +10,7 @@
 | TODO | CORE-3 | P3 | Local import executed per candidate inside `should_skip_candidate` |  |
 | TODO | CORE-4 | P2 | Numba cache digest re-stats every dependency on every cache load |  |
 | TODO | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread |  |
-| TODO | CORE-6 | P2 | `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path |  |
+| DONE | CORE-6 | P2 | `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path | warning via log_throttle, test_ktc_entry_device_failure_is_visible.py |
 | TODO | CORE-7 | P3 | Uncached GPU probes on the fallback path |  |
 | TODO | CORE-8 | P3 | Object-column inf scan runs a Python per-cell loop on any non-string object column |  |
 | TODO | CORE-9 | P3 | `_check_fit_footprint` calls `psutil.virtual_memory()` directly, not the cheap probe |  |

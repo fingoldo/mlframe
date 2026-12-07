@@ -71,7 +71,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Why it is costly:** this is the silent-downgrade pattern the brief names (a fallback that disables a faster path with only a debug log). The regime is any environment where the cache object raises on each call (corrupt cache file, lock contention from another mlframe process); each call then pays the exception path as well.
 **Fix:** route the failure through `log_throttle(logger, ..., logging.WARNING, ...)`, as `_adaptive_nbins.py:670` does for its own probe. Optionally remember the failure per kernel name so the throttle is per process.
 **Test:** `test_ktc_choose_failure_logs_warning_and_uses_host` — make `spec.choose` raise; assert the host result is returned and a WARNING record names the kernel.
-- **Disposition**: OPEN
+- **Disposition**: COMPLETED (the handler now logs one WARNING per kernel naming the exception type and message through `log_throttle`; the host answer stands; `test_ktc_entry_device_failure_is_visible.py`)
 
 ### CORE-7 — Uncached GPU probes on the fallback path  [P3]
 **Where:** `_fe_interaction_prerank_kernels.py:322–335` (`_gpu_available()` imports cupy and calls `cp.cuda.runtime.getDeviceCount()` on every call; `_fallback_choice` calls it at `:335`), same shape at `_pairwise_modular_rank_gpu.py:400–411` and `_fe_sufficient_summary_pairs.py:482–491`.
