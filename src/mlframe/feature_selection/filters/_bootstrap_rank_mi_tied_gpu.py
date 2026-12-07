@@ -287,19 +287,21 @@ def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]
 
     n, w = int(dev.shape[0]), int(dev.shape[1])
     rk = cp.empty((w, n), dtype=cp.int32)
-    n_levels = np.zeros(w, dtype=np.int64)
-    ok = np.zeros(w, dtype=bool)
+    ok_dev = cp.zeros(w, dtype=cp.bool_)
+    top_dev = cp.zeros(w, dtype=cp.int32)  # the highest dense rank of every column: the read-back is one transfer after the last sub-block, not two syncs per sub-block
     for c0 in range(0, w, _RANK_SUB_BLOCK):
         c1 = min(w, c0 + _RANK_SUB_BLOCK)
         v = cp.ascontiguousarray(dev[:, c0:c1].T)
-        ok[c0:c1] = cp.asnumpy(cp.isfinite(v).all(axis=1))
+        ok_dev[c0:c1] = cp.isfinite(v).all(axis=1)
         order = device_argsort(v, axis=1)
         srt = cp.take_along_axis(v, order, axis=1)
         level = cp.zeros(v.shape, dtype=cp.int32)
         level[:, 1:] = cp.cumsum(srt[:, 1:] != srt[:, :-1], axis=1, dtype=cp.int32)
         rows = (order + cp.arange(c1 - c0, dtype=order.dtype)[:, None] * n).ravel()  # the flat positions of the sorted values in the block's rows of ``rk``
         rk[c0:c1].reshape(-1)[rows] = level.ravel()
-        n_levels[c0:c1] = cp.asnumpy(level[:, -1]).astype(np.int64) + 1
+        top_dev[c0:c1] = level[:, -1]
+    ok = cp.asnumpy(ok_dev)
+    n_levels = cp.asnumpy(top_dev).astype(np.int64) + 1
     return rk, n_levels, ok
 
 
