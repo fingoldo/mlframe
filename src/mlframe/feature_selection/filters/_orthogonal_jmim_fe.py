@@ -89,7 +89,8 @@ from __future__ import annotations
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional, Sequence
+from typing import Optional
+from collections.abc import Sequence
 
 from typing import Any
 
@@ -259,14 +260,16 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         for r0 in range(0, n_refs, per_chunk):
             r1 = min(n_refs, r0 + per_chunk)
             z_block = upload_codes_widened(cp, sel_bins[r0:r1], cp.int64)  # one copy for the chunk of references, over the bus as bytes when the codes fit and widened here
-            refs_dev = [(z_block[i], yd * int(kz_) + z_block[i]) for i, kz_ in enumerate(sel_ks[r0:r1])]
-            del z_block
+            yz_block = yd[None, :] * cp.asarray(np.asarray(sel_ks[r0:r1], dtype=np.int64))[:, None] + z_block  # the joint codes with y of the whole chunk in two launches, not two per reference
+            refs_dev = [(z_block[i], yz_block[i]) for i in range(r1 - r0)]
+            del yz_block
             for b0 in range(0, k, block):
                 b1 = min(k, b0 + block)
                 if held_x is not None:
                     Xd = held_x
                 else:
-                    Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
+                    # bytes when the codes fit (the histogram kernels read an eighth of the traffic per reference); the columns go up as rows and are transposed on the card, not in a host copy
+                    Xd = cp.ascontiguousarray(cp.asarray(np.stack(eng_bins[b0:b1]).astype(np.uint8 if kx <= 255 else np.int64, copy=False)).T)
                     if block >= k and n_refs > per_chunk:
                         held_x = Xd
                 for (zd, yz), kz_ in zip(refs_dev, sel_ks[r0:r1]):
