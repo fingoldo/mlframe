@@ -33,10 +33,10 @@
 | REJECTED | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices | 8% / 2.6% on transposed write, sort dominates |
 | FUTURE | HOST-6 | P2 | copula residual columns: scipy rank and numpy bins per column, y re-ranked per column | loop reached only by NaN columns; no profile shows it |
 | REJECTED | HOST-7 | P3 | kernel-tuning lookup per raw pair, not memoised per (n, K) | 17.9 us per call |
-| TODO | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel |  |
-| TODO | HOST-9 | P3 | bootstrap fallback re-gathers the resample for each scorer |  |
-| TODO | HOST-10 | P3 | njit kernel defined inside a lazy getter, with fastmath |  |
-| TODO | HOST-11 | P3 | `_xi` and `_copula` per-block Python loops |  |
+| FUTURE | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel | no profile names the kernel |
+| DONE | HOST-9 | P3 | bootstrap fallback re-gathers the resample for each scorer | one gather per draw |
+| REJECTED | HOST-10 | P3 | njit kernel defined inside a lazy getter, with fastmath | NaN propagates as numpy; cache reused |
+| REJECTED | HOST-11 | P3 | `_xi` and `_copula` per-block Python loops | note only, nothing to measure |
 | REJECTED-PRIOR | ORCH-1 | P2 | Critical path: early_a runs alone, then the dominance gate, then the three later cascades; the planner never sees early_a | four-way run measured 315.4 s against 252.7 s on the 4 GB card (3e0a33e92); a single planned early_a instance is still open as a separate bench |
 | DONE | ORCH-2 | P2 | Per-pair Python loop in the prevalence debias, once per FE step | 3b6dacfc9: vectorised under-sample guard, test_undersample_guarded_bias.py |
 | REJECTED | ORCH-3 | P2 | Whole-frame copies and column-at-a-time DataFrame inserts in the FE materialise path | py-spy: the named insert sites are 0 to 1 samples of 4336; pandas block manager 2.35 percent in total |

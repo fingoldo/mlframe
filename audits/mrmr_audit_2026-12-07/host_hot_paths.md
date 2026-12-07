@@ -80,14 +80,14 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Why it is costly:** on the scalar path a float64 divide is about twice the throughput cost of float32 on x86, so the division is the inner loop's cost. The gain is small against the binary search that follows, and the code keeps float64 to match the numpy `bin_funcs` bit for bit.
 **Fix:** a float32 division variant gated by selection equivalence, not bit identity (the repo's bar, `feedback_selection_equivalence_beats_bit_identity_float64`). Only worth it if the materialise kernel is a measured share of the fit.
 **Bench:** `bench_materialise_f32_div.py`: K = 2000 columns, 100000 rows, selected features equal.
-- **Disposition**: OPEN
+- **Disposition**: FUTURE. The finding itself conditions the change on the materialise kernel being a measured share of the fit, and no profile in this wave shows it (the cascade ledger lists no materialise span above 17 s). A float32 divide must also pass selection equivalence on a fit, not a kernel bench; opened again if a profile names `_materialise_chunk_njit`.
 
 ### HOST-9 — bootstrap fallback re-gathers the resample for each scorer  [P3]
 **Where:** `_orth_auto_scorer_fe.py:247-258` (`_bootstrap_lcb_per_scorer`, the branch when `pre` is None): `for s in SCORER_NAMES: ... for b, idx in enumerate(boot_idx): vals[b] = scorer_call(s, x_full[idx], y_arr[idx], int(random_state) + b)`.
 **What:** `x_full[idx]` and `y_arr[idx]` are gathered again for each of the scorers, with the same `idx`.
 **Why it is costly:** `len(SCORER_NAMES)` extra gathers per bootstrap per column. Only on the fallback branch; whether it is reachable on the default route is unverified.
 **Fix:** gather once per `b` and loop the scorers inside.
-- **Disposition**: OPEN
+- **Disposition**: DONE. `_bootstrap_lcb_per_scorer` gathers `x_full[idx]` and `y_arr[idx]` once per bootstrap draw and loops the scorers still missing from `pre` inside; the LCBs are identical (`test_single_gather_per_draw_and_same_lcbs` compares with the previous per-scorer loop, with and without `pre`, and counts gathers: two per draw). The existing auto-scorer tests pass (15 passed). No wall claim: the fallback branch is reached only without the batched values.
 
 ### HOST-10 — njit kernel defined inside a lazy getter, with fastmath  [P3, hazard]
 **Where:** `_fe_interaction_prerank_kernels.py:244-250`: `global _NUMBA_FN` then `@numba.njit(parallel=True, fastmath=True, cache=True, nogil=True) def _prerank_corr_prange_kernel(...)` defined inside the getter.
@@ -95,13 +95,13 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Why it is a hazard:** the brief's cache rule: stale cache entries are silent crashes (NUMBA.md section 7.7). Whether numba reuses the entry correctly for a nested function is UNVERIFIED here; check with `NUMBA_DEBUG_CACHE=1` on two runs. `fastmath=True` with NaN in `ZV` or `Yc` folds the NaN tests (NUMBA.md section 4.2), and whether NaN can reach it was not traced.
 **Fix:** move the kernel to module level (the other kernels in this package are module level inside `if _HAVE_NUMBA:`, e.g. `correlated_features.py:61`). Use the set form of fastmath without `nnan`/`ninf`, or add a NaN pin.
 **Test:** `test_prerank_kernel_nan_input_matches_reference`.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (hazard checked 2026-12-07). The kernel has no NaN test to fold (only products, sums and `abs`), and with a NaN in one column the fast-math kernel returns NaN for exactly that column, as the numpy reference does (`test_prerank_numba_kernel_nan_column_matches_reference`). The cache of the nested function works: the first call in a fresh process compiled for 1.24 s, the second process took 0.02 s. Moving the kernel to module level would change its cache key for no behavioural gain.
 
 ### HOST-11 — `_xi` and `_copula` per-block Python loops  [P3]
 **Where:** `_orthogonal_xi_fe.py:224-226`: `for s0 in range(0, finite.size, block): _score_block(...)` with `block = min(64, 64 MB / (8 n))`.
 **What:** one njit parallel call per block of 64 columns.
 **Why it is only P3:** the calls are block-sized, the per-call cost is small against the sort, and the block cap is a memory rule. Listed so the next wave does not re-open it as a loop-over-kernel finding without a measurement.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED. The finding lists itself as a note so the next wave does not re-open the loop without a measurement; there is no per-block cost to measure beyond the sort inside each call.
 
 ## Proposed tests (beyond the per-finding ones)
 
