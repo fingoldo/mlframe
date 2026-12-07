@@ -192,15 +192,33 @@ def dependency_files(py_file: str) -> List[str]:
         return list(_DEPENDENCY_FILES[start])
 
 
+_DEPENDENCY_DIGESTS: dict = {}  # per-process memo of ``dependency_digest``: numba asks for the stamp on every kernel cache load, and each ask stat-ed every dependency file (1048 asks, 2.3 s of a 21 s 10000 x 5 fit)
+
+
+def clear_dependency_memos() -> None:
+    """Forget the per-process dependency lists and digests (a test that edits a dependency file in place, or a session that reloads sources)."""
+    with _DEPENDENCY_LOCK:
+        _DEPENDENCY_FILES.clear()
+        _DEPENDENCY_DIGESTS.clear()
+
+
 def dependency_digest(py_file: str) -> str:
-    """Digest of the (path, mtime, size) of every dependency file of ``py_file``; empty string when there are none."""
-    deps = dependency_files(py_file)
-    if not deps:
-        return ""
-    h = hashlib.sha1(usedforsecurity=False)
-    for dep in deps:
-        h.update(f"{_module_name_for(dep)}|{_stamp(dep)}".encode())
-    return h.hexdigest()
+    """Digest of the (path, mtime, size) of every dependency file of ``py_file``; empty string when there are none. Taken once per process for each file: the sources a running process imports do not change under it,
+    and the next process stamps them again."""
+    start = os.path.abspath(py_file)
+    with _DEPENDENCY_LOCK:
+        got = _DEPENDENCY_DIGESTS.get(start)
+        if got is not None:
+            return str(got)
+        deps = dependency_files(py_file)
+        if not deps:
+            _DEPENDENCY_DIGESTS[start] = ""
+            return ""
+        h = hashlib.sha1(usedforsecurity=False)
+        for dep in deps:
+            h.update(f"{_module_name_for(dep)}|{_stamp(dep)}".encode())
+        _DEPENDENCY_DIGESTS[start] = h.hexdigest()
+        return str(_DEPENDENCY_DIGESTS[start])
 
 
 def track_package(name: str, root: str) -> None:

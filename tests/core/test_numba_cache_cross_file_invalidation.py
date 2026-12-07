@@ -70,8 +70,10 @@ def test_unrelated_file_edit_does_not_change_the_digest(tmp_path):
     caller = str(pkg / "caller.py")
     before = deps.dependency_digest(caller)
     (pkg / "other.py").write_text("X = 2\n", encoding="utf-8")
+    deps.clear_dependency_memos()  # the digest is memoised for the life of a process: an in-place edit in a test needs the memo dropped
     assert deps.dependency_digest(caller) == before
     (pkg / "callee.py").write_text("from numba import njit\n\n\n@njit(cache=True)\ndef f(x):\n    return x + 5\n", encoding="utf-8")
+    deps.clear_dependency_memos()
     assert deps.dependency_digest(caller) != before
     assert deps.dependency_files(caller) == [str(pkg / "callee.py")]
 
@@ -93,3 +95,24 @@ def test_install_is_idempotent_and_leads_the_locator_list():
     names = [c.__name__ for c in caching.CacheImpl._locator_classes]
     assert names.count("DependencyAwareLocator") == 1
     assert names[0] == "DependencyAwareLocator"
+
+
+def test_dependency_digest_is_taken_once_per_process(tmp_path, monkeypatch):
+    """A second ask for the digest of the same kernel file does not stat the dependency files again, and clearing the memos makes it stat them again."""
+    root = tmp_path / "proj"
+    root.mkdir()
+    pkg = _make_package(root, "x + 1")
+    deps.track_package("nbdeps_pkg", str(pkg))
+    caller = str(pkg / "caller.py")
+    deps.clear_dependency_memos()
+    calls = []
+    real = deps._stamp
+    monkeypatch.setattr(deps, "_stamp", lambda p: calls.append(p) or real(p))
+    first = deps.dependency_digest(caller)
+    taken = len(calls)
+    assert taken >= 1
+    assert deps.dependency_digest(caller) == first
+    assert len(calls) == taken
+    deps.clear_dependency_memos()
+    assert deps.dependency_digest(caller) == first
+    assert len(calls) == 2 * taken
