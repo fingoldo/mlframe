@@ -79,7 +79,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Why it matters:** `getDeviceCount` is a driver call per dispatch. How often `_fallback_choice` runs per fit is **unverified**; it is bounded by the dispatch count, which at 1000 columns may be large.
 **Fix:** memoise per process with the same policy gate (`gpu_globally_disabled()` must still be honoured: it reads the environment, so do not cache the environment-dependent result across tests that monkeypatch it; memoise only the `getDeviceCount` part).
 **Test:** `test_gpu_device_count_probed_once_per_process` — spy `cupy.cuda.runtime.getDeviceCount`; two `_fallback_choice` calls issue one probe.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). `cupy.cuda.runtime.getDeviceCount()` costs 0.083 us per call (2000 calls); a probe at that price per dispatch is unmeasurable, and a memo would only add a stale-count risk when `CUDA_VISIBLE_DEVICES` changes in a test.
 
 ### CORE-8 — Object-column inf scan runs a Python per-cell loop on any non-string object column  [P3]
 **Where:** `_mrmr_validate_transform.py:327–334`: columns that `infer_dtype` reports as "string"/"unicode"/"bytes"/"empty" are skipped; every other object column goes through `if any(isinstance(v, (float, np.floating)) and np.isinf(v) for v in _obj_col_arr)`.
@@ -102,7 +102,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **What:** `psutil.cpu_count` is recomputed on every call, although the value is a per-process constant.
 **Why it matters:** cheap per call (unverified; typically tens of µs), but these sit on paths that run per column chunk or per cascade. Memoise with `functools.lru_cache` on a zero-argument probe; keep `_effective_n_jobs` re-resolving per use if the sklearn-clone rule depends on it (the comment at `_mrmr_class_config.py:416` says the worker re-resolves, so memoise per process, not per estimator).
 **Test:** `test_cpu_count_probe_called_once_per_process` (spy on `psutil.cpu_count`, two calls, one probe).
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). `psutil.cpu_count(logical=True)` costs 2.5 us and `logical=False` 4.9 us per call; the resolvers run per column chunk or cascade (hundreds of calls per fit), i.e. about a millisecond in total. `_adaptive_nbins._resolve_edge_jobs` already memoises its answer in `_resolved_jobs` (line 691), and the audit's own note says `_effective_n_jobs` must re-resolve per use, so a process-wide memo would gain nothing and risk the clone rule.
 
 ### CORE-11 — Recipe replay wraps the caller's ndarray in a DataFrame per transform  [P3, verified clean in cost]
 **Where:** `_mrmr_validate_transform.py:851` (`pd.DataFrame(X, columns=list(self.feature_names_in_))  # copy-ok`).
