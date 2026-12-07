@@ -6,7 +6,7 @@ reproduces the same estimate (same scaling, same Kraskov noise drawn from the sa
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 from numba import njit, prange
@@ -230,7 +230,7 @@ def _prepare_columns_numpy(X: np.ndarray, one_draw: np.ndarray) -> np.ndarray:
     return X
 
 
-def ksg_mi_discrete_target_columns(X: np.ndarray, y: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
+def ksg_mi_discrete_target_columns(X: np.ndarray, y: np.ndarray, *, n_neighbors: int, random_state: int, device_block: Any = None) -> np.ndarray:
     """``ksg_mi_discrete_target`` of every column of ``X`` in one call, bit-identical to calling it per column.
 
     The per-column call draws its Kraskov noise as one ``(n, 1)`` block from ``RandomState(random_state)``. A single ``(n, p)`` draw would give each column
@@ -252,7 +252,7 @@ def ksg_mi_discrete_target_columns(X: np.ndarray, y: np.ndarray, *, n_neighbors:
 
         # the scaling and the noise run on the device: the columns cross the bus once in their own type instead of as a double-precision host copy (and again, for the columns float32 cannot hold)
         if use_device(int(n)):
-            got = mi_cd_columns_device_raw(X, one_draw, d, n_classes, int(n_neighbors))
+            got = mi_cd_columns_device_raw(X, one_draw, d, n_classes, int(n_neighbors), device_cm=device_block)
             if got is not None:
                 return got
     step = max(1, int(_COLUMNS_BLOCK_BYTES // max(1, 8 * n)))

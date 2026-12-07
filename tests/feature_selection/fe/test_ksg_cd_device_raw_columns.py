@@ -49,3 +49,25 @@ def test_columns_are_uploaded_once_in_their_own_type(monkeypatch):
     monkeypatch.setattr(cp, "asarray", spy)
     host.ksg_mi_discrete_target_columns(X, d, n_neighbors=3, random_state=0)
     assert sum(s for s in sizes if s >= X.nbytes // 8) <= X.nbytes + 2 * 8 * len(d) + 64  # the columns, the noise draw and the psi table
+
+
+def test_a_resident_block_is_scored_without_an_upload(monkeypatch):
+    """The ``(columns, rows)`` block a caller already holds on the device gives the same MI as the host columns and uploads no column."""
+    monkeypatch.setenv("MLFRAME_KSG_F32", "1")
+    X, d = _raw()
+    monkeypatch.setattr(gpu, "use_device", lambda n_rows: True)
+    want = host.ksg_mi_discrete_target_columns(X, d, n_neighbors=3, random_state=0)
+    dev = cp.ascontiguousarray(cp.asarray(X).T)
+    sizes = []
+    real = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the bytes of every host array that goes up."""
+        if isinstance(a, np.ndarray):
+            sizes.append(a.nbytes)
+        return real(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    got = host.ksg_mi_discrete_target_columns(X, d, n_neighbors=3, random_state=0, device_block=dev)
+    np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-9)
+    assert max(sizes, default=0) < X.nbytes // 2

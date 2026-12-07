@@ -269,9 +269,11 @@ def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any
 
 
 @device_exclusive
-def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int) -> Optional[np.ndarray]:
+def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int, device_cm: Any = None) -> Optional[np.ndarray]:
     """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; single or double precision, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
-    their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it."""
+    their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it.
+
+    ``device_cm``: the same columns already on the device as a ``(columns, rows)`` array of the type of ``X`` (the caller uploaded and transposed them for other scorers); its rows are read as they are and nothing crosses the bus."""
     n, n_cols = X.shape
     if n == 0 or n_cols == 0:
         return None
@@ -289,7 +291,7 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
         partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: double-precision accumulator / output buffer: sums keep full precision
         sum_m = np.empty(n_cols, dtype=np.float64)  # Intentional float64: the statistic of the blocks
         for c0 in range(0, n_cols, block):
-            xd = _transpose_to_cm(upload_block(cp, X, c0, c0 + block))  # the frame store's columns when X is a registered frame matrix
+            xd = device_cm[c0 : c0 + block] if device_cm is not None else _transpose_to_cm(upload_block(cp, X, c0, c0 + block))  # the frame store's columns when X is a registered frame matrix
             x64 = _prepare_block_device(cp, xd, draw_dev, keep_idx)
             del xd
             width = x64.shape[0]

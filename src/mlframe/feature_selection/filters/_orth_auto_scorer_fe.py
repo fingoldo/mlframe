@@ -270,8 +270,9 @@ def _device_block(block: np.ndarray) -> "object | None":
     from ._orthogonal_copula_gpu import use_device as copula_on
     from ._orthogonal_xi_gpu import use_device as xi_on
     from ._tail_dependence_gpu import use_device as tail_on
+    from ._ksg_cd_gpu import use_device as ksg_on
 
-    if not (xi_on(int(block.shape[0])) or copula_on(int(block.shape[0])) or tail_on(int(block.shape[0]))):
+    if not (xi_on(int(block.shape[0])) or copula_on(int(block.shape[0])) or tail_on(int(block.shape[0])) or ksg_on(int(block.shape[0]))):
         return None
     try:
         import cupy as cp
@@ -342,7 +343,7 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         # resamples (it used to come last, after the unguarded work, and the queue started late).
         if ksg_ok:
             with parallel_kernel_entry():
-                out["ksg"][:, b] = ksg_mi_discrete_target_columns(block, yb, n_neighbors=int(hyper["n_neighbors"]), random_state=seed)
+                out["ksg"][:, b] = ksg_mi_discrete_target_columns(block, yb, n_neighbors=int(hyper["n_neighbors"]), random_state=seed, device_block=dev)
         elif ksg_continuous:
             from ._ksg_cc_fast import ksg_mi_continuous_target_columns
 
