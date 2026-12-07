@@ -304,5 +304,5 @@ def packed_f32_argsort(cp: Any, xd: Any) -> Any:
     key = (bits ^ flip).astype(cp.uint64)
     cols = (cp.arange(width, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
     packed = (cols | (key << cp.uint64(row_bits)) | cp.arange(rows, dtype=cp.uint64)[None, :]).ravel()
-    packed = cp.sort(packed)
+    packed = device_sort(packed)  # a short pool raises OutOfMemoryError here, where thrust would abort the process
     return (packed & cp.uint64((1 << row_bits) - 1)).astype(cp.int64).reshape(width, rows)

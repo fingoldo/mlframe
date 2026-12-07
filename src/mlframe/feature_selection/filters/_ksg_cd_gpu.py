@@ -21,7 +21,7 @@ import numpy as np
 from ._device_budget import fit_items
 
 
-from ._device_sort_safe import device_argsort, device_room, device_exclusive
+from ._device_sort_safe import device_argsort, device_exclusive, device_room, device_sort
 
 #: Bytes per element the packed-key sort holds beyond the arrays a block keeps: the 64-bit key, the column/row terms of the packing expression and the sort's own scratch (measured: a 100-column block of 100000 rows asked 106 MB more than the kept arrays).
 _SORT_TEMP_BYTES = 32
@@ -143,7 +143,7 @@ def _packed_f32_order(cp: Any, xd: Any) -> Any:
     key = (bits ^ flip).astype(cp.uint64)
     cols = (cp.arange(width, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
     packed = (cols | (key << cp.uint64(row_bits)) | cp.arange(rows, dtype=cp.uint64)[None, :]).ravel()
-    packed = cp.sort(packed)
+    packed = device_sort(packed)  # raises OutOfMemoryError where thrust would abort the process in a pool that is short
     return (packed & cp.uint64((1 << row_bits) - 1)).astype(cp.int64).reshape(width, rows)
 
 
