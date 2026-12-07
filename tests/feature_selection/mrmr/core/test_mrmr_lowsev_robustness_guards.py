@@ -168,3 +168,28 @@ def test_constant_y_scan_logs_unexpected_failure(monkeypatch, caplog):
         m._validate_inputs(df, y)  # swallowed + logged, no raise
     assert any("constant-target check failed" in r.message for r in caplog.records)
     assert any(r.exc_info is not None for r in caplog.records)
+
+
+@pytest.mark.fast
+def test_object_int_and_bool_columns_skip_the_per_cell_inf_scan(monkeypatch):
+    """Object columns of Python ints or bools cannot hold an inf: no per-cell ``np.isinf`` call is made for them, while a float column still is scanned."""
+    from mlframe.feature_selection.filters import _mrmr_validate_transform as vt
+
+    calls = []
+    real = np.isinf
+
+    def spy(v):
+        """np.isinf that counts the scalar calls of the per-cell scan."""
+        if np.ndim(v) == 0:
+            calls.append(v)
+        return real(v)
+
+    monkeypatch.setattr(vt.np, "isinf", spy)
+    m = MRMR()
+    y = np.array([0, 1, 0, 1, 0, 1])
+    ints = pd.DataFrame({"i": pd.Series([1, 2, 3, 4, 5, 6], dtype="object"), "t": pd.Series([True, False] * 3, dtype="object"), "b": [1, 2, 3, 4, 5, 6]})
+    assert m._validate_inputs(ints, y) is ints
+    assert calls == []
+    floats = pd.DataFrame({"f": pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], dtype="object"), "b": [1, 2, 3, 4, 5, 6]})
+    m._validate_inputs(floats, y)
+    assert len(calls) == 6

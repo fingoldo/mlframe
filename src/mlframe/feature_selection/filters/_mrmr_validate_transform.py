@@ -183,8 +183,8 @@ def _check_fit_footprint(X, code_itemsize: int = 4):
             # here never fails - the try/except guards only a RUNTIME ``virtual_memory()`` failure (some sandboxed / container
             # hosts where the syscall errors), in which case ``_available_bytes=0`` disables the headroom check (permissive).
             try:
-                import psutil as _psutil
-                _available_bytes = int(_psutil.virtual_memory().available)
+                from mlframe.system import host_memory as _host_memory
+                _available_bytes = int(_host_memory()[0])  # the shared probe: 3 us through GlobalMemoryStatusEx on Windows against 2.1 ms for psutil.virtual_memory(); a patched psutil.virtual_memory is honoured
             except Exception as e:
                 log_throttle(
                     logger, "mrmr_ram_headroom_probe_failed", logging.WARNING,
@@ -326,8 +326,8 @@ def _check_input_columns(X):
         if hasattr(X, "select_dtypes"):
             _obj = X.select_dtypes(include=["object"])
             for _obj_col in _obj.columns:
-                # A column pandas infers as purely string-like cannot hold a float inf; skip it rather than calling a Python predicate per cell.
-                if pd.api.types.infer_dtype(_obj[_obj_col], skipna=True) in ("string", "unicode", "bytes", "empty"):
+                # A column pandas infers as purely string-like, integer or boolean cannot hold a float inf; skip it rather than calling a Python predicate per cell.
+                if pd.api.types.infer_dtype(_obj[_obj_col], skipna=True) in ("string", "unicode", "bytes", "empty", "integer", "boolean"):
                     continue
                 _obj_col_arr = _obj[_obj_col].to_numpy()
                 if any(isinstance(v, (float, np.floating)) and np.isinf(v) for v in _obj_col_arr):

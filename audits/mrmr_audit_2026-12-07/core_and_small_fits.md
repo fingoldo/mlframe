@@ -87,7 +87,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Why it matters:** O(n) Python per such column at fit entry; for a 100000-row object column of ints, the scan is a Python loop over 100000 cells per column. Small per call, but it runs on every fit and scales with width of mixed frames.
 **Fix:** add `"integer"`, `"boolean"` to the skip set; for `"mixed-integer-float"`, `"floating"`, `"mixed"` keep the scan. Alternatively vectorise with `pd.Series.map`/`np.isinf` on `pd.to_numeric(errors="coerce")`.
 **Test:** `test_object_int_column_skips_inf_scan` — an object column of Python ints must not invoke the per-cell predicate (spy on `np.isinf` or on the loop count); a mixed column with a float inf must still raise.
-- **Disposition**: OPEN
+- **Disposition**: DONE. `infer_dtype` results "integer" and "boolean" join the skip set of the object-column inf scan in `_mrmr_validate_transform.py` (neither can hold an inf; "mixed-integer", "floating" and "mixed" are still scanned). `test_object_int_and_bool_columns_skip_the_per_cell_inf_scan` spies on `np.isinf`: no scalar call for int and bool object columns, six for a six-row float object column; the inf-in-object-column tests still pass (11 passed).
 
 ### CORE-9 — `_check_fit_footprint` calls `psutil.virtual_memory()` directly, not the cheap probe  [P3]
 **Where:** `_mrmr_validate_transform.py:194–198` (`import psutil as _psutil; _available_bytes = int(_psutil.virtual_memory().available)`).
@@ -95,7 +95,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Why it matters:** one call per fit (and one more for a LazyFrame), so about 2 ms per fit. Small but free to fix, and it is the only RAM probe on the fit entry that does not go through the shared helper.
 **Fix:** `from mlframe.system import host_memory; _available_bytes = host_memory()[0]` inside the same try/except (the helper raises when neither probe works, which the existing except handles).
 **Test:** `test_footprint_guard_uses_shared_ram_probe` — spy on `host_memory`; assert the guard calls it and still raises on an oversized footprint with a monkeypatched probe returning 1 GB available.
-- **Disposition**: OPEN
+- **Disposition**: DONE. The fit-entry footprint guard reads `host_memory()[0]` (3 us through `GlobalMemoryStatusEx` on Windows, 2.1 ms for `psutil.virtual_memory()`); the try/except around it is unchanged. Note the helper reports the smaller of free RAM and free commit, so the guard is, if anything, more conservative on a host with a shrunken page file. `test_footprint_guard_reads_available_ram_through_the_shared_probe`; the lazy-frame guard test now patches `host_memory` instead of `psutil.virtual_memory` (the helper caches the first psutil function it sees, so a double installed before the first call is not noticed).
 
 ### CORE-10 — Per-call psutil `cpu_count` in resolver helpers  [P3]
 **Where:** `mrmr/_mrmr_class_config.py:287` (`_effective_n_jobs`, resolved at each point of use), `_adaptive_nbins.py:630` (`_edge_pool`, per call), `_adaptive_nbins.py:691` (`_resolve_edge_jobs`, called at `:581` and `:800` per edge computation).

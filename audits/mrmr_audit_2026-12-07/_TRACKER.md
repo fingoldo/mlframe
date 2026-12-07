@@ -12,8 +12,8 @@
 | REJECTED | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread | A/B 10000 x 5: prewarm on 21.1 s, off 22.0 s |
 | DONE | CORE-6 | P2 | `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path | warning via log_throttle, test_ktc_entry_device_failure_is_visible.py |
 | TODO | CORE-7 | P3 | Uncached GPU probes on the fallback path |  |
-| TODO | CORE-8 | P3 | Object-column inf scan runs a Python per-cell loop on any non-string object column |  |
-| TODO | CORE-9 | P3 | `_check_fit_footprint` calls `psutil.virtual_memory()` directly, not the cheap probe |  |
+| DONE | CORE-8 | P3 | Object-column inf scan runs a Python per-cell loop on any non-string object column | int/bool object columns skip the scan |
+| DONE | CORE-9 | P3 | `_check_fit_footprint` calls `psutil.virtual_memory()` directly, not the cheap probe | shared RAM probe |
 | TODO | CORE-10 | P3 | Per-call psutil `cpu_count` in resolver helpers |  |
 | TODO | CORE-11 | P3 | Recipe replay wraps the caller's ndarray in a DataFrame per transform |  |
 | DONE | GPU-1 | P2 | Device argsort of 2-D blocks is a Python loop of one cupy sort per vector | 353ed9e70, fa777a48a: fused packed argsort, 243.2 s on against 255.5 s off (100000 x 1000, two runs each), nvprof counters at the bandwidth floor |
