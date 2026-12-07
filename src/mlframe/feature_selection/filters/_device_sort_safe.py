@@ -263,8 +263,8 @@ def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
 
 def _packed_route(cp: Any, a: Any, axis: int) -> Any:
     """The order of the rows of the C-contiguous float32 matrix ``a`` from one packed radix sort (``packed_f32_argsort``) when ``a`` is sorted along its last axis, the sort is not longer than ``_PACKED_MAX_LEN`` (above it
-    the per-vector sorts win) and the card holds the keys (24 bytes per element beside the sort's own temporaries); ``None`` otherwise (the per-vector sorts run)."""
-    if a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
+    the per-vector sorts win) and the card holds the keys (24 bytes per element beside the sort's own temporaries); ``None`` otherwise (the per-vector sorts run). ``MLFRAME_PACKED_SORT_ROUTE=0`` turns the route off (an A/B override)."""
+    if os.environ.get("MLFRAME_PACKED_SORT_ROUTE", "1").strip() == "0" or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
         return None
     if 24 * int(a.size) > device_room(cp) // 2:
         return None

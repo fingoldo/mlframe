@@ -21,7 +21,7 @@ import numpy as np
 from ._device_budget import fit_items
 
 
-from ._device_sort_safe import device_argsort, device_exclusive, device_room, device_sort
+from ._device_sort_safe import device_argsort, device_exclusive, device_room
 
 #: Bytes per element the packed-key sort holds beyond the arrays a block keeps: the 64-bit key, the column/row terms of the packing expression and the sort's own scratch (measured: a 100-column block of 100000 rows asked 106 MB more than the kept arrays).
 _SORT_TEMP_BYTES = 32
@@ -130,21 +130,11 @@ def _tie_pair_bound(n_rows: int) -> int:
 
 
 def _packed_f32_order(cp: Any, xd: Any) -> Any:
-    """``(width, rows)`` int64 row order that sorts every row of the float32 matrix ``xd`` ascending, from ONE radix sort: each value becomes the 64-bit key ``column | order-preserving float bits | row``, so the
-    columns stay in contiguous segments and the low bits of the sorted keys are the row ids. A per-column ``argsort`` of 100 columns x 30000 rows took 28 ms, this 10 ms (equal sorted values). ``None`` when the
+    """``(width, rows)`` int64 row order that sorts every row of the float32 matrix ``xd`` ascending from ONE radix sort (``_device_sort_safe.packed_f32_argsort``: fused key and row-id kernels); ``None`` when the
     three fields do not fit 64 bits (rows beyond 2^22 with 1000 columns), and the caller sorts per column."""
-    width, rows = int(xd.shape[0]), int(xd.shape[1])
-    row_bits = max(1, (rows - 1).bit_length())
-    col_bits = max(1, (width - 1).bit_length())
-    if 32 + row_bits + col_bits > 64:
-        return None
-    bits = xd.view(cp.uint32)
-    flip = cp.where((bits >> 31) != 0, cp.uint32(0xFFFFFFFF), cp.uint32(0x80000000))
-    key = (bits ^ flip).astype(cp.uint64)
-    cols = (cp.arange(width, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
-    packed = (cols | (key << cp.uint64(row_bits)) | cp.arange(rows, dtype=cp.uint64)[None, :]).ravel()
-    packed = device_sort(packed)  # raises OutOfMemoryError where thrust would abort the process in a pool that is short
-    return (packed & cp.uint64((1 << row_bits) - 1)).astype(cp.int64).reshape(width, rows)
+    from ._device_sort_safe import packed_f32_argsort
+
+    return packed_f32_argsort(cp, xd)
 
 
 def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
