@@ -1,7 +1,7 @@
 # mrmr_audit_2026-12-07 — master tracker
 
 4-agent parallel read-only audit (see `_BRIEF.md`) against git `6ddfc01fe`, emphasis on `MRMR.fit` speed. Reports: `orchestration.md` (ORCH), `gpu_kernels.md` (GPU), `host_hot_paths.md` (HOST), `core_and_small_fits.md` (CORE).
-**Totals: 42 findings.** Status legend: TODO / DONE (fixed, tested, benched) / DOC / REJECTED (with reason) / FUTURE (with reason). Magnitudes in the cluster docs are unmeasured claims until a row says DONE with numbers.
+**Closed 2026-12-07. Totals: 42 findings.** Status legend: TODO / DONE (fixed, tested, benched) / DOC / REJECTED (with reason) / FUTURE (with reason). Magnitudes in the cluster docs are unmeasured claims until a row says DONE with numbers.
 
 | Status | ID | Sev | Summary | Evidence |
 |---|---|---|---|---|
