@@ -245,11 +245,29 @@ def _sorted_per_vector(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
     return out
 
 
+def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
+    """The result of ``torch.sort`` (see ``_torch_sort``) when the kernel-tuning cache chooses it for this shape, else ``None`` (cupy sorts)."""
+    if getattr(a, "ndim", 0) not in (1, 2) or not getattr(a, "size", 0):
+        return None
+    length = int(a.shape[axis % a.ndim])
+    from ._sort_backend_ktc import use_torch_sort
+
+    if not use_torch_sort(length, int(a.size) // max(1, length)):
+        return None
+    from ._torch_sort import torch_sorted
+
+    return torch_sorted(cp, a, axis, argsort)
+
+
 def device_argsort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     """``cupy.argsort(a, axis, **kwargs)`` that raises ``OutOfMemoryError`` instead of aborting when the pool is short."""
     import cupy as cp
 
     with sort_room(a):
+        if not kwargs:
+            routed = _torch_route(cp, a, axis, True)
+            if routed is not None:
+                return routed
         if not kwargs and _vectors_of(a, axis) is not None:
             return _sorted_per_vector(cp, a, axis, True)
         return cp.argsort(a, axis=axis, **kwargs)
@@ -260,6 +278,10 @@ def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     import cupy as cp
 
     with sort_room(a):
+        if not kwargs:
+            routed = _torch_route(cp, a, axis, False)
+            if routed is not None:
+                return routed
         if not kwargs and _vectors_of(a, axis) is not None:
             return _sorted_per_vector(cp, a, axis, False)
         return cp.sort(a, axis=axis, **kwargs)

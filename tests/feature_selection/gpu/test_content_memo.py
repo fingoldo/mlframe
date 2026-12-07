@@ -78,7 +78,7 @@ def test_order2_floor_repeat_skips_the_shuffle_kernels_and_matches(monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(info_theory, "batch_pair_mi_perm_batched", counting)
-    monkeypatch.setattr("mlframe.feature_selection.filters._pair_mi_perm_cuda.floor_backend_choice", lambda n, n_pairs: "cpu")
+    monkeypatch.setattr("mlframe.feature_selection.filters._pair_mi_perm_cuda.floor_backend_choice", lambda n, n_pairs, **kw: "cpu")
     monkeypatch.setattr(pn, "_PAIR_FLOOR_MEMO_MIN_WORK", 1)
     pn._PAIR_FLOOR_MEMO.clear()
     data, nb, pa, pb, y, freqs = _pair_inputs()
