@@ -5,8 +5,8 @@
 
 | Status | ID | Sev | Summary | Evidence |
 |---|---|---|---|---|
-| TODO | CORE-1 | P2 | CMI prefill rebuilds all candidate keys and scans every (candidate, selected var) pair on every confirmation round |  |
-| TODO | CORE-2 | P2 | Per-round Python fan-out over every candidate in `score_candidates` |  |
+| REJECTED | CORE-1 | P2 | CMI prefill rebuilds all candidate keys and scans every (candidate, selected var) pair on every confirmation round | py-spy: prefill 0.53 percent |
+| REJECTED | CORE-2 | P2 | Per-round Python fan-out over every candidate in `score_candidates` | py-spy: skip loop 0 samples, score_candidates 3.25 percent (evaluate_candidate 2.77) |
 | TODO | CORE-3 | P3 | Local import executed per candidate inside `should_skip_candidate` |  |
 | TODO | CORE-4 | P2 | Numba cache digest re-stats every dependency on every cache load |  |
 | TODO | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread |  |

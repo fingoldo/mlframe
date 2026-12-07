@@ -27,7 +27,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Fix:** (1) memoise `cand_keys` on the `cand_indices` tuple (or pass the keys down from the order loop, which builds `candidates` once at `_screen_predictors_steps.py:104`); (2) track which z were already fully written (a per-call `set` of z indices stored on the cache owner, or the length of `selected_vars` at the last call) and iterate only the z values added since; (3) replace the whole-dict snapshot at `:150` with the per-z check, or keep a Python-side shadow dict that the prefill owns. The numba dict stays the read path.
 **Bench:** `_benchmarks/bench_prefill_cond_mi_rounds.py` (new): replay 30 rounds with C=1000 order-1 candidates and |Z| growing 1→30, cProfile `_prefill_cond_MIs_gpu` tottime and call counts, before/after; then one 10000 x 1000 numeric fit with `fit_transfers.py` to check selection equality (same `support_`) and wall.
 **Test:** `test_prefill_cond_mi_only_dispatches_new_selected_var` — after round r, a spy on `conditional_mi_batched_dispatch` must see exactly one `z_index` value in round r+1 and must see no redispatch of earlier z; asserts on dispatch arguments, not timing.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED by measurement (same profile: the CMI prefill is 0.53 percent of the GIL samples and `_evaluation_driver` 0.30 percent in total; the O(k^2 C) rescan is not a lever at 100000 x 1000; re-open only if a profile of a fit with many selected variables shows it)
 
 ### CORE-2 — Per-round Python fan-out over every candidate in `score_candidates`  [P2]
 **Where:** `_confirm_predictor.py:106–123` (per-candidate `should_skip_candidate(...)` with 12 keyword arguments, then `feasible_candidates.append`), then `_confirm_predictor_score.py` loop calling `evaluate_candidate(...)` with about 35 keyword arguments per candidate.
@@ -37,7 +37,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Fix:** a njit `feasible_mask(cand_arr, flags_failed, flags_added, expected_gains, selected_mask, pruned_mask)`; keep `should_skip_candidate` as the scalar reference for the order > 1 branch, which has the engineered-lineage logic.
 **Bench:** cProfile of one 10000 x 1000 numeric fit (`fit_transfers.py` with 1000 columns), `score_candidates` cumulative time, then the same with the mask kernel; selection equality is the acceptance check (per the selection-equivalence rule).
 **Test:** `test_feasible_mask_matches_should_skip_candidate` — property test over random flag vectors and both `interactions_order` values, asserting the same feasible index list as the scalar loop.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED by measurement (py-spy --gil of the 100000 x 1000 fit, 4336 samples: `should_skip_candidate` 0 samples, `score_candidates` 3.25 percent of which `evaluate_candidate` (the MI work) is 2.77 percent, so the Python skip loop is about 0.5 percent at most; a njit mask would save well under one percent)
 
 ### CORE-3 — Local import executed per candidate inside `should_skip_candidate`  [P3]
 **Where:** `_evaluation_candidate.py:62` (`from ._dynamic_cluster_discovery import should_be_pruned as _should_be_pruned`) inside the `if dcd_state is not None:` block, which runs once per candidate per round.
