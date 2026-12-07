@@ -24,6 +24,7 @@ import numpy as np
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._column_gather import gather_columns_cm
+from ._fe_resident_operands import resident_if_room
 from ._kernel_types import render
 
 #: Dynamic shared memory the outcome table may use (the 48 KB every device grants, less the driver's reserve): the same budget as the package kernel.
@@ -427,6 +428,25 @@ def pack_planes(y_perms: np.ndarray, kb: int, stride: int) -> np.ndarray:
     return out
 
 
+def _padded_columns_on_device(cp: Any, factors_data: np.ndarray, columns: np.ndarray, stride: int) -> Any:
+    """The ``(len(columns), stride)`` uint8 matrix ``gather_columns_cm(factors_data, columns, pad_to=ROW_ALIGN)`` builds on the host, made on the device from the resident copy of the row-major byte matrix ``factors_data``
+    (zero-padded rows); ``None`` when the cache does not hold that matrix or it is not made of bytes."""
+    from ._fe_resident_operands import resident_cached
+
+    if factors_data.ndim != 2 or factors_data.dtype not in (np.dtype(np.int8), np.dtype(np.uint8)):
+        return None
+    whole = resident_cached(factors_data)
+    if whole is None:
+        return None
+    n = int(factors_data.shape[0])
+    rows = whole.view(cp.uint8)
+    out = cp.zeros((int(columns.shape[0]), stride), dtype=cp.uint8)
+    step = max(1, (64 << 20) // max(1, n))  # about 64 MB of gathered columns at a time on top of the result
+    for j0 in range(0, int(columns.shape[0]), step):
+        out[j0 : j0 + step, :n] = rows[:, cp.asarray(columns[j0 : j0 + step])].T
+    return out
+
+
 def launch_pairs_binary(
     cp: Any,
     factors_data: np.ndarray,
@@ -437,10 +457,14 @@ def launch_pairs_binary(
     freqs_y: np.ndarray,
     cap: int,
     columns: "np.ndarray | None" = None,
+    maxima_only: bool = False,
+    pair_bias: "np.ndarray | None" = None,
 ) -> np.ndarray:
     """The ``(K, n_pairs)`` plug-in joint MI of every pair against each of the K permuted binary targets (zeros for a pair whose joint cardinality exceeds ``cap``).
 
-    ``a`` and ``b`` index into ``columns`` (the columns of ``factors_data`` that go up; ``None`` is every column), ``nb`` is the bin count of each of them. The pairs are grouped by their ``kb`` and launched one group at a time."""
+    ``a`` and ``b`` index into ``columns`` (the columns of ``factors_data`` that go up; ``None`` is every column), ``nb`` is the bin count of each of them. The pairs are grouped by their ``kb`` and launched one group at a time.
+
+    ``maxima_only`` returns the ``(K,)`` maximum over the pairs of ``MI - pair_bias`` (``pair_bias`` is one value per pair, ``None`` is zero) taken on the device: K numbers cross the bus instead of the matrix."""
     n = int(factors_data.shape[0])
     k_total, n_pairs = int(y_perms.shape[0]), int(a.shape[0])
     stride = -(-n // ROW_ALIGN) * ROW_ALIGN
@@ -451,7 +475,10 @@ def launch_pairs_binary(
     kb_of = np.where(valid, (perms_per_pass16 if use16 else perms_per_pass)(np.where(valid, joint, 1), k_total), 1)
     if int(kb_of.min(initial=1)) < 1:
         raise ValueError("a pair joint table does not fit the shared memory of the outcome-code kernel")
-    d_cols = cp.asarray(gather_columns_cm(factors_data, np.arange(factors_data.shape[1]) if columns is None else columns, pad_to=ROW_ALIGN))
+    used = np.arange(factors_data.shape[1]) if columns is None else np.ascontiguousarray(columns, dtype=np.int64)
+    padded = gather_columns_cm(factors_data, used, pad_to=ROW_ALIGN)
+    # the bytes the conditional max-T gate pads: one device copy for both, built from the resident row-major code matrix when another stage kept it there (no second crossing of the bus)
+    d_cols = resident_if_room(padded, "padded_code_bytes", derive=lambda: _padded_columns_on_device(cp, factors_data, used, int(padded.shape[1])))
     d_nb = cp.asarray(nb64.astype(np.int32))
     d_fy = cp.asarray(np.ascontiguousarray(freqs_y, dtype=np.float64))  # Intentional float64: frequency vector of the MI formula (kernel contract double*)
     use_lut = lut_enabled()
@@ -459,6 +486,7 @@ def launch_pairs_binary(
     if use_lut:
         d_fy = cp.asarray(_xlogx_host(n))  # the kernel reads the table of c ln c where the logarithm kernel reads the class frequencies
     out = np.zeros((k_total, n_pairs), dtype=np.float64)  # Intentional float64: MI matrix returned to the host (kernel contract double*)
+    best = None  # the running (K,) device maximum of ``maxima_only``
     for kb in np.unique(kb_of).tolist():
         pick = np.flatnonzero(kb_of == kb)
         shared = (int(joint[pick][valid[pick]].max(initial=1)) << int(kb)) * (2 if use16 else 4)
@@ -472,5 +500,13 @@ def launch_pairs_binary(
             (d_cols, d_a, d_b, d_nb, d_planes, d_fy, np.int64(n), np.int64(stride), np.int32(pick.shape[0]), np.int32(k_total), np.int32(kb), np.int64(cap), np.float64(1.0 / n), d_out),  # Intentional float64: scalar of a double-typed kernel parameter
             shared_mem=shared,
         )
-        out[:, pick] = cp.asnumpy(d_out)
+        if maxima_only:
+            if pair_bias is not None:
+                d_out -= cp.asarray(np.ascontiguousarray(pair_bias[pick], dtype=np.float64))[None, :]  # Intentional float64: the statistic is the host's float64 difference
+            part = d_out.max(axis=1)
+            best = part if best is None else cp.maximum(best, part)
+        else:
+            out[:, pick] = cp.asnumpy(d_out)
+    if maxima_only:
+        return np.asarray(cp.asnumpy(best), dtype=np.float64)  # Intentional float64: statistic vector
     return out

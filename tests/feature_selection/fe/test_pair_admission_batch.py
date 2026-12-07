@@ -73,3 +73,15 @@ def test_batched_asymmetric_relaxation_gives_the_gate_the_same_state():
         inline = _resolve_pair_prevalence_gate(pk, pair_mi, ies, **kwargs)
         batched = _resolve_pair_prevalence_gate(pk, pair_mi, ies, **kwargs, relax_verdicts=relax)
         assert inline == batched, pk
+
+
+def test_resident_codes_upload_only_the_requested_columns():
+    """The column view gathers the requested full-matrix column numbers (a list and a single column) from the narrow upload, and only those columns are on the device."""
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters._mrmr_fe_step._pair_admission_batch import _resident_codes
+
+    data = (np.arange(60 * 9, dtype=np.int64).reshape(60, 9) % 7).astype(np.uint8)
+    view = _resident_codes(data, 2, [7, 2, 7, 5])
+    assert view.dev.shape == (30, 3)
+    np.testing.assert_array_equal(cp.asnumpy(view[:, [5, 2]]), data[::2][:, [5, 2]])
+    np.testing.assert_array_equal(cp.asnumpy(view[:, 7]), data[::2][:, 7])

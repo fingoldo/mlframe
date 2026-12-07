@@ -466,7 +466,9 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
             if _keep_f32:
                 # A float32 candidate matrix stays float32 on the device: the radix select, the transpose and the copy no longer widen it to double (about half of a 500-candidate gate pass).
                 # The order statistics are float32 ones (selection-equivalent, not bit-identical, to the double path; ``MLFRAME_STRICT_MI_F32=0`` restores it).
-                Xd = X if isinstance(X, cp.ndarray) else cp.asarray(np.ascontiguousarray(X))
+                from .._fe_frame_device_store import upload_block
+
+                Xd = X if isinstance(X, cp.ndarray) else (upload_block(cp, X, 0, int(X.shape[1])) if X.ndim == 2 else cp.asarray(np.ascontiguousarray(X)))  # the frame store's columns when X is a registered frame matrix
             elif isinstance(X, cp.ndarray):
                 # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
                 Xd = X.astype(cp.float64, copy=False)
@@ -538,7 +540,6 @@ def _strict_mi_keeps_float32(X: Any) -> bool:
 
 #: Device bytes the resident MI holds per element of a candidate block at its peak: the block, its column-major copy and the select / sort scratch (float32 candidates; float64 ones are charged by ``itemsize``).
 _STRICT_MI_BYTES_PER_ELEMENT_FACTOR = 6
-_STRICT_MI_BUDGET_FRACTION = 0.5
 
 
 def _strict_resident_vector(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
@@ -559,7 +560,7 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
 
         k = int(X.shape[1])
         col_block = pool_column_block(
-            cp, int(X.shape[0]), bytes_per_column_row=_STRICT_MI_BYTES_PER_ELEMENT_FACTOR * int(X.dtype.itemsize), budget_fraction=_STRICT_MI_BUDGET_FRACTION, min_block=16, fallback=k, what="strict resident MI"
+            cp, int(X.shape[0]), bytes_per_column_row=_STRICT_MI_BYTES_PER_ELEMENT_FACTOR * int(X.dtype.itemsize), min_block=16, fallback=k, what="strict resident MI", slack=2.0
         )
     except Exception as exc:  # no cupy or no readable pool: one call, as before
         logger.debug("strict resident MI: block width unknown (%r); one call", exc)
@@ -609,7 +610,7 @@ def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_bin
     if missing:
         sub = X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing])
         fresh = np.asarray(_mi_classif_batch_uncached(sub, y, nbins=nbins, rank_binning=rank_binning)).ravel()
-        if len(missing) == X.shape[1] and fresh.dtype == np.float64:
+        if len(missing) == X.shape[1] and fresh.dtype == np.float64:  # Intentional float64: the memo stores the double-precision MI values
             column_mi_store(keys, fresh.tolist())
             return fresh
         column_mi_store([keys[j] for j in missing], fresh.tolist())

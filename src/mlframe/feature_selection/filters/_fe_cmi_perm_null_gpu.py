@@ -83,9 +83,12 @@ def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, f
     lo = int(np.floor(pos))
     hi = min(lo + 1, m - 1)
     frac = pos - lo
-    q_dev = vs[lo] + (vs[hi] - vs[lo]) * frac  # device 0-dim; numpy's interpolation form, exact when the two order statistics tie
-    both = cp.asnumpy(cp.stack([q_dev, cp.mean(nulls_dev)]))  # single D2H for (floor, mean)
-    return float(both[0]), float(both[1])
+    # the two order statistics are a view of the sorted vector (no launch) and travel with the mean in ONE concatenate and ONE D2H; numpy's interpolation form is applied on the host (exact when the two tie).
+    # The device form of this line was a subtraction, a multiplication, an addition and a stack of two 0-dim arrays: four more launches per call, 431 calls in a 10000 x 5 fit.
+    packed = cp.asnumpy(cp.concatenate([vs[lo : hi + 1], cp.mean(nulls_dev).reshape(1)]))  # the order statistics and the mean in the dtype of the null vector (the mean is the same device value as before)
+    v_lo = float(packed[0])
+    v_hi = float(packed[1 if hi > lo else 0])
+    return v_lo + (v_hi - v_lo) * frac, float(packed[-1])
 
 
 def perm_null_gpu_resident_enabled() -> bool:
@@ -303,7 +306,7 @@ def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: An
             z_rank_d[:, 0].astype(cp.int32)[None, :],
             x_sorted_d.astype(cp.int32, copy=False)[None, :],
             rs.randint(0, 1 << r32, size=(nperm, n), dtype=cp.int32),
-            cp.arange(nperm, dtype=cp.int32)[:, None],
+            _permutation_index_column(cp, nperm, cp.int32),
             r32 + x_bits,
             x_bits,
             low32,
@@ -317,13 +320,31 @@ def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: An
         z_rank_d[:, 0].astype(cp.int64)[None, :],
         x_sorted_d.astype(cp.int64, copy=False)[None, :],
         rs.randint(0, 1 << rand_bits, size=(nperm, n), dtype=cp.int64),
-        cp.arange(nperm, dtype=cp.int64)[:, None],
+        _permutation_index_column(cp, nperm, cp.int64),
         rand_bits + x_bits,
         x_bits,
         low,
     )
     flat = cp.sort(key.ravel())
     return (flat & np.int64((1 << x_bits) - 1)).reshape(nperm, n)
+
+
+_PERM_INDEX_COLUMNS_LOCK = threading.Lock()
+_PERM_INDEX_COLUMNS: dict = {}  # (device, nperm, dtype) -> the (nperm, 1) device column 0..nperm-1; read-only input of the key-pack kernel
+
+
+def _permutation_index_column(cp, nperm: int, dtype):
+    """The ``(nperm, 1)`` column ``0..nperm-1`` of ``dtype`` on the current device, built once per ``(device, nperm, dtype)`` (the flat shuffle asked for a fresh ``arange`` on every candidate of every round).
+
+    The kernel only reads it. The table holds a handful of entries (one per permutation count in use), each a few hundred bytes."""
+    key = (int(cp.cuda.Device().id), int(nperm), np.dtype(dtype).str)
+    with _PERM_INDEX_COLUMNS_LOCK:
+        col = _PERM_INDEX_COLUMNS.get(key)
+        if col is None:
+            if len(_PERM_INDEX_COLUMNS) >= 16:
+                _PERM_INDEX_COLUMNS.clear()  # evict-ok: a miss rebuilds the column, a pure function of its key
+            col = _PERM_INDEX_COLUMNS[key] = cp.arange(int(nperm), dtype=dtype)[:, None]
+        return col
 
 
 _MARGINAL_PERM_CACHE: list = []  # [(key, perm)], newest last; one entry: the permutations are a pure function of (seed, rows, draws)
@@ -628,8 +649,10 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     except Exception as e:
         logger.warning("cp.cuda.runtime.memGetInfo() failed, assuming 1GiB free: %s", e)
         free_b = 1 << 30
-    # 0.30 of free VRAM leaves headroom for batched_cmi_gpu's sort / entropy temporaries beyond the dense joint.
-    chunk = max(1, min(nperm, int(free_b * 0.30) // joint_bytes))
+    # a permutation costs its dense joint twice: batched_cmi_gpu's sort / entropy temporaries come on top of it.
+    from mlframe.feature_selection.filters._device_budget import fit_items
+
+    chunk = fit_items(free_b, joint_bytes, nperm, slack=3.4)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     nulls_dev = cp.empty(nperm, dtype=cp.float64)  # assembled RESIDENT -> reduced on-device by caller
     s = 0

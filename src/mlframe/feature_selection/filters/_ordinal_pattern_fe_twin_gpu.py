@@ -22,6 +22,7 @@ import threading
 
 _BLOCK_BYTES = 256 << 20  # device bytes of one row block of the (n, K) operand and its output
 import logging
+from ._cuda_probe import cupy_or_none as _cupy_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -81,17 +82,6 @@ def _kernel(cp: Any, real: str) -> Any:
         if real not in _MODULES_BY_REAL:
             _MODULES_BY_REAL[real] = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",)).get_function(f"pattern_ids_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cupy_or_none() -> Any:
-    """The cupy module when a CUDA device is present, else None."""
-    try:
-        import cupy as cp
-
-        return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception as exc:
-        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
 
 
 def ordinal_pattern_ids_gpu(X_cols: Any, *, tie_policy: str = "nan") -> "np.ndarray | None":

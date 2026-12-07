@@ -30,6 +30,8 @@ from ._twin_launch import threads_for
 DEVICE_FALLBACK_ROWS = 10**12
 #: kernel-tuning entry of the host and device draws; untuned, the host decides (see ``_column_null_ktc``)
 import threading
+from . import _column_null_ktc
+_SPEC = _column_null_ktc.column_null_spec  # read by the chooser at call time; None when the tuner could not register (the floor decides)
 column_null_device_chosen = ktc_device_chooser(__name__, "credit_column_null_backend", env="MLFRAME_CREDIT_COLUMN_DEVICE")
 
 _SRC = r"""

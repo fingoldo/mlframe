@@ -21,7 +21,7 @@ def fake_free(monkeypatch):
 
 
 def test_device_chunk_cap_follows_free_vram_budget(fake_free):
-    """With plenty of free VRAM the cap is the 1.5 GB ceiling over the row count; with little free VRAM it is half of what is free."""
+    """With plenty of free VRAM the cap is the 1.5 GB ceiling over the row count; with little free VRAM it is what is free less its margin (a tenth and 5 MB)."""
     from mlframe.feature_selection.filters._feature_engineering_pairs._pairs_chunks import device_chunk_cols_cap
 
     n_rows = 30000
@@ -29,7 +29,9 @@ def test_device_chunk_cap_follows_free_vram_budget(fake_free):
     assert device_chunk_cols_cap(n_rows) == ceiling // n_rows
 
     fake_free["free"] = 200 * 1024**2
-    assert device_chunk_cols_cap(n_rows) == (100 * 1024**2) // n_rows
+    from mlframe.feature_selection.filters._device_budget import fit_bytes
+
+    assert device_chunk_cols_cap(n_rows) == fit_bytes(200 * 1024**2) // n_rows
 
 
 def test_device_chunk_cap_releases_idle_pool_blocks_before_reading(fake_free, monkeypatch):

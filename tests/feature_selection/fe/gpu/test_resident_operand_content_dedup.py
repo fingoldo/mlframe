@@ -87,6 +87,7 @@ def test_lru_evicts_coldest_not_whole_table(monkeypatch):
     """Lru evicts coldest not whole table."""
     _fresh_cache(monkeypatch)
     monkeypatch.setattr(RO, "_MAX_ENTRIES", 3, raising=False)
+    monkeypatch.setattr(RO, "_may_grow", lambda cp_, nbytes: False)  # a card without the reserve: the usual count is the bound
     cols = [np.full(2000, i, dtype=np.int64) for i in range(4)]  # 4 distinct contents, bound 3
     g0 = RO.resident_operand(cols[0], "op", dtype=np.int64)
     RO.resident_operand(cols[1], "op", dtype=np.int64)

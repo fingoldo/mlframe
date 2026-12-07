@@ -75,7 +75,12 @@ def test_an_out_of_memory_matrix_is_not_resident_and_the_sweep_still_runs_on_the
             raise cp.cuda.memory.OutOfMemoryError(1 << 40, 0)
         return real_empty(shape, dtype, *args, **kwargs)
 
+    def refusing_resident(*args, **kwargs):
+        """The resident cache's upload of a byte matrix is refused as a full pool refuses it."""
+        raise cp.cuda.memory.OutOfMemoryError(1 << 40, 0)
+
     monkeypatch.setattr(cp, "empty", refusing)
+    monkeypatch.setattr("mlframe.feature_selection.filters._fe_resident_operands.resident_if_room", refusing_resident)
     assert D._resident_codes(cp, fd) is None
     got = D.joint_entropies_gpu(fd, a, b, nb)
     np.testing.assert_allclose(got, np.asarray(_joint_entropies_host(fd, a, b, nb)), rtol=0, atol=1e-9)

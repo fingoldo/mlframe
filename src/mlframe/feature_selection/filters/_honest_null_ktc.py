@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import logging
+
+from mlframe.utils.log_throttle import log_throttle
 from typing import Any
 
 import numpy as np
@@ -94,7 +96,7 @@ def honest_null_prefers_device(n_rows: int) -> bool:
     try:
         return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
     except Exception as exc:  # the cache is optional
-        logger.debug("honest null KTC choose failed (%s); device path", exc)
+        log_throttle(logger, "honest_null_ktc_choose_failed", logging.WARNING, "honest null KTC choose failed (%s); device path", exc)
         return True
 
 

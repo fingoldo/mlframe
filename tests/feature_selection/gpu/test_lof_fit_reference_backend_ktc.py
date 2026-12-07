@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
+
 from mlframe.feature_selection.filters import _lof_fe as L
 from mlframe.feature_selection.filters import _lof_fit_reference_ktc as K
 
@@ -14,18 +16,14 @@ def _ref(n=600, p=3, seed=0):
     return np.random.default_rng(seed).standard_normal((n, p)).astype(_crit_np_dtype())
 
 
+@pytest.mark.skipif(not cuda_available(), reason="no usable CUDA device")
 def test_device_equals_host():
     """The device (lrd, k_distance) equals the host numpy pair to 1e-4 relative; skipped without a device."""
-    cp = pytest.importorskip("cupy")
-    try:
-        if cp.cuda.runtime.getDeviceCount() <= 0:
-            pytest.skip("no device")
-    except Exception:
-        pytest.skip("no device")
+    pytest.importorskip("cupy")
     X = _ref()
     dev = K._dev(X, 20)
     assert dev is not None
-    np.testing.assert_allclose(dev, K._host(X, 20), rtol=1e-4, atol=1e-6)
+    assert np.allclose(dev, K._host(X, 20), rtol=1e-4, atol=1e-6, equal_nan=True)
 
 
 def test_dispatcher_keeps_the_host_answer_when_the_device_declines(monkeypatch):

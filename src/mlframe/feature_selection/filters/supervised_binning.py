@@ -226,7 +226,7 @@ def _sorted_by_x(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray]
     radix_sorted = sort_xy(x, y)
     if radix_sorted is not None:
         return radix_sorted
-    sorter = np.argsort(x)
+    sorter = np.argsort(x, kind="stable")  # ties keep their input order, as in the radix route: the validated split's permutation null reads the labels in this order, and the default quicksort's tie order is arbitrary
     # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
     return np.ascontiguousarray(x[sorter].astype(np.float64)), np.ascontiguousarray(y[sorter])
 

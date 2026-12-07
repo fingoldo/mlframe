@@ -229,7 +229,8 @@ _DYN_SHARED = (
 )
 _KERNEL_HEAD = 'extern "C" __global__ void root_decision_packed('
 _ROOT_HELPERS, _kernel_sep, _kernel_rest = _ROOT_SRC.partition(_KERNEL_HEAD)
-assert _kernel_sep and _STATIC_SHARED in _kernel_rest, "root kernel layout changed"
+if not (_kernel_sep and _STATIC_SHARED in _kernel_rest):
+    raise RuntimeError("root kernel layout changed")
 _ROOT_DYN_KERNEL = (_kernel_sep + _kernel_rest).replace(_KERNEL_HEAD, 'extern "C" __global__ void root_decision_packed_dyn(', 1).replace(_STATIC_SHARED, _DYN_SHARED, 1)
 
 

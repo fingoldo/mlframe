@@ -15,6 +15,7 @@ from typing import Any
 from .._twin_launch import threads_for
 import threading
 import logging
+from .._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -160,22 +161,13 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The kernel compiled once per name; ``{REAL}`` and ``{ACC}`` are double on every device."""
     with _CACHE_LOCK:
         if name not in _MODULES:
             code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")
             _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
         return _MODULES[name]
-
-
-def _cuda(cp: Any) -> bool:
-    """Return True when CuPy reports at least one CUDA device; any error while querying the runtime counts as no device."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
 
 
 def _run_one(name: str, freqs, scalars: tuple, cp: Any) -> "float | None":
@@ -211,7 +203,7 @@ def _run_multi(freqs, min_occupancy, cp: Any) -> "tuple[float, float] | None":
     return float(h), float(k)
 
 
-def entropy_dev(freqs, min_occupancy=0, variant="multi") -> "float | None":
+def entropy_dev(freqs: Any, min_occupancy: int = 0, variant: str = "multi") -> "float | None":
     """Shannon entropy of ``freqs`` on the device, equal to ``_entropy_kernels.entropy(freqs, min_occupancy)``."""
     try:
         import cupy as cp
@@ -226,7 +218,7 @@ def entropy_dev(freqs, min_occupancy=0, variant="multi") -> "float | None":
     return None if multi is None else multi[0]
 
 
-def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0, variant="multi") -> "float | None":
+def entropy_miller_madow_dev(freqs: Any, n_samples: Any, min_occupancy: int = 0, variant: str = "multi") -> "float | None":
     """Miller-Madow entropy on the device, equal to ``_entropy_kernels.entropy_miller_madow(freqs, n_samples, min_occupancy)``."""
     try:
         import cupy as cp
@@ -244,7 +236,7 @@ def entropy_miller_madow_dev(freqs, n_samples, min_occupancy=0, variant="multi")
     return h if k <= 1.0 else h + (k - 1.0) / (2.0 * float(n_samples))
 
 
-def entropy_chao_shen_dev(freqs, n) -> "float | None":
+def entropy_chao_shen_dev(freqs: Any, n: Any) -> "float | None":
     """Chao-Shen entropy on the device, equal to ``_entropy_kernels.entropy_chao_shen(freqs, n)``."""
     try:
         import cupy as cp

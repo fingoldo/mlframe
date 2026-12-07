@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 from numba import njit
 
@@ -53,7 +55,7 @@ def _dev(x):
 _SPEC, _auto = column_entry(__name__, "integer_column_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=0.0, atol=0.0, salt=2)
 
 
-def is_integer_col_auto(x) -> bool:
+def is_integer_col_auto(x: Any) -> bool:
     """``is_integer_col(x)`` on the side the cache picks for the row count; integer dtypes and the fractional head probe stay on the host (they cost nothing)."""
     a = np.asarray(x)
     if not np.issubdtype(a.dtype, np.floating) or a.ndim != 1:

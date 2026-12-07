@@ -107,7 +107,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
@@ -333,17 +333,26 @@ def _reference_support_bins(raw_X: pd.DataFrame, engineered_X: pd.DataFrame, cur
             len(engineered_X),
         )
         use_support = raw_X
-    sel_bins = [np.asarray(c, dtype=np.int64) for c in _shared_quantile_codes(use_support.to_numpy(dtype=_crit_np_dtype()), int(n_bins))]
+    sel_bins = [np.asarray(c, dtype=np.int64) for c in _shared_quantile_codes(use_support.to_numpy(dtype=_crit_np_dtype()), int(n_bins), frame=use_support)]
     return sel_bins, list(use_support.columns)
 
 
-def _shared_quantile_codes(arr: np.ndarray, n_bins: int) -> list:
-    """``quantile_bin_columns`` codes of every column of ``arr`` through the fit-scoped code memo shared with jmim / tc (equal codes: both reproduce ``_quantile_bin``)."""
+def _shared_quantile_codes(arr: np.ndarray, n_bins: int, frame: Any = None, raw: Any = None) -> list:
+    """``quantile_bin_columns`` codes of every column of ``arr`` through the fit-scoped code memo shared with jmim / tc (equal codes: both reproduce ``_quantile_bin``).
+
+    ``frame`` (``arr`` holds the frame's own columns) or ``raw`` (``arr`` holds the basis cells of the frame ``raw``) records the matrix with the frame store, so its columns are binned from the device copies."""
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
 
-    return cached_quantile_codes(
-        np.ascontiguousarray(arr), nbins=int(n_bins), method="quantile", compute=lambda a: quantile_bin_columns(a, int(n_bins), dtype=quantile_code_dtype(int(n_bins)))
-    )
+    arr = np.ascontiguousarray(arr)
+    if raw is not None:
+        from ._fe_cells_device import register_cells
+
+        register_cells(arr, raw, list(frame.columns))
+    elif frame is not None:
+        from ._fe_frame_device_store import register_matrix
+
+        register_matrix(arr, frame, list(frame.columns))
+    return cached_quantile_codes(arr, nbins=int(n_bins), method="quantile", compute=lambda a: quantile_bin_columns(a, int(n_bins), dtype=quantile_code_dtype(int(n_bins))))
 
 
 @content_memo()
@@ -588,7 +597,7 @@ def score_features_by_cmim(
         return filtered_by_source[source]
 
     # every candidate column binned at once (not one device round trip per column), from the fit-scoped code memo shared with jmim / tc; int16 codes: 2 bytes a value, not 8
-    eng_bins = [np.asarray(c, dtype=np.int16) for c in _shared_quantile_codes(engineered_X.to_numpy(dtype=_crit_np_dtype()), int(n_bins))]
+    eng_bins = [np.asarray(c, dtype=np.int16) for c in _shared_quantile_codes(engineered_X.to_numpy(dtype=_crit_np_dtype()), int(n_bins), frame=engineered_X, raw=raw_X)]
     eng_sources = [source_of_engineered_name(eng_name) for eng_name in engineered_X.columns]
     device_scores = _cmim_min_scores(eng_bins, y_bin, sel_bins, support_col_names, eng_sources, int(n_bins))
     if device_scores is None:

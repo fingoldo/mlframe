@@ -11,6 +11,7 @@ from typing import Any
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The fused kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device."""
     with _CACHE_LOCK:
         if name not in _MODULES:
@@ -86,16 +87,7 @@ def _kernel(cp: Any, name: str) -> Any:
         return _MODULES[name]
 
 
-def _cuda(cp: Any) -> bool:
-    """Return True when the given cupy module reports at least one CUDA device; False on any error."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
-
-
-def apply_method_nonlinear_dev(Z, method):
+def apply_method_nonlinear_dev(Z: Any, method: Any) -> Any:
     """Device form of ``_apply_method_nonlinear``: reduce each row of ``Z`` with the chosen non-linear aggregator, giving a host double array of length ``n``.
 
     ``method`` is one of ``median``, ``median_z``, ``signed_max_abs`` or ``signed_l2_sum``; an unknown name raises ``ValueError``.

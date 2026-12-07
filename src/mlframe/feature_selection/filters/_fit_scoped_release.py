@@ -52,6 +52,13 @@ def release_fit_scoped_caches() -> None:
             logger.debug("fit-end release %s.%s failed", mod_name, fn_name, exc_info=True)
             failures.append(f"{mod_name}.{fn_name} ({type(exc).__name__}: {exc})")
     try:
+        operands = sys.modules.get(f"{_PKG}._fe_resident_operands")
+        if operands is not None:
+            operands.clear_column_mi_memo()  # the per-column MI table spans the stages of one fit; after it nothing reads it
+    except Exception as exc:
+        logger.debug("fit-end release of the column MI memo failed", exc_info=True)
+        failures.append(f"column MI memo ({type(exc).__name__}: {exc})")
+    try:
         _free_cached_device_blocks()
     except Exception as exc:
         logger.debug("fit-end release of cached device blocks failed", exc_info=True)

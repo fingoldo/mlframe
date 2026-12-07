@@ -14,9 +14,10 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from ._safe_scale import _REL_TOL
-from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy
+from ._twin_launch import block_for as _block
 
 logger = logging.getLogger(__name__)
 
@@ -160,19 +161,6 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _cupy() -> Any:
-    """The CuPy module when at least one CUDA device is visible, else ``None``."""
-    try:
-        import cupy as cp
-
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            return None
-        return cp
-    except Exception as exc:
-        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
-
-
 def _module(cp: Any, real: str) -> Any:
     """The fused kernels compiled for ``real`` (``"double"`` or ``"float"``), one module per type."""
     with _CACHE_LOCK:
@@ -185,12 +173,6 @@ def _module(cp: Any, real: str) -> Any:
 def _kernel(cp: Any, real: str, name: str) -> Any:
     """The kernel ``{name}_{real}`` taken from the module compiled for the value type ``real``."""
     return _module(cp, real).get_function(f"{name}_{real}")
-
-
-def _block(kernel: Any, work: int) -> int:
-    """Power-of-two block size from ``threads_for`` (the tree reductions need a power of two)."""
-    t = max(32, int(threads_for(kernel, max(1, int(work)))))
-    return min(1024, 1 << (t.bit_length() - 1))
 
 
 def standardise_dev(values: Any, axis: int = 0, real: str = "double", variant: str = "auto") -> Optional[Any]:

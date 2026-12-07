@@ -649,7 +649,6 @@ _EDGE_BYTES_PER_ROW = 80
 _PRESORT_BYTES_PER_ROW = 8 * (8 + 1 + 4 + 8)
 #: Default cap on the memory the edge workers may hold together, and the share of the free RAM it may take (``MLFRAME_EDGE_RAM_GB`` overrides the cap).
 _EDGE_RAM_CAP_BYTES = 2 * 1024**3
-_EDGE_RAM_FREE_FRACTION = 0.25
 
 
 def _cap_jobs_by_memory(jobs: int, n_rows: int, bytes_per_row: int = _EDGE_BYTES_PER_ROW) -> int:
@@ -665,7 +664,9 @@ def _cap_jobs_by_memory(jobs: int, n_rows: int, bytes_per_row: int = _EDGE_BYTES
     except ValueError:
         pass
     try:
-        cap = min(cap, int(_EDGE_RAM_FREE_FRACTION * host_memory()[0]))
+        from ._device_budget import fit_bytes
+
+        cap = min(cap, fit_bytes(host_memory()[0]))
     except Exception as exc:  # no psutil: the fixed cap stands
         logger.debug("edge memory cap: free RAM unknown (%r)", exc)
     per_column = max(1, int(n_rows)) * int(bytes_per_row)

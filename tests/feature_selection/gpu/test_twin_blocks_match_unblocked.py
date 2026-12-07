@@ -6,12 +6,10 @@ import importlib
 
 import numpy as np
 import pytest
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 
 cp = pytest.importorskip("cupy")
-try:
-    if cp.cuda.runtime.getDeviceCount() < 1:
-        pytest.skip("no CUDA device", allow_module_level=True)
-except Exception:  # pragma: no cover
+if not cuda_available():
     pytest.skip("no CUDA device", allow_module_level=True)
 
 PKG = "mlframe.feature_selection.filters."

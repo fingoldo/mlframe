@@ -129,7 +129,6 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
 
 
 from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair prevalence gate
-    _PRESCAN_FREE_FRACTION,
     _prescan_budget_bytes,
     _host_free_bytes_safe,
     _collect_prescan_pair_keys,

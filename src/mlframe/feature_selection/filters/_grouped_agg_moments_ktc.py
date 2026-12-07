@@ -19,7 +19,7 @@ def _host(X: np.ndarray, codes: np.ndarray) -> np.ndarray:
     """``(2, G, C)`` mean and ``ddof=1`` std per group code ``0 .. G-1`` and column (NaN for a group without values), by the pandas groupby the call site used."""
     X, codes = np.asarray(X), np.asarray(codes)
     G = int(codes.max()) + 1 if codes.size and codes.max() >= 0 else 0
-    gb = pd.DataFrame(X).groupby(codes, sort=True)
+    gb = pd.DataFrame(X, copy=False).groupby(codes, sort=True)
     mean = gb.mean().reindex(range(G)).to_numpy(dtype=np.float64)  # Intentional float64: statistic output
     std = gb.std(ddof=1).reindex(range(G)).to_numpy(dtype=np.float64)  # Intentional float64: statistic output
     return np.stack([mean, std])

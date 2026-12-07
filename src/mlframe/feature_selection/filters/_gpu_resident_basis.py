@@ -699,6 +699,8 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
                 meta.extend((ci, basis, int(d)) for ci in idx)
     if not cand_blocks:
         return None, []
+    if len(cand_blocks) == 1:  # a single block is the answer as is: no concatenate copy
+        return cp.ascontiguousarray(cand_blocks[0]), meta
     return cp.ascontiguousarray(cp.concatenate(cand_blocks, axis=1)), meta
 
 

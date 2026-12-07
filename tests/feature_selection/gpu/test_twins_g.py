@@ -53,12 +53,10 @@ def test_apply_bin_edges_twin_matches_host(seed, real):
     edges = np.concatenate(([-np.inf], np.sort(rng.normal(size=9)), [np.inf]))
     host = apply_bin_edges_host(x, edges)
     dev = cupy.asnumpy(apply_bin_edges_dev(x, edges, real=real)).astype(np.int64)
-    if real == "double":
-        np.testing.assert_array_equal(dev, host.astype(np.int64))
-    else:
-        # float32 compare can flip a code for a value within float32 rounding of an edge; allow only those rows
-        mismatch = dev != host.astype(np.int64)
-        assert mismatch.mean() < 1e-3
+    mismatch = dev != host.astype(np.int64)
+    # float32 compare can flip a code for a value within float32 rounding of an edge; allow only those rows, and none in double
+    assert mismatch.mean() < (0.0 if real == "double" else 1e-3) + 1e-12
+    assert dev.shape == host.shape
 
 
 def test_apply_bin_edges_twin_nan_sentinel():

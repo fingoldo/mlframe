@@ -287,7 +287,7 @@ def plugin_mi_classif_batch_rank_cuda_resident(
         from ._fe_gpu_vram import pool_column_block
 
         k = int(shape[1])
-        col_block = pool_column_block(cp, int(shape[0]), bytes_per_column_row=_RANK_MI_BYTES_PER_ELEMENT, budget_fraction=0.5, min_block=16, fallback=k, what="rank resident MI")
+        col_block = pool_column_block(cp, int(shape[0]), bytes_per_column_row=_RANK_MI_BYTES_PER_ELEMENT, min_block=16, fallback=k, what="rank resident MI", slack=2.0)
     except Exception as exc:  # no cupy or no readable pool: one call
         logger.debug("rank resident MI: block width unknown (%r); one call", exc)
         return _plugin_mi_classif_batch_rank_block(X_gpu, y_gpu, n_bins, y_min=y_min, n_classes=n_classes)

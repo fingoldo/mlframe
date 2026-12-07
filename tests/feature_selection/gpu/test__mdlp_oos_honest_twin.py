@@ -67,7 +67,7 @@ def test_oos_dedupe_device_matches_host(seed):
 
 
 def test_numba_rng_vs_hash_cut_difference():
-    """Informational: cut points of the numba-RNG holdout and of the counter-hash holdout for five seeds (no pass/fail on the count)."""
+    """Cut points of the numba-RNG holdout and of the counter-hash holdout for five seeds: the streams differ, so the cuts do, but the number of cuts found stays within a factor of two."""
     differing, total_a, total_b = 0, 0, 0
     for seed in range(5):
         x, y = _data(seed + 10)
@@ -79,3 +79,5 @@ def test_numba_rng_vs_hash_cut_difference():
         if a.shape != b.shape or (a.size and np.max(np.abs(a - b)) > 1e-9):
             differing += 1
     print(f"numba-RNG vs hash: seeds differing {differing}/5, cuts numba {total_a}, cuts hash {total_b}")
+    assert total_a > 0 and total_b > 0, "both holdouts must find cuts"
+    assert 0.5 <= total_b / total_a <= 2.0, f"the two random streams find a different number of cuts: {total_a} against {total_b} (measured 22 against 28)"

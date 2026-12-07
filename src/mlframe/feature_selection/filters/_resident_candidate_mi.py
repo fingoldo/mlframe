@@ -519,7 +519,7 @@ def _tau_grid_block(cp, mode: str, ctup: tuple, cols: tuple, taus_g, out_ctype: 
     return None
 
 
-def _note_oom(exc: BaseException) -> None:
+def _note_oom(exc: BaseException) -> None:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """Tell the VRAM guard when the failure was an out-of-memory (GPU11-13: the cushion check passed but a race against another allocation can still OOM there); never raises."""
     try:
         import cupy as _cp

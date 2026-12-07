@@ -63,3 +63,40 @@ def test_chunked_gate_flags_equal_whole_gate(monkeypatch):
     monkeypatch.setattr(bits, "_BUDGET_CAP_BYTES", 12 * words * 8 * 9)
     chunked = G.family_pass_batches_device(batches, y, 0.01, 199, 0)
     assert chunked == whole
+
+
+def test_a_block_that_stops_fitting_is_scored_in_halves_with_the_same_answer(monkeypatch):
+    """When the card gives room away after the block width was chosen, a block that no longer fits is scored as two halves: same observed values, null maxima and generator state as the blocks that fit."""
+    cp = _cupy()
+    from mlframe.feature_selection.filters import _batch_mi_noise_gate_bits as bits
+    from mlframe.feature_selection.filters import _family_maxt_gate_device as G
+
+    codes, y = _family(6000, 40, seed=2)
+    dev = [cp.asarray(codes[:, :15]), cp.asarray(codes[:, 15:])]
+    words = (6000 + 63) // 64
+    monkeypatch.setattr(bits, "_BUDGET_CAP_BYTES", 12 * words * 8 * 8)  # about eight columns per block
+    ref = G._build_family(cp, dev, y, 2)
+    assert isinstance(ref, G._ChunkedFamily)
+    rng_a = np.random.default_rng(3)
+    ref_null = ref.null_max(30, rng_a)
+
+    real = G._FamilyOnDevice
+    wide_refusals = []
+
+    class Tight(real):  # type: ignore[valid-type, misc]
+        """A family that refuses a block of more than five columns, as a card that lost room since the width was chosen."""
+
+        def __init__(self, cp_, parts, y_, n_y_):
+            if sum(int(d.shape[1]) for d in parts) > 5:
+                wide_refusals.append(1)
+                raise G._TooBigError("bit sets do not fit the card")
+            super().__init__(cp_, parts, y_, n_y_)
+
+    monkeypatch.setattr(G, "_FamilyOnDevice", Tight)
+    tight = G._ChunkedFamily(cp, dev, y, 2)
+    assert wide_refusals
+    np.testing.assert_allclose(tight.observed(), ref.observed(), rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(tight.nx_occ, ref.nx_occ)
+    rng_b = np.random.default_rng(3)
+    np.testing.assert_allclose(tight.null_max(30, rng_b), ref_null, rtol=0, atol=1e-12)
+    assert rng_a.bit_generator.state == rng_b.bit_generator.state

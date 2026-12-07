@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 
 from mlframe.feature_selection.filters import _fe_probe_ridge as R
 from mlframe.feature_selection.filters import _fe_probe_ridge_twin_gpu as D
@@ -47,10 +48,7 @@ def test_fit_equals_blas_route(monkeypatch, p):
 def _device_or_skip() -> object:
     """CuPy with a usable device, else skip."""
     cp = pytest.importorskip("cupy")
-    try:
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            pytest.skip("no CUDA device")
-    except Exception:
+    if not cuda_available():
         pytest.skip("no CUDA device")
     return cp
 

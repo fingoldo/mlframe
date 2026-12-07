@@ -2,12 +2,10 @@
 
 import numpy as np
 import pytest
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 
 cp = pytest.importorskip("cupy")
-try:
-    if cp.cuda.runtime.getDeviceCount() < 1:
-        pytest.skip("no CUDA device", allow_module_level=True)
-except Exception:
+if not cuda_available():
     pytest.skip("no CUDA device", allow_module_level=True)
 
 from mlframe.feature_selection.filters._gpu_bitonic_rank import pad_rows, sort_rows, sort_rows_global

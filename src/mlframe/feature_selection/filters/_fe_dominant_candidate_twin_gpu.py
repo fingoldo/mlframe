@@ -17,6 +17,7 @@ import numpy as np
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 extern "C" __global__ void code_hist(const long long* __restrict__ codes, const long long n, unsigned long long* __restrict__ counts)
@@ -78,16 +79,6 @@ def _kernels(cp: Any, real: str) -> "tuple[Any, Any]":
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = (mod.get_function("code_hist"), mod.get_function(f"entropy_bias_{real}"))
         return _MODULES_BY_REAL[real]  # type: ignore[no-any-return]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def entropy_and_bias_dev(codes: Any, n_bins: int = 64, real: str = "double") -> "Optional[tuple[float, float]]":

@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 // one thread per row: scatter y into its cell's sum and 1 into its cell's count
@@ -42,16 +43,6 @@ def _kernel(cp: Any, real: str) -> Any:
             src = _SRC.replace("{REAL}", real)
             _MODULES_BY_REAL[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function(f"fold_cell_sum_cnt_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def fold_cell_sum_cnt_dev(

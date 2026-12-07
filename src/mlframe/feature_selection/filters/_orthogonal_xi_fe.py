@@ -216,7 +216,7 @@ def xi_correlation_batch(X: np.ndarray, y: np.ndarray, *, random_state: int = 0,
         if device_block is not None and finite.size == k:
             from ._orthogonal_xi_gpu import use_device, xi_columns_device
 
-            on_device = xi_columns_device(device_block, seeds, r_row, l_row) if use_device(n, data_in_residency="device") else None  # the block is already on the device: the device-in entry answers
+            on_device = xi_columns_device(device_block, seeds, r_row, l_row) if (use_device(n, data_in_residency="device") or use_device(n)) else None  # the block is already on the device: never slower than the host-resident choice, which pays the upload on top
             if on_device is not None:
                 out[:] = on_device
                 return out

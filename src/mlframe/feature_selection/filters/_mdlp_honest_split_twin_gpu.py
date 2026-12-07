@@ -25,6 +25,7 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _SRC = r"""
 __device__ {ACC} xlogx(long long k)
@@ -147,14 +148,6 @@ def _kernel(cp: Any, real: str) -> Any:
             src = _SRC.replace("{REAL}", real).replace("{ACC}", "double")
             _MODULES[real] = cp.RawModule(code=src, options=("--std=c++14",)).get_function("mdlp_split_scan")
         return _MODULES[real]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads`` (the tree argmax needs a power of two)."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def best_split_batch_dev(xs_list: "list[np.ndarray]", ys_list: "list[np.ndarray]", n_classes: int, min_split_size: int) -> "list[tuple] | None":

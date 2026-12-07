@@ -76,7 +76,7 @@ def test_device_copula_equals_host_on_independent_seeds(seed, dtype):
     (host._copula_columns_radix_njit if dtype == np.float32 else host._copula_columns_njit)(cols, vi, 20, want)
     got = gpu.copula_columns_device(cols, vi, 20)
     assert got is not None
-    assert np.allclose(got, want, rtol=1e-12, atol=1e-12), (got, want)
+    assert np.allclose(got, want, rtol=1e-12, atol=1e-12, equal_nan=True), (got, want)
 
 
 @pytest.mark.parametrize("free_bytes", [1 << 22, 1 << 24])
@@ -155,5 +155,5 @@ def test_stored_block_is_served_when_only_the_host_resident_verdict_picks_the_de
     got = host._stored_block_values(arr, np.arange(4), vi, 20)
     assert got is not None
     want = host._copula_block_values(np.ascontiguousarray(arr.T), vi, 20)
-    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-12)
+    assert np.allclose(got, want, rtol=1e-12, atol=1e-12)
     store.clear_frame_store()

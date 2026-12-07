@@ -100,7 +100,7 @@ def _sync_free_qbin_codes(cp, xd, nbins: int):
     excl = (e == emin) | dup | (has_interior & (e == emax))
     e2 = device_sort(cp.where(excl, cp.inf, e))  # excluded edges -> +inf, sorted to the tail
     # numpy compares the (float32) values with the (float64) edges in float64; searchsorted on a float32 column would round the edges and move a value that sits on one into the next bin
-    return cp.searchsorted(e2, xd.astype(e2.dtype, copy=False), side="right").astype(cp.int64)
+    return cp.searchsorted(e2, xd.astype(e2.dtype, copy=False), side="right").astype(cp.int64, copy=False)
 
 
 def _quantile_bin_gpu(a: np.ndarray, nbins: int):

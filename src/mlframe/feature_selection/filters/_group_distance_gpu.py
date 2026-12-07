@@ -11,7 +11,7 @@ The host builds the three distance features (z of the group mean, KL of the grou
    ``_wasserstein1_sorted_kernel``, in double precision).
 
 The caller forms z and KL from the tables exactly as the host does. A group count above ``MAX_GROUPS`` (the shared tables would not fit) or a non-float32 block hands the work back to the host.
-Columns go in column blocks that fit ``_BUDGET_FRACTION`` of the free device memory; any device fault returns ``None``. The host/device choice is the kernel-tuning entry ``fe_group_distance_stats_device``
+Columns go in column blocks that fit the free device memory; any device fault returns ``None``. The host/device choice is the kernel-tuning entry ``fe_group_distance_stats_device``
 (fallback: the host).
 """
 
@@ -21,6 +21,7 @@ import logging
 from typing import Optional, Sequence
 
 import numpy as np
+from ._device_budget import fit_items
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
@@ -31,7 +32,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_BUDGET_FRACTION = 0.25
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host loop runs
 MAX_GROUPS = 256
 _SHARED_BYTES = 40 * 1024
@@ -153,7 +153,7 @@ def group_stats_device(
         free = device_room(cp)
         gmax = max(1, max(int(g.size) for g in global_sorted))
         per_col = n * (4 + 2 + 8 + 8 + 4 + 16) + gmax * 8
-        block = int(max(1, min(k, (_BUDGET_FRACTION * free) // per_col)))
+        block = fit_items(free, per_col, k, slack=4.0)
         cnt = np.zeros((k, n_groups), dtype=np.int64)
         sums = np.zeros((k, n_groups), dtype=np.float64)  # Intentional float64: group sums
         hist = np.zeros((k, n_groups, n_bins), dtype=np.int64)

@@ -18,6 +18,8 @@ from ._fe_resident_operands import resident_column_major
 from ._device_blocks import item_blocks
 from ._twin_launch import threads_for
 import threading
+from mlframe.utils.array_shape import size_of
+from ._twin_launch import pow2_floor as _block
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the entropy sum and the normalised probabilities are 64-bit, as the host computes them
@@ -117,21 +119,13 @@ def _kernels(cp: Any, real: str) -> dict:
         return _MODULES[real]  # type: ignore[no-any-return]
 
 
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
-
-
 def _counts(cp: Any, K: dict, factors_data: np.ndarray, ia: int, ib: int, nb_a: int, nb_b: int, col_major: bool = True) -> tuple:
     """Device joint histogram of the pair ``(ia, ib)``: ``(counts, n, size)``; raises ``ValueError`` on an out-of-range class id, as the host does."""
     n = int(factors_data.shape[0])
     size = int(nb_a) * int(nb_b)
     counts = cp.zeros(max(size, 1), dtype=cp.uint64)
     err = cp.zeros(1, dtype=cp.int32)
-    resident = col_major and int(np.asarray(factors_data).size) * 4 <= _BLOCK_BYTES  # a matrix that fits is cached once for every pair; a larger one streams the two columns of the pair
+    resident = col_major and int(size_of(factors_data)) * 4 <= _BLOCK_BYTES  # a matrix that fits is cached once for every pair; a larger one streams the two columns of the pair
     if resident:
         ft = resident_column_major(factors_data, "class_encoding_factors", dtype=np.int32)
         t = threads_for(K["joint_counts_cm"], n)

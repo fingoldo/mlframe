@@ -7,7 +7,7 @@ comparisons. Only ``sum psi(m)`` depends on the data; ``sum psi(k)`` and ``sum p
 and the partials are added in a fixed order, so a run is reproducible; they differ from the host's sequential sum only by floating-point rounding (measured: 7e-12 absolute at 100000 rows).
 
 Rows of classes with a single member are dropped before the sort (the host drops them from the sorted list, which leaves the order of the others unchanged). Columns go to the device in column blocks
-that fit ``_BUDGET_FRACTION`` of the free memory; on any device fault the caller runs the host kernel.
+that fit the free memory; on any device fault the caller runs the host kernel.
 
 The kernel-tuning cache decides by row count (fallback ``DEVICE_FALLBACK_ROWS``).
 """
@@ -18,9 +18,15 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from ._device_budget import fit_items
 
 
-from ._device_sort_safe import device_argsort, device_room, device_exclusive
+from ._device_sort_safe import device_argsort, device_exclusive, device_room, device_sort
+
+#: Bytes per element the packed-key sort holds beyond the arrays a block keeps: the 64-bit key, the column/row terms of the packing expression and the sort's own scratch (measured: a 100-column block of 100000 rows asked 106 MB more than the kept arrays).
+_SORT_TEMP_BYTES = 32
+#: Factor for the temporaries beyond the listed arrays that kept the block at a quarter of the room before.
+_TEMP_SLACK = 2.0
 from ._fe_frame_device_store import upload_block
 from ._gpu_resident_select_kernels import _transpose_to_cm
 from ._ktc_fallback import host_device_sweep, rows_fallback
@@ -30,7 +36,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_BUDGET_FRACTION = 0.25
 DEVICE_FALLBACK_ROWS = 20_000
 _BLOCKS_PER_COLUMN = 64
 
@@ -138,7 +143,7 @@ def _packed_f32_order(cp: Any, xd: Any) -> Any:
     key = (bits ^ flip).astype(cp.uint64)
     cols = (cp.arange(width, dtype=cp.uint64) << cp.uint64(32 + row_bits))[:, None]
     packed = (cols | (key << cp.uint64(row_bits)) | cp.arange(rows, dtype=cp.uint64)[None, :]).ravel()
-    packed = cp.sort(packed)
+    packed = device_sort(packed)  # raises OutOfMemoryError where thrust would abort the process in a pool that is short
     return (packed & cp.uint64((1 << row_bits) - 1)).astype(cp.int64).reshape(width, rows)
 
 
@@ -154,7 +159,7 @@ def _block_sums(cp: Any, host_block: np.ndarray, real: Any, d_dev: Any, counts_d
 
 
 def _block_sums_device(cp: Any, xd: Any, d_dev: Any, counts_dev: Any, psi_dev: Any, n_kept: int, n_neighbors: int, partial_buf: Any) -> "tuple[Any, Any]":
-    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (float32 or float64, consumed): sorted per column, then the kernel; the redo flags as described there."""
+    """:func:`_block_sums` of the ``(width, rows)`` device block ``xd`` (single or double precision, consumed): sorted per column, then the kernel; the redo flags as described there."""
     order = _packed_f32_order(cp, xd) if xd.dtype == np.float32 else None
     if order is None:
         order = device_argsort(xd, axis=1)
@@ -216,8 +221,8 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
         n_kept, keep, d_dev, counts_dev, psi_dev = t.n_kept, t.keep, t.d_dev, t.counts_dev, t.psi_dev
         f32 = _f32_enabled()
         free = device_room(cp)
-        per_col = n_kept * (8 + 8 + 8 + 8 + 4)  # row-major upload, transposed values, sort order, sorted values, sorted labels
-        block = int(max(1, min(n_cols, (_BUDGET_FRACTION * free) // per_col)))
+        per_col = n_kept * (8 + 8 + 8 + 8 + 4 + _SORT_TEMP_BYTES)  # row-major upload, transposed values, sort order, sorted values, sorted labels, and the packed-key sort's temporaries
+        block = fit_items(free, per_col, n_cols, slack=_TEMP_SLACK)
         X_kept = X if n_kept == n else X[keep]
         partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # one reusable kernel-output buffer for every chunk, not one per chunk  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
         # Intentional float64: the resident accumulator of the statistic, kept in double precision; one D2H after the loop instead of one per chunk
@@ -264,9 +269,11 @@ def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any
 
 
 @device_exclusive
-def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int) -> Optional[np.ndarray]:
-    """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; float32 or float64, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
-    their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it."""
+def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int, device_cm: Any = None) -> Optional[np.ndarray]:
+    """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; single or double precision, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
+    their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it.
+
+    ``device_cm``: the same columns already on the device as a ``(columns, rows)`` array of the type of ``X`` (the caller uploaded and transposed them for other scorers); its rows are read as they are and nothing crosses the bus."""
     n, n_cols = X.shape
     if n == 0 or n_cols == 0:
         return None
@@ -277,14 +284,14 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
         if t.n_kept == 0:
             return np.zeros(n_cols)
         f32 = _f32_enabled()
-        per_col = n * (np.dtype(X.dtype).itemsize + 8 + 8 + 8 + 8 + 8 + 4)  # upload, transposed values, double copy and its temporaries, sort order, sorted values, sorted labels
-        block = int(max(1, min(n_cols, (_BUDGET_FRACTION * device_room(cp)) // per_col)))
+        per_col = n * (np.dtype(X.dtype).itemsize + 8 + 8 + 8 + 8 + 8 + 4 + _SORT_TEMP_BYTES)  # upload, transposed values, double copy and its temporaries, sort order, sorted values, sorted labels, sort temporaries
+        block = fit_items(device_room(cp), per_col, n_cols, slack=_TEMP_SLACK)
         draw_dev = cp.asarray(np.ascontiguousarray(draw, dtype=np.float64))  # Intentional float64: the noise is drawn in double precision
         keep_idx = None if t.n_kept == n else cp.asarray(np.flatnonzero(t.keep))
         partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: double-precision accumulator / output buffer: sums keep full precision
         sum_m = np.empty(n_cols, dtype=np.float64)  # Intentional float64: the statistic of the blocks
         for c0 in range(0, n_cols, block):
-            xd = _transpose_to_cm(upload_block(cp, X, c0, c0 + block))  # the frame store's columns when X is a registered frame matrix
+            xd = device_cm[c0 : c0 + block] if device_cm is not None else _transpose_to_cm(upload_block(cp, X, c0, c0 + block))  # the frame store's columns when X is a registered frame matrix
             x64 = _prepare_block_device(cp, xd, draw_dev, keep_idx)
             del xd
             width = x64.shape[0]

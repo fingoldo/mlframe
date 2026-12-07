@@ -33,9 +33,9 @@ def test_the_cap_never_raises_the_worker_count(monkeypatch):
     assert A._cap_jobs_by_memory(3, 1_000) == 3
 
 
-def test_free_ram_share_limits_the_budget(monkeypatch):
-    """With 4 GB free the budget is a quarter of it, 1 GB, which allows one 800 MB column at 10 million rows."""
+def test_free_ram_limits_the_budget(monkeypatch):
+    """With 4 GB free the budget is the free RAM less its margin (3.6 GB), which allows four 800 MB columns at 10 million rows."""
     psutil = pytest.importorskip("psutil")
     monkeypatch.setenv("MLFRAME_EDGE_RAM_GB", "100")
     monkeypatch.setattr(psutil, "virtual_memory", lambda: types.SimpleNamespace(available=4 * 1024**3))
-    assert A._cap_jobs_by_memory(16, 10_000_000) == 1
+    assert A._cap_jobs_by_memory(16, 10_000_000) == 4

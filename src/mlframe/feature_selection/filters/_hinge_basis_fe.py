@@ -56,7 +56,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import logging
 import os
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
@@ -558,7 +558,7 @@ def _precheck_survivors(cols_x: list, y_arr: np.ndarray) -> list:
 
 
 def _detect_hinge_breakpoints_for_columns(
-    cols_x: list, y_arr: np.ndarray, *, max_breakpoints: int, min_heldout_r2_uplift: float,
+    cols_x: list, y_arr: np.ndarray, *, max_breakpoints: int, min_heldout_r2_uplift: float, frame: Any = None,
 ) -> dict:
     """Detect breakpoints for every ``(col_name, x)`` in ``cols_x`` (all already finite, sharing len(y_arr)
     rows - the caller's precondition), preferring the batched cross-column precheck
@@ -579,7 +579,7 @@ def _detect_hinge_breakpoints_for_columns(
                     xs, y_arr, max_breakpoints=max_breakpoints, min_heldout_r2_uplift=min_heldout_r2_uplift,
                     precheck_qs=_HINGE_PRECHECK_QS, precheck_min_sse_drop=_HINGE_PRECHECK_MIN_SSE_DROP,
                     cand_q_lo=_HINGE_CAND_Q_LO, cand_q_hi=_HINGE_CAND_Q_HI, n_candidates=_HINGE_N_CANDIDATES,
-                    min_rows=_HINGE_MIN_ROWS, min_seg_rows=_HINGE_MIN_SEG_ROWS,
+                    min_rows=_HINGE_MIN_ROWS, min_seg_rows=_HINGE_MIN_SEG_ROWS, frame=frame, names=[c for c, _x in remaining],
                 )
                 if batch_out is not None:
                     for (col, _x), taus in zip(remaining, batch_out):
@@ -692,7 +692,7 @@ def generate_hinge_features(
             continue
         valid_cols.append((col, x))
     taus_by_col = _detect_hinge_breakpoints_for_columns(
-        valid_cols, y_arr, max_breakpoints=max_breakpoints, min_heldout_r2_uplift=min_heldout_r2_uplift,
+        valid_cols, y_arr, max_breakpoints=max_breakpoints, min_heldout_r2_uplift=min_heldout_r2_uplift, frame=X,
     )
     out_cols: dict = {}
     meta: dict = {}

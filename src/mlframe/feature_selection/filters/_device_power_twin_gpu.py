@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 extern "C" __global__ void small_power_{REAL}(const {REAL}* __restrict__ x, const long long n, const int mode, const {REAL} p, {REAL}* __restrict__ out)
@@ -44,16 +45,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = mod.get_function(f"small_power_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def small_power_dev(x: Any, p: float, real: str = "double") -> "Optional[Any]":

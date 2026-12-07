@@ -7,7 +7,7 @@ production, so with the CPU provider the output equals ``honest_validated_null_c
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Any
 
 import numpy as np
 from numba import njit
@@ -30,15 +30,15 @@ def _seed_numba(s):
     np.random.seed(s)
 
 
-def cpu_cuts(xj, yr_p, order_row, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac, seed):
+def cpu_cuts(xj: Any, yr_p: Any, order_row: Any, n_classes_total: Any, min_split: Any, max_depth: Any, tol: Any, val_min: Any, holdout_frac: Any, seed: Any) -> Any:
     """The production cut search of one column: numba's generator seeded with ``seed``, then the presorted search (CPU)."""
     _seed_numba(seed)
     return oos_mdlp_cuts_presorted_njit(xj, yr_p, order_row, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac)
 
 
-def honest_null_columns_pyloop(raw_cont, is_cont, fixed_codes, fixed_nbins, y_raw, y_codes, n_classes_total, perms, min_split, max_depth, tol,
-                               val_min, holdout_frac, seed, q_fallback, q_fallback_len, q_refine, q_refine_len, eval_rows, col_slot, nan_cont,
-                               cuts_provider: Callable = cpu_cuts):
+def honest_null_columns_pyloop(raw_cont: Any, is_cont: Any, fixed_codes: Any, fixed_nbins: Any, y_raw: Any, y_codes: Any, n_classes_total: Any, perms: Any, min_split: Any, max_depth: Any, tol: Any,
+                               val_min: Any, holdout_frac: Any, seed: Any, q_fallback: Any, q_fallback_len: Any, q_refine: Any, q_refine_len: Any, eval_rows: Any, col_slot: Any, nan_cont: Any,
+                               cuts_provider: Callable = cpu_cuts) -> Any:
     """``(plain, corrected)`` of shape ``(perms.shape[0], k)``, as :func:`honest_validated_null_columns`; the cut search of each continuous column
     is ``cuts_provider(xj, yr_p, order_row, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac, seed)``."""
     n_perm_rows = perms.shape[0]
@@ -76,7 +76,7 @@ def honest_null_columns_pyloop(raw_cont, is_cont, fixed_codes, fixed_nbins, y_ra
     return plain, corrected
 
 
-def device_cuts(xj, yr_p, order_row, n_classes_total, min_split, max_depth, tol, val_min, holdout_frac, seed):
+def device_cuts(xj: Any, yr_p: Any, order_row: Any, n_classes_total: Any, min_split: Any, max_depth: Any, tol: Any, val_min: Any, holdout_frac: Any, seed: Any) -> Any:
     """The cut search of one column on the device: the same seeded draw as :func:`cpu_cuts` (numba's generator seeded with ``seed``), the presorted
     de-duplication on the host, then the device search on the distinct pairs with that holdout. Falls back to :func:`cpu_cuts` without a usable device."""
     from ._mdlp_oos_honest_njit import holdout_perm_njit, oos_dedupe_presorted_njit
@@ -93,7 +93,7 @@ def device_cuts(xj, yr_p, order_row, n_classes_total, min_split, max_depth, tol,
     return out
 
 
-def cuts_provider_for(n_rows: int):
+def cuts_provider_for(n_rows: int) -> Any:
     """The cut-search provider of a column of ``n_rows`` rows as the kernel tuning cache decides: :func:`device_cuts` where the cache says the device
     wins the per-column cut search, else :func:`cpu_cuts` (also when no entry exists or the cache cannot answer)."""
     from ._mdlp_oos_cuts_ktc import DEVICE_FALLBACK_ROWS, _SPEC

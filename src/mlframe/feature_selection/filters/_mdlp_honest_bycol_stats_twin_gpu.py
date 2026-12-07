@@ -13,6 +13,7 @@ import numpy as np
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _SRC = r"""
 __device__ long long block_isum(long long v, long long* red)
@@ -98,14 +99,6 @@ def _kernels(cp: Any) -> dict:
             mod = cp.RawModule(code=_SRC, options=("--std=c++14",))
             _MODULES["k"] = {n: mod.get_function(n) for n in ("perm_top", "perm_occupied")}
         return _MODULES["k"]  # type: ignore[no-any-return]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def bycol_perm_label_stats_dev(n_perm_rows: int, y_codes_perm: np.ndarray, m: int, eval_rows: np.ndarray, n: int, y_raw_perm: np.ndarray) -> "tuple | None":

@@ -344,7 +344,7 @@ def _tc_new_info_device(eng_bins: list, y_bin: np.ndarray, joint_s_invariant: Op
         import os
 
         n = int(y_bin.shape[0])
-        if os.environ.get("MLFRAME_TC_SCORE_DEVICE", "0").strip() != "1" or not eng_bins or not member_relevance_device_chosen(n * len(eng_bins)):
+        if os.environ.get("MLFRAME_TC_SCORE_DEVICE", "").strip() == "0" or not eng_bins or not member_relevance_device_chosen(n * len(eng_bins)):  # the kernel-tuning cache decides; =0 forces the host loop
             return None
         z = np.zeros(n, dtype=np.int64) if joint_s_invariant is None else np.asarray(joint_s_invariant, dtype=np.int64)
         yz = np.asarray(y_bin, dtype=np.int64) if joint_sy_invariant is None else np.asarray(joint_sy_invariant, dtype=np.int64)
@@ -552,7 +552,7 @@ def hybrid_orth_mi_tc_fe(
         scores : full ranking DataFrame (winners + rejects).
     """
     engineered = generate_univariate_basis_features(
-        X, cols=cols, degrees=degrees, basis=basis,
+        X, cols=cols, degrees=degrees, basis=basis, y=y,
     )
     empty_cols = [
         "engineered_col", "source_col",

@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 
 from mlframe.feature_selection.filters import _honest_null_ktc as K
 from mlframe.feature_selection.filters import _ktc_fallback as F
@@ -23,10 +24,9 @@ def test_host_and_device_agree_on_the_sweep_inputs():
     pytest.importorskip("cupy")
     args = K._sweep_inputs({"n_samples": 30_000})
     host = K._sweep_host(*args)
-    try:
-        dev = K._sweep_device(*args)
-    except RuntimeError:
+    if not cuda_available():
         pytest.skip("no usable device")
+    dev = K._sweep_device(*args)
     np.testing.assert_allclose(host, dev, rtol=0, atol=1e-12)
 
 

@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 from ._twin_launch import threads_for
 import threading
+from ._cuda_probe import cuda_available as _cuda_available
 
 _SRC = r"""
 extern "C" __global__ void searchsorted_right_{REAL}(const {REAL}* __restrict__ edges, const long long ne, const {REAL}* __restrict__ x,
@@ -42,16 +43,6 @@ def _kernel(cp: Any, real: str) -> Any:
             mod = cp.RawModule(code=_SRC.replace("{REAL}", real), options=("--std=c++14",))
             _MODULES_BY_REAL[real] = mod.get_function(f"searchsorted_right_{real}")
         return _MODULES_BY_REAL[real]
-
-
-def _cuda_available() -> bool:
-    """True when cupy imports and the process sees at least one CUDA device."""
-    try:
-        import cupy as cp
-
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
 
 
 def searchsorted_right_dev(edges: Any, x: Any, real: str = "double") -> "Optional[Any]":

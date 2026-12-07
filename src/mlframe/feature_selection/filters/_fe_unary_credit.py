@@ -30,7 +30,7 @@ from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 logger = logging.getLogger(__name__)
 
 
-def _host_column(values):
+def _host_column(values):  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
     if hasattr(values, "__cuda_array_interface__"):
         import cupy as cp

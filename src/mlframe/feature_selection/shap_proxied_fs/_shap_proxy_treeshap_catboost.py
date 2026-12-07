@@ -34,7 +34,8 @@ def is_nonsymmetric_catboost(est: Any) -> bool:
     """True for a fitted CatBoost model whose trees are not oblivious (the case the native SHAP gets wrong)."""
     try:
         return str(est.get_params().get("grow_policy", "SymmetricTree")) in ("Depthwise", "Lossguide")
-    except (AttributeError, TypeError):  # not an estimator with CatBoost's parameter dict
+    except Exception as exc:  # not an estimator with CatBoost's parameter dict, or its params cannot be read
+        logger.warning("params of %s could not be read (%s: %s); it is treated as symmetric", type(est).__name__, type(exc).__name__, exc)
         return False
 
 

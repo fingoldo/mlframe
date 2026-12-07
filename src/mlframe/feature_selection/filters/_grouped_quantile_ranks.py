@@ -9,6 +9,7 @@ from typing import Sequence
 
 import numpy as np
 from numba import njit, prange
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 from ._numba_utils_shared import _member_pct_ranks_njit  # the kernel lives with the shared numba helpers; re-exported here for the callers of this module
@@ -104,4 +105,6 @@ def _pct_rank_in_sorted(sorted_vals: np.ndarray, x: np.ndarray) -> np.ndarray:
     m = sorted_vals.size
     if m == 0:
         return np.full(x.shape, 0.5, dtype=_crit_np_dtype())
-    return _pct_rank_njit(np.ascontiguousarray(sorted_vals, dtype=np.float64), np.ascontiguousarray(x, dtype=np.float64).ravel()).reshape(x.shape)  # type: ignore[no-any-return]  # Intentional float64: ranks of double keys
+    with parallel_kernel_entry():
+        ranks = _pct_rank_njit(np.ascontiguousarray(sorted_vals, dtype=np.float64), np.ascontiguousarray(x, dtype=np.float64).ravel())  # Intentional float64: ranks of double keys
+    return ranks.reshape(x.shape)  # type: ignore[no-any-return]

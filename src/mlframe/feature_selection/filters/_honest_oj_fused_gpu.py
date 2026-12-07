@@ -29,6 +29,7 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 from numba import njit, prange
 
 from ._numba_utils_cross_module import _permuted_codes, _pool_max
+from ._device_budget import with_margin
 from ._kernel_types import render
 from mlframe.utils.log_throttle import log_throttle
 
@@ -421,7 +422,7 @@ def device_winners(xb: np.ndarray, kx: np.ndarray, nv: np.ndarray, val_idx: np.n
         # codes, fold rows, target, and the bitmasks (one bit per row and bin)
         need = int(xb.size) + 8 * int(val_idx.size) + 4 * int(n_rows) + int(np.asarray(kx).sum()) * ((int(xb.shape[-1]) + 31) // 32) * 4
         free, _total = cp.cuda.runtime.memGetInfo()
-        if need > 0.5 * free:
+        if with_margin(need) > free:
             log_throttle(logger, "_honest_oj_fused_gpu.winners_vram", logging.WARNING, "honest optimal_joint winners stay on the CPU: %d bytes needed, %d free", need, free)
             return None
         return DeviceWinners(cp, xb, kx, nv, val_idx, y_raw, px)
@@ -512,7 +513,7 @@ def device_pool(dev: Optional[DeviceWinners], pool_dep: np.ndarray, pool_rc: np.
         cp = dev.cp
         need = int(pool_rc.size) + int(np.sum(pool_nb)) * ((int(pool_rc.shape[-1]) + 31) // 32) * 4
         free, _total = cp.cuda.runtime.memGetInfo()
-        if need > 0.5 * free:
+        if with_margin(need) > free:
             log_throttle(logger, "_honest_oj_fused_gpu.pool_vram", logging.WARNING, "honest optimal_joint pool stays on the CPU: %d bytes needed, %d free", need, free)
             return None
         return DevicePool(cp, pool_dep, pool_rc, pool_nb, pool_kxe, yc, rows)

@@ -19,6 +19,7 @@ import numpy as np
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy
 
 logger = logging.getLogger(__name__)
 
@@ -65,19 +66,6 @@ extern "C" __global__ void rolling_past_{TSUF}_{REAL}(const {TIME}* __restrict__
 
 _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
-
-
-def _cupy() -> Any:
-    """The CuPy module when at least one CUDA device is visible, else ``None``."""
-    try:
-        import cupy as cp
-
-        if cp.cuda.runtime.getDeviceCount() < 1:
-            return None
-        return cp
-    except Exception as exc:
-        logger.debug("_cupy: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
 
 
 def _module(cp: Any, real: str, float_times: bool) -> Any:

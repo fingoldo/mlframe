@@ -48,6 +48,7 @@ def _host(col, labels):
 
 def _reference(col, labels):
     """The arrays of the host passes for a column of any length (``sort_xy`` itself only takes long columns): a stable sort on the order-preserving bits, runs by a float compare, ``_dedupe_xy`` of the pair."""
+    col = col + col.dtype.type(0)  # -0.0 becomes +0.0 on every route, so the zeros of both signs keep their row order
     bits = np.ascontiguousarray(col.astype(np.float32)).view(np.uint32)
     ordered = bits ^ np.where((bits >> 31) == 1, np.uint32(0xFFFFFFFF), np.uint32(0x80000000))
     order = np.lexsort((np.arange(col.shape[0]), ordered))

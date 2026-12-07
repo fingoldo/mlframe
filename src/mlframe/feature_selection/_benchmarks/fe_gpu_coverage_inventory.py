@@ -742,6 +742,8 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
         "_mi_greedy_cmi_fe_gpu",
         "_mi_greedy_cmi_fe_ktc",
         "_mi_greedy_cmi_fe_steps",
+        "_mi_greedy_cmi_chunks",
+        "_mi_greedy_cmi_joint",
         "_mi_greedy_fe",
     ),
     "_mi_greedy_fe": ("_mi_greedy_device",),

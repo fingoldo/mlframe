@@ -71,6 +71,15 @@ KNOWN_DUPLICATE_GROUPS = {
     # tolerance of its outputs) and the tuning-cache discovery reads the syntax tree of the module that registers the entry; the bodies share only the one call into the shared
     # ``pyutilz.dev.benchmarking.sweep_backend_grid``, which is where the common work already lives.
     "_run_sweep": "DELIBERATE: per-module kernel_tuner sweep callback (own backends, grid and tolerance); the shared work is sweep_backend_grid",
+    # DELIBERATE -- the per-module hooks of the twin / kernel-tuning-cache pattern. Each is a one-screen function over THAT module's own source, outputs or inputs; what is common already lives in a shared helper
+    # (``column_entry``, ``sweep_backend_grid``, ``register_pressure_release``), and the tuning-cache discovery and the register-pressure test resolve them by ``module.attribute``.
+    "_sweep_inputs": "DELIBERATE: the synthetic inputs of one kernel's own tuning sweep (its own shapes, dtypes and seed), passed to column_entry",
+    "_pack": "DELIBERATE: flattens the outputs of one kernel's own result tuple into the vector its sweep compares",
+    "_fallback": "DELIBERATE: the host fallback of one route entry, bound to that module's own host function and argument order",
+    "_kernels": "DELIBERATE: module-private compile point of the kernels of one twin (own source, entry names and cache), resolved by the register-pressure test",
+    "_mods": "DELIBERATE: module-private get-or-compile cache of the RawModules of one twin (own sources and keys)",
+    "_module": "DELIBERATE: module-private compile of one twin's kernel source for the value type, under that module's own lock",
+    "_register_pressure_release": "DELIBERATE: registers this module's own release callback (its own name and eviction function) with the shared pressure registry",
 }
 
 #: Names whose detection depends on the interpreter, so they are reported on some CI shards and not others.

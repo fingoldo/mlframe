@@ -6,7 +6,7 @@ each sorted position (binary searches for the bounds of its tie run, the run's m
 integer atomics), and the MI of the integer tables is formed on the host in the host kernel's loop order. The counts are integers, so the tables equal the host's exactly; the MI then
 differs from the host's value only by the order of the final floating-point sum, which is the same here (same loops over the same integers).
 
-Columns go in column blocks that fit ``_BUDGET_FRACTION`` of the free device memory; any device fault returns ``None`` and the caller runs the host kernel. ``MLFRAME_COPULA_DEVICE=0|1`` forces the
+Columns go in column blocks that fit the free device memory; any device fault returns ``None`` and the caller runs the host kernel. ``MLFRAME_COPULA_DEVICE=0|1`` forces the
 The kernel-tuning cache decides by row count (fallback: the host).
 """
 
@@ -17,6 +17,7 @@ import math
 from typing import Optional
 
 import numpy as np
+from ._device_budget import fit_items
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
@@ -27,7 +28,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_BUDGET_FRACTION = 0.25
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host kernel runs
 _MAX_BINS = 32  # the shared histograms hold _REPL copies of nb * nb counts
 _REPL = 8  # must equal REPL in the kernel source
@@ -113,9 +113,9 @@ def _mi_from_tables(tables: np.ndarray, total: float) -> np.ndarray:
 _MAX_GRID_Y = 65535  # CUDA limit on gridDim.y: the launch uses one grid row per column of the block
 
 
-def column_block(kk: int, free: float, per_col: int) -> int:
-    """Columns per device block: what ``_BUDGET_FRACTION`` of ``free`` bytes holds at ``per_col`` bytes each, at least 1, at most ``kk`` and the CUDA grid-row limit."""
-    return int(max(1, min(kk, _MAX_GRID_Y, (_BUDGET_FRACTION * free) // per_col)))
+def column_block(kk: int, free: int, per_col: int) -> int:
+    """Columns per device block: what ``free`` bytes hold at ``per_col`` bytes each, at least 1, at most ``kk`` and the CUDA grid-row limit."""
+    return min(_MAX_GRID_Y, fit_items(int(free), per_col, kk, slack=4.0))
 
 
 @device_exclusive

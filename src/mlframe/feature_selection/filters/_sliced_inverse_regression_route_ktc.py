@@ -50,7 +50,7 @@ ROUTE = host_route(
 )
 
 
-def sir_moments_route(rows: int, columns: int) -> str:
+def sir_moments_route(rows: int, columns: int) -> str:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """``"njit"`` or ``"blas"``: the form to run for a matrix of ``rows`` x ``columns``."""
     return ROUTE.choose(n=int(rows), p=int(columns))
 

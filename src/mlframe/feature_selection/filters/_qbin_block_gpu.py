@@ -138,7 +138,9 @@ def _block_columns(cp, n_rows: int, n_cols: int) -> int:
     except Exception as exc:
         log_throttle(logger, "_qbin_block_gpu.except_133", logging.INFO, "qbin block: free memory unknown (%s); small blocks", exc)
         return 8
-    return int(max(1, min(n_cols, (0.25 * room) // (_SORT_BYTES_PER_ROW_COLUMN * max(1, n_rows)))))
+    from ._device_budget import fit_items
+
+    return fit_items(room, _SORT_BYTES_PER_ROW_COLUMN * max(1, n_rows), n_cols, slack=4.0)
 
 
 def resident_qbin_codes_block(columns: Sequence[np.ndarray], nbins: int, dtype: Any) -> "list | None":

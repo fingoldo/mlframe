@@ -14,6 +14,7 @@ import logging
 from typing import Optional
 
 import numpy as np
+from .._device_budget import fit_items, with_margin
 
 from .._device_sort_safe import releases_cached_blocks
 
@@ -24,7 +25,6 @@ __all__ = ["discretize_quantile_radix_device"]
 #: device bytes per row and column of a block: the float32 values, the 64-bit keys and their sorted copy, the gathered values, the codes and a comparison temporary.
 _BYTES_PER_CELL = 64
 #: share of the free device memory one block may take.
-_BLOCK_SHARE = 0.3
 
 
 def _percentile_ranks(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
@@ -52,7 +52,7 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
         from .._device_sort_safe import device_room, device_sort
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
+        col_block = fit_items(free, n * _BYTES_PER_CELL, k, slack=3.4)
         if 32 + row_bits + max(1, (col_block - 1).bit_length()) > 64:
             col_block = max(1, 1 << (64 - 32 - row_bits))
         lo, hi, m = _percentile_ranks(n, int(n_bins))
@@ -61,7 +61,7 @@ def discretize_quantile_radix_device(arr: np.ndarray, n_bins: int, dtype: type) 
         # (The host-side transpose of every block was the largest cost of the first version: 0.9 s of 1.6 s at 200000 x 300.)
         # a column-major input (``arr.T`` C-contiguous: a frame's columns stacked as rows) is read as rows: no transpose anywhere
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
-        whole = cp.asarray(np.ascontiguousarray(arr)) if (rows_in is None and arr.nbytes <= _BLOCK_SHARE * free) else None
+        whole = cp.asarray(np.ascontiguousarray(arr)) if (rows_in is None and with_margin(arr.nbytes) <= free) else None
         for j0 in range(0, k, col_block):
             j1 = min(k, j0 + col_block)
             if rows_in is not None:

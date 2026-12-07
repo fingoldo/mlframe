@@ -14,6 +14,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from .._device_budget import fit_items
 
 from .._device_sort_safe import releases_cached_blocks
 from .._fe_frame_device_store import device_block
@@ -27,7 +28,6 @@ __all__ = ["partition_edges_device", "partition_edges_device_chosen", "quantile_
 
 #: device bytes per cell of a block: float32 values, 64-bit keys and their sorted copy, the gathered order statistics.
 _BYTES_PER_CELL = 64
-_BLOCK_SHARE = 0.3
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
 # literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
@@ -67,7 +67,7 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
         from .._device_sort_safe import device_room, device_sort
 
         free = device_room(cp)  # the room under THIS stage's pool limit (concurrent stages share the card; a device-wide free count over-asks and WDDM then pages the device into host commit)
-        col_block = int(max(1, min(k, (_BLOCK_SHARE * free) // (n * _BYTES_PER_CELL))))
+        col_block = fit_items(free, n * _BYTES_PER_CELL, k, slack=3.4)
         if 32 + row_bits + max(1, (col_block - 1).bit_length()) > 64:
             col_block = max(1, 1 << (64 - 32 - row_bits))
         q = np.linspace(0.0, 100.0, n_bins + 1) / 100.0

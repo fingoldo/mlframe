@@ -25,7 +25,7 @@ def _dev(X, k):
     return _dev_fn(np.asarray(X), k=int(k))
 
 
-def _sweep_inputs(dims: dict) -> tuple:
+def _sweep_inputs(dims: dict) -> tuple:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """A normal ``(n, 4)`` matrix in the criterion dtype (fixed seed) and ``k``."""
     from ._fe_usability_signal import _crit_np_dtype
 

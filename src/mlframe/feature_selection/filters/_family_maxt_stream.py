@@ -21,7 +21,6 @@ from mlframe._numba_parallel_guard import parallel_kernel_entry
 from typing import Any
 
 # A group of columns may hold this share of the free host RAM (the stacked group, and the transposed copies the kernels make of it).
-_STACK_FREE_FRACTION = 0.25
 # What a stacked group of codes costs per code, in bytes, beyond the code itself: its column bit sets (a bin set of ``n / 8`` bytes per bin, about one and a half bytes per code at the
 # usual twelve bins) and the transposed copy the kernels take of it. Measured at 1000000 rows x 100 columns: the group budget counted only the codes, so the groups of a wide family
 # held about three and a half times the share of the free RAM they were planned for (peak growth 8.2 GB = 20 x the frame).
@@ -57,7 +56,9 @@ def plan_stream_groups(mats: "list[np.ndarray]", widths: "list[int]", n_rows: in
     from ._orthogonal_univariate_fe._streamed_gpu_mi import _host_free_bytes
 
     per_column = max(1, int(n_rows * _code_itemsize(mats) * _GROUP_FOOTPRINT_PER_CODE))
-    budget_columns = max(1, int(_STACK_FREE_FRACTION * _host_free_bytes() // per_column))
+    from ._device_budget import fit_items
+
+    budget_columns = fit_items(_host_free_bytes(), per_column)
     if max_group_bytes is not None:
         budget_columns = max(1, min(budget_columns, int(max_group_bytes) // per_column))
     if int(sum(widths)) <= budget_columns:

@@ -31,7 +31,7 @@ from ._gpu_kernel_sources import (
     COMPUTE_MI_FROM_CLASSES_CUDA_SRC,
 )
 from ._internals import GPU_MAX_BLOCK_SIZE
-from .info_theory import compute_mi_from_classes, merge_vars
+from .info_theory import compute_mi_from_classes_auto, merge_vars
 
 logger = logging.getLogger(__name__)
 
@@ -545,7 +545,7 @@ def mi_direct_gpu(
         )
     assert freqs_y is not None  # the None branch above always sets classes_y/freqs_y together
 
-    original_mi = compute_mi_from_classes(
+    original_mi = compute_mi_from_classes_auto(  # the side the kernel-tuning cache picks for this row count
         classes_x=classes_x, freqs_x=freqs_x,
         classes_y=classes_y, freqs_y=freqs_y, dtype=dtype,
     )

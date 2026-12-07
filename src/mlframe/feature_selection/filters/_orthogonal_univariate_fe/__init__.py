@@ -377,10 +377,13 @@ def _generate_and_store_basis(
         X, cols=cols, degrees=degrees, basis=basis, dedup_collinear_sources=dedup_collinear_sources, dedup_corr_threshold=dedup_corr_threshold, y=y, basis_routing=basis_routing,
     )
     if key is not None and isinstance(result, pd.DataFrame):
+        from .._feature_engineering_mem_budget import host_share_bytes
+
         size = int(result.memory_usage(index=False).sum())
-        if size <= _BASIS_MEMO_MAX_BYTES:
+        memo_cap = host_share_bytes(_BASIS_MEMO_MAX_BYTES, 0.1)  # the cap, or a tenth of the RAM free now when that is less
+        if size <= memo_cap:
             with _BASIS_MEMO_LOCK:
-                while _BASIS_MEMO and (len(_BASIS_MEMO) >= _BASIS_MEMO_MAX_ENTRIES or sum(int(d.memory_usage(index=False).sum()) for d in _BASIS_MEMO.values()) + size > _BASIS_MEMO_MAX_BYTES):
+                while _BASIS_MEMO and (len(_BASIS_MEMO) >= _BASIS_MEMO_MAX_ENTRIES or sum(int(d.memory_usage(index=False).sum()) for d in _BASIS_MEMO.values()) + size > memo_cap):
                     _BASIS_MEMO.pop(next(iter(_BASIS_MEMO)), None)  # evict-ok: a miss regenerates the basis columns
                 _BASIS_MEMO.setdefault(key, result.copy(deep=not _copy_on_write_active()))  # shallow under copy-on-write: the stored and the returned frame share blocks until one is written, then that block alone is copied
     return result
@@ -466,6 +469,8 @@ def _generate_univariate_basis_features_impl(
     from .._univariate_route_device import route_columns_on_device
 
     # The routing of all eligible columns in one device pass when the signal router applies (a column it cannot route is decided by the host router below).
+    # Whether the device pass runs at all is the kernel-tuning cache's answer (``use_device_cells``, entry ``fe_basis_cells_device``, asked inside ``route_columns_on_device``); this switch only turns off building the cells of the
+    # routed columns in that same pass (``=0`` builds them on the host), a diagnostic opt-out.
     _cells_on_device = os.environ.get("MLFRAME_UNIVARIATE_CELLS_DEVICE", "1").strip() != "0"
     # the cells of the device-routed columns are built on the device too (float32; selection-equivalent to the host cells, see ``build_cells_on_device``), from the block that routed them
     _device_cells: dict = {}
@@ -531,10 +536,7 @@ def _generate_univariate_basis_features_impl(
             if not chosen_basis:
                 chosen_basis = _choose_univariate_basis(x, y, basis, basis_routing, degrees, aux_col)
             if chosen_basis not in _POLY_BASES:
-                log_throttle(
-                    logger, "univariate_basis_unknown_basis", logging.WARNING,
-                    "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col,
-                )
+                log_throttle(logger, "univariate_basis_unknown_basis", logging.WARNING, "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col)
                 return {}
             # FIT-ONCE-PER-COLUMN: the basis preprocess ``z`` + params depend ONLY on
             # (x, basis), NOT on degree - the degree only swaps the one-hot coefficient. Re-fitting it
@@ -549,9 +551,7 @@ def _generate_univariate_basis_features_impl(
                 if _z_cached is not None:
                     vals = np.asarray(eval_basis_cell(chosen_basis, _z_cached, int(d), _p_fit)).astype(_crit_np_dtype(), copy=False)  # one rounding to the output dtype, as the replay's cast
                 else:
-                    vals = _evaluate_basis_column(
-                        x, chosen_basis, int(d), aux_for_fit=aux_col,
-                    )
+                    vals = _evaluate_basis_column(x, chosen_basis, int(d), aux_for_fit=aux_col)
                 cells[f"{col}__{code.get(chosen_basis, chosen_basis)}{d}"] = vals
             except Exception as exc:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
                 log_throttle(
@@ -561,70 +561,21 @@ def _generate_univariate_basis_features_impl(
                 continue
         return cells
 
-    _run_columns_with_heavy_tail_flags(X, cols, [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)], _one_column, out_cols)
+    _host_cols = [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)]
+    logger.info(
+        "generate_univariate_basis_features: %d of %d columns built on the device, %d on the host (%d with an aux pool); basis=%r routing=%r",
+        len(_device_cells), len(cols), len(_host_cols), len(cols) - len(_host_cols) - len([c for c in cols if c in _device_cells]), basis, basis_routing,
+    )
+    _run_columns_with_heavy_tail_flags(X, cols, _host_cols, _one_column, out_cols)
     return fe_frame_from_columns(out_cols, X.index)
 
 
-_HEAVY_TAIL_BLOCK_BYTES = 64 * 1024 * 1024
-
-
-def _run_columns_with_heavy_tail_flags(X: Any, cols: list, flag_cols: list, one_column: Any, out_cols: dict) -> None:
-    """Run ``one_column`` over ``cols`` on the edge pool into ``out_cols``, with the heavy-tail verdicts of ``flag_cols`` computed in batches first and dropped afterwards."""
-    from .._edge_pool import map_on_edge_pool, until_first_none
-    from mlframe.feature_selection.filters.hermite_fe.shared import clear_heavy_tail_flags
-
-    _prefill_heavy_tail_flags(X, flag_cols)
-    try:
-        for found in until_first_none(map_on_edge_pool(one_column, cols)):
-            out_cols.update(found)
-    finally:
-        clear_heavy_tail_flags()
-
-
-def _prefill_heavy_tail_flags(X: Any, cols: list) -> None:
-    """The heavy-tail verdict of every column the host will route, in device batches bounded in bytes: the per-column median and MAD pass costs 20 ms at 100000 rows, the batch 3 ms."""
-    from mlframe.feature_selection.filters.hermite_fe.shared import heavy_tail_flag_seen, precompute_heavy_tail_flags
-
-    if len(cols) < 4:
-        return
-    n = len(X)
-    per_block = max(4, _HEAVY_TAIL_BLOCK_BYTES // max(1, 8 * n))
-    for i in range(0, len(cols), per_block):
-        part = cols[i : i + per_block]
-        block = [np.asarray(X[c].to_numpy(), dtype=np.float64) for c in part]  # Intentional float64: the key is the dtype the per-column call sees
-        finite = [bool(np.isfinite(b).all()) for b in block]
-        kept = [b for b, ok in zip(block, finite) if ok]
-        native = [X[c].to_numpy() for c, ok in zip(part, finite) if ok]
-        kept_names = [c for c, ok in zip(part, finite) if ok]
-        rows_tag = getattr(X, "attrs", {}).get(ROWS_ATTR)
-        # columns whose flag an earlier sweep of this process computed are restored by the precompute without going up: only the new ones are uploaded
-        fresh = [j for j, b in enumerate(kept) if not heavy_tail_flag_seen(b)]
-        tags = None if rows_tag is None else [(rows_tag, str(kept_names[j])) for j in fresh]
-        stack = _fresh_device_stack([native[j] for j in fresh], tags, frame_fits(len(X), len(cols))) if fresh else None
-        if stack is not None and len(fresh) < len(kept):
-            known = set(fresh)
-            precompute_heavy_tail_flags([kept[j] for j in fresh], device_stack=stack)
-            precompute_heavy_tail_flags([b for j, b in enumerate(kept) if j not in known])
-        else:
-            precompute_heavy_tail_flags(kept, device_stack=stack)
-
-
-def _fresh_device_stack(native: list, tags: "list | None" = None, use_store: bool = True) -> Any:
-    """The ``(k, n)`` double-precision device matrix of the columns: the stored device copies of the frame's own columns, else one float32 block upload (float32 widens exactly), widened on the device; None when neither applies. ``tags`` key the columns by the rows signature and the column name (see ``frame_columns``)."""
-    try:
-        import cupy as cp
-
-        from .._fe_frame_device_store import frame_columns
-
-        dev = frame_columns(native, None, tags) if use_store else None
-        if dev is not None and len(dev) == len(native):
-            return cp.stack(dev).astype(cp.float64)  # Intentional float64: the host cast is float64, widening is exact
-        if all(c.dtype == np.float32 for c in native):
-            return cp.asarray(np.stack(native)).astype(cp.float64)  # Intentional float64: the flags see the host cast's values for half the upload bytes
-    except Exception as exc:  # no device or no numpy view of the frame: the block is uploaded as before
-        logger.debug("heavy-tail prefill: device block not built (%s: %s)", type(exc).__name__, exc)
-    return None
-
+from ._heavy_tail_prefill import (
+    _HEAVY_TAIL_BLOCK_BYTES,
+    _fresh_device_stack,
+    _prefill_heavy_tail_flags,
+    _run_columns_with_heavy_tail_flags,
+)
 
 # Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the
 # package-facade names and all internal callers keep working.

@@ -12,7 +12,7 @@ host kernel's order):
 * ``_block_counts_chain`` (double precision columns, and the reference the tests compare against): ``argsort`` of each column, then about twenty array operations with ``(b, n)`` int64 tables in
   global memory. Slower; kept for double precision input, which the 64-bit key cannot hold.
 
-Columns go to the device in column blocks that fit ``_BUDGET_FRACTION`` of the room the allocator has left; on any device fault the caller runs the host kernel. The kernel-tuning cache decides by
+Columns go to the device in column blocks that fit the room the allocator has left; on any device fault the caller runs the host kernel. The kernel-tuning cache decides by
 row count (fallback ``DEVICE_FALLBACK_ROWS``).
 """
 
@@ -22,6 +22,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from ._device_budget import fit_items
 from pyutilz.performance.gpu_hw_launch import block_size_for
 
 from ._device_sort_safe import device_argsort, device_room, sort_room, device_exclusive
@@ -32,7 +33,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_BUDGET_FRACTION = 0.25
 DEVICE_FALLBACK_ROWS = 12_000  # measured on a GTX 1050 Ti, 100 float32 columns, host kernel against the packed device path with the per-call upload: 0.41x at 2000 rows, 0.73x at 5000, 0.92x at 10000, 1.29x at 20000, 2.61x at 100000, 3.96x at 1000000
 _BYTES_PER_ELEMENT_CHAIN = 144  # per column element: values, sort order, permuted target, run numbers and bounds (int64), the rank and the masks
 _BYTES_PER_ELEMENT_PACKED = 48  # per column element: the float32 value, the 64-bit key sorted in place and the sort's scratch
@@ -185,7 +185,7 @@ def tail_dependence_columns_device(cols_rows: Any, v: np.ndarray, q: float) -> O
         vflag = (cp.asarray(v_host > hi).astype(cp.uint64) << cp.uint64(1)) | cp.asarray(v_host < lo).astype(cp.uint64)
         packed = cols_rows.dtype == np.dtype(np.float32)
         per_element = _BYTES_PER_ELEMENT_PACKED if packed else _BYTES_PER_ELEMENT_CHAIN
-        block = int(max(1, min(k, (_BUDGET_FRACTION * device_room(cp)) // (n * per_element))))
+        block = fit_items(device_room(cp), n * per_element, k, slack=4.0)
         counts = np.empty((4, k), dtype=np.int64)
         for c0 in range(0, k, block):
             got = _slice_counts(cols_rows, c0, block, resident, packed, vflag, v_d, hi, lo)

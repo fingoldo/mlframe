@@ -149,7 +149,9 @@ def _stats_device(xs: np.ndarray, codes: np.ndarray, n_groups: int) -> Optional[
         k, n = xs.shape
         counts, seg = _group_layout(codes, n_groups)
         per_col = n * (4 + 8 + 8 + 4 + 4)  # values, 64-bit keys, sort order, sorted values, ranks
-        block = int(max(1, min(k, (0.25 * device_room(cp)) // max(1, per_col))))
+        from ._device_budget import fit_items
+
+        block = fit_items(device_room(cp), per_col, k, slack=4.0)
         gs = cp.asarray(np.repeat(np.arange(n_groups, dtype=np.int32), counts))
         seg_d = cp.asarray(seg)
         codes_hi = cp.asarray(codes.astype(np.uint64) << np.uint64(32))

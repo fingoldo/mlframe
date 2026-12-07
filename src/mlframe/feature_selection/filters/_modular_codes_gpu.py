@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from ._device_budget import fit_items
 from mlframe.utils.array_shape import size_of
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
@@ -38,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 THREADS = 256
 _BYTES_PER_SOURCE_ROW = 8  # one double source value per row and source column (the float32 mode needs 4)
-_BUDGET_FRACTION = 0.2
 
 _SRC = r"""
 // dtype-ok: Intentional float64, reviewed 2026-11-05: float64 on purpose, floor(v / p) of a timestamp (~1.6e9) is noise at float32 resolution 128; the host uploads 64-bit values explicitly.
@@ -178,12 +178,12 @@ def kernel_for_source(cp: Any, real: Any) -> Any:
 
 
 def _sources_per_block(cp, n_rows: int, per_source: int, source_bytes: int = _BYTES_PER_SOURCE_ROW) -> int:
-    """Source columns per launch (one column block): the double source block and its float32 candidates within ``_BUDGET_FRACTION`` of what the pool can hand out (at least 1)."""
+    """Source columns per launch (one column block): the double source block and its float32 candidates within what the pool can hand out (at least 1)."""
     room = pool_room_bytes(cp)
     if room <= 0:
         return 4
     per = (source_bytes + 4 * per_source) * max(1, n_rows)
-    return int(max(1, (_BUDGET_FRACTION * room) // per))
+    return fit_items(room, per, slack=5.0)
 
 
 def _candidate_blocks(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float]) -> Any:

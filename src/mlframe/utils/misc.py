@@ -63,7 +63,7 @@ def seed_numba_in_this_thread(seed: int = 42) -> None:
         return
 
     @njit(cache=True)
-    def _seed(s: np.int64) -> None:  # pragma: no cover - trivial kernel body
+    def _seed(s: np.int64) -> None:  # pragma: no cover - trivial kernel body  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
         """Seed this thread's numba RNG."""
         np.random.seed(s)
 

@@ -314,13 +314,16 @@ def cmim_min_on_device(n_rows: int, *, operands: object = None) -> bool:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
 
 
-#: Host bytes of one candidate block (int16 codes of its candidates).
+#: Most host bytes of one candidate block (int16 codes of its candidates); a block takes a share of the RAM free now when that is smaller.
 _BLOCK_BYTES = 256 * 1024 * 1024
+_BLOCK_RAM_SHARE = 1 / 16
 
 
 def candidate_block_width(n_rows: int) -> int:
-    """Candidates per column block: as many as ``_BLOCK_BYTES`` holds at ``n_rows`` rows of int16 codes (at least one)."""
-    return max(1, _BLOCK_BYTES // max(1, 2 * int(n_rows)))
+    """Candidates per column block: as many as ``_BLOCK_BYTES`` (or a sixteenth of the RAM free now, when smaller) holds at ``n_rows`` rows of int16 codes (at least one)."""
+    from ._feature_engineering_mem_budget import host_share_bytes
+
+    return max(1, host_share_bytes(_BLOCK_BYTES, _BLOCK_RAM_SHARE) // max(1, 2 * int(n_rows)))
 
 
 def cmim_min_scores(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], allowed: np.ndarray, n_bins: int) -> Optional[np.ndarray]:

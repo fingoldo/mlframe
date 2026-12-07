@@ -35,6 +35,7 @@ from ._gpu_bitonic_rank import sort_u64_rows
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -237,22 +238,13 @@ _MODULES: dict = {}
 _CACHE_LOCK = threading.RLock()
 
 
-def _kernel(cp: Any, name: str) -> Any:
+def _kernel(cp: Any, name: str) -> Any:  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
     """The named kernel compiled once; ``{REAL}`` and ``{ACC}`` are double on every device (the host statistic is compared at double precision)."""
     with _CACHE_LOCK:
         if name not in _MODULES:
             code = _SRC.replace("{ACC}", "double").replace("{REAL}", "double")  # Intentional float64: gains compared at double precision with the host argsort path
             _MODULES[name] = cp.RawModule(code=code, options=("--std=c++14",)).get_function(name)
         return _MODULES[name]
-
-
-def _cuda(cp: Any) -> bool:
-    """True when CuPy reports at least one CUDA device; False if the query raises."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
 
 
 def top_gains_dev(prep: dict, sums: dict, means: Any, uniforms: np.ndarray, variant: str = "once") -> "np.ndarray | None":

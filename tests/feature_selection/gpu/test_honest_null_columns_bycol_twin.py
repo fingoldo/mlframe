@@ -8,12 +8,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from mlframe.feature_selection.filters._cuda_probe import cuda_available
 from mlframe.feature_selection.filters._mdlp_honest_bycol_hashed_gpu import (
     accept_split_hashed_dev,
     accept_split_hashed_ref,
     perm_gains_hashed_dev,
     perm_gains_hashed_ref,
 )
+
+pytestmark = pytest.mark.skipif(not cuda_available(), reason="no usable CUDA device")
 
 N_ROWS = 1500
 N_PERM = 200
@@ -38,8 +41,7 @@ def test_hashed_null_gains_match_host_reference(seed: int, n_classes: int) -> No
     x, y = _node_fixture(seed, n_classes)
     node_id = (1 << 32) | 3
     dev = perm_gains_hashed_dev(x, y, n_classes, MIN_SPLIT, N_PERM, seed, node_id)
-    if dev is None:
-        pytest.skip("no usable CUDA device")
+    assert dev is not None, "the device twin returned nothing on a machine with a CUDA device"
     ref = perm_gains_hashed_ref(x, y, n_classes, MIN_SPLIT, N_PERM, seed, node_id)
     err = float(np.max(np.abs(dev - ref)))
     print(f"[hashed null gains] seed={seed} K={n_classes} max abs err={err:.3e}")
@@ -56,14 +58,13 @@ def test_hashed_accept_decision_matches_host_reference(seed: int, n_classes: int
     _, observed, _, _, _ = _mdlp_best_split_inc_njit(x, y.astype(np.int64), n_classes, MIN_SPLIT)
     node_id = 5
     dev = accept_split_hashed_dev(x, y, n_classes, observed, MIN_SPLIT, N_PERM, seed, node_id, ALPHA)
-    if dev is None:
-        pytest.skip("no usable CUDA device")
+    assert dev is not None, "the device twin returned nothing on a machine with a CUDA device"
     ref = accept_split_hashed_ref(x, y, n_classes, observed, MIN_SPLIT, N_PERM, seed, node_id, ALPHA)
     assert dev == ref
 
 
 def test_hashed_vs_numba_rng_node_decisions_printed() -> None:
-    """Print how many node decisions of the hashed device test differ from the numba-RNG test over 40 nodes; asserts nothing."""
+    """Print how many node decisions of the hashed device test differ from the numba-RNG test over 40 nodes; and bounds the disagreement."""
     from mlframe.feature_selection.filters._numba_utils_cross_module import _accept_split_serial
     from mlframe.feature_selection.filters.supervised_binning import _mdlp_best_split_inc_njit
 
@@ -75,12 +76,12 @@ def test_hashed_vs_numba_rng_node_decisions_printed() -> None:
             _, observed, _, _, _ = _mdlp_best_split_inc_njit(x, y.astype(np.int64), n_classes, MIN_SPLIT)
             for node_id in range(10):
                 dev = accept_split_hashed_dev(x, y, n_classes, observed, MIN_SPLIT, N_PERM, seed, node_id, ALPHA)
-                if dev is None:
-                    pytest.skip("no usable CUDA device")
+                assert dev is not None, "the device twin returned nothing on a machine with a CUDA device"
                 numba_rng = bool(_accept_split_serial(x, y.astype(np.int64), n_classes, observed, MIN_SPLIT, N_PERM, seed + node_id, ALPHA))
                 total += 1
                 differ += int(dev != numba_rng)
     print(f"[hashed vs numba-RNG node decisions] differ={differ} of {total}")
+    assert differ <= total // 4, f"the hashed device test disagrees with the numba-RNG test on {differ} of {total} nodes (measured 0 of 40)"
 
 
 def _pipeline_fixture(seed: int, n: int, k: int):
@@ -112,8 +113,7 @@ def test_bycol_device_cut_and_gain_parity_20000x20(seed: int, a_min_n: int) -> N
     n_perm = 8
     a_min_cell = 5.0
     dev = honest_null_columns_bycol_dev(X, y, 2, q_fb, fb_len, q_rf, rf_len, n_perm, seed, a_min_n=a_min_n, a_min_cell=a_min_cell)
-    if dev is None:
-        pytest.skip("no usable CUDA device")
+    assert dev is not None, "the device twin returned nothing on a machine with a CUDA device"
     _, _, info = dev
     ref_cuts, ref_gains = honest_null_columns_bycol_ref_cuts(X, y, 2, q_fb, fb_len, q_rf, rf_len, n_perm, seed, a_min_n=a_min_n, a_min_cell=a_min_cell)
     cut_err, shape_mismatch = 0.0, 0

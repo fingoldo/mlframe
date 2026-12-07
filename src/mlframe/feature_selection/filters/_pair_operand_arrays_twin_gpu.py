@@ -21,6 +21,7 @@ import numpy as np
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cupy_or_none as _cupy_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -56,17 +57,6 @@ def _kernel(cp: Any) -> Any:
         if "k" not in _MODULE:
             _MODULE["k"] = cp.RawModule(code=_SRC.replace("{XT}", "long long"), options=("--std=c++14",)).get_function("pair_operands")
         return _MODULE["k"]
-
-
-def _cupy_or_none() -> Any:
-    """The cupy module when a CUDA device is present, else None."""
-    try:
-        import cupy as cp
-
-        return cp if cp.cuda.runtime.getDeviceCount() > 0 else None
-    except Exception as exc:
-        logger.debug("_cupy_or_none: %s: %s; the host path serves", type(exc).__name__, exc)
-        return None
 
 
 def pair_operand_arrays_gpu(k_vars: Any) -> "tuple[np.ndarray, np.ndarray] | None":

@@ -208,14 +208,15 @@ def discretize_2d_array_cuda(
 
 def _choose_discretize_row_chunk_rows(n_cols: int, in_itemsize: int, free_bytes: int, out_itemsize: int = 2) -> int:
     """Rows of ``arr`` (``n_cols`` columns, ``in_itemsize`` bytes/element) that fit a single row-chunk
-    upload within a safe VRAM budget (40% of free VRAM, leaving headroom for the output chunk + any
-    quantile-edge/reduction scratch). Clamped to >=10_000 rows (a tiny chunk would need an excessive
+    upload that, with its margin, fits the free VRAM (the per-row cost counts the output chunk). Clamped to >=10_000 rows (a tiny chunk would need an excessive
     number of launches) and to 20M as a sane ceiling.
 
     ``out_itemsize`` is the widened output code dtype's byte width (``_safe_code_dtype``): a high ``n_bins``
     widens codes to int32/int64, so the fixed ``+2`` margin understated the per-row output cost and could
     pick a chunk ~2x too large. Default 2 preserves the historical margin for callers that don't pass it."""
-    budget = max(0, int(free_bytes * 0.4))
+    from mlframe.feature_selection.filters._device_budget import fit_bytes
+
+    budget = fit_bytes(free_bytes) // 2  # the per-row figure counts the input and output rows; the quantile-edge and reduction scratch need the rest
     per_row_bytes = max(1, n_cols * (in_itemsize + out_itemsize))  # input row + one output row of the real code width
     rows = budget // per_row_bytes
     return int(np.clip(rows, 10_000, 20_000_000))

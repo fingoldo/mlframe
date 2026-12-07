@@ -4,8 +4,8 @@ Each finding has one disposition line in its own file. Statuses: OPEN, COMPLETED
 
 | File | Findings | Status |
 |---|---|---|
-| `pair_family_threshold_critique.md` | F01-F10 | all OPEN |
-| `level_strictness_critique.md` | F01-F08 | all OPEN |
+| `pair_family_threshold_critique.md` | F01-F10 | CLOSED (2026-12-07): 9 RESOLVED, 1 REJECTED |
+| `level_strictness_critique.md` | F01-F08 | CLOSED (2026-12-07): 2 COMPLETED, 4 RESOLVED, 1 REJECTED, 1 FUTURE with a trigger |
 
 ## Open questions carried over
 - Choice between an exact per-pair threshold and a cascade (table pre-filter, exact test on survivors). Recommended: cascade plus a family over all pairs x configurations.
@@ -34,11 +34,11 @@ Generated from each report's `**Disposition**` line: OPEN is recorded as TODO an
 | **RESOLVED** | F01 | `level_strictness_critique.md` | Single global level 0.999 is unstable and loses recall |
 | **RESOLVED** | F02 | `level_strictness_critique.md` | Dense weak-signal failure is power, not calibration |
 | **RESOLVED** | F03 | `level_strictness_critique.md` | Test checks a dead predicate |
-| **TODO** | F04 | `level_strictness_critique.md` | Live gate applies to every narrow pool |
+| **RESOLVED** | F04 | `level_strictness_critique.md` | Live gate applies to every narrow pool |
 | **RESOLVED** | F05 | `level_strictness_critique.md` | Uniform alpha across families is not principled |
-| **TODO** | F06 | `level_strictness_critique.md` | Step-down maxT (Westfall-Young) as a power fix |
-| **TODO** | F07 | `level_strictness_critique.md` | Reliability predicate in the live gate |
-| **TODO** | F08 | `level_strictness_critique.md` | Unmeasured end-to-end checks |
+| **FUTURE** | F06 | `level_strictness_critique.md` | Step-down maxT (Westfall-Young) as a power fix |
+| **REJECTED** | F07 | `level_strictness_critique.md` | Reliability predicate in the live gate |
+| **RESOLVED** | F08 | `level_strictness_critique.md` | Unmeasured end-to-end checks |
 | **RESOLVED** | F01 | `pair_family_threshold_critique.md` | Per-pair exact threshold does not control FWER over all pairs |
 | **RESOLVED** | F02 | `pair_family_threshold_critique.md` | Cost of the exact test per pair |
 | **RESOLVED** | F03 | `pair_family_threshold_critique.md` | Table docstring and table metadata disagree on the quantile |

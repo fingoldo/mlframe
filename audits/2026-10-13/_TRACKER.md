@@ -24,7 +24,7 @@
 
 | Статус | Отчёт | Пунктов | Область |
 |---|---|---|---|
-| **OPEN** | [01_triplet_findings.md](01_triplet_findings.md) | 82 | триплетный стейдж: порядок колонок, базис, гейт, биз-тесты |
+| **CLOSED** (2026-12-07: every finding of the report is RESOLVED, DOC, REJECTED or FUTURE with a trigger) | [01_triplet_findings.md](01_triplet_findings.md) | 82 | триплетный стейдж: порядок колонок, базис, гейт, биз-тесты |
 | **FUTURE-ONLY** | (пункты с триггером) | 41 | см. раздел «Открыто» |
 
 ## Что исправлено и чем подтверждено
@@ -34,7 +34,7 @@
 | D1, R1, G6 | Перебор всех троек при C(p,3) ≤ 200 000 (numba `_triple_mi_kernel`), иначе ранжирование с тай-брейком по имени; позиционная ветка удалена | `test_triplet_order_invariance_and_codes::test_enumeration_matches_python_reference_order` (passed); XOR-перестановки: `test_mrmr_recovers_3way_xor_under_column_permutation` (4 passed на Python-варианте; финальный прогон — см. «Ожидает прогона») |
 | D4, R8, G2 | Точные коды при ≤ nbins уровнях | `test_quantile_codes_keep_rare_binary_level` (passed) |
 | D7, R12 | Re-add: кандидаты перебираются по (−MI, имя) | код `_group2.py`; покрытие — перестановочные тесты conjunction и harder (ожидает прогона) |
-| **PARTIAL** D10 | n_perm 20 → 199 | замер 20 перестановок: P(ложный победитель)=0.220; для 199 только расчёт ≈0.04 |
+| **FUTURE** D10 (2026-12-07: the rate at 199 permutations is a calculation, not a measurement; trigger: a triplet false-winner rate above 0.05 in any biz-value run) | n_perm 20 → 199 | замер 20 перестановок: P(ложный победитель)=0.220; для 199 только расчёт ≈0.04 |
 | P5 | Поток случайных чисел на кандидата по имени (`zlib.crc32`) | `test_gate_verdict_does_not_depend_on_candidate_position` (passed) |
 | D13 | Прокси стандартизованы, rho=0.7 | `test_proxy_correlation_matches_rho` (passed) |
 | D11 (часть) | Докстринг xor3 приведён к ассерту | правка `test_biz_value_mrmr_xor3_noise.py` |
@@ -83,7 +83,7 @@ Status of each item as the sections above state it: FUTURE items wait for their 
 | **FUTURE** | Схема имён (D15d, R11) и replay с NaN (D15c, R10): отдельная правка рецептов. | раздел «Открыто (FUTURE)» |
 | **RESOLVED** | F-01 | строка таблицы исправлений |
 | **REJECTED** | F-02 | строка таблицы исправлений |
-| **PARTIAL** | D10 | строка таблицы исправлений |
-| **TODO** | Финальный прогон (в фоне): xor3_noise и harder (`-k "under_column_permutation or among_noise"`, таймаут 1500 с на тест), затем conjunction (native + перестановки 1, 2 при n=50000; `test_triplet_stage_pool_is_column_order_invariant`). Результаты — в scratchpad (`final_xor_harder.txt`, `final_conj.txt`). | раздел «Ожидает прогона / коммита» |
-| **TODO** | Диспозиции D1, D7, R1, R12, edge 1, edge 13–16, Q1–Q2 перейдут в окончательный статус после зелёного финального прогона. | раздел «Ожидает прогона / коммита» |
+| **FUTURE** | D10 | строка таблицы исправлений |
+| **DONE** (2026-12-07: final run, one process: xor3_harder and conjunction pass; xor3_noise failed 5 of 8 on the binary target because the raw operand stayed beside the composite, fixed in 08d6117aa, then xor3_noise passes in full, 66 passed with the subsumption suites) | Финальный прогон (в фоне): xor3_noise и harder (`-k "under_column_permutation or among_noise"`, таймаут 1500 с на тест), затем conjunction (native + перестановки 1, 2 при n=50000; `test_triplet_stage_pool_is_column_order_invariant`). Результаты — в scratchpad (`final_xor_harder.txt`, `final_conj.txt`). | раздел «Ожидает прогона / коммита» |
+| **DONE** (2026-12-07: the final run is green, the dispositions of D1, D7, R1, R12, edge 1, edge 13-16 and Q1-Q2 stand as RESOLVED) | Диспозиции D1, D7, R1, R12, edge 1, edge 13–16, Q1–Q2 перейдут в окончательный статус после зелёного финального прогона. | раздел «Ожидает прогона / коммита» |
 | **DONE** (sweep 2026-11-18, was TODO: the biz files and tests are tracked in git on master (git ls-files); no worktree commit is pending) | Коммит в worktree `mlframe-wt-ledger` (Q9, R19 — PARTIAL до коммита), ветка `fix/polynom-ledger-gate`; затем push в master и синхронизация основного checkout (см. ниже). | раздел «Ожидает прогона / коммита» |

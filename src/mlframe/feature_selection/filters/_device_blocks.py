@@ -14,11 +14,11 @@ import numpy as np
 
 
 def first_block(cp: Any, n_rows: int, n_cols: int, itemsize: int, multiple: int) -> int:
-    """Columns of the first block: ``multiple`` copies of a ``(rows, block)`` array in ``itemsize`` bytes fill at most a fifth of the room under the calling thread's pool."""
+    """Columns of the first block: ``multiple`` copies of a ``(rows, block)`` array in ``itemsize`` bytes, with their margin, fit the room under the calling thread's pool."""
+    from ._device_budget import fit_items
     from ._device_sort_safe import device_room
 
-    per_col = max(1, int(n_rows) * int(itemsize) * int(multiple))
-    return int(max(1, min(int(n_cols), (device_room(cp) // 5) // per_col)))
+    return fit_items(device_room(cp), int(n_rows) * int(itemsize) * int(multiple), int(n_cols), slack=5.0)
 
 
 def run_column_blocks(cp: Any, n_cols: int, block: int, work: Callable[[int, int], Any]) -> List[Any]:
@@ -46,12 +46,13 @@ def run_column_blocks(cp: Any, n_cols: int, block: int, work: Callable[[int, int
 
 
 def item_blocks(cp: Any, n_items: int, bytes_per_item: int, cap_bytes: int = 256 << 20) -> List[Tuple[int, int]]:
-    """Consecutive ``(lo, hi)`` blocks over ``n_items`` independent rows (or columns) of ``bytes_per_item`` device bytes each: a block holds at most ``cap_bytes`` and at most a fifth of the room
+    """Consecutive ``(lo, hi)`` blocks over ``n_items`` independent rows (or columns) of ``bytes_per_item`` device bytes each: a block holds at most ``cap_bytes`` and what fits, with its margin, the room
     under the calling thread's pool (``device_room``), and at least one item. The twins that take a whole ``(rows, columns)`` operand run their kernel once per block and join the pieces in order."""
+    from ._device_budget import fit_bytes
     from ._device_sort_safe import device_room
 
     per = max(1, int(bytes_per_item))
-    width = int(max(1, min(int(n_items), int(cap_bytes) // per, (device_room(cp) // 5) // per)))
+    width = int(max(1, min(int(n_items), int(cap_bytes) // per, fit_bytes(device_room(cp)) // (5 * per))))
     return [(lo, min(int(n_items), lo + width)) for lo in range(0, int(n_items), width)]
 
 

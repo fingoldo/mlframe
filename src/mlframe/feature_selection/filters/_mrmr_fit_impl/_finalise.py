@@ -355,7 +355,7 @@ def _commit_fallback_support(self, _topk, _raw_mi, n_engineered_out, _min_fb, p_
 
 def _apply_min_features_fallback(self, _min_fb, cols, data, target_indices, nbins, n_engineered_out, _fallback_msg):
     """Backfill the support up to the minimum feature count when selection came back (near) empty."""
-    if _min_fb >= 1 and self.n_features_in_ > 0:
+    if _min_fb >= 1 and self.n_features_in_ > 0 and not (getattr(self, "_redundancy_emptied_raw_", False) and n_engineered_out > 0):
         try:
             # Rank by cached confident MI with the target; take top-K. cached_MIs may not be populated;
             # re-compute from the original frame as a last resort.

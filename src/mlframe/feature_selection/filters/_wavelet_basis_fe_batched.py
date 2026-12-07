@@ -210,10 +210,13 @@ def _select_wavelet_legs_batched_device(x, y, lo, span, *, max_scale, max_legs, 
         ky_va = int(np.asarray(yb_va).max()) + 1
         all_legs = [(j, k) for j in range(int(max_scale) + 1) for k in range(2**j)]
         n_rows = int(tr_mask.sum()) + int(va_mask.sum())
-        # The legs are built and scored in blocks of at most ``_DEVICE_LEG_BLOCK_BYTES`` of int64 codes (train and held-out together). The fused
+        # The legs are built and scored in blocks of at most ``_DEVICE_LEG_BLOCK_BYTES`` (and a third of the pool's room) of int64 codes (train and held-out together). The fused
         # builder builds every leg in one pass, so it is used only when all of them fit one block; otherwise each block is built per leg.
-        one_block = len(all_legs) * 8 * n_rows <= _DEVICE_LEG_BLOCK_BYTES
-        block_legs = len(all_legs) if one_block else max(1, _DEVICE_LEG_BLOCK_BYTES // (8 * n_rows))
+        from ._device_sort_safe import device_room
+
+        leg_limit = min(_DEVICE_LEG_BLOCK_BYTES, device_room(cp) // 3)  # a third of the room this stage's pool has now, at most the ceiling
+        one_block = len(all_legs) * 8 * n_rows <= leg_limit
+        block_legs = len(all_legs) if one_block else max(1, leg_limit // (8 * n_rows))
 
         def _score_codes(metas_b, tr_b, va_b):
             """``(metas, train MI, held-out MI)`` of one block of legs, or ``None`` when the block has no leg."""

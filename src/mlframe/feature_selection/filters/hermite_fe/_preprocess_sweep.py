@@ -40,6 +40,8 @@ def _preprocess_zscore(x):
         clip = 6.0  # +/-6 robust sigma covers the trimmed core; clipped extremes pin to the working-domain edge.
         z = np.clip((x - center) / std, -clip, clip)
         return z, dict(mean=center, std=std, clip=clip)
+    # bench-attempt-rejected (2026-12-07): a two-pass njit (mean, std, max|x| in one fused loop, then the scaled output in a second) took 3.0 ms (float32) and 3.6 ms (float64) per
+    # 100000 rows against 0.31 and 0.52 ms for these numpy calls: numpy's pairwise sums are SIMD, the njit running sum is a serial dependency chain. Keep numpy here.
     mean = float(np.mean(x))
     std = float(guarded_scale(np.std(x), np.abs(x).max()))
     return (x - mean) / std, dict(mean=mean, std=std)

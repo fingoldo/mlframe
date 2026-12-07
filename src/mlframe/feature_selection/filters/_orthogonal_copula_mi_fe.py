@@ -359,7 +359,7 @@ def _copula_mi_batch(
         if device_block is not None and len(fast) == X_arr.shape[1]:
             from ._orthogonal_copula_gpu import copula_columns_device, use_device
 
-            on_device = copula_columns_device(device_block, vi_fast, nb_fast) if use_device(int(X_arr.shape[0]), data_in_residency="device") else None  # the block is already on the device: the device-in entry answers
+            on_device = copula_columns_device(device_block, vi_fast, nb_fast) if (use_device(int(X_arr.shape[0]), data_in_residency="device") or use_device(int(X_arr.shape[0]))) else None  # the block is already on the device: never slower than the host-resident choice, which pays the upload on top
             if on_device is not None:
                 out[fast] = on_device
                 done[fast] = True
@@ -373,7 +373,7 @@ def _copula_mi_batch(
                 rows = np.ascontiguousarray(X_arr[:, cols_idx].T)
                 vals = _copula_block_values(rows, vi_fast, nb_fast)
             out[cols_idx] = vals
-            done[cols_idx] = True
+            done[cols_idx] = True  # audit-exempt: effect_flag_outside_its_effect -- the batch is flagged done after its values were stored on the lines above, inside the same loop trip
     for j in range(X_arr.shape[1]):
         if done[j]:
             continue
@@ -459,8 +459,12 @@ def score_features_by_copula_mi_uplift(
         _registered_matrix(raw_X), y_arr, n_bins=int(n_bins), y_side=_y_side,
     )
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
+    from ._fe_cells_device import register_cells
+
+    eng_arr = engineered_X.to_numpy(dtype=_crit_np_dtype())
+    register_cells(eng_arr, raw_X, list(engineered_X.columns))  # the device rebuilds the cells from the stored raw columns instead of uploading them
     eng_mi = _copula_mi_batch(
-        engineered_X.to_numpy(dtype=_crit_np_dtype()), y_arr, n_bins=int(n_bins), y_side=_y_side,
+        eng_arr, y_arr, n_bins=int(n_bins), y_side=_y_side,
     )
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):
@@ -513,7 +517,7 @@ def hybrid_orth_mi_copula_fe(
         scores : the full copula-MI ranking DataFrame (winners + rejects).
     """
     engineered = generate_univariate_basis_features(
-        X, cols=cols, degrees=degrees, basis=basis,
+        X, cols=cols, degrees=degrees, basis=basis, y=y,
     )
     if engineered.empty:
         return X, pd.DataFrame(columns=[

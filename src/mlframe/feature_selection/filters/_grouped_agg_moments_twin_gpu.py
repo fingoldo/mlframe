@@ -18,8 +18,8 @@ from typing import Any
 import numpy as np
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
-from ._twin_launch import threads_for
 import threading
+from ._twin_launch import block_for as _block
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the segment means and variances are accumulated in double, as the host residuals are formed in double
@@ -147,12 +147,6 @@ def _kernel(cp: Any, real: str, tiled: bool = False) -> Any:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = (mod.get_function(f"segment_moments_{real}"), mod.get_function(f"segment_moments_tiled_{real}"))
         return _MODULES[real][1 if tiled else 0]
-
-
-def _block(kern: Any, work: int) -> int:
-    """Threads per block from the device, rounded down to a power of two (the block reduction needs one)."""
-    t = max(32, int(threads_for(kern, max(1, int(work)))))
-    return 1 << (t.bit_length() - 1)
 
 
 def group_moments_dev(codes: np.ndarray, X: np.ndarray, real: str = "double", variant: str = "tiled") -> "tuple[np.ndarray, np.ndarray] | None":

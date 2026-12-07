@@ -335,7 +335,7 @@ def fit_logistic_ridge_newton_dev(X: Any, y01: Any, C: float = 1.0, real: str = 
 
         def feed() -> Any:
             """The one resident block."""
-            return resident
+            return list(resident)
 
     else:
 

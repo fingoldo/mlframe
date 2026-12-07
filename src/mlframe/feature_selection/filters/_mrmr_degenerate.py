@@ -280,7 +280,7 @@ def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.n
             del x, finite
         del dev
         return np.asarray(cp.asnumpy(std @ std.T)), cp.asnumpy(good)
-    except Exception as exc:  # cupy missing / OOM / driver error: the host builds the matrix
+    except Exception as exc:  # cupy missing / OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
         return None
 

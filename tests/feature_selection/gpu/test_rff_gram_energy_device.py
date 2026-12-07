@@ -39,11 +39,25 @@ def test_device_energies_equal_host_and_rank_alike(monkeypatch):
     assert set(np.argsort(-h)[:10]) == set(np.argsort(-d)[:10])
 
 
-def test_forced_host_and_small_work_return_none(monkeypatch):
-    """The switch ``0`` and a pair list below the floor leave the work to the host kernel; no pairs gives an empty result through the host."""
+def test_forced_host_and_the_cache_verdict(monkeypatch):
+    """The switch ``0`` leaves the work to the host kernel, the switch ``1`` and the cache's verdict (device on this grid) run the device; no pairs gives an empty result through the host."""
     rbf, ridge, X, pairs = _case(p=8)
     monkeypatch.setenv("MLFRAME_RFF_GRAM_DEVICE", "0")
     assert dev.rff_gram_energies_device(rbf, ridge, X, pairs) is None
     monkeypatch.delenv("MLFRAME_RFF_GRAM_DEVICE")
-    assert dev.rff_gram_energies_device(rbf, ridge, X, pairs[:2]) is None  # 2 pairs x 300 features is below the floor
+    from mlframe.feature_selection.filters import _rff_gram_ktc as ktc
+
+    monkeypatch.setattr(ktc, "_SPEC", None)  # the pre-sweep fallback: rows + pairs below 25 stay on the host
+    assert dev.rff_gram_energies_device(rbf, ridge, X[:10], pairs[:2]) is None
+    assert dev.rff_gram_energies_device(rbf, ridge, X, pairs) is not None
     assert seeder._rff_analytic_mixed_partial_energy_gram(rbf, ridge, X, []) == {}
+
+
+def test_reduced_sweep_agrees_with_the_host_on_the_top_pairs(monkeypatch):
+    """The sweep runs end to end on a small grid and the device ranks the same pairs on top as the host BLAS (a device verdict needs equivalence at the strict tolerance)."""
+    from mlframe.feature_selection.filters import _rff_gram_ktc as ktc
+
+    monkeypatch.setattr(ktc, "_SWEEP_ROWS", [500, 2000])
+    monkeypatch.setattr(ktc, "_SWEEP_PAIRS", [20, 500])
+    regions = [r for r in ktc._run_sweep() if r.get("n_samples_max") is not None and r.get("n_pairs_max") is not None]
+    assert regions and all(r["backend_choice"] in ("host", "device") for r in regions)

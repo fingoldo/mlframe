@@ -20,27 +20,28 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-#: Number of pairs times features below which the host BLAS is as fast as the upload and the launches (pre-sweep floor; the device twin wins 4x already at 18 000 (45 pairs): `D:/Temp/exp/rff_gram_cross.py`, see the tracker).
-DEVICE_FALLBACK_WORK = 10_000
-
-
-def _device_wanted(n_pairs: int, n_features: int) -> bool:
-    """Whether the device twin runs: a GPU is usable, ``MLFRAME_RFF_GRAM_DEVICE`` (``0`` / ``1``) does not force a side, and the work reaches the floor."""
+def _device_wanted(n_rows: int, n_pairs: int, force: bool = False) -> bool:
+    """Whether the device twin runs: a GPU is usable and ``MLFRAME_RFF_GRAM_DEVICE`` (``0`` / ``1``) does not force a side, else the kernel-tuning cache (``fe_rff_gram_device``) answers for the work
+    ``rows`` and ``pairs`` (the host pays ``D x D`` per row and per pair). ``force`` skips the cache (the sweep times the device path itself)."""
     from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 
     if gpu_globally_disabled() or not cuda_available_for_run():
         return False
+    if force:
+        return True
     forced = os.environ.get("MLFRAME_RFF_GRAM_DEVICE", "").strip()
     if forced in ("0", "1"):
         return forced == "1"
-    return int(n_pairs) * int(n_features) >= DEVICE_FALLBACK_WORK
+    from ._rff_gram_ktc import use_device_rff_gram
+
+    return use_device_rff_gram(int(n_rows), int(n_pairs))
 
 
-def rff_gram_energies_device(rbf: Any, ridge: Any, Xs: np.ndarray, pairs: Any, chunk: int = 1024) -> Optional[dict]:
+def rff_gram_energies_device(rbf: Any, ridge: Any, Xs: np.ndarray, pairs: Any, chunk: int = 1024, force: bool = False) -> Optional[dict]:
     """``{pair: energy}`` as the host Gram kernel returns it, computed on the device; ``None`` when the device route does not apply or fails (the caller runs the host kernel)."""
     pairs = list(pairs)
     W_h = np.asarray(rbf.random_weights_)
-    if not _device_wanted(len(pairs), int(W_h.shape[1])) or not pairs:
+    if not _device_wanted(int(np.shape(Xs)[0]), len(pairs), force) or not pairs:
         return None
     try:
         import cupy as cp
@@ -78,7 +79,7 @@ def rff_gram_null_maxima_device(rbfs: Any, ridges: Any, Xs: np.ndarray, pairs: A
     if not pairs or not rbfs:
         return None
     W0 = np.asarray(rbfs[0].random_weights_)
-    if not _device_wanted(len(pairs), int(W0.shape[1])):
+    if not _device_wanted(int(np.shape(Xs)[0]), len(pairs)):
         return None
     try:
         import cupy as cp
@@ -123,7 +124,7 @@ def rff_gram_shared_design_maxima_device(rbf: Any, coefs: np.ndarray, Xs: np.nda
     """
     pairs = list(pairs)
     W_h = np.asarray(rbf.random_weights_)
-    if not pairs or not _device_wanted(len(pairs), int(W_h.shape[1])):
+    if not pairs or not _device_wanted(int(np.shape(Xs)[0]), len(pairs)):
         return None
     try:
         import cupy as cp

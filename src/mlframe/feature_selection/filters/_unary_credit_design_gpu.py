@@ -22,6 +22,7 @@ import threading
 from typing import Any
 
 import numpy as np
+from ._device_budget import with_margin
 
 from ._fe_usability_signal import _crit_np_dtype
 from ._gpu_strict_fe._audit import audit_tag
@@ -38,7 +39,6 @@ _SWEEP_ROWS_OF_DESIGN = 5_000
 _SWEEP_ROWS = [_SWEEP_ROWS_OF_DESIGN * k for k in (4, 8, 16, 28)]
 _SALT = 1
 #: share of the device room the working set may take.
-_ROOM_SHARE = 0.3
 _RANK_TOLS = (1e-7, 1e-6)
 #: the rank tolerances of the float32 build: a float32 Gram resolves singular values only down to about 1e-3 of the largest, below that a direction is rounding noise.
 _RANK_TOLS_F32 = (3e-4, 1e-3)
@@ -275,7 +275,7 @@ def _fits_device(n: int, n_forms: int, width: int) -> bool:
 
     from ._device_sort_safe import device_room
 
-    return bool(8 * 5 * n * n_forms * width <= _ROOM_SHARE * device_room(cp))
+    return bool(with_margin(8 * 5 * n * n_forms * width) <= device_room(cp))
 
 
 def design_arrays_dispatch(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, forms: "list[Any]") -> "tuple[np.ndarray, np.ndarray, list[np.ndarray]]":

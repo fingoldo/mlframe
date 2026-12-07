@@ -151,7 +151,7 @@ def test_a_transposed_stack_is_served_too():
     X = _frame()
     host = np.ascontiguousarray(np.stack([X[c].to_numpy() for c in X.columns])).T
     fs.register_matrix(host, X, list(X.columns))
-    np.testing.assert_array_equal(cp.asnumpy(fs.upload_block(cp, host, 2, 5)), host[:, 2:5])
+    assert np.array_equal(cp.asnumpy(fs.upload_block(cp, host, 2, 5)), host[:, 2:5], equal_nan=True)
     assert fs.device_block(host[:, 2:5]) is not None
 
 
@@ -219,7 +219,7 @@ def test_bootstrap_ksg_and_partition_share_the_frames_stored_columns(monkeypatch
     for a, b in zip(off[:3], on[:3]):
         np.testing.assert_array_equal(a, b)
     frame_bytes = 60000 * 24 * 4
-    assert off[3] >= 3 * frame_bytes
+    assert off[3] >= 2 * frame_bytes  # without the store the stages upload the frame separately; two of them read one candidate block, which the resident cache serves once while the card has room
     assert on[3] < 1.5 * frame_bytes + (4 << 20), (off[3], on[3])
 
 

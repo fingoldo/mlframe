@@ -17,6 +17,7 @@ from ._gpu_bitonic_rank import pad_rows, rank_rows, sort_rows
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._twin_launch import threads_for
 import threading
+from ._twin_launch import pow2_floor as _block
 
 _SRC = r"""
 typedef {ACC} acc_t; // Intentional float64: the masked moments and the rank covariance are accumulated in double, as the host does
@@ -151,14 +152,6 @@ def _kernels(cp: Any, real: str) -> dict:
             mod = cp.RawModule(code=src, options=("--std=c++14",))
             _MODULES[real] = {n: mod.get_function(n) for n in ("masked_compact", "masked_spearman_stats")}
         return _MODULES[real]  # type: ignore[no-any-return]
-
-
-def _block(threads: int) -> int:
-    """The largest power of two not above ``threads``."""
-    b = 1
-    while b * 2 <= max(1, threads):
-        b *= 2
-    return b
 
 
 def average_ranks_many_dev(cols: Any, real: str = "double", variant: str = "bitonic") -> "np.ndarray | None":

@@ -326,6 +326,13 @@ def _available_ram_bytes_cached() -> int:
     return available
 
 
+def host_share_bytes(cap: int, share: float) -> int:
+    """Bytes a host-side cache or copy may take: ``share`` of the RAM available now, at most ``cap``; ``cap`` when the RAM cannot be read. Callers ask at the moment they would grow, so the limit follows the
+    memory free then, not a constant (the caps are the ceiling on a large machine)."""
+    avail = _available_ram_bytes_cached()
+    return int(cap) if avail < 0 else max(0, min(int(cap), int(share * avail)))
+
+
 def _can_hoist_shared_buffer(
     buffer_bytes: int,
     budget_ratio: float = _FE_BUFFER_RAM_BUDGET_RATIO,

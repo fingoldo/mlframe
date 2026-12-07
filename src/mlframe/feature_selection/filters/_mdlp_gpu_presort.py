@@ -257,11 +257,13 @@ def _presort_on_device(x32s: "list[np.ndarray]", labels: np.ndarray) -> "tuple[n
     staged = cupyx.empty_pinned((k, n), np.float32)
     for r, x in enumerate(x32s):
         staged[r] = x
-    bits = cp.asarray(staged).view(cp.uint32)
+    values = cp.asarray(staged)
+    values += np.float32(0.0)  # -0.0 becomes +0.0, as the host route's ``_unsigned_zeros``: the keys put -0.0 before +0.0, which reorders the labels inside that tie group
+    bits = values.view(cp.uint32)
     key = cp.empty(k * n, dtype=cp.uint64)
     threads = block_size_for(keys_kernel, work_items=n, max_width=1024)
     keys_kernel((-(-n // threads), k), (threads,), (bits, key, np.int64(n), np.int32(row_bits)))
-    del bits
+    del bits, values
     sk = device_sort(key)
     del key
     d_labels = cp.asarray(labels)

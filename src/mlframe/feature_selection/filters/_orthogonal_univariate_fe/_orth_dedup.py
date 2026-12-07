@@ -204,7 +204,7 @@ def _pc_corr_cupy(Q: np.ndarray, R: np.ndarray) -> np.ndarray:
     # loop below used to re-upload the same R tile q // tile times.
     r_tiles = [cp.asarray(np.ascontiguousarray(R[j : j + tile])) for j in range(0, r, tile)]
     for i in range(0, q, tile):
-        Qd = cp.asarray(np.ascontiguousarray(Q[i : i + tile]))
+        Qd = r_tiles[i // tile] if Q is R else cp.asarray(np.ascontiguousarray(Q[i : i + tile]))  # a block deduped against itself: its row tiles are already on the card
         for Rd, j in zip(r_tiles, range(0, r, tile)):
             out[i : i + tile, j : j + tile] = _pc_corr_cupy_arrays(cp, Qd, Rd)
     return out

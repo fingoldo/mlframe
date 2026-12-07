@@ -253,7 +253,7 @@ def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any =
         stored = 0
         with _HEAVY_TAIL_FLAGS_LOCK:
             for c, f in zip(ok, flags):
-                key = _heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))
+                key = _heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))  # audit-exempt: default_via_or -- the left operand is None or a non-empty object, never a falsy value that should be kept
                 if key is not None:
                     _HEAVY_TAIL_FLAGS[key] = bool(f)
                     _HEAVY_TAIL_SEEN[key] = bool(f)
@@ -506,7 +506,7 @@ def _solve_weighted_normal(G: np.ndarray, b: np.ndarray) -> "np.ndarray | None":
         if not np.isfinite(G).all() or np.linalg.cond(G) > _NORMAL_MAX_CONDITION:
             return None
         c = np.linalg.solve(G, b)
-    except np.linalg.LinAlgError:
+    except np.linalg.LinAlgError:  # best-effort: a singular Gram hands the solve to the SVD loop, which is the documented contract
         return None
     return c if np.isfinite(c).all() else None
 

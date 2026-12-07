@@ -45,6 +45,8 @@ import numpy as _np
 
 from mlframe.utils.log_throttle import log_throttle
 
+from . import _fe_placement_ledger as _ledger
+
 logger = logging.getLogger(__name__)
 
 # _FE_RESIDENT_OPERANDS used to be read/evicted
@@ -144,13 +146,20 @@ def _forget_hash(key: int, ref: Any) -> None:  # called as partial(key)(ref)
 _PROBE_POINTS = 257
 
 
+@functools.lru_cache(maxsize=64)
+def _probe_index(n: int) -> Any:
+    """The ~257 evenly spaced element positions (first and last included) probed in an operand of ``n`` elements; they depend on ``n`` alone."""
+    return _np.unique(_np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(_np.intp))
+
+
 def _content_probe(host: Any) -> bytes:
     """Bytes of ~257 evenly spaced elements (incl. first and last): a cheap O(1) check that catches an in-place refill of a memoized operand."""
     n = int(host.size)
     if n == 0:
         return b""
-    idx = _np.unique(_np.linspace(0, n - 1, min(n, _PROBE_POINTS)).astype(_np.intp))
-    return bytes(host.flat[idx].tobytes())
+    idx = _probe_index(n)
+    flat = host.reshape(-1) if host.flags["C_CONTIGUOUS"] else host.flat  # a view for a contiguous array, never a copy of the whole operand
+    return bytes(flat[idx].tobytes())
 
 
 def _content_hash_memoized(host: Any) -> int:
@@ -204,16 +213,13 @@ _MAX_ENTRIES = _entries_from_env()
 
 
 #: Share of the device memory the resident operands may hold together.
-_RESIDENT_BYTES_FRACTION = 0.25
 
 
 def _resident_bytes_budget(cp: Any) -> int:
-    """Bytes the resident-operand cache may hold: a quarter of the device memory (1 GB without device information)."""
-    try:
-        return int(_RESIDENT_BYTES_FRACTION * cp.cuda.Device().mem_info[1])
-    except Exception as exc:  # no device information: a fixed budget
-        logger.debug("device memory query failed (%r); using a fixed 1 GB resident budget", exc)
-        return 1 << 30
+    """Bytes the resident-operand cache may hold: what it holds now plus the memory free above the cushion and the headroom of the next dispatch (a fixed 1 GB without device information)."""
+    from ._device_budget import cache_budget
+
+    return cache_budget(cp, _RESIDENT_BYTES[0])
 
 
 _read_resident_operands_switch = env_reader("MLFRAME_FE_RESIDENT_OPERANDS")  # read on every resident_operand call (about 10 000 per fit): the live reader, not os.environ.get
@@ -249,7 +255,7 @@ _DEVICE_WIDEN_MAX_BYTES = 64 << 20
 
 
 def _widens_on_device(src: Any, target: Any) -> bool:
-    """Whether the host array ``src`` is best converted to ``target`` on the device: the conversion is an exact widening (``float32`` to ``float64``, ``int8`` to ``int64``) and the narrow plus the wide copy
+    """Whether the host array ``src`` is best converted to ``target`` on the device: the conversion is an exact widening (single to double precision, ``int8`` to ``int64``) and the narrow plus the wide copy
     are small enough to sit on the device together. The bus then carries the narrow bytes."""
     s, t = _np.dtype(src.dtype), _np.dtype(target)
     return bool(s != t and s.itemsize < t.itemsize and _np.can_cast(s, t, "safe") and int(src.size) * (s.itemsize + t.itemsize) <= _DEVICE_WIDEN_MAX_BYTES)
@@ -316,6 +322,158 @@ def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool 
     return _insert_resident(cp, sig, g)
 
 
+#: Sigs of the entries kept as ``low_value`` (a second reader of a small block, 25-35 MB at 100000 x 1000): the first to go when another dispatch or a larger shared matrix needs the room.
+_LOW_VALUE_SIGS: set = set()
+
+
+def _headroom_bytes(nbytes: int) -> int:
+    """The room the cache leaves free above the cushion when it keeps ``nbytes`` more: what the next stage is likely to ask, measured on this fit and not a share of the card. It is the larger of the biggest request a
+    dispatch has made so far (``peak_request_bytes``) and room for two more operands of the biggest size the cache has seen. A card of any size reads the same rule: 100 MB matrices leave 200 MB or a stage's own peak, not
+    a quarter of 180 GB. What the headroom misses is covered by the pressure valve (the cushion check evicts cache entries, low-value ones first, before it declines a dispatch)."""
+    from ._fe_gpu_vram import peak_request_bytes
+
+    return max(int(peak_request_bytes()), 2 * max(int(_BIGGEST_SEEN[0]), int(nbytes)))
+
+
+def _may_grow(cp: Any, nbytes: int, headroom: "int | None" = None) -> bool:
+    """Whether the cache may hold one more operand of ``nbytes``: the card has ``nbytes`` plus the headroom (``_headroom_bytes`` unless given) free above the cushion."""
+    from ._fe_gpu_vram import fe_gpu_has_vram_cushion
+
+    reserve = _headroom_bytes(int(nbytes)) if headroom is None else int(headroom)
+    return bool(fe_gpu_has_vram_cushion(int(nbytes) + reserve, sizing=True))
+
+
+def _is_resident(cp: Any, src: Any) -> bool:
+    """Whether the cache already holds the device copy of ``src`` (a contiguous host array uploaded as its own dtype)."""
+    sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        return sig in _FE_RESIDENT_OPERANDS
+
+
+def resident_cached(arr: Any) -> Any:
+    """The device copy of the host array ``arr`` the cache already holds (as its own dtype), or ``None``; nothing is uploaded."""
+    import cupy as cp
+
+    src = _np.asarray(arr)
+    if _disabled() or not src.flags.c_contiguous or not src.size:
+        return None
+    sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        g = _FE_RESIDENT_OPERANDS.get(sig)
+        if g is not None:
+            _FE_RESIDENT_OPERANDS.move_to_end(sig)
+        return g
+
+
+def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = None, *, low_value: bool = False) -> Any:
+    """The device copy of the host array ``arr`` for a consumer that reads it in place; kept in the resident cache, so a second consumer of the same bytes (another stage's code matrix) does not cross the bus again, while the card keeps its reserve.
+
+    ``derive`` builds the same bytes on the device from an array that is resident already (a transposed or padded form of a code matrix), or returns ``None``; it runs only when the cache misses and the card has the room, so the
+    bytes of ``arr`` do not cross the bus. A device array of another shape or dtype than ``arr`` is not used.
+
+    ``low_value`` marks a repeat that saves little (one more reader of a small block): it is the first entry evicted when a larger shared matrix or another dispatch needs the room, and a refusal for lack of room is not
+    a warning (the ledger counts a ``skipped_low_value``). A matrix that is not ``low_value`` evicts the low-value entries before it is refused.
+
+    Without the room (``arr`` plus the headroom free above the cushion, after the low-value entries went) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
+    import cupy as cp
+
+    src = _np.asarray(arr)
+    if can_keep_resident(src, evict_low_value=not low_value, quiet=low_value):
+        if derive is not None and resident_cached(src) is None:
+            try:
+                built = derive()
+            except Exception as exc:  # best-effort: a device fault or no memory for the transient, the bytes are uploaded instead (same values)
+                logger.debug("device derivation of a resident operand failed (%s: %s); uploading it", type(exc).__name__, exc)
+                built = None
+            if built is not None and tuple(built.shape) == tuple(src.shape) and built.dtype == src.dtype:
+                sig = (int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src))
+                _ledger.note("resident_operands", "derived_on_device", int(src.nbytes))
+                kept = _insert_resident(cp, sig, built)
+                _mark_low_value(sig, low_value)
+                return kept
+        kept = resident_operand(src, role)
+        if low_value:
+            _mark_low_value((int(cp.cuda.Device().id), src.shape, src.dtype.str, src.dtype.str, True, _content_hash_memoized(src)), True)
+        return kept
+    return cp.asarray(src)
+
+
+def _mark_low_value(sig: tuple, low_value: bool) -> None:
+    """Remember that the entry ``sig`` is a low-value repeat (when it is in the cache)."""
+    if not low_value:
+        return
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        if sig in _FE_RESIDENT_OPERANDS:
+            _LOW_VALUE_SIGS.add(sig)
+
+
+def can_keep_resident(arr: Any, *, evict_low_value: bool = True, quiet: bool = False) -> bool:
+    """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus the headroom free above the cushion; with ``evict_low_value`` the low-value entries are evicted first
+    when that makes the room (a refusal is logged by the placement ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room)."""
+    import cupy as cp
+
+    src = _np.asarray(arr)
+    if _disabled() or not src.flags.c_contiguous or not src.size:
+        return False
+    if _is_resident(cp, src) or _may_grow(cp, int(src.nbytes)):
+        return True
+    if evict_low_value and _LOW_VALUE_SIGS and _evict_low_value(int(src.nbytes) + _headroom_bytes(int(src.nbytes))) > 0 and _may_grow(cp, int(src.nbytes)):
+        return True
+    _ledger.note("resident_operands", "skipped_low_value" if quiet else "refused", int(src.nbytes))
+    return False
+
+
+def _evict_coldest() -> int:
+    """Drop the coldest resident operand (the lock is held by the caller), keep the byte total and tell the placement ledger; returns its bytes."""
+    with _FE_RESIDENT_OPERANDS_LOCK:  # re-entrant: the callers already hold it
+        sig, old = _FE_RESIDENT_OPERANDS.popitem(last=False)
+        _LOW_VALUE_SIGS.discard(sig)
+        nbytes = int(getattr(old, "nbytes", 0))
+        _RESIDENT_BYTES[0] -= nbytes
+        _ledger.note_evicted("resident_operands", sig, nbytes)
+    return nbytes
+
+
+def _evict_low_value(bytes_wanted: int) -> int:
+    """Drop the coldest low-value entries until about ``bytes_wanted`` bytes are gone and give the pools' idle blocks back to the device; returns the bytes dropped."""
+    freed = 0
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        for sig in [s for s in _FE_RESIDENT_OPERANDS if s in _LOW_VALUE_SIGS]:  # the table is in least-recently-used order
+            if freed >= bytes_wanted:
+                break
+            old = _FE_RESIDENT_OPERANDS.pop(sig)
+            _LOW_VALUE_SIGS.discard(sig)
+            nbytes = int(getattr(old, "nbytes", 0))
+            _RESIDENT_BYTES[0] -= nbytes
+            _ledger.note_evicted("resident_operands", sig, nbytes)
+            freed += nbytes
+    if freed:
+        from ._fe_gpu_vram import _release_own_pool
+
+        _release_own_pool()
+    return freed
+
+
+def _release_under_pressure(bytes_wanted: int) -> int:
+    """Evict operands until about ``bytes_wanted`` bytes are dropped (a dispatch elsewhere cannot get its cushion), the low-value repeats first, then the coldest; returns the bytes dropped. What a reader still holds is
+    freed when it lets go."""
+    freed = _evict_low_value(bytes_wanted)
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        while _FE_RESIDENT_OPERANDS and freed < bytes_wanted:
+            freed += _evict_coldest()
+    return freed
+
+
+def _register_pressure_release() -> None:
+    """Let the cushion check evict this cache before it declines a dispatch."""
+    from ._fe_gpu_vram import register_pressure_release
+
+    register_pressure_release("resident_operands", _release_under_pressure)
+
+
+_register_pressure_release()
+
+
 def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:
     """Store the device array ``g`` under ``sig`` (the entry another thread stored meanwhile wins), evict the coldest entries past the count and byte bounds and return the stored array."""
     with _FE_RESIDENT_OPERANDS_LOCK:
@@ -324,16 +482,21 @@ def _insert_resident(cp: Any, sig: tuple, g: Any) -> Any:
             return hit
         g = _FE_RESIDENT_OPERANDS.setdefault(sig, g)
         _RESIDENT_BYTES[0] += int(getattr(g, "nbytes", 0))
+        _ledger.note("resident_operands", "reupload_after_evict" if _ledger.was_evicted("resident_operands", sig) else "placed", int(getattr(g, "nbytes", 0)))
         if len(_FE_RESIDENT_OPERANDS) > _MAX_ENTRIES:
-            # evict-ok: a miss re-uploads the operand
-            _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict ONLY the coldest entry, never the whole table
+            if _may_grow(cp, int(getattr(g, "nbytes", 0))):
+                _ledger.note("resident_operands", "grown", int(getattr(g, "nbytes", 0)))  # the card keeps its reserve with one more operand resident
+            else:
+                _ledger.note("resident_operands", "refused", int(getattr(g, "nbytes", 0)))
+                # evict-ok: a miss re-uploads the operand
+                _evict_coldest()  # evict ONLY the coldest entry, never the whole table
         # bounded in bytes as well: 192 entries were fine at 100000 rows but up to 15 GB of columns at 10 million on a 4 GB card; the coldest go first, the newest stays
         budget = _resident_bytes_budget(cp)
         biggest = max(_BIGGEST_SEEN[0], int(getattr(g, "nbytes", 0)))
         _BIGGEST_SEEN[0] = biggest
         # the byte total is checked only when the table could exceed the budget at all: no entry seen so far is larger than ``biggest``
         while len(_FE_RESIDENT_OPERANDS) * biggest > budget and len(_FE_RESIDENT_OPERANDS) > 1 and _RESIDENT_BYTES[0] > budget:
-            _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict-ok: a miss re-uploads the operand
+            _evict_coldest()  # evict-ok: a miss re-uploads the operand
         return g
 
 
@@ -353,7 +516,7 @@ def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list
             return None
         token = frame.attrs.get(ROWS_ATTR)
         got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
-    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before
+    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store columns not used for the operands (%s: %s)", type(exc).__name__, exc)
         return None
     return got
@@ -370,6 +533,8 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
     import numpy as np
 
     from mlframe.utils.cupy_pinned import install_pinned_policy
+
+    from ._fe_gpu_vram import staging_block_bytes
 
     arrs = list(arrs)
     if _disabled() or len(arrs) < 2:
@@ -392,6 +557,8 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
             else:
                 missing.append(j)
     pending = missing
+    block_limit = staging_block_bytes(cp, _BLOCK_UPLOAD_BYTES)  # the caps, or a sixteenth of the room the pool has now when that is less
+    widen_limit = staging_block_bytes(cp, _DEVICE_WIDEN_MAX_BYTES)
     if frame is not None and names is not None and len(names) == len(arrs) and missing:
         stored = _stored_frame_columns(frame, [names[j] for j in missing], dtype)
         if stored is not None and all(g.dtype == targets[j] for j, g in zip(missing, stored)):
@@ -406,7 +573,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
         while pos < len(pending):
             j = pending[pos]
             same = srcs[j].shape == srcs[group[0]].shape and targets[j] == targets[group[0]]
-            if not same or size + srcs[j].shape[0] * targets[j].itemsize > _BLOCK_UPLOAD_BYTES:
+            if not same or size + srcs[j].shape[0] * targets[j].itemsize > block_limit:
                 break
             group.append(j)
             size += srcs[j].shape[0] * targets[j].itemsize
@@ -419,7 +586,7 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
             continue
         with _cache_allocator(cp):
             first = srcs[group[0]]
-            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= _DEVICE_WIDEN_MAX_BYTES:
+            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= widen_limit:
                 block = cp.asarray(np.stack([srcs[j] for j in group])).astype(targets[group[0]])  # one host-to-device copy of the narrow bytes, widened here (exact)
             else:
                 block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
@@ -449,7 +616,7 @@ def raised_capacity(entries: int) -> "Any":
         with _FE_RESIDENT_OPERANDS_LOCK:
             _MAX_ENTRIES = previous
             while len(_FE_RESIDENT_OPERANDS) > previous:
-                _RESIDENT_BYTES[0] -= int(getattr(_FE_RESIDENT_OPERANDS.popitem(last=False)[1], "nbytes", 0))  # evict-ok: a miss re-uploads the operand
+                _evict_coldest()  # evict-ok: a miss re-uploads the operand
 
 
 def with_raised_capacity(entries: int) -> "Any":
@@ -721,6 +888,7 @@ def clear_fe_resident_operands() -> None:
     """Drop the fit-constant FE operand + qbin-code device caches (call at FE-step teardown; mirrors mempool free)."""
     with _FE_RESIDENT_OPERANDS_LOCK:
         _FE_RESIDENT_OPERANDS.clear()
+        _LOW_VALUE_SIGS.clear()
         _RESIDENT_BYTES[0] = 0
         _FE_RESIDENT_QBIN_CODES.clear()
         _QBIN_HOST_CODES.clear()
@@ -735,6 +903,9 @@ def clear_fe_resident_operands() -> None:
 __all__ = [
     "resident_operand",
     "resident_operands",
+    "resident_if_room",
+    "can_keep_resident",
+    "resident_cached",
     "resident_code_operand",
     "resident_column_major",
     "resident_qbin_codes",

@@ -63,11 +63,11 @@ def _cuda_present() -> bool:
 def _gpu_min_free_vram_mb() -> int:
     """Minimum FREE device VRAM (MB) for the FE GPU paths to default ON. Below this the (n, K) FE matrices cannot
     fit and the GPU work stalls/OOM-falls-back while the (parallelized) CPU cores idle - so default to CPU instead.
-    Env-tunable ``MLFRAME_FE_GPU_MIN_FREE_VRAM_MB`` (default 1024). 0 disables the check (legacy: present-only gate)."""
+    Env-tunable ``MLFRAME_FE_GPU_MIN_FREE_VRAM_MB`` (default 0: each dispatch judges its own bytes against the free memory). 0 disables the check (legacy: present-only gate)."""
     from mlframe.utils.env_flags import env_int
 
     # ``MLFRAME_FE_GPU_MIN_FREE_MB`` is the documented knob shared with the other FE GPU gates; the longer name stays as an override for this gate.
-    shared = env_int("MLFRAME_FE_GPU_MIN_FREE_MB", 1024, minimum=0)
+    shared = env_int("MLFRAME_FE_GPU_MIN_FREE_MB", 0, minimum=0)
     return env_int("MLFRAME_FE_GPU_MIN_FREE_VRAM_MB", shared, minimum=0)
 
 
@@ -164,19 +164,16 @@ _DEFERRED_HOST_FILL_MAX = 8
 _DEFERRED_HOST_FILL_LOCK = threading.Lock()
 
 
-#: Share of the memory pool's limit the device codes parked in the two registries may hold together (an entry count of 8 is 724 MB at 30000 rows x 3018 columns, a third of a 2.58 GB pool).
-_STASH_POOL_FRACTION = 0.10
-
-
 def _stash_byte_budget() -> int:
-    """Bytes the parked device codes may take: ``_STASH_POOL_FRACTION`` of the pool limit (256 MB without a limit or without cupy)."""
+    """Bytes the parked device codes may take: what they hold now plus the memory free above the cushion and the next dispatch's headroom (256 MB without cupy)."""
     try:
         import cupy as cp
 
-        limit = int(cp.get_default_memory_pool().get_limit())
-        return max(1, int(limit * _STASH_POOL_FRACTION)) if limit > 0 else 256 * 1024 * 1024
+        from ._device_budget import cache_budget
+
+        return cache_budget(cp, _parked_device_bytes(), 256 * 1024 * 1024)
     except Exception as exc:  # only the stash budget is affected, the parked codes stay correct
-        logger.debug("stash budget: pool limit unreadable, using the fixed 256 MB: %s", exc)
+        logger.debug("stash budget: device memory unreadable, using the fixed 256 MB: %s", exc)
         return 256 * 1024 * 1024
 
 

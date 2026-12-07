@@ -4,6 +4,7 @@ import logging
 import numpy as np
 import pytest
 
+import mlframe.feature_selection.filters._mi_greedy_cmi_chunks as chunk_mod
 import mlframe.feature_selection.filters._mi_greedy_cmi_fe as cmi_mod
 from tests._cuda_require import require_cuda_device
 
@@ -53,8 +54,8 @@ def test_a_single_column_that_does_not_fit_still_raises():
 def test_second_call_starts_at_the_chunk_that_fitted(monkeypatch):
     """After a width has been halved to fit, the next batch of that width does not retry the whole batch."""
     cp = pytest.importorskip("cupy")
-    monkeypatch.setattr(cmi_mod, "_CMI_CHUNK_START", {})
-    monkeypatch.setattr(cmi_mod, "_CMI_CHUNK_BY_SHAPE", {})
+    monkeypatch.setattr(chunk_mod, "_CMI_CHUNK_START", {})
+    monkeypatch.setattr(chunk_mod, "_CMI_CHUNK_BY_SHAPE", {})
     codes = np.zeros((10, 64), dtype=np.int64)
     widths = []
 
@@ -75,8 +76,8 @@ def test_second_call_starts_at_the_chunk_that_fitted(monkeypatch):
 def test_a_different_width_starts_at_the_chunk_that_fitted_for_the_same_rows(monkeypatch):
     """A batch of another width over the same rows and conditioning starts from the reduced chunk, not from the whole batch."""
     cp = pytest.importorskip("cupy")
-    monkeypatch.setattr(cmi_mod, "_CMI_CHUNK_START", {})
-    monkeypatch.setattr(cmi_mod, "_CMI_CHUNK_BY_SHAPE", {})
+    monkeypatch.setattr(chunk_mod, "_CMI_CHUNK_START", {})
+    monkeypatch.setattr(chunk_mod, "_CMI_CHUNK_BY_SHAPE", {})
     widths = []
 
     def limited(x, yy, zz, **kw):

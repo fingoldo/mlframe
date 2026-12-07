@@ -160,13 +160,14 @@ _MODULE = RawModuleCache(_SRC)
 
 #: Device bytes one column of a block holds at its peak: the float32 block, the int64 argsort, the sorted copy, the int32 order and the walk's int32 table, per row.
 _BYTES_PER_COLUMN_ROW = 64
-_BUDGET_FRACTION = 0.3
+#: Factor for the temporaries the figure above does not list (the sort's scratch, the walk's kernel buffers); the block was sized at 0.3 of the room before and ran in it.
+_TEMP_SLACK = 3.4
 
 
 def _bootstrap_walk_column_block(cp, n_rows: int) -> int:
-    """Columns per launch such that a block's temporaries stay within ``_BUDGET_FRACTION`` of what the memory pool can still hand out, at least 8 and at most ``_COLUMN_BLOCK``."""
+    """Columns per launch such that a block's temporaries stay within what the memory pool can still hand out, at least 8 and at most ``_COLUMN_BLOCK``."""
     return pool_column_block(
-        cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, budget_fraction=_BUDGET_FRACTION, min_block=8, max_block=_COLUMN_BLOCK, fallback=32, what="device bootstrap walk"
+        cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=8, max_block=_COLUMN_BLOCK, fallback=32, what="device bootstrap walk", slack=_TEMP_SLACK
     )
 
 

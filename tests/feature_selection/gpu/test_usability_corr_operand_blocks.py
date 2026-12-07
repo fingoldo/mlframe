@@ -39,7 +39,7 @@ def test_block_limit_ignores_the_oom_cooldown_that_the_refusal_of_the_whole_matr
     from mlframe.feature_selection.filters import _fe_gpu_vram
 
     cp = pytest.importorskip("cupy")
-    free_total = {"v": (3 << 30, 4 << 30)}
+    free_total = {"v": (1 << 30, 4 << 30)}
     monkeypatch.setattr(cp.cuda.runtime, "memGetInfo", lambda: free_total["v"])
     monkeypatch.setattr(_fe_gpu_vram, "_own_pool_free_bytes", lambda: 0)
     _fe_gpu_vram.note_gpu_oom()

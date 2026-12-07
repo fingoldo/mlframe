@@ -27,9 +27,10 @@ and independent of any STRICT override.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from mlframe.utils.log_throttle import log_throttle
+from ._device_budget import with_margin
 import os
 import sys
 import threading
@@ -37,19 +38,13 @@ import time
 
 logger = logging.getLogger(__name__)
 
-# Require at least this many MB free before touching the GPU (absolute floor, NOT relative to the
-# already-consumed pool). Default 1024 = >=1 GB free. Env-overridable per host / per contention level.
-_DEFAULT_MIN_FREE_MB = 1024
+# Extra MB that must stay free beside what a dispatch needs. Default 0: a dispatch is judged from the bytes it needs (plus the margin of ``_device_budget.with_margin``, a tenth and 5 MB)
+# against the memory that is free now, never from a share of the card (a fixed gigabyte is a quarter of a 4 GB card and declined a 43 MiB dispatch with 1063 MiB free). Env-overridable per host.
+_DEFAULT_MIN_FREE_MB = 0
 
 # Cap MRMR's OWN cupy default pool to this fraction of TOTAL device memory so it leaves headroom for
 # concurrent processes / the model / the next kernel launch. Env-overridable per host.
 _DEFAULT_POOL_FRACTION = 0.6
-
-# On a hypothetical very small device a fixed 1 GB cushion could be most/all of the card. Take the MIN of
-# the absolute floor and HALF the TOTAL so the cushion never demands more headroom than a small card can
-# offer - while still using the FULL absolute floor on any normal card. At 0.5 the clamp only bites for
-# cards <= 2*floor (i.e. <= ~2 GB at the 1 GB default); a 4 GB GTX 1050 Ti keeps the full 1 GB cushion.
-_TINY_CARD_CUSHION_FRACTION = 0.5
 
 # Set once ``ensure_fe_gpu_pool_limit`` has (attempted to) install the pool cap. Idempotent guard.
 _POOL_LIMIT_DONE = False
@@ -146,7 +141,8 @@ def _asking_site() -> str:
         if frame is None:
             return "?"
         return f"{frame.f_globals.get('__name__', '?')}:{frame.f_code.co_name}:{frame.f_lineno}"
-    except Exception:  # a diagnostic must never break the refusal path
+    except Exception as exc:  # best-effort: a diagnostic must never break the refusal path
+        log_throttle(logger, "fe_gpu_vram_caller_site", logging.DEBUG, "caller site unreadable (%s: %s)", type(exc).__name__, exc)
         return "?"
 
 
@@ -156,11 +152,7 @@ def _cushion_bytes(total_b: int) -> int:
     on ONE definition of "the reserved headroom" instead of each independently choosing a fraction that
     could, in combination, exceed total device memory on a small card (see ``ensure_fe_gpu_pool_limit``'s
     docstring for why the two must be computed jointly)."""
-    cushion_b = _min_free_mb() * 1024 * 1024
-    tiny = int(total_b * _TINY_CARD_CUSHION_FRACTION)
-    if tiny > 0:
-        cushion_b = min(cushion_b, tiny)
-    return cushion_b
+    return _min_free_mb() * 1024 * 1024
 
 
 def _own_pools(cp: Any) -> list:
@@ -196,6 +188,56 @@ def _own_pool_free_bytes() -> int:
         return 0
 
 
+# Device caches that can give their bytes back on demand (the resident operands, the frame store): ``name -> fn(bytes_wanted) -> bytes_freed``, tried in registration order. A cache entry is a bet that a later reader
+# will find the array; when a later dispatch cannot get its cushion, the entries go before the dispatch is declined, so what a cache holds never costs a route (a refusal at the pair stage moved 3 GB through the host).
+_PRESSURE_RELEASERS: "dict[str, Callable[[int], int]]" = {}
+_PRESSURE_LOCK = threading.Lock()
+
+
+def register_pressure_release(name: str, release: "Callable[[int], int]") -> None:
+    """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed."""
+    with _PRESSURE_LOCK:
+        _PRESSURE_RELEASERS[name] = release
+
+
+_PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) has asked this process to keep above the cushion
+
+
+def peak_request_bytes() -> int:
+    """The largest amount a dispatch has asked for above the cushion so far: the headroom a cache should leave for the next one."""
+    return _PEAK_REQUEST[0]
+
+
+def _relieve_pressure(bytes_needed: int, free_b: int, total_b: int) -> int:
+    """Evict cache entries for a dispatch that needs ``bytes_needed`` above the cushion and has ``free_b`` free. A cache says how many bytes it dropped, but a dropped array that something still reads frees
+    nothing, so after each cache the pools' idle blocks go back to the device and the free memory is read again; the caches are asked in turn until it reaches the target. Returns the bytes the device gained."""
+    try:
+        import cupy as cp
+    except ImportError:  # no cupy: no cache of ours holds device memory
+        return 0
+    target = with_margin(bytes_needed) + _cushion_bytes(int(total_b))
+    if target <= int(free_b):
+        return 0
+    with _PRESSURE_LOCK:
+        releasers = list(_PRESSURE_RELEASERS.items())
+    start = int(cp.cuda.runtime.memGetInfo()[0])  # the caller's figure is its own probe; only what the device gains from here on counts
+    free_now = int(free_b)
+    for name, release in releasers:
+        if free_now >= target:
+            break
+        try:
+            release(target - free_now)
+        except Exception as exc:  # a cache that cannot release is skipped; the dispatch is declined as before if nothing else frees
+            log_throttle(logger, f"pressure_release.{name}", logging.WARNING, "device cache %s could not release memory under pressure (%s: %s)", name, type(exc).__name__, exc)
+            continue
+        _release_own_pool()
+        free_now = int(free_b) + max(0, int(cp.cuda.runtime.memGetInfo()[0]) - start)
+    gained = max(0, free_now - int(free_b))
+    if gained > 0:
+        logger.info("device caches gave back %d MB for a dispatch that needed %d MB above the cushion (%d MB free before)", gained >> 20, int(bytes_needed) >> 20, int(free_b) >> 20)
+    return gained
+
+
 def _release_own_pool() -> None:
     """Give the cached unused blocks of our pools (default and stage slots) back to the device."""
     try:
@@ -210,8 +252,8 @@ def _release_own_pool() -> None:
 def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = None, total_b: "int | None" = None, sizing: bool = False) -> bool:
     """Is there enough FREE VRAM to safely launch a GPU-FE kernel needing ``bytes_needed`` extra bytes?
 
-    Returns ``free_b - bytes_needed >= cushion`` where ``cushion = min(MLFRAME_FE_GPU_MIN_FREE_MB,
-    _TINY_CARD_CUSHION_FRACTION * total)`` - an ABSOLUTE floor (default >=1 GB free), unlike the
+    Returns ``free_b >= with_margin(bytes_needed) + cushion`` where ``with_margin`` adds a tenth and 5 MB to the bytes the dispatch needs and ``cushion`` is the extra ``MLFRAME_FE_GPU_MIN_FREE_MB`` (default 0).
+    The question is the absolute free memory against what the dispatch needs, never a share of the card; unlike the
     existing relative ``free_b * 0.5`` caps which are computed only AFTER the pool already ate the card.
 
     Cheap (one ``memGetInfo``); safe to call per-dispatch. PERMISSIVE (returns ``True``) whenever cupy
@@ -228,6 +270,8 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
 
     Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``)."""
     caller_supplied_probe = free_b is not None and total_b is not None
+    if not sizing and bytes_needed > _PEAK_REQUEST[0]:
+        _PEAK_REQUEST[0] = int(bytes_needed)
     if not caller_supplied_probe:
         # GPU11-13 circuit breaker: skip the probe ENTIRELY while another call site's recent OOM/refusal
         # is still within its cooldown - the pool cannot usefully recover faster than that window, so a
@@ -274,7 +318,7 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         ensure_fe_gpu_pool_limit()
     assert free_b is not None and total_b is not None  # guaranteed by the two branches above
     cushion_b = _cushion_bytes(total_b)
-    if (free_b - int(bytes_needed)) >= cushion_b:
+    if int(free_b) >= with_margin(bytes_needed) + cushion_b:
         return True
     # The caller supplied its OWN probe (already did its own memGetInfo, possibly for a different
     # purpose -- see the docstring's redundant-probe-avoidance rationale). Honor that value exactly:
@@ -286,10 +330,13 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
         # The caller's free figure counts the blocks our own pool keeps cached as used. When those cached-free blocks would bring the device to the cushion, release them (they are ours and
         # idle) and allow the dispatch: observed with 2.4 GB of pool total, 0.4 GB in use and 885 MiB free, every dispatch of the caller was declined to the CPU for the rest of the fit.
         pool_free = _own_pool_free_bytes()
-        if pool_free > 0 and (int(free_b) + pool_free - int(bytes_needed)) >= cushion_b:
+        if pool_free > 0 and (int(free_b) + pool_free) >= with_margin(bytes_needed) + cushion_b:
             _release_own_pool()
             return True
         if not sizing:
+            gained = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
+            if gained > 0 and (int(free_b) + pool_free + gained) >= with_margin(bytes_needed) + cushion_b:
+                return True
             _warn_cushion_refused(free_b, bytes_needed, total_b)
         return False
     # ``memGetInfo``'s free counts blocks RETAINED by our own cupy pool as used - after a few FE stages the
@@ -303,17 +350,19 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     # (free_b/total_b were not supplied), since a caller-supplied probe returns immediately above.
     try:
         import cupy as cp
-        if _own_pool_free_bytes() <= 0:
-            if not sizing:
-                _warn_cushion_refused(free_b, bytes_needed, total_b)
-            return False
-        _release_own_pool()
-        free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
+        if _own_pool_free_bytes() > 0:
+            _release_own_pool()
+            free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
+        else:
+            free_b2, total_b2 = free_b, total_b
+        ok = bool(int(free_b2) >= with_margin(bytes_needed) + _cushion_bytes(int(total_b2)))
+        if not ok and not sizing and _relieve_pressure(bytes_needed, int(free_b2), int(total_b2)) > 0:
+            free_b2, total_b2 = cp.cuda.runtime.memGetInfo()
+            ok = bool(int(free_b2) >= with_margin(bytes_needed) + _cushion_bytes(int(total_b2)))
     except Exception as exc:
         logger.warning("fe_gpu_has_vram_cushion: pool free_all_blocks/re-probe failed (%s); declining", exc)
         note_gpu_oom()
         return False
-    ok = bool((int(free_b2) - int(bytes_needed)) >= _cushion_bytes(int(total_b2)))
     if not ok and not sizing:
         _warn_cushion_refused(free_b2, bytes_needed, total_b2)
     return ok
@@ -422,6 +471,7 @@ __all__ = [
     "fe_gpu_has_vram_cushion",
     "fe_gpu_bytes_above_cushion",
     "ensure_fe_gpu_pool_limit",
+    "staging_block_bytes",
 ]
 
 
@@ -445,8 +495,17 @@ def pool_room_bytes(cp: Any) -> int:
         return 0
 
 
-def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, budget_fraction: float, min_block: int, fallback: int, what: str, max_block: "int | None" = None) -> int:
-    """Columns per launch such that a block's temporaries (``bytes_per_column_row`` per row of a column) stay within ``budget_fraction`` of what the memory pool can still
+def staging_block_bytes(cp: Any, cap: int) -> int:
+    """Bytes of one staging block of a host-to-device upload: ``cap``, or the largest block that fits, with its margin, what the calling thread's pool can still hand out when that is smaller (so a stage under a small pool,
+    or on a nearly full card, stages in smaller blocks instead of asking for the fixed size). ``cap`` when the room cannot be read."""
+    from ._device_budget import fit_bytes
+
+    room = pool_room_bytes(cp)
+    return int(cap) if room <= 0 else max(1, min(int(cap), fit_bytes(room) // 4))
+
+
+def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, min_block: int, fallback: int, what: str, max_block: "int | None" = None, slack: float = 1.0) -> int:
+    """Columns per launch such that a block's temporaries (``bytes_per_column_row`` per row of a column), with their margin, fit what the memory pool can still
     hand out (the smaller of the device's free memory plus the pool's cached bytes, and the pool limit minus its used bytes); at least ``min_block`` and, when given, at
     most ``max_block``. ``fallback`` is returned when the device's memory cannot be read; ``what`` names the caller in that debug line."""
     try:
@@ -457,7 +516,9 @@ def pool_column_block(cp: Any, n_rows: int, *, bytes_per_column_row: int, budget
     except Exception as exc:
         logger.debug("%s: free memory unknown (%s); small blocks", what, exc)
         return fallback
-    width = (budget_fraction * room) // (bytes_per_column_row * max(1, n_rows))
+    from ._device_budget import fit_bytes
+
+    width = fit_bytes(room) // max(1, int(bytes_per_column_row * slack) * max(1, n_rows))
     if max_block is not None:
         width = min(max_block, width)
     return int(max(min_block, width))

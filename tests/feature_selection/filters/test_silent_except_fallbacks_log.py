@@ -40,7 +40,7 @@ def test_unreadable_tree_count_is_logged(caplog: pytest.LogCaptureFixture) -> No
 
     with caplog.at_level(logging.WARNING):
         assert _n_trees(_Broken()) == 0
-    assert any("tree count of the model unreadable" in r.getMessage() for r in caplog.records)
+    assert any("could not be read" in r.getMessage() for r in caplog.records)
 
 
 def test_unreadable_catboost_params_is_logged(caplog: pytest.LogCaptureFixture) -> None:

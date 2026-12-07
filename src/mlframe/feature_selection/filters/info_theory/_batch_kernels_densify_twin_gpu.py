@@ -15,6 +15,7 @@ import numpy as np
 from .._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from .._twin_launch import threads_for
 import threading
+from mlframe.utils.array_shape import length_of
 
 _SHARED_LIMIT = 48 * 1024
 _MAX_ROWS = (1 << 31) - 1
@@ -77,7 +78,7 @@ def densify_and_relevance_dev(col: np.ndarray, lookup: np.ndarray, freqs_dense_k
         return None
     import cupy as cp
 
-    n = int(np.asarray(col).shape[0])
+    n = int(length_of(col))
     K_y = len(freqs_y)
     if n == 0 or n > _MAX_ROWS or int(K_x) * K_y * 4 > _SHARED_LIMIT:
         return None

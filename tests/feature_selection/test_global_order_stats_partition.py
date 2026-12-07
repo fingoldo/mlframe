@@ -21,6 +21,7 @@ def test_matches_numpy_definitions(n, kind):
     y = {"normal": rng.standard_normal(n), "ties": np.round(rng.standard_normal(n), 1), "constant": np.full(n, 2.5)}[kind]
     got = T.global_order_stats(y, list(T.ORDER_STATS))
     ref = _reference(y)
+    assert list(T.ORDER_STATS), "the registry of order statistics must not be empty"
     for s in T.ORDER_STATS:
         assert got[s] == pytest.approx(ref[s], rel=1e-12, abs=1e-12), (s, n, kind)
 

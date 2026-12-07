@@ -12,6 +12,7 @@ from typing import Any
 from ._twin_launch import threads_for
 import threading
 import logging
+from ._cuda_probe import cuda_ok as _cuda
 
 logger = logging.getLogger(__name__)
 
@@ -71,16 +72,7 @@ def _kernel(cp: Any, name: str) -> Any:
         return _MODULES[name]
 
 
-def _cuda(cp: Any) -> bool:
-    """Return True when the given cupy module reports at least one CUDA device; False on any error."""
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception as exc:
-        logger.debug("_cuda: %s: %s; the host path serves", type(exc).__name__, exc)
-        return False
-
-
-def occupied_bins_per_col_dev(disc_2d, nt=0):
+def occupied_bins_per_col_dev(disc_2d: Any, nt: int = 0) -> Any:
     """Device form of ``occupied_bins_per_col``: count the distinct non-negative bin codes in each column of the int64 matrix ``disc_2d``.
 
     Returns an int64 host array of length K, or None when cupy or a CUDA device is unavailable. The argument ``nt`` is accepted but unused here.

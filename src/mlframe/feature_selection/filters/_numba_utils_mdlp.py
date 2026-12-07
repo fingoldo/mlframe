@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+
+from typing import Any
 import numpy as np
 from numba import njit
 
@@ -152,7 +154,7 @@ def _oos_holdout_gain(xh: np.ndarray, yh: np.ndarray, best_split: float, nc: int
 
 
 @njit(cache=True, nogil=True)
-def holdout_perm_njit(n: int, holdout_frac: float):
+def holdout_perm_njit(n: int, holdout_frac: float) -> Any:
     """The holdout split of ``oos_mdlp_cuts_njit``: a Fisher-Yates permutation of ``n`` rows drawn with numba's generator (the caller seeds it), and the holdout size
     ``n_hold`` (at least one row, at most ``n``). The holdout rows are ``perm[:n_hold]``; the train rows are ``perm[n_hold:]``."""
     perm = np.arange(n)

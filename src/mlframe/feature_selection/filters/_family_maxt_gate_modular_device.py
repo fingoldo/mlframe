@@ -163,7 +163,7 @@ def family_flags_modular_device(
             flags[gray] = _permutation_pass_flags_with(null_max, observed[gray], alpha, FAMILY_MAXT_PERMUTATIONS, seed)
         return flags
     except _NotApplicableError as exc:
-        log_throttle(logger, "family_modular_device.not_applicable", logging.INFO, "device modular family gate does not apply (%s); the host stream runs", exc)
+        log_throttle(logger, "family_modular_device.not_applicable", logging.WARNING, "device modular family gate does not apply (%s); the host stream runs", exc)
         return None
     except Exception as exc:  # any device failure: the host stream gives the decisions
         log_throttle(logger, "family_modular_device.failed", logging.WARNING, "device modular family gate failed (%s: %s); the host stream runs", type(exc).__name__, exc)

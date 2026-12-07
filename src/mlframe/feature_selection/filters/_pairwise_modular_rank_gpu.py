@@ -13,6 +13,7 @@ from typing import Optional, cast
 
 import threading
 import numpy as np
+from ._device_budget import with_margin
 
 from ._device_sort_safe import device_room
 from ._kernel_arch_macros import ARCH_THREADS_HEADER
@@ -21,7 +22,6 @@ from ._kernel_types import render
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
-_DEVICE_BUDGET_FRACTION = 0.25  # share of the free device memory the column matrix and the residue table may take
 
 _BLOCK = 128
 _SHARED_LIMIT_BYTES = 48 * 1024
@@ -358,7 +358,7 @@ def residue_rank_scores_gpu(
         # otherwise the candidates are streamed in blocks (``_score_candidate_blocks``), each block uploading only the column blocks it references.
         cols_bytes = int(cols.size) * (8 if wide else 4)
         table_bytes = int(cols.shape[0]) * int(mods.shape[0]) * n if version in _TABLE_VERSIONS else 0
-        if cols_bytes + table_bytes > _DEVICE_BUDGET_FRACTION * device_room(cp):
+        if with_margin(cols_bytes + table_bytes) > device_room(cp):
             return _score_candidate_blocks(cols, ia, ib, ic, mods, ycls, n_cls)
         cols_d = cp.asarray(np.ascontiguousarray(cols, dtype=np.int64 if wide else np.int32))
         ia_d = cp.asarray(ia.astype(np.int32))

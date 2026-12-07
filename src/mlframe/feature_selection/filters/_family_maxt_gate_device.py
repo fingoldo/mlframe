@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import logging
 from . import _fe_execution_log as _xlog
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
+
+from ._device_sort_safe import device_room
 
 logger = logging.getLogger(__name__)
 
@@ -43,13 +45,19 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
     return out
 
 
-#: Bytes of host codes the device gate uploads for one family; a larger family keeps the host gate (its streamed path bounds host memory).
-_UPLOAD_MAX_BYTES = 256 << 20
+#: The share of the room the calling stage can still allocate that the uploaded host codes of one family may take (the bit sets and the kernels' tables are built from them on the card).
+_UPLOAD_ROOM_SHARE = 0.25
+
+
+def _upload_limit_bytes(cp: Any) -> int:
+    """Bytes of host codes the device gate uploads for one family: ``_UPLOAD_ROOM_SHARE`` of the room of the calling stage's pool; a larger family keeps the host gate (its streamed path bounds host memory)."""
+
+    return int(_UPLOAD_ROOM_SHARE * device_room(cp))
 
 
 def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
     """``([device matrix], widths)`` of a family of plain host integer code matrices, uploaded as one stacked device array; ``None`` when a batch is not a 2-D integer host
-    array of the code types the bit-set pack reads, the rows differ, the family is above ``_UPLOAD_MAX_BYTES``, no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
+    array of the code types the bit-set pack reads, the rows differ, the family is above ``_upload_limit_bytes`` (a share of the free room), no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
     try:
         from ._batch_mi_noise_gate_bits import _C_TYPES
         from ._gpu_policy import cuda_available_for_run
@@ -63,9 +71,14 @@ def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]
             if type(b).__module__.split(".", 1)[0] != "numpy" or getattr(b, "ndim", 0) != 2 or b.dtype not in _C_TYPES:
                 return None
             mats.append(b)
-        if len({int(m.shape[0]) for m in mats}) != 1 or sum(int(m.nbytes) for m in mats) > _UPLOAD_MAX_BYTES:
+        if len({int(m.shape[0]) for m in mats}) != 1:
             return None
         import cupy as cp
+
+        total, limit = sum(int(m.nbytes) for m in mats), _upload_limit_bytes(cp)
+        if total > limit:
+            log_throttle(logger, "family_gate.upload_over_room", logging.WARNING, "device family gate not used: %d MB of codes exceed the %d MB of free device room it may take; the host gate runs", total >> 20, limit >> 20)
+            return None
 
         dtype = np.result_type(*[m.dtype for m in mats])
         if dtype not in _C_TYPES:
@@ -188,7 +201,7 @@ def _distinct_columns_on_device(cp: Any, devs: "list") -> "tuple[Any, np.ndarray
         return None
     n = int(devs[0].shape[0])
     dtype = devs[0].dtype
-    if n * k_total * int(dtype.itemsize) > min(DEDUPE_MAX_BYTES, int(cp.cuda.runtime.memGetInfo()[0]) // 8):
+    if n * k_total * int(dtype.itemsize) > min(DEDUPE_MAX_BYTES, device_room(cp) // 8):
         return None
     layout = _multi_layout(cp, list(devs), n)
     block: Any = None
@@ -279,7 +292,7 @@ class _FamilyOnDevice:
         words = (n + 63) // 64
         if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, self.n_y, words):
             raise _NotApplicableError("shape outside the bit-set kernels")
-        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
         if cap * words * k_total * 8 > min(_BUDGET_CAP_BYTES, free_bytes // 3):
             raise _TooBigError("bit sets do not fit the card")
         self.cap, self.words = cap, words
@@ -383,6 +396,43 @@ class _FamilyOnDevice:
         return out
 
 
+def _halve_block(block: "list") -> "tuple[list, list]":
+    """The column slices of ``block`` cut into two lists of about equal width (a slice that straddles the cut is split)."""
+    half = sum(int(d.shape[1]) for d in block) // 2
+    head: list = []
+    tail: list = []
+    seen = 0
+    for d in block:
+        k = int(d.shape[1])
+        take = max(0, min(k, half - seen))
+        if take:
+            head.append(d[:, :take])
+        if take < k:
+            tail.append(d[:, take:])
+        seen += k
+    return head, tail
+
+
+def _each_fitting(cp: Any, block: "list", y: np.ndarray, n_y: int, fn: Callable[[Any], Any]) -> list:
+    """``fn(family)`` for the family of ``block``, in column order; a block whose bit sets no longer fit (the card gave some of its room away since the width was chosen) is scored as two halves,
+    each from a fresh family and the same permutation stream, so the answer is the elementwise combination the whole block would give. Each family is dropped before the next is built."""
+    try:
+        fam = _FamilyOnDevice(cp, block, y, n_y)
+        try:
+            out = [fn(fam)]  # ``fn`` replays a copy of the permutation stream, so a retry after running out of memory draws the same permutations
+        finally:
+            del fam
+        return out
+    except (_TooBigError, cp.cuda.memory.OutOfMemoryError) as exc:
+        if sum(int(d.shape[1]) for d in block) < 2:
+            raise
+        if not isinstance(exc, _TooBigError):
+            cp.get_default_memory_pool().free_all_blocks()
+        log_throttle(logger, "family_gate.block_split", logging.WARNING, "device family gate: a block of %d columns no longer fits the card (%s); scoring it in two halves", sum(int(d.shape[1]) for d in block), type(exc).__name__)
+        head, tail = _halve_block(block)
+        return _each_fitting(cp, head, y, n_y, fn) + _each_fitting(cp, tail, y, n_y, fn)
+
+
 class _ChunkedFamily:
     """A family whose bit sets do not fit the card together, scored in blocks of columns: the same observed values and null maxima as one :class:`_FamilyOnDevice`, without the codes leaving the device.
 
@@ -397,7 +447,7 @@ class _ChunkedFamily:
         self.n = int(devs[0].shape[0])
         words = (self.n + 63) // 64
         cap = int(max(int(cp.concatenate([d.max(axis=0) for d in devs]).max()) + 1, 1))
-        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
         per_column = cap * words * 8
         width = int(min(_BUDGET_CAP_BYTES, free_bytes // 3) // per_column)
         if width < 1:
@@ -419,10 +469,9 @@ class _ChunkedFamily:
             self.blocks.append(cur)
         observed, occupied = [], []
         for block in self.blocks:
-            fam = _FamilyOnDevice(cp, block, y, n_y)
-            observed.append(np.asarray(fam.observed()))
-            occupied.append(np.asarray(fam.nx_occ))
-            del fam
+            for obs, occ in _each_fitting(cp, block, y, n_y, lambda fam: (np.asarray(fam.observed()), np.asarray(fam.nx_occ))):
+                observed.append(obs)
+                occupied.append(occ)
         self._observed: np.ndarray = np.concatenate(observed)
         self.nx_occ = np.concatenate(occupied)
 
@@ -436,14 +485,16 @@ class _ChunkedFamily:
 
         best = None
         first_state = None
-        for block in self.blocks:
-            fam = _FamilyOnDevice(self.cp, block, self.y, self.n_y)
+        def null_of(fam: Any) -> "tuple[np.ndarray, Any]":
+            """The null maxima of one family under a copy of the permutation stream, and where that copy ended."""
             replay = copy.deepcopy(rng)
-            part = fam.null_max(m, replay)
-            del fam
-            if first_state is None:
-                first_state = replay.bit_generator.state
-            best = part if best is None else np.maximum(best, part)
+            return fam.null_max(m, replay), replay.bit_generator.state
+
+        for block in self.blocks:
+            for part, state in _each_fitting(self.cp, block, self.y, self.n_y, null_of):
+                if first_state is None:
+                    first_state = state
+                best = part if best is None else np.maximum(best, part)
         if first_state is not None:
             rng.bit_generator.state = first_state
         return best if best is not None else np.empty(0, dtype=np.float64)  # Intentional float64: null maxima
@@ -453,7 +504,7 @@ def _build_family(cp: Any, devs: "list", y: np.ndarray, n_y: int) -> Any:
     """The family on the device: whole when its bit sets fit the card, in column blocks otherwise."""
     try:
         return _FamilyOnDevice(cp, devs, y, n_y)
-    except _TooBigError:
+    except (_TooBigError, cp.cuda.memory.OutOfMemoryError):  # best-effort: a family too big for one card is built in column blocks, the same sets and the same gate
         return _ChunkedFamily(cp, devs, y, n_y)
 
 
@@ -516,7 +567,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         return [bool(f) for f in flags]
     except _NotApplicableError as exc:
         _xlog.annotate(family_gate="host", family_gate_reason=str(exc))
-        log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.INFO, "device family gate does not apply (%s); the host gate runs", exc)
+        log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.WARNING, "device family gate does not apply (%s); the host gate runs", exc)
         return None
     except Exception as exc:  # any device failure: the host gate gives the decisions
         logger.warning("device family gate failed (%s: %s); the host gate runs", type(exc).__name__, exc)

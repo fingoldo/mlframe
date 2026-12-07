@@ -44,4 +44,4 @@ def test_device_variants_equal_host(variant):
     u = np.random.default_rng(7).random((900, nc))
     got = top_gains_dev(prep, sums, means, u, variant=variant)
     assert got is not None
-    np.testing.assert_allclose(got, K._host(u, prep, sums, means), atol=1e-9)
+    assert np.allclose(got, K._host(u, prep, sums, means), atol=1e-9, equal_nan=True)
