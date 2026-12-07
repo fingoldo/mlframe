@@ -82,7 +82,7 @@ Sampled, not exhaustive: about 200 `*gpu*`, `*cuda*`, `_device_*`, `_fe_gpu_*` m
 **Test:** `test_fallback_choice_matches_sweep_crossover` — parametrize rows over the sweep grid and assert fallback and sweep agree within one grid step.
 
 ### GPU-10 — Per-call `cp.asnumpy` of a redo block inside the column loop  [P3]
-- **Disposition**: FUTURE (the redo read-back runs only for blocks that hold a column with more equal neighbours than the tie bound, which the 100000 x 1000 profile does not show; folding it into the main read-back needs the redo double-precision pass to move first, so it is a restructure for a path without a measured share)
+- **Disposition**: DONE. `mi_cd_columns_device` reads the redo sums of every block in one transfer after the loop (was one per block with redo columns); `mi_cd_columns_device_raw` reads the sums and redo flags of a block as one transfer (was two). `test_float32_pass_redo_columns_are_read_in_one_transfer` (scores equal the double-precision pass, 2 or 3 reads in total); the 9 existing KSG device tests pass.
 **Where:** `src/mlframe/feature_selection/filters/_ksg_cd_gpu.py:250-251` (`sums64, _ = _block_sums(...)`, `sum_m[c0 + redo_idx] = cp.asnumpy(sums64)`) inside `for c0, width, _redo in pending_redo`.
 **What:** one sync per block that has redo columns, after the main loop already did its single D2H at `:241`.
 **Fix:** collect the redo `sums64` into the same device buffer and read once after the loop.

@@ -232,13 +232,20 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
         n_flags = int(sum(w for _c, w, _r in pending_redo))
         sum_m = np.array(flat[n_flags:], dtype=np.float64)  # Intentional float64: the statistic of the float32 pass, patched below
         offset = 0
+        redone: list = []  # (positions in sum_m, device sums of the double-precision pass): read together after the loop, one transfer for every block that has redo columns
         for c0, width, _redo in pending_redo:
             redo_idx = np.flatnonzero(flat[offset : offset + width] > 0.5)
             offset += width
             if redo_idx.size:
                 # Intentional float64: the redo of the columns float32 cannot hold, in double precision
                 sums64, _ = _block_sums(cp, X_kept[:, c0 : c0 + width][:, redo_idx], np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
-                sum_m[c0 + redo_idx] = cp.asnumpy(sums64)
+                redone.append((c0 + redo_idx, sums64))
+        if redone:
+            patch = cp.asnumpy(cp.concatenate([s64 for _i, s64 in redone])) if len(redone) > 1 else cp.asnumpy(redone[0][1])
+            at = 0
+            for idx, _s64 in redone:
+                sum_m[idx] = patch[at : at + idx.size]
+                at += idx.size
         return t.mi(sum_m)
     except Exception as exc:
         log_throttle(logger, "ksg_cd_gpu.failed", logging.WARNING, "device KSG MI failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
@@ -290,8 +297,9 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
                 sum_m[c0 : c0 + width] = cp.asnumpy(sums)
                 continue
             sums, redo = _block_sums_device(cp, x64.astype(cp.float32), t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
-            sum_m[c0 : c0 + width] = cp.asnumpy(sums)
-            redo_idx = np.flatnonzero(cp.asnumpy(redo))
+            both = cp.asnumpy(cp.concatenate([sums, redo.astype(cp.float64)]))  # Intentional float64: the flags ride the sums buffer, exact; one transfer for the block
+            sum_m[c0 : c0 + width] = both[:width]
+            redo_idx = np.flatnonzero(both[width:] > 0.5)
             if redo_idx.size:
                 sums64, _ = _block_sums_device(cp, x64[cp.asarray(redo_idx)], t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
                 sum_m[c0 + redo_idx] = cp.asnumpy(sums64)
