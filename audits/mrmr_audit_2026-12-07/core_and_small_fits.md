@@ -107,7 +107,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 ### CORE-11 — Recipe replay wraps the caller's ndarray in a DataFrame per transform  [P3, verified clean in cost]
 **Where:** `_mrmr_validate_transform.py:851` (`pd.DataFrame(X, columns=list(self.feature_names_in_))  # copy-ok`).
 **What:** `list(self.feature_names_in_)` is rebuilt per transform, and the constructor is given a 2-D ndarray, which pandas wraps without a data copy. The cost is the list build (O(p), negligible). Not a finding for performance; listed so the next wave does not re-audit it blind. The `# copy-ok` annotation is correct for the default pandas constructor; it would be wrong under a pandas version that copies ndarrays by default (unverified for the pinned version).
-- **Disposition**: DOC (`test_dataframe_wrap_of_a_2d_ndarray_shares_memory` pins the no-copy wrap on the pinned pandas; no code change)
+- **Disposition**: DONE, and the audit's "verified clean" was wrong. On the installed pandas 3.0.3 `pd.DataFrame(ndarray, columns=...)` COPIES the array: 1.47 s for 100000 x 1000 float32 (400 MB) per `transform`, against 0.0007 s with `copy=False`. `_recipe_replay_frame` now wraps a read-only view of the caller's array with `copy=False` (a write through a shared, writable buffer was measured to reach the caller's array, so the view is read-only: a stray write raises instead). `test_recipe_replay_frame_shares_the_callers_buffer`; 54 transform and recipe tests pass (ndarray promotion, identity fast path, cluster aggregate, chunk-14 regressions).
 
 ## Proposed tests (beyond the per-finding ones)
 

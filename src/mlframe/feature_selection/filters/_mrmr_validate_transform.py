@@ -848,7 +848,9 @@ def _recipe_replay_frame(self: Any, X: Any) -> Any:
     _X_for_recipes = X
     if isinstance(X, np.ndarray) and X.dtype.names is None and hasattr(self, "feature_names_in_"):
         try:
-            _X_for_recipes = pd.DataFrame(X, columns=list(self.feature_names_in_))  # copy-ok: the caller's array
+            _ro = X.view()
+            _ro.flags.writeable = False  # the replay frame shares the caller's buffer: a read-only view turns an accidental write into an error instead of a change of the caller's array
+            _X_for_recipes = pd.DataFrame(_ro, columns=list(self.feature_names_in_), copy=False)  # pandas 3 copies a 2-D ndarray by default (1.47 s for 100000 x 1000 float32); replay only reads, and a write goes through copy-on-write
         except (ValueError, TypeError) as _wrap_err:
             # A length/shape mismatch means X does not match fit-time feature_names_in_. The nameless ndarray
             # then has no column index, so every recipe that resolves its sources by name fails its
