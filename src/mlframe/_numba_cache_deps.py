@@ -10,9 +10,11 @@ the kernels that depend on it, and nothing else. Kernels reaching a callee throu
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import os
 import re
+import tempfile
 import threading
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 import logging
@@ -49,6 +51,76 @@ class _FileFacts(NamedTuple):
 
 # path -> (stamp, facts); facts are re-derived when the file's stamp moves.
 _FACTS: Dict[str, Tuple[Tuple[float, int], _FileFacts]] = {}
+
+
+#: Facts parsed by an earlier process, kept as JSON in the temp directory under ``MLFRAME_NUMBA_FACTS_CACHE`` (``0`` or empty value after the name turns it off). An entry is used only when the file's
+#: (mtime, size) still equals the stored stamp, so an edited file is parsed again and the entry replaced; reading a few hundred sources by regex cost about 0.45 s per process on one subpackage.
+_FACTS_FILE_ENV = "MLFRAME_NUMBA_FACTS_CACHE"
+_FACTS_ON_DISK: Dict[str, Any] = {}
+_FACTS_DISK_LOADED = False
+_FACTS_DISK_DIRTY = False
+
+
+def _facts_file() -> Optional[str]:
+    """The JSON file of persisted facts, or None when the persistence is turned off."""
+    raw = os.environ.get(_FACTS_FILE_ENV)
+    if raw is not None and raw.strip().lower() in ("", "0", "false", "off", "no"):
+        return None
+    if raw:
+        return raw
+    tag = hashlib.sha1(_PACKAGES["mlframe"].encode(), usedforsecurity=False).hexdigest()[:12]  # one file per source tree: two checkouts do not share facts
+    return os.path.join(tempfile.gettempdir(), f"mlframe_numba_facts_v1_{tag}.json")
+
+
+def _load_facts_from_disk() -> None:
+    """Read the persisted facts once per process; an unreadable or malformed file is ignored."""
+    global _FACTS_DISK_LOADED
+    _FACTS_DISK_LOADED = True
+    path = _facts_file()
+    if path is None:
+        return
+    try:
+        import orjson
+
+        with open(path, "rb") as f:
+            data = orjson.loads(f.read())
+        if isinstance(data, dict):
+            _FACTS_ON_DISK.update(data)
+    except (OSError, ValueError) as _exc:
+        logger.debug("persisted numba facts not loaded after %s", type(_exc).__name__)
+
+
+def _save_facts_to_disk() -> None:
+    """Write the facts of this process next to those of earlier ones (atomic replace); runs at exit when a file was parsed."""
+    path = _facts_file()
+    if path is None or not _FACTS_DISK_DIRTY:
+        return
+    try:
+        import orjson
+
+        with _LOCK:
+            merged = dict(_FACTS_ON_DISK)
+            for fpath, (stamp, facts) in _FACTS.items():
+                merged[fpath] = [stamp[0], stamp[1], sorted(facts.jit_names), [list(i) for i in facts.imports]]
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "wb") as f:
+            f.write(orjson.dumps(merged))
+        os.replace(tmp, path)
+    except (OSError, TypeError, ValueError) as _exc:
+        logger.debug("numba facts not persisted after %s", type(_exc).__name__)
+
+
+def _facts_from_disk(path: str, stamp: Tuple[float, int]) -> Optional[_FileFacts]:
+    """The persisted facts of ``path`` when its stored (mtime, size) equals ``stamp``."""
+    if not _FACTS_DISK_LOADED:
+        _load_facts_from_disk()
+    entry = _FACTS_ON_DISK.get(path)
+    try:
+        if entry is None or float(entry[0]) != stamp[0] or int(entry[1]) != stamp[1]:
+            return None
+        return _FileFacts(frozenset(entry[2]), tuple(_Import(str(i[0]), str(i[1]), str(i[2])) for i in entry[3]))
+    except (TypeError, ValueError, IndexError):
+        return None
 
 
 def _stamp(path: str) -> Optional[Tuple[float, int]]:
@@ -113,6 +185,10 @@ def _facts(path: str) -> Optional[_FileFacts]:
         cached = _FACTS.get(path)
         if cached is not None and cached[0] == stamp:
             return cached[1]
+        persisted = _facts_from_disk(path, stamp)
+        if persisted is not None:
+            _FACTS[path] = (stamp, persisted)
+            return persisted
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
@@ -137,6 +213,10 @@ def _facts(path: str) -> Optional[_FileFacts]:
                     imports.append(_Import(pieces[-1], pieces[0], target))
         facts = _FileFacts(frozenset(jit_names), tuple(imports))
         _FACTS[path] = (stamp, facts)
+        global _FACTS_DISK_DIRTY
+        if not _FACTS_DISK_DIRTY:
+            _FACTS_DISK_DIRTY = True
+            atexit.register(_save_facts_to_disk)
     return facts
 
 
