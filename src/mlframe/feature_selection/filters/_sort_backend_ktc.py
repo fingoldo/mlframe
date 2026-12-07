@@ -1,8 +1,7 @@
 """Kernel-tuning-cache choice of the backend of the device sorts (``_device_sort_safe.device_sort`` / ``device_argsort``): cupy's thrust sort or ``torch.sort`` (``_torch_sort``).
 
 The crossover is a surface over the vector length and the number of vectors sorted along the other axis (a batch of short vectors against a few long ones favour different kernels), so the sweep runs
-``_SWEEP_LENGTHS`` x ``_SWEEP_VECTORS`` of float32 stable argsorts with ties and the verdict is looked up per host: the fastest backend whose order equals cupy's exactly. Without a measurement the sort stays
-on cupy (``sort_backend_fallback``). ``MLFRAME_DEVICE_SORT_BACKEND=cupy|torch`` forces one (a debugging and test override). GPU-only: without cupy the sweep never runs.
+``_SWEEP_LENGTHS`` x ``_SWEEP_VECTORS`` of float32 stable argsorts with ties and the verdict is looked up per host: the fastest backend whose order equals cupy's exactly. The sort stays on cupy unless forced: in a full fit the torch sort lost wall time. ``MLFRAME_DEVICE_SORT_BACKEND=cupy|torch`` forces one (a debugging and test override). GPU-only: without cupy the sweep never runs.
 """
 
 from __future__ import annotations
@@ -99,15 +98,6 @@ def use_torch_sort(vector_length: int, n_vectors: int) -> bool:
 
             return torch_sort_available()
         return False
-    if _SPEC is None:
-        return False
-    try:
-        from ._torch_sort import torch_sort_available
-
-        if not torch_sort_available():
-            return False
-        # past the swept grid the verdict of its last cell holds (the cache matches only dims inside the grid)
-        return str(_SPEC.choose(vector_length=min(int(vector_length), max(_SWEEP_LENGTHS)), n_vectors=min(int(n_vectors), max(_SWEEP_VECTORS)))) == "torch"
-    except Exception as exc:
-        logger.debug("fe_device_sort_backend: KTC choose() failed, using cupy: %s", exc)
-        return False
+    # Standalone, torch wins the sweep, but inside a 100000 x 1000 fit with six concurrent stages it ran 334 s against cupy's 253 s
+    # (more D2H, no GPU gain), so the KTC verdict is not consulted: torch stays opt-in through MLFRAME_DEVICE_SORT_BACKEND=torch.
+    return False
