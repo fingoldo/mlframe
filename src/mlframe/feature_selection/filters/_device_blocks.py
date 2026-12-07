@@ -8,7 +8,8 @@ block is sized from the room under the calling thread's pool; a block that still
 from __future__ import annotations
 
 import sys
-from typing import Any, Callable, List, Sequence, Tuple
+from concurrent.futures import Future
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -77,11 +78,12 @@ def run_column_blocks_ahead(cp: Any, n_cols: int, block: int, load: Callable[[in
 
     pieces: List[Any] = []
     with ThreadPoolExecutor(max_workers=1) as pool:
-        pending = pool.submit(stage, spans[0])
+        pending: "Optional[Future[Tuple[Any, Any]]]" = pool.submit(stage, spans[0])
         i = 0
         while i < len(spans):
             span = spans[i]
             try:
+                assert pending is not None  # the block being worked was submitted one trip earlier
                 handle, event = pending.result()
                 pending = pool.submit(stage, spans[i + 1]) if i + 1 < len(spans) else None
                 cp.cuda.get_current_stream().wait_event(event)

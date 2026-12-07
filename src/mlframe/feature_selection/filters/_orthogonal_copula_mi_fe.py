@@ -389,11 +389,12 @@ def _copula_mi_batch(
         elif finite.sum() >= 2:
             u = _rank_to_uniform(col[finite])
             mask_key = np.packbits(finite).tobytes()
-            v = y_rank_by_mask.get(mask_key)
-            if v is None:
-                v = _rank_to_uniform(y_arr[finite])
+            cached = y_rank_by_mask.get(mask_key)
+            if cached is None:
+                cached = _rank_to_uniform(y_arr[finite])
                 if len(y_rank_by_mask) < 8:
-                    y_rank_by_mask[mask_key] = v
+                    y_rank_by_mask[mask_key] = cached
+            v = cached
         else:
             out[j] = 0.0
             continue
