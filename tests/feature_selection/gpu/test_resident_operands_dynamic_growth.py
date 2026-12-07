@@ -25,6 +25,7 @@ def _reset(monkeypatch, entries: int) -> None:
     R._FE_RESIDENT_OPERANDS.clear()
     R._RESIDENT_BYTES[0] = 0
     R._BIGGEST_SEEN[0] = 0
+    R._LOW_VALUE_SIGS.clear()
     ledger.reset()
     monkeypatch.setattr(R, "_MAX_ENTRIES", entries)
     monkeypatch.setattr(R, "_resident_bytes_budget", lambda _cp: 10**9)
@@ -71,6 +72,7 @@ def test_growth_probe_keeps_an_absolute_headroom(monkeypatch):
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_gpu_vram.fe_gpu_has_vram_cushion", probe)
     V._PEAK_REQUEST[0] = 0
     R._BIGGEST_SEEN[0] = 0
+    R._LOW_VALUE_SIGS.clear()
     assert R._may_grow(cp, 4096) is False
     assert seen[0][0] == 4096 + 2 * 4096 and seen[0][1].get("sizing") is True
     V._PEAK_REQUEST[0] = 10_000_000  # a stage asked for 10 MB above the cushion: that is the headroom now

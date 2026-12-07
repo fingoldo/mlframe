@@ -6,6 +6,7 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 from mlframe.feature_selection.filters import _fe_gpu_vram as V
+from mlframe.feature_selection.filters._device_budget import with_margin
 from mlframe.feature_selection.filters import _fe_resident_operands as R
 
 try:
@@ -25,6 +26,12 @@ class _FakeCard:
         monkeypatch.setattr(cp.cuda.runtime, "memGetInfo", lambda: (self.free, self.total))
         monkeypatch.setattr(V, "_own_pool_free_bytes", lambda: 0)
         monkeypatch.setattr(V, "_release_own_pool", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _extra_free_floor(monkeypatch):
+    """The extra free floor is 1 GB for these tests, so the cushion the cases are built around exists (the default is 0)."""
+    monkeypatch.setenv("MLFRAME_FE_GPU_MIN_FREE_MB", "1024")
 
 
 def _only(monkeypatch, releasers: dict) -> None:
@@ -47,7 +54,7 @@ def test_caches_release_before_a_supplied_probe_is_declined(monkeypatch):
 
     _only(monkeypatch, {"c": release})
     assert V.fe_gpu_has_vram_cushion(200 << 20, free_b=card.free, total_b=total) is True
-    assert asked == [(200 << 20) + (100 << 20)]
+    assert asked == [with_margin(200 << 20) + (100 << 20)]
 
 
 def test_a_cache_whose_bytes_never_reach_the_device_leaves_the_dispatch_declined(monkeypatch):

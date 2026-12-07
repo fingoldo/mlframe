@@ -19,8 +19,10 @@ GB = 1024 * MB
 
 
 @pytest.fixture()
-def vram():
-    """Fresh import of the cushion module with the once-per-process pool flag and the OOM cooldown re-armed each test."""
+def vram(monkeypatch):
+    """Fresh import of the cushion module with the once-per-process pool flag and the OOM cooldown re-armed each test; the extra free floor is set to 1 GB so the mechanism tests below see a
+    cushion (the default is 0: a dispatch is judged from its own bytes, see the tests at the end of the file)."""
+    monkeypatch.setenv("MLFRAME_FE_GPU_MIN_FREE_MB", "1024")
     m = importlib.import_module(MOD)
     m._reset_fe_gpu_pool_limit_flag()
     m._reset_gpu_oom_cooldown()
@@ -149,18 +151,6 @@ def test_env_override_min_free_mb(monkeypatch, vram):
     vram._reset_gpu_oom_cooldown()
     monkeypatch.setenv("MLFRAME_FE_GPU_MIN_FREE_MB", "512")  # require 0.5 GB
     assert vram.fe_gpu_has_vram_cushion(0) is True  # 1.5 GB >= 0.5 GB
-
-
-@pytest.mark.gpu
-def test_tiny_card_fraction_clamps_cushion(monkeypatch, vram):
-    """On a hypothetical tiny card the cushion is min(abs floor, 50% of total), never > half the card."""
-    pytest.importorskip("cupy")
-    # total 1 GB -> tiny cushion = min(1 GB, 0.5 GB) = 0.5 GB; 0.6 GB free passes despite < 1 GB abs floor.
-    _patch_meminfo(monkeypatch, free_b=600 * MB, total_b=1 * GB)
-    assert vram.fe_gpu_has_vram_cushion(0) is True
-    # 4 GB card keeps the FULL 1 GB floor (clamp does not bite): 0.9 GB free -> declined.
-    _patch_meminfo(monkeypatch, free_b=900 * MB, total_b=4 * GB)
-    assert vram.fe_gpu_has_vram_cushion(0) is False
 
 
 def test_permissive_when_cupy_import_fails(monkeypatch, vram):
@@ -345,9 +335,34 @@ def test_pool_cap_honours_the_requested_fraction_on_an_empty_card(monkeypatch, v
 
 
 def test_cushion_bytes_shared_by_both_mechanisms(vram):
-    """Both the per-dispatch cushion gate and the pool-cap must agree on the SAME cushion definition."""
-    total_b = 4 * GB
-    assert vram._cushion_bytes(total_b) == min(vram._min_free_mb() * MB, int(total_b * vram._TINY_CARD_CUSHION_FRACTION))
+    """Both the per-dispatch cushion gate and the pool-cap must agree on the SAME cushion definition: the extra free floor of the knob, no share of the card."""
+    assert vram._cushion_bytes(4 * GB) == vram._min_free_mb() * MB
+    assert vram._cushion_bytes(16 * GB) == vram._min_free_mb() * MB
+
+
+def test_default_extra_floor_is_zero(monkeypatch):
+    """Without the knob nothing is kept free beside what a dispatch needs."""
+    monkeypatch.delenv("MLFRAME_FE_GPU_MIN_FREE_MB", raising=False)
+    m = importlib.import_module(MOD)
+    assert m._cushion_bytes(4 * GB) == 0
+
+
+@pytest.mark.gpu
+def test_default_judges_a_dispatch_from_its_own_bytes(monkeypatch):
+    """With 1063 MiB free a 43 MiB dispatch runs (the old fixed gigabyte declined it); a dispatch whose bytes plus the margin (a tenth and 5 MB) exceed the free memory is declined."""
+    pytest.importorskip("cupy")
+    monkeypatch.delenv("MLFRAME_FE_GPU_MIN_FREE_MB", raising=False)
+    m = importlib.import_module(MOD)
+    m._reset_fe_gpu_pool_limit_flag()
+    m._reset_gpu_oom_cooldown()
+    try:
+        _patch_meminfo(monkeypatch, free_b=1063 * MB, total_b=4 * GB)
+        assert m.fe_gpu_has_vram_cushion(43 * MB, sizing=True) is True
+        assert m.fe_gpu_has_vram_cushion(int(1063 * MB / 1.1) - 5 * MB, sizing=True) is True
+        assert m.fe_gpu_has_vram_cushion(1000 * MB, sizing=True) is False  # 1000 MB plus a tenth and 5 MB is 1105 MB
+    finally:
+        m._reset_fe_gpu_pool_limit_flag()
+        m._reset_gpu_oom_cooldown()
 
 
 @pytest.mark.gpu

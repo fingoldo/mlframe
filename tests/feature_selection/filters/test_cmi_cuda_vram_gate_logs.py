@@ -29,7 +29,7 @@ def test_vram_cap_exceeded_logs_warning(monkeypatch, caplog):
     monkeypatch.setitem(sys.modules, "cupy", _fake_cupy(1 << 30, 4 << 30))
     with caplog.at_level(logging.WARNING, logger=_cmi_cuda.logger.name):
         assert _cmi_cuda._vram_guard_passes(10_000_000, 100, 8) is False
-    assert any("over the" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
+    assert any("more than the" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
 
 
 def test_vram_cushion_declined_logs_warning(monkeypatch, caplog):

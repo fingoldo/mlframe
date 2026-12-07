@@ -65,6 +65,6 @@ def test_the_block_width_halves_until_the_working_set_fits(monkeypatch):
     import mlframe.feature_selection.filters._fe_gpu_vram as V
 
     monkeypatch.setattr(B, "_BLOCK_COLS", None)
-    monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda nbytes: nbytes <= 5 * 1000 * 8 * 22)
+    monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda nbytes, **_k: nbytes <= 5 * 1000 * 8 * 22)
     assert B._column_block_width(1000, 9) == 4
     assert B._column_block_width(1000, 3) == 3
