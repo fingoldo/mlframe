@@ -45,6 +45,62 @@ def run_column_blocks(cp: Any, n_cols: int, block: int, work: Callable[[int, int
     return pieces
 
 
+def run_column_blocks_ahead(cp: Any, n_cols: int, block: int, load: Callable[[int, int], Any], work: Callable[[int, int, Any], Any]) -> List[Any]:
+    """``[work(lo, hi, load(lo, hi)), ...]`` over consecutive column blocks, with the load (the host copy and upload) of block ``i + 1`` running on a second thread and stream while ``work`` runs block ``i``.
+
+    The blocks are half the width :func:`run_column_blocks` would take, so the block being worked and the one being loaded hold together what one block held (no growth of the device share). ``load`` must not touch
+    state ``work`` writes; ``work`` runs on the calling thread and stream, after the stream waits for the load's event. A block that runs out of device memory ends the overlap: the remaining columns run one block at
+    a time through :func:`run_column_blocks`."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ._device_sort_safe import _current_pool
+    from ._edge_pool import _capture_device_scope
+
+    width = max(1, min(int(n_cols), int(block) // 2))
+    spans = [(lo, min(int(n_cols), lo + width)) for lo in range(0, int(n_cols), width)]
+
+    def serial(first: int) -> List[Any]:
+        """The columns from ``first`` on, one block at a time."""
+        return run_column_blocks(cp, int(n_cols) - first, width, lambda a, b: work(first + a, first + b, load(first + a, first + b)))
+
+    if len(spans) < 2:
+        return serial(0)
+    scope = _capture_device_scope()
+
+    def stage(span: Tuple[int, int]) -> Tuple[Any, Any]:
+        """The loaded block of ``span`` and the event that marks its upload complete, made on the second stream."""
+        with scope():
+            with cp.cuda.Stream(non_blocking=True) as stream:
+                handle = load(span[0], span[1])
+                event = stream.record()
+            return handle, event
+
+    pieces: List[Any] = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(stage, spans[0])
+        i = 0
+        while i < len(spans):
+            span = spans[i]
+            try:
+                handle, event = pending.result()
+                pending = pool.submit(stage, spans[i + 1]) if i + 1 < len(spans) else None
+                cp.cuda.get_current_stream().wait_event(event)
+                pieces.append(work(span[0], span[1], handle))
+                i += 1
+            except cp.cuda.memory.OutOfMemoryError:
+                if pending is not None:
+                    try:
+                        pending.result()
+                    except cp.cuda.memory.OutOfMemoryError:
+                        pass
+                handle = None
+                for pool_ in (_current_pool(cp), cp.get_default_memory_pool()):
+                    if pool_ is not None:
+                        pool_.free_all_blocks()
+                return pieces + serial(span[0])
+    return pieces
+
+
 def item_blocks(cp: Any, n_items: int, bytes_per_item: int, cap_bytes: int = 256 << 20) -> List[Tuple[int, int]]:
     """Consecutive ``(lo, hi)`` blocks over ``n_items`` independent rows (or columns) of ``bytes_per_item`` device bytes each: a block holds at most ``cap_bytes`` and what fits, with its margin, the room
     under the calling thread's pool (``device_room``), and at least one item. The twins that take a whole ``(rows, columns)`` operand run their kernel once per block and join the pieces in order."""

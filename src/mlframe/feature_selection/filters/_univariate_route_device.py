@@ -8,6 +8,7 @@ block and routed by the batched device router; a column the device cannot route 
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any, Sequence
 
 import numpy as np
@@ -165,7 +166,7 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
     try:
         import cupy as cp
 
-        from ._device_blocks import first_block, run_column_blocks
+        from ._device_blocks import first_block, run_column_blocks, run_column_blocks_ahead
         from ._fe_gpu_batch._devices import crit_float_dtype
         from .hermite_fe.shared import robust_axis_enabled as _robust_axis_enabled
 
@@ -176,13 +177,21 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
         degs = [int(d) for d in degrees]
         n = len(X)
 
-        def block(lo: int, hi: int) -> "dict[str, dict[str, np.ndarray]]":
-            """The cells of the columns ``lo:hi``."""
-            return _block_cells(cp, _upload_columns(cp, columns[lo:hi], dt, X, names[lo:hi]), names[lo:hi], [chosen[c] for c in names[lo:hi]], degs, code, robust)
+        def load(lo: int, hi: int) -> Any:
+            """The resident block of the columns ``lo:hi``."""
+            return _upload_columns(cp, columns[lo:hi], dt, X, names[lo:hi])
+
+        def block(lo: int, hi: int, dev: Any) -> "dict[str, dict[str, np.ndarray]]":
+            """The cells of the columns ``lo:hi`` held in the resident block ``dev``."""
+            return _block_cells(cp, dev, names[lo:hi], [chosen[c] for c in names[lo:hi]], degs, code, robust)
 
         multiple = len(degs) + 6
         merged: "dict[str, dict[str, np.ndarray]]" = {}
-        for piece in run_column_blocks(cp, len(names), first_block(cp, n, len(names), np.dtype(dt).itemsize, multiple), block):
+        first = first_block(cp, n, len(names), np.dtype(dt).itemsize, multiple)
+        # MLFRAME_BLOCKS_AHEAD=1 loads block i + 1 on a second stream while block i runs. Measured 2026-12-07 at 100000 x 200 (whole function 0.27 to 0.29 s serial, 0.28 to 0.29 s overlapped, the same cells,
+        # pool 792 against 437 MB): no gain, so the one-block-at-a-time route stays the default.
+        runner = run_column_blocks_ahead if os.environ.get("MLFRAME_BLOCKS_AHEAD", "0") == "1" else (lambda c, k, b, ld, wk: run_column_blocks(c, k, b, lambda lo, hi: wk(lo, hi, ld(lo, hi))))
+        for piece in runner(cp, len(names), first, load, block):
             merged.update(piece)
         return {c: cells for c, cells in merged.items() if len(cells) == len(degs)}  # a column missing a cell is left to the host path
     except Exception as exc:
