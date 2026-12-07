@@ -17,9 +17,9 @@
 | TODO | CORE-10 | P3 | Per-call psutil `cpu_count` in resolver helpers |  |
 | TODO | CORE-11 | P3 | Recipe replay wraps the caller's ndarray in a DataFrame per transform |  |
 | DONE | GPU-1 | P2 | Device argsort of 2-D blocks is a Python loop of one cupy sort per vector | 353ed9e70, fa777a48a: fused packed argsort, 243.2 s on against 255.5 s off (100000 x 1000, two runs each), nvprof counters at the bandwidth floor |
-| TODO | GPU-2 | P2 | Raw cupy sorts bypass the OOM guard; redundant int64 copy and a per-call recomputed sort |  |
+| DONE | GPU-2 | P2 | Raw cupy sorts bypass the OOM guard; redundant int64 copy and a per-call recomputed sort | guarded wrappers, test added |
 | DONE | GPU-3 | P2 | Two device-to-host syncs per column block where the comment promises one | 3b6dacfc9: ok flags and level counts read back in one transfer |
-| TODO | GPU-4 | P2 | Pool cache released on every call; the bootstrap walk re-uploads the matrix the tied path already holds on the device |  |
+| REJECTED | GPU-4 | P2 | Pool cache released on every call; the bootstrap walk re-uploads the matrix the tied path already holds on the device | upload_block already used, claim refuted by reading |
 | TODO | GPU-5 | P3 | Per-sub-block allocations in the tied replicate loop |  |
 | TODO | GPU-6 | P3 | Launch geometry hard-coded behind `launch-ok` markers |  |
 | TODO | GPU-7 | P3 | Docstring contradicts the default of the free-VRAM floor |  |

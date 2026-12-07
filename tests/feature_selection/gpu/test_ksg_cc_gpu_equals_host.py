@@ -57,3 +57,18 @@ def test_crit_dtype_build_keeps_the_ranking_on_continuous_columns():
     f32 = mi_cc_columns_gpu(X, y, 3, np.asarray(_psi_table(n)), real=np.float32)
     assert np.allclose(f32, host, rtol=0, atol=1e-4)
     assert np.array_equal(np.argsort(-f32), np.argsort(-host))
+
+
+def test_continuous_ksg_sorts_go_through_the_guarded_wrappers(monkeypatch):
+    """The three sorts of the continuous-target KSG run through ``device_argsort`` / ``device_sort`` (a short pool raises instead of thrust aborting the process)."""
+    import mlframe.feature_selection.filters._ksg_cc_gpu as mod
+
+    seen = []
+    real_a, real_s = mod.device_argsort, mod.device_sort
+    monkeypatch.setattr(mod, "device_argsort", lambda *a, **k: seen.append("argsort") or real_a(*a, **k))
+    monkeypatch.setattr(mod, "device_sort", lambda *a, **k: seen.append("sort") or real_s(*a, **k))
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((600, 3)).astype(np.float32)
+    y = (X[:, 0] + 0.2 * rng.standard_normal(600)).astype(np.float32)
+    mod.mi_cc_columns_gpu(X, y, 3, _psi_table(700))
+    assert seen.count("argsort") == 2 and seen.count("sort") == 1
