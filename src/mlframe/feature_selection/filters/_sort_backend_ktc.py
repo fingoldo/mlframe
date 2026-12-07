@@ -21,6 +21,7 @@ _SALT = 1
 
 def sort_backend_fallback(vector_length: int, n_vectors: int) -> str:
     """Pre-sweep fallback: cupy, the backend every host has."""
+    del vector_length, n_vectors  # the tuner passes its axes; the answer does not depend on them
     return "cupy"
 
 
@@ -91,6 +92,7 @@ except Exception as e:
 
 def use_torch_sort(vector_length: int, n_vectors: int) -> bool:
     """Whether a sort of ``n_vectors`` vectors of ``vector_length`` elements runs through torch: the env override, else the per-host cache, else cupy."""
+    del vector_length, n_vectors  # the cache verdict is not consulted (see below), so the answer does not depend on the shape
     forced = os.environ.get("MLFRAME_DEVICE_SORT_BACKEND", "").strip().lower()
     if forced in ("cupy", "torch"):
         if forced == "torch":
