@@ -15,7 +15,7 @@ Statuses: **RESOLVED** (done; the note names the test, file or commit that pins 
 
 | Status | Report | Findings | Area |
 |---|---|---|---|
-| **PARTIAL** (sweep 2026-11-18, was OPEN: 13 of the 15 findings are RESOLVED / DOC / NOT A DEFECT in the report; L-07 and L-08 stay PARTIAL (rows below)) | [01_fe_followups_low_hanging.md](01_fe_followups_low_hanging.md) | 15 | offset-product stage cost, dispatch, warm-up, fuzz coverage, feature scale, float64 copies |
+| **CLOSED** (2026-12-07: 13 of the 15 findings are RESOLVED / DOC / NOT A DEFECT in the report; L-07 and L-08 were closed on 2026-12-06 (rows below)) | [01_fe_followups_low_hanging.md](01_fe_followups_low_hanging.md) | 15 | offset-product stage cost, dispatch, warm-up, fuzz coverage, feature scale, float64 copies |
 
 ### `01_fe_followups_low_hanging.md`
 
