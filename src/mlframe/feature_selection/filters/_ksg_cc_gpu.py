@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from ._device_sort_safe import device_argsort, device_sort
+
 MAX_K = 16
 #: Points per x strip of the radius search (padding of the last strip sorts to the end as +inf and is never reached by the y window).
 STRIP = 64
@@ -134,7 +136,7 @@ def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.nd
         raise ValueError("ksg device route: k above MAX_K or too few rows")
     Xd = cp.asarray(np.ascontiguousarray(X.T), dtype=real)  # (p, n)
     yd = cp.asarray(y, dtype=real)
-    order = cp.argsort(Xd, axis=1).astype(cp.int64)
+    order = device_argsort(Xd, axis=1).astype(cp.int64, copy=False)  # guarded: a short pool raises OutOfMemoryError where thrust would abort the process
     xs = cp.take_along_axis(Xd, order, axis=1)
     ys = yd[order]
     radius = cp.empty((p, n), dtype=real)
@@ -143,11 +145,11 @@ def mi_cc_columns_gpu(X: np.ndarray, y: np.ndarray, n_neighbors: int, psi: np.nd
     S = (n + B - 1) // B
     pad = S * B - n
     ys_pad = cp.pad(ys, ((0, 0), (0, pad)), constant_values=np.inf).reshape(p, S, B)
-    within = cp.argsort(ys_pad, axis=2)
+    within = device_argsort(ys_pad, axis=2)
     sy = cp.ascontiguousarray(cp.take_along_axis(ys_pad, within, axis=2))
     sp = cp.ascontiguousarray((within + (cp.arange(S, dtype=within.dtype) * B)[None, :, None]).astype(cp.int32))
     kernel_radii(cp, real)(grid, (_THREADS,), (xs, ys, sy, sp, order, np.int32(n), np.int32(p), np.int32(k), np.int32(B), np.int32(S), radius))  # launch-ok: one thread per (column, point)
-    ysorted = cp.sort(yd)
+    ysorted = device_sort(yd)
     out = cp.zeros(p, dtype=cp.float64)  # Intentional float64: digamma sums
     psi_d = cp.asarray(psi, dtype=cp.float64)  # Intentional float64: digamma table
     kernel_marginals(cp, real)(grid, (_THREADS,), (xs, Xd, ysorted, yd, radius, psi_d, np.int32(n), np.int32(p), out))  # launch-ok: one thread per (column, point)

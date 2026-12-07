@@ -246,18 +246,17 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
     ``pre`` maps a scorer name to this column's per-bootstrap values when those were computed for all columns together (:func:`_batched_bootstrap_values`).
     """
     per_scorer = {}
+    pending = [s for s in SCORER_NAMES if not (pre is not None and s in pre)]
+    # Intentional float64: bootstrap accumulator kept f64 (exact resample statistics)
+    values = {s: np.empty(len(boot_idx), dtype=np.float64) for s in pending}
+    for b, idx in enumerate(boot_idx):
+        if not pending:
+            break
+        xb, yb = x_full[idx], y_arr[idx]  # the resample is gathered once per bootstrap draw and shared by the scorers
+        for s in pending:
+            values[s][b] = scorer_call(s, xb, yb, int(random_state) + b)
     for s in SCORER_NAMES:
-        if pre is not None and s in pre:
-            per_scorer[s] = _compute_lcb(pre[s])
-            continue
-        # Intentional float64: bootstrap accumulator kept f64 (exact resample statistics)
-        vals = np.empty(len(boot_idx), dtype=np.float64)
-        for b, idx in enumerate(boot_idx):
-            vals[b] = scorer_call(
-                s, x_full[idx], y_arr[idx],
-                int(random_state) + b,
-            )
-        per_scorer[s] = _compute_lcb(vals)
+        per_scorer[s] = _compute_lcb(values[s] if s in values else (pre or {})[s])
     return per_scorer
 
 

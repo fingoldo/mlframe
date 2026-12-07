@@ -110,7 +110,8 @@ def _ksg_mi_batch_with_missing(X: np.ndarray, y: np.ndarray, finite: np.ndarray,
     for j in np.flatnonzero(~complete):
         rows = finite[:, j]
         if int(rows.sum()) >= n_neighbors + 2:
-            out[j] = _ksg_mi_batch(X[rows][:, [j]], y[rows], n_neighbors=n_neighbors, random_state=random_state)[0]
+            column = np.ascontiguousarray(X[rows, j][:, None])  # one column of the kept rows, not every column of them first (X[rows][:, [j]] copied n x p per incomplete column)
+            out[j] = _ksg_mi_batch(column, y[rows], n_neighbors=n_neighbors, random_state=random_state)[0]
     return out
 
 

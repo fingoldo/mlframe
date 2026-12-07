@@ -99,3 +99,15 @@ def test_unchanged_attributes_stay_untouched():
     base = snapshot(est)
     merge_stage_state(est, base, [private_copy(est), private_copy(est)])
     assert vars(est) == before
+
+
+def test_appended_since_name_lists_use_set_lookup_and_keep_order():
+    """Appended names missing from the rebuilt list survive in order; a name the rebuild kept is dropped; mixed items still go through the element comparison."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_concurrency import _appended_since
+
+    before = ["a", "b"]
+    held = ["a", "b", "x", "y", "z"]
+    assert _appended_since(held, before, ["a", "y", "q"]) == ["x", "z"]
+    big = [f"f{i}" for i in range(5000)]
+    assert _appended_since([*before, "n1", "f7", "n2"], before, big) == ["n1", "n2"]
+    assert _appended_since(["a", "b", 3], before, [3.0]) == []  # a non-string item: the element comparison (3 == 3.0)

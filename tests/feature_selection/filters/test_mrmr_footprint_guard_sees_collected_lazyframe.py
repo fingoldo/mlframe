@@ -21,10 +21,10 @@ def _stub():
 
 def test_lazyframe_is_checked_against_free_ram_after_collect(monkeypatch):
     """With almost no free RAM a collected lazy frame is refused, as an eager frame of the same size would be."""
-    import psutil
+    import mlframe.system as system
 
     monkeypatch.setattr(vt, "_snapshot_fit_dtypes", lambda self, X: None)
-    monkeypatch.setattr(psutil, "virtual_memory", lambda: types.SimpleNamespace(available=1000))
+    monkeypatch.setattr(system, "host_memory", lambda: (1000, 8_000_000))
     lf = pl.DataFrame({"a": np.arange(100.0), "b": np.arange(100.0)}).lazy()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

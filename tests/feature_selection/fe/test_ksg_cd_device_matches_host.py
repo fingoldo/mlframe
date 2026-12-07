@@ -117,3 +117,21 @@ def test_one_byte_class_labels_give_the_four_byte_values(monkeypatch):
         got = gpu.mi_cd_columns_device(X, d, int(d.max()) + 1, 3)
         assert want is not None and got is not None
         np.testing.assert_array_equal(got, want)
+
+
+def test_float32_pass_redo_columns_are_read_in_one_transfer(monkeypatch):
+    """Tied columns that float32 cannot hold are rescored in double precision; the scores equal the double-precision pass and the redo sums of every block come back in one read."""
+    X, d = _block(6000, 3, 8, 2)
+    X[:, 1::2] = np.round(X[:, 1::2], 2)  # heavy ties: the float32 pass flags these columns for redo
+    X = np.ascontiguousarray(X)
+    k = int(d.max()) + 1
+    monkeypatch.setenv("MLFRAME_KSG_F32", "0")
+    want = gpu.mi_cd_columns_device(X, d, k, 3)
+    monkeypatch.setenv("MLFRAME_KSG_F32", "1")
+    calls = []
+    real = cp.asnumpy
+    monkeypatch.setattr(cp, "asnumpy", lambda a, *args, **kw: (calls.append(int(a.size)), real(a, *args, **kw))[1])
+    got = gpu.mi_cd_columns_device(X, d, k, 3)
+    assert got is not None and want is not None
+    np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-6)
+    assert len(calls) in (2, 3), calls  # the flags and float32 sums in one read, the redo sums in one read, nothing per block

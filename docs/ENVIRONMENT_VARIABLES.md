@@ -105,6 +105,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_CYCLICAL_PAR_THRESHOLD` | `1000000` | [src/mlframe/feature_engineering/basic.py](../src/mlframe/feature_engineering/basic.py#L32) |
 | `MLFRAME_DCOR_DEVICE` | `'1'` | [src/mlframe/feature_selection/filters/_dcor_gpu.py](../src/mlframe/feature_selection/filters/_dcor_gpu.py#L124) |
 | `MLFRAME_DETECT_HEAVY_TAIL_NJIT_MAX_N` | `3000` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_robust.py#L133) |
+| `MLFRAME_DEVICE_SORT_BACKEND` | `''` | [src/mlframe/feature_selection/filters/_sort_backend_ktc.py](../src/mlframe/feature_selection/filters/_sort_backend_ktc.py#L95) |
 | `MLFRAME_DISABLE_BATCHED_PREPROCESS_SCAN` | — | [src/mlframe/training/preprocessing.py](../src/mlframe/training/preprocessing.py#L439) |
 | `MLFRAME_DISABLE_COMPOSITE` | — | [src/mlframe/training/core/_phase_config_setup.py](../src/mlframe/training/core/_phase_config_setup.py#L119) |
 | `MLFRAME_DISABLE_GPU` | `''` | [src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py](../src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py#L33) |

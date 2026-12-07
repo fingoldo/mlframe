@@ -197,8 +197,9 @@ def use_device_tied(n_rows: int, *, operands: object = None) -> bool:
 
 
 #: Rows from which the device counting sort is the fallback choice. Measured on the GTX 1050 Ti (856 rounding / digit / raw columns, 10 resamples of 80%):
-#: 100000 rows host 2.98 s, device 1.75 s.
-DEVICE_TIED_MIN_ROWS = 30_000
+#: 100000 rows host 2.98 s, device 1.75 s. Crossover re-measured 2026-12-07 (300 rounded columns, 10 resamples of 80%, min of 3, host / device seconds): 10000 rows 0.068 / 0.044,
+#: 20000 0.168 / 0.081, 30000 0.238 / 0.124, 50000 0.486 / 0.213, 100000 1.209 / 0.496: the device wins from 10000 rows, so the pre-sweep floor sits there.
+DEVICE_TIED_MIN_ROWS = 10_000
 _SALT = 1
 
 
@@ -287,19 +288,22 @@ def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]
 
     n, w = int(dev.shape[0]), int(dev.shape[1])
     rk = cp.empty((w, n), dtype=cp.int32)
-    n_levels = np.zeros(w, dtype=np.int64)
-    ok = np.zeros(w, dtype=bool)
+    ok_dev = cp.zeros(w, dtype=cp.bool_)
+    top_dev = cp.zeros(w, dtype=cp.int32)  # the highest dense rank of every column: the read-back is one transfer after the last sub-block, not two syncs per sub-block
     for c0 in range(0, w, _RANK_SUB_BLOCK):
         c1 = min(w, c0 + _RANK_SUB_BLOCK)
         v = cp.ascontiguousarray(dev[:, c0:c1].T)
-        ok[c0:c1] = cp.asnumpy(cp.isfinite(v).all(axis=1))
+        ok_dev[c0:c1] = cp.isfinite(v).all(axis=1)
         order = device_argsort(v, axis=1)
         srt = cp.take_along_axis(v, order, axis=1)
         level = cp.zeros(v.shape, dtype=cp.int32)
         level[:, 1:] = cp.cumsum(srt[:, 1:] != srt[:, :-1], axis=1, dtype=cp.int32)
         rows = (order + cp.arange(c1 - c0, dtype=order.dtype)[:, None] * n).ravel()  # the flat positions of the sorted values in the block's rows of ``rk``
         rk[c0:c1].reshape(-1)[rows] = level.ravel()
-        n_levels[c0:c1] = cp.asnumpy(level[:, -1]).astype(np.int64) + 1
+        top_dev[c0:c1] = level[:, -1]
+    both = cp.asnumpy(cp.concatenate([ok_dev.astype(cp.int32), top_dev]))  # one transfer for both vectors
+    ok = both[:w].astype(bool)
+    n_levels = both[w:].astype(np.int64) + 1
     return rk, n_levels, ok
 
 
@@ -369,19 +373,26 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
             res = cp.zeros((n_rep, local.size), dtype=cp.float64)  # Intentional float64: MI statistic matrix
             sub = int(max(_MIN_SUB_BLOCK, min(local.size, _GATHER_BYTES // max(1, 2 * n_rep * m_max))))
             c_lo = 0
+            lv_buf = part_buf = None  # one gather buffer and one result buffer per column block, sliced per sub-block (the first sub-block is the widest)
             while c_lo < local.size:
                 c_hi = min(local.size, c_lo + sub)
                 try:
                     # the rank of every draw, gathered once per (column, resample) by cheap parallel gathers: the kernel then reads its draws in order instead of
                     # chasing idx -> rank -> level table per draw (the load efficiency of the in-kernel gather was 15 percent)
-                    lv = cp.empty((c_hi - c_lo, n_rep, m_max), dtype=cp.int16)
+                    if lv_buf is None or lv_buf.shape[0] < c_hi - c_lo:
+                        lv_buf = None
+                        lv_buf = cp.empty((c_hi - c_lo, n_rep, m_max), dtype=cp.int16)
+                    lv = lv_buf[: c_hi - c_lo]  # a leading slice of a C-contiguous array stays contiguous
                     cp.take(rk_dev[c_lo:c_hi], idx, axis=1, out=lv)  # one launch for the whole sub-block of columns
                 except cp.cuda.memory.OutOfMemoryError:
                     if sub <= _MIN_SUB_BLOCK:
                         raise
                     sub = max(_MIN_SUB_BLOCK, sub // 2)
                     continue
-                part = cp.zeros((n_rep, c_hi - c_lo), dtype=cp.float64)  # Intentional float64: MI statistic matrix
+                if part_buf is None or part_buf.size < n_rep * (c_hi - c_lo):
+                    part_buf = cp.empty(n_rep * (c_hi - c_lo), dtype=cp.float64)  # Intentional float64: MI statistic matrix
+                part = part_buf[: n_rep * (c_hi - c_lo)].reshape(n_rep, c_hi - c_lo)
+                part.fill(0.0)
                 kernel(
                     ((c_hi - c_lo) * n_rep,), (width,),
                     (rk_dev[c_lo:c_hi], idx, binpos, ycode, lv, y_draws, lens, nl_dev[c_lo:c_hi], np.int64(n), np.int32(m_max), np.int32(n_rep), np.int32(n_bins), np.int32(n_classes), part),

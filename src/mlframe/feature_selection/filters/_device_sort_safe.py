@@ -221,6 +221,8 @@ def ensure_sort_headroom(a: Any) -> None:
 #: at 300000 rows (32 columns: 103 ms against 19 ms, 1.6 times at 100000 rows) and faster than them below ~50000 rows, where a launch per column costs more than it saves; results are identical,
 #: ties included.
 _PER_VECTOR_SORT_MIN_LEN = 80_000
+#: Longest vector the packed single-sort route takes: at 300000 rows it is level with the per-vector sorts (21.3 ms against 23.0 for 32 columns) and costs 24 bytes per element, so the loop keeps it.
+_PACKED_MAX_LEN = 200_000
 
 
 def _vectors_of(a: Any, axis: int) -> "tuple[int, int] | None":
@@ -245,11 +247,43 @@ def _sorted_per_vector(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
     return out
 
 
+def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
+    """The result of ``torch.sort`` (see ``_torch_sort``) when the kernel-tuning cache chooses it for this shape, else ``None`` (cupy sorts)."""
+    if getattr(a, "ndim", 0) not in (1, 2) or not getattr(a, "size", 0):
+        return None
+    length = int(a.shape[axis % a.ndim])
+    from ._sort_backend_ktc import use_torch_sort
+
+    if not use_torch_sort(length, int(a.size) // max(1, length)):
+        return None
+    from ._torch_sort import torch_sorted
+
+    return torch_sorted(cp, a, axis, argsort)
+
+
+def _packed_route(cp: Any, a: Any, axis: int) -> Any:
+    """The order of the rows of the C-contiguous float32 matrix ``a`` from one packed radix sort (``packed_f32_argsort``) when ``a`` is sorted along its last axis, the sort is not longer than ``_PACKED_MAX_LEN`` (above it
+    the per-vector sorts win) and the card holds the keys (24 bytes per element beside the sort's own temporaries); ``None`` otherwise (the per-vector sorts run). ``MLFRAME_PACKED_SORT_ROUTE=0`` turns the route off (an A/B override)."""
+    if os.environ.get("MLFRAME_PACKED_SORT_ROUTE", "1").strip() == "0" or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
+        return None
+    if 24 * int(a.size) > device_room(cp) // 2:
+        return None
+    return packed_f32_argsort(cp, a)
+
+
 def device_argsort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     """``cupy.argsort(a, axis, **kwargs)`` that raises ``OutOfMemoryError`` instead of aborting when the pool is short."""
     import cupy as cp
 
+    if not kwargs and _vectors_of(a, axis) is not None:
+        packed = _packed_route(cp, a, axis)  # outside ``sort_room``: the packed sort takes the pool's lock itself, and the lock is not reentrant
+        if packed is not None:
+            return packed
     with sort_room(a):
+        if not kwargs:
+            routed = _torch_route(cp, a, axis, True)
+            if routed is not None:
+                return routed
         if not kwargs and _vectors_of(a, axis) is not None:
             return _sorted_per_vector(cp, a, axis, True)
         return cp.argsort(a, axis=axis, **kwargs)
@@ -260,6 +294,10 @@ def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     import cupy as cp
 
     with sort_room(a):
+        if not kwargs:
+            routed = _torch_route(cp, a, axis, False)
+            if routed is not None:
+                return routed
         if not kwargs and _vectors_of(a, axis) is not None:
             return _sorted_per_vector(cp, a, axis, False)
         return cp.sort(a, axis=axis, **kwargs)
@@ -290,7 +328,48 @@ device_quantile = _guarded("quantile")
 __all__ = ["release_cached_blocks", "releases_cached_blocks", "device_argsort", "device_median", "device_percentile", "device_quantile", "device_sort", "device_unique", "ensure_sort_headroom", "sort_room"]
 
 
+_PACK_KERNELS: "dict[Any, tuple]" = {}
+
+
+def _pack_kernels(cp: Any) -> tuple:
+    """The two elementwise kernels of :func:`packed_f32_argsort`, compiled once per process: one that writes the packed 64-bit key of every element in a single coalesced pass (four bytes read and eight written
+    per element, where the unfused cupy expression made eleven passes and as many temporaries) and one that reads the row id back from a sorted key."""
+    got = _PACK_KERNELS.get(cp)
+    if got is None:
+        pack = cp.ElementwiseKernel(
+            "float32 x, int64 rows, int32 row_bits",
+            "uint64 out",
+            """
+            unsigned int b = isnan(x) ? 0x7FC00000u : __float_as_uint(x + 0.0f);  // + 0.0 turns -0.0 into 0.0: equal values tie by row, as a numeric sort does; every NaN is one key above +inf (last, as in a numeric sort)
+            unsigned long long key = (unsigned long long)(b ^ ((b >> 31) ? 0xFFFFFFFFu : 0x80000000u));
+            long long col = i / rows;
+            out = ((unsigned long long)col << (32 + row_bits)) | (key << row_bits) | (unsigned long long)(i - col * rows);
+            """,
+            "mlframe_pack_f32_key",
+        )
+        unpack = cp.ElementwiseKernel("uint64 p, uint64 mask", "int64 o", "o = (long long)(p & mask)", "mlframe_unpack_row_id")
+        got = _PACK_KERNELS[cp] = (pack, unpack)
+    return got
+
+
 def packed_f32_argsort(cp: Any, xd: Any) -> Any:
+    """``(width, rows)`` int64 stable ascending row order of every row of the finite float32 matrix ``xd``, from ONE radix sort of 64-bit keys ``column | order-preserving value bits | row id``: the columns stay in
+    contiguous segments and the low bits of the sorted keys are the row ids (ties in row order, as a stable sort; ``-0.0`` is read as ``0.0``). The keys are built and unpacked by one fused kernel each, so the sort
+    is the only multi-pass step (``packed_f32_argsort_v1`` is the unfused cupy expression this replaced: 12.1 ms against 7 ms for 32 columns at 100000 rows). ``None`` when the three fields do not fit 64 bits (rows
+    beyond 2^22 with 1000 columns): the caller sorts per column. NaN sorts last."""
+    width, rows = int(xd.shape[0]), int(xd.shape[1])
+    row_bits = max(1, (rows - 1).bit_length())
+    col_bits = max(1, (width - 1).bit_length())
+    if 32 + row_bits + col_bits > 64:
+        return None
+    pack, unpack = _pack_kernels(cp)
+    src = xd if xd.flags.c_contiguous and xd.dtype == cp.float32 else cp.ascontiguousarray(xd, dtype=cp.float32)
+    packed = pack(src.reshape(-1), cp.int64(rows), cp.int32(row_bits))
+    packed = device_sort(packed)  # a short pool raises OutOfMemoryError here, where thrust would abort the process
+    return unpack(packed, cp.uint64((1 << row_bits) - 1)).reshape(width, rows)
+
+
+def packed_f32_argsort_v1(cp: Any, xd: Any) -> Any:
     """``(width, rows)`` int64 stable ascending row order of every row of the finite float32 matrix ``xd``, from ONE radix sort of 64-bit keys ``column | order-preserving value bits | row id``: the columns stay in
     contiguous segments and the low bits of the sorted keys are the row ids (ties in row order, as a stable sort; ``-0.0`` is read as ``0.0``). Three times the speed of a ``cp.argsort`` per column at 100000
     rows (15 ms against 53 ms for 80 columns). ``None`` when the three fields do not fit 64 bits (rows beyond 2^22 with 1000 columns): the caller sorts per column. The caller guarantees finite values."""

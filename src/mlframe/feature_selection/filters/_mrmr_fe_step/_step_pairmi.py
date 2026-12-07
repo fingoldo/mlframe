@@ -636,14 +636,8 @@ def _debias_pair_mis_by_prevalence(self, _prevalence_debias_auto, _pair_mm_bias,
                     # rather than risk the tiny-n harm - the large-n win (bilinear n=8000 0.195 -> 0.052)
                     # is preserved because there rows-per-cell clears the floor. k_joint is recovered from
                     # the bias: k_joint = 1 + bias*2n/(k_y-1).
-                    for _api, _apr in enumerate(_auto_chunk):
-                        _b = float(_auto_bias[_api])
-                        if _b > 0.0 and _auto_ky > 1:
-                            _kj = 1.0 + (_b * 2.0 * _auto_n) / float(_auto_ky - 1)
-                            _rpc = _auto_n / max(1.0, _kj * _auto_ky)
-                            if _rpc < _auto_min_rpc:
-                                _b = 0.0  # under-sampled joint -> unreliable bias -> use raw pair_mi
-                        _pair_mm_bias[tuple(sorted(_apr))] = _b
+                    _bias_vec = _undersample_guarded_bias(_auto_bias, _auto_n, _auto_ky, _auto_min_rpc)
+                    _pair_mm_bias.update(zip(zip(np.minimum(_auto_pa, _auto_pb).tolist(), np.maximum(_auto_pa, _auto_pb).tolist()), _bias_vec.tolist()))  # one vectorised pass, not a sort and a dict write per pair
                 except Exception as e:  # noqa: PERF203 - per-chunk isolation is the point; a handful of chunks of up to 50k pairs each
                     # Skip the debias for this chunk's pairs only: an absent bias reads as 0.0 at the gate, i.e. the raw joint MI, while every
                     # other chunk keeps it. Switching "auto" off for the whole fit would loosen the gate for pairs that were debiased fine.
@@ -661,3 +655,15 @@ def _debias_pair_mis_by_prevalence(self, _prevalence_debias_auto, _pair_mm_bias,
             logger.warning("prevalence auto-debias setup failed, disabling it for this fit: %s: %s", type(e).__name__, e)
             _prevalence_debias_auto = False
     return _prevalence_debias_auto
+
+
+def _undersample_guarded_bias(bias: Any, n_rows: float, n_classes: int, min_rows_per_cell: float) -> np.ndarray:
+    """The Miller-Madow bias of every pair with the under-sample guard applied: a pair whose joint table holds fewer than ``min_rows_per_cell`` rows per occupied cell gets bias 0 (its raw pair MI is used), since the
+    bias is only a reliable correction on an adequately occupied table; ``k_joint`` is recovered from the bias as ``1 + bias * 2n / (k_y - 1)``."""
+    # Intentional float64: bias statistic
+    out = np.asarray(bias, dtype=np.float64)
+    if n_classes > 1:
+        k_joint = 1.0 + (out * 2.0 * n_rows) / float(n_classes - 1)
+        rows_per_cell = n_rows / np.maximum(1.0, k_joint * n_classes)
+        out = np.where((out > 0.0) & (rows_per_cell < min_rows_per_cell), 0.0, out)
+    return out

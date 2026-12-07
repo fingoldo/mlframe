@@ -16,26 +16,34 @@ from typing import Any, Callable, Iterator, Sequence
 #: three cascades do not run 3 x cores threads on the cores
 _ACTIVE_STAGES = [1]
 _ACTIVE_LOCK = threading.Lock()
+#: extra cascades (beyond the one a lone fit counts as) that the open waves still owe back to ``_ACTIVE_STAGES``: ``concurrent_stages`` adds ``n - 1`` on entry, ``stage_finished`` returns one early,
+#: and the exit of a wave returns only what is still owed, so waves of fits running in parallel threads each add and remove their own share instead of restoring a value another fit changed
+_OWED = [0]
 
 
 def stage_finished() -> None:
     """One of the concurrently running FE stage cascades has ended: the cascades still running divide the cores among themselves (``_resolve_edge_jobs`` reads the live count), instead of keeping the share they
-    had when the wave started while the cores of the finished cascade sit idle. The count never goes below 1; ``concurrent_stages`` restores the previous value when the whole wave ends."""
+    had when the wave started while the cores of the finished cascade sit idle. The count never goes below 1; the exit of ``concurrent_stages`` returns the share that is still owed."""
     with _ACTIVE_LOCK:
-        _ACTIVE_STAGES[0] = max(1, _ACTIVE_STAGES[0] - 1)
+        if _ACTIVE_STAGES[0] > 1 and _OWED[0] > 0:
+            _ACTIVE_STAGES[0] -= 1
+            _OWED[0] -= 1
 
 
 @contextlib.contextmanager
 def concurrent_stages(n: int) -> "Iterator[None]":
     """Mark ``n`` FE stage cascades as running together for the duration of the block."""
+    extra = max(0, int(n) - 1)
     with _ACTIVE_LOCK:
-        prev = _ACTIVE_STAGES[0]
-        _ACTIVE_STAGES[0] = max(1, int(n))
+        _ACTIVE_STAGES[0] += extra
+        _OWED[0] += extra
     try:
         yield
     finally:
         with _ACTIVE_LOCK:
-            _ACTIVE_STAGES[0] = prev
+            back = min(extra, _OWED[0])
+            _ACTIVE_STAGES[0] = max(1, _ACTIVE_STAGES[0] - back)
+            _OWED[0] -= back
 
 
 def _capture_device_scope() -> "Callable[[], Any]":

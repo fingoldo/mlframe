@@ -47,9 +47,9 @@ from ._gpu_resident_shared import (
 #
 # BIT-IDENTICAL to ``_materialise_chunk_njit``: operands are read as float32 (the ``tv`` dtype); mul/add/
 # sub/abs_diff are plain float32 ops; max/min/signed propagate NaN exactly (``a+b`` when either is NaN);
-# div (op 3) and ratio_abs (op 8) are FLOAT64-PROMOTED then cast back to float32 (matching the njit
-# kernel's ``np.float32(np.float64(a)/...)`` - numba/numpy promote the float64 ``1e-9`` / ``1.0``
-# literals); the final nan_to_num(nan=0, +-inf=0) is the same predicate. The op-code numbering is the
+# div (op 3) is the correctly rounded float quotient (equal to the njit kernel's double quotient cast to float32 on every
+# float pair; the exact-zero floor 1e-9 is the one double expression); ratio_abs (op 8) is computed in single precision
+# (within one float ulp of the njit kernel's double-promoted value: no double divide on the device); the final nan_to_num(nan=0, +-inf=0) is the same predicate. The op-code numbering is the
 # njit table: 0=mul 1=add 2=sub 3=div 4=max 5=min 6=abs_diff 7=signed 8=ratio_abs. ``tv`` is the
 # (n, n_operands) row-major float32 operand table; the kernel addresses operand column ``c`` of row
 # ``i`` via ``tv[i*n_operands + c]`` (so NO transpose is needed - it mirrors the njit ``tv[r, ai]``).
@@ -79,7 +79,7 @@ void fe_materialise(const float* __restrict__ tv,
     } else if (op == 2) {     // sub
         v = a - b;
     } else if (op == 3) {     // div = _safe_div (2026-06-13 form): exact x/y for y!=0, eps floor only on exact-zero
-        v = (float)((double)a / ((b == 0.0f) ? 1e-9 : (double)b));
+        v = (b == 0.0f) ? (float)((double)a / 1e-9) : __fdiv_rn(a, b);  // the correctly rounded float quotient equals the double quotient rounded to float (see the column-major kernel); only the exact-zero floor stays double
     } else if (op == 4) {     // max = np.maximum (nan-propagating)
         if (a != a || b != b) v = a + b; else v = (a > b) ? a : b;
     } else if (op == 5) {     // min = np.minimum (nan-propagating)
@@ -93,8 +93,8 @@ void fe_materialise(const float* __restrict__ tv,
             float sgn = (a == 0.0f) ? 0.0f : ((a > 0.0f) ? 1.0f : -1.0f);
             v = sgn * fabsf(b);
         }
-    } else {                  // op == 8: ratio_abs = double precision-promoted a/(|b|+1)
-        v = (float)((double)a / ((double)fabsf(b) + 1.0));
+    } else {                  // op == 8: ratio_abs = a/(|b|+1) in single precision
+        v = __fdiv_rn(a, __fadd_rn(fabsf(b), 1.0f));  // single precision: a double divide runs at 1/32 of the float rate on a consumer card
     }
     // np.nan_to_num(nan=0, posinf=0, neginf=0)
     if (isnan(v) || isinf(v)) v = 0.0f;
@@ -192,8 +192,8 @@ void fe_materialise_cm(const float* __restrict__ tv_cm,
             float sgn = (a == 0.0f) ? 0.0f : ((a > 0.0f) ? 1.0f : -1.0f);
             v = sgn * fabsf(b);
         }
-    } else {                  // op == 8: ratio_abs = double precision-promoted a/(|b|+1)
-        v = (float)((double)a / ((double)fabsf(b) + 1.0));
+    } else {                  // op == 8: ratio_abs = a/(|b|+1) in single precision
+        v = __fdiv_rn(a, __fadd_rn(fabsf(b), 1.0f));  // single precision: a double divide runs at 1/32 of the float rate on a consumer card
     }
     if (isnan(v) || isinf(v)) v = 0.0f;
     out[k * n + i] = v;                     // COLUMN-MAJOR (K, n) output -> coalesced
@@ -261,8 +261,8 @@ void fe_materialise_cm_tiled(const float* __restrict__ tv_cm, const long long* _
                 float sgn = (a == 0.0f) ? 0.0f : ((a > 0.0f) ? 1.0f : -1.0f);
                 v = sgn * fabsf(b);
             }
-        } else {                  // op == 8: ratio_abs = double precision-promoted a/(|b|+1)
-            v = (float)((double)a / ((double)fabsf(b) + 1.0));
+        } else {                  // op == 8: ratio_abs = a/(|b|+1) in single precision
+            v = __fdiv_rn(a, __fadd_rn(fabsf(b), 1.0f));  // single precision: a double divide runs at 1/32 of the float rate on a consumer card
         }
         if (isnan(v) || isinf(v)) v = 0.0f;
         if (live) out[(long long)k * n + i0 + r] = v;
