@@ -311,7 +311,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_II_NULL_KERNEL` | `'1'` | [src/mlframe/feature_selection/filters/_interaction_information.py](../src/mlframe/feature_selection/filters/_interaction_information.py#L176) |
 | `MLFRAME_IMPORT_PREWARM` | `'1'` | [src/mlframe/feature_selection/filters/_numba_warmup.py](../src/mlframe/feature_selection/filters/_numba_warmup.py#L120) |
 | `MLFRAME_INFONET_CACHE` | `str(Path.home() / '.cache' / 'mlframe' / 'infonet')` | [src/mlframe/feature_selection/filters/_neural_mi.py](../src/mlframe/feature_selection/filters/_neural_mi.py#L271) |
-| `MLFRAME_JMIM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_jmim_ktc.py](../src/mlframe/feature_selection/filters/_jmim_ktc.py#L103) |
+| `MLFRAME_JMIM_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_jmim_ktc.py](../src/mlframe/feature_selection/filters/_jmim_ktc.py#L112) |
 | `MLFRAME_JMIM_EXPONENT_DISCOUNT_ONLY` | — | [src/mlframe/feature_selection/filters/evaluation.py](../src/mlframe/feature_selection/filters/evaluation.py#L50) |
 | `MLFRAME_KEEP_BROKEN_CUPY` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L204) |
 | `MLFRAME_KEEP_COLORAMA_REINIT` | — | [src/mlframe/__init__.py](../src/mlframe/__init__.py#L301) |
@@ -463,7 +463,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_SUITE_CACHE_DIR` | `''` | [src/mlframe/training/suite_artefact_cache.py](../src/mlframe/training/suite_artefact_cache.py#L74) |
 | `MLFRAME_SUITE_CACHE_MAX_BYTES` | `''` | [src/mlframe/training/suite_artefact_cache.py](../src/mlframe/training/suite_artefact_cache.py#L82) |
 | `MLFRAME_SU_QUANTISE_GPU` | `'0'` | [src/mlframe/feature_selection/filters/_cluster_hierarchy.py](../src/mlframe/feature_selection/filters/_cluster_hierarchy.py#L261) |
-| `MLFRAME_TC_SCORE_DEVICE` | `'0'` | [src/mlframe/feature_selection/filters/_orthogonal_total_correlation_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_total_correlation_fe.py#L347) |
+| `MLFRAME_TC_SCORE_DEVICE` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_total_correlation_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_total_correlation_fe.py#L347) |
 | `MLFRAME_TORCH_COMPILE_DEBUG` | `'0'` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L108) |
 | `MLFRAME_TORCH_COMPILE_PREDICT` | `'0'` | [src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py](../src/mlframe/training/neural/_flat_torch_module/_flat_torch_predict_accel.py#L167) |
 | `MLFRAME_TORCH_PROFILE` | `'0'` | [src/mlframe/training/neural/base/_base_fit_helpers.py](../src/mlframe/training/neural/base/_base_fit_helpers.py#L283) |
