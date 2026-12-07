@@ -751,9 +751,11 @@ def _cmi_gate_scores_batched(eng_bins_mat: np.ndarray, y_bin: np.ndarray, z_join
     """The Miller-Madow CMI of every binned column against ``y`` given ``z`` in ONE device pass (``batched_cmi_gpu``), or ``None`` when the device CMI route is off or fails (the caller then scores the
     columns one by one). The per-column route costs three joint-entropy launches and three blocking reads per column (120 columns x 30000 rows: 0.36 s against the batched pass); the statistic is the same
     plug-in entropy combination over the same codes."""
-    from ._mi_greedy_cmi_fe_steps import _cmi_gpu_enabled
+    from ._mi_greedy_cmi_fe_steps import _cmi_candidate_batch_on_device, _cmi_gpu_enabled
 
-    if eng_bins_mat.shape[1] < 2 or not _cmi_gpu_enabled(n=int(eng_bins_mat.shape[0]), p=int(eng_bins_mat.shape[1])):
+    n_rows, n_cols = int(eng_bins_mat.shape[0]), int(eng_bins_mat.shape[1])
+    # STRICT forces the device; otherwise the swept crossover of the batched candidate CMI decides, as in ``mi_greedy`` (the device counts the same partitions, scores equal to rounding)
+    if n_cols < 2 or not (_cmi_gpu_enabled(n=n_rows, p=n_cols) or _cmi_candidate_batch_on_device(n=n_rows, p=n_cols)):
         return None
     try:
         from ._fe_batched_mi_blocks import batched_cmi_gpu

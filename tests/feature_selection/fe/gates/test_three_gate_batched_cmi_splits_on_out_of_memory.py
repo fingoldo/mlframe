@@ -48,3 +48,17 @@ def test_a_block_that_never_fits_still_falls_back_to_none(monkeypatch):
     monkeypatch.setattr(blocks, "batched_cmi_gpu", _fake_cmi(1, []))
     mat = np.random.default_rng(1).integers(0, 10, size=(50, 8)).astype(np.uint8)
     assert gate._cmi_gate_scores_batched(mat, np.zeros(50, dtype=np.int64), np.zeros(50, dtype=np.int64)) is None
+
+
+def test_the_swept_candidate_batch_crossover_routes_the_block_to_the_device_without_strict(monkeypatch):
+    """With STRICT off but the candidate-batch crossover choosing the device, the block is scored in one batched pass; when it chooses the host the answer is ``None``."""
+    monkeypatch.setattr(steps, "_cmi_gpu_enabled", lambda **_k: False)
+    calls: list = []
+    monkeypatch.setattr(blocks, "batched_cmi_gpu", _fake_cmi(100, calls))
+    mat = np.random.default_rng(2).integers(0, 10, size=(50, 6)).astype(np.uint8)
+    y = np.zeros(50, dtype=np.int64)
+    monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: True)
+    got = gate._cmi_gate_scores_batched(mat, y, y)
+    assert got is not None and calls == [6]
+    monkeypatch.setattr(steps, "_cmi_candidate_batch_on_device", lambda **_k: False)
+    assert gate._cmi_gate_scores_batched(mat, y, y) is None
