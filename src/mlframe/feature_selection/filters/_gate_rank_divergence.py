@@ -266,16 +266,19 @@ def gate_divergence_device(cp: Any, mat: Any, y: Any, probe_idx: "list[int]", nb
         n_classes = int(classes.size)
         width = max(1, _DEVICE_BLOCK_BYTES // max(1, n * _DEVICE_BYTES_PER_CELL))
         meds = medians if medians is not None else cp.median(mat, axis=0)
-        parts = []
-        for lo in range(0, p, width):
-            hi = min(p, lo + width)
+        from ._device_blocks import run_column_blocks
+
+        def block_work(lo: int, hi: int) -> Any:
+            """Divergence of the columns ``lo:hi``; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width instead of leaving the whole walk to the host."""
             # the probe columns must be inside every block: they are gathered from the full matrix by index, so each block carries them as its first columns
             block = mat[:, lo:hi]
             probe_cols = mat[:, list(probe_idx)]
             full = cp.concatenate([probe_cols, block], axis=1)
             meds_full = cp.concatenate([meds[list(probe_idx)], meds[lo:hi]])
             res = _device_block(cp, full, meds_full, y32, n_classes, list(range(len(probe_idx))), nbins)
-            parts.append(res[len(probe_idx) :])
+            return res[len(probe_idx) :]
+
+        parts = run_column_blocks(cp, p, width, block_work)
         return np.asarray(cp.asnumpy(cp.concatenate(parts)), dtype=np.float64)  # Intentional float64: statistic vector
     except Exception as exc:
         log_throttle(logger, "gate_rank_divergence_device_gate_divergence_unavailable", logging.WARNING, "device gate divergence unavailable (%s: %s)", type(exc).__name__, exc)
