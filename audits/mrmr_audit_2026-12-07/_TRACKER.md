@@ -31,7 +31,7 @@
 | TODO | HOST-3 | P3 | pair-setup unary loop: per-call dispatch imports and strided column writes |  |
 | DONE-PART | HOST-4 | P2 | permutation labels materialised as `(K, n)` int64 with a double copy | redundant copy removed; K is n_permutations (at most 200, 160 MB worst case), not 1000; narrowing FUTURE |
 | REJECTED | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices | 8% / 2.6% on transposed write, sort dominates |
-| TODO | HOST-6 | P2 | copula residual columns: scipy rank and numpy bins per column, y re-ranked per column |  |
+| FUTURE | HOST-6 | P2 | copula residual columns: scipy rank and numpy bins per column, y re-ranked per column | loop reached only by NaN columns; no profile shows it |
 | TODO | HOST-7 | P3 | kernel-tuning lookup per raw pair, not memoised per (n, K) |  |
 | TODO | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel |  |
 | TODO | HOST-9 | P3 | bootstrap fallback re-gathers the resample for each scorer |  |

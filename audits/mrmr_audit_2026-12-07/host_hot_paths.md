@@ -64,7 +64,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Why it is costly:** `rankdata` and the bin table are called per column from Python. The `y` rank is not memoised by mask. How many columns reach the loop depends on the `fast` classification, which I did not trace (unverified).
 **Fix:** a parallel njit kernel that takes a per-column validity mask and does the rank and the bin count in one `prange` (the rank of `y` memoised per distinct mask within the call). Keep the existing loop as the reference.
 **Test:** `test_copula_residual_columns_match_reference` — NaN in 10 and 50 percent of rows, assert equality with the Python loop.
-- **Disposition**: OPEN
+- **Disposition**: FUTURE. Read 2026-12-07: the Python loop at `_orthogonal_copula_mi_fe.py:377` is reached only by columns with a non-finite value (or a non-finite y); every all-finite column goes through the batched kernel or the device block (lines 349-375). So the path costs nothing on a NaN-free frame and was not measured on a NaN-heavy one. The fix is a new parallel kernel with a per-column mask; it is worth building only after a profile of a frame with NaN shows this loop. The y rank already is hoisted for the all-finite case (`v_full`).
 
 ### HOST-7 — kernel-tuning lookup per raw pair, not memoised per (n, K)  [P3]
 **Where:** `_feature_engineering_pairs/_pairs_dispatch.py:162` inside `_tuned_noise_gate_backend` (`:128-178`), called once per raw pair.
