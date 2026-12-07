@@ -213,15 +213,16 @@ def test_pr2_all_nan_float_target_infers_regression_no_crash():
     assert _infer_target_is_classification(s) is False
 
 
-def test_pr2_low_cardinality_float_target_infers_regression():
-    """Float dtype is ALWAYS treated as regression regardless of cardinality (the heuristic only checks
-    integer/bool dtype) -- this is the verified real (non-crashing) behavior, not a bug the audit's
-    speculative wording implied."""
+def test_pr2_low_cardinality_float_target_infers_classification():
+    """Integer-valued float labels with low cardinality are classification (41-F22: float-coded labels such as
+    0.0 / 1.0 appear after a NaN-capable cast), while continuous float targets stay regression."""
     from mlframe.training.core._main_train_suite_defaults import _infer_target_is_classification
 
     rng = np.random.default_rng(0)
     s = pd.Series(rng.choice([0.0, 1.0, 2.0], size=200), name="y")
-    assert _infer_target_is_classification(s) is False
+    assert _infer_target_is_classification(s) is True
+    continuous = pd.Series(rng.normal(size=200), name="y")
+    assert _infer_target_is_classification(continuous) is False
 
 
 def test_pr2_build_default_extractor_all_nan_target_no_crash():

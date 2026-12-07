@@ -93,7 +93,8 @@ def _wants_matplotlib(plot_outputs: Optional[str]) -> bool:
 
     try:
         spec = parse_plot_output_dsl(plot_outputs or "")
-    except ValueError:
+    except ValueError as exc:
+        logger.warning("plot_outputs %r is not a valid plot-output DSL (%s); matplotlib shap panels are skipped", plot_outputs, exc)
         return False
     return any(str(backend).lower() == "matplotlib" for backend, _ in spec.backends)
 

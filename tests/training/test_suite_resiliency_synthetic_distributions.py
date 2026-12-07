@@ -53,6 +53,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from mlframe.training.configs import CompositeTargetDiscoveryConfig
+
 from .shared import SimpleFeaturesAndTargetsExtractor
 
 # ---------------------------------------------------------------------------
@@ -142,6 +144,7 @@ def _run_resiliency_suite(
     mlframe_models=("lgb", "linear", "mlp"),
     iterations: int = 30,
     caplog=None,
+    mix_offset_enabled: bool | None = None,
 ):
     """Drive ``train_mlframe_models_suite`` with default params on
     synthetic data, surface the returned model entries + any warning logs.
@@ -201,6 +204,7 @@ def _run_resiliency_suite(
             output_config=OutputConfig(data_dir=str(tmp_path), models_dir="models"),
             verbose=0,
             hyperparams_config=hp,
+            **({} if mix_offset_enabled is None else {"composite_target_discovery_config": CompositeTargetDiscoveryConfig(mix_offset_enabled=mix_offset_enabled)}),
         )
     log_records = list(caplog.records) if caplog is not None else []
     return models, metadata, log_records
@@ -548,6 +552,8 @@ def test_scenario06_constant_feature(tmp_path, caplog):
         regression=True,
         mlframe_models=("lgb", "linear"),
         caplog=caplog,
+        # The test asserts only the plain LGB/linear R^2 on f0/f1; the mix-offset companion target (a full MRMR FDR fit) is not under test.
+        mix_offset_enabled=False,
     )
 
     entries = _flatten_entries(models)

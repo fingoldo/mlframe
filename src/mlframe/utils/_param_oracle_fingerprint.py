@@ -213,21 +213,8 @@ def _subsample_rows(arr2d, n: int, p: int):
     return arr2d[:: max(1, n // max_rows)][:max_rows]
 
 
-def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
-    """Stat-only fingerprint of the first array/DataFrame-like positional or
-    keyword argument.
-
-    Returns a dict of scalars ONLY -- never any raw data::
-
-        {n, p, dtype_kind, sparsity, mean_abs_skew, mean_kurtosis,
-         cardinality_mean, mean_abs_corr}
-
-    Robust to non-numeric / object columns, NaNs, and tiny inputs. Used as
-    the default ``fingerprint_fn``; callers with domain knowledge can pass
-    their own.
-    """
-    import numpy as np
-
+def _pick_fingerprint_candidate(args: Sequence[Any], kwargs: Mapping[str, Any]):
+    """Return the first usable 2-D numeric view among the arguments, else the first flat categorical one, else None."""
     candidate = None
     flat_categorical = None  # first 1-D non-numeric argument (a string array, a ``columns=[...]`` list): used only when nothing better exists
     for a in list(args) + list(kwargs.values()):
@@ -240,41 +227,12 @@ def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
             continue
         candidate = info
         break
-    if candidate is None:
-        candidate = flat_categorical
+    return candidate if candidate is not None else flat_categorical
 
-    if candidate is None:
-        return {
-            "n": 0, "p": 0, "dtype_kind": "?", "sparsity": 0.0,
-            "mean_abs_skew": 0.0, "mean_kurtosis": 0.0,
-            "cardinality_mean": 0.0, "mean_abs_corr": 0.0,
-        }
 
-    arr2d, n, p, dtype_kind = candidate
-    # ``n`` and ``p`` stay the TRUE shape -- they are part of the fingerprint's identity. Only the statistics
-    # below are computed on a bounded sample.
-    if arr2d.shape[0] == n:  # not pre-sampled above
-        arr2d = _subsample_rows(arr2d, n, p)
-
-    if dtype_kind == "O":
-        # Object/categorical: only cheap structural stats.
-        try:
-            card = float(np.mean([len(np.unique(arr2d[:, j].astype(str))) for j in range(arr2d.shape[1])]))
-        except Exception as e:
-            log_throttle(logger, "_param_oracle.default_fingerprint", logging.WARNING, "categorical cardinality computation failed: %s", e)
-            card = 0.0
-        return {
-            "n": n, "p": p, "dtype_kind": "O", "sparsity": 0.0,
-            "mean_abs_skew": 0.0, "mean_kurtosis": 0.0,
-            "cardinality_mean": card, "mean_abs_corr": 0.0,
-        }
-
-    a = arr2d.astype(np.float64, copy=False)
-    finite_mask = np.isfinite(a)
-    total = a.size if a.size else 1  # a zero-size sample makes every ratio below 0/0; 1 keeps them at 0.0 rather than NaN
-    n_zero = int(np.sum(finite_mask & (a == 0.0)))
-    n_nan = int(np.sum(~finite_mask))
-    sparsity = float((n_zero + n_nan) / total)
+def _moment_stats(a, finite_mask) -> tuple[float, float]:
+    """Mean absolute skew and mean excess kurtosis over the columns with enough finite, non-constant values."""
+    import numpy as np
 
     # Per-column moments, NaN-robust, computed VECTORISED across all columns
     # at once (a per-column Python loop was the cProfile hotspot). Columns
@@ -300,6 +258,12 @@ def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
     else:
         mean_abs_skew = 0.0
         mean_kurtosis = 0.0
+    return mean_abs_skew, mean_kurtosis
+
+
+def _mean_column_cardinality(a, finite_mask) -> float:
+    """Mean number of distinct finite values per column, over the columns with at least 3 finite values."""
+    import numpy as np
 
     # Cardinality stays per-column (np.unique sorts each column); only count
     # columns with >= 3 finite values so degenerate cols don't skew the mean.
@@ -313,6 +277,12 @@ def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
     # NaN when no column could be measured, for the same reason as `mean_abs_corr` below: 0.0 reads as "no
     # cardinality", which is a claim about the data rather than an admission that the probe failed.
     cardinality_mean = float(np.mean(cards)) if cards else float("nan")
+    return cardinality_mean
+
+
+def _mean_abs_corr(a, finite_mask) -> float:
+    """Mean absolute off-diagonal correlation of the (column-capped) sample; NaN when the probe fails."""
+    import numpy as np
 
     # Mean absolute off-diagonal correlation (redundancy signal). Guard for
     # p==1 and degenerate columns.
@@ -348,6 +318,62 @@ def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
                     e,
                 )
                 mean_abs_corr = float("nan")
+    return mean_abs_corr
+
+
+def default_fingerprint(args: Sequence[Any], kwargs: Mapping[str, Any]) -> dict:
+    """Stat-only fingerprint of the first array/DataFrame-like positional or
+    keyword argument.
+
+    Returns a dict of scalars ONLY -- never any raw data::
+
+        {n, p, dtype_kind, sparsity, mean_abs_skew, mean_kurtosis,
+         cardinality_mean, mean_abs_corr}
+
+    Robust to non-numeric / object columns, NaNs, and tiny inputs. Used as
+    the default ``fingerprint_fn``; callers with domain knowledge can pass
+    their own.
+    """
+    import numpy as np
+
+    candidate = _pick_fingerprint_candidate(args, kwargs)
+
+    if candidate is None:
+        return {
+            "n": 0, "p": 0, "dtype_kind": "?", "sparsity": 0.0,
+            "mean_abs_skew": 0.0, "mean_kurtosis": 0.0,
+            "cardinality_mean": 0.0, "mean_abs_corr": 0.0,
+        }
+
+    arr2d, n, p, dtype_kind = candidate
+    # ``n`` and ``p`` stay the TRUE shape -- they are part of the fingerprint's identity. Only the statistics
+    # below are computed on a bounded sample.
+    if arr2d.shape[0] == n:  # not pre-sampled above
+        arr2d = _subsample_rows(arr2d, n, p)
+
+    if dtype_kind == "O":
+        # Object/categorical: only cheap structural stats.
+        try:
+            card = float(np.mean([len(np.unique(arr2d[:, j].astype(str))) for j in range(arr2d.shape[1])]))
+        except Exception as e:
+            log_throttle(logger, "_param_oracle.default_fingerprint", logging.WARNING, "categorical cardinality computation failed: %s", e)
+            card = 0.0
+        return {
+            "n": n, "p": p, "dtype_kind": "O", "sparsity": 0.0,
+            "mean_abs_skew": 0.0, "mean_kurtosis": 0.0,
+            "cardinality_mean": card, "mean_abs_corr": 0.0,
+        }
+
+    a = arr2d.astype(np.float64, copy=False)
+    finite_mask = np.isfinite(a)
+    total = a.size if a.size else 1  # a zero-size sample makes every ratio below 0/0; 1 keeps them at 0.0 rather than NaN
+    n_zero = int(np.sum(finite_mask & (a == 0.0)))
+    n_nan = int(np.sum(~finite_mask))
+    sparsity = float((n_zero + n_nan) / total)
+
+    mean_abs_skew, mean_kurtosis = _moment_stats(a, finite_mask)
+    cardinality_mean = _mean_column_cardinality(a, finite_mask)
+    mean_abs_corr = _mean_abs_corr(a, finite_mask)
 
     return {
         "n": n,

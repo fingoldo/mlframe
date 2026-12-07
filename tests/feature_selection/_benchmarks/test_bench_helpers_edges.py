@@ -20,13 +20,17 @@ def test_addone_env_restored():
     key = "MLFRAME_MRMR_ADDONE_PVALUE"
     os.environ.pop(key, None)
     with _addone_env(True):
-        assert os.environ[key] == "1"
-    assert key not in os.environ
+        set_inside = os.environ.get(key) == "1"
+    assert set_inside
+    absent_after = key not in os.environ
+    assert absent_after
     os.environ[key] = "0"
     try:
         with _addone_env(True):
-            assert os.environ[key] == "1"
-        assert os.environ[key] == "0"
+            set_inside = os.environ.get(key) == "1"
+        restored = os.environ.get(key) == "0"
+        assert set_inside
+        assert restored
     finally:
         os.environ.pop(key, None)
 

@@ -145,10 +145,9 @@ def test_sam_step_with_closure_runs_two_passes():
 
 
 def test_sam_adaptive_scales_perturbation_by_param_magnitude():
-    """Adaptive SAM (Kwon 2021): perturbation per-param is scaled by
-    |theta|. With theta=(10, 0.1) and grad=(1, 1) and rho=1, the
-    pre-norm perturbation is (10, 0.1); after normalisation the
-    relative magnitudes are preserved.
+    """Adaptive SAM (ASAM, Kwon 2021): the perturbation is
+    rho * T^2 * grad / ||T * grad|| with T = |theta|. With theta=(10, 0.1)
+    and grad=(1, 1) the per-param perturbation ratio is (10^2) / (0.1^2) = 10^4.
     """
     torch.manual_seed(0)
     p = torch.nn.Parameter(torch.tensor([10.0, 0.1]))
@@ -158,11 +157,11 @@ def test_sam_adaptive_scales_perturbation_by_param_magnitude():
     initial = p.data.clone()
     sam.first_step()
     perturbation = p.data - initial
-    # With adaptive=True, e_w = |theta| * grad * (rho / |adaptive_grad|).
+    # With adaptive=True, e_w = theta^2 * grad * (rho / |||theta| * grad||).
     # The relative ratio |perturbation[0]| / |perturbation[1]| should
-    # equal the |theta| ratio 10 / 0.1 = 100.
+    # equal the theta^2 ratio (10 / 0.1)^2 = 10000.
     ratio = abs(perturbation[0].item()) / abs(perturbation[1].item())
-    assert abs(ratio - 100.0) < 1e-3
+    assert abs(ratio - 10000.0) / 10000.0 < 1e-3
 
 
 # --- Integration ---------------------------------------------------------------

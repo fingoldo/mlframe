@@ -461,6 +461,7 @@ def _fit_impl_part4(
         min_nonzero_confidence=self.min_nonzero_confidence,
         full_npermutations=self.full_npermutations,
         baseline_npermutations=self.baseline_npermutations,
+        screen_fdr_null_permutations=int(getattr(self, "screen_fdr_null_permutations", 999)),
         # RC2 — sample-size-aware Fleuret confirmation threshold.
         fe_confirm_undersample_rows_per_cell=float(getattr(self, "fe_confirm_undersample_rows_per_cell", 5.0) or 0.0),
         # stopping conditions

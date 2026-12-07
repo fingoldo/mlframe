@@ -97,6 +97,42 @@ def _abs_corr_finite_njit(a, y, yfin, min_n=8):
     return -r if r < 0.0 else r
 
 
+def _abs_corr_finite_numpy(a, y, yfin, min_n=8):
+    """:func:`_abs_corr_finite_njit` as array operations, for ``NUMBA_DISABLE_JIT=1`` (where the njit body is a Python element loop).
+
+    Same rule: rows where ``yfin`` and ``a`` are finite; 0.0 below ``min_n`` rows or for a (near-)constant side; two passes (mean, then centred
+    sums), so no cancellation. Pairwise numpy sums differ from the sequential loop only at the last-bit level (the kernel's own stated tolerance is ~1e-15)."""
+    a = np.asarray(a, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    m = np.asarray(yfin, dtype=bool) & np.isfinite(a)
+    n = int(np.count_nonzero(m))
+    if n < min_n:
+        return 0.0
+    av = a[m]
+    yv = y[m]
+    # Sequential accumulation (np.cumsum adds left to right, as the kernel's loop does), not pairwise np.sum, so the floats match the kernel bit for bit.
+    ma = float(np.cumsum(av)[-1]) / n
+    my = float(np.cumsum(yv)[-1]) / n
+    da = av - ma
+    dy = yv - my
+    amax = float(np.abs(av).max())
+    ymax = float(np.abs(yv).max())
+    va = float(np.cumsum(da * da)[-1])
+    vy = float(np.cumsum(dy * dy)[-1])
+    cay = float(np.cumsum(da * dy)[-1])
+    if va <= n * (_DEGENERATE_REL_TOL * amax) ** 2 or vy <= n * (_DEGENERATE_REL_TOL * ymax) ** 2:
+        return 0.0
+    denom = (va * vy) ** 0.5
+    if denom <= 0.0:
+        return 0.0
+    r = cay / denom
+    return -r if r < 0.0 else r
+
+
+if numba.config.DISABLE_JIT:
+    _abs_corr_finite_njit = _abs_corr_finite_numpy
+
+
 def _engineered_operand_vals(_name, X, engineered_operand_values, _use_subsample, _sample_idx, _full_n_rows, _densify_nullable):
     """Continuous values of an engineered operand (preferred) or its augmented-frame column; ``None`` when neither is available."""
     from mlframe.feature_selection.filters.feature_engineering import (

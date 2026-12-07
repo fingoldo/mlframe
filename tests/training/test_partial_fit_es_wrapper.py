@@ -140,7 +140,8 @@ def test_dichotomic_ridge_picks_a_budget() -> None:
     )
     wrapper.fit(X, y)
     assert wrapper.stopped_via == "dichotomic"
-    tested = {budget: score for budget, (score, _est) in wrapper.history}
+    # ``history`` holds the float val score per tested budget; ``history_budgets`` the budgets, in the same order.
+    tested = dict(zip(wrapper.history_budgets, wrapper.history))
     assert {10, 500} <= set(tested)
     assert wrapper.best_iter == min(tested, key=lambda b: tested[b])
     assert wrapper.best_metric == tested[wrapper.best_iter]

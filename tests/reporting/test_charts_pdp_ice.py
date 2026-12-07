@@ -245,6 +245,8 @@ def test_compute_pdp_falls_back_to_predict_when_proba_raises_at_call_time():
     # PDP slope must equal w[0]=2 (predict path), not a proba surface.
     slope = (res["pdp"][-1] - res["pdp"][0]) / (res["grid"][-1] - res["grid"][0])
     assert abs(slope - 2.0) < 1e-6
+    # The values are predictions, not probabilities, so the panel axis must not say P(y=1).
+    assert res["kind"] == "predict"
 
 
 class _MulticlassScoreModel:
@@ -275,6 +277,7 @@ def test_compute_pdp_multiclass_predict_fallback_reduces_2d_score_output():
     assert res["ice"].shape == (150, 10)
     # Predicted class index rises from 0 toward 2 as feature 0 sweeps its range (matches the argmax semantic).
     assert res["pdp"][0] < res["pdp"][-1]
+    assert res["kind"] == "predict"
 
 
 def test_compute_pdp_discrete_feature_grid_is_categories():

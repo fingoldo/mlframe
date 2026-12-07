@@ -228,6 +228,7 @@ def audit_target_maturity(
     origin_ratio_threshold: float = DEFAULT_MATURITY_ORIGIN_RATIO_THRESHOLD,
     min_bins: int = DEFAULT_MATURITY_MIN_BINS,
     target_name: str = "",
+    extract_time: Any = None,
 ) -> MaturityAuditResult:
     """Bin ``y`` over time and decide whether its decline toward the present looks like right-censoring.
 
@@ -252,6 +253,10 @@ def audit_target_maturity(
         Fewest populated bins the verdict may rest on; with fewer finite rows than ``3 * min_bins`` it is ``insufficient_data``.
     target_name
         Name used in the warnings only.
+    extract_time
+        Real extract time, on the same axis as ``timestamps`` (a datetime64 value or string for datetime axes, a number otherwise).
+        When given, every bin age is measured from it, so a frame extracted well after its last row is handled correctly. When ``None``
+        (default) ages are measured from the newest row, as before. Must not be earlier than the newest row.
 
     Returns
     -------
@@ -283,7 +288,14 @@ def audit_target_maturity(
     counts = [int(g.size) for g in groups]
     # Bin age = how far this bin sits before the newest row in the data. Taken as timestamp DIFFERENCES so a
     # datetime64 axis and a numeric one both work, and the unit cancels inside origin_ratio.
-    t_extract = ts[-1]
+    if extract_time is None:
+        t_extract = ts[-1]
+    elif np.issubdtype(ts.dtype, np.datetime64):
+        t_extract = np.datetime64(extract_time).astype(ts.dtype)
+    else:
+        t_extract = np.asarray(float(extract_time), dtype=np.float64)
+    if t_extract < ts[-1]:
+        raise ValueError(f"audit_target_maturity: extract_time {extract_time!r} is earlier than the newest row {ts[-1]!r}.")
     ages = np.array([float(np.median((t_extract - ts[g]).astype("float64"))) for g in groups], dtype=np.float64)
 
     return audit_binned_target_maturity(

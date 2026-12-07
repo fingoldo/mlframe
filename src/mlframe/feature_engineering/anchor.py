@@ -111,7 +111,7 @@ if _NUMBA_AVAILABLE:
                 rmse_out[i] = math.sqrt(ss / cnt)
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
-    def _anchor_quadratic_core(label, is_anchor, K_window, accel_out, quad_out, strictly_past=False):
+    def _anchor_quadratic_core(label, is_anchor, K_window, accel_out, quad_out, strictly_past=True):
         """Numba core for ``anchor_quadratic_extrapolation_features``: fits a quadratic ``y = a + b*dx + c*dx^2`` (dx centred on the most recent anchor) via the 3x3 normal equations over the last ``K_window`` anchors, solved by closed-form Cramer's rule, and writes the acceleration coefficient ``c`` and the extrapolated prediction at each row. No-ops (leaves NaN) while fewer than 3 anchors are available or the normal-equations matrix is singular."""
         m = label.size
         pos = np.empty(m, dtype=np.float64)
@@ -424,7 +424,7 @@ def add_anchor_extrapolation_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     K_slope: int = 10,
-    strictly_past: bool = False,
+    strictly_past: bool = True,
 ) -> dict:
     """Compute four leak-safe anchor-based features per row.
 
@@ -446,10 +446,9 @@ def add_anchor_extrapolation_features(
         slope estimate. Default 10. Smaller = more responsive to
         recent anchors; larger = smoother / more biased estimate.
     strictly_past
-        Default ``False``: an anchor row sees ITS OWN label (``last_anchor_value == label`` and
-        ``linear_extrap_pred == label`` on anchor rows), so these features must not be fitted on rows whose
-        ``label`` is the training target. ``True`` hides the current row's own anchor (row ``i`` sees only
-        anchors at rows ``< i``); use it for any row whose label is the target.
+        Default ``True``: row ``i`` sees only anchors at rows ``< i``, so its own label never enters its features.
+        ``False`` lets an anchor row see ITS OWN label (``last_anchor_value == label`` and ``linear_extrap_pred ==
+        label`` on anchor rows); such features must not be fitted on rows whose ``label`` is the training target.
 
     Returns
     -------
@@ -583,12 +582,12 @@ def anchor_residual_rmse_features(
     *,
     K_slope: int = 10,
     K_rmse: int = 10,
-    strictly_past: bool = False,
+    strictly_past: bool = True,
 ) -> dict:
     """Leave-one-out residual + rolling RMSE of linear-extrap predictions.
 
-    ``strictly_past=True`` hides the current row's own anchor: row ``i`` reports the residual / RMSE of anchors at rows ``< i`` only. The default
-    (``False``) lets an anchor row carry the residual of its own label, so do not fit it on rows whose ``label`` is the training target.
+    ``strictly_past=True`` (default) hides the current row's own anchor: row ``i`` reports the residual / RMSE of anchors at rows ``< i`` only.
+    ``False`` lets an anchor row carry the residual of its own label, so do not fit it on rows whose ``label`` is the training target.
 
     For each anchor ``a_j`` (using only anchors with row < j), compute
     the linear-extrap residual ``e_j = y_j - (last_val + slope * dr)``.
@@ -665,12 +664,12 @@ def anchor_quadratic_extrapolation_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     K_window: int = 10,
-    strictly_past: bool = False,
+    strictly_past: bool = True,
 ) -> dict:
     """Quadratic extrapolation from last K anchors.
 
-    ``strictly_past=True`` scores row ``i`` from anchors at rows ``< i`` only (its own label never enters its features); the default includes the
-    current anchor, so do not fit it on rows whose ``label`` is the training target.
+    ``strictly_past=True`` (default) scores row ``i`` from anchors at rows ``< i`` only (its own label never enters its features); ``False``
+    includes the current anchor, so do not fit it on rows whose ``label`` is the training target.
 
     Fits ``y = a + b*dx + c*dx^2`` over the last K anchors (using only
     anchors with row <= current). Emits per row:
@@ -742,12 +741,12 @@ def anchor_ewm_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     half_life_rows: float = 30.0,
-    strictly_past: bool = False,
+    strictly_past: bool = True,
 ) -> dict:
     """Exponentially-weighted anchor mean + slope (adaptive memory).
 
-    ``strictly_past=True`` scores row ``i`` from anchors at rows ``< i`` only; the default includes the current anchor, so do not fit it on rows
-    whose ``label`` is the training target.
+    ``strictly_past=True`` (default) scores row ``i`` from anchors at rows ``< i`` only; ``False`` includes the current anchor, so do not fit
+    it on rows whose ``label`` is the training target.
 
     Replaces the fixed-K hyperparameter with a half-life H (in row
     units): older anchors get weight ``0.5^((i - r_j) / H)``. Emits:

@@ -68,5 +68,6 @@ def test_fraction_clamped_to_sane_band(monkeypatch):
     b_neg = _resolve_pipeline_cache_budget(-1.0)
     b_huge = _resolve_pipeline_cache_budget(5.0)
     vm = psutil.virtual_memory()
-    assert b_neg >= 2 * _GiB
+    # Negative clamps to a 0 fraction -> 0 budget (no 2 GiB floor: audit 41-F19 removed it so a low-memory host is not pushed into swap).
+    assert b_neg == 0
     assert b_huge <= int(vm.total * 0.9) + _GiB

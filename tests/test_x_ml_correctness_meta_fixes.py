@@ -250,7 +250,7 @@ def test_f5_holiday_cross_locale_causal_prior_opt_in():
     y = rng.normal(size=n)
 
     h_default = holiday_name_target_encode_cross_locale(names, countries, y, cross_locale_shrinkage=2.0)
-    h_causal = holiday_name_target_encode_cross_locale(names, countries, y, cross_locale_shrinkage=2.0, causal_prior=True)
+    h_causal = holiday_name_target_encode_cross_locale(names, countries, y, cross_locale_shrinkage=2.0, causal_prior=False)
     assert not np.allclose(h_default, h_causal)
 
 

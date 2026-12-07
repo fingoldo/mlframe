@@ -256,7 +256,9 @@ def _drop_degenerate_columns(self, X):
                         _v = float(np.nanvar(X[_c].to_numpy(dtype=float, na_value=np.nan)))
                     except (TypeError, ValueError):
                         continue
-                    if _v <= 1e-18 * float(np.nanmean(X[_c].to_numpy(dtype=float, na_value=np.nan))) ** 2:
+                    # A variance that overflowed to inf is not near-zero; plain ``*`` (not ``**``) so an overflowing mean gives inf instead of OverflowError.
+                    _m = float(np.nanmean(X[_c].to_numpy(dtype=float, na_value=np.nan)))
+                    if np.isfinite(_v) and _v <= 1e-18 * _m * _m:
                         degenerate.append(_c)
         except TypeError:
             # Fallback for exotic dtypes that nunique() can't hash.

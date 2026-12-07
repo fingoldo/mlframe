@@ -105,10 +105,10 @@ def sort_by_density_leak_scan(
 
     Returns:
         dict with keys ``row_order`` (original row indices in density-sorted order),
-        ``col_order`` (column indices in density-sorted order; when ``target`` is given the indices address ``[target, *df.columns]``, so
-        index 0 is the target and ``df.columns[i - 1]`` is column ``i``), ``row_density``,
-        ``col_density`` (density of each row/column, indexed by *original* row/column
-        position (same ``[target, *df.columns]`` offset when ``target`` is given) -- to read them in sorted order index with ``row_order``/``col_order``),
+        ``col_order`` (column indices into ``df.columns`` in density-sorted order; index 0 is ``df.columns[0]`` whether or not ``target``
+        is given, the target column itself is scored for pairing but is not part of this ordering), ``row_density``,
+        ``col_density`` (density of each ``df`` column, indexed by its position in ``df.columns`` -- to read them in sorted order index with
+        ``row_order``/``col_order``),
         ``overlap_scores`` (overlap of each density-sorted row with its successor, last
         entry NaN), and ``candidate_pairs`` (list of ``(row_idx_a, row_idx_b, overlap)``
         tuples in *original* row-index space, sorted by descending overlap).
@@ -124,9 +124,9 @@ def sort_by_density_leak_scan(
         numeric_frame = None
     n_rows, n_cols = mask.shape
 
-    col_density = mask.mean(axis=0)
-    col_order = np.argsort(col_density, kind="stable")
-    mask_sorted_cols = mask[:, col_order]
+    col_density_all = mask.mean(axis=0)
+    col_order_all = np.argsort(col_density_all, kind="stable")
+    mask_sorted_cols = mask[:, col_order_all]
 
     row_density = mask_sorted_cols.mean(axis=1)
     # secondary key: sum of numeric values ignoring NaN. A row and its column-shifted
@@ -178,6 +178,11 @@ def sort_by_density_leak_scan(
 
     candidate_pairs = [(a, b, score) for (a, b), score in pair_best.items()]
     candidate_pairs.sort(key=lambda t: t[2], reverse=True)
+
+    # The target occupies mask column 0 when given; the public ordering and density address df.columns only.
+    offset = 1 if target is not None else 0
+    col_density = col_density_all[offset:]
+    col_order = np.argsort(col_density, kind="stable")
 
     return {
         "row_order": row_order,

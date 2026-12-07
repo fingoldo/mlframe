@@ -16,6 +16,7 @@ import math
 
 import numpy as np
 from ._reject_count import reject_count
+from numba import config as numba_config
 from numba import njit, prange
 
 from ._batch_kernels import _CODES_RANGE_MSG, _mi_from_joint, _plogp_sum, _shuffled_y_matrix, _y_codes_in_range
@@ -102,6 +103,39 @@ def _perm_failcount_codes(
     return nfk
 
 
+def _perm_failcount_codes_numpy(col_codes, freqs_k, K_x, locals_mat, freqs_y, n, npermutations, original_mi_k, use_su, stop_at):
+    """Vectorised twin of :func:`_perm_failcount_codes` for ``NUMBA_DISABLE_JIT=1``: the same fail count.
+
+    Each permutation's joint table is one ``bincount`` (integer counts, so order-free and exact). The plug-in sum runs over the non-empty cells in the same row-major order as the
+    loop, accumulated sequentially (``np.cumsum``, not pairwise ``np.sum``), so the MI carries the same rounding as the loop.
+    """
+    K_y = freqs_y.shape[0]
+    cells = K_x * K_y
+    inv_n = 1.0 / n
+    su_denom = 0.0
+    if use_su:
+        su_denom = _plogp_sum(freqs_k, K_x) + _plogp_sum(freqs_y, K_y)
+    denom = (np.asarray(freqs_k, dtype=np.float64)[:, None] * np.asarray(freqs_y, dtype=np.float64)[None, :]).ravel()
+    col = np.asarray(col_codes, dtype=np.int64)
+    nfk = 0
+    for i in range(npermutations):
+        joint = np.bincount(col * K_y + np.asarray(locals_mat[i], dtype=np.int64), minlength=cells)[:cells].astype(np.int64)
+        nz = np.flatnonzero(joint)
+        mi_perm = 0.0
+        if nz.size:
+            jf = joint[nz] * inv_n
+            mi_perm = float(np.cumsum(jf * np.log(jf / denom[nz]))[-1])
+        if use_su:
+            if mi_perm < 0.0:
+                mi_perm = 0.0
+            mi_perm = 0.0 if su_denom <= 1e-12 else 2.0 * mi_perm / su_denom
+        if mi_perm >= original_mi_k:
+            nfk += 1
+            if stop_at > 0 and nfk >= stop_at:
+                return nfk
+    return nfk
+
+
 @njit(nogil=True, cache=True)
 def _observed_column(disc_t, k, nb_k, classes_y, freqs_y, n, use_su, classes_dense_t, freqs_dense, kx, original_mi) -> bool:
     """Observed MI of column ``k`` (dense codes written to ``classes_dense_t[k]``, ``freqs_dense[k]`` and ``kx[k]`` set); False when a code lies outside ``[0, nb_k)``."""
@@ -131,6 +165,40 @@ def _observed_column(disc_t, k, nb_k, classes_y, freqs_y, n, use_su, classes_den
         dc = lookup[disc_t[k, r]]
         classes_dense_t[k, r] = dc
         joint[dc, classes_y[r]] += 1
+    mi_xy = _mi_from_joint(joint, freqs_dense[k], freqs_y, inv_n)
+    if not use_su:
+        original_mi[k] = mi_xy
+        return True
+    denom = _plogp_sum(freqs_dense[k], K_x) + _plogp_sum(freqs_y, K_y)
+    if denom <= 1e-12:
+        original_mi[k] = 0.0
+    else:
+        if mi_xy < 0.0:
+            mi_xy = 0.0
+        original_mi[k] = 2.0 * mi_xy / denom
+    return True
+
+
+def _observed_column_numpy(disc_t, k, nb_k, classes_y, freqs_y, n, use_su, classes_dense_t, freqs_dense, kx, original_mi) -> bool:
+    """Vectorised twin of :func:`_observed_column` for ``NUMBA_DISABLE_JIT=1``: the same dense codes, frequencies, ``kx`` and observed MI, and the same ``False`` for a code outside ``[0, nb_k)``.
+
+    The code histogram and the ``(dense code, class)`` joint table are ``bincount`` calls (exact integer counts); the dense id of an occupied code is the number of occupied codes below it, which is what the loop's running
+    zero count gives. The MI sum is the loop's own :func:`_mi_from_joint` over the small table, so the value carries the loop's rounding.
+    """
+    K_y = freqs_y.shape[0]
+    inv_n = 1.0 / n
+    col = np.asarray(disc_t[k, :n], dtype=np.int64)
+    if n and (int(col.min()) < 0 or int(col.max()) >= nb_k):
+        return False
+    counts = np.bincount(col, minlength=nb_k)
+    present = counts != 0
+    lookup = np.cumsum(present) - 1
+    K_x = int(present.sum())
+    kx[k] = K_x
+    freqs_dense[k, :K_x] = counts[present] / n
+    dense = lookup[col]
+    classes_dense_t[k, :n] = dense
+    joint = np.bincount(dense * K_y + np.asarray(classes_y[:n], dtype=np.int64), minlength=K_x * K_y)[: K_x * K_y].reshape(K_x, K_y).astype(np.int64)
     mi_xy = _mi_from_joint(joint, freqs_dense[k], freqs_y, inv_n)
     if not use_su:
         original_mi[k] = mi_xy
@@ -223,3 +291,15 @@ def batch_mi_with_noise_gate_v3(
         else:
             fe_mi[k] = om
     return fe_mi
+
+
+if numba_config.DISABLE_JIT:
+    # Under NUMBA_DISABLE_JIT=1 the njit body would run as a per-cell Python loop; the vectorised twin is bound in its place (same results).
+    _perm_failcount_codes = _perm_failcount_codes_numpy
+    _observed_column_loop = _observed_column  # the loop body, kept for the equivalence test
+    _observed_column = _observed_column_numpy
+    _transpose_blocked_loop = _transpose_blocked  # the tile loop, kept for the equivalence test
+
+    def _transpose_blocked(src: np.ndarray, dst: np.ndarray) -> None:
+        """``dst[k, r] = src[r, k]`` as one array copy."""
+        dst[:, :] = src.T

@@ -315,7 +315,7 @@ def test_f20_fit_sentinel_map_gives_consistent_serving_counts() -> None:
     assert smap["c"] == -1
     one = pd.DataFrame({"c": [-1]})
     assert add_sentinel_missing_count_feature(one, per_column_sentinels=smap)["sentinel_missing_count"].iloc[0] == 1
-    with pytest.warns(UserWarning, match="auto-detected"):
+    with pytest.warns(FutureWarning, match="auto_detect_sentinels=True is deprecated"):
         auto = add_sentinel_missing_count_feature(one, auto_detect_sentinels=True)
     assert auto["sentinel_missing_count"].iloc[0] == 0
 

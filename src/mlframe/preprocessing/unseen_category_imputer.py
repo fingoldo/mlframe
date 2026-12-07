@@ -33,6 +33,8 @@ import logging
 import numpy as np
 import pandas as pd
 
+from mlframe.utils.log_throttle import log_throttle
+
 logger = logging.getLogger(__name__)
 
 
@@ -103,8 +105,13 @@ class UnseenCategoryImputer:
             counts = df[col].value_counts()
             reliable = counts[counts >= self.min_count]
             if len(reliable) == 0 and len(counts) > 0:
-                logger.warning(
-                    "UnseenCategoryImputer.fit: no category of column %r reaches min_count=%d; treating every train category as reliable.", col, self.min_count
+                log_throttle(
+                    logger,
+                    f"unseen_cat_imputer_min_count_{col}",
+                    logging.WARNING,
+                    "UnseenCategoryImputer.fit: no category of column %r reaches min_count=%d; treating every train category as reliable.",
+                    col,
+                    self.min_count,
                 )
                 reliable = counts
             if len(reliable) == 0:

@@ -516,7 +516,8 @@ def apply_linear_residual_diff_collapse(
 
 
 def base_carrying_keep_mask(
-    x_matrix: np.ndarray, base_values: np.ndarray, *, nbins: int, n_permutations: int = 20, seed: int = 0,
+    x_matrix: np.ndarray | None, base_values: np.ndarray, *, nbins: int, n_permutations: int = 20, seed: int = 0,
+    n_cols: int | None = None, column: Callable[[int], np.ndarray] | None = None,
 ) -> np.ndarray:
     """Boolean keep-mask dropping the columns of ``x_matrix`` that carry the base.
 
@@ -528,7 +529,14 @@ def base_carrying_keep_mask(
     """
     from .screening import _mi_pair_bin
 
-    n_cols = x_matrix.shape[1]
+    # ``column(j)`` reads one column as floats without a full matrix (the lazy path has no float plane); the eager path indexes the matrix.
+    if column is None:
+        n_cols = x_matrix.shape[1]
+        read = lambda j: x_matrix[:, j]  # noqa: E731 -- a one-line column reader is clearer than a def here
+    else:
+        if n_cols is None:
+            raise ValueError("base_carrying_keep_mask: n_cols is required with a column reader")
+        read = column
     keep = np.ones(n_cols, dtype=bool)
     if n_cols == 0 or base_values.size < 50:
         return keep
@@ -537,7 +545,7 @@ def base_carrying_keep_mask(
     # One MI call per permutation per column (20 per column) is kept: the batched ``null_mis_binned`` kernel draws a block-shuffled null, a different statistic,
     # so swapping it in would change which columns pass (34-F17; needs a measured equivalence before it can replace this loop).
     for j in range(n_cols):
-        col = np.asarray(x_matrix[:, j], dtype=np.float64)
+        col = np.asarray(read(j), dtype=np.float64)
         ok = np.isfinite(col) & np.isfinite(base)
         if int(ok.sum()) < 50:
             continue

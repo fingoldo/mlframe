@@ -318,6 +318,20 @@ def _fit_step1_strict_no_op(self, st, df, train_idx):
                     st._x_prebinned = st._x_prebinned[:, _carry_keep]
                 _surviving_orig_idx = _surviving_orig_idx[_carry_keep]
                 _ctx_keep = _carry_keep if _ctx_keep is None else compose_keep(_ctx_keep, _carry_keep)
+        elif st._use_lazy_prebin and _surviving_orig_idx is not None and len(_surviving_orig_idx) > 0 and len(st.train_idx_screen) == base_screen.shape[0]:
+            # The same L-22 test on the lazy path, one column at a time from the frame (no float plane is ever built), so the
+            # surviving columns, and hence the MI baseline and mi_gain, match the eager path's.
+            _lazy_names = [st._usable_features_list[i] for i in _surviving_orig_idx]
+            _rows_screen = st.train_idx_screen
+            _carry_keep = base_carrying_keep_mask(
+                None, base_screen, nbins=int(self.config.mi_nbins), n_cols=len(_lazy_names),
+                column=lambda j, _names=_lazy_names, _rows=_rows_screen: _extract_column_array(df, _names[j], rows=_rows),
+            )
+            if _carry_keep.any() and not _carry_keep.all():
+                if st._x_prebinned is not None:
+                    st._x_prebinned = st._x_prebinned[:, _carry_keep]
+                _surviving_orig_idx = _surviving_orig_idx[_carry_keep]
+                _ctx_keep = _carry_keep if _ctx_keep is None else compose_keep(_ctx_keep, _carry_keep)
         if st.x_remaining_matrix.shape[1] == 0:
             continue
         _mi_kwargs: dict[str, Any] = dict(

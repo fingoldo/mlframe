@@ -131,6 +131,7 @@ _RECIPES: dict = {
     "_pair_mi_perm_cuda_bin.py::_SRC_LUT": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     # the label types of the encoded MDLP target (``_mdlp_gpu_presort._LABEL_CTYPE``): the unpack kernel is built once for the dtype of the labels
     "_mdlp_gpu_presort.py::_UNPACK_SRC": lambda s: [(dt, _fill(s, **{"{REAL}": "float", "{LAB}": dt}), ()) for dt in ("signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long long", "unsigned long long")],
+    "_fe_batched_cmi_groups.py::_SEG_COUNT_SRC": lambda s: [("default", _fill(s, **{"{XT}": "long long"}), ())],
     "_fe_batched_mi_cmi.py::_BATCHED_JOINT_ENTROPY_SRC": lambda s: [(xt, _fill(s, **{"{ACC}": "double", "{XT}": xt}), ()) for xt in ("long long", "unsigned char")],
     "_parity_gpu.py::_SRC": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     "_dcor_gpu.py::_SRC": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],

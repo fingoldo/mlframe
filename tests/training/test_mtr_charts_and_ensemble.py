@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from sklearn.base import BaseEstimator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -23,11 +24,17 @@ from mlframe.training.core._phase_composite_post_xt_ensemble._post_xt_ensemble_m
 # --- E2: MTRPerColumnEqualMeanEnsemble ---------------------------------------
 
 
-class _StubComponent:
+class _StubComponent(BaseEstimator):
     """Tiny test double: predict() returns a fixed (N, K) array."""
 
     def __init__(self, preds):
         self._preds = np.asarray(preds)
+        # Components reach the ensemble already trained; a trailing-underscore attribute marks that for check_is_fitted.
+        self.n_features_in_ = 5
+
+    def fit(self, X, y=None, **kwargs):
+        """No-op fit: the stub is already trained, so it only needs to present the estimator interface."""
+        return self
 
     def predict(self, X):
         """Predict."""

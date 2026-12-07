@@ -171,6 +171,13 @@ def add_sentinel_missing_count_feature(
         their resolved sentinel(s).
     """
     cols = list(columns) if columns is not None else list(df.columns)
+    if auto_detect_sentinels:
+        warnings.warn(
+            "add_sentinel_missing_count_feature: auto_detect_sentinels=True is deprecated and will be removed in a future release in favour of "
+            "fit_sentinel_map(train_df) passed as per_column_sentinels; sentinels auto-detected on one frame can differ from train to test to serving.",
+            FutureWarning,
+            stacklevel=2,
+        )
 
     if per_column_sentinels is None and not auto_detect_sentinels:
         # Original path, kept byte-for-byte: a single whole-array comparison + axis-1 sum beats a per-column
@@ -180,24 +187,15 @@ def add_sentinel_missing_count_feature(
         counts = np.sum(values == sentinel, axis=1, dtype=np.int64)
     else:
         resolved: dict[str, set] = {}
-        auto_detected_cols: list[str] = []
         for col in cols:
             if per_column_sentinels is not None and col in per_column_sentinels:
                 resolved[col] = _as_sentinel_set(per_column_sentinels[col])
             elif auto_detect_sentinels:
                 detected = detect_column_sentinel(df[col], min_ratio=auto_detect_min_ratio, min_fraction=auto_detect_min_fraction)
                 resolved[col] = {detected} if detected is not None else set()
-                auto_detected_cols.append(col)
             else:
                 resolved[col] = {sentinel}
 
-        if auto_detected_cols:
-            warnings.warn(
-                f"add_sentinel_missing_count_feature: sentinels for {len(auto_detected_cols)} column(s) were auto-detected on THIS frame; train, test and "
-                "serving frames can resolve different sentinels. Fit once with fit_sentinel_map(train_df) and pass it as per_column_sentinels.",
-                UserWarning,
-                stacklevel=2,
-            )
         # Per-column sentinel sets can't share one vectorized array comparison (each column's sentinel set
         # differs), so this path pays one np.isin per column -- still one numpy pass per column, no Python
         # per-cell loop.

@@ -345,6 +345,16 @@ def _lean_retry_if_oversized(
     return None
 
 
+def _default_zstd_kwargs() -> Dict[str, Any]:
+    """Default zstandard parameters for :func:`save_mlframe_model`: level 4 with checksum and content size."""
+    return dict(
+        level=4,
+        write_checksum=True,
+        write_content_size=True,
+        threads=-1,
+    )
+
+
 def save_mlframe_model(
     model: object,
     file: str,
@@ -409,13 +419,8 @@ def save_mlframe_model(
         ``composite_target_specs`` / ``dummy_baselines`` / fitted
         estimators) does NOT affect the saved file.
 
-        Wave-19 P2 audit (2026-05-20) raised a concern that "callers
-        commonly mutate model.composite_target_specs ... between two
-        suite calls; the on-disk dump diverges silently". Re-verified
-        2026-05-20: the audit framing was off. Pickle's snapshot
-        guarantee is enough -- two distinct saves at different points
-        in the caller's mutation timeline correctly produce two
-        distinct snapshots (which is exactly what the operator wants).
+        Callers commonly mutate model.composite_target_specs between two suite calls; two saves at different points in that
+        timeline correctly produce two distinct snapshots, which is exactly what the operator wants.
 
         The genuine cross-suite-call mutation hazard (one suite mutating
         a shared mutable dict that the next suite reads) is a SEPARATE
@@ -432,12 +437,7 @@ def save_mlframe_model(
     from mlframe.training.io import _LEAN_STRIP_FIELDS
 
     if zstd_kwargs is None:
-        zstd_kwargs = dict(
-            level=4,
-            write_checksum=True,
-            write_content_size=True,
-            threads=-1,
-        )
+        zstd_kwargs = _default_zstd_kwargs()
     # Pre-pickle size pre-check via ``pympler.asizeof``.
     # Walking the in-memory object graph is ~300x faster than the fat save
     # itself (bench: asizeof=0.5ms vs save=160ms at N=5M). When the estimate

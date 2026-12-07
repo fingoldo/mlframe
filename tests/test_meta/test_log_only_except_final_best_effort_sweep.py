@@ -159,11 +159,11 @@ def test_main_train_suite_target_distribution_site_marked_best_effort():
 
 
 def test_predict_main_from_models_sites_marked_best_effort():
-    """Both back-merge/quantile-crossing except handlers carry a marker."""
+    """The back-merge, quantile-member lookup and quantile-crossing except handlers carry a marker (3 genuine best-effort sites)."""
     import mlframe.training.core._predict_main_from_models as predict_main
 
     src = comment_text(predict_main)
-    assert src.count("# best-effort:") == 2
+    assert src.count("# best-effort:") == 3
 
 
 def test_evaluation_calibration_policy_site_marked_best_effort():
@@ -220,7 +220,7 @@ def test_flat_torch_module_sites_marked_best_effort():
     import mlframe.training.neural._flat_torch_module as ftm
 
     src = comment_text(ftm)
-    assert src.count("# best-effort:") == 2
+    assert src.count("# best-effort:") == 3
 
 
 def test_flat_torch_loss_site_marked_best_effort():

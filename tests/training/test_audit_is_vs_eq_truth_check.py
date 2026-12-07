@@ -155,15 +155,15 @@ def test_train_eval_select_handles_numpy_bool_false(monkeypatch):
 
 
 def test_screen_use_simple_mode_uses_not_not_is_false(monkeypatch):
-    """np.bool_ use_simple_mode routes candidate scoring exactly like the Python bool: the worker pool runs unless simple mode has every candidate cached.
+    """np.bool_ use_simple_mode is accepted exactly like the Python bool: candidate scoring evaluates every feasible candidate serially.
 
-    Pre-fix ``use_simple_mode is False`` rejected np.bool_(False), silently forcing the serial branch.
+    The worker pool was removed on purpose (see ``score_candidates``), so the only dispatch is the serial loop. Pre-fix
+    ``use_simple_mode is False`` rejected np.bool_(False) on the branch that still picks between the two paths.
     """
     from types import SimpleNamespace
 
     from mlframe.feature_selection.filters import _confirm_predictor as cp
 
-    monkeypatch.setattr(cp, "_EVALUATE_CANDIDATES_POOL_ENABLED", True)
     monkeypatch.setattr(cp, "should_skip_candidate", lambda **kwargs: (False, 0))
     monkeypatch.setattr(cp, "_prefill_cond_MIs_gpu", lambda **kwargs: None)
     monkeypatch.setattr(cp, "handle_best_candidate", lambda **kwargs: (kwargs["best_gain"], kwargs["best_candidate"], False))
@@ -177,14 +177,7 @@ def test_screen_use_simple_mode_uses_not_not_is_false(monkeypatch):
     monkeypatch.setattr(cp, "evaluate_candidate", _serial_candidate)
 
     def _score(use_simple_mode, n_cached, n_possible):
-        """Score four candidates and return (pool dispatches, serial evaluations)."""
-        pool_calls = []
-
-        def _pool(generator):
-            """Record a worker-pool dispatch without running the workers."""
-            pool_calls.append(1)
-            return []
-
+        """Score four candidates and return the number of serial evaluations."""
         serial_calls.clear()
         ctx = SimpleNamespace(
             candidates=[(i,) for i in range(4)],
@@ -204,7 +197,6 @@ def test_screen_use_simple_mode_uses_not_not_is_false(monkeypatch):
             cached_jmim_MIs={},
             jmim_hit_counter=np.zeros(1, dtype=np.int64),
             entropy_cache={},
-            workers_pool=_pool,
             y=None,
             factors_data=None,
             factors_nbins=None,
@@ -228,10 +220,10 @@ def test_screen_use_simple_mode_uses_not_not_is_false(monkeypatch):
             random_seed=0,
         )
         cp.score_candidates(ctx, 0.0, None, np.zeros(4))
-        return len(pool_calls), len(serial_calls)
+        return len(serial_calls)
 
     for off in (False, np.bool_(False)):
-        assert _score(off, n_cached=4, n_possible=4) == (1, 0), repr(off)
+        assert _score(off, n_cached=4, n_possible=4) == 4, repr(off)
     for on in (True, np.bool_(True)):
-        assert _score(on, n_cached=4, n_possible=4) == (0, 4), repr(on)
-        assert _score(on, n_cached=1, n_possible=4) == (1, 0), repr(on)
+        assert _score(on, n_cached=4, n_possible=4) == 4, repr(on)
+        assert _score(on, n_cached=1, n_possible=4) == 4, repr(on)

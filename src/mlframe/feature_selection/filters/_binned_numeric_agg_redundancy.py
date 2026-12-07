@@ -131,6 +131,12 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
     rejected: dict = {}
     labels_cache: dict = {}
     _grouped_cmi = _group_cmis(cands, raw, X, _src_bins, nbins_base, y_cls)
+    # One draw from `_rng` for the permutation seed of EVERY (group, agg) pair, in pair order, before any candidate is scored:
+    # the seeds do not depend on which candidates pass the CMI floor, on the device path or on a host fallback, so the null of a pair
+    # is the same whichever candidate reaches it first.
+    pair_keys = list(dict.fromkeys((raw[nm].get("group_col"), raw[nm].get("agg_col")) for nm in cands.names))
+    pair_seed_draws = _rng.integers(0, 2**63 - 1, size=len(pair_keys))
+    pair_seeds = {key: int(seed) for key, seed in zip(pair_keys, pair_seed_draws)}
     for nm in cands.names:
         srcs = [c for c in (raw[nm].get("group_col"), raw[nm].get("agg_col")) if c in X.columns]
         z_joint = _renumber_joint(*[_src_bins(c) for c in srcs])[0] if srcs else None
@@ -149,15 +155,10 @@ def _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_c
             # and score them all in ONE batched_cmi_gpu workload (cand as the fixed 'y', z as support),
             # replacing _n_perm per-perm _cmi_from_binned calls. Identical permutations -> the null ceiling
             # is selection-equivalent; falls back to the per-perm loop on any error / when GPU is off.
-            # ONE draw from `_rng` for the permutation seed, then a child generator both paths rebuild
-            # identically. The GPU path used to consume `_n_perm` draws BEFORE the call that can fail, and
-            # the host fallback then drew `_n_perm` MORE from the now-advanced generator -- so a GPU failure
-            # silently produced a DIFFERENT null ceiling and therefore a different keep/reject verdict, which
-            # is exactly the selection-equivalence the comment above claims. Seeding a child also leaves
-            # `_rng` equally advanced whichever path runs, so everything downstream is unaffected too, and it
-            # costs no extra memory (the fallback still permutes one column at a time).
-            _perm_seed = int(_rng.integers(0, 2**63 - 1))
+            # The permutation seed is the pair's, drawn above; both paths rebuild the same label matrix from it, so a GPU failure cannot move the verdict
+            # (the host fallback still permutes one column at a time).
             _pair_key = (raw[nm].get("group_col"), raw[nm].get("agg_col"))
+            _perm_seed = pair_seeds[_pair_key]
             _null = None
             try:
                 if _cmi_gpu_enabled(n=int(y_cls.shape[0]), p=int(_n_perm), min_p=2) and int(_n_perm) > 1:

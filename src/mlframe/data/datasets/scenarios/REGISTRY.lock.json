@@ -58,7 +58,7 @@
       "family": "reference",
       "primary_target_set": "markov_blanket",
       "purpose": "published bed whose column ranges differ by orders of magnitude, by design rather than by accident",
-      "spec_hash": "3e11b85dddc0da157e9a4b36bf440e0a"
+      "spec_hash": "2f704de6967ec629eace950e2daaf277"
     },
     "friedman3": {
       "expected_to_break": [
@@ -69,7 +69,7 @@
       "family": "reference",
       "primary_target_set": "markov_blanket",
       "purpose": "published bed where a ratio is the entire signal, so neither operand is informative at a fixed marginal",
-      "spec_hash": "c537586f616c7a37063aeb54ae6c1f3f"
+      "spec_hash": "a386325f563cdfd7bb94deea693ed107"
     },
     "graded_cardinality": {
       "expected_to_break": [

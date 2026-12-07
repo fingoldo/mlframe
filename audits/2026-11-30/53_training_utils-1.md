@@ -76,8 +76,9 @@ Scope: all 44 files of manifest `53_training_utils-1.txt` (targets/*, targets_pe
 
 - 53-F18: FIXED. training/utils.py drop_columns_from_dataframe: log line uses sorted(map(str, ...)), so int labels no longer raise and order is deterministic. Tests: tests/training/test_targets_performance_names_and_coerce.py
 
-- 53-F19: DOCUMENTED. target_maturity_audit.py: module and audit_target_maturity docstrings now state ages are relative to the NEWEST row (not the real extract time) and the resulting origin_ratio bias. Explicit extract_time parameter not added (API/owner decision). Tests: n/a (docstring)
 
 - 53-F20: FIXED. target_temporal_audit.py docstring step 5 now says the selected change-point method (PELT by default, z-score alternative). Tests: n/a (docstring)
 
 - 53-F21: FIXED. coerce_to_numpy: a Series returns .values only when it is a plain ndarray (documented as a view), else .to_numpy(), so categorical/Int64/string Series yield ndarrays. Tests: tests/training/test_targets_performance_names_and_coerce.py
+
+- 53-F19: FIXED. target_maturity_audit: audit_target_maturity takes extract_time (default: newest row); ages are measured from it and an earlier extract time raises. Docstrings state the newest-row bias. Tests: tests/training/test_target_maturity_and_temporal_scale.py -k extract_time (3 passed).

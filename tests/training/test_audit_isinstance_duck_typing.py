@@ -142,6 +142,7 @@ def _explain_with_fake_shap(monkeypatch, shap_return, n_features):
     import pandas as pd
 
     from mlframe.feature_selection.boruta_shap import _fit_explain
+    from mlframe.inference import tree_shap
 
     class _Explainer:
         """Stub explainer returning a canned SHAP payload."""
@@ -153,7 +154,8 @@ def _explain_with_fake_shap(monkeypatch, shap_return, n_features):
             """Return the canned payload."""
             return shap_return
 
-    monkeypatch.setattr(_fit_explain, "import_optional", lambda *a, **k: SimpleNamespace(TreeExplainer=_Explainer))
+    # ``explain`` imports ``TreeExplainer`` from ``mlframe.inference.tree_shap`` at call time, so the stub goes there.
+    monkeypatch.setattr(tree_shap, "TreeExplainer", _Explainer)
     n = 12
     frame = pd.DataFrame(np.zeros((n, n_features)), columns=[f"f{i}" for i in range(n_features)])
     owner = SimpleNamespace(

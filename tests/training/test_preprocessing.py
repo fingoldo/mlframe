@@ -509,8 +509,8 @@ class TestSaveSplitArtifacts:
         # No files should be created anywhere
         assert not os.path.exists(os.path.join(str(tmp_path), "models"))
 
-    def test_does_not_overwrite_existing_files(self, tmp_path):
-        """Test that existing files are not overwritten."""
+    def test_rewrites_existing_files_with_the_current_split(self, tmp_path):
+        """A same-named artifact from an earlier run is replaced, so a later split never reads stale timestamps."""
         train_idx = np.arange(0, 70)
         val_idx = np.arange(70, 85)
         test_idx = np.arange(85, 100)
@@ -557,7 +557,10 @@ class TestSaveSplitArtifacts:
         )
 
         mtime_after = os.path.getmtime(file_path)
-        assert mtime_before == mtime_after  # File should not be modified
+        assert mtime_after > mtime_before  # File is rewritten, not left stale
+        rewritten = pd.read_parquet(file_path)
+        assert len(rewritten) == len(train_idx)
+        assert rewritten.iloc[:, 0].tolist() == new_timestamps.iloc[train_idx].tolist()
 
     def test_slugifies_target_and_model_names(self, tmp_path):
         """Test that target and model names are slugified."""

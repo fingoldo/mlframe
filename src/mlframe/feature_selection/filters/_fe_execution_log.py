@@ -16,11 +16,14 @@ On by default (a few microseconds per interval; one list of at most ``MAX_EVENTS
 from __future__ import annotations
 
 import collections
+import logging
 import os
 import sys
 import threading
 import time
 from typing import Any, Optional
+
+log = logging.getLogger(__name__)
 
 ENV = "MLFRAME_EXEC_LOG"
 MAX_EVENTS = 200_000
@@ -61,7 +64,8 @@ def _rss_mb() -> float:
 
             _PROCESS = psutil.Process()
         return float(_PROCESS.memory_info().rss) / 2**20
-    except Exception:  # best-effort diagnostics: psutil missing or the process handle failed
+    except Exception as exc:  # best-effort: an RSS probe feeds a log line only; psutil missing or the handle failed leaves the field nan
+        log.debug("RSS probe unavailable, reporting nan: %s", exc)
         return float("nan")
 
 
@@ -75,7 +79,8 @@ def _gpu_state() -> "tuple[Optional[int], float, float]":
         free = float(cp.cuda.runtime.memGetInfo()[0]) / 2**20
         pool = float(cp.get_default_memory_pool().used_bytes()) / 2**20
         return device, free, pool
-    except Exception:  # best-effort diagnostics: no usable device in this thread
+    except Exception as exc:  # best-effort: a GPU-state probe feeds a log line only; no usable device leaves the fields None/nan
+        log.debug("GPU state probe unavailable, reporting None/nan: %s", exc)
         return None, float("nan"), float("nan")
 
 

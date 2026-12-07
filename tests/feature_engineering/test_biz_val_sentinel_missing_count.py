@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score
 
@@ -146,7 +147,8 @@ def test_biz_val_add_sentinel_missing_count_feature_auto_detect_sentinels():
     assert {c: detected.get(c) for c in cols_a} == {c: -1.0 for c in cols_a}, f"expected -1.0 on block a, got {detected}"
     assert {c: detected.get(c) for c in cols_b} == {c: -999.0 for c in cols_b}, f"expected -999.0 on block b, got {detected}"
 
-    auto = add_sentinel_missing_count_feature(df, auto_detect_sentinels=True)
+    with pytest.warns(FutureWarning, match="auto_detect_sentinels=True is deprecated"):
+        auto = add_sentinel_missing_count_feature(df, auto_detect_sentinels=True)
     auc_auto = cross_val_score(LogisticRegression(max_iter=500), auto[["sentinel_missing_count"]].to_numpy(), y, cv=5, scoring="roc_auc").mean()
 
     global_only = add_sentinel_missing_count_feature(df, sentinel=-1.0)

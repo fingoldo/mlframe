@@ -78,6 +78,16 @@ def test_order2_floor_repeat_skips_the_shuffle_kernels_and_matches(monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(info_theory, "batch_pair_mi_perm_batched", counting)
+    from mlframe.feature_selection.filters import _pair_mi_perm_numpy_twin as twin  # the interpreter (JIT off) runs this twin in the kernel's place
+
+    real_twin = twin.batch_pair_mi_perm_numpy
+
+    def counting_twin(*args, **kwargs):
+        """Count the twin's calls and run it."""
+        calls.append(1)
+        return real_twin(*args, **kwargs)
+
+    monkeypatch.setattr(twin, "batch_pair_mi_perm_numpy", counting_twin)
     monkeypatch.setattr("mlframe.feature_selection.filters._pair_mi_perm_cuda.floor_backend_choice", lambda n, n_pairs: "cpu")
     monkeypatch.setattr(pn, "_PAIR_FLOOR_MEMO_MIN_WORK", 1)
     pn._PAIR_FLOOR_MEMO.clear()

@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from numba import config as numba_config
 from numba import njit, prange
 
 from mlframe.utils.log_throttle import log_throttle
@@ -139,6 +140,43 @@ def _materialise_chunk_njit(tv, a_cols, b_cols, op_codes, out):
             if not (v == v and v != np.inf and v != -np.inf):
                 v = zero
             out[r, k] = v
+
+
+def _materialise_chunk_numpy(tv, a_cols, b_cols, op_codes, out):
+    """:func:`_materialise_chunk_njit` as one float32 array operation per candidate, for ``NUMBA_DISABLE_JIT=1`` (where the element loop runs in Python).
+
+    Each op reproduces its kernel branch: the same float32 arithmetic, the float64-promoted division and ratio, the nan-propagating max/min, the sign rule, and the final
+    non-finite -> 0 cleanup. Results are identical to the kernel (checked against it with JIT enabled)."""
+    tv = np.asarray(tv, dtype=np.float32)
+    zero = np.float32(0.0)
+    one = np.float32(1.0)
+    with np.errstate(all="ignore"):
+        for k in range(op_codes.shape[0]):
+            a = tv[:, a_cols[k]]
+            b = tv[:, b_cols[k]]
+            op = int(op_codes[k])
+            nan_in = np.isnan(a) | np.isnan(b)
+            if op == 0:
+                v = a * b
+            elif op == 1:
+                v = a + b
+            elif op == 2:
+                v = a - b
+            elif op == 3:
+                v = (np.float64(a) / np.where(b != zero, np.float64(b), 1e-9)).astype(np.float32)
+            elif op == 4:
+                v = np.where(nan_in, a + b, np.where(a > b, a, b))
+            elif op == 5:
+                v = np.where(nan_in, a + b, np.where(a < b, a, b))
+            elif op == 6:
+                v = np.abs(a - b)
+            elif op == 7:
+                sgn = np.where(a == zero, zero, np.where(a > zero, one, -one)).astype(np.float32)
+                v = np.where(nan_in, a + b, sgn * np.abs(b))
+            else:  # op 8: ratio_abs = a / (|b| + 1), float64 then cast
+                v = (np.float64(a) / (np.float64(np.abs(b)) + 1.0)).astype(np.float32)
+            out[:, k] = np.where(np.isfinite(v), v, zero)
+    return out
 
 
 @njit(parallel=True, cache=True, error_model="numpy", nogil=True)
@@ -360,7 +398,13 @@ def _fe_use_parallel_kernels(n_cols: int, serial_main_thread: bool) -> bool:
     try:
         return bool(_FE_PARALLELISM_SPEC.choose(n_cols=int(n_cols)) == "parallel")
     except Exception as e:
-        log_throttle(logger, "pairs_materialise_ktc_parallelism", logging.WARNING, "kernel_tuning_cache serial-vs-parallel choice failed, using heuristic fallback: %s", e)
+        log_throttle(
+            logger,
+            "pairs_materialise_ktc_parallelism",
+            logging.WARNING,
+            "kernel_tuning_cache serial-vs-parallel choice failed, using heuristic fallback: %s",
+            e,
+        )
         # Cache/pyutilz failure -> heuristic fallback (still gated on serial_main_thread).
         return _fe_parallelism_fallback_choice(int(n_cols)) == "parallel"
 
@@ -422,3 +466,9 @@ def _materialise_extval_njit(param_a, param_b_mat, op_codes, out):
                 else:  # op == 8: ratio_abs = a/(|b|+1)
                     v = a / (abs(b) + 1.0)
                 out[r, base + o] = v
+
+
+# NUMBA_DISABLE_JIT=1: both kernel names resolve to the numpy twin (defined above); placed last so the parallel definition cannot overwrite it.
+if numba_config.DISABLE_JIT:
+    _materialise_chunk_njit = _materialise_chunk_numpy
+    _materialise_chunk_njit_parallel = _materialise_chunk_numpy

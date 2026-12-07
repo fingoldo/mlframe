@@ -34,6 +34,31 @@ from ._utils import require_seed, validate_numeric_input
 logger = logging.getLogger(__name__)
 
 
+def _leaf_value_table(booster: Any, n_trees: int, n_leaf_slots: int) -> np.ndarray:
+    """Per-tree leaf output values as a ``(n_trees, n_leaf_slots)`` float64 table, indexed by LightGBM's leaf index.
+
+    Read from ``booster.dump_model()``: each leaf node carries its ``leaf_index`` and ``leaf_value``. Slots a tree never fills stay 0.0.
+    """
+    table = np.zeros((n_trees, n_leaf_slots), dtype=np.float64)
+    for t, tree_info in enumerate(booster.dump_model()["tree_info"][:n_trees]):
+        stack = [tree_info["tree_structure"]]
+        while stack:
+            node = stack.pop()
+            if "leaf_index" in node:
+                table[t, int(node["leaf_index"])] = float(node["leaf_value"])
+            else:
+                stack.append(node["left_child"])
+                stack.append(node["right_child"])
+    return table
+
+
+def _leaf_values_for_rows(table: np.ndarray, leaf_idx: np.ndarray) -> np.ndarray:
+    """Map each ``(row, tree)`` leaf index to that leaf's output value; returns a float64 array of the same shape as ``leaf_idx``."""
+    tree_ids = np.arange(leaf_idx.shape[1])[None, :]
+    values: np.ndarray = np.asarray(table[tree_ids, leaf_idx], dtype=np.float64)
+    return values
+
+
 def compute_boosting_leaf_features(
     X_train: np.ndarray,
     y_train: np.ndarray,
@@ -69,13 +94,13 @@ def compute_boosting_leaf_features(
         splitter: Optional pre-built sklearn-compatible splitter for Mode A's OOF leaf extraction (overrides ``n_splits``'s internal ``KFold``), so an
             orchestrating pipeline can align this mechanism's fold boundaries with its own outer fold structure. ``None`` (default) uses
             ``KFold(n_splits, shuffle=True, random_state=seed)``.
-        encoding: "ordinal" (default, return raw leaf indices as float; LGB/CB/XGB all handle these as categorical implicitly) or "onehot" (explode to
-            binary indicator matrix; faster for linear downstream models, ballooning for tree downstream so default is ordinal).
+        encoding: "ordinal" (default, return each row's leaf OUTPUT VALUE per tree as float, model-independent of the leaf numbering) or "onehot" (explode
+            the leaf indices to a binary indicator matrix; faster for linear downstream models, ballooning for tree downstream so default is ordinal).
         column_prefix: Prefix of the output column names.
         dtype: Floating dtype of the output.
 
     Returns:
-        Polars DataFrame of shape ``(N, n_estimators)`` for ordinal encoding (one column per tree, named ``{column_prefix}_t{tree_id}``) or
+        Polars DataFrame of shape ``(N, n_estimators)`` for ordinal encoding (one leaf-output-value column per tree, named ``{column_prefix}_t{tree_id}``) or
         ``(N, sum_per_tree_leaves)`` for onehot. Rows are for the X_query input if provided, else for X_train (OOF); row order matches that input.
     """
     import lightgbm as lgb
@@ -106,30 +131,37 @@ def compute_boosting_leaf_features(
             random_state=seed, verbose=-1, n_jobs=-1, num_leaves=min(2**max_depth, 63),
         )
 
+    n_leaf_slots = min(2**max_depth, 63)
     if X_query is None:
-        # Mode A (OOF on train).
+        # Mode A (OOF on train). Each fold's values come from that fold's own model, so the value table is built per model.
         leaf_out = np.empty((X_train.shape[0], n_estimators), dtype=np.int32)
+        value_out = np.empty((X_train.shape[0], n_estimators), dtype=np.float64)
         effective_splitter = splitter if splitter is not None else KFold(n_splits=n_splits, shuffle=True, random_state=seed)
         for fold_train_idx, fold_val_idx in effective_splitter.split(X_train):
             model = _make_model()
             model.fit(X_train[fold_train_idx], y_train[fold_train_idx])
-            leaf_out[fold_val_idx] = model.predict(X_train[fold_val_idx], pred_leaf=True).astype(np.int32, copy=False)
+            fold_leaf = model.predict(X_train[fold_val_idx], pred_leaf=True).astype(np.int32, copy=False)
+            leaf_out[fold_val_idx] = fold_leaf
+            table = _leaf_value_table(model.booster_, fold_leaf.shape[1], max(n_leaf_slots, int(fold_leaf.max()) + 1))
+            value_out[fold_val_idx] = _leaf_values_for_rows(table, fold_leaf)
     else:
         # Mode B (single fit on full train, predict on X_query).
         model = _make_model()
         model.fit(X_train, y_train)
         leaf_out = model.predict(X_query, pred_leaf=True).astype(np.int32, copy=False)
+        table = _leaf_value_table(model.booster_, leaf_out.shape[1], max(n_leaf_slots, int(leaf_out.max()) + 1))
+        value_out = _leaf_values_for_rows(table, leaf_out)
 
     n_rows = leaf_out.shape[0]
     n_trees = leaf_out.shape[1]
 
     if encoding == "ordinal":
         col_names = [f"{column_prefix}_t{i}" for i in range(n_trees)]
-        return pl.DataFrame({name: leaf_out[:, idx].astype(dtype, copy=False) for idx, name in enumerate(col_names)})
+        return pl.DataFrame({name: value_out[:, idx].astype(dtype, copy=False) for idx, name in enumerate(col_names)})
 
     # one-hot encoding: the column set is fixed by the model (every leaf id 0..num_leaves-1 of every tree), not by the data, so Mode A and Mode B frames
     # have identical names and widths regardless of which leaves a given row set happens to reach.
-    n_leaf_ids = min(2**max_depth, 63)
+    n_leaf_ids = n_leaf_slots
     onehot_cols = []
     onehot_names = []
     for t in range(n_trees):

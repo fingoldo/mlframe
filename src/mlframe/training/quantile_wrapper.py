@@ -61,8 +61,10 @@ def _accepts_sample_weight(est: BaseEstimator) -> bool:
 
     try:
         params = inspect.signature(est.fit).parameters
-    except (TypeError, ValueError):
-        return True  # signature unavailable (C-extension): attempt the weighted fit and let real errors propagate
+    except (TypeError, ValueError) as exc:
+        # signature unavailable (C-extension): attempt the weighted fit and let real errors propagate
+        logger.warning("cannot inspect %s.fit signature (%s); attempting the weighted fit", type(est).__name__, exc)
+        return True
     return "sample_weight" in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 

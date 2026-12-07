@@ -128,5 +128,5 @@ def test_unknown_type_1d_falls_back_to_regression(rng):
     n = 500
     yt = rng.normal(0, 1, n)
     ys = yt + rng.normal(0, 0.2, n)
-    d = compute_all_metrics(yt, ys, "learning_to_rank")
+    d = compute_all_metrics(yt, ys, "unknown_target_kind")
     assert set(d) == set(REGRESSION_METRIC_KEYS)

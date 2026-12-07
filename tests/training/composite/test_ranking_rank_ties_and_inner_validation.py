@@ -18,7 +18,7 @@ def test_rank01_matches_average_rank_with_ties():
 
 
 def test_rank01_empty_and_single():
-    """Degenerate sizes return 0-based ranks without error."""
+    """Empty and one-element inputs return 0-based ranks without error."""
     assert _rank01(np.array([], dtype=np.float64)).shape == (0,)
     assert _rank01(np.array([5.0])).tolist() == [0.0]
 

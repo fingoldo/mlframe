@@ -128,7 +128,9 @@ class TestDeprecatedSeedAlias:
 
         with caplog.at_level(logging.WARNING):
             adapter = ShortlistTransformerAdapter(_rff_style_compute, needs_y=False, random_state=1, seed=99)
-        assert adapter.random_state == 99
+        # random_state is stored as given (sklearn clone contract, 08-F14); the effective RNG seed is the deprecated alias.
+        assert adapter.random_state == 1
+        assert adapter._rng_seed() == 99
         assert any("deprecated" in r.message for r in caplog.records)
 
 

@@ -161,7 +161,8 @@ class TestXgbHuberSlopeMadCalibrated:
         target = rng.normal(0, 1, 5000)
         rec = recommend_boosting_regression_loss(target)
         assert rec["xgb"] == "reg:squarederror"
-        assert "xgb_extra_params" not in rec
+        # Every RMSE branch carries the same keys (28-F66); the Gaussian one has no Huber slope to pass.
+        assert rec["xgb_extra_params"] == {}
 
 
 class TestCbHuberEvalMatchesLoss:

@@ -19,65 +19,9 @@ from ._numerical_constants import NUMBA_NJIT_PARAMS, default_quantiles
 
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
-def _fused_nunique_modes_quantiles_kernel(s: np.ndarray, q: np.ndarray, max_modes: int):  # pragma: no cover
-    """Single-pass njit core: from the SORTED array ``s`` derive nunique, mode stats and the
-    median_unbiased quantiles in one compiled traversal, replacing the per-row stack of numpy
-    temporaries (``boundary``/``nonzero``/``diff``/``append``/``clip``/``floor``/``astype``).
-
-    Returns ``(nuniques, modes_min, modes_max, modes_mean, modes_qty, quantiles)``. Mode selection
-    is bit-identical to the prior ``np.lexsort((vals, -counts))`` path: the global-max count defines
-    the modes, ties broken by ascending value, capped at ``max_modes`` (``s`` ascending => the lowest
-    values are kept first, matching the lexsort value-tiebreak). Quantile interp uses the same
-    Hyndman-Fan type-8 virtual index as the numpy code, so the result matches to <=1 ULP.
-    """
+def _sorted_type8_quantiles(s: np.ndarray, q: np.ndarray):  # pragma: no cover
+    """Hyndman-Fan type-8 (median_unbiased) quantiles of the sorted array ``s`` at probabilities ``q``."""
     n = s.size
-
-    # First pass: nunique + global max run-length (the mode count).
-    nuniques = 1
-    max_count = 1
-    cur_count = 1
-    for i in range(1, n):
-        if s[i] != s[i - 1]:
-            nuniques += 1
-            if cur_count > max_count:
-                max_count = cur_count
-            cur_count = 1
-        else:
-            cur_count += 1
-    if cur_count > max_count:
-        max_count = cur_count
-
-    if max_count == 1:
-        modes_min = np.nan
-        modes_max = np.nan
-        modes_mean = np.nan
-        modes_qty = np.nan
-    else:
-        # Second pass: collect up to max_modes lowest-valued uniques whose run-length == max_count.
-        modes_min = np.inf
-        modes_max = -np.inf
-        modes_sum = 0.0
-        modes_qty_i = 0
-        cur_count = 1
-        i = 1
-        while i <= n:
-            at_end = i == n
-            if at_end or s[i] != s[i - 1]:
-                if cur_count == max_count and modes_qty_i < max_modes:
-                    v = s[i - 1]
-                    if v < modes_min:
-                        modes_min = v
-                    if v > modes_max:
-                        modes_max = v
-                    modes_sum += v
-                    modes_qty_i += 1
-                cur_count = 1
-            else:
-                cur_count += 1
-            i += 1
-        modes_mean = modes_sum / modes_qty_i
-        modes_qty = float(modes_qty_i)
-
     # median_unbiased (Hyndman-Fan type 8): virtual index h = (n + 1/3)*p + 1/3, clamp to [1, n], linear interp.
     quantiles = np.empty(q.size, dtype=np.float64)
     nf = float(n)
@@ -97,6 +41,79 @@ def _fused_nunique_modes_quantiles_kernel(s: np.ndarray, q: np.ndarray, max_mode
             quantiles[k] = s[lo]  # avoids inf * 0 = NaN when s[hi] is inf
         else:
             quantiles[k] = s[lo] * (1.0 - g) + s[hi] * g
+    return quantiles
+
+
+@numba.njit(**NUMBA_NJIT_PARAMS)
+def _sorted_nunique_max_run(s: np.ndarray):  # pragma: no cover
+    """First pass over the SORTED array ``s``: distinct count and the global max run-length (the mode count)."""
+    n = s.size
+    nuniques = 1
+    max_count = 1
+    cur_count = 1
+    for i in range(1, n):
+        if s[i] != s[i - 1]:
+            nuniques += 1
+            if cur_count > max_count:
+                max_count = cur_count
+            cur_count = 1
+        else:
+            cur_count += 1
+    if cur_count > max_count:
+        max_count = cur_count
+    return nuniques, max_count
+
+
+@numba.njit(**NUMBA_NJIT_PARAMS)
+def _sorted_mode_stats(s: np.ndarray, max_count: int, max_modes: int):  # pragma: no cover
+    """Second pass over the SORTED array ``s``: min/max/mean/qty of up to ``max_modes`` lowest-valued runs of length ``max_count``."""
+    n = s.size
+    modes_min = np.inf
+    modes_max = -np.inf
+    modes_sum = 0.0
+    modes_qty_i = 0
+    cur_count = 1
+    i = 1
+    while i <= n:
+        at_end = i == n
+        if at_end or s[i] != s[i - 1]:
+            if cur_count == max_count and modes_qty_i < max_modes:
+                v = s[i - 1]
+                if v < modes_min:
+                    modes_min = v
+                if v > modes_max:
+                    modes_max = v
+                modes_sum += v
+                modes_qty_i += 1
+            cur_count = 1
+        else:
+            cur_count += 1
+        i += 1
+    return modes_min, modes_max, modes_sum / modes_qty_i, float(modes_qty_i)
+
+
+@numba.njit(**NUMBA_NJIT_PARAMS)
+def _fused_nunique_modes_quantiles_kernel(s: np.ndarray, q: np.ndarray, max_modes: int):  # pragma: no cover
+    """Single-pass njit core: from the SORTED array ``s`` derive nunique, mode stats and the
+    median_unbiased quantiles in one compiled traversal, replacing the per-row stack of numpy
+    temporaries (``boundary``/``nonzero``/``diff``/``append``/``clip``/``floor``/``astype``).
+
+    Returns ``(nuniques, modes_min, modes_max, modes_mean, modes_qty, quantiles)``. Mode selection
+    is bit-identical to the prior ``np.lexsort((vals, -counts))`` path: the global-max count defines
+    the modes, ties broken by ascending value, capped at ``max_modes`` (``s`` ascending => the lowest
+    values are kept first, matching the lexsort value-tiebreak). Quantile interp uses the same
+    Hyndman-Fan type-8 virtual index as the numpy code, so the result matches to <=1 ULP.
+    """
+    nuniques, max_count = _sorted_nunique_max_run(s)
+    if max_count == 1:
+        modes_min = np.nan
+        modes_max = np.nan
+        modes_mean = np.nan
+        modes_qty = np.nan
+    else:
+        modes_min, modes_max, modes_mean, modes_qty = _sorted_mode_stats(s, max_count, max_modes)
+
+    quantiles = _sorted_type8_quantiles(s, q)
 
     return float(nuniques), modes_min, modes_max, modes_mean, modes_qty, quantiles
 

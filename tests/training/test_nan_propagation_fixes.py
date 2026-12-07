@@ -203,9 +203,8 @@ def test_fe_baselines_handles_all_nan_mi_arr(monkeypatch):
     assert mi == 0.4
 
     monkeypatch.setattr(shared, "plugin_mi_classif_batch_njit", lambda X, *_a, **_kw: np.full(X.shape[1], np.nan))
-    name, arr, mi = best_trivial_pair(x_a, x_b, y)
-    assert name is None and arr is None
-    assert np.isnan(mi)
+    # All-NaN MI: no baseline exists, so the contract is None (callers treat it as "no baseline beat the gate").
+    assert best_trivial_pair(x_a, x_b, y) is None
 
 
 # ---- Site 6: apriori_itemsets discretiser -------------------------------

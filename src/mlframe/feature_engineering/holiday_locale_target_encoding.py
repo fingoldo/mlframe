@@ -28,12 +28,12 @@ def holiday_name_target_encode_cross_locale(
     smoothing: float = 1.0,
     prior: Optional[float] = None,
     cross_locale_shrinkage: Optional[float] = None,
-    causal_prior: bool = False,
+    causal_prior: bool = True,
 ) -> np.ndarray:
-    """Ordered (causal) target encoding of a per-(country, holiday-name) key; leakage-safe only with ``causal_prior=True``.
+    """Ordered (causal) target encoding of a per-(country, holiday-name) key.
 
-    With the default ``causal_prior=False`` the scalar prior is the mean of ALL ``y`` (including later rows), a mild
-    look-ahead that fades with n; see ``causal_prior`` below.
+    The default ``causal_prior=True`` is leakage-free: each row's prior is the expanding mean over rows strictly before it.
+    ``causal_prior=False`` uses the mean of ALL ``y`` (including later rows), a mild look-ahead that fades with n; see below.
 
     Same causal-expanding-mean contract as ``mlframe.training.feature_handling.ordered_target_encoder.ordered_target_encode``,
     specialized to a two-level (country, holiday-name) hierarchy. Default behavior (``cross_locale_shrinkage=None``)
@@ -67,10 +67,7 @@ def holiday_name_target_encode_cross_locale(
         with abundant local history is barely pulled off its own mean (``local_count >> k``). This is the
         standard empirical-Bayes/James-Stein shrinkage-by-count recipe, applied causally.
     causal_prior
-        Default ``False`` reproduces the original behaviour: ``global_prior`` is a single scalar computed
-        over the FULL ``y`` array, including rows that occur causally AFTER the row being encoded (matches
-        CatBoost's own published "ordered target statistics" design, which also uses a single
-        global-average prior). Set ``True`` for a strictly zero-leakage prior: each row uses the EXPANDING
+        Default ``True`` gives a strictly zero-leakage prior: each row uses the EXPANDING
         mean of ``y`` over only the rows strictly before it in ``order`` (row 0 falls back to the explicit
         ``prior`` if given, else ``0.0``). See ``ordered_target_encode``'s identical parameter.
 

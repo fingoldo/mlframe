@@ -47,6 +47,8 @@ def suite(tmp_path_factory):
     cfg = CompositeTargetDiscoveryConfig(
         enabled=True, base_candidates=["TVT_prev"], transforms=list(_WHITELIST), mi_sample_n=300, eps_mi_gain=-1.0,
         max_total_composite_targets=1, min_honest_gain_to_train=None,
+        # No assertion in this module reads the mix-offset companion targets; their MRMR FDR fit only adds run time.
+        mix_offset_enabled=False,
     )
     import mlframe.training.core._phase_composite_wrapping as wrapping
 
@@ -186,7 +188,8 @@ def rerun(suite, tmp_path_factory):
     _models, metadata, df, _path, _ = suite
     tmp = str(tmp_path_factory.mktemp("composite_rerun"))
     cfg = CompositeTargetDiscoveryConfig(enabled=True, base_candidates=["TVT_prev"], transforms=list(_WHITELIST), mi_sample_n=300,
-                                         eps_mi_gain=-1.0, max_total_composite_targets=1, min_honest_gain_to_train=None)
+                                         eps_mi_gain=-1.0, max_total_composite_targets=1, min_honest_gain_to_train=None,
+                                         mix_offset_enabled=False)
     return train_mlframe_models_suite(
         df=df, target_name="target", model_name="ct", features_and_targets_extractor=_build_minimal_fte(),
         mlframe_models=["linear", "lgb"], output_config={"data_dir": tmp, "models_dir": "models", **_LEAN_OUTPUT_CONFIG_KWARGS},

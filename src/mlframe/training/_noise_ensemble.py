@@ -26,9 +26,9 @@ class NoiseAugmentedEnsemble(BaseEstimator):
 
     def __init__(self, base_estimator: Any, *, k: int = 5, sigma_scale: float = 0.05, seed: int = 0) -> None:
         self.base_estimator = base_estimator
-        self.k = int(k)
-        self.sigma_scale = float(sigma_scale)
-        self.seed = int(seed)
+        self.k = k
+        self.sigma_scale = sigma_scale
+        self.seed = seed
         # Attach predict_proba only when the base estimator actually supports it, so
         # hasattr(ensemble, "predict_proba")-based classifier/regressor dispatch (used
         # throughout this codebase's reporting/prediction paths) sees a regression base
@@ -50,11 +50,11 @@ class NoiseAugmentedEnsemble(BaseEstimator):
         # because independence is guaranteed by construction rather than by
         # sequential-draw ordering, and it composes when NoiseAugmentedEnsembles
         # are stacked (distinct parent seeds -> disjoint child streams).
-        n_members = max(1, self.k)
-        child_rngs = np.random.default_rng(self.seed).spawn(n_members)
+        n_members = max(1, int(self.k))
+        child_rngs = np.random.default_rng(int(self.seed)).spawn(n_members)
         self.estimators_ = []
         for member_rng in child_rngs:
-            Xn = Xf + member_rng.standard_normal(Xf.shape) * (self.sigma_scale * std)
+            Xn = Xf + member_rng.standard_normal(Xf.shape) * (float(self.sigma_scale) * std)
             est = clone(self.base_estimator)
             est.fit(Xn, y)
             self.estimators_.append(est)

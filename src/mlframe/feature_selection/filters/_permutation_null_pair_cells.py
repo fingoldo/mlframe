@@ -90,18 +90,18 @@ def _occupied_joint_k_cm_twophase_njit(columns_cm, slot_a, slot_b, nb_a, nb_b):
         first = min(n, max(2048, 6 * cells))
         for i in range(first):
             seen[np.int64(col_a[i]) * width + np.int64(col_b[i])] = 1
-        cnt = 0
+        cnt = np.int64(0)  # int64: under NUMBA_DISABLE_JIT a ``python int += np.uint8`` stays uint8 and wraps at 256 cells, where the compiled kernel widens
         for c in range(cells):
-            cnt += seen[c]
+            cnt += np.int64(seen[c])
         i0 = first
         step = max(2048, cells)
         while cnt < cells and i0 < n:
             i1 = min(n, i0 + step)
             for i in range(i0, i1):
                 seen[np.int64(col_a[i]) * width + np.int64(col_b[i])] = 1
-            cnt = 0
+            cnt = np.int64(0)
             for c in range(cells):
-                cnt += seen[c]
+                cnt += np.int64(seen[c])
             i0 = i1
         out[p] = cnt
     return out

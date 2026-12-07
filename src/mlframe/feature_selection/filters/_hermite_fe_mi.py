@@ -558,10 +558,12 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
         base = (hash_array_content(y_arr), int(n_bins), str(X_cols.dtype), int(X_cols.shape[0]))
         if X_cols.dtype.itemsize in (4, 8) and X_cols.dtype.kind == "f":
             # the columns are fingerprinted in place by one parallel pass over the matrix (a copy of each strided column cost more than the scoring it saves)
-            from ._numba_utils import column_fingerprints
+            import numba
+
+            from ._numba_utils_root_decision import column_fingerprints, column_fingerprints_numpy
 
             raw = np.ascontiguousarray(X_cols).view(np.uint32 if X_cols.dtype.itemsize == 4 else np.uint64)
-            fp = column_fingerprints(raw)
+            fp = column_fingerprints_numpy(raw) if numba.config.DISABLE_JIT else column_fingerprints(raw)
             keys: list = [(int(fp[j, 0]), int(fp[j, 1]), *base) for j in range(fp.shape[0])]
         else:
             keys = [(hash_array_content(np.ascontiguousarray(X_cols[:, j])), *base) for j in range(X_cols.shape[1])]
@@ -601,9 +603,18 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         # import ...`` would create a hard cycle the meta-test flags.
         from mlframe.feature_selection.filters.hermite_fe.shared import (
             CUDA_AVAILABLE as _CUDA_AVAILABLE,
-            plugin_mi_classif_batch_njit as _plugin_mi_classif_batch_njit,
+            plugin_mi_classif_batch_njit as _plugin_mi_classif_batch_njit_jit,
         )
         from ._gpu_policy import gpu_globally_disabled
+        from ._plugin_mi_numpy_twin import plugin_mi_classif_batch_numpy as _plugin_mi_classif_batch_numpy
+
+        def _plugin_mi_classif_batch_njit(X, y, nb):
+            """The njit kernel when numba compiles, else its numpy twin (identical binning; checked by the equivalence test)."""
+            import numba
+
+            if numba.config.DISABLE_JIT:
+                return _plugin_mi_classif_batch_numpy(X, y, nb)
+            return _plugin_mi_classif_batch_njit_jit(X, y, nb)
 
         forced = os.environ.get("MLFRAME_MI_BACKEND", "")
         if forced == "njit":

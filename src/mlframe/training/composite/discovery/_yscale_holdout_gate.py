@@ -564,7 +564,7 @@ def apply_yscale_holdout_gate(
         from ._lgb_shared_fold import lgb_params
 
         return _SharedTinyLgb(lgb_params(num_leaves=num_leaves, learning_rate=learning_rate, random_state=rs, deterministic=False,
-                                         num_threads=-1), n_estimators)
+                                         num_threads=1), n_estimators)  # tiny model: one thread (see _honest_rmse_gate)
 
     def _fit_predict(y_target_fit: np.ndarray, valid_fit: np.ndarray | None = None) -> np.ndarray:
         """Fit a fresh tiny model on ``y_target_fit`` (optionally row-masked by ``valid_fit``, e.g. to drop out-of-domain rows for a transformed target) and predict on the shared unseen-group eval matrix ``x_eval``."""

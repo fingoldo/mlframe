@@ -67,7 +67,7 @@ extern "C" __global__ void leg_codes(const {REAL}* __restrict__ z, const long lo
 
 
 _SRC_ACC = _SRC.replace("{ACC}", "double")  # Intentional float64: the leg cell boundaries are compared in double for every row type, matching the host reference
-_MODULE_DOUBLE = RawModuleCache(_SRC_ACC.replace("{REAL}", "double"))  # every caller hands the kernels a float64 axis, so only the double module exists
+_MODULE_DOUBLE = RawModuleCache(_SRC_ACC.replace("{REAL}", "double"))  # Intentional float64: every caller hands the kernels a float64 axis, so only the double module exists
 
 
 def launch_leg_supports(cp: Any, z: Any, max_scale: int) -> Any:
@@ -107,7 +107,7 @@ def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int, cou
     n = int(z_g.shape[0])
     z = cp.ascontiguousarray(z_g, dtype=cp.float64)  # Intentional float64: the device comparison runs at double, selected through this dtype
     n_legs_all = (1 << (int(max_scale) + 1)) - 1
-    mod = _MODULE_DOUBLE.get(cp)  # ``z`` was cast to float64 above: the kernels read and compare it in double precision
+    mod = _MODULE_DOUBLE.get(cp)  # ``z`` was cast to double above: the kernels read and compare it in double precision
     if counts_host is not None:
         host = np.asarray(counts_host).reshape(n_legs_all, 2)  # read by the caller together with the other columns of its group
     else:

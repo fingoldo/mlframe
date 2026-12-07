@@ -13,6 +13,7 @@ the missing-value-count idea's intent (a compact per-row unusualness signal) but
 """
 from __future__ import annotations
 
+import warnings
 from typing import Optional, Sequence
 
 import numpy as np
@@ -117,6 +118,12 @@ def _extremality_for(X, columns, reference):
     descriptive, batch-relative score.
     """
     if reference is None:
+        warnings.warn(
+            "row_wise_extremality: reference=None ranks each column within the batch passed in, so a row's score depends on the other rows; "
+            "fit a reference on training data for batch-independent scores.",
+            UserWarning,
+            stacklevel=3,
+        )
         return _compute_extremality_matrix(X, columns)
     from .row_wise_extremality_reference import extremality_matrix_from_reference
 

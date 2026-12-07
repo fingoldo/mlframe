@@ -17,6 +17,7 @@ import pandas as pd
 from sklearn.base import clone
 
 from ._fit_fold import _fit_accepts_sample_weight, _resolve_n_repeats
+from ._knobs import effective_knob
 from ._one_se_band import band_half_width, fold_counts, split_rule_band
 from .._enums import VotesAggregation
 from .._helpers import (
@@ -357,7 +358,7 @@ def _fit_stability_selection(self, X, y, signature, groups=None):
             f"by sampling noise. Use the regular MBH path or increase n."
         )
     estimators_list = list(self.estimators) if self.estimators else [self.estimator]
-    importance_getter = self.importance_getter if self.importance_getter else "auto"
+    importance_getter = effective_knob(self, "importance_getter") or "auto"
     if self.random_state is None:
         from ._fit import _seed_fit_rng
 
@@ -642,7 +643,7 @@ def select_optimal_nfeatures_(
 
     # 'auto' = 'one_se_max': on a flat score curve (n=8000, p=200, 30 informative) 'argmax' under-selects catastrophically (recall 0.30) while
     # 'one_se_max' takes the full band and recovers recall=1.0; on non-flat curves both converge to the same N within +-1 feature.
-    rule = getattr(self, "n_features_selection_rule", "auto")
+    rule = effective_knob(self, "n_features_selection_rule", "auto")
     if rule == "auto":
         rule = "one_se_max"
     # Surface the resolved rule (after 'auto' expansion) so the FS report can show which selection rule

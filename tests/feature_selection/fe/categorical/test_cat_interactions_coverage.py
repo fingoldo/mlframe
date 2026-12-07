@@ -174,8 +174,12 @@ class TestRestoreCachedMarginalMIs:
         cached_sig_1 = _column_signature(data[:, 1], 3)
         # Reuse is gated on the cached target signature matching (MI(X;Y) invalidates on a changed Y);
         # pass a matching target_sig so this stable-distribution case exercises the reuse path.
+        # Reuse also needs the cached content hash of each column (a legacy cache without hashes is never reused).
+        from mlframe.feature_selection.filters.cat_interactions import _column_content_hash
+
         cache = {
             "col_signatures": {0: cached_sig_0, 1: cached_sig_1},
+            "col_hashes": {0: _column_content_hash(data[:, 0]), 1: _column_content_hash(data[:, 1])},
             "marginal_mis": {0: 0.123, 1: 0.456},
             "target_sig": "tgt",
         }

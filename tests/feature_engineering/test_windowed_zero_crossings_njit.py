@@ -31,7 +31,10 @@ def _ref(values, window_K, center):
             c = 0.0
         s_sign = np.sign(wins - c)
         cross = (s_sign[:, 1:] * s_sign[:, :-1]) < 0
-        out[wi] = cross.sum(axis=1).astype(np.float64)
+        counts = cross.sum(axis=1).astype(np.float64)
+        # A window holding a gap is not computable: NaN, not a crossing count (07-F8, mirrors rolling_zero_crossings).
+        counts[~np.isfinite(wins).all(axis=1)] = np.nan
+        out[wi] = counts
     return out
 
 

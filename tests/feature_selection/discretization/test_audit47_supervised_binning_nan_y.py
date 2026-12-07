@@ -26,5 +26,5 @@ def test_missing_labels_of_an_object_target_are_dropped_not_minus_one_class():
 
 def test_mdl_threshold_does_not_overflow_for_many_classes():
     """3**K overflows float64 for K > 650, which made every split fail; a clearly informative split must pass."""
-    ok = _mdlp_pass_threshold_njit.py_func(6.9, 6.9, 100000, 1000, 500, 500, 0.0, 0.0)
+    ok = _mdlp_pass_threshold_njit(6.9, 6.9, 100000, 1000, 500, 500, 0.0, 0.0)
     assert ok is True

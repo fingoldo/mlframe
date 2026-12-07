@@ -84,16 +84,21 @@ def log_resources(
                         extra.update(extra_factory(self, *args, **kwargs))
                     except Exception:  # pragma: no cover - defensive
                         logger.debug("extra_factory raised; ignoring", exc_info=True)
-                logger.log(
-                    level,
-                    "[%s] %s: %.2fs, dRSS=%+.1f MB (now %.1f MB)",
-                    label,
-                    cls_name,
-                    dt,
-                    rss1 - rss0,
-                    rss1,
-                    extra=extra,
-                )
+                # Runs in ``finally``: with the post-call RSS unknown, ``rss1 - rss0`` would raise TypeError here and
+                # mask the wrapped call's own exception, so the unknown case gets its own message.
+                if rss1 is None:
+                    logger.log(level, "[%s] %s: %.2fs, RSS unavailable", label, cls_name, dt, extra=extra)
+                else:
+                    logger.log(
+                        level,
+                        "[%s] %s: %.2fs, dRSS=%+.1f MB (now %.1f MB)",
+                        label,
+                        cls_name,
+                        dt,
+                        rss1 - rss0,
+                        rss1,
+                        extra=extra,
+                    )
 
         return wrapper
 

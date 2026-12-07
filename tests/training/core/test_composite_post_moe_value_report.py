@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator
 
 from mlframe.training import TargetTypes
 from mlframe.training.core._phase_composite_post_moe import (
@@ -22,11 +23,17 @@ _TT = TargetTypes.REGRESSION
 _TNAME = "y"
 
 
-class _ColumnStub:
+class _ColumnStub(BaseEstimator):
     """Predict returns a named column verbatim (a stand-in for a fitted raw / composite model)."""
 
     def __init__(self, column: str) -> None:
         self.column = column
+        # Pre-fitted stand-in: the shim's fitted check (sklearn check_is_fitted) needs a fit method and a trailing-underscore attribute.
+        self.fitted_ = True
+
+    def fit(self, X, y=None, **kwargs):
+        """No-op fit: the stub reads its column and has nothing to learn."""
+        return self
 
     def predict(self, X):
         """Predict."""

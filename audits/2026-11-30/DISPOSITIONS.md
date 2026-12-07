@@ -1095,7 +1095,6 @@
 
 | 53-F18 | FIXED | training/utils.py drop_columns_from_dataframe: log line uses sorted(map(str, ...)), so int labels no longer raise and order is deterministic. Tests: tests/training/test_targets_performance_names_and_coerce.py |
 
-| 53-F19 | DOCUMENTED | target_maturity_audit.py: module and audit_target_maturity docstrings now state ages are relative to the NEWEST row (not the real extract time) and the resulting origin_ratio bias. Explicit extract_time parameter not added (API/owner decision). Tests: n/a (docstring) |
 
 | 53-F20 | FIXED | target_temporal_audit.py docstring step 5 now says the selected change-point method (PELT by default, z-score alternative). Tests: n/a (docstring) |
 
@@ -1253,7 +1252,6 @@
 
 | 05-F34 | DOCUMENTED | Docstrings fixed (warm-up rows use the 30-row threshold; ties share average rank). CUSUM algorithm not changed (explicit threshold gives strict causality); would change results. Owner decision needed: replace the CUSUM threshold semantics (changes results). |
 
-| 02-F12 | DOCUMENTED | Docstring now documents that with target the col_order/col_density indices address [target, *df.columns]; indices not shifted (would change the returned values for callers). Tests: existing leak_scan tests pass Owner decision needed: shift the col_order/col_density indices to df.columns when a target is given (changes returned values). |
 
 | 10-F9 | DOCUMENTED | replay_proof docstring and the run_ops comment now say matches_fit_path is only a repeat-replay determinism check. The fit-time column lives on the fit half and is out-of-fold, so no independent reference exists on the held-out half. The owner would need to decide on a different reference. Owner decision needed: choose an independent reference for matches_fit_path on the held-out half (none exists today). |
 
@@ -1264,3 +1262,7 @@
 | 06-F12 | DOCUMENTED | Done: local_intrinsic_dim now gathers neighbourhoods in row blocks bounded by _LOCAL_INTRINSIC_DIM_BLOCK_BYTES, with the same result as one pass. Still open, all needing an owner decision: (1) batched solves in local_classifier and local_curvature, because np.linalg.lstsq has no batched form and pinv or solve would change numerics on ill-conditioned neighbourhoods; (2) vectorising the cutmix per-row rng.choice loop and the smote_interpolate draw loop, because that changes the seeded random stream and so changes outputs for a fixed seed. Tests: tests/feature_engineering/transformer/test_local_intrinsic_dim_blocking.py Owner decision needed: batched solves in local_classifier/local_curvature (changes numerics on ill-conditioned neighbourhoods) and vectorised cutmix/smote draws (changes the seeded stream). |
 
 | 04-F3 | DOCUMENTED | Added opt-in strictly_past=False to anchor_residual_rmse_features, anchor_ewm_features and anchor_quadratic_extrapolation_features. rmse and ewm delay anchors one row per group, which is exact. quadratic gets a strictly_past flag in the njit core and in the python twin. A test checks each row equals the default run with that row's own anchor switched off, with and without groups. The default stays leaky for compatibility; flipping it is an owner decision. Tests: tests/feature_engineering/test_anchor_strictly_past_variants.py Owner decision needed: flip strictly_past to True by default for the anchor extrapolation family (changes results). |
+
+| 02-F12 | FIXED | leak_scan: col_order and col_density address df.columns only; the target column is scored in the mask but excluded from both (offset in leak_scan.py). Tests: tests/competition/test_biz_val_leak_scan.py, tests/competition/test_leak_scan_target_does_not_copy_frame.py (7 passed). |
+
+| 53-F19 | FIXED | target_maturity_audit: audit_target_maturity takes extract_time (default: newest row); ages are measured from it and an earlier extract time raises. Docstrings state the newest-row bias. Tests: tests/training/test_target_maturity_and_temporal_scale.py -k extract_time (3 passed). |

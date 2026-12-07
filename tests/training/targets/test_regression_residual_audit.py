@@ -434,13 +434,15 @@ def test_spearman_corr_single_sort_byte_identical_to_double_argsort():
     from mlframe.training.targets.regression_residual_audit import _spearman_corr
 
     def _double_argsort_reference(x, y):
-        """Double argsort reference."""
+        """Reference Spearman with scipy's tie-averaged ranks (the definition ``_spearman_corr`` must match, 41-F12)."""
+        from scipy.stats import rankdata
+
         x = np.asarray(x, dtype=np.float64)
         y = np.asarray(y, dtype=np.float64)
         if x.size < 3:
             return 0.0
-        rx = np.argsort(np.argsort(x)).astype(np.float64)
-        ry = np.argsort(np.argsort(y)).astype(np.float64)
+        rx = rankdata(x).astype(np.float64) - 1.0
+        ry = rankdata(y).astype(np.float64) - 1.0
         rx -= rx.mean()
         ry -= ry.mean()
         denom = math.sqrt(float((rx**2).sum())) * math.sqrt(float((ry**2).sum()))

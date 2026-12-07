@@ -45,12 +45,14 @@ def test_object_array_of_pd_timestamps_still_parsed():
     assert (out_pd == 2023).all()
 
 
-def test_pure_int64_array_path_unchanged():
-    """Non-object int64 input continues to fall through the "already numeric" branch
-    (no audit coercion applied; downstream diff arithmetic uses raw ints)."""
+def test_pure_int64_array_epoch_seconds_are_read_as_seconds():
+    """Non-object int64 epoch seconds go through the same unit detector as the object path (audit 32-F10): read as seconds, not ns.
+
+    Passing them through raw made daily data look sub-second to the diff arithmetic.
+    """
     ts = np.array([1_700_000_000, 1_700_000_001], dtype=np.int64)
     out = _normalize_timestamps(ts)
-    np.testing.assert_array_equal(out, ts)
+    np.testing.assert_array_equal(out, ts * 1_000_000_000)
 
 
 def test_datetime64_input_unchanged():

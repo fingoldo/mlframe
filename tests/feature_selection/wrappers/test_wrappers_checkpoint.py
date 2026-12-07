@@ -101,10 +101,10 @@ class TestCheckpointSave:
         # when fit didn't early-stop on max_noimproving_iters / time / etc.)
         assert state["nsteps"] >= 1
         # signature mirrors fit()'s computation:
-        # ``(X_shape, y_shape, feature_names, y_hash, X_hash, params_signature)`` -- the (X, y) hashes
-        # identify the exact data fit on (not just shapes), and the trailing params-signature invalidates
-        # the checkpoint on a config change. Older 3-/5-tuple shapes are gone.
-        assert isinstance(state["signature"], tuple) and len(state["signature"]) == 6
+        # ``(X_shape, y_shape, feature_names, y_hash, X_hash, params_signature, extras)`` -- the (X, y) hashes
+        # identify the exact data fit on (not just shapes), the params-signature invalidates the checkpoint on a
+        # config change, and the trailing extras hash sample_weight / groups / timestamps. Older shapes are gone.
+        assert isinstance(state["signature"], tuple) and len(state["signature"]) == 7
 
     def test_checkpoint_file_size_excludes_estimators(self, small_problem, tmp_path):
         """fitted_estimators is intentionally NOT pickled to keep file small.

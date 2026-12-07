@@ -12,6 +12,8 @@ from typing import Tuple
 
 import numpy as np
 
+from mlframe.utils.array_shape import size_of
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,7 +45,7 @@ def _finite_binary(y_true, y_score) -> Tuple[np.ndarray, np.ndarray]:
         logger.warning(
             "binary charts: dropped %d of %d rows whose label is outside {0, 1} (saw %s). These panels are "
             "one-vs-rest on the positive class; pass a binarised target, or use the multiclass composer.",
-            bad_labels.size, np.asarray(y_true).size, np.unique(bad_labels)[:5].tolist(),
+            bad_labels.size, size_of(y_true), np.unique(bad_labels)[:5].tolist(),
         )
     return yt, ys
 

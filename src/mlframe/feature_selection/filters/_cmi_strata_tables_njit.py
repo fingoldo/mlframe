@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from numba import config as _nb_config
 from numba import njit, prange
 
 from ._numba_utils_shuffle import next_state, seed_state
@@ -173,6 +174,156 @@ def _null_njit(row_m, col_m, n, n_perm, seed, min_rows, lf, debias):
     return out
 
 
+_U64_C1 = np.uint64(0x9E3779B97F4A7C15)
+_U64_C2 = np.uint64(0xBF58476D1CE4E5B9)
+_U64_C3 = np.uint64(0x94D049BB133111EB)
+_U64_MUL = np.uint64(2685821657736338717)
+_U64_INV = 1.0 / 9007199254740992.0
+
+
+def _seed_states_numpy(seeds: np.ndarray) -> np.ndarray:
+    """``seed_state`` for every entry of ``seeds`` (uint64): the splitmix64 finaliser, zero mapped to one, lane by lane."""
+    with np.errstate(over="ignore"):
+        z = seeds + _U64_C1
+        z = (z ^ (z >> np.uint64(30))) * _U64_C2
+        z = (z ^ (z >> np.uint64(27))) * _U64_C3
+        x = z ^ (z >> np.uint64(31))
+    x[x == np.uint64(0)] = np.uint64(1)
+    return x
+
+
+def _xorshift_numpy(x: np.ndarray) -> np.ndarray:
+    """``next_state`` (one xorshift64 step) for every lane."""
+    x = x ^ (x >> np.uint64(12))
+    x = x ^ (x << np.uint64(25))
+    x = x ^ (x >> np.uint64(27))
+    return x
+
+
+def _uniform_numpy(x: np.ndarray) -> tuple:
+    """``_uniform`` for every lane: ``(u, next_state)``."""
+    with np.errstate(over="ignore"):
+        x = _xorshift_numpy(x)
+        r = (x * _U64_MUL) >> np.uint64(11)
+    return r.astype(np.float64) * _U64_INV, x
+
+
+def _hypergeom_numpy(x: np.ndarray, good: np.ndarray, bad: np.ndarray, draws: np.ndarray, lf: np.ndarray) -> tuple:
+    """``_hypergeom`` for every lane (``good``, ``bad``, ``draws`` int64 arrays): ``(k, next_state)``.
+
+    Lanes with ``lo >= hi`` return ``lo`` without consuming a uniform, as the scalar kernel does; the mode-first enumeration
+    runs per lane with masks, each lane performing exactly the scalar sequence of updates."""
+    total = good + bad
+    lo = np.maximum(0, draws - bad)
+    hi = np.minimum(draws, good)
+    res = lo.copy()
+    x = x.copy()
+    need = np.nonzero(lo < hi)[0]
+    if need.size == 0:
+        return res, x
+    g, b, d, lo_s, hi_s, tot = good[need], bad[need], draws[need], lo[need], hi[need], total[need]
+    u, xs = _uniform_numpy(x[need])
+    x[need] = xs
+    mode = ((d + 1) * (g + 1)) // (tot + 2)
+    mode = np.minimum(np.maximum(mode, lo_s), hi_s)
+    logp = lf[g] - lf[mode] - lf[g - mode] + lf[b] - lf[d - mode] - lf[b - d + mode] - (lf[tot] - lf[d] - lf[tot - d])
+    pm = np.exp(logp)
+    cum = pm.copy()
+    done = u < cum
+    out = mode.copy()
+    up = mode.copy()
+    down = mode.copy()
+    pu = pm.copy()
+    pd = pm.copy()
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        while True:
+            live = ~done
+            if not np.any(live & ((up < hi_s) | (down > lo_s))):
+                break
+            m_up = live & (up < hi_s)
+            pu_new = pu * (g - up) * (d - up) / ((up + 1) * (b - d + up + 1))
+            pu = np.where(m_up, pu_new, pu)
+            up = up + m_up
+            cum = cum + np.where(m_up, pu, 0.0)
+            hit = m_up & (u < cum)
+            out[hit] = up[hit]
+            done = done | hit
+            m_dn = (~done) & (down > lo_s)
+            pd_new = pd * down * (b - d + down) / ((g - down + 1) * (d - down + 1))
+            pd = np.where(m_dn, pd_new, pd)
+            down = down - m_dn
+            cum = cum + np.where(m_dn, pd, 0.0)
+            hit = m_dn & (u < cum)
+            out[hit] = down[hit]
+            done = done | hit
+    out[~done] = up[~done]
+    res[need] = out
+    return res, x
+
+
+def _draw_table_numpy(x: np.ndarray, row_m: np.ndarray, col_m: np.ndarray, lf: np.ndarray) -> tuple:
+    """``_draw_table`` for every lane: ``(next_state, tables)`` with ``tables`` of shape ``(lanes, x levels, y levels)``."""
+    n_lanes = x.shape[0]
+    n_x = row_m.shape[0]
+    n_y = col_m.shape[0]
+    rem = np.broadcast_to(col_m.astype(np.int64), (n_lanes, n_y)).copy()
+    out = np.zeros((n_lanes, n_x, n_y), dtype=np.int64)
+    for i in range(n_x - 1):
+        draws = np.full(n_lanes, int(row_m[i]), dtype=np.int64)
+        pop = rem.sum(axis=1)
+        for j in range(n_y - 1):
+            good = rem[:, j].copy()
+            k, x = _hypergeom_numpy(x, good, pop - good, draws, lf)
+            out[:, i, j] = k
+            draws = draws - k
+            rem[:, j] -= k
+            pop = pop - good
+        out[:, i, n_y - 1] = draws
+        rem[:, n_y - 1] -= draws
+    out[:, n_x - 1, :] = rem
+    return x, out
+
+
+def _table_terms_numpy(tab: np.ndarray, m: int) -> tuple:
+    """``_table_terms`` for every lane: ``(mi, bias)`` arrays, the MI summed over x levels then y levels as the scalar loop does."""
+    px = tab.sum(axis=2)
+    py = tab.sum(axis=1)
+    k_xyz = (tab > 0).sum(axis=(1, 2))
+    mi = np.zeros(tab.shape[0], dtype=np.float64)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for a in range(tab.shape[1]):
+            for b in range(tab.shape[2]):
+                c = tab[:, a, b]
+                pos = c > 0
+                denom = px[:, a] * py[:, b]
+                ratio = np.where(pos, (c * m) / np.where(pos, denom, 1), 1.0)
+                term = (c / m) * np.log(ratio)
+                mi = mi + np.where(pos, term, 0.0)
+    k_xz = (px > 0).sum(axis=1)
+    k_yz = (py > 0).sum(axis=1)
+    return mi, k_xyz - k_xz - k_yz + 1
+
+
+def _null_numpy(row_m: np.ndarray, col_m: np.ndarray, n: int, n_perm: int, seed: int, min_rows: int, lf: np.ndarray, debias: bool) -> np.ndarray:
+    """Numpy twin of ``_null_njit``: the same null values, all permutations advanced together as lanes (one xorshift state each)."""
+    n_s = row_m.shape[0]
+    x = _seed_states_numpy(np.arange(n_perm, dtype=np.uint64) + np.uint64(seed))
+    total = np.zeros(n_perm, dtype=np.float64)
+    bias = np.zeros(n_perm, dtype=np.int64)
+    for sv in range(n_s):
+        m = int(row_m[sv].sum())
+        if m == 0:
+            continue
+        x, tab = _draw_table_numpy(x, row_m[sv], col_m[sv], lf)
+        mi, k_terms = _table_terms_numpy(tab, m)
+        bias = bias + k_terms
+        if m >= min_rows:
+            total = total + np.where(mi > 0.0, (m / n) * mi, 0.0)
+    if debias:
+        total = np.maximum(total - bias / (2.0 * n), 0.0)
+    return total
+
+
 def _log_factorials(n: int) -> np.ndarray:
     """``log(k!)`` for ``k = 0 .. n``."""
     lf = np.zeros(n + 1, dtype=np.float64)  # Intentional float64: log-factorial table, exact to the last bits
@@ -211,6 +362,9 @@ class StratifiedNull:
 
     def chunk(self, first: int, count: int, seed: int) -> np.ndarray:
         """The stratified CMI of permutations ``first .. first + count - 1`` (seeded ``seed + p``)."""
+        if _nb_config.DISABLE_JIT:
+            # Without JIT the njit kernel runs as plain Python (minutes per call); the numpy twin draws the same values, bit for bit.
+            return _null_numpy(self.row_m, self.col_m, self.n, int(count), int(seed) + int(first), self.min_rows, self.lf, self.debias)
         from mlframe._numba_parallel_guard import parallel_kernel_entry
 
         with parallel_kernel_entry():

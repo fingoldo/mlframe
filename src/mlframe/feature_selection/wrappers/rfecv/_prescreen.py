@@ -11,6 +11,8 @@ import logging
 import numpy as np
 import pandas as pd
 
+from ._knobs import effective_knob
+
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
@@ -18,7 +20,7 @@ logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
 def _prescreen_mrmr(self, X, y, candidate_features):
     """Pre-screen to the top-K features by min-redundancy / max-relevance MI via ``MRMR``. Returns the kept features."""
-    _topk = getattr(self, "prescreen_top_k", None)
+    _topk = effective_knob(self, "prescreen_top_k")
     # mRMR pre-screening (TODO from pre-Wave-1 high-priority):
     # use the existing ``mlframe.feature_selection.filters.mrmr.MRMR`` to
     # pick the top-K features by min-redundancy / max-relevance MI ranking
@@ -51,7 +53,7 @@ def _prescreen_mrmr(self, X, y, candidate_features):
 
 def _prescreen_univariate_ht(self, X, y, candidate_features):
     """Pre-screen with in-tree univariate hypothesis tests and BY-FDR. Returns the kept features."""
-    _topk = getattr(self, "prescreen_top_k", None)
+    _topk = effective_knob(self, "prescreen_top_k")
     # L7 native impl: in-tree univariate hypothesis-test
     # relevance scoring with BY-FDR correction. Backend selection per
     # (feature, target) dtype:
@@ -87,8 +89,8 @@ def _apply_prescreen(self, *, X, y, candidate_features):
       - callable(X, y) -> list : user-supplied prescreen returning the kept feature names/indices.
     Returns the kept feature names. Falls back to ``candidate_features`` (no-op) on error.
     """
-    _p = self.prescreen
-    _topk = getattr(self, "prescreen_top_k", None)
+    _p = effective_knob(self, "prescreen")
+    _topk = effective_knob(self, "prescreen_top_k")
     if callable(_p):
         try:
             _kept = list(_p(X[candidate_features] if isinstance(X, pd.DataFrame) else X, y))

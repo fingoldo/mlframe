@@ -247,7 +247,7 @@ def _holdout_fit_context(self: Any, df: Any, usable_features: Sequence[str], scr
         rows = np.arange(x_fit.shape[0]) if row_mask is None else np.flatnonzero(row_mask)
         model = fit_on_rows(np.asarray(x_fit), rows, np.asarray(tf, dtype=np.float64), n_estimators=n_estimators,
                             params=lgb_params(num_leaves=num_leaves, learning_rate=learning_rate, random_state=rs, deterministic=False,
-                                              num_threads=-1))
+                                              num_threads=1))  # tiny model: OpenMP across all cores costs far more than the fit (measured 0.4-30 s per 60-round fit at -1)
         _res = np.asarray(tf, dtype=np.float64) - np.asarray(model.predict(xf), dtype=np.float64)
         _res = _res[np.isfinite(_res)]
         last_residual_q["q"] = np.quantile(_res, (np.arange(N_SMEAR_QUANTILES) + 0.5) / N_SMEAR_QUANTILES) if _res.size >= 4 * N_SMEAR_QUANTILES else None

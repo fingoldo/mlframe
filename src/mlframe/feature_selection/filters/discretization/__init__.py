@@ -20,6 +20,7 @@ from typing import Any, Optional, Union
 
 import numpy as np
 import pandas as pd
+from numba import config as numba_config
 from numba import get_num_threads, njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -532,7 +533,10 @@ def _finite_quantile_edges(arr2d: np.ndarray, quantiles: np.ndarray) -> np.ndarr
     """``(len(quantiles), n_cols)`` linear-interpolation quantile edge_matrix of every column of a NaN-free ``arr2d`` (sort kernels; bit-identical to ``np.percentile(axis=0)``)."""
     n_rows, n_cols = arr2d.shape
     edge_matrix = np.empty((quantiles.shape[0], n_cols), dtype=np.float64)  # Intentional float64: percentile bin edge_matrix compared against the native-dtype column at full precision
-    if n_cols > 0 and n_rows > 0:
+    if numba_config.DISABLE_JIT and n_cols > 0 and n_rows > 0:
+        # NUMBA_DISABLE_JIT=1: the sort kernels below would run as Python element loops; np.percentile(axis=0) is the same linear estimator (bit-identical per the module notes).
+        edge_matrix[...] = np.percentile(arr2d, quantiles, axis=0).astype(np.float64)
+    elif n_cols > 0 and n_rows > 0:
         # Order-statistic indices the kernel's lerp actually reads (lo / lo+1 per
         # quantile, with the n-1 endpoint clamp). Partitioning at exactly these is O(n)
         # vs the full O(n log n) sort and bit-identical at the read indices.
@@ -660,7 +664,11 @@ def discretize_2d_quantile_batch(arr2d: np.ndarray, n_bins: int = 10, dtype: typ
         # knows it is on the main-thread/no-joblib branch (threaded down from _mrmr_fe_step's
         # ``len(X) < 50000`` dispatch); the joblib path keeps the serial kernel (parallel=False).
         _use_count = edges_inner.shape[0] <= _COUNT_LE_MAX_EDGES and bool(np.isfinite(edges_inner).all())
-        if parallel:
+        if numba_config.DISABLE_JIT:
+            # NUMBA_DISABLE_JIT=1: one searchsorted per column is the same right-side count the njit kernels compute, without the per-element Python loop.
+            for j in range(n_cols):
+                out[:, j] = np.searchsorted(edges_inner[:, j], arr_c[:, j], side="right")
+        elif parallel:
             # Reachable from the FE pair sweep's threaded paths; see mlframe._numba_parallel_guard.
             with parallel_kernel_entry():
                 if _use_count:

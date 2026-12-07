@@ -95,12 +95,13 @@ def test_sort_by_density_leak_scan_basic_shapes():
 
 
 def test_sort_by_density_leak_scan_prepends_target_column():
-    """Passing target= adds one extra column to col_order beyond the frame's own columns."""
+    """Passing target= keeps col_order over df.columns only, so index 0 is df.columns[0] and the target is not listed."""
     df = pd.DataFrame({"a": [1.0, np.nan], "b": [np.nan, 2.0]})
     target = np.array([5.0, 6.0])
     out = sort_by_density_leak_scan(df, target=target)
-    # target column is included -> 3 columns considered even though df only has 2
-    assert out["col_order"].shape == (3,)
+    assert out["col_order"].shape == (2,)
+    assert set(out["col_order"].tolist()) == {0, 1}
+    assert out["col_density"].shape == (2,)
 
 
 def test_biz_val_leak_scan_recovers_injected_shift_pairs_high_recall_precision():

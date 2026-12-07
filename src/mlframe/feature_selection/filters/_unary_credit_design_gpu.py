@@ -99,7 +99,7 @@ def _orthonormal_blocks(cp: Any, blocks: Any, tols: "tuple[float, float]" = _RAN
 
 
 _DESIGN_MEMO: "collections.OrderedDict" = collections.OrderedDict()  # (content key) -> (q0, blocks): the target-free part of a partner design
-_DESIGN_MEMO_LOCK = threading.Lock()
+_DESIGN_MEMO_LOCK = threading.RLock()
 _DESIGN_MEMO_MAX = 8
 
 
@@ -107,6 +107,7 @@ def _design_key(x: np.ndarray, mains: "list[np.ndarray]", basis: np.ndarray, for
     """Content key of the target-free part of a partner design: the column, the main columns, the partner basis, the forms and the precision."""
     from mlframe.utils.disk_cache import hash_array_content
 
+    # Intentional float64: the content key of the design matrix, built in the same double as the design it keys
     mains_key = hash_array_content(np.ascontiguousarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]))) if mains else 0
     return (hash_array_content(np.ascontiguousarray(x)), tuple(x.shape), mains_key, hash_array_content(np.ascontiguousarray(basis)), tuple(str(getattr(f, "name", f)) for f in forms), bool(single))
 
@@ -127,38 +128,39 @@ def design_arrays_device(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]"
     n = x.shape[0]
     yd = cp.asarray(y, dtype=dt)
     key = _design_key(x, mains, basis, forms, single)
+    # one lock (re-entrant) across the lookup, the compute and the store: a second thread must not interleave between the test and the write
     with _DESIGN_MEMO_LOCK:
         hit = _DESIGN_MEMO.get(key)
         if hit is not None:
             _DESIGN_MEMO.move_to_end(key)
-    if hit is not None:
-        # the partner design does not depend on the target: the dry runs of the target-link choice (the original and the linked target) and the passes of one fit share it, so only the residual is redone
-        q0_host, blocks = hit
-        q0 = cp.asarray(q0_host, dtype=dt)
+            # the partner design does not depend on the target: the dry runs of the target-link choice (the original and the linked target) and the passes of one fit share it, so only the residual is redone
+            q0_host, blocks = hit
+            q0 = cp.asarray(q0_host, dtype=dt)
+            residual = yd - q0 @ (q0.T @ yd)
+            # Intentional float64: the host residual is double, as the rank decisions above
+            return q0_host, cp.asnumpy(residual).astype(np.float64), [b.copy() for b in blocks]
+        xd = cp.asarray(x, dtype=dt)
+        bd = cp.asarray(basis, dtype=dt)
+        extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
+        parts = [cp.ones((n, 1), dtype=dt)]
+        if mains:
+            # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
+            parts.append(cp.asarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]), dtype=dt))
+        parts += [bd, xd[:, None] * extended]
+        q0 = _orthonormal_columns(cp, cp.concatenate(parts, axis=1), tols)
         residual = yd - q0 @ (q0.T @ yd)
-        return q0_host, cp.asnumpy(residual).astype(np.float64), [b.copy() for b in blocks]
-    xd = cp.asarray(x, dtype=dt)
-    bd = cp.asarray(basis, dtype=dt)
-    extended = cp.concatenate([cp.ones((n, 1), dtype=dt), bd], axis=1)  # (n, w): the column and its products with the partner's basis share this factor
-    parts = [cp.ones((n, 1), dtype=dt)]
-    if mains:
+        fx = cp.asarray(np.column_stack([apply_form(form, x) for form in forms]), dtype=dt)  # (n, forms)
+        width = extended.shape[1]
+        stacked = (fx[:, :, None] * extended[:, None, :]).reshape(n, len(forms) * width)
+        stacked = stacked - stacked.mean(axis=0)
+        stacked = stacked - q0 @ (q0.T @ stacked)
+        blocks = _orthonormal_blocks(cp, cp.ascontiguousarray(stacked.reshape(n, len(forms), width).transpose(1, 0, 2)), tols)
         # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-        parts.append(cp.asarray(np.column_stack([np.asarray(m, dtype=np.float64) for m in mains]), dtype=dt))
-    parts += [bd, xd[:, None] * extended]
-    q0 = _orthonormal_columns(cp, cp.concatenate(parts, axis=1), tols)
-    residual = yd - q0 @ (q0.T @ yd)
-    fx = cp.asarray(np.column_stack([apply_form(form, x) for form in forms]), dtype=dt)  # (n, forms)
-    width = extended.shape[1]
-    stacked = (fx[:, :, None] * extended[:, None, :]).reshape(n, len(forms) * width)
-    stacked = stacked - stacked.mean(axis=0)
-    stacked = stacked - q0 @ (q0.T @ stacked)
-    blocks = _orthonormal_blocks(cp, cp.ascontiguousarray(stacked.reshape(n, len(forms), width).transpose(1, 0, 2)), tols)
-    # Intentional float64: the Gram decomposition and rank decisions of the credit design run in double on the host
-    q0_host = cp.asnumpy(q0).astype(np.float64)
-    with _DESIGN_MEMO_LOCK:
+        q0_host = cp.asnumpy(q0).astype(np.float64)
         _DESIGN_MEMO[key] = (q0_host, [b.copy() for b in blocks])
         while len(_DESIGN_MEMO) > _DESIGN_MEMO_MAX:
-            _DESIGN_MEMO.popitem(last=False)
+            _DESIGN_MEMO.popitem(last=False)  # evict-ok: memo of a deterministic design; a miss recomputes the same arrays
+    # Intentional float64: the host residual is double, as the rank decisions above
     return q0_host, cp.asnumpy(residual).astype(np.float64), blocks
 
 

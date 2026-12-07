@@ -82,6 +82,7 @@ boundary midpoints (Fayyad-Irani's own theorem) and only tests the WINNING gain 
 design pays at most one significance test per recursion node (analytic: O(1); permutation-fallback:
 O(n_permutations * node scan cost), and only at small, cheap nodes) - not one per candidate cut.
 """
+
 from __future__ import annotations
 
 import logging
@@ -104,102 +105,16 @@ from ._numba_utils import _entropy_from_counts_njit
 # n = 10 000, K_y = 16 with the same candidates and tie rule (gains agree to 1e-13; the best index differs only where two candidates tie exactly). The old kernel stays in supervised_binning.
 from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
 from ._numba_utils_split_edge import _edge_between
+
+from ._mdlp_prefilter import _permutation_prefilter_reject
 from .supervised_binning import integer_class_codes as _integer_class_codes
 
 
-@njit(nogil=True, cache=True)
-def _dedupe_sorted_runs(x: np.ndarray, y: np.ndarray):
-    """``(x_out, y_out, m)``: the distinct ``(x, y)`` pairs of a non-decreasing ``x`` in (x, y) ascending order in the first ``m`` slots, ``m == len(x)`` when
-    no pair repeats (the caller then keeps its arrays, as ``_dedupe_xy``'s lexsort path does)."""
-    n = x.shape[0]
-    x_out = np.empty_like(x)
-    y_out = np.empty(n, dtype=np.int64)
-    m = 0
-    i = 0
-    while i < n:
-        j = i + 1
-        while j < n and x[j] == x[i]:
-            j += 1
-        if j - i == 1:
-            x_out[m] = x[i]
-            y_out[m] = y[i]
-            m += 1
-        else:
-            run = np.sort(y[i:j])
-            x_out[m] = x[i]
-            y_out[m] = run[0]
-            m += 1
-            for t in range(1, j - i):
-                if run[t] != run[t - 1]:
-                    x_out[m] = x[i]
-                    y_out[m] = run[t]
-                    m += 1
-        i = j
-    return x_out, y_out, m
-
-
-def _present_classes(y: np.ndarray) -> np.ndarray:
-    """The sorted distinct labels of ``y`` as ``np.unique(y)`` gives them: by a count over the label range for a long non-negative integer vector whose largest label is small (one pass, no sort: 1.5 ms of ``np.unique`` at 100000 rows,
-    paid once per binned column at the root node), numpy's own sort otherwise."""
-    if y.dtype.kind in "iu" and y.size >= 4096:
-        top = int(y.max())
-        if int(y.min()) >= 0 and top < 4 * y.size + 1024:
-            present: np.ndarray = np.flatnonzero(np.bincount(y, minlength=top + 1))
-            return present
-    unique: np.ndarray = np.unique(y)
-    return unique
-
-
-def _dedupe_xy(x: np.ndarray, y_i: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
-    """Collapse exact-duplicate ``(x, y)`` rows to one occurrence each (first-seen order preserved).
-
-    BUG FOUND AND FIXED (2026-07-19, duplicate-row robustness probe): exact duplicate rows inflate
-    the raw row count both the analytic chi-square null (``df/(2N)`` bias floor, ``2*N*MI`` G-stat)
-    and the permutation-fallback null use as ``N``/the shuffle size, WITHOUT adding independent
-    evidence - but that alone is not the mechanism that broke on pure-noise data at this node
-    scale (n well under the analytic-null floor, so the permutation fallback ran). The real
-    mechanism: after sorting by ``x``, a duplicated row sits immediately adjacent to its twin with
-    an IDENTICAL ``y`` by construction, which the observed best-gain scan exploits as a genuine
-    (if spurious, injection-only) zero-within-cluster-variance boundary. A permutation null built by
-    shuffling ``y`` across all rows (duplicates included) breaks that exact adjacency pairing in
-    every null draw, so the null never reproduces the artifact the observed statistic benefits from
-    - the observed gain then clears an otherwise-valid significance test almost every time.
-    Measured on 2000 iid noise rows (x, y independent): 0% duplication -> 1 bin (correct); 10% ->
-    6 bins; 50% -> 110 bins; 90% -> 139 bins. Deduplicating ``(x, y)`` pairs once, before the
-    recursion starts, removes the artifact at the source (re-verified: 1 bin at every duplication
-    rate above) without touching the significance-test machinery itself - a genuinely-informative
-    duplicate observation (real sensor re-reads, resampled rows) collapses to the same single
-    unique ``(x, y)`` pair a first-occurrence-only sample would have produced, so this is lossless
-    for the recursion's actual inputs, not a tolerance loosening.
-    """
-    from ._mdlp_gpu_presort import supplied_dedupe
-
-    supplied = supplied_dedupe(x, y_i)  # the device already collapsed the pairs of this very sorted column
-    if supplied is not None:
-        return supplied
-    if x.size > 1:
-        step = x[1:] > x[:-1]
-        if step.all():
-            # x already strictly increasing (the sorted column of ``mdlp_bin_edges``): no two rows share x, so no (x, y) pair repeats and the input is
-            # returned as the full lexsort below would return it, without the sort
-            return x, y_i
-        if y_i.dtype.kind in "iu" and bool((x[1:] >= x[:-1]).all()):
-            # x sorted with ties: only the labels inside each run of equal x need ordering, one linear pass instead of a lexsort of every row
-            # (warm 100k fits spent 1.6 s of worker time in that lexsort); same output as the lexsort below
-            x_out, y_out, m = _dedupe_sorted_runs(x, np.ascontiguousarray(y_i, dtype=np.int64))
-            if m == x.size:
-                return x, y_i
-            return x_out[:m], y_out[:m].astype(y_i.dtype, copy=False)
-    order = np.lexsort((y_i, x))
-    x_s, y_s = x[order], y_i[order]
-    if x_s.size <= 1:
-        return x, y_i
-    keep = np.empty(x_s.size, dtype=bool)
-    keep[0] = True
-    keep[1:] = (x_s[1:] != x_s[:-1]) | (y_s[1:] != y_s[:-1])
-    if keep.all():
-        return x, y_i
-    return x_s[keep], y_s[keep]
+from ._mdlp_validated_dedupe import (  # noqa: F401  (carved sibling; re-exported here)
+    _dedupe_sorted_runs,
+    _dedupe_xy,
+    _present_classes,
+)
 
 
 from ._numba_utils import (  # helpers hosted in _numba_utils_cross_module for the cross-module njit invariant
@@ -238,43 +153,6 @@ def _permutation_null_gain_njit(x_sorted: np.ndarray, y_compact: np.ndarray, n_c
         _, gain, _, _, _ = _mdlp_best_split_njit(x_sorted, y_perm, n_classes, min_split_size)
         null_gains[p] = gain if gain > 0.0 else 0.0
     return null_gains
-
-
-def _permutation_prefilter_reject(gain: float, n: int, n_classes_full: int) -> bool:
-    """Cheap O(1) reject-only shortcut for the permutation-fallback branch, to skip the
-    ``n_permutations``-cost shuffle loop (the confirmed cost driver - 20-80x per column, per the
-    original prototype report) when the observed gain is so weak it cannot possibly clear the
-    permutation null's acceptance quantile.
-
-    Uses ``analytic_mi_null``'s Miller-Madow ``null_mean = df/(2N)`` - valid as an absolute bias
-    floor for a SINGLE fixed comparison regardless of whether the dense-cell chi-square p-value
-    approximation itself applies (same reasoning already used for the OOS variant's absolute floor
-    above). The permutation branch's actual null is the STRICTER max-over-``n_candidates``
-    statistic, whose mean and quantiles are never below the single-comparison null's (a max over
-    >=1 draws from the same distribution stochastically dominates one draw) - so failing to clear
-    even the easier single-comparison floor means the harder max-of-many floor is certainly not
-    cleared either. This can only ever turn a permutation-branch REJECT into an early reject
-    (never an accept), so it cannot inflate the false-accept rate - verified to produce IDENTICAL
-    accept/reject decisions to the unfiltered path across the adversarial + robustness scenario
-    suite in ``_benchmarks/bench_mdlp_prefilter_hybrid.py`` (0 mismatches over 36 scenario x seed
-    combinations at n in {1500, 20000}).
-
-    MEASURED IMPACT (honest, not the hoped-for fix): this is safe but NOT the answer to the 20-80x
-    permutation-fallback cost problem. Warm-JIT, median-of-3, interleaved-order A/B (see the bench
-    module) measured only ~1-7% wall-time reduction, not an order of magnitude - because the
-    observed gain reaching this branch is already the MAX over every class-boundary candidate at
-    the node, and that max-selection effect alone usually pushes it well above the single-
-    comparison bias floor even under pure noise, so the reject-shortcut fires rarely in practice.
-    A real fix for the cost driver still needs the GPU-resident batched-permutation treatment
-    recommended in the original prototype report (batch all node-level shuffles into one device-
-    resident kernel call, mirroring ``_fe_cmi_perm_null_gpu.py``'s MRMR redundancy-gate design) -
-    unimplemented, left as the actual next step. Kept here anyway (never silently reverted) because
-    it is unconditionally safe and a genuine, if small, net win.
-    """
-    if gain <= 0.0:
-        return True
-    null_mean, _ = analytic_mi_null(float(gain), int(n), 2, int(n_classes_full))
-    return gain <= null_mean
 
 
 def _split_significant(
@@ -439,7 +317,15 @@ def _decide_pending_level(pending_permutation: list, min_split_size: int, n_perm
     # One thread at a time inside the prange region; see mlframe._numba_parallel_guard.
     with parallel_kernel_entry():
         accepts = _mdlp_permutation_batch_njit(
-            x_padded, y_padded, node_sizes, node_gains, n_classes_arr, min_split_size, n_permutations, base_seeds, _batch_alpha,
+            x_padded,
+            y_padded,
+            node_sizes,
+            node_gains,
+            n_classes_arr,
+            min_split_size,
+            n_permutations,
+            base_seeds,
+            _batch_alpha,
         )
     for i, (_x_i, _y_i, _nc_i, _gain_i, _seed_i, _accept_fn, _a) in enumerate(pending_permutation):
         if accepts[i]:
@@ -600,8 +486,17 @@ def _mdlp_recurse_validated(
         _alpha = alpha / (2.0**depth) if bonferroni else alpha
     n_candidates = _count_candidates_njit(x, y_compact, min_split_size)
     accept, _p_value, _path = _split_significant(
-        best_gain, n, n_classes_full, x, y_compact, min_split_size, _alpha, n_permutations,
-        seed + depth * 7919 + int(best_idx), n_candidates, force_permutation=False,
+        best_gain,
+        n,
+        n_classes_full,
+        x,
+        y_compact,
+        min_split_size,
+        _alpha,
+        n_permutations,
+        seed + depth * 7919 + int(best_idx),
+        n_candidates,
+        force_permutation=False,
     )
     if not accept:
         return
@@ -612,12 +507,32 @@ def _mdlp_recurse_validated(
     counts_right_dense = np.bincount(y_right, minlength=int(n_classes_full)).astype(np.int64)
     splits.append(float(best_split))
     _mdlp_recurse_validated(
-        x[:left_mask_idx], y_compact[:left_mask_idx], splits, depth + 1, min_split_size, max_depth,
-        alpha, n_permutations, seed, bonferroni, counts_left_dense, tree_wide_alpha,
+        x[:left_mask_idx],
+        y_compact[:left_mask_idx],
+        splits,
+        depth + 1,
+        min_split_size,
+        max_depth,
+        alpha,
+        n_permutations,
+        seed,
+        bonferroni,
+        counts_left_dense,
+        tree_wide_alpha,
     )
     _mdlp_recurse_validated(
-        x[left_mask_idx:], y_compact[left_mask_idx:], splits, depth + 1, min_split_size, max_depth,
-        alpha, n_permutations, seed, bonferroni, counts_right_dense, tree_wide_alpha,
+        x[left_mask_idx:],
+        y_compact[left_mask_idx:],
+        splits,
+        depth + 1,
+        min_split_size,
+        max_depth,
+        alpha,
+        n_permutations,
+        seed,
+        bonferroni,
+        counts_right_dense,
+        tree_wide_alpha,
     )
 
 
@@ -676,6 +591,7 @@ def mdlp_bin_edges_validated(
     if _y_arr.dtype.kind in ("O", "U", "S") or _y_arr.dtype.name in ("category", "string", "object"):
         try:
             import pandas as _pd
+
             _y_arr, _ = _pd.factorize(_y_arr, sort=True)
         except Exception as e:
             logger.warning("pandas factorize failed, result degraded to np.unique class codes: %s", e)
@@ -707,7 +623,15 @@ def mdlp_bin_edges_validated(
     y_sorted = np.ascontiguousarray(y_i[sorter])
     tree_wide_alpha = float(alpha) / max(1, x_sorted.size // int(min_split_size)) if tree_wide_bonferroni else None
     splits = _mdlp_recurse_validated_bfs(
-        x_sorted, y_sorted, int(min_split_size), int(max_depth), float(alpha), int(n_permutations), int(seed), bool(bonferroni), tree_wide_alpha,
+        x_sorted,
+        y_sorted,
+        int(min_split_size),
+        int(max_depth),
+        float(alpha),
+        int(n_permutations),
+        int(seed),
+        bool(bonferroni),
+        tree_wide_alpha,
     )
     splits.sort()
     edges = np.concatenate([[-np.inf], np.asarray(splits, dtype=np.float64), [np.inf]])  # Intentional float64: split-edge output contract
@@ -844,12 +768,32 @@ def _mdlp_recurse_oos_validated(
     holdout_left = x_holdout <= best_split
     splits.append(float(best_split))
     _mdlp_recurse_oos_validated(
-        x_train[:left_mask_idx], y_train_left, x_holdout[holdout_left], y_holdout_c[holdout_left], splits,
-        depth + 1, min_split_size, max_depth, oos_tolerance, counts_left_dense, present, _val_min_split_size,
+        x_train[:left_mask_idx],
+        y_train_left,
+        x_holdout[holdout_left],
+        y_holdout_c[holdout_left],
+        splits,
+        depth + 1,
+        min_split_size,
+        max_depth,
+        oos_tolerance,
+        counts_left_dense,
+        present,
+        _val_min_split_size,
     )
     _mdlp_recurse_oos_validated(
-        x_train[left_mask_idx:], y_train_right, x_holdout[~holdout_left], y_holdout_c[~holdout_left], splits,
-        depth + 1, min_split_size, max_depth, oos_tolerance, counts_right_dense, present, _val_min_split_size,
+        x_train[left_mask_idx:],
+        y_train_right,
+        x_holdout[~holdout_left],
+        y_holdout_c[~holdout_left],
+        splits,
+        depth + 1,
+        min_split_size,
+        max_depth,
+        oos_tolerance,
+        counts_right_dense,
+        present,
+        _val_min_split_size,
     )
 
 
@@ -907,6 +851,7 @@ def mdlp_bin_edges_oos_validated(
     if _y_arr.dtype.kind in ("O", "U", "S") or _y_arr.dtype.name in ("category", "string", "object"):
         try:
             import pandas as _pd
+
             _y_arr, _ = _pd.factorize(_y_arr, sort=True)
         except Exception as e:
             logger.warning("pandas factorize failed, result degraded to np.unique class codes: %s", e)
@@ -954,13 +899,22 @@ def mdlp_bin_edges_oos_validated(
     x_holdout, y_holdout = x[holdout_idx], y_i[holdout_idx]
 
     sorter = np.argsort(x_train_raw)
-    x_train_sorted = np.ascontiguousarray(x_train_raw[sorter].astype(np.float64))  # Intentional float64: sorted operand for the MDLP split, compared at full precision
+    x_train_sorted = np.ascontiguousarray(
+        x_train_raw[sorter].astype(np.float64)
+    )  # Intentional float64: sorted operand for the MDLP split, compared at full precision
     y_train_sorted = np.ascontiguousarray(y_train_raw[sorter])
 
     splits: list = []
     _mdlp_recurse_oos_validated(
-        x_train_sorted, y_train_sorted, np.asarray(x_holdout, dtype=np.float64), y_holdout,  # Intentional float64: holdout operand for the MDLP split, compared at full precision
-        splits, 0, int(min_split_size), int(max_depth), float(oos_tolerance),
+        x_train_sorted,
+        y_train_sorted,
+        np.asarray(x_holdout, dtype=np.float64),
+        y_holdout,  # Intentional float64: holdout operand for the MDLP split, compared at full precision
+        splits,
+        0,
+        int(min_split_size),
+        int(max_depth),
+        float(oos_tolerance),
         val_min_split_size=(None if val_min_split_size is None else int(val_min_split_size)),
     )
     splits.sort()
@@ -991,9 +945,13 @@ def edges_fayyad_irani_validated(
     """
     seed = 0 if random_state is None else (int(random_state) if isinstance(random_state, (int, np.integer)) else int(random_state.integers(0, 2**31 - 1)))
     full_edges = mdlp_bin_edges_oos_validated(
-        np.asarray(x), np.asarray(y),
-        min_split_size=min_split_size, val_min_split_size=val_min_split_size, max_depth=max_depth,
-        holdout_frac=val_frac, seed=seed,
+        np.asarray(x),
+        np.asarray(y),
+        min_split_size=min_split_size,
+        val_min_split_size=val_min_split_size,
+        max_depth=max_depth,
+        holdout_frac=val_frac,
+        seed=seed,
     )
     if full_edges.size <= 2:
         return np.array([], dtype=np.float64)  # Intentional float64: empty split-edge vector keeps the float64 edge contract

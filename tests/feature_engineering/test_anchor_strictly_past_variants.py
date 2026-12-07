@@ -49,14 +49,18 @@ def test_strictly_past_equals_default_with_own_anchor_removed(fn, kwargs, groupe
 
 @pytest.mark.parametrize("fn, kwargs", _VARIANTS)
 def test_default_still_sees_its_own_anchor(fn, kwargs) -> None:
-    """The default keeps the documented behaviour: changing an anchor row's own label changes its features, strictly_past does not."""
+    """strictly_past=False keeps the old behaviour: changing an anchor row's own label changes its features, strictly_past=True does not."""
     label, is_anchor, _ = _series()
     row = 30
     assert is_anchor[row]
     bumped = label.copy()
     bumped[row] += 50.0
     key = next(iter(fn(label, is_anchor, None, **kwargs)))
-    default_changed = not np.allclose(fn(label, is_anchor, None, **kwargs)[key][row], fn(bumped, is_anchor, None, **kwargs)[key][row], equal_nan=True)
+    default_changed = not np.allclose(
+        fn(label, is_anchor, None, strictly_past=False, **kwargs)[key][row],
+        fn(bumped, is_anchor, None, strictly_past=False, **kwargs)[key][row],
+        equal_nan=True,
+    )
     strict_a = fn(label, is_anchor, None, strictly_past=True, **kwargs)[key][row]
     strict_b = fn(bumped, is_anchor, None, strictly_past=True, **kwargs)[key][row]
     assert default_changed

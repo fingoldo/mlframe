@@ -206,7 +206,7 @@ if _NUMBA_AVAILABLE:
         order so results are bit-identical to the pure-Python reference in ``_kf_single_segment`` -- the explicit
         ``isfinite`` NaN-gate branch also requires ``nnan`` to stay off. Returns a ``(T, 5)`` array of
         (mean, var, innovation, innovation_var, log_lik) per timestep. The state is seeded with the first finite
-        observation and the t=0 update runs against it, so row 0 carries a zero innovation (known degenerate row).
+        observation and the t=0 update runs against it, so row 0 carries NaN innovation, innovation_var and log_lik (degenerate row).
         """
         T = observations.size
         out = np.full((T, 5), np.nan, dtype=np.float64)
@@ -230,6 +230,11 @@ if _NUMBA_AVAILABLE:
                 mean = mean_pred + K * innovation
                 var = (1.0 - K) * var_pred
                 log_lik = -0.5 * (math.log(2.0 * math.pi * innovation_var) + (innovation * innovation) / innovation_var)
+                if t == 0:
+                    # t=0 updates against the seed observation itself: its innovation and likelihood are degenerate, so they are NaN.
+                    innovation = math.nan
+                    innovation_var = math.nan
+                    log_lik = math.nan
             else:
                 mean = mean_pred
                 var = var_pred
@@ -498,6 +503,11 @@ def _kf_single_segment(
             var = (1.0 - K) * var_pred
             # log p(y_t | y_{1..t-1}) under N(mean_pred, innovation_var)
             log_lik = -0.5 * (math.log(2.0 * math.pi * innovation_var) + (innovation * innovation) / innovation_var)
+            if t == 0:
+                # t=0 updates against the seed observation itself: its innovation and likelihood are degenerate, so they are NaN.
+                innovation = math.nan
+                innovation_var = math.nan
+                log_lik = math.nan
         else:
             mean = mean_pred
             var = var_pred

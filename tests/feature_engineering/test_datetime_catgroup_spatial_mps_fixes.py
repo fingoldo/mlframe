@@ -96,9 +96,12 @@ def _brute_force_best(prices: np.ndarray, tc: float) -> float:
 
 def test_w1130_05_f2_mps_dp_is_jitted_and_optimal() -> None:
     """The DP forward pass is a compiled numba kernel and still finds the optimal sequence."""
+    import numba
+
     from mlframe.feature_engineering import mps
 
-    assert hasattr(mps._mps_dp_forward, "py_func")
+    if not numba.config.DISABLE_JIT:
+        assert hasattr(mps._mps_dp_forward, "py_func")
     prices = np.array([10.0, 11.0, 9.0, 12.0, 12.5, 10.0, 11.5])
     tc = 0.01
     positions, _ = mps.find_best_mps_sequence(prices, prices, tc, True, optimize_consecutive_regions=False)

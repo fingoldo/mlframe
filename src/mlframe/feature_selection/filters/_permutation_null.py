@@ -597,8 +597,13 @@ def _pooled_shuffle_maxima(factors_data, pa, pb, nb, classes_y, fy, K, random_se
         if device_only:
             raise DeviceKernelDeclinedError("the one-launch device kernel does not apply to this pool")
         # Reachable from the FE pair sweep's threaded paths; see mlframe._numba_parallel_guard.
-        with parallel_kernel_entry():
-            all_mis = batch_pair_mi_perm_batched(factors_data, pa, pb, nb, y_perms, fy, cap)  # (K, n_pairs)
+        if numba.config.DISABLE_JIT:  # the interpreter would run the scalar kernel's loop over every (pair, shuffle, row): the array twin counts the same cells
+            from ._pair_mi_perm_numpy_twin import batch_pair_mi_perm_numpy
+
+            all_mis = batch_pair_mi_perm_numpy(np.asarray(factors_data), pa, pb, nb, y_perms, fy, cap)
+        else:
+            with parallel_kernel_entry():
+                all_mis = batch_pair_mi_perm_batched(factors_data, pa, pb, nb, y_perms, fy, cap)  # (K, n_pairs)
     # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     maxes = np.empty(K, dtype=np.float64)
     for k in range(K):

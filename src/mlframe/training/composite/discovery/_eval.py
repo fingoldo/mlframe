@@ -175,10 +175,17 @@ def _bootstrap_mi_y_replicates(bootstrap_n, seed, n_screen, y_valid, x_pb_valid,
     return values, fails
 
 
+def _blake2b_of_array(arr) -> bytes:
+    """blake2b-128 digest of an array's C-order bytes, fed from a buffer view instead of a ``tobytes`` copy."""
+    h = hashlib.blake2b(digest_size=16)
+    h.update(np.ascontiguousarray(arr).view(np.uint8).data)
+    return h.digest()
+
+
 def _mask_key(mask) -> tuple[int, bytes]:
     """Collision-safe memo key of a boolean row mask: ``(n_valid, blake2b-128 digest of its bytes)``."""
     arr = np.asarray(mask)
-    return int(arr.sum()), hashlib.blake2b(arr.tobytes(), digest_size=16).digest()
+    return int(arr.sum()), _blake2b_of_array(arr)
 
 
 def _shared_bootstrap_inputs(ctx, valid_screen, bootstrap_n, seed, n_screen, y_valid, x_prebinned, x_screen_valid, mi_kwargs, config):

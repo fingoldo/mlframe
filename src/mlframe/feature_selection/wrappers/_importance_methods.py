@@ -15,6 +15,8 @@ from typing import Any, Callable, Union
 
 import numpy as np
 
+from mlframe.utils.array_shape import shape_of
+
 logger = logging.getLogger(__name__)
 
 __all__ = ["named_importance"]
@@ -132,7 +134,7 @@ def _drop_column(model: object, data: Any, target: Any, train_data: Any, *, trai
         raise ValueError("importance_getter='drop_column' requires data (X) and target (y) at the call site.")
     from sklearn.base import clone as _clone
     _fit_X, _fit_y = _drop_column_split(data, target, train_data, train_target)
-    _n_cols = len(data.columns) if hasattr(data, "columns") else int(np.asarray(data).shape[1])
+    _n_cols = len(data.columns) if hasattr(data, "columns") else int(shape_of(data)[1])
     # The baseline follows the SAME protocol as every dropped fit (a clone refit on the fit rows, scored on the score rows).
     try:
         _base_model = _clone(model)

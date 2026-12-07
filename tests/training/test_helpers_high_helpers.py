@@ -358,11 +358,14 @@ def test_hhus15_showcase_seeded_subsample_reproducible(monkeypatch):
     target = np.arange(200_000, dtype=np.float64)
     from mlframe.training.configs import TargetTypes
 
-    monkeypatch.setattr(_ext_showcase.plt, "show", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "hist", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "title", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "xlabel", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "ylabel", lambda *a, **kw: None)
+    # The showcase imports matplotlib.pyplot inside the function (39-F16), so patch the real module it resolves to.
+    import matplotlib.pyplot as plt
+
+    monkeypatch.setattr(plt, "show", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "hist", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "title", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "xlabel", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "ylabel", lambda *a, **kw: None)
     # Silence print() in extractors -- polars describe() emits box-
     # drawing chars that cp1251 (Windows) can't encode.
     monkeypatch.setattr("builtins.print", lambda *a, **kw: None)

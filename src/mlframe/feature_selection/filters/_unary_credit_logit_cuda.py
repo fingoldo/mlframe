@@ -157,6 +157,10 @@ def draw_classes(cp: Any, rng: Any, p: Any, n_draws: int) -> Any:
 def try_loglik_device(cp: Any, offset: Any, z: Any, y: Any, steps: int) -> "Any | None":
     """:func:`loglik_device`, or ``None`` (with a throttled warning) when the device cannot run it, so the caller keeps the host kernel."""
     try:
+        k_rows, n = int(z.shape[0]), int(z.shape[1])
+        if not fits_device(cp, n, k_rows, int(y.shape[0]), int(z.dtype.itemsize)):
+            log_throttle(logger, "unary_credit_logit_cuda.does_not_fit", logging.INFO, "logit credit: the null working set does not fit a quarter of the free device memory; the host kernel runs")
+            return None
         return loglik_device(cp, offset, z, y, steps)
     except Exception as exc:  # out of device memory or a driver error: the njit twin gives the same log-likelihoods
         log_throttle(logger, "unary_credit_logit_cuda.launch", logging.WARNING, "logit credit: the device kernel failed (%r); the host kernel runs", exc)
