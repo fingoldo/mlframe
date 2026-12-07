@@ -359,7 +359,7 @@ def _copula_mi_batch(
         if device_block is not None and len(fast) == X_arr.shape[1]:
             from ._orthogonal_copula_gpu import copula_columns_device, use_device
 
-            on_device = copula_columns_device(device_block, vi_fast, nb_fast) if use_device(int(X_arr.shape[0]), data_in_residency="device") else None  # the block is already on the device: the device-in entry answers
+            on_device = copula_columns_device(device_block, vi_fast, nb_fast) if (use_device(int(X_arr.shape[0]), data_in_residency="device") or use_device(int(X_arr.shape[0]))) else None  # the block is already on the device: never slower than the host-resident choice, which pays the upload on top
             if on_device is not None:
                 out[fast] = on_device
                 done[fast] = True
