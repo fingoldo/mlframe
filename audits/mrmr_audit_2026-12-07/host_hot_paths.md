@@ -32,7 +32,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Fix:** `X[rows, j][:, None]` (one gather of `n_rows` values), or group the incomplete columns by identical `finite` masks and call `_ksg_mi_batch` once per group. The group fix is not free: KSG draws per-column noise, so the batched draws must reproduce the per-column stream (the earlier batching attempt was reverted for this reason, see the Prior-wave section).
 **Test:** `test_ksg_missing_columns_match_per_column_reference` — a frame of 300 columns with 30 percent NaN in each, assert the output equals the per-column result to the last bit.
 **Bench:** `bench_ksg_missing_rows.py`, 100000 x 300 with 30 percent NaN, peak RSS and wall before and after.
-- **Disposition**: OPEN
+- **Disposition**: COMPLETED (single-column gather `X[rows, j][:, None]`, the same values and layout as the old form; `test_ksg_missing_column_gather.py` compares against the old form bit for bit; the frame of the 100000 x 1000 benchmark has no NaN, so no wall change is claimed; the grouped-mask batching stays out for the noise-stream reason the finding names)
 
 ### HOST-3 — pair-setup unary loop: per-call dispatch imports and strided column writes  [P3]
 **Where:** `_pairs_setup.py:429-486` (`_materialise_one_unary`, called per (variable, transform)): imports at `:458` and `:460`, `unary_elementwise_backend_choice(...)` at `:463`, `gpu_compatible_unary_names()` at `:464`, and column writes `transformed_vars[:, i] = ...` at `:437`, `:439`, `:444`, `:474`, `:486`.

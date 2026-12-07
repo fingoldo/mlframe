@@ -27,7 +27,7 @@
 | TODO | GPU-9 | P3 | Unmeasured small-n fallback thresholds in the bootstrap/KSG family |  |
 | TODO | GPU-10 | P3 | Per-call `cp.asnumpy` of a redo block inside the column loop |  |
 | FUTURE | HOST-1 | P2 | JMIM host score is a Python loop of njit calls per (candidate, reference) | device twin is the route at 100000 rows (KTC); host loop off the critical path |
-| TODO | HOST-2 | P2 | KSG missing-value path copies the whole row block per column |  |
+| DONE | HOST-2 | P2 | KSG missing-value path copies the whole row block per column | single-column gather, bit-identical test; only frames with NaN |
 | TODO | HOST-3 | P3 | pair-setup unary loop: per-call dispatch imports and strided column writes |  |
 | DONE-PART | HOST-4 | P2 | permutation labels materialised as `(K, n)` int64 with a double copy | redundant copy removed; K is n_permutations (at most 200, 160 MB worst case), not 1000; narrowing FUTURE |
 | TODO | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices |  |
