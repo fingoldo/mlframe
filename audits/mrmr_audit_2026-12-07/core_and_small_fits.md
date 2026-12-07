@@ -45,7 +45,7 @@ No test runs and no timings were taken. Every magnitude below is either a code f
 **Why it matters:** a `sys.modules` hit plus attribute fetch per call (small, roughly a microsecond each in CPython, unverified), multiplied by 1000 candidates x rounds. It also swallows any import failure at `debug` (see CORE-10 for the same pattern).
 **Fix:** hoist the import to the module top, or resolve `should_be_pruned` once per `score_candidates` call and pass it in.
 **Test:** `test_dcd_prune_check_resolved_once_per_round` — spy on the import hook or on `should_be_pruned`; assert it is looked up once per `score_candidates` call, not per candidate.
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (measured 2026-12-07). The in-body import statement costs 0.66 us (timeit, 200000 calls); even 1000 candidates x 100 rounds is 0.07 s of a multi-minute fit, and the import is lazy by design: the module docstring says it keeps this file a dependency-free leaf. Hoisting would add a cross-module import for a gain below the run-to-run spread.
 
 ### CORE-4 — Numba cache digest re-stats every dependency on every cache load  [P2 for small fits]
 **Where:** `../_numba_cache_deps.py:195–203` (`dependency_digest`: loops `for dep in deps: h.update(f"{_module_name_for(dep)}|{_stamp(dep)}")`), called from `:227–229` (`get_source_stamp` returns `(self._inner.get_source_stamp(), dependency_digest(self._py_file))`).
