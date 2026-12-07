@@ -40,3 +40,42 @@ def test_device_block_is_not_uploaded_again(monkeypatch, scorer):
     out = call(X, y, device_block=dev)
     assert out.shape == (k,)
     assert max(sizes, default=0) < X.nbytes // 2
+
+
+def test_plug_in_reads_the_resident_block_and_agrees_with_the_host_block(monkeypatch):
+    """The plug-in MI of a resample scores the ``(n, k)`` copy of the resident block (no upload of the host block) and gives the host block's values."""
+    import mlframe.feature_selection.filters._fe_gpu_strict as strict
+    from mlframe.feature_selection.filters import _orth_auto_scorer_fe as auto
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _mi_classif_batch
+
+    rng = np.random.default_rng(2)
+    n, k = 20000, 24
+    X = rng.standard_normal((n, k)).astype(np.float32)
+    y = (X[:, 0] + rng.standard_normal(n) > 0).astype(np.int64)
+    dev = cp.ascontiguousarray(cp.asarray(X).T)
+    monkeypatch.setattr(strict, "fe_gpu_strict_enabled", lambda *a, **kw: True)
+    operand = auto._plug_in_operand(X, dev)
+    assert isinstance(operand, cp.ndarray) and operand.shape == (n, k)
+    sizes = []
+    real = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the bytes of every host array that goes up."""
+        if isinstance(a, np.ndarray):
+            sizes.append(a.nbytes)
+        return real(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    got = np.asarray(_mi_classif_batch(operand, y, nbins=10))
+    assert max(sizes, default=0) < X.nbytes // 2
+    monkeypatch.undo()
+    want = np.asarray(_mi_classif_batch(X, y, nbins=10))
+    np.testing.assert_allclose(got, want, rtol=1e-4, atol=1e-6)
+
+
+def test_plug_in_operand_without_a_resident_block_is_the_host_block():
+    """No device block: the host block is scored as before."""
+    from mlframe.feature_selection.filters import _orth_auto_scorer_fe as auto
+
+    X = np.zeros((10, 3), dtype=np.float32)
+    assert auto._plug_in_operand(X, None) is X

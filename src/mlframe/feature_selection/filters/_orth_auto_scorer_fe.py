@@ -286,6 +286,23 @@ def _device_block(block: np.ndarray) -> "object | None":
         return None
 
 
+def _plug_in_operand(block: np.ndarray, dev: "object | None") -> object:
+    """The matrix the plug-in MI of a resample reads: the ``(n, k)`` copy of the resident ``(k, n)`` block ``dev`` when the strict-resident MI takes this shape (the host block is not uploaded a second time), else the host ``block``."""
+    if dev is None:
+        return block
+    try:
+        import cupy as cp
+
+        from ._fe_gpu_strict import fe_gpu_strict_enabled
+
+        if not fe_gpu_strict_enabled(n=int(block.shape[0]), p=int(block.shape[1])):
+            return block
+        return cp.ascontiguousarray(dev.T)  # type: ignore[attr-defined]
+    except Exception as exc:  # no device or a fault: the host block is scored as before
+        log_throttle(logger, "orth_auto_scorer.plug_in_operand", logging.WARNING, "resident plug-in operand unavailable (%s: %s); the host block is scored", type(exc).__name__, exc)
+        return block
+
+
 _BOOTSTRAP_KERNELS_WARM = False  # set after the first batched bootstrap of the process has compiled the njit kernels
 _BATCHED_BOOTSTRAP_SCORERS = ("plug_in", "ksg", "copula", "dcor", "hsic", "xi", "tail_dep")
 
@@ -338,7 +355,7 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         if labels_are_integer:
             with parallel_kernel_entry(), column_mi_memo_disabled():
                 # Intentional float64: MI batch scores kept as a double precision accumulator vector (ranking ties)
-                out["plug_in"][:, b] = np.asarray(_mi_classif_batch(block, yb, nbins=int(hyper["nbins"])), dtype=np.float64)
+                out["plug_in"][:, b] = np.asarray(_mi_classif_batch(_plug_in_operand(block, dev), yb, nbins=int(hyper["nbins"])), dtype=np.float64)
         # The KSG batch is the longest of the guarded kernels (one thread at a time), so every resample reaches it first and the numpy / scipy scorers below overlap with the guarded queue of the other
         # resamples (it used to come last, after the unguarded work, and the queue started late).
         if ksg_ok:
