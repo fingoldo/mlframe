@@ -58,10 +58,13 @@ def add_seconds(a: list, t_start: float) -> None:
 
 BIG_H2D_BYTES = 8 << 20
 big_uploads: "dict[int, list]" = collections.defaultdict(list)  # content hash of a host array of at least BIG_H2D_BYTES -> [(site, bytes), ...] of every upload of it
+_xxhash: Any
 try:
-    import xxhash as _xxhash
+    import xxhash as _xxhash_module
+
+    _xxhash = _xxhash_module
 except ImportError:  # the repeat report is optional
-    _xxhash = None  # type: ignore[assignment]
+    _xxhash = None
 
 
 def note_big(obj: Any) -> None:
