@@ -40,10 +40,18 @@ def _sweep_inputs(dims: dict) -> tuple:
     return (eng, [_NBINS] * k, y, 2, refs, [_NBINS] * _SWEEP_REFERENCES)
 
 
+def _on_host(value):
+    """``value`` with every device array in it (a list of columns or one column) read back to the host: the scoring takes host codes, so a device-resident scenario pays the read-back."""
+    if isinstance(value, (list, tuple)):
+        return [_on_host(v) for v in value]
+    return value.get() if hasattr(value, "__cuda_array_interface__") else value
+
+
 def _host_variant(eng, eks, y, k_y, refs, rks):
     """The host loop over the candidates, as ``score_features_by_jmim`` runs it without the device."""
     from ._orthogonal_jmim_fe import _jmim_scores_host
 
+    eng, y, refs = _on_host(eng), _on_host(y), _on_host(refs)
     return np.asarray(_jmim_scores_host(eng, eks, y, k_y, refs, rks, True), dtype=np.float64)  # Intentional float64: score statistic
 
 
@@ -51,6 +59,7 @@ def _device_variant(eng, eks, y, k_y, refs, rks):
     """The device pass over the same candidates."""
     from ._orthogonal_jmim_fe import _jmim_scores_device
 
+    eng, y, refs = _on_host(eng), _on_host(y), _on_host(refs)
     got = _jmim_scores_device(eng, eks, y, k_y, refs, rks)
     if got is None:
         raise RuntimeError("device JMIM unavailable")
@@ -106,7 +115,8 @@ def use_device_jmim(n_rows: int, n_candidates: int) -> bool:
     if _SPEC is None:
         return jmim_device_fallback(n_rows, n_candidates) == "device"
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows), n_candidates=int(n_candidates))) == "device"
+        # past the swept grid the verdict of its last cell holds (the cache matches only dims inside the grid)
+        return str(_SPEC.choose(n_samples=min(int(n_rows), max(_SWEEP_ROWS)), n_candidates=min(int(n_candidates), max(_SWEEP_CANDIDATES)))) == "device"
     except Exception as exc:
         logger.debug("fe_jmim_device: KTC choose() failed, using the fallback: %s", exc)
         return jmim_device_fallback(n_rows, n_candidates) == "device"
