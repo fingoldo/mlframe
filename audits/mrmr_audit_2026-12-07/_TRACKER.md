@@ -15,7 +15,7 @@
 | DONE | CORE-8 | P3 | Object-column inf scan runs a Python per-cell loop on any non-string object column | int/bool object columns skip the scan |
 | DONE | CORE-9 | P3 | `_check_fit_footprint` calls `psutil.virtual_memory()` directly, not the cheap probe | shared RAM probe |
 | REJECTED | CORE-10 | P3 | Per-call psutil `cpu_count` in resolver helpers | 2.5 to 4.9 us per call |
-| TODO | CORE-11 | P3 | Recipe replay wraps the caller's ndarray in a DataFrame per transform |  |
+| DOC | CORE-11 | P3 | Recipe replay wraps the caller's ndarray in a DataFrame per transform | no-copy wrap pinned by a test |
 | DONE | GPU-1 | P2 | Device argsort of 2-D blocks is a Python loop of one cupy sort per vector | 353ed9e70, fa777a48a: fused packed argsort, 243.2 s on against 255.5 s off (100000 x 1000, two runs each), nvprof counters at the bandwidth floor |
 | DONE | GPU-2 | P2 | Raw cupy sorts bypass the OOM guard; redundant int64 copy and a per-call recomputed sort | guarded wrappers, test added |
 | DONE | GPU-3 | P2 | Two device-to-host syncs per column block where the comment promises one | 3b6dacfc9: ok flags and level counts read back in one transfer |
