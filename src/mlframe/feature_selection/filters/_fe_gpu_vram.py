@@ -89,7 +89,7 @@ def _in_oom_cooldown() -> bool:
 
 
 def _min_free_mb() -> int:
-    """Absolute free-VRAM floor in MB from ``MLFRAME_FE_GPU_MIN_FREE_MB`` (default 1024)."""
+    """Absolute free-VRAM floor in MB from ``MLFRAME_FE_GPU_MIN_FREE_MB`` (default ``_DEFAULT_MIN_FREE_MB``, 0: the floor is a measured decline, never a share of the card)."""
     try:
         return int(os.environ.get("MLFRAME_FE_GPU_MIN_FREE_MB", _DEFAULT_MIN_FREE_MB))
     except (ValueError, TypeError) as _exc:

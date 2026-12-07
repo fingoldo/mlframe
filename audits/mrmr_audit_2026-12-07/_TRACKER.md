@@ -22,10 +22,10 @@
 | REJECTED | GPU-4 | P2 | Pool cache released on every call; the bootstrap walk re-uploads the matrix the tied path already holds on the device | upload_block already used, claim refuted by reading |
 | TODO | GPU-5 | P3 | Per-sub-block allocations in the tied replicate loop |  |
 | TODO | GPU-6 | P3 | Launch geometry hard-coded behind `launch-ok` markers |  |
-| TODO | GPU-7 | P3 | Docstring contradicts the default of the free-VRAM floor |  |
+| DOC | GPU-7 | P3 | Docstring contradicts the default of the free-VRAM floor | docstring fixed, test added |
 | TODO | GPU-8 | P2 | Device routes decided by env-only switches or constants without a KTC entry |  |
 | TODO | GPU-9 | P3 | Unmeasured small-n fallback thresholds in the bootstrap/KSG family |  |
-| TODO | GPU-10 | P3 | Per-call `cp.asnumpy` of a redo block inside the column loop |  |
+| FUTURE | GPU-10 | P3 | Per-call `cp.asnumpy` of a redo block inside the column loop | redo path not on the profile; restructure for no measured share |
 | FUTURE | HOST-1 | P2 | JMIM host score is a Python loop of njit calls per (candidate, reference) | device twin is the route at 100000 rows (KTC); host loop off the critical path |
 | DONE | HOST-2 | P2 | KSG missing-value path copies the whole row block per column | single-column gather, bit-identical test; only frames with NaN |
 | TODO | HOST-3 | P3 | pair-setup unary loop: per-call dispatch imports and strided column writes |  |

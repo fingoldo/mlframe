@@ -59,7 +59,7 @@ Sampled, not exhaustive: about 200 `*gpu*`, `*cuda*`, `_device_*`, `_fe_gpu_*` m
 **Test:** `test_ksg_cc_launch_width_from_occupancy_helper` — spy `block_size_for` is called for the cc kernels.
 
 ### GPU-7 — Docstring contradicts the default of the free-VRAM floor  [P3]
-- **Disposition**: OPEN
+- **Disposition**: DOC (docstring now names `_DEFAULT_MIN_FREE_MB` and its value 0; `test_fe_gpu_vram_min_free_default.py`)
 **Where:** `src/mlframe/feature_selection/filters/_fe_gpu_vram.py:92` (`"""Absolute free-VRAM floor in MB from MLFRAME_FE_GPU_MIN_FREE_MB (default 1024)."""`) versus `:43` (`_DEFAULT_MIN_FREE_MB = 0`) and the comment `:40-42` (default 0, "never from a share of the card").
 **What:** the code default is 0 MB; the docstring says 1024. The comment at `:40-42` documents the decision to use 0, so the docstring is the stale one.
 **Fix:** change the docstring to "default 0". Do not change the value: the comment records a measured decline (43 MiB declined with 1063 MiB free).
@@ -82,7 +82,7 @@ Sampled, not exhaustive: about 200 `*gpu*`, `*cuda*`, `_device_*`, `_fe_gpu_*` m
 **Test:** `test_fallback_choice_matches_sweep_crossover` — parametrize rows over the sweep grid and assert fallback and sweep agree within one grid step.
 
 ### GPU-10 — Per-call `cp.asnumpy` of a redo block inside the column loop  [P3]
-- **Disposition**: OPEN
+- **Disposition**: FUTURE (the redo read-back runs only for blocks that hold a column with more equal neighbours than the tie bound, which the 100000 x 1000 profile does not show; folding it into the main read-back needs the redo double-precision pass to move first, so it is a restructure for a path without a measured share)
 **Where:** `src/mlframe/feature_selection/filters/_ksg_cd_gpu.py:250-251` (`sums64, _ = _block_sums(...)`, `sum_m[c0 + redo_idx] = cp.asnumpy(sums64)`) inside `for c0, width, _redo in pending_redo`.
 **What:** one sync per block that has redo columns, after the main loop already did its single D2H at `:241`.
 **Fix:** collect the redo `sums64` into the same device buffer and read once after the loop.
