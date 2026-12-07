@@ -30,7 +30,7 @@
 | DONE | HOST-2 | P2 | KSG missing-value path copies the whole row block per column | single-column gather, bit-identical test; only frames with NaN |
 | TODO | HOST-3 | P3 | pair-setup unary loop: per-call dispatch imports and strided column writes |  |
 | DONE-PART | HOST-4 | P2 | permutation labels materialised as `(K, n)` int64 with a double copy | redundant copy removed; K is n_permutations (at most 200, 160 MB worst case), not 1000; narrowing FUTURE |
-| TODO | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices |  |
+| REJECTED | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices | 8% / 2.6% on transposed write, sort dominates |
 | TODO | HOST-6 | P2 | copula residual columns: scipy rank and numpy bins per column, y re-ranked per column |  |
 | TODO | HOST-7 | P3 | kernel-tuning lookup per raw pair, not memoised per (n, K) |  |
 | TODO | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel |  |
