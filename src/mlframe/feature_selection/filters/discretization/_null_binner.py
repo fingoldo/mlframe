@@ -187,7 +187,9 @@ class PermutedTargetBinner:
         slot = self._used
         if slot >= self._table.shape[0]:
             grown = max(8, 2 * self._table.shape[0])
-            if grown * self._table.shape[1] * self._table.itemsize > _TABLE_BYTES:
+            from .._feature_engineering_mem_budget import host_share_bytes
+
+            if grown * self._table.shape[1] * self._table.itemsize > host_share_bytes(_TABLE_BYTES, 0.25):  # the cap, or a quarter of the RAM free now when that is less
                 return None
             table: np.ndarray = np.empty((grown, self._table.shape[1]), dtype=self._dtype)
             table[: self._used] = self._table[: self._used]
@@ -233,5 +235,7 @@ class PermutedTargetBinner:
         with self._lock:
             table, col_max = self._table, self._col_max
         with parallel_kernel_entry():
-            _gather_code_columns(table, slots, out_t)
+            from ._null_binner_ktc import gather_code_columns_auto
+
+            gather_code_columns_auto(table, slots, out_t)
         return out_t.T, self._out_names, col_max[slots] + 1

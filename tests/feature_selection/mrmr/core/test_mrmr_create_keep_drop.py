@@ -658,12 +658,12 @@ def _NT2(seed, n):
     return pd.DataFrame({"a": a, "b": b, "c": c, "d": d, "e": e}), pd.Series(y, name="y")
 
 
-# keep two genuine pairs (a,b) and (c,d); drop pure noise e AND the cross-signal
-# artefacts (any engineered col mixing an {a,b}-operand with a {c,d}-operand).
+# keep two genuine pairs (a,b) and (c,d); drop pure noise e. The fused sum of the two terms is accepted (owner decision 2026-12-02, as for NT_F5): the additive
+# fusion builds it on purpose (test_f2_single_compound_across_distributions), so each pair is asked to be covered by some feature without excluding the other pair.
 _reg(
     "NT_F2_cross_signal_artifact_two_terms",
     _NT2,
-    keep=[_sig({"a", "b"}, exclude={"c", "d"}), _sig({"c", "d"}, exclude={"a", "b"})],
+    keep=[{"any_of": [{"a", "b"}]}, {"any_of": [{"c", "d"}]}],
     drop={"e"},
     family="noise-traps",
 )

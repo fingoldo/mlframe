@@ -33,22 +33,29 @@ REFRESH_FLAG = "--refresh-pydoclint-baseline"
 
 
 def _shards() -> list[list[str]]:
-    """``src/mlframe`` split into path lists of about equal file count, one pydoclint process each.
+    """``src/mlframe`` split into file lists of about equal size, one pydoclint process each.
 
     pydoclint checks every file on its own, so the union of the shards' reports is the report of one run over the whole tree (the same options come
-    from ``[tool.pydoclint]``). The loose modules of the package directory form one shard on their own; each subpackage goes whole into the lightest shard.
+    from ``[tool.pydoclint]``).
     """
     n_shards = max(1, min(4, (os.cpu_count() or 2) // 2))
-    subpackages = sorted((d for d in SRC_DIR.iterdir() if d.is_dir() and d.name != "__pycache__"), key=lambda d: -sum(1 for _ in d.rglob("*.py")))
+    total = sum(1 for _ in SRC_DIR.rglob("*.py"))
+    # A unit is a directory no bigger than half a shard, else its children: one subpackage can hold half the tree (feature_selection: 1731 of 3619
+    # modules), and a whole-subpackage shard then sets the wall time for the run. Directories keep the command line short.
+    units: list[Path] = []
+    todo = [SRC_DIR]
+    while todo:
+        node = todo.pop()
+        if node.is_dir() and node.name != "__pycache__" and sum(1 for _ in node.rglob("*.py")) > total // (2 * n_shards):
+            todo.extend(node.iterdir())
+        elif (node.is_dir() and node.name != "__pycache__") or node.suffix == ".py":
+            units.append(node)
     shards: list[list[str]] = [[] for _ in range(n_shards)]
     weights = [0] * n_shards
-    loose = sorted(SRC_DIR.glob("*.py"))
-    shards[0].extend(f"src/mlframe/{f.name}" for f in loose)
-    weights[0] += len(loose)
-    for sub in subpackages:
+    for unit in sorted(units, key=lambda u: -sum(1 for _ in (u.rglob("*.py") if u.is_dir() else [u]))):
         lightest = weights.index(min(weights))
-        shards[lightest].append(f"src/mlframe/{sub.name}")
-        weights[lightest] += sum(1 for _ in sub.rglob("*.py"))
+        shards[lightest].append(unit.relative_to(REPO_ROOT).as_posix())
+        weights[lightest] += sum(1 for _ in (unit.rglob("*.py") if unit.is_dir() else [unit]))
     return [shard for shard in shards if shard]
 
 

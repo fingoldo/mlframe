@@ -143,7 +143,7 @@ def test_resident_gate_selection_identical_to_host(monkeypatch):
     from mlframe.feature_selection.filters import _extra_fe_families_dispersion_resident as dr
     from mlframe.feature_selection.filters._unified_fe_gate import local_mi_gate
 
-    monkeypatch.setattr(dr, "dispersion_device_chosen", lambda n: True)  # 6000 rows sit below the tuned crossover: this test is about the device route itself
+    monkeypatch.setattr(dr, "dispersion_device_chosen", lambda n, **_k: True)  # 6000 rows sit below the tuned crossover: this test is about the device route itself
     X, y, enc_df, recipes = _build_host(seed=13, n=6000)
     assert enc_df.shape[1] > 0
     host_keep = set(local_mi_gate(enc_df, y, raw_X=X))
@@ -160,9 +160,9 @@ def test_gate_returns_none_when_the_tuner_chooses_the_host(monkeypatch):
     from mlframe.feature_selection.filters import _extra_fe_families_dispersion_resident as dr
 
     X, y, enc_df, recipes = _build_host(seed=13, n=6000)
-    monkeypatch.setattr(dr, "dispersion_device_chosen", lambda n: False)
+    monkeypatch.setattr(dr, "dispersion_device_chosen", lambda n, **_k: False)
     assert dr.local_mi_gate_dispersion_resident(enc_df, y, raw_X=X, recipes=recipes) is None
-    monkeypatch.setattr(dr, "dispersion_device_chosen", lambda n: True)
+    monkeypatch.setattr(dr, "dispersion_device_chosen", lambda n, **_k: True)
     assert dr.local_mi_gate_dispersion_resident(enc_df, y, raw_X=X, recipes=recipes) is not None
 
 

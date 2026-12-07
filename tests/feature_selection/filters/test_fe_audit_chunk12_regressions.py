@@ -136,7 +136,7 @@ def test_swept_device_null_failure_warns(monkeypatch, caplog):
     from mlframe.feature_selection.filters import _fe_cmi_perm_null_gpu as pg
     from mlframe.feature_selection.filters import _fe_cmi_redundancy_null as rn
 
-    monkeypatch.setattr(pg, "perm_null_on_device", lambda n: True)
+    monkeypatch.setattr(pg, "perm_null_on_device", lambda n, **_k: True)
 
     def boom(*a, **k):
         """Raise like a device failure."""

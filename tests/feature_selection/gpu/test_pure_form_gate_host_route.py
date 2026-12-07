@@ -48,10 +48,10 @@ def test_entry_follows_the_tuner_and_the_verdicts_agree(monkeypatch, device):
     real_dev, real_host = m._device_verdicts, m._host_verdicts
     monkeypatch.setattr(m, "_device_verdicts", lambda *a, **k: (calls.__setitem__("device", calls["device"] + 1), real_dev(*a, **k))[1])
     monkeypatch.setattr(m, "_host_verdicts", lambda *a, **k: (calls.__setitem__("host", calls["host"] + 1), real_host(*a, **k))[1])
-    monkeypatch.setattr(m, "pure_form_device_chosen", lambda n, p=0: device)
+    monkeypatch.setattr(m, "pure_form_device_chosen", lambda n, p=0, **_k: device)
     got = m.adds_nonlinear_value_batch_gpu_resident(forms, pairs, names, cols, y, min_resid_frac=0.10, min_resid_corr=0.08)
     assert (calls["device"], calls["host"]) == ((1, 0) if device else (0, 1))
-    monkeypatch.setattr(m, "pure_form_device_chosen", lambda n, p=0: not device)
+    monkeypatch.setattr(m, "pure_form_device_chosen", lambda n, p=0, **_k: not device)
     other = m.adds_nonlinear_value_batch_gpu_resident(forms, pairs, names, cols, y, min_resid_frac=0.10, min_resid_corr=0.08)
     assert list(got) == list(other)
 
@@ -62,7 +62,7 @@ def test_pair_blocks_give_the_single_block_verdicts(monkeypatch):
     from mlframe.feature_selection.filters import _device_sort_safe as dss
 
     forms, pairs, names, cols, y = m._sweep_inputs({"n_samples": 4000})
-    monkeypatch.setattr(m, "pure_form_device_chosen", lambda n, p=0: True)
+    monkeypatch.setattr(m, "pure_form_device_chosen", lambda n, p=0, **_k: True)
     whole = m.adds_nonlinear_value_batch_gpu_resident(forms, pairs, names, cols, y, min_resid_frac=0.10, min_resid_corr=0.08)
     monkeypatch.setattr(dss, "device_room", lambda cp_: 4 * 4 * 4 * 4000 * 8)  # about four form columns per block
     blocked = m.adds_nonlinear_value_batch_gpu_resident(forms, pairs, names, cols, y, min_resid_frac=0.10, min_resid_corr=0.08)

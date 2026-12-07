@@ -169,7 +169,8 @@ def _pair_su_symmetric(state: DCDState, a: int, b: int, key: tuple, fd: np.ndarr
     # lookups (cold) or 0 + 0 + 2 (warm), preserving bit-equivalent
     # SU since both formulations compute the same H(X_a) + H(X_b) +
     # H(X_a, X_b) -> 2*(H_a + H_b - H_ab)/(H_a + H_b).
-    from ..info_theory import entropy, merge_vars, joint_entropy_2var
+    from ..info_theory import entropy, merge_vars
+    from ..info_theory.shared import joint_entropy_2var_auto as joint_entropy_2var
     # iter589: cache the int64 view of factors_nbins on state so it
     # is not re-asarray'd every call. ``fn`` is typically already
     # int64 but np.asarray still pays a dispatch.

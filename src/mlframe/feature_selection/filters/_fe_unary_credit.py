@@ -29,6 +29,15 @@ from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 
 logger = logging.getLogger(__name__)
 
+
+def _host_column(values):  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
+    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
+    if hasattr(values, "__cuda_array_interface__"):
+        import cupy as cp
+
+        return cp.asnumpy(values)
+    return values
+
 #: The credit runs on at most this many selected numeric columns (the strongest by selection order); the family-wise correction counts exactly these.
 MAX_COLUMNS = 30
 #: The interaction credit tests at most this many columns (the most frequent sources of the engineered pair columns) against each other.
@@ -129,7 +138,8 @@ def credit_unary_forms(
     names = [nm for nm in dict.fromkeys(selected_names) if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype)][:MAX_COLUMNS]
     # the second call of a fit (after the late restores) sees the same columns, the same target and the same engineered recipes (the sources of the interaction stage) as the first one when nothing was restored: its
     # verdicts would repeat the first call's, which already emitted its recipes, so the tests (the cost of the stage: one bootstrap null per column) are not run again
-    recipe_names = tuple(str(getattr(r, "name", "")) for r in (getattr(mrmr, "_engineered_recipes_", None) or []))
+    # the credit's own recipes are left out: the first call appends them, and they are not inputs of the tests (the controls skip them too), so counting them made the second call never match
+    recipe_names = tuple(str(getattr(r, "name", "")) for r in (getattr(mrmr, "_engineered_recipes_", None) or []) if not str(getattr(r, "kind", "")).startswith("unary_credit"))
     fingerprint = (tuple(names), recipe_names, int(y.shape[0]), float(np.nansum(y)), float(np.nansum(y[:: max(1, y.shape[0] // 997)])))
     if getattr(mrmr, "_unary_credit_done_key_", None) == fingerprint:
         return []
@@ -151,7 +161,7 @@ def credit_unary_forms(
             verdicts = credit_columns_binary(block, (y == levels[1]).astype(np.float64), seed=seed)
         else:
             # Intentional float64: target and column statistics of the credit pass
-            verdicts = credit_columns(block, np.asarray(y, dtype=np.float64), seed=seed, controls=_engineered_controls(mrmr, X))
+            verdicts = credit_columns(block, np.asarray(y, dtype=np.float64), seed=seed, controls=_engineered_controls(mrmr, X), ties=bool(getattr(mrmr, "_credit_ties", True)))
         single_verdicts = {nm: v for nm, v in zip(names, verdicts) if v.form is not None}
     single_form = {nm: v.form for nm, v in single_verdicts.items()}
     # the interaction credit judges the sources of the pair columns, selected or not, with the main effect inside its block: where it credits a form it replaces the single-column form of the same column
@@ -163,6 +173,7 @@ def credit_unary_forms(
         interaction_verdicts, products = _credit_products(mrmr, X, np.asarray(y, dtype=np.float64), names, single_form, taken, seed=seed, verbose=verbose)
         interaction = {nm: v.form for nm, v in interaction_verdicts.items()}
     final = {**single_form, **{nm: f for nm, f in interaction.items() if f is not None}}
+    mrmr._unary_credit_form_objs_ = {**(getattr(mrmr, "_unary_credit_form_objs_", None) or {}), **final}
     engineered = {str(n) for n in (getattr(mrmr, "_engineered_features_", None) or [])}
     forms_seen.update({nm: f.name for nm, f in final.items() if nm not in engineered})
     tied_seen = getattr(mrmr, "unary_forms_tied_", None)
@@ -206,7 +217,7 @@ def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
             continue
         try:
             # Intentional float64: regression design of the credit test
-            values = np.asarray(replay_candidate_continuous(recipe, X, apply_recipe), dtype=np.float64).ravel()
+            values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
         except Exception as exc:  # an unreplayable column cannot condition the test
             logger.debug("unary credit: control %r not replayed (%s)", getattr(recipe, "name", "?"), exc)
             continue
@@ -243,6 +254,15 @@ def pair_operand_names(mrmr: Any, X: Any) -> "list[str]":
     return sorted(counts, key=lambda c: -counts[c])
 
 
+def credited_forms_in_use(mrmr: Any, taken: "set[str]") -> "dict[str, Any]":
+    """``{column: form}`` of the forms earlier credit calls of the fit found whose application ``form(column)`` still stands in a surviving recipe of the credit itself (alone or inside a credited product).
+
+    Only the credit's own recipes count: the same name inside another family's column (``sin(x1)`` in a fused compound) is a different operator, and a column whose credited form was pruned is tested again."""
+    earlier = getattr(mrmr, "_unary_credit_form_objs_", None) or {}
+    own = [str(r.name) for r in (getattr(mrmr, "_engineered_recipes_", None) or []) if str(getattr(r, "kind", "")).startswith("unary_credit") and str(r.name) in taken]
+    return {nm: f for nm, f in earlier.items() if f is not None and any(n == f"{f.name}({nm})" or f"{f.name}({nm})," in n or f",{f.name}({nm}))" in n for n in own)}
+
+
 def _credit_products(
     mrmr: Any, X: Any, y: np.ndarray, selected: "list[str]", single_form: "dict[str, Any]", taken: "set[str]", *, seed: int, verbose: int
 ) -> "tuple[dict[str, Any], list[tuple[Any, str]]]":
@@ -259,10 +279,13 @@ def _credit_products(
     columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or np.isfinite(np.asarray(X[nm].to_numpy(), dtype=np.float64)).all()]
     # Intentional float64: target and column statistics of the credit pass
     block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
-    skip = tuple(i for i, nm in enumerate(columns) if nm not in candidates)
-    verdicts, _partner_of = credit_interactions(block, y, start=[single_form.get(nm) for nm in columns], skip=skip, seed=seed, passes=int(getattr(mrmr, "_credit_passes", 2)))
+    kept = credited_forms_in_use(mrmr, taken)
+    # a column an earlier call of the fit credited, whose form still stands in a surviving recipe, is not tested again (one bootstrap null per column is the cost of the stage): it enters the other columns' designs with that form
+    skip = tuple(i for i, nm in enumerate(columns) if nm not in candidates or nm in kept)
+    start = [kept.get(nm, single_form.get(nm)) for nm in columns]
+    verdicts, _partner_of = credit_interactions(block, y, start=start, skip=skip, seed=seed, passes=int(getattr(mrmr, "_credit_passes", 2)), ties=bool(getattr(mrmr, "_credit_ties", True)))
     found_verdicts = {nm: v for nm, v in zip(columns, verdicts) if v.form is not None}
-    found = {nm: v.form for nm, v in found_verdicts.items()}
+    found = {**{nm: f for nm, f in kept.items() if nm in candidates}, **{nm: v.form for nm, v in found_verdicts.items()}}
     form_of = {nm: found.get(nm, single_form.get(nm)) for nm in candidates}
     pairs = [(i, j) for i in range(len(candidates)) for j in range(i + 1, len(candidates)) if form_of[candidates[i]] is not None or form_of[candidates[j]] is not None]
     # Intentional float64: target and column statistics of the credit pass

@@ -7,6 +7,8 @@ selected winners post-hoc via Spearman, THIS module ranks by CONDITIONAL
 the NEW information the candidate adds on top of the already-selected
 columns.
 
+Carved out of this family: the chunked batched CMI (`_mi_greedy_cmi_chunks`, imported below) and the dense joint renumbering (`_mi_greedy_cmi_joint`, re-exported through `_mi_greedy_cmi_fe_steps`).
+
 Why CMI ranking matters
 -----------------------
 
@@ -42,7 +44,6 @@ contingency table so the joint stays computable even at d=8+ support cols
 from __future__ import annotations
 
 import logging
-import threading
 from typing import Any, Callable, Optional, Sequence, cast
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -307,69 +308,13 @@ from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 _PARALLEL_CMI_MIN_CANDS = 16  # below this many candidates the pool costs more than it saves
 
 
-_CMI_CHUNK_LOCK = threading.Lock()
-_CMI_CHUNK_START: dict[int, int] = {}  # candidate count -> chunk width that last fitted on the device
-_CMI_CHUNK_BY_SHAPE: dict[tuple, int] = {}  # (rows, conditioned) -> the last chunk width that had to be reduced to fit
-
-
-def _conditioning_is_all_singletons(z_joint: Any, n_rows: int) -> bool:
-    """Whether the conditioning support ``z_joint`` holds a distinct value in every one of the ``n_rows`` rows (``False`` for no support, a wrong length or any fault)."""
-    if z_joint is None or n_rows < 2:
-        return False
-    try:
-        z = np.asarray(z_joint.get() if hasattr(z_joint, "get") else z_joint).ravel()
-        return int(z.shape[0]) == n_rows and int(np.unique(z).size) == n_rows
-    except Exception as exc:
-        log_throttle(logger, "_mi_greedy_cmi_fe.except_307", logging.WARNING, "conditioning-support check failed (%s); scoring on the device", exc)
-        return False
-
-
-def _batched_cmi_in_chunks(codes: Any, y_bin: np.ndarray, z_joint: Any, batched_cmi_gpu: Any) -> np.ndarray:
-    """``batched_cmi_gpu`` over all columns of ``codes``; when the device cannot hold the whole batch's joint histograms (a wide conditioning support makes them ``K x Kx x Kyz`` cells) the
-    columns are scored in chunks, halving the chunk until it fits. Every column is scored independently, so the values are the whole-batch values."""
-    import cupy as cp
-
-    k = int(codes.shape[1])
-    if _conditioning_is_all_singletons(z_joint, int(codes.shape[0])):
-        # every row is its own conditioning cell: each cell holds one row, so the conditional MI is exactly 0 for every column (the kernel returns rounding noise of about 1e-15 there, far below every floor the scores are compared with)
-        return np.zeros(k, dtype=np.float64)  # Intentional float64: score output contract kept f64 (exact comparison)
-
-    def attempt(step: int) -> "np.ndarray | None":
-        """All columns scored in chunks of ``step``; ``None`` when the device ran out of memory."""
-        try:
-            parts = [batched_cmi_gpu(codes[:, s : s + step], y_bin, z_joint, codes_trusted=True) for s in range(0, k, step)]
-        except cp.cuda.memory.OutOfMemoryError:
-            logger.debug("batched CMI of %d columns in chunks of %d ran out of device memory", k, step)
-            return None
-        scored: np.ndarray = parts[0] if len(parts) == 1 else np.concatenate(parts)
-        return scored
-
-    # The chunk that fitted last time for this width, else the one that fitted last for this row count and conditioning: a failed whole-batch attempt costs an allocation sweep and a pool reclaim.
-    shape_key = (int(codes.shape[0]), z_joint is None)
-    with _CMI_CHUNK_LOCK:
-        step = min(k, _CMI_CHUNK_START.get(k, _CMI_CHUNK_BY_SHAPE.get(shape_key, k)))
-    while True:
-        out = attempt(step)
-        if out is not None:
-            with _CMI_CHUNK_LOCK:
-                _CMI_CHUNK_START[k] = step
-                if step < k:
-                    _CMI_CHUNK_BY_SHAPE[shape_key] = step
-            return out
-        if step <= 1:
-            whole: np.ndarray = batched_cmi_gpu(
-                codes, y_bin, z_joint, codes_trusted=True
-            )  # nothing left to halve: let the error reach the caller's CPU fallback
-            return whole
-        step = max(1, step // 2)
-        log_throttle(
-            logger,
-            "cmi_batch_oom_chunking",
-            logging.WARNING,
-            "batched CMI of %d candidates ran out of device memory; scoring in chunks of %d columns",
-            k,
-            step,
-        )
+from mlframe.feature_selection.filters._mi_greedy_cmi_chunks import (  # noqa: F401  -- carved: the chunked batched CMI
+    _CMI_CHUNK_BY_SHAPE,
+    _CMI_CHUNK_LOCK,
+    _CMI_CHUNK_START,
+    _batched_cmi_in_chunks,
+    _conditioning_is_all_singletons,
+)
 
 
 def _support_scorer(y_bin: np.ndarray, z_joint: np.ndarray) -> "Callable":
@@ -396,13 +341,18 @@ def _support_scorer(y_bin: np.ndarray, z_joint: np.ndarray) -> "Callable":
 _QBIN_DEVICE_MIN_CELLS = 2_000_000  # rows x columns of a block from which the device binner pays (100 columns x 100000 rows: host 0.116 s, device 0.04 s with both transfers)
 
 
-def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
-    """Fill ``codes`` ``(k, n)`` int16 with the codes of the all-finite host block ``v`` ``(k, n)`` from the device twin of ``quantile_bin_block`` (``_qbin_block_gpu.sync_free_qbin_codes_block``, equal to the
-    host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
+def _qbin_device_wanted(dtype: Any, cells: int) -> bool:
+    """Whether a block of ``cells`` values of ``dtype`` is binned on the device: a float32 block from ``_QBIN_DEVICE_MIN_CELLS``; ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
     import os
 
     forced = os.environ.get("MLFRAME_QBIN_COLUMNS_DEVICE", "").strip()
-    if forced == "0" or (forced != "1" and (v.dtype != np.float32 or int(v.size) < _QBIN_DEVICE_MIN_CELLS)):
+    return forced == "1" or (forced != "0" and dtype == np.float32 and cells >= _QBIN_DEVICE_MIN_CELLS)
+
+
+def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
+    """Fill ``codes`` ``(k, n)`` int16 with the codes of the all-finite host block ``v`` ``(k, n)`` from the device twin of ``quantile_bin_block`` (``_qbin_block_gpu.sync_free_qbin_codes_block``, equal to the
+    host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
+    if not _qbin_device_wanted(v.dtype, int(v.size)):
         return False
     try:
         import cupy as cp
@@ -412,13 +362,56 @@ def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
 
         def _block(lo: int, hi: int) -> None:
             """Bin the columns ``lo:hi`` on the device and copy their int16 codes into ``codes``."""
-            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins).astype(cp.int16))
+            # the codes are below nbins: bytes come back when they fit one, and the assignment widens them into the int16 host block
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
 
         run_column_blocks(cp, int(v.shape[0]), first_block(cp, int(v.shape[1]), int(v.shape[0]), int(v.dtype.itemsize), 8), _block)
         return True
     except Exception as exc:
         log_throttle(logger, "mi_greedy_cmi_fe_device_quantile_binning_failed", logging.WARNING, "device quantile binning failed (%s: %s); host binner", type(exc).__name__, exc)
         return False
+
+
+def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.ndarray | None":
+    """The ``(j1 - j0, n)`` int16 codes of the columns ``j0:j1`` of ``X`` when ``X`` is a matrix the frame store or the cell registry can rebuild on the device and every one of those values is finite: the columns
+    come from the stored device copies (not uploaded from the host) and are binned there. ``None`` when ``X`` is not registered, the block is below the device bound, or the device cannot serve it: the caller
+    bins the host block."""
+    n = int(X.shape[0])
+    if X.dtype != np.float32 or np.dtype(_crit_np_dtype()) != X.dtype or n < 2 or not _qbin_device_wanted(X.dtype, n * (j1 - j0)):
+        return None
+    from ._fe_cells_device import cells_of
+    from ._fe_frame_device_store import _enabled, columns_of, device_block
+
+    if not _enabled() or (columns_of(X) is None and cells_of(X) is None):
+        return None
+    try:
+        import cupy as cp
+
+        from ._device_blocks import first_block, run_column_blocks
+        from ._qbin_block_gpu import sync_free_qbin_codes_block
+
+        codes = np.empty((j1 - j0, n), dtype=np.int16)
+
+        def _chunk(lo: int, hi: int) -> None:
+            """Bin the columns ``lo:hi`` of the block from their device copies; ``_NotStoredError`` when a column is not served or not finite."""
+            dev = device_block(X[:, j0 + lo : j0 + hi])
+            if dev is None or not bool(cp.isfinite(dev).all()):
+                raise _NotStoredError
+            v = cp.ascontiguousarray(dev.T)
+            del dev
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
+
+        run_column_blocks(cp, j1 - j0, first_block(cp, j1 - j0, n, int(X.dtype.itemsize), 8), _chunk)
+        return codes
+    except _NotStoredError:  # best-effort: the columns are not in the frame store, the caller bins them from the host block
+        return None
+    except Exception as exc:
+        log_throttle(logger, "mi_greedy_cmi_fe_stored_quantile_binning_failed", logging.WARNING, "device quantile binning of stored columns failed (%s: %s); host binner", type(exc).__name__, exc)
+        return None
+
+
+class _NotStoredError(Exception):
+    """A block of columns the frame store does not serve (or that holds a non-finite value): the host path bins it."""
 
 
 def quantile_bin_columns(X: np.ndarray, nbins: int, dtype: Any = np.int64) -> "list[np.ndarray]":
@@ -435,6 +428,10 @@ def quantile_bin_columns(X: np.ndarray, nbins: int, dtype: Any = np.int64) -> "l
     block = max(1, (128 << 20) // (np.dtype(dt).itemsize * max(n, 1)))
     for j0 in range(0, k, block):
         j1 = min(k, j0 + block)
+        stored = _qbin_stored_columns(X, int(nbins), j0, j1)
+        if stored is not None:
+            out[j0:j1] = [stored[j].astype(dtype) for j in range(j1 - j0)]
+            continue
         v = np.ascontiguousarray(np.asarray(X[:, j0:j1], dtype=dt).T)
         ok = np.isfinite(v).all(axis=1)
         if ok.any():
@@ -806,6 +803,7 @@ def _greedy_cmi_fe_construct_part1(
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
     from ._mi_greedy_fe import (
         generate_mi_greedy_features,
+        generate_mi_greedy_features_resident,
         iter_candidates,
     )
     from ._orthogonal_univariate_fe import _mi_classif_batch
@@ -869,7 +867,7 @@ def _greedy_cmi_fe_construct_part1(
                 include_trig_on_bounded=False,
             )
         )
-    engineered, st.parsed = generate_mi_greedy_features(X, st.cands)
+    engineered, st.parsed = generate_mi_greedy_features_resident(X, st.cands) or generate_mi_greedy_features(X, st.cands)  # audit-exempt: default_via_or -- the left operand is None or a non-empty object, never a falsy value that should be kept
     if engineered.empty:
         return True, (X, st.empty_scores)
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Sequence
 
@@ -81,6 +82,9 @@ class StageSpec:
     vram_mb: float
     ram_frames: float = field(default_factory=lambda: default_ram_frames())
     share: float = STAGE_SHARE
+    #: Where the stage's inputs live when it starts (``"host"`` or ``"device"``) and how many frames of the fit they are: a mode on the other side pays their transfer (see :func:`transfer_seconds`).
+    input_residency: str = "host"
+    input_frames: float = 1.0
 
 
 @dataclass
@@ -143,6 +147,65 @@ def decision_rows(estimator: Any, n_rows: int) -> int:
     return max(1, n)
 
 
+#: Host <-> device bandwidth assumed when it cannot be measured (bytes/s; PCIe 3.0 x16 effective, pageable memory).
+DEFAULT_LINK_BYTES_PER_S = 6.0e9
+_LINK: "dict[str, float]" = {}
+_LINK_LOCK = threading.Lock()
+
+
+def link_bytes_per_s(direction: str) -> float:
+    """The measured host-to-device (``"h2d"``) or device-to-host (``"d2h"``) bandwidth of the first card, bytes per second: one 64 MB copy each way on first use, cached for the process;
+    ``MLFRAME_FE_LINK_GBPS`` overrides both, and without a card (or on a failed probe) ``DEFAULT_LINK_BYTES_PER_S``."""
+    raw = os.environ.get("MLFRAME_FE_LINK_GBPS", "").strip()
+    if raw:
+        try:
+            return max(1e6, float(raw) * 1e9)
+        except ValueError:
+            logger.warning("MLFRAME_FE_LINK_GBPS=%r is not a number; measuring the link", raw)
+    with _LINK_LOCK:  # one probe per process: a second thread waits for it instead of copying 64 MB again
+        if direction not in _LINK:
+            for key, value in _measure_link().items():
+                _LINK.setdefault(key, value)
+        return _LINK[direction]
+
+
+def _measure_link() -> "dict[str, float]":
+    """The bandwidth of both directions of the first card, bytes per second: measured with raw runtime copies of a scratch buffer, ``DEFAULT_LINK_BYTES_PER_S`` for what could not be measured."""
+    out: "dict[str, float]" = {}
+    try:
+        import time
+
+        import cupy as cp
+        import numpy as np
+
+        # raw runtime copies of a scratch buffer: the probe moves no data of the fit, so it stays out of the residency audits that hook the array-level copies
+        nbytes = 32 << 20
+        host = np.ones(nbytes, dtype=np.uint8)
+        dev = cp.cuda.alloc(nbytes)
+        rt = cp.cuda.runtime
+        rt.memcpy(dev.ptr, host.ctypes.data, nbytes, rt.memcpyHostToDevice)
+        t0 = time.perf_counter()
+        rt.memcpy(dev.ptr, host.ctypes.data, nbytes, rt.memcpyHostToDevice)
+        out["h2d"] = nbytes / max(1e-6, time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        rt.memcpy(host.ctypes.data, dev.ptr, nbytes, rt.memcpyDeviceToHost)
+        out["d2h"] = nbytes / max(1e-6, time.perf_counter() - t0)
+        del dev
+    except Exception as exc:  # no card or a failed copy: the assumed link
+        logger.debug("planner: link bandwidth not measured (%r); assuming %.1f GB/s", exc, DEFAULT_LINK_BYTES_PER_S / 1e9)
+    out.setdefault("h2d", DEFAULT_LINK_BYTES_PER_S)
+    out.setdefault("d2h", DEFAULT_LINK_BYTES_PER_S)
+    return out
+
+
+def transfer_seconds(nbytes: float, residency_from: str, machine_to: str) -> float:
+    """Seconds to bring ``nbytes`` living on ``residency_from`` (``"host"`` / ``"device"``) to a mode on ``machine_to`` (``"cpu"`` / ``"gpu{d}"``); zero when they are on the same side."""
+    to_device = machine_to.startswith("gpu")
+    if (residency_from == "device") == to_device:
+        return 0.0
+    return float(nbytes) / link_bytes_per_s("h2d" if to_device else "d2h")
+
+
 def build_stage_model(
     specs: Sequence[StageSpec],
     facts: MachineFacts,
@@ -173,11 +236,17 @@ def build_stage_model(
         vram_need = max(float(MIN_STAGE_BYTES), float(spec.vram_mb) * float(1 << 20) * max(1.0, float(vram_rows) / VRAM_MEASURED_ROWS))
         modes: list[Mode] = []
         gpu_s = None
+        in_bytes = float(spec.input_frames) * cells_bytes
+
+        def moved(machine: str, src: str, in_bytes: float = in_bytes, residency: str = spec.input_residency) -> float:
+            """The transfer of the stage's inputs to ``machine``: added only to an estimate the store did not measure in this placement (a measured wall already contains its copies)."""
+            return 0.0 if src == "store" else transfer_seconds(in_bytes, residency, machine)
+
         if facts.gpus:
             gpu_s, src = seconds(spec, "gpu")
             sources[spec.name] = src
             modes.extend(
-                Mode(f"gpu{g.device_id}", gpu_s * factor * top_sms / max(1, g.sms), dict(base, **{f"vram{g.device_id}": vram_need}))
+                Mode(f"gpu{g.device_id}", gpu_s * factor * top_sms / max(1, g.sms) + moved(f"gpu{g.device_id}", src), dict(base, **{f"vram{g.device_id}": vram_need}))
                 for g in facts.gpus
                 if vram_need <= capacity[f"vram{g.device_id}"]
             )
@@ -186,9 +255,12 @@ def build_stage_model(
             if gpu_s is not None and src == "reference":
                 cpu_s = gpu_s * HOST_SLOWDOWN  # a card that cannot hold the stage: the host path, slower than the device estimate until measured
             sources[spec.name] = src
-            modes.append(Mode("cpu", cpu_s * factor, base))
+            modes.append(Mode("cpu", cpu_s * factor + moved("cpu", src), base))
         tasks.append(Task(spec.name, tuple(modes)))
-    return StageModel(Instance(tuple(tasks), capacity), sources, facts)
+    # the delay of an edge between machines: one frame of the fit crossing the link (the stages here are independent; a caller adding precedences gets the edge cost of their hand-off)
+    machines = ["cpu"] + [f"gpu{g.device_id}" for g in facts.gpus]
+    transfer = {(a, b): transfer_seconds(cells_bytes, "device" if a.startswith("gpu") else "host", b) for a in machines for b in machines if a != b and (a.startswith("gpu") != b.startswith("gpu"))}
+    return StageModel(Instance(tuple(tasks), capacity, transfer), sources, facts)
 
 
 def plan_waves(placements: "Sequence[Any]", names: Sequence[str]) -> "list[list[int]]":
@@ -209,4 +281,4 @@ def device_of(machine: str) -> Optional[int]:
     return int(machine[3:]) if machine.startswith("gpu") else None
 
 
-__all__ = ["GpuFacts", "MachineFacts", "StageModel", "StageSpec", "build_stage_model", "decision_rows", "device_of", "plan_waves", "probe_machine"]
+__all__ = ["GpuFacts", "MachineFacts", "StageModel", "StageSpec", "build_stage_model", "decision_rows", "device_of", "link_bytes_per_s", "plan_waves", "probe_machine", "transfer_seconds"]

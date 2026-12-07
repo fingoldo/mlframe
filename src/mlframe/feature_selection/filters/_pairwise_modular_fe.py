@@ -204,6 +204,7 @@ def _mi_columns(X: Any, cols: Sequence[str], yi: np.ndarray, nbins: int = 12) ->
 
     The batch kernel bins every column on its own, so a column's value is the one its single-column call returns (equal bit for bit on the host and the STRICT-resident routes at
     4000, 30000 and 100000 rows); one call per column was 0.44 s for 100 columns at 30000 rows, the batch 0.10 s."""
+    from ._fe_frame_device_store import register_matrix
     from ._fe_frame_ops import fe_stack_columns
     from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -224,6 +225,7 @@ def _mi_columns(X: Any, cols: Sequence[str], yi: np.ndarray, nbins: int = 12) ->
     for start in range(0, len(cols), width):
         block = cols[start : start + width]
         mat = fe_stack_columns([np.asarray(X[c]) for c in block], dt)  # filled in row tiles
+        register_matrix(mat, X, block)  # the frame store serves the block's device copy when it holds these columns
         for c, v in zip(block, _mi_classif_batch(mat, y_enc, nbins=nbins, rank_binning=_rb)):
             out[c] = float(v)
     return out
@@ -373,7 +375,7 @@ def _rank_scores(mat: np.ndarray, ia: np.ndarray, ib: np.ndarray, ic: Optional[n
 
     mods_arr = np.asarray(mods, dtype=np.int64)
     n_cls = int(ysub.max()) + 1
-    if rank_backend_choice(int(ia.shape[0]) * (3 if ic is None else 1)) == "gpu":
+    if rank_backend_choice(int(ia.shape[0]) * (3 if ic is None else 1), operands=(ia,)) == "gpu":
         out = residue_rank_scores_gpu(mat, ia, ib, ic, mods_arr, ysub, n_cls)
         if out is not None:
             return out

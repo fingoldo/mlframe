@@ -83,6 +83,29 @@ def _clear_mrmr_fit_cache_between_tests():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _reset_fe_module_memos_between_tests():
+    """Empty the process-wide memos of the device FE helpers before each test, so a design, residual, stacked external matrix, stratum layout or link probe of one test never answers another.
+
+    Each memo is a pure function of its key, so this only costs a rebuild; the compiled-kernel registries are not reset (recompiling them every test would dominate the suite)."""
+    for mod_name, resets in (
+        ("mlframe.feature_selection.filters._unary_credit_design_gpu", ("_RESIDUAL_MEMO", "_DESIGN_PENDING", "_DESIGN_MEMO")),
+        ("mlframe.feature_selection.filters._gpu_resident_extval", ("_STACKED_EXT",)),
+        ("mlframe.feature_selection.filters._cmi_null_strata_wide_gpu", ("_LONG_CACHE",)),
+        ("mlframe.feature_selection.filters._fe_plan._machines", ("_LINK",)),
+    ):
+        mod = sys.modules.get(mod_name)
+        if mod is None:
+            continue
+        for name in resets:
+            memo = getattr(mod, name)
+            if name == "_DESIGN_PENDING":
+                for event in list(memo.values()):
+                    event.set()  # a call still waiting for a build is woken, not left behind
+            memo.clear()
+    yield
+
+
 class _NullCtx:
     """Groups tests covering NullCtx."""
     def __enter__(self):

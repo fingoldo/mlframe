@@ -584,7 +584,7 @@ def joint_entropy_gpu(codes: Any, cards: Any, inv_n: float) -> tuple[float, int]
         try:
             n = int(codes[0].size)
             # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
-            out = cp.zeros(2, dtype=cp.float64)
+            out = cp.empty(2, dtype=cp.float64)  # Intentional float64: see above; joint_entropy1/2/3 assign out[0] and out[1] from the one block (no accumulation), so no memset launch is needed
             shmem = M * 4
             tree_threads = _tree_block(kers[min(len(codes), 3) - 1], shmem, n)
             if len(codes) == 1:

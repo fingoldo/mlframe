@@ -26,6 +26,7 @@ import threading
 from time import perf_counter
 
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed, record_fe_family_wall
+from mlframe.feature_selection.filters._fe_frame_device_store import ROWS_ATTR
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -419,12 +420,22 @@ def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarr
             extended = _extended_subsample(c, X, idx)
             c["X_sub"] = fe_subsample_to_pandas(X, idx) if extended is None else extended
             c["idx"] = idx
+            c["X_sub"].attrs[ROWS_ATTR] = _rows_signature(idx)
             try:
                 c["X"] = weakref.ref(X)
             except TypeError:  # an object that cannot be weakly referenced is gathered every time
                 c["X"] = None
                 return c["X_sub"], y_sub
-        return c["X_sub"].copy(deep=False), y_sub
+        sub_frame = c["X_sub"].copy(deep=False)
+        sub_frame.attrs[ROWS_ATTR] = c["X_sub"].attrs.get(ROWS_ATTR)
+        return sub_frame, y_sub
+
+
+def _rows_signature(idx: np.ndarray) -> str:
+    """A short signature of the row positions ``idx``: the columns of a frame gathered at the same rows from the same fit share device copies in the frame store."""
+    from mlframe.utils.disk_cache import hash_array_content
+
+    return str(hash_array_content(np.ascontiguousarray(idx)))
 
 
 def _group_and_number(recipe: Any) -> dict:

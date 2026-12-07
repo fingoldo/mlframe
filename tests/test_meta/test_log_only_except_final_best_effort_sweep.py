@@ -159,7 +159,7 @@ def test_main_train_suite_target_distribution_site_marked_best_effort():
 
 
 def test_predict_main_from_models_sites_marked_best_effort():
-    """The back-merge, quantile-member lookup and quantile-crossing except handlers carry a marker (3 genuine best-effort sites)."""
+    """The back-merge, quantile-alpha probe and quantile-crossing except handlers each carry a marker."""
     import mlframe.training.core._predict_main_from_models as predict_main
 
     src = comment_text(predict_main)

@@ -138,7 +138,9 @@ def _block_columns(cp, n_rows: int, n_cols: int) -> int:
     except Exception as exc:
         log_throttle(logger, "_qbin_block_gpu.except_133", logging.INFO, "qbin block: free memory unknown (%s); small blocks", exc)
         return 8
-    return int(max(1, min(n_cols, (0.25 * room) // (_SORT_BYTES_PER_ROW_COLUMN * max(1, n_rows)))))
+    from ._device_budget import fit_items
+
+    return fit_items(room, _SORT_BYTES_PER_ROW_COLUMN * max(1, n_rows), n_cols, slack=4.0)
 
 
 def resident_qbin_codes_block(columns: Sequence[np.ndarray], nbins: int, dtype: Any) -> "list | None":
@@ -197,10 +199,10 @@ def resident_qbin_codes_block(columns: Sequence[np.ndarray], nbins: int, dtype: 
     return codes
 
 
-def group_mi_block_gpu(columns: Sequence[np.ndarray], y_codes: np.ndarray, nbins: int) -> "np.ndarray | None":
+def group_mi_block_gpu(columns: Sequence[np.ndarray], y_codes: np.ndarray, nbins: int, frame: Any = None, names: "Sequence[Any] | None" = None) -> "np.ndarray | None":
     """``MI(qbin(column); y_codes)`` of every host column of ``columns`` (finite, not constant) in one device pass, as ``_cheap_mi_with_y`` computes it per column: numpy's linear-interpolated interior edges, ``searchsorted(side="right")`` codes, plug-in MI in nats.
 
-    One ``cp.sort(axis=1)`` of the block gives every column's edges and one fused kernel bins, histograms and scores all columns. ``None`` when the device path fails or the (bins x y classes) tile does not fit, so the caller keeps its per-column loop."""
+    One ``cp.sort(axis=1)`` of the block gives every column's edges and one fused kernel bins, histograms and scores all columns. ``None`` when the device path fails or the (bins x y classes) tile does not fit, so the caller keeps its per-column loop. ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``) let the block come from the frame store."""
     try:
         import cupy as cp
 
@@ -224,7 +226,13 @@ def group_mi_block_gpu(columns: Sequence[np.ndarray], y_codes: np.ndarray, nbins
         def block_mi(c0: int, c1: int) -> "np.ndarray | None":
             """The MI of the columns ``c0:c1`` (one sort, one fused kernel); columns are independent, so blocks join into the one-pass result."""
             # the block is gathered as an (n, block) matrix (a row-wise copy for the columns of one frame matrix, see ``stack_columns``) and transposed on the device: one contiguous row per column
-            xd = cp.ascontiguousarray(cp.asarray(stack_columns(list(columns[c0:c1])), dtype=dt).T)
+            xd = None
+            if frame is not None and names is not None:
+                from ._fe_frame_device_store import frame_matrix
+
+                xd = frame_matrix(frame, list(names[c0:c1]), dt, rows=True)  # the frame store's columns, one row each
+            if xd is None:
+                xd = cp.ascontiguousarray(cp.asarray(stack_columns(list(columns[c0:c1])), dtype=dt).T)
             xs = device_sort(xd, axis=1)
             xlo = xs[:, lo]
             edges = cp.ascontiguousarray((xlo + (xs[:, hi] - xlo) * (pos - lo)[None, :]).T)  # (nbins - 1, block)

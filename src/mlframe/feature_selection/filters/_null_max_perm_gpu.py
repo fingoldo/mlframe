@@ -275,6 +275,7 @@ def _permuted_labels(cp: Any, y8: Any, perms: Any, p0: int, p1: int, width: "int
     # the row ids cross the bus in sub-blocks of whole permutations (one upload, one gather and one copy per sub-block instead of per permutation: 64 x 3 launches a block at 100000 rows); the host
     # holds at most ``_PERM_UPLOAD_BYTES`` of ids, which at 10 million rows is one permutation, as before
     rows_per = max(1, _PERM_UPLOAD_BYTES // (4 * max(1, n)))
+    y_host = None
     for s0 in range(p0, p1, rows_per):
         s1 = min(p1, s0 + rows_per)
         rows = [perms.one(p) if isinstance(perms, PermutationBlocks) else perms[p] for p in range(s0, s1)]
@@ -282,8 +283,9 @@ def _permuted_labels(cp: Any, y8: Any, perms: Any, p0: int, p1: int, width: "int
             for r, perm in enumerate(rows, start=s0 - p0):
                 out[r, :n] = y8[perm if isinstance(perm, cp.ndarray) else cp.asarray(np.ascontiguousarray(perm))]
             continue
-        ids = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(r) for r in rows])))  # (s1 - s0, n)
-        out[s0 - p0 : s1 - p0, :n] = y8[ids]
+        if y_host is None:
+            y_host = cp.asnumpy(y8)  # the labels are n bytes: gathering them on the host sends a byte per row instead of a 4-byte row id
+        out[s0 - p0 : s1 - p0, :n] = cp.asarray(np.stack([y_host[np.asarray(r)] for r in rows]))  # (s1 - s0, n) uint8
     return out
 
 

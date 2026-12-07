@@ -18,6 +18,7 @@ import numba
 import numpy as np
 
 from ._device_sort_safe import releases_cached_blocks
+from ._fe_frame_device_store import frame_columns
 from numba import prange
 
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
@@ -185,7 +186,7 @@ def scan_matrix_device(md: Any) -> Any:
     return cp.asnumpy(~bad.any(axis=0)), cp.asnumpy(lo.min(axis=0)), cp.asnumpy(hi.max(axis=0))
 
 
-def _scan_device(columns):
+def _scan_device(columns, tags=None):
     """The device scan of blocks of columns: each block is uploaded as an ``(n, b)`` row-major matrix (a row-wise copy of the views of one matrix, a stacked transpose for separate columns) and scanned by
     :func:`scan_matrix_device`; a failure raises."""
     import cupy as cp
@@ -202,8 +203,10 @@ def _scan_device(columns):
     hi = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
 
     def run(block_host, positions):
-        """Upload one ``(n, b)`` block and store the scan of its columns at ``positions``."""
-        f, a, z = scan_matrix_device(cp.asarray(np.ascontiguousarray(block_host, dtype=dt)))
+        """Upload one ``(n, b)`` block (or take the frame store's device columns) and store the scan of its columns at ``positions``."""
+        stored = frame_columns([columns[p] for p in positions], dt, None if tags is None else [tags[p] for p in positions], lookup_only=True)
+        md = cp.stack(stored, axis=1) if stored is not None else cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
+        f, a, z = scan_matrix_device(md)
         finite[positions], lo[positions], hi[positions] = f, a, z
 
     groups, other = _partition(columns)
@@ -335,7 +338,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 #: the placements of the data a caller can have: separate host columns (the scan has to bring them to the device), or one device matrix a device-side stage already holds (the device reads it in place; the
 #: host has to read it back first). The answer is three small host arrays either way, so the output side is the host.
-_SWEEP_RESIDENCIES = [("host", "host"), ("device", "host")]
+_SWEEP_RESIDENCIES = [("host", "host"), ("host", "device"), ("device", "host"), ("device", "device")]
 
 
 def _sweep_place(inputs: tuple, residency: str) -> tuple:
@@ -390,14 +393,15 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
 column_scan_device_chosen = ktc_device_chooser(__name__, "column_scan_backend", env="MLFRAME_COLUMN_SCAN_DEVICE", pairs=True)
 
 
-def scan_columns(columns: Sequence[np.ndarray]) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
-    """``(all finite, minimum, maximum)`` of each column of ``columns`` (equal-length 1-D arrays), on the backend the tuning entry chooses; the device falls back to the host on any failure."""
+def scan_columns(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None" = None) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+    """``(all finite, minimum, maximum)`` of each column of ``columns`` (equal-length 1-D arrays), on the backend the tuning entry chooses; the device falls back to the host on any failure. ``tags`` (see
+    :func:`frame_columns`) let the device read the columns of a subsample copy the frame store already holds."""
     if len(columns) == 0:
         z = np.empty(0)
         return np.empty(0, dtype=bool), z, z
     if column_scan_device_chosen(int(columns[0].shape[0]), len(columns)):
         try:
-            return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_device(columns))
+            return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_device(columns, tags))
         except Exception as exc:  # no device / out of memory: the host scan answers
             from mlframe.utils.log_throttle import log_throttle
 
@@ -405,7 +409,7 @@ def scan_columns(columns: Sequence[np.ndarray]) -> "tuple[np.ndarray, np.ndarray
     return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_host(columns))
 
 
-def finite_non_constant(columns: Sequence[np.ndarray]) -> np.ndarray:
-    """Boolean mask of the columns that are all finite and not constant (``min != max``)."""
-    f, lo, hi = scan_columns(columns)
+def finite_non_constant(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None" = None) -> np.ndarray:
+    """Boolean mask of the columns that are all finite and not constant (``min != max``); ``tags`` as in :func:`scan_columns`."""
+    f, lo, hi = scan_columns(columns, tags)
     return cast(np.ndarray, f & (lo != hi))

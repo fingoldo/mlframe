@@ -210,7 +210,9 @@ def _marginal_mm_mi(code_x: np.ndarray, target_codes: np.ndarray) -> float:
         return 0.0
     kx = int(cx.max()) + 1
     kt = int(yt.max()) + 1
-    return float(_combo_mm_mi_njit(cx.reshape(n, 1), np.array([kx], dtype=np.int64), yt, kt, kx))
+    from ._fe_synergy_screen_ktc import combo_mm_mi_auto
+
+    return combo_mm_mi_auto(cx.reshape(n, 1), np.array([kx], dtype=np.int64), yt, kt, kx)
 
 
 def _enumerate_combo_candidates(idx: list, _ccard: dict, _kt: int, _n: int, min_order: int, max_order: int, max_combos: int, min_rows_per_cell: float) -> list:
@@ -303,7 +305,9 @@ def detect_synergy_combos(
     if _n and int(_yt.min()) < 0:
         raise ValueError("detect_synergy_combos: the target codes hold negative values")
     _ccard = {i: (int(_ccode[i].max()) + 1 if _ccode[i].size else 1) for i in idx}
-    _marg = {i: float(_combo_mm_mi_njit(_ccode[i].reshape(_n, 1), np.array([_ccard[i]], dtype=np.int64), _yt, _kt, _ccard[i])) for i in idx}
+    from ._fe_synergy_screen_ktc import combo_mm_mi_auto
+
+    _marg = {i: combo_mm_mi_auto(_ccode[i].reshape(_n, 1), np.array([_ccard[i]], dtype=np.int64), _yt, _kt, _ccard[i]) for i in idx}
     # Cap: keep the strongest-marginal candidates PLUS (synergy needs low-marginal members) fill the
     # remaining cap slots with the lowest-marginal ones so pure-XOR operands are not excluded.
     if len(idx) > max_candidates:

@@ -2,6 +2,10 @@
 unary-transform path in ``check_prospective_fe_pairs`` (see
 ``_feature_engineering_pairs``).
 
+Placement contract: the result is always returned on the host (the production call site reads a host array), so the
+only reachable scenarios are host->host and device->host (input residency is the sweep axis ``location``). The
+host->gpu and gpu->gpu placements do not occur for this kernel and are not swept.
+
 Carved into a sibling module (the pairs file is already >1k LOC) and consumed via
 ``unary_elementwise_backend_choice``. A full ``sweep_backend_grid`` sweep over
 ``n_samples`` AND data residency (DRAM vs VRAM) is wired through
@@ -39,6 +43,7 @@ except ImportError:
 # per-host kernel_tuning_cache entry exists.
 _UNARY_DEFAULT_MIN_CELLS = 500_000
 # Capped at 3.2M rows: the 12.8M cell repeated per variant and location costs tens of seconds on a laptop-class host.
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _UNARY_SWEEP_N = [50_000, 200_000, 800_000, 3_200_000]
 _UNARY_SALT = 4  # tolerance tightened from 1e-4/1e-5 to the measured 1-ULP float32 divergence (6e-8 abs)
 
@@ -109,7 +114,7 @@ def _unary_fallback_choice(n_samples: int, location: str) -> str:
     return "cupy" if n_samples >= _UNARY_DEFAULT_MIN_CELLS else "numpy"
 
 
-def unary_elementwise_backend_choice(n_samples: int, location: str = "host") -> str:
+def unary_elementwise_backend_choice(n_samples: int, location: str = "host", *, operands: object = None) -> str:
     """Per-host, residency-aware backend ("numpy"/"cupy") for an elementwise unary
     on ``n_samples`` cells whose input lives in ``location`` ("host"/"device"), via
     the spec's one-call choose() (env -> code-version-checked cache -> on-miss sweep
@@ -117,7 +122,7 @@ def unary_elementwise_backend_choice(n_samples: int, location: str = "host") -> 
     still gate a "cupy" result on live CUDA + per-op compatibility before GPU."""
     if _UNARY_SPEC is None:
         return _unary_fallback_choice(int(n_samples), location)
-    return str(_UNARY_SPEC.choose(n_samples=int(n_samples), location=location))
+    return str(_UNARY_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), location=location))
 
 
 # Register with the kernel-tuner registry so retune_all / mlframe-tune-kernels

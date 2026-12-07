@@ -12,7 +12,7 @@ import hashlib
 import logging
 import os
 import threading
-from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Set
+from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Set, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -74,6 +74,7 @@ def _discretize_input_dtype():
 from collections import OrderedDict as _OrderedDict
 from mlframe._array_buffer import array_buffer
 from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
+from mlframe.feature_selection.filters._fe_frame_device_store import register_matrix
 
 _NUMERIC_CODE_CACHE: "_OrderedDict[bytes, np.ndarray]" = _OrderedDict()
 # Total bytes of cached column-code arrays to retain (column codes are n_rows*dtype; gate so a 100GB-frame
@@ -340,6 +341,28 @@ def _narrow_code_dtype(dtype: type, max_bins: int) -> type:
     return dtype
 
 
+def _codes_with_fused(arr: np.ndarray, edges_per_col: list, code_dtype: Any, fused: "Optional[dict]") -> "np.ndarray | None":
+    """The device codes of ``arr``: the columns whose codes came back with their edges (``fused``) are taken from there, the others go up for ``partition_codes_device``. The fused columns are used only when they
+    are the larger part of the frame (else one pass over the whole frame is the cheaper call); ``None`` when the device declines."""
+    from ._partition_codes_gpu import partition_codes_device
+
+    done = fused.get("done") if fused else None
+    if fused is None or done is None or int(done.sum()) * 2 < int(done.size):
+        return cast("np.ndarray | None", partition_codes_device(arr, edges_per_col, code_dtype))
+    rest = np.flatnonzero(~done)
+    if not rest.size and np.dtype(code_dtype) == np.int8:
+        return cast(np.ndarray, fused["codes"])
+    out: np.ndarray = np.empty(arr.shape, dtype=code_dtype)
+    keep = np.flatnonzero(done)
+    out[:, keep] = fused["codes"][:, keep]
+    if rest.size:
+        part = partition_codes_device(np.ascontiguousarray(arr[:, rest]), [edges_per_col[j] for j in rest], code_dtype)
+        if part is None:
+            return None
+        out[:, rest] = part
+    return out
+
+
 def _discretize_with_binning(
     arr: np.ndarray, numerical_cols: list, binning: "BinningSpec", binning_kwargs: Optional[dict], y_for_strategy: "np.ndarray | pd.Series | None",
     cache_dir: Optional[str], dtype: type,
@@ -353,12 +376,18 @@ def _discretize_with_binning(
     if _needs_y and y_for_strategy is not None:
         _y_arr = np.asarray(y_for_strategy).ravel()
     edges_per_col = None
+    fused_codes: "Optional[dict]" = None
     if not _needs_y and cache_dir is None and binning.edge_method == "partition":
         # the quantile partition with a count rule of the row count alone: one device sort per column block gives every column's order statistics (host builder for the columns the plain recipe does not cover)
         from ._partition_edges_gpu import partition_edges_device
 
+        from ._partition_codes_gpu import partition_codes_device_chosen
+
+        # when the codes are made on the device too, the frame goes up once: the plain columns' codes come back with their edges (``fused``), only the other columns go up again
+        if arr.dtype == np.float32 and partition_codes_device_chosen(int(arr.shape[0]) * int(arr.shape[1])):
+            fused_codes = {}
         with fe_family_timer("stage:categorize_edges_device"):
-            edges_per_col = partition_edges_device(arr, _strategy_kwargs)
+            edges_per_col = partition_edges_device(arr, _strategy_kwargs, fused_codes)
     if edges_per_col is None:
         with fe_family_timer("stage:categorize_edges_host"):
             edges_per_col = per_feature_edges(
@@ -429,11 +458,11 @@ def _discretize_with_binning(
     # the float64 edges, byte-identical to pre-upcasting the whole column (see the kernel's own
     # docstring) - avoids an (n_rows, n_cols) float64 copy on top of the input buffer.
     # Reachable from the FE pair sweep's threaded paths; see mlframe._numba_parallel_guard.
-    from ._partition_codes_gpu import partition_codes_device, partition_codes_device_chosen
+    from ._partition_codes_gpu import partition_codes_device_chosen
 
     if arr.dtype == np.float32 and n_edges_max and partition_codes_device_chosen(n_rows * n_cols):
         with fe_family_timer("stage:categorize_codes_device"):
-            _dev_codes = partition_codes_device(arr, edges_per_col, data.dtype)  # the same codes from the device (None: it declined, the host kernel runs)
+            _dev_codes = _codes_with_fused(arr, edges_per_col, data.dtype, fused_codes)  # the same codes from the device (None: it declined, the host kernel runs)
         if _dev_codes is not None:
             return _dev_codes, per_col_bins
     with parallel_kernel_entry():
@@ -675,6 +704,8 @@ def categorize_dataset(
         # available) so _handle_missing does not rescan ``arr`` for NaN a second time.
         if _any_nan:
             arr = _handle_missing(arr, strategy=missing_strategy, nan_mask=_nan_mask)
+        elif not _is_polars and arr.ndim == 2 and arr.shape[1] == len(cols):
+            register_matrix(arr, df, list(cols))  # the frame store serves the device upload of these columns (a matrix with a filled NaN is not the frame's column)
 
         # per-column adaptive bin chooser.
         # When ``binning`` is a per-column spec (not ``None`` and not ``nbins_rule='fixed'``), compute per-column edges via the

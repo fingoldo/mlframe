@@ -284,6 +284,35 @@ def _copula_block_values(rows: np.ndarray, vi: np.ndarray, nb: int) -> np.ndarra
     return vals
 
 
+def _registered_matrix(frame: "pd.DataFrame") -> np.ndarray:
+    """The criterion-dtype host matrix of ``frame``, registered under its column names so the device scorers read the frame store's columns."""
+    from ._fe_frame_device_store import register_matrix
+
+    host: np.ndarray = frame.to_numpy(dtype=_crit_np_dtype())
+    register_matrix(host, frame, list(frame.columns))
+    return host
+
+
+def _stored_block_values(X_arr: np.ndarray, cols_idx: np.ndarray, vi: np.ndarray, nb: int) -> "np.ndarray | None":
+    """Copula MI of the columns ``cols_idx`` (a run of neighbouring columns) of ``X_arr`` from the frame store's device columns when ``X_arr`` is a registered frame matrix and the device scores this row count,
+    else ``None`` (the host block is built and sent)."""
+    if not cols_idx.size or int(cols_idx[-1]) - int(cols_idx[0]) + 1 != cols_idx.size:
+        return None
+    from ._fe_frame_device_store import device_block
+    from ._orthogonal_copula_gpu import copula_columns_device, use_device
+
+    # the device-resident verdict can lack a measurement (the fallback floor then says host) where the host-resident one, which pays the upload on top, is measured to choose the device: the block that is already on the device is
+    # never slower than that one
+    if not (use_device(int(X_arr.shape[0]), data_in_residency="device") or use_device(int(X_arr.shape[0]))):
+        return None
+    dev = device_block(X_arr[:, int(cols_idx[0]) : int(cols_idx[-1]) + 1])
+    if dev is None:
+        return None
+    import cupy as cp
+
+    return copula_columns_device(cp.ascontiguousarray(dev.T), vi, nb)
+
+
 def _copula_mi_batch(
     X: np.ndarray, y: np.ndarray, *, n_bins: int = 20, y_side: Optional[np.ndarray] = None, device_block: Optional[Any] = None,
 ) -> np.ndarray:
@@ -339,10 +368,12 @@ def _copula_mi_batch(
             if done[fast[s0]]:
                 break
             cols_idx = fast[s0 : s0 + block]
-            rows = np.ascontiguousarray(X_arr[:, cols_idx].T)
-            vals = _copula_block_values(rows, vi_fast, nb_fast)
+            vals = _stored_block_values(X_arr, cols_idx, vi_fast, nb_fast)
+            if vals is None:
+                rows = np.ascontiguousarray(X_arr[:, cols_idx].T)
+                vals = _copula_block_values(rows, vi_fast, nb_fast)
             out[cols_idx] = vals
-            done[cols_idx] = True
+            done[cols_idx] = True  # audit-exempt: effect_flag_outside_its_effect -- the batch is flagged done after its values were stored on the lines above, inside the same loop trip
     for j in range(X_arr.shape[1]):
         if done[j]:
             continue
@@ -425,11 +456,15 @@ def score_features_by_copula_mi_uplift(
     # fully finite; None otherwise, matching _copula_mi_batch's own fallback) and thread it into both.
     _y_side = _rank_to_uniform(y_arr) if bool(np.isfinite(y_arr).all()) else None
     raw_mi = _copula_mi_batch(
-        raw_X.to_numpy(dtype=_crit_np_dtype()), y_arr, n_bins=int(n_bins), y_side=_y_side,
+        _registered_matrix(raw_X), y_arr, n_bins=int(n_bins), y_side=_y_side,
     )
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
+    from ._fe_cells_device import register_cells
+
+    eng_arr = engineered_X.to_numpy(dtype=_crit_np_dtype())
+    register_cells(eng_arr, raw_X, list(engineered_X.columns))  # the device rebuilds the cells from the stored raw columns instead of uploading them
     eng_mi = _copula_mi_batch(
-        engineered_X.to_numpy(dtype=_crit_np_dtype()), y_arr, n_bins=int(n_bins), y_side=_y_side,
+        eng_arr, y_arr, n_bins=int(n_bins), y_side=_y_side,
     )
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):

@@ -163,7 +163,7 @@ def _triple_mi_device(cp: Any, codes: np.ndarray, y: np.ndarray, base: int, n_y:
     return ti.astype(np.int64), tj.astype(np.int64), tk.astype(np.int64), out
 
 
-def use_device_triples(n_rows: int, n_triples: int) -> bool:
+def use_device_triples(n_rows: int, n_triples: int, *, operands: object = None) -> bool:
     """Whether ``n_triples`` triples over ``n_rows`` rows are scored on the device: ``MLFRAME_TRIPLE_MI_DEVICE=0|1`` forces a path, else the per-host kernel-tuning entry ``triple_mi_backend`` (swept over the
     row-triple work), else ``DEVICE_MIN_WORK`` row-triples."""
     forced = os.environ.get("MLFRAME_TRIPLE_MI_DEVICE", "").strip()
@@ -172,7 +172,7 @@ def use_device_triples(n_rows: int, n_triples: int) -> bool:
     work = int(n_rows) * int(n_triples)
     if _SPEC is not None:
         try:
-            return str(_SPEC.choose(n_samples=work)) == "device"
+            return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
         except Exception as exc:
             log_throttle(logger, "triple_mi_gpu.choose_failed", logging.WARNING, "triple_mi_backend: KTC choose() failed, using the floor: %s", exc)
     return work >= DEVICE_MIN_WORK

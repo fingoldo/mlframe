@@ -50,16 +50,16 @@ def test_position_is_uniform_inside_a_stratum():
 
 
 def test_flat_shuffle_routes_to_kernel_above_the_gate(monkeypatch):
-    """With ``MLFRAME_STRATA_SHUFFLE_KERNEL=1`` and enough strata ``_flat_within_stratum_shuffle`` uses the kernel; by default it keeps the sort."""
+    """Many short strata with byte value codes use the narrow kernel by default; ``MLFRAME_STRATA_SHUFFLE_KERNEL=0`` keeps the sort."""
     x, zr, nr, _ = _layout(20000, 5000, 6)
     assert nr >= MIN_STRATA
     seen = []
     real = pn.strata_shuffle
     monkeypatch.setattr(pn, "strata_shuffle", lambda *a, **k: seen.append(1) or real(*a, **k))
-    monkeypatch.setenv("MLFRAME_STRATA_SHUFFLE_KERNEL", "1")
-    pn._flat_within_stratum_shuffle(cp, cp.random.RandomState(1), x, zr[:, None], 5, 6, nr)
+    monkeypatch.delenv("MLFRAME_STRATA_SHUFFLE_KERNEL", raising=False)
+    assert pn._flat_within_stratum_shuffle(cp, cp.random.RandomState(1), x, zr[:, None], 5, 6, nr).shape == (5, 20000)
     assert seen
-    monkeypatch.delenv("MLFRAME_STRATA_SHUFFLE_KERNEL")
+    monkeypatch.setenv("MLFRAME_STRATA_SHUFFLE_KERNEL", "0")
     seen.clear()
     assert pn._flat_within_stratum_shuffle(cp, cp.random.RandomState(1), x, zr[:, None], 5, 6, nr).shape == (5, 20000)
     assert not seen

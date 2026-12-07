@@ -197,10 +197,10 @@ def _split_significant(
         return (p_value < alpha), p_value, "analytic"
     if _permutation_prefilter_reject(gain, n, n_classes_full):
         return False, 1.0, "permutation_prefiltered"
-    null_gains = _permutation_null_gain_njit(x_sorted, y_compact, int(n_classes_full), int(min_split_size), int(n_permutations), int(seed))
-    null_gains.sort()
-    q_idx = min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1)
-    q_idx = max(0, q_idx)
+    from ._mdlp_validated_split_ktc import permutation_null_gain_auto as _null_auto
+
+    null_gains = np.sort(_null_auto(x_sorted, y_compact, int(n_classes_full), int(min_split_size), int(n_permutations), int(seed)))
+    q_idx = max(0, min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1))
     threshold_gain = float(null_gains[q_idx])
     # Empirical p-value: fraction of null draws >= observed (add-one-smoothed, standard permutation-test estimator).
     p_value = float((np.sum(null_gains >= gain) + 1.0) / (n_permutations + 1.0))

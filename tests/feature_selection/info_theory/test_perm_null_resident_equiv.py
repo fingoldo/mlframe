@@ -111,3 +111,29 @@ def test_floor_refused_by_the_vram_cushion_returns_none_without_tripping_the_bre
     monkeypatch.setattr(_fe_gpu_vram, "fe_gpu_has_vram_cushion", lambda *args, **kwargs: False)
     assert P._resident_floor_maxes(scaled, offsets, jc, hx, mm, 0.5, None, yp, 1.0 / n) is None
     assert not tripped
+
+
+def test_codes_cross_the_bus_in_the_narrowest_unsigned_type_and_the_floor_is_unchanged(monkeypatch):
+    """Joint cardinality 160 sends the scaled codes and the shuffles as bytes, one above 256 as 16-bit words, and the per-shuffle maxes equal the njit kernel in both."""
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters import _permutation_null_resident as R
+
+    seen = []
+    real = cp.asarray
+
+    def spy(a, *args, **kw):
+        """Record the dtype of every host integer matrix that goes up."""
+        if isinstance(a, np.ndarray) and a.size > 1000 and a.dtype.kind in "iu":
+            seen.append(a.dtype)
+        return real(a, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    for nbins_x, nbins_y, expect in ((16, 10, np.dtype(np.uint8)), (40, 10, np.dtype(np.uint16))):
+        seen.clear()
+        args = _make_inputs(4000, 6, 12, nbins_x=nbins_x, nbins_y=nbins_y, seed=3)
+        got = R.pooled_gain_floor_perms_cupy(*args)
+        assert seen and all(d == expect for d in seen), (nbins_x, seen)
+        assert np.max(np.abs(got - _pooled_gain_floor_perms_njit(*args))) < 1e-12
+    assert R._narrow_codes(np.arange(300, dtype=np.int32), 300).dtype == np.uint16
+    assert R._narrow_codes(np.arange(70000, dtype=np.int64), 70000).dtype == np.int64
+    assert R._narrow_codes(np.ones(5, dtype=np.float32), 10).dtype == np.float32

@@ -22,6 +22,7 @@ from ._ktc_fallback import device_from_rows
 
 from ._raw_module_cache import RawModuleCache
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # (thrust aborts the process on a short pool)
+from ._fe_frame_device_store import upload_block
 from ._fe_gpu_vram import pool_column_block
 from ._gpu_resident_select_kernels import _transpose_to_cm
 from ._kernel_types import render
@@ -110,13 +111,14 @@ _MODULE = RawModuleCache(_SRC)
 
 #: Device bytes one column of a block holds at its peak: the float32 block, the int64 argsort, the sorted copy, the int32 order and the walk's int32 table, per row.
 _BYTES_PER_COLUMN_ROW = 64
-_BUDGET_FRACTION = 0.3
+#: Factor for the temporaries the figure above does not list (the sort's scratch, the walk's kernel buffers); the block was sized at 0.3 of the room before and ran in it.
+_TEMP_SLACK = 3.4
 
 
 def _bootstrap_walk_column_block(cp, n_rows: int) -> int:
-    """Columns per launch such that a block's temporaries stay within ``_BUDGET_FRACTION`` of what the memory pool can still hand out, at least 8 and at most ``_COLUMN_BLOCK``."""
+    """Columns per launch such that a block's temporaries stay within what the memory pool can still hand out, at least 8 and at most ``_COLUMN_BLOCK``."""
     return pool_column_block(
-        cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, budget_fraction=_BUDGET_FRACTION, min_block=8, max_block=_COLUMN_BLOCK, fallback=32, what="device bootstrap walk"
+        cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=8, max_block=_COLUMN_BLOCK, fallback=32, what="device bootstrap walk", slack=_TEMP_SLACK
     )
 
 
@@ -190,7 +192,7 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             width = c1 - c0
             # (columns, rows) block built on the device by the coalesced tiled transpose; ONE sort of the whole block: the 64-bit key is the column index above the order-preserving key of the value
             # (-0.0 made +0.0 so equal values have equal keys), so the sorted array holds every column's sorted rows one after the other and the per-column sort launches are gone
-            xd = _transpose_to_cm(cp.asarray(np.ascontiguousarray(arr[:, c0:c1]))) + np.float32(0.0)
+            xd = _transpose_to_cm(upload_block(cp, arr, c0, c1)) + np.float32(0.0)
             finite = cp.isfinite(xd).all(axis=1)
             bits = xd.view(cp.uint32)
             mono = cp.where(bits >> 31 == 1, ~bits, bits | np.uint32(0x80000000)).astype(cp.uint64)
@@ -235,7 +237,7 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
         _release_pool_cache(cp)
 
 
-def use_device_walk(n_rows: int) -> bool:
+def use_device_walk(n_rows: int, *, operands: object = None) -> bool:
     """Whether ``n_rows`` rows take the device walk: ``MLFRAME_BOOTSTRAP_RANK_DEVICE=0|1`` forces a path, else the per-host tuner (fallback: the host walk)."""
     forced = os.environ.get("MLFRAME_BOOTSTRAP_RANK_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -243,7 +245,7 @@ def use_device_walk(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_WALK_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("fe_bootstrap_rank_device: KTC choose() failed, using the fallback: %s", exc)
         return int(n_rows) >= DEVICE_WALK_FALLBACK_ROWS

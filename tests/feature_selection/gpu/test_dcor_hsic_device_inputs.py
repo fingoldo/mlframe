@@ -37,3 +37,28 @@ def test_hsic_columns_device_input_equals_host_input():
     host = _hsic_gpu.hsic_biased_columns_gpu(xs, lc, sig, denom)
     dev = _hsic_gpu.hsic_biased_columns_gpu(cp.asarray(xs), cp.asarray(lc), sig, denom)
     assert host is not None and dev is not None and np.allclose(host, dev)
+
+
+def test_a_float32_host_block_goes_up_as_float32_and_gives_the_moments_of_its_widened_copy(monkeypatch):
+    """The float32 columns cross the bus at four bytes a value and the moments equal those of the same values passed as double."""
+    rng = np.random.default_rng(3)
+    k, m = 12, 400
+    xs = rng.standard_normal((k, m)).astype(np.float32)
+    a = rng.standard_normal((m, m))
+    b = a @ a.T
+    b = b - b.mean()
+    expected = _dcor_gpu.dcor_columns_gpu(xs.astype(np.float64), b)
+    sizes = []
+    real = cp.asarray
+
+    def spy(arr, *args, **kw):
+        """Record the dtype of every host float matrix that goes up."""
+        if isinstance(arr, np.ndarray) and arr.shape == (k, m):
+            sizes.append(arr.dtype)
+        return real(arr, *args, **kw)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    got = _dcor_gpu.dcor_columns_gpu(xs, b)
+    assert expected is not None and got is not None
+    assert sizes and all(d == np.float32 for d in sizes)
+    assert np.array_equal(expected[0], got[0]) and np.array_equal(expected[1], got[1])

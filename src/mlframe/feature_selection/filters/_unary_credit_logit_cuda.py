@@ -298,10 +298,10 @@ def _register_spec() -> Any:
 _SPEC = _register_spec()
 
 
-def backend_choice(n_samples: int, n_candidates: int) -> str:
+def backend_choice(n_samples: int, n_candidates: int, *, operands: object = None) -> str:
     """``"cuda"`` or ``"cpu"`` for a null batch of ``n_samples`` rows and ``n_candidates`` candidate rows, from the host's tuning-cache entry (or the fallback)."""
     try:
-        return str(_SPEC.choose(n_samples=int(n_samples), n_candidates=int(n_candidates)))
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_candidates=int(n_candidates)))
     except Exception as exc:  # nosec B110 - a cache that cannot be read leaves the fallback in charge
         log_throttle(logger, "unary_credit_logit_cuda.ktc_choose_failed", logging.WARNING, "unary_credit_logit_null choose() failed (%s: %s); using the fallback", type(exc).__name__, exc)
         return _fallback_choice(n_samples, n_candidates)

@@ -271,6 +271,7 @@ from ._fe_batched_mi_cmi_lut import (  # noqa: F401 -- carved lookup-table entro
     _rows_entropy_lut_split,
     _xlogx_table,
 )
+from ._rows_entropy_lut_ktc import lut_variant
 
 
 def _tree_block(kernel, dyn_smem: int, work: int) -> int:
@@ -306,7 +307,7 @@ def _rows_entropy_and_k(counts, inv_n):
         # runs ~48 resident blocks, so K < ~48 with a multi-million-cell M leaves most SMs idle for the whole
         # 15-30ms reduction. Split each row's M cells across S segment blocks (K*S ~ a few hundred blocks) +
         # a tiny finish fold. Only for the int32 huge-M perm-null case; small-M / large-K keeps one launch.
-        if counts.dtype == cp.int32 and K < 48 and M >= (1 << 20):
+        if counts.dtype == cp.int32 and K < 48 and lut_variant(K, M) == "split":
             S = max(2, min(64, (48 + K - 1) // max(1, K)))
             # the lookup-table form first (c * ln(c) from a table instead of a double precision log per cell: 5 to 11x on this card at 8 to 26 rows of 2M to 8M cells, entropy within 3e-14,
             # occupied-cell counts identical); the double precision split kernel stays for a row count that is not a whole number or MLFRAME_ENT_LUT=0

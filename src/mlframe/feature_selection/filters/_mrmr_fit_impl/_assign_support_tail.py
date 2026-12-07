@@ -29,6 +29,7 @@ import numpy as np
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
+from ._credit_speculation import SpeculativeCredit, speculation_enabled
 from ._helpers import _pgn_raw_budget
 from ._linear_dependence_guard import exact_dependence_keep_mask
 from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
@@ -254,6 +255,7 @@ def _assign_support_tai_f_step3_unary_credit(self, X, y, verbose, selected_vars,
             _yv = y.values if hasattr(y, "values") else np.asarray(y)
             _y_cont = np.asarray(_yv).reshape(-1) if np.ndim(_yv) <= 1 or np.shape(_yv)[-1] == 1 else None
         _raw_names = [str(cols[int(v)]) for v in selected_vars if 0 <= int(v) < len(cols)]
+        _spec = None
         if _y_cont is not None and getattr(self, "target_transform_search", False):
             # with the target-transform search on, the forms are those a linear head needs on the LINKED target g(y) (``y = exp(sin(x1) + log(x2))`` -> ``sin(x1)``, ``log(x2)``)
             from mlframe.feature_selection.filters._target_transform_record import choose_credit_target, find_target_transform
@@ -262,10 +264,30 @@ def _assign_support_tai_f_step3_unary_credit(self, X, y, verbose, selected_vars,
             _names_all = _raw_names + [c for c in _given if c not in _raw_names]
             with fe_family_timer("stage:target_transform_search"):
                 _verdict = find_target_transform(self, X, y, _names_all)
+            _seed = int(getattr(self, "random_seed", 0) or 0)
+            _spec = None
+            _y_plain = _y_cont
+            if _verdict is not None and speculation_enabled():
+                try:  # the credit on the plain target starts beside the choice (see ``_credit_speculation``): the choice usually keeps the plain target
+                    _spec = SpeculativeCredit(self, X, _y_plain, _raw_names, _seed, verbose)
+                except Exception as _spec_exc:  # best-effort: no overlap, the credit runs after the choice as before
+                    log_throttle(logger, "credit_speculation_start", logging.WARNING, "speculative credit not started (%s: %s); the credit runs after the choice", type(_spec_exc).__name__, _spec_exc)
             with fe_family_timer("stage:credit_target_choice"):
-                _y_cont = choose_credit_target(self, X, _y_cont, _verdict, _names_all, seed=int(getattr(self, "random_seed", 0) or 0))
-        with fe_family_timer("stage:unary_credit"):
-            _extra = credit_unary_forms(self, X, _y_cont, _raw_names, seed=int(getattr(self, "random_seed", 0) or 0), verbose=verbose)
+                _y_cont = choose_credit_target(self, X, _y_cont, _verdict, _names_all, seed=_seed)
+        _extra = None
+        if _spec is not None:
+            if _y_cont is _y_plain:
+                try:
+                    with fe_family_timer("stage:unary_credit"):
+                        _extra = _spec.adopt(self)
+                except Exception as _spec_exc:  # best-effort: the credit runs here instead
+                    log_throttle(logger, "credit_speculation_adopt", logging.WARNING, "speculative credit failed (%s: %s); the credit runs after the choice", type(_spec_exc).__name__, _spec_exc)
+                    _extra = None
+            else:
+                _spec.discard()
+        if _extra is None:
+            with fe_family_timer("stage:unary_credit"):
+                _extra = credit_unary_forms(self, X, _y_cont, _raw_names, seed=int(getattr(self, "random_seed", 0) or 0), verbose=verbose)
         for _r_recipe, _r_name in _extra:
             self._engineered_recipes_.append(_r_recipe)
             self._engineered_features_.append(_r_name)

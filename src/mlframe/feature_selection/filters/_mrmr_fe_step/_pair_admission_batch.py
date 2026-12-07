@@ -13,7 +13,7 @@ The verdicts are returned in a dict keyed by the pair; ``_pair_perm_null_admissi
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -113,11 +113,38 @@ def _support_column(data_dev: Any, col: int) -> Any:
     return cp.ascontiguousarray(data_dev[:, col]).astype(cp.int64)
 
 
-def _resident_codes(data: np.ndarray, stride: int) -> Any:
-    """The (strided) code matrix uploaded once in its own narrow dtype: the blocks gather their columns on the device."""
-    import cupy as cp
+class _ResidentColumns:
+    """The device code matrix of the columns a pass reads, addressed by their column numbers in the full matrix: ``view[:, cols]`` (a list) and ``view[:, col]`` (an int) gather from the uploaded columns."""
 
-    return cp.asarray(np.ascontiguousarray(data[::stride]))
+    def __init__(self, dev: Any, position: "dict[int, int]") -> None:
+        self.dev = dev
+        self.position = position
+
+    def __getitem__(self, key: Any) -> Any:
+        """``dev[:, positions]`` of the full-matrix column number(s) in ``key[1]``."""
+        _rows, cols = key
+        if isinstance(cols, (int, np.integer)):
+            return self.dev[:, self.position[int(cols)]]
+        return self.dev[:, [self.position[int(c)] for c in cols]]
+
+
+def _resident_codes(data: np.ndarray, stride: int, columns: "Sequence[int] | None" = None) -> Any:
+    """The (strided) code matrix uploaded once in its own narrow dtype: the blocks gather their columns on the device. With ``columns`` only those columns go up (the pass reads the anchors and candidates of its
+    blocks, a fraction of the matrix) and the result is addressed by the full-matrix column numbers."""
+    from .._fe_resident_operands import resident_if_room
+
+    if columns is None:
+        return resident_if_room(np.ascontiguousarray(data[::stride]), "pair_admission_codes")
+    cols = sorted({int(c) for c in columns})
+    from .._fe_resident_operands import can_keep_resident
+
+    whole = data if stride == 1 else np.ascontiguousarray(data[::stride])
+    if data.dtype == np.int8 and can_keep_resident(whole):
+        # the whole byte matrix stays resident (the feature-major pair-MI kernel reads the same bytes); the columns of this pass are gathered from it on the device
+        import cupy as cp
+
+        return _ResidentColumns(cp.ascontiguousarray(resident_if_room(whole, "pair_codes")[:, cols]), {c: i for i, c in enumerate(cols)})
+    return _ResidentColumns(resident_if_room(np.ascontiguousarray(data[::stride][:, cols]), "pair_admission_codes"), {c: i for i, c in enumerate(cols)})
 
 
 @fe_timed("stage:pair_perm_null_admissions")
@@ -157,7 +184,7 @@ def _score_groups(self: Any, groups: dict, cached_MIs: dict, data: np.ndarray, c
     y = np.ascontiguousarray(np.asarray(classes_y, dtype=np.int64)[::stride])
     excess_frac = float(getattr(self, "fe_pair_perm_null_excess_frac", 0.05))
     seed0 = int(getattr(self, "random_seed", 0) or 0)
-    data_dev = _resident_codes(data, stride)
+    data_dev = _resident_codes(data, stride, [anchor for anchor in groups] + [cand for members in groups.values() for _pair, cand in members])
     data_host = data[::stride]
     out: dict = {}
     blocks, meta = [], []
@@ -203,7 +230,7 @@ def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx:
     try:
         y = np.ascontiguousarray(np.asarray(classes_y, dtype=np.int64)[::stride])
         seed0 = int(getattr(self, "random_seed", 0) or 0)
-        data_dev = _resident_codes(data, stride)
+        data_dev = _resident_codes(data, stride, [partner for partner in groups] + [boot for members in groups.values() for _pair, boot in members])
         data_host = data[::stride]
         out: dict = {}
         blocks, meta = [], []

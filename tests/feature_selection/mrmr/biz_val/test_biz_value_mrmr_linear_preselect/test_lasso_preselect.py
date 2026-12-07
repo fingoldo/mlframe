@@ -476,12 +476,12 @@ class TestAucLiftViaLasso:
 class TestDefaultDisabledByteIdentical:
     """fe_hybrid_orth_lasso_enable=False (the default) leaves the selected support byte-identical to the legacy path."""
 
-    def test_default_ctor_has_lasso_off(self):
+    def test_default_ctor_has_lasso_on(self):
         """A fresh MRMR with no overrides has the Layer 81 master switch
-        off. Default pickle byte-equivalence preserved.
+        on (the alternate hybrid-orth scorers default to on since ed92eda4d).
         """
         m = _make_mrmr()
-        assert getattr(m, "fe_hybrid_orth_lasso_enable") is False, "fe_hybrid_orth_lasso_enable defaults to False"
+        assert getattr(m, "fe_hybrid_orth_lasso_enable") is True, "fe_hybrid_orth_lasso_enable defaults to True (ed92eda4d: the alternate scorers are on by default)"
         assert getattr(m, "fe_hybrid_orth_lasso_alpha") == 0.01, "fe_hybrid_orth_lasso_alpha defaults to 0.01"
 
     @pytest.mark.parametrize("seed", (1, 7, 13))

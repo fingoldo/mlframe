@@ -6,8 +6,9 @@ import threading
 import pytest
 
 from mlframe.feature_selection.filters._fe_plan._durations import StageDurationStore
-from mlframe.feature_selection.filters._fe_plan._machines import MachineFacts, StageSpec
+from mlframe.feature_selection.filters._fe_plan._machines import GpuFacts, MachineFacts, StageSpec
 from mlframe.feature_selection.filters._mrmr_fit_impl import _fe_stage_planned as P
+from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_dispatch import concurrent_scale
 
 GB = 1 << 30
 BIG_HOST = MachineFacts(cores=128, ram_free=512.0 * GB, gpus=())
@@ -255,3 +256,36 @@ def test_a_failing_cascade_keeps_the_stages_before_it_and_raises(monkeypatch):
     with pytest.raises(RuntimeError):
         P.run_planned_cascades(est, [ok(0), bad, ok(2)], 100_000, 100, facts=BIG_HOST, store=StageDurationStore(None, persist=False))
     assert est.features[:1] == ["c0"]
+
+
+def test_concurrent_scale_counts_only_the_stages_that_can_overlap():
+    """Five stages of 300 on a card of 2200, but the cores let three run together: the scale is 2200 / 900, not 2200 / 1500."""
+    demands = [{"vram0": 300.0, "cores": 3.0} for _ in range(5)]
+    assert concurrent_scale(demands, {"vram0": 2200.0, "cores": 8.0}, "vram0") == pytest.approx(2200.0 / 600.0)  # two fit in 8 cores (3 + 3), a third would need 9
+    assert concurrent_scale(demands, {"vram0": 2200.0, "cores": 9.0}, "vram0") == pytest.approx(2200.0 / 900.0)
+    assert concurrent_scale(demands, {"vram0": 2200.0, "cores": 100.0}, "vram0") == pytest.approx(2200.0 / 1500.0)  # nothing but the memory limits it: all five
+    assert concurrent_scale(demands, {"vram0": 1000.0, "cores": 100.0}, "vram0") == pytest.approx(1000.0 / 900.0)  # three fit in the memory, a fourth would not
+
+
+def test_concurrent_scale_never_shrinks_a_budget():
+    """A stage that fits nowhere alone, no demand and no capacity keep the scale at 1."""
+    assert concurrent_scale([{"vram0": 500.0}], {"vram0": 100.0}, "vram0") == 1.0
+    assert concurrent_scale([], {"vram0": 100.0}, "vram0") == 1.0
+    assert concurrent_scale([{"cores": 1.0}], {"vram0": 100.0, "cores": 4.0}, "vram0") == 1.0
+
+
+def test_the_runner_gets_slot_budgets_that_split_the_card_among_overlapping_stages_only():
+    """Planned on a card, every stage gets its demand scaled by the stages that can run together; a host stage gets none. Three stages of the minimum size on a 3 GB card with room for all of them."""
+    seen: dict = {}
+
+    def runner(holder, lanes, weights, **kw):
+        """Record the budgets and refuse the concurrent run (the lanes then run in order)."""
+        seen.update(kw)
+        return None
+
+    facts = MachineFacts(cores=128, ram_free=512.0 * GB, gpus=(GpuFacts(0, 3 * GB, 6),))
+    _run([lambda h: 0] * 3, _specs(3), facts=facts, runner=runner)
+    budgets = seen["budgets"]
+    assert len(budgets) == 3 and all(b is not None and b >= 256 << 20 for b in budgets)
+    assert sum(budgets) <= 2 * GB  # the card less the cushion
+    assert sum(budgets) > (3 * 256 << 20)  # more than the bare minimum: the spare memory was handed out

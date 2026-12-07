@@ -220,9 +220,9 @@ def _pearson_columns(A: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 def _dcor_proxy_columns(A: np.ndarray, y_sub: np.ndarray) -> np.ndarray:
     """Per column of the all-finite ``A``: ``max(|Spearman|, |Pearson(|x - mean(x)|, y)|)`` (the finite ones only). Spearman is the Pearson r of the average ranks."""
-    from scipy.stats import rankdata
+    from ._monotonic_stability import _ranks_columns
 
-    r_sp = _pearson_columns(rankdata(A, axis=0), rankdata(y_sub))
+    r_sp = _pearson_columns(_ranks_columns(A), _ranks_columns(np.asarray(y_sub, dtype=np.float64).reshape(-1, 1))[:, 0])  # Intentional float64: rank sums in double
     r_sym = _pearson_columns(np.abs(A - A.mean(axis=0)), y_sub)
     best = np.fmax(np.where(np.isfinite(r_sp), np.abs(r_sp), np.nan), np.where(np.isfinite(r_sym), np.abs(r_sym), np.nan))
     return np.asarray(best[np.isfinite(best)])
@@ -264,26 +264,19 @@ def _dcor_proxy(X_num: pd.DataFrame, num_cols: list, y_arr: np.ndarray, n: int, 
                     A = np.asarray(X_sub[num_cols].to_numpy(dtype=np.float64))  # Intentional float64: correlation sums run in double precision
                     finite = np.isfinite(A).all(axis=0)
                     if finite.any():
-                        sps.extend(_dcor_proxy_columns(A if finite.all() else np.ascontiguousarray(A[:, finite]), y_vals).tolist())
+                        from ._orthogonal_meta_scorer_columns_ktc import dcor_proxy_columns_auto
+
+                        sps.extend(dcor_proxy_columns_auto(A if finite.all() else np.ascontiguousarray(A[:, finite]), y_vals).tolist())
                         loop_cols = [c for c, ok in zip(num_cols, finite) if not ok]
-            for c in loop_cols:
-                col_vals = X_sub[c]
-                try:
-                    r_sp = float(col_vals.corr(y_sub, method="spearman"))
-                except _NUMERIC_ERRORS as exc:
-                    # See the mean_abs_pearson site's matching
-                    # fix above for the full rationale.
-                    log_throttle(logger, "orthogonal_meta_scorer_fe.hot_loop_warning", logging.WARNING, "meta_scorer spearman corr failed for column %r: %r", c, exc)
-                    r_sp = float("nan")
-                try:
-                    centered = (col_vals - float(col_vals.mean())).abs()
-                    r_sym = float(centered.corr(y_sub, method="pearson"))
-                except _NUMERIC_ERRORS as exc:
-                    log_throttle(logger, "orthogonal_meta_scorer_fe.hot_loop_warning", logging.WARNING, "meta_scorer symmetric-pearson corr failed for column %r: %r", c, exc)
-                    r_sym = float("nan")
-                candidates = [abs(r) for r in (r_sp, r_sym) if np.isfinite(r)]
-                if candidates:
-                    sps.append(max(candidates))
+            if loop_cols:
+                from ._orthogonal_meta_scorer_nonfinite_ktc import nonfinite_column_scores_auto
+
+                # the columns with a missing value: pairwise-complete Spearman and Pearson of |x - mean(x)|, one batched call on the side the kernel tuning cache picks
+                scores = nonfinite_column_scores_auto(np.asarray(X_sub[loop_cols].to_numpy(dtype=np.float64)), np.asarray(y_sub.to_numpy(dtype=np.float64)))  # Intentional float64: correlation sums run in double precision
+                for r_sp, r_sym in scores:
+                    candidates = [abs(r) for r in (float(r_sp), float(r_sym)) if np.isfinite(r)]
+                    if candidates:
+                        sps.append(max(candidates))
             dcor_proxy = float(np.mean(sps)) if sps else 0.0
         else:
             dcor_proxy = 0.0

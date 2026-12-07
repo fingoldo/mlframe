@@ -102,7 +102,7 @@ def test_crossbasis_ktc_choice_failure_logs(monkeypatch, caplog):
 def test_crossbasis_resident_scoring_failure_logs_and_returns_none(monkeypatch, caplog):
     """A failing device-born scoring returns None for the host scorer and warns."""
     monkeypatch.setitem(__import__("sys").modules, "cupy", types.ModuleType("cupy"))
-    monkeypatch.setattr(xbasis, "crossbasis_device_chosen", lambda n: True)
+    monkeypatch.setattr(xbasis, "crossbasis_device_chosen", lambda n, **_k: True)
     monkeypatch.setattr(xbasis, "_product_mi_blocked", _raiser(RuntimeError("oom")))
     raw = pd.DataFrame({"a": np.arange(10.0)})
     eng = pd.DataFrame({"a__x": np.arange(10.0)})

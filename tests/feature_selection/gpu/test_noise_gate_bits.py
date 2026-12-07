@@ -61,14 +61,15 @@ def test_gate_decision_equals_the_histogram_pair():
 
 
 def test_kernel_declines_what_it_cannot_hold():
-    """More bins than the register accumulators, too many classes for a block's shared memory, and a float code type are declined with ``None``."""
+    """More bins than the tiled pack takes and a float code type are declined with ``None``; 40 classes, more than one shared-memory tile holds, are served by the class-tiled kernel."""
     from mlframe.feature_selection.filters import _batch_mi_noise_gate_bits as bits
 
     codes, _y, _f, y_all = _frame(1000, 8, 10, 10)
     y_d = cp.asarray(y_all)
     nbins = np.full(8, 10, dtype=np.int64)
     assert bits.bits_gate_mi(cp.asarray(codes), np.full(8, bits.MAX_BINS + 1, dtype=np.int64), y_d, 10) is None
-    assert bits.bits_gate_mi(cp.asarray(codes), nbins, y_d, 40) is None
+    served = bits.bits_gate_mi(cp.asarray(codes), nbins, y_d, 40)
+    assert served is not None and np.isfinite(served).all()
     assert bits.bits_gate_mi(cp.asarray(codes.astype(np.float32)), nbins, y_d, 10) is None
 
 
@@ -130,10 +131,10 @@ def test_backend_choice_decides_the_path_and_a_forced_decline_raises(monkeypatch
     calls = []
     real = bits.bits_gate_mi
     monkeypatch.setattr(bits, "bits_gate_mi", lambda *a: (calls.append(1), real(*a))[1])
-    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb: "hist")
+    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb, **_k: "hist")
     gate.batch_mi_with_noise_gate_cuda_resident(*args)
     assert calls == []
-    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb: "bits")
+    monkeypatch.setattr(bits, "noise_gate_backend_choice", lambda n, k, ny, nb, **_k: "bits")
     gate.batch_mi_with_noise_gate_cuda_resident(*args)
     assert calls == [1]
     monkeypatch.setattr(bits, "bits_gate_mi", lambda *a: None)
@@ -152,4 +153,5 @@ def test_fallback_choice_follows_the_measured_crossover():
     assert _fallback_choice(10000, 9720, 10, 10) == "bits"
     assert _fallback_choice(10000, 9720, 25, 32) == "bits"
     assert _fallback_choice(10000, 9720, 26, 10) == "hist"
-    assert _fallback_choice(10000, 9720, 10, 33) == "hist"
+    assert _fallback_choice(10000, 9720, 10, 33) == "bits"  # 33 to MAX_BINS bins: packed in 32-bin tiles
+    assert _fallback_choice(10000, 9720, 10, 129) == "hist"

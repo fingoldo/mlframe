@@ -339,7 +339,7 @@ except Exception as e:  # best-effort: without a tuner entry the host walk decid
     _SPEC = None
 
 
-def gate_divergence_on_device(n_rows: int) -> bool:
+def gate_divergence_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a host-resident gate matrix of ``n_rows`` rows is walked on the device: ``MLFRAME_GATE_DIVERGENCE_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark.
 
     STRICT-GPU keeps the resident matrix on the device and does not consult this."""
@@ -349,7 +349,7 @@ def gate_divergence_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("gate_rank_divergence_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

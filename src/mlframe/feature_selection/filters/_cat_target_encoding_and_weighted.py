@@ -94,6 +94,8 @@ def _compute_target_encoding(
     y_numeric = classes_y.astype(np.float64)  # Intentional float64: numeric target for the encoding statistic
     te_global = float(y_numeric.mean())
 
+    from ._cat_target_encoding_and_weighted_ktc import cell_sum_cnt_auto
+
     if n_oof_folds <= 0 and not allow_naive_leak:
         # The naive single-pass per-cell mean includes each row's OWN y, so the emitted te_values (a TRAINING
         # feature) leaks the target - inflated in-sample MI, collapses on holdout. The default-safe behaviour is to
@@ -108,7 +110,7 @@ def _compute_target_encoding(
 
     if n_oof_folds <= 0:
         # Naive: per-cell mean across all rows
-        cell_sum, cell_cnt = _cell_sum_cnt_njit(
+        cell_sum, cell_cnt = cell_sum_cnt_auto(
             np.ascontiguousarray(classes_merged, dtype=np.int64),
             np.ascontiguousarray(y_numeric, dtype=np.float64), int(n_uniq),  # Intentional float64: numeric target input to the njit encoding kernel
         )
@@ -139,12 +141,12 @@ def _compute_target_encoding(
     # full - test (train and test partition ALL rows for that fold): an O(n/K) TEST-only pass + subtraction
     # replaces the O(n*(K-1)/K) TRAIN rescan per fold, and this same full pass is reused below instead of a
     # third identical recompute for the global replay lookup.
-    full_sum, full_cnt = _cell_sum_cnt_njit(
+    full_sum, full_cnt = cell_sum_cnt_auto(
         classes_merged_i64, np.ascontiguousarray(y_numeric, dtype=np.float64), int(n_uniq),  # Intentional float64: numeric target input to the njit encoding kernel
     )
     for f in range(K):
         test_mask = fold_ids == f
-        test_sum, test_cnt = _cell_sum_cnt_njit(
+        test_sum, test_cnt = cell_sum_cnt_auto(
             classes_merged_i64[test_mask], np.ascontiguousarray(y_numeric[test_mask], dtype=np.float64), int(n_uniq),  # Intentional float64: numeric target input to the njit encoding kernel
         )
         cell_sum = full_sum - test_sum

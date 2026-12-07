@@ -77,12 +77,12 @@ except Exception as e:  # best-effort: without a tuner entry the row threshold d
     _SPEC = None
 
 
-def device_quantile_chosen(n_rows: int) -> bool:
+def device_quantile_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether a column of ``n_rows`` rows takes the device quantile: the per-host kernel-tuning cache, else ``_DEVICE_QUANTILE_MIN_N``."""
     if _SPEC is None:
         return int(n_rows) >= _DEVICE_QUANTILE_MIN_N
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "binagg_quantile_backend_choose_failed", logging.WARNING, "binagg_quantile_edges_backend: KTC choose() failed (%s: %s), using the row threshold.", type(exc).__name__, exc)
         return int(n_rows) >= _DEVICE_QUANTILE_MIN_N
@@ -92,7 +92,7 @@ def quantile_edges(x: np.ndarray, nbins: int) -> np.ndarray:
     """Inner quantile cut points (unique-deduped); code = searchsorted(edges, v, side='right')."""
     qs = np.linspace(0.0, 1.0, nbins + 1)[1:-1]
     x = np.asarray(x, dtype=np.float64)  # Intentional float64: the group and operand columns are binned by exact quantile edges from the host float64 values
-    if device_quantile_chosen(x.size):
+    if device_quantile_chosen(x.size, operands=(x,)):
         # Large column under the strict-resident path: one device sort + the order statistics numpy would read, bit-identical to np.quantile (~115 ms
         # per 1M-row column on the host).
         try:
@@ -189,9 +189,10 @@ def _cheap_mi_group_selection_device(X: pd.DataFrame, gcands: Sequence[str], y_c
     out: dict = {}
     usable: list = []
     from ._column_scan import finite_non_constant
+    from ._fe_frame_device_store import frame_tags
 
     cvs = [np.asarray(fe_column_values(X, g), dtype=dt) for g in gcands]
-    for g, ok in zip(gcands, finite_non_constant(cvs).tolist() if cvs else []):  # one pass per column on the backend the tuning entry chooses (isfinite, min and max were three numpy passes)
+    for g, ok in zip(gcands, finite_non_constant(cvs, frame_tags(X, gcands)).tolist() if cvs else []):  # one pass per column on the backend the tuning entry chooses (isfinite, min and max were three numpy passes)
         if not ok:
             out[g] = 0.0
             continue
@@ -199,7 +200,7 @@ def _cheap_mi_group_selection_device(X: pd.DataFrame, gcands: Sequence[str], y_c
     if len(usable) > 1:
         for start in range(0, len(usable), width):
             names = usable[start : start + width]
-            mis = group_mi_block_gpu([np.asarray(X[g].to_numpy(), dtype=dt) for g in names], y_codes, int(nbins))
+            mis = group_mi_block_gpu([np.asarray(X[g].to_numpy(), dtype=dt) for g in names], y_codes, int(nbins), X, names)
             if mis is None:
                 return {g: _cheap_mi_with_y(X[g].to_numpy(), y_codes, nbins) for g in gcands}
             out.update(zip(names, (float(m) for m in mis)))

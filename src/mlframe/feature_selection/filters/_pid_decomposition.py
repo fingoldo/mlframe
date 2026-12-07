@@ -257,7 +257,9 @@ def pid_decomposition(x1: np.ndarray, x2: np.ndarray, y: np.ndarray, K_x1: int, 
     mi_x1_y = float(_mi_xy_njit(p_x1y))
     mi_x2_y = float(_mi_xy_njit(p_x2y))
     # Total: I({X_1, X_2}; Y).
-    total = float(_mi_x_pair_y_njit(joint))
+    from ._pid_decomposition_ktc import mi_x_pair_y_auto
+
+    total = mi_x_pair_y_auto(joint)
 
     # Miller-Madow bias-correct each plug-in MI on its OCCUPIED bin counts before the synergy subtraction.
     # Synergy = total - U1 - U2 - R is a difference of plug-in MIs, and the ``total`` term is I over the COMPOSITE

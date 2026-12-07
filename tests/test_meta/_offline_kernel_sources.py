@@ -89,7 +89,65 @@ def _qbin_variants() -> dict:
     return _QBIN_VARIANTS
 
 
+def _twin_const(module: str, name: str) -> object:
+    """A module-level constant of a twin module that production splices into its kernel (imported: the twin modules import without CUDA)."""
+    import importlib
+
+    return getattr(importlib.import_module(f"mlframe.feature_selection.filters.{module}"), name)
+
+
+def _real_with_big(src: str) -> list:
+    """One build per value type; a float build narrows the ``1e300`` sentinel to ``1e30f`` as the call site does (a float cannot hold 1e300)."""
+    return [(r, _fill(src, **{"{REAL}": r, "{ACC}": "double"}).replace("1e300", "1e30f" if r == "float" else "1e300"), ()) for r in _REAL_TYPES]
+
+
+def _xt_variant(src: str) -> list:
+    """The bit-pack / operand kernels built for the 64-bit code type (``{XT}``) the call site passes."""
+    return [("XT=long long", _fill(src, **{"{XT}": "long long", "{REAL}": "double", "{ACC}": "double"}), ())]
+
+
+def _root_decision_variants(src: str) -> list:
+    """The root-decision kernel as production compiles it: gamma helpers, the packed kernel and its dynamic-shared twin, with the thread cap and the verdict codes spliced in (double only)."""
+    mod = "_numba_utils_root_decision_twin_gpu"
+    gamma = str(_twin_const("_numba_utils_cross_module_twin_gpu", "GAMMA_SRC"))
+    root, dyn = str(_twin_const(mod, "_ROOT_SRC")), str(_twin_const(mod, "_ROOT_DYN_KERNEL"))
+    text = (gamma + root + dyn).replace("{REAL}", "double").replace("_MAX_T", str(_twin_const(mod, "_MAX_THREADS")))
+    for name in ("ACCEPTED", "REJECTED", "UNDECIDED"):
+        text = text.replace(name, str(_twin_const(mod, name)))
+    return [("double", text, ())]
+
+
 _RECIPES: dict = {
+    "_discretization_edges_twin_gpu.py::_SRC": lambda s: [
+        (f"{r} FIT={f}", _fill(s, **{"{REAL}": r, "{FIT}": f, "{ACC}": "double"}), ()) for r in _REAL_TYPES for f in ("double", "float")
+    ],
+    "_temporal_agg_fe_rolling_twin_gpu.py::_SRC": lambda s: [
+        (f"{r} {tag}", _fill(s, **{"{TIME}": tc, "{TSUF}": ts, "{REAL}": r, "{ACC}": "double"}), ())
+        for r in _REAL_TYPES
+        for tag, tc, ts in (("float times", "double", "f64"), ("int64 times", "long long", "i64"))
+    ],
+    "_residual_rescue_fe_twin_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "{SWEEPS}": "100"}), ()) for r in _REAL_TYPES],
+    "_safe_scale_twin_gpu.py::_SRC": lambda s: [
+        (r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "RELTOL": repr(float(_twin_const("_safe_scale_twin_gpu", "_REL_TOL")))}), ()) for r in _REAL_TYPES
+    ],
+    "_column_gather_twin_gpu.py::_SRC": lambda s: [
+        (r, _fill(s, **{"{REAL}": r}).replace("TR", str(_twin_const("_column_gather_twin_gpu", "_TILE_ROWS"))), ()) for r in _REAL_TYPES
+    ],
+    "_unary_credit_stats_gpu.py::_SRC": lambda s: [
+        ("double", _fill(s, **{"{REAL}": "double"}), ()),
+        ("float", _fill(s, **{"{REAL}": "float"}).replace("1e-300", "1e-30f").replace("1.0e300", "1.0e30f"), ()),
+    ],
+    "_numba_utils_root_decision_twin_gpu.py::_ROOT_SRC": _root_decision_variants,
+    "_numba_utils_root_decision_twin_gpu.py::_KERNEL_HEAD": lambda s: [],
+    "_numba_utils_root_decision_twin_gpu.py::_ROOT_DYN_KERNEL": lambda s: [],
+    "_numba_utils_cross_module_twin_gpu.py::GAMMA_SRC": lambda s: [("double", _fill(s, **{"{REAL}": "double"}), ())],
+    "_pair_residual_screen_twin_gpu.py::_SRC": _real_with_big,
+    "_mdlp_oos_honest_twin_gpu.py::_SRC": _real_with_big,
+    "_confirm_predictor_engineered_twin_gpu.py::_SRC": _xt_variant,
+    "_fe_batched_mi_guards_twin_gpu.py::_SRC": _xt_variant,
+    "_pair_operand_arrays_twin_gpu.py::_SRC": _xt_variant,
+    "_missingness_fe_twin_gpu.py::_SRC": _xt_variant,
+    "_mdlp_oos_honest_null_twin_gpu.py::_SRC": lambda s: [("double", _fill(s, **{"{REAL}": "double", "{ACC}": "double"}), ())],
     "_batch_mi_noise_gate_bits.py::_PACK_SRC": lambda s: [
         (f"DT={c}", _fill(s, **{"{DT}": c}), ("-DCAP=32", "-DNYC=4")) for c in ("unsigned char", "unsigned short", "int")
     ],
@@ -99,6 +157,7 @@ _RECIPES: dict = {
         for r in _REAL_TYPES
         for ny1, pb, cap in ((1, 4, 8), (2, 2, 8), (1, 2, 2), (3, 2, 5), (4, 2, 4), (2, 4, 4), (1, 4, 4))
     ],
+    "_permutation_shuffle_cuda.py::_SRC_TIGHT": lambda s: [(c, _fill(s, **{"{DT}": c}), ()) for c in ("unsigned char", "short", "int", "long long")],
     "_family_maxt_cuda_bits.py::_SOURCE_V4": lambda s: [(f"{r} TC={tc}", _fill(s, **{"{REAL}": r, "{ACC}": "double"}), (f"-DTC={tc}",)) for r in _REAL_TYPES for tc in (1, 4, 12)],
     "_fe_accuracy_gate_kernel.py::_SRC_TEMPLATE": lambda s: [
         (r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "__MAXK__": "8", "__WARPS__": "8", "__MAXVA__": "8", "__BLOCK__": "256"}), ("-std=c++11",))

@@ -185,7 +185,7 @@ def _column_block_width(cp: Any, n: int, K: int, itemsize: int) -> int:
     from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
     width = int(K)
-    while width > 1 and not fe_gpu_has_vram_cushion(width * n * (2 * itemsize + 8)):
+    while width > 1 and not fe_gpu_has_vram_cushion(width * n * (2 * itemsize + 8), sizing=True):
         width //= 2
     return max(1, width)
 

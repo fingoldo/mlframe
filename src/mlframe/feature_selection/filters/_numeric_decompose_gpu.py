@@ -76,8 +76,11 @@ def decompose_columns_host(cols: Sequence[np.ndarray], kinds: Sequence[int], par
     return out
 
 
-def decompose_columns_gpu(cols: Sequence[np.ndarray], kinds: Sequence[int], params: Sequence[float]) -> np.ndarray:
-    """The device twin of ``decompose_columns_host``; raises on a device fault so the caller can fall back to the host."""
+def decompose_columns_gpu(cols: Sequence[np.ndarray], kinds: Sequence[int], params: Sequence[float], out_dtype: Any = np.float64) -> np.ndarray:  # Intentional float64: the default is the host twin's double output
+    """The device twin of ``decompose_columns_host``; raises on a device fault so the caller can fall back to the host.
+
+    The kernel computes and writes double precision; with ``out_dtype`` narrower (the criterion dtype of a caller that casts the result anyway) the block is cast on the device before it is copied
+    back, so the host receives the bytes it keeps: the rounded values are the ones ``astype(out_dtype)`` of the double result gives."""
     import cupy as cp
 
     from ._device_blocks import first_block, run_column_blocks
@@ -85,7 +88,7 @@ def decompose_columns_gpu(cols: Sequence[np.ndarray], kinds: Sequence[int], para
     p = len(cols)
     n_out = len(kinds)
     n = len(cols[0]) if p else 0
-    result = np.empty((p, n_out, n))
+    result = np.empty((p, n_out, n), dtype=out_dtype)
     if p == 0 or n == 0:
         return result
     kinds_d = cp.asarray(np.asarray(kinds, dtype=np.int32))
@@ -101,7 +104,7 @@ def decompose_columns_gpu(cols: Sequence[np.ndarray], kinds: Sequence[int], para
         xb = cp.asarray(np.stack([np.ascontiguousarray(c, dtype=real) for c in cols[lo:hi]]))
         ob = cp.empty((hi - lo, n_out, n), dtype=cp.float64)  # Intentional float64: the output equals the double host column
         kernel(((n + _THREADS - 1) // _THREADS, n_out, hi - lo), (_THREADS,), (xb, np.int64(n), np.int32(n_out), kinds_d, par_d, ob))  # launch-ok: rows on x, outputs on y, columns on z
-        result[lo:hi] = cp.asnumpy(ob)
+        result[lo:hi] = cp.asnumpy(ob if np.dtype(out_dtype) == np.float64 else ob.astype(out_dtype))  # Intentional float64: a double result is copied as it is
         return hi - lo
 
     block = first_block(cp, n, p, 8, 2 + n_out)
@@ -157,13 +160,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def decompose_device_chosen(n: int, p: int, n_out: int) -> bool:
+def decompose_device_chosen(n: int, p: int, n_out: int, *, operands: object = None) -> bool:
     """Whether ``p`` columns over ``n`` rows make their ``n_out`` outputs on the device: the per-host cache by the work ``n * p * n_out``, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(p) * int(n_out)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "numeric_decompose.choose_failed", logging.WARNING, "numeric_decompose_backend: KTC choose() failed (%s: %s); the %d-column-row floor decides", type(exc).__name__, exc, DEVICE_FALLBACK_ROWS)
         return work >= DEVICE_FALLBACK_ROWS

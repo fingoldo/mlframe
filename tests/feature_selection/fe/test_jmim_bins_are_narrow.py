@@ -44,9 +44,9 @@ def test_the_jmim_scores_do_not_change():
     narrow = J.score_features_by_jmim(raw, eng, y, n_bins=10)
     real = J._bin_columns
 
-    def wide(df, nbins):
+    def wide(df, nbins, raw=None):
         """The previous contract: int64 columns."""
-        bins, ks, names = real(df, nbins)
+        bins, ks, names = real(df, nbins, raw)
         return [b.astype(np.int64) for b in bins], ks, names
 
     J._bin_columns = wide

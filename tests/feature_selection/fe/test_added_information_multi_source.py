@@ -56,7 +56,7 @@ def test_multi_source_g_equals_the_per_source_launches():
 
 def test_p_values_equal_the_per_source_p_values(monkeypatch):
     """``added_information_p_multi`` equals ``added_information_p_many`` group by group."""
-    monkeypatch.setattr(A, "added_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(A, "added_device_chosen", lambda n, k, **_k: True)
     groups, y = _data(seed=1)
     got = A.added_information_p_multi(groups, y)
     for (cands, s, sd), ps in zip(groups, got):

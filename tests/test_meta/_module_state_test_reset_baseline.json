@@ -50,9 +50,49 @@
    "count": 1,
    "note": "registry of one lock per device pool; holds no results"
   },
+  "module-state-no-test-reset::feature_selection/filters/_discretization_edges_twin_gpu.py::module-level `_EDGE_MODULE` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_family_maxt_cuda_bits.py::module-level `_kernels_v4` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compiled-kernel registry keyed by the tile width and element type; a kernel is a pure function of its key"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fast_host_quantile.py::module-level `_SELF_CHECK` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_cells_device.py::module-level `_CELLS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
+  },
   "module-state-no-test-reset::feature_selection/filters/_fe_cmi_fused_backend.py::module-level `_FORCE_STATE` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "depth-counted save and restore of an environment switch; the switch is restored when the depth returns to zero"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_frame_device_store.py::module-level `_MATRICES` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_frame_device_store.py::module-level `_POOL` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_placement_ledger.py::module-level `_EVICTED` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_placement_ledger.py::module-level `_TALLY` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_resident_operands.py::module-level `_CACHE_POOL` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_fe_resident_operands.py::module-level `_COLUMN_MAJOR_VIEWS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
   },
   "module-state-no-test-reset::feature_selection/filters/_gpu_batched.py::module-level `_MI_COUNTS_REDUCTIONS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
@@ -66,6 +106,26 @@
    "count": 1,
    "note": "compiled-kernel registry keyed by kernel source and dtype; a kernel is a pure function of its key"
   },
+  "module-state-no-test-reset::feature_selection/filters/_mah_twin_gpu.py::module-level `_SCRATCH` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_mdlp_validated_split_twin_gpu.py::module-level `_MODULES_PREFIX` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_mi_greedy_fe_twin_gpu.py::module-level `_MATRIX_BY_REAL` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_orth_pretransform_twin_gpu.py::module-level `_BY_REAL` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
+  "module-state-no-test-reset::feature_selection/filters/_orthogonal_hsic_fe_twin_gpu.py::module-level `_MODULES_PAIRSORT` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
+  },
   "module-state-no-test-reset::feature_selection/filters/_resident_candidate_mi.py::module-level `_BUILD_OPCANDS_SETS_KERNELS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "compiled-kernel registry keyed by kernel source and dtype; a kernel is a pure function of its key"
@@ -77,6 +137,10 @@
   "module-state-no-test-reset::feature_selection/filters/_supervised_collapse_refine.py::module-level `_FALLBACK_MEMO` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "bounded (256) memo keyed by the call's inputs; a hit returns the value computed for that key"
+  },
+  "module-state-no-test-reset::feature_selection/filters/engineered_recipes/_recipe_unary_binary_gpu.py::module-level `_BATCH_KERNELS` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
   }
  }
 }

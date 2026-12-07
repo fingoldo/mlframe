@@ -72,7 +72,7 @@ def occupied_joint_k_device(factors_data: np.ndarray, pair_a: np.ndarray, pair_b
     try:
         import cupy as cp
 
-        from ._column_gather import gather_columns_cm
+        from ._column_gather_ktc import gather_columns_cm_auto as gather_columns_cm
         from ._permutation_null import _occupied_joint_k_cm_twophase_njit  # the host kernel, for the pairs whose table does not fit
 
         pa = np.ascontiguousarray(pair_a, dtype=np.int64)

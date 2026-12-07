@@ -84,11 +84,11 @@ def test_the_host_and_the_device_null_name_the_same_form(case, expected, monkeyp
         return original(offset, z, y_draws, steps, dtype, xp)
 
     monkeypatch.setattr(_unary_credit_logit, "_newton_loglik", spy)
-    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k: "cpu")
+    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cpu")
     host = credit_columns_binary(X, y, seed=0)
     assert on_device and not any(on_device)
     on_device.clear()
-    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k: "cuda")
+    monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cuda")
     device = credit_columns_binary(X, y, seed=0)
     assert any(on_device)
     for verdicts in (host, device):
@@ -143,7 +143,10 @@ def test_an_unchanged_second_credit_call_of_a_fit_is_not_tested_again(monkeypatc
     first = credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0)
     assert [name for _recipe, name in first] == ["log(x1)"] and len(calls) == 1
     assert credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0) == [] and len(calls) == 1
-    mrmr._engineered_recipes_ = [first[0][0]]  # a recipe added in between changes the sources of the interaction stage: the credit is judged again
+    mrmr._engineered_recipes_ = [first[0][0]]  # the credit's own recipe is its output, not an input: still the same call
     mrmr._engineered_features_ = ["log(x1)"]
+    assert credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0) == [] and len(calls) == 1
+    mrmr._engineered_recipes_ = [first[0][0], SimpleNamespace(name="(x1__mul__x2)", kind="pair", src_names=("x1", "x2"))]  # another family's recipe changes the sources of the interaction stage: judged again
+    mrmr._engineered_features_ = ["log(x1)", "(x1__mul__x2)"]
     credit_unary_forms(mrmr, frame, y, ["x1", "x2"], seed=0)
     assert len(calls) == 2

@@ -34,11 +34,42 @@ class CandidateCodePool(dict):
         else:
             super().__setitem__(name, cp.asnumpy(narrow))
 
+    def put_block(self, names: Sequence[str], codes: Sequence[Any], narrow_dtype: Any) -> None:
+        """:meth:`put` of a block of candidates: those that fit the device share stay on the device, the others are read back as ONE ``(k, n)`` narrow block (one transfer instead of one per candidate)."""
+        cp = self._cp
+        spilled: "list[tuple[str, Any]]" = []
+        for nm, c in zip(names, codes):
+            narrow = c.astype(narrow_dtype, copy=False)
+            if int(narrow.nbytes) <= self._device_left:
+                self._device_left -= int(narrow.nbytes)
+                super().__setitem__(nm, cp.array(narrow, copy=True))
+            else:
+                spilled.append((nm, narrow))
+        if spilled:
+            host = cp.asnumpy(cp.stack([nr for _nm, nr in spilled]))
+            for row, (nm, _nr) in zip(host, spilled):
+                super().__setitem__(nm, row)
+
     def _widen(self, stored: Any) -> Any:
         """The int64 device array of one stored narrow column."""
         cp = self._cp
         dev = stored if isinstance(stored, cp.ndarray) else cp.asarray(stored)
         return dev.astype(cp.int64)
+
+    def stack(self, names: Sequence[str]) -> Any:
+        """The ``(n, len(names))`` int64 device matrix of the candidates ``names``: the columns kept on the host go up as ONE ``(k, n)`` narrow block (one upload instead of one per column), the device-resident ones are widened in place."""
+        cp = self._cp
+        stored = [super(CandidateCodePool, self).__getitem__(nm) for nm in names]
+        n = int(stored[0].shape[0]) if stored else 0
+        out = cp.empty((n, len(stored)), dtype=cp.int64)
+        host = [i for i, st in enumerate(stored) if not isinstance(st, cp.ndarray)]
+        if host:
+            block = cp.asarray(np.stack([stored[i] for i in host]))  # (hosted columns, n) in the narrow dtype
+            out[:, cp.asarray(np.asarray(host))] = block.T.astype(cp.int64)
+        for i, st in enumerate(stored):
+            if isinstance(st, cp.ndarray):
+                out[:, i] = st
+        return out
 
     def __getitem__(self, name: str) -> Any:
         """Widened device codes of ``name`` (``KeyError`` when absent)."""
@@ -51,15 +82,15 @@ class CandidateCodePool(dict):
 
 
 def bin_candidate_pool(
-    cp: Any, names: Sequence[str], columns: Sequence[np.ndarray], nbins: int, qbin_dtype: Any, block_codes: Callable[..., "list | None"], fingerprints: Callable[..., "list[int]"], budget_rows_bytes: int
+    cp: Any, names: Sequence[str], columns: Sequence[Any], nbins: int, qbin_dtype: Any, block_codes: Callable[..., "list | None"], fingerprints: Callable[..., "list[int]"], budget_rows_bytes: int, n_rows: "int | None" = None
 ) -> "tuple[CandidateCodePool, dict[str, int]] | None":
     """Bin the candidate ``columns`` in blocks, fingerprint each block while its int64 codes are alive and keep only the narrow codes in a :class:`CandidateCodePool`.
 
-    ``block_codes(columns, nbins, qbin_dtype)`` is ``resident_qbin_codes_block``, ``fingerprints(cp, columns)`` is ``pool_fingerprints``; ``budget_rows_bytes`` bounds the int64 bytes of one block. ``None`` when
+    ``block_codes(columns, nbins, qbin_dtype)`` is ``resident_qbin_codes_block``, ``fingerprints(cp, columns)`` is ``pool_fingerprints``; ``budget_rows_bytes`` bounds the int64 bytes of one block; ``columns`` may be any handles ``block_codes`` understands (positions of device-made candidates) when ``n_rows`` gives the row count. ``None`` when
     a block cannot be binned on the device (the caller keeps its own fallback)."""
     from ._device_sort_safe import device_room
 
-    n = int(columns[0].shape[0])
+    n = int(columns[0].shape[0]) if n_rows is None else int(n_rows)
     per_col = max(1, 8 * n)
     step = max(2, int(max(per_col, int(budget_rows_bytes)) // per_col))
     room = int(device_room(cp))
@@ -74,7 +105,15 @@ def bin_candidate_pool(
             return None
         for nm, fp in zip(part_names, fingerprints(cp, codes)):
             fps[nm] = int(fp)
-        for nm, c in zip(part_names, codes):
-            pool.put(nm, c, narrow_dtype)
+        pool.put_block(part_names, list(codes), narrow_dtype)
         del codes
     return pool, fps
+
+
+def stack_candidates(pool: Any, names: Sequence[str]) -> Any:
+    """``(n, len(names))`` device matrix of the candidate codes ``names`` of ``pool``: one block upload for a :class:`CandidateCodePool`, a plain stack for a dict of device arrays."""
+    if isinstance(pool, CandidateCodePool):
+        return pool.stack(names)
+    import cupy as cp
+
+    return cp.stack([pool[nm] for nm in names], axis=1)

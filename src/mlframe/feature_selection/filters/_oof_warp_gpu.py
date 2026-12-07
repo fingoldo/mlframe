@@ -24,6 +24,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from ._device_budget import fit_items
 
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from mlframe.utils.log_throttle import log_throttle
@@ -31,7 +32,6 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host pool runs
-_BUDGET_FRACTION = 0.33
 _BYTES_PER_ELEMENT = 96  # peak device bytes per (column, row) of a block: the block, its sorted copy, codes, keys, weights, the warp and the pointwise terms
 
 _KERNELS: dict = {}
@@ -221,6 +221,18 @@ def _block_stats(
     return usable, cp.stack(out)
 
 
+def _stored_rows(cp: Any, frame: Any, names: "Optional[Sequence[Any]]", columns: "Sequence[np.ndarray]", lo: int, hi: int) -> Any:
+    """The ``(hi - lo, n)`` device rows of the columns ``names[lo:hi]`` of ``frame`` from the frame store, ``None`` when the store does not serve them (off, or the host columns are not the frame's own values)."""
+    if frame is None or names is None:
+        return None
+    from ._fe_frame_device_store import frame_matrix, matches_frame
+
+    if not matches_frame(columns[lo:hi], frame, names[lo:hi]):
+        return None
+    dev = frame_matrix(frame, list(names[lo:hi]), columns[lo].dtype)
+    return None if dev is None else cp.ascontiguousarray(dev.T)
+
+
 def warp_scores_device(
     columns: "Sequence[np.ndarray]",
     names: "Optional[Sequence[Any]]",
@@ -237,11 +249,14 @@ def warp_scores_device(
     min_rows: int,
     few_cap: int,
     bulk_trim: float,
+    frame: Any = None,
 ) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """``(usable, stats)`` of the warp scan of ``columns`` (full host columns of one float dtype; ``rows`` picks the scan rows, ``None`` for all), or ``None`` when the host should scan.
 
     ``targets`` are the warp targets over the scan rows, ``y_codes`` the class codes of the scan rows (the MI is taken on the odd ones) and ``fold`` their fold ids. ``usable[c]`` is the host's
-    skip rule (enough finite rows, more than ``few_cap`` distinct values); ``stats[t, c]`` = (raw MI, warp MI, standard error of the gain, bulk gain, its standard error), double."""
+    skip rule (enough finite rows, more than ``few_cap`` distinct values); ``stats[t, c]`` = (raw MI, warp MI, standard error of the gain, bulk gain, its standard error), double.
+
+    ``frame`` (the pandas frame whose columns ``names`` are ``columns``) lets the frame store serve the device copies of the columns."""
     if not columns or any(c.dtype != columns[0].dtype or c.dtype.kind != "f" for c in columns):
         return None
     try:
@@ -249,20 +264,20 @@ def warp_scores_device(
 
         from ._device_blocks import run_column_blocks
         from ._device_sort_safe import device_room
-        from ._fe_resident_operands import resident_operand
+        from ._fe_resident_operands import resident_operand, resident_operands
 
         m = len(y_codes)
         rows_d = None if rows is None else cp.asarray(rows)
         y_odd = resident_operand(np.ascontiguousarray(np.asarray(y_codes)[1::2], dtype=np.int32), "oof_warp_y_odd", dtype=np.int32)
         fold_d = resident_operand(np.ascontiguousarray(fold, dtype=np.int32), "oof_warp_fold", dtype=np.int32)
         targets_d = [cp.asarray(np.ascontiguousarray(t, dtype=np.float64)) for t in targets]  # Intentional float64: the warp target, as the host service takes it
-        per_block = max(1, int(device_room(cp) * _BUDGET_FRACTION) // (m * _BYTES_PER_ELEMENT * max(1, len(targets) // 2 + 1)))
+        per_block = fit_items(device_room(cp), m * _BYTES_PER_ELEMENT * max(1, len(targets) // 2 + 1), slack=3.0)
 
         def block_work(lo: int, hi: int) -> tuple:
             """The flags and statistics of columns ``lo .. hi``."""
-            xr = cp.stack(
-                [resident_operand(np.ascontiguousarray(columns[j]), ("xbasis_op", names[j] if names is not None else j), dtype=columns[j].dtype) for j in range(lo, hi)]
-            )
+            xr = _stored_rows(cp, frame, names, columns, lo, hi)
+            if xr is None:
+                xr = cp.stack(resident_operands([np.ascontiguousarray(columns[j]) for j in range(lo, hi)]))
             if rows_d is not None:
                 xr = cp.ascontiguousarray(xr[:, rows_d])
             return _block_stats(cp, xr, targets_d, y_odd, int(ky), fold_d, int(n_folds), int(n_bins), float(shrink), int(mi_bins), int(min_rows), int(few_cap), float(bulk_trim))

@@ -109,7 +109,7 @@ __all__ = [
     "hybrid_orth_mi_lasso_fe_with_recipes",
 ]
 
-def _fit_lasso_abs_coefs(
+def _fit_lasso_abs_coefs(  # unused-ok: the coordinate-descent solver is deterministic, so the argument has no effect; kept so keyword callers do not break
     X_stack: np.ndarray,
     y: np.ndarray,
     *,
@@ -148,58 +148,16 @@ def _fit_lasso_abs_coefs(
     # max |coef| over the one-vs-rest fits so selection is invariant to relabelling.
     uniq = np.unique(y_raw[np.isfinite(y_arr)]) if np.issubdtype(y_arr.dtype, np.floating) else np.unique(y_raw)
     is_discrete = uniq.size <= max(20, int(0.05 * n_rows)) and np.all(y_arr[np.isfinite(y_arr)] == np.round(y_arr[np.isfinite(y_arr)]))
-    # HOISTED: NaN/inf scrub + standardization depend ONLY on X_arr, never on y / the
-    # per-class indicator - computing it ONCE here (instead of once per one-vs-rest class inside the
-    # multiclass branch below, which previously re-called this whole function recursively per class)
-    # avoids re-scrubbing/re-standardizing the IDENTICAL design matrix up to n_classes times (10-20x
-    # redundant O(n*p) passes at 10-20 classes). ``_fit_lasso_abs_coefs_scaled`` only runs ``Lasso.fit``.
-    X_clean = np.where(np.isfinite(X_arr), X_arr, 0.0)
-    if standardize:
-        col_mean = X_clean.mean(axis=0, keepdims=True)
-        col_std = X_clean.std(axis=0, keepdims=True)
-        # Constant columns -> std == 0; leave as zero contribution after
-        # centring so the Lasso fit cannot inflate / NaN through them.
-        safe_std = np.where(col_std > 1e-12, col_std, 1.0)
-        X_scaled = (X_clean - col_mean) / safe_std
-        # Force constant columns to literal zero post-scaling so their
-        # |coef| is exactly zero regardless of solver path.
-        const_mask = (col_std <= 1e-12).ravel()
-        if const_mask.any():
-            X_scaled[:, const_mask] = 0.0
-    else:
-        X_scaled = X_clean
+    # The scrub, standardisation and Gram of the design depend only on X_arr, so every one-vs-rest class indicator is a column of ONE target matrix handed to the entry together; the entry runs them on the side the
+    # kernel-tuning cache picks for the row count (``_orthogonal_elastic_net_ktc``) and returns ``|coef|`` as ``(p, k)``.
+    from ._orthogonal_elastic_net_ktc import elastic_net_abs_coef_auto
+
     if is_discrete and uniq.size > 2:
         classes = np.unique(y_raw)
-        best = np.zeros(n_cols, dtype=_crit_np_dtype())
-        for cls in classes:
-            indicator = (y_raw == cls).astype(_crit_np_dtype())
-            coefs = _fit_lasso_abs_coefs_scaled(X_scaled, indicator, alpha=alpha, random_state=random_state)
-            best = np.maximum(best, coefs)
-        return best
-    return _fit_lasso_abs_coefs_scaled(X_scaled, y_arr, alpha=alpha, random_state=random_state)
+        indicators = np.stack([(y_raw == cls).astype(np.float64) for cls in classes], axis=1)  # Intentional float64: the target statistic input of the solver
+        return np.asarray(elastic_net_abs_coef_auto(X_arr, indicators, alpha, 1.0, standardize).max(axis=1), dtype=_crit_np_dtype())
+    return np.asarray(elastic_net_abs_coef_auto(X_arr, y_arr[:, None], alpha, 1.0, standardize)[:, 0], dtype=np.float64)  # Intentional float64: lasso coefficients and residual statistics
 
-def _fit_lasso_abs_coefs_scaled(  # unused-ok: the coordinate-descent solver is deterministic, so the argument has no effect; kept so keyword callers do not break
-    X_scaled: np.ndarray,
-    y_arr: np.ndarray,
-    *,
-    alpha: float,
-    random_state: int = 0,
-) -> np.ndarray:
-    """Fit ``Lasso(alpha)`` on an ALREADY NaN-scrubbed-and-standardized design matrix and return
-    ``|coef|``. Split out of :func:`_fit_lasso_abs_coefs` so its one-vs-rest multiclass loop
-    reuses ONE standardization pass across every class fit instead of repeating it per class.
-    ``Lasso``'s default ``copy_X=True`` means every call gets its own internal working copy, so sharing
-    ``X_scaled`` across class fits is safe (no cross-class mutation)."""
-    from ._elastic_net_cd import elastic_net_coef
-
-    coef, converged = elastic_net_coef(X_scaled, y_arr, float(alpha), 1.0, max_iter=5000)
-    if not converged:
-        log_throttle(
-            logger, "orth_lasso_fe_not_converged", logging.WARNING,
-            "Lasso did not converge in max_iter=5000 (alpha=%s); |coef| feature scores may be unreliable.", alpha,
-        )
-    # Intentional float64: lasso coefficients and residual statistics
-    return np.abs(np.asarray(coef, dtype=np.float64)).ravel()
 
 def score_features_by_lasso_coef(
     raw_X: pd.DataFrame,

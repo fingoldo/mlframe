@@ -36,10 +36,45 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
+from mlframe.feature_selection.filters._fe_frame_device_store import device_block, select_columns
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["resident_raw_baseline_mi"]
+
+
+def _block_width(n: int, k: int) -> int:
+    """Columns per stacked block: the whole matrix when four of it fit the pool room (the stack, the binned codes and the MI temporaries), else the width four of which do (at least 32 columns)."""
+    try:
+        import cupy as cp
+
+        from ._fe_gpu_vram import pool_room_bytes
+
+        room = pool_room_bytes(cp)
+    except Exception as exc:  # no pool to read: the matrix goes whole, as before
+        logger.debug("resident_raw_baseline_mi: pool room unreadable (%s: %s)", type(exc).__name__, exc)
+        return k
+    if room <= 0:
+        return k
+    return max(1, min(k, max(32, int(room // (4 * max(1, n) * 8)))))
+
+
+def _resident_baseline_available() -> bool:
+    """Whether the resident raw-baseline MI may run: the strict-residency switch is on and cupy imports (otherwise the caller runs the exact host ``_mi_classif_batch``)."""
+    try:
+        from ._gpu_strict_fe import fe_gpu_resident_raw_baseline_enabled
+
+        if not fe_gpu_resident_raw_baseline_enabled():
+            return False
+    except Exception as e:
+        log_throttle(logger, "_resident_raw_mi.enabled_check", logging.WARNING, "resident_raw_baseline_mi: fe_gpu_resident_raw_baseline_enabled() check failed, caller falls back to the exact host _mi_classif_batch: %s", e)
+        return False
+    try:
+        import cupy  # noqa: F401 - availability probe; crit_float_dtype() imports cupy lazily
+    except ImportError as _exc:
+        logger.debug("resident_raw_baseline_mi fell back to its default after %s", type(_exc).__name__)
+        return False
+    return True
 
 
 def resident_raw_baseline_mi(
@@ -63,18 +98,7 @@ def resident_raw_baseline_mi(
     Returns a host ``(k,)`` double precision MI array, OR ``None`` when STRICT-residency is off / cupy is unavailable /
     any cupy fault - in which case the caller MUST fall back to the EXACT host ``_mi_classif_batch`` (the
     byte-identical default path)."""
-    try:
-        from ._gpu_strict_fe import fe_gpu_resident_raw_baseline_enabled
-
-        if not fe_gpu_resident_raw_baseline_enabled():
-            return None
-    except Exception as e:
-        log_throttle(logger, "_resident_raw_mi.enabled_check", logging.WARNING, "resident_raw_baseline_mi: fe_gpu_resident_raw_baseline_enabled() check failed, caller falls back to the exact host _mi_classif_batch: %s", e)
-        return None
-    try:
-        import cupy  # noqa: F401 - availability probe; crit_float_dtype() imports cupy lazily
-    except ImportError as _exc:
-        logger.debug("resident_raw_baseline_mi fell back to its default after %s", type(_exc).__name__)
+    if not _resident_baseline_available():
         return None
     try:
         host = np.ascontiguousarray(np.asarray(mat, dtype=_crit_np_dtype()))
@@ -95,25 +119,53 @@ def resident_raw_baseline_mi(
         # that column verbatim (the callers build ``raw_X[cols].to_numpy()``), so the per-column upload is the
         # SAME bytes -> content-keyed dedup -> selection-identical. Any shape/name mismatch -> upload the matrix.
         _names = role_key[1] if (isinstance(role_key, tuple) and len(role_key) >= 2 and isinstance(role_key[1], (tuple, list))) else None
-        Xd = assemble_resident_matrix(host, _names, role_key, dtype=crit_float_dtype())
 
         _yi = np.ascontiguousarray(np.asarray(y)).astype(np.int64).ravel()
         yd = resident_operand(_yi, "y_mi_classif", dtype=np.int64)
         _ymin = int(_yi.min()) if _yi.size else 0
         _ncls = (int(_yi.max()) - _ymin + 1) if _yi.size else 1
 
-        if rank_binning:
-            from ._gpu_resident_rank_bin import plugin_mi_classif_batch_rank_cuda_resident
+        # the (n, k) matrix is stacked on the card in column blocks that fit the pool: the MI of a column does not depend on the others, and a whole-matrix stack of a wide frame (240 MB at 50000 x 1200) did not fit
+        # the slot pool beside the cached operands, which sent the whole baseline to the host
+        out = np.empty(k, dtype=_crit_np_dtype())
+        # the plug-in MI of a column is the one ``_mi_classif_batch`` stores per column (same estimator, labels, nbins and binning): the columns an earlier scorer of this fit already scored are not scored again
+        from ._fe_resident_operands import column_mi_lookup, column_mi_store
+        from ._orthogonal_univariate_fe._orth_mi_backends import _column_memo_keys
 
-            rank_mi = plugin_mi_classif_batch_rank_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls)
-            if rank_mi is not None:
-                return np.asarray(rank_mi, dtype=_crit_np_dtype())
-            # rank resident path unavailable -> host fallback (caller takes the CPU njit rank MI).
-            return None
-        return np.asarray(
-            _plugin_mi_classif_batch_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls),
-            dtype=_crit_np_dtype(),
-        )
+        memo_keys = _column_memo_keys(host, _yi, int(nbins), bool(rank_binning))
+        known = column_mi_lookup(memo_keys) if memo_keys is not None else [None] * k
+        todo = np.asarray([j for j, v in enumerate(known) if v is None], dtype=np.int64)
+        for j, v in enumerate(known):
+            if v is not None:
+                out[j] = v
+        if todo.size == 0:
+            return out
+        if todo.size < k:
+            host = select_columns(host, todo)
+            _names = tuple(_names[j] for j in todo) if (_names is not None and len(_names) == k) else None
+            role_key = (role_key, "unknown_columns", tuple(int(j) for j in todo[:8]), int(todo.size))
+        width = _block_width(n, int(todo.size))
+        for j0 in range(0, int(todo.size), width):
+            j1 = min(int(todo.size), j0 + width)
+            names_b = _names[j0:j1] if (_names is not None and len(_names) == todo.size) else None
+            key_b = role_key if (j0 == 0 and j1 == todo.size) else (role_key, j0, j1)
+            Xd = device_block(host[:, j0:j1])  # the frame store's columns when ``host`` is a registered frame matrix
+            if Xd is None:
+                Xd = assemble_resident_matrix(host[:, j0:j1] if (j0 or j1 < todo.size) else host, names_b, key_b, dtype=crit_float_dtype())
+            if rank_binning:
+                from ._gpu_resident_rank_bin import plugin_mi_classif_batch_rank_cuda_resident
+
+                part = plugin_mi_classif_batch_rank_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls)
+                if part is None:
+                    return None  # rank resident path unavailable -> host fallback (caller takes the CPU njit rank MI).
+            else:
+                part = _plugin_mi_classif_batch_cuda_resident(Xd, yd, int(nbins), y_min=_ymin, n_classes=_ncls)
+            got = np.asarray(part, dtype=_crit_np_dtype())
+            out[todo[j0:j1] if todo.size < k else slice(j0, j1)] = got
+            if memo_keys is not None:
+                column_mi_store([memo_keys[int(j)] for j in (todo[j0:j1] if todo.size < k else range(j0, j1))], got.tolist())
+            del Xd
+        return out
     except Exception as _exc:
         log_throttle(logger, "_resident_raw_mi.gpu_failed", logging.WARNING, "resident_raw_baseline_mi: GPU path failed (%s); host fallback", _exc)
         return None

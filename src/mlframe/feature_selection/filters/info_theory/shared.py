@@ -37,8 +37,16 @@ from ._state_and_dispatch import (
 from . import _state_and_dispatch as state_and_dispatch
 
 from ._reject_count import reject_count
+from ._class_mi_kernels_ktc import compute_relevance_score_auto, weighted_class_freqs_auto
+from ._entropy_kernels_ktc import entropy_auto, entropy_miller_madow_auto
+from ._joint_entropy_ktc import joint_entropy_2var_auto
 
 __all__ = [
+    "compute_relevance_score_auto",
+    "entropy_auto",
+    "entropy_miller_madow_auto",
+    "joint_entropy_2var_auto",
+    "weighted_class_freqs_auto",
     "check_joint_cardinality",
     "clear_cmi_resident_cache",
     "conditional_mi_batched_dispatch",

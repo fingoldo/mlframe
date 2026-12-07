@@ -278,7 +278,9 @@ def _row_pattern_signature(isna_block: np.ndarray) -> np.ndarray:
         return np.zeros(n, dtype=np.int64)
     if k <= 63:
         # Bit-pack: each column j contributes bit j. Fused njit prange avoids the two (n, k) int64 broadcast temporaries the numpy form allocates.
-        return np.asarray(_bitpack_rows_njit(np.ascontiguousarray(arr)))
+        from ._missingness_fe_ktc import bitpack_rows_auto
+
+        return bitpack_rows_auto(np.ascontiguousarray(arr))
     # Chunked bit-pack + vectorised fold: O(n*k) in compiled code, deterministic across processes (unlike ``hash(tuple)``), caller sorts cols.
     mixed = np.zeros(n, dtype=np.uint64)
     mult = np.uint64(0x9E3779B97F4A7C15)

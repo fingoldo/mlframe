@@ -25,13 +25,12 @@ logger = logging.getLogger(__name__)
 #: against 6 / 40 ms; 3000 x 40 equal), but the order and the tie flags come back to the host (5 bytes a cell) and the acceptance kernel uploads the order again: lowering the
 #: floor to that crossover added 2.1 MB of device-to-host traffic to a 30000-row strict fit and broke its residency budget. The floor stays until the order is kept on the device.
 DEVICE_MIN_ELEMENTS = 5_000_000
-_BUDGET_FRACTION = 0.25
 #: Device bytes one column row holds at the peak: the float copy, the int64 argsort, the sorted copy and the flags.
 _BYTES_PER_COLUMN_ROW = 28
 
 
 def _presort_column_block(cp, n_rows: int) -> int:
-    """Columns per launch within ``_BUDGET_FRACTION`` of what the memory pool can still hand out (at least 4)."""
+    """Columns per launch within what the memory pool can still hand out (at least 4)."""
     return _presort_column_block_bytes(cp, n_rows, _BYTES_PER_COLUMN_ROW)
 
 
@@ -200,8 +199,8 @@ def _presort_by_exact_groups(cp, raw_cont: np.ndarray) -> "tuple[np.ndarray, np.
 
 
 def _presort_column_block_bytes(cp, n_rows: int, bytes_per_column_row: int) -> int:
-    """Columns per launch within ``_BUDGET_FRACTION`` of what the memory pool can still hand out, for ``bytes_per_column_row`` bytes a column row."""
-    return pool_column_block(cp, n_rows, bytes_per_column_row=bytes_per_column_row, budget_fraction=_BUDGET_FRACTION, min_block=4, fallback=8, what="device presort")
+    """Columns per launch within what the memory pool can still hand out, for ``bytes_per_column_row`` bytes a column row."""
+    return pool_column_block(cp, n_rows, bytes_per_column_row=bytes_per_column_row, min_block=4, fallback=8, what="device presort", slack=4.0)
 
 
 def presort_and_ties_gpu(raw_cont: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":

@@ -38,14 +38,15 @@ def _one_hot(length: int, position: int) -> np.ndarray:
 
 def nonpoly_cell(basis: str, z: np.ndarray, degree: int, params: "Mapping[str, Any] | None") -> np.ndarray:
     """The degree-``degree`` cell of the non-polynomial ``basis`` at the preprocessed axis ``z``; ``ValueError`` for a degree with no cell."""
-    from ..bases import _fourier_eval_njit, _pade_eval_njit, _rbf_eval_kernel_njit, _sigmoid_eval_kernel_njit
+    from ..bases import _pade_eval_njit, _rbf_eval_kernel_njit, _sigmoid_eval_kernel_njit
+    from ..bases_ktc import fourier_eval_auto
 
     d = int(degree)
     if d < 1:
         raise ValueError(f"{basis} has no cell of degree {d}")
     zc = np.ascontiguousarray(z, dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract (basis axis)
     if basis == "fourier":
-        return np.asarray(_fourier_eval_njit(zc, _one_hot(2 * ((d + 1) // 2), d - 1)))
+        return np.asarray(fourier_eval_auto(zc, _one_hot(2 * ((d + 1) // 2), d - 1)))
     if basis == "pade":
         c = _one_hot(2 * d + 1, 0)
         c[2 * d] = 1.0

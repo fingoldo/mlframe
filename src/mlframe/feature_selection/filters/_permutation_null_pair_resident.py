@@ -55,6 +55,9 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 # array. We tile over perms so ``pb * n_pairs * n * 8`` bytes stays well inside a 4GB card. Below ~24M cells
 # -> ~192MB per int64 buffer, comfortably under 4GB with headroom for the resident cls_x matrix and uploads.
 # Mirrors ``_permutation_null_resident._PERMNULL_TILE_CELLS``.
+logger = logging.getLogger(__name__)
+
+
 _PERMNULL_PAIR_TILE_CELLS = 24_000_000  # pb * n_pairs * n upper bound (int64 cells)
 
 
@@ -66,14 +69,11 @@ def _tile_cell_budget(cp: Any) -> int:
     """Histogram cells one permutation tile may hold: ``_PERMNULL_PAIR_TILE_CELLS``, or less when the device (or the fit's pool cap, ``fe_gpu_pool``) has less than ``_TILE_BYTES_PER_CELL`` bytes per cell free.
 
     A fixed 24M cells needed about 1.5 GB at once; with 2.1 GB of a 2.6 GB pool already in use the 463 MB temporary of the entropy step failed, the OOM tripped the circuit breaker and every later floor of the process ran on the CPU."""
-    try:
-        pool = cp.get_default_memory_pool()
-        avail = int(cp.cuda.Device().mem_info[0]) + int(pool.free_bytes())
-        limit = int(pool.get_limit())
-        if limit > 0:
-            avail = min(avail, max(0, limit - int(pool.used_bytes())))
-    except Exception as exc:  # an unreadable device keeps the fixed budget; the OOM handler below still guards the call
-        logging.getLogger(__name__).debug("permutation null: device budget unreadable, using the fixed tile: %s", exc)
+    from ._fe_gpu_vram import pool_room_bytes
+
+    avail = pool_room_bytes(cp)  # the room under the calling stage's own pool (a stage slot's pool has a limit of its own)
+    if avail <= 0:  # an unreadable device keeps the fixed budget; the OOM handler below still guards the call
+        logging.getLogger(__name__).debug("permutation null: device budget unreadable, using the fixed tile")
         return _PERMNULL_PAIR_TILE_CELLS
     return max(1, min(_PERMNULL_PAIR_TILE_CELLS, int(avail * 0.5) // _TILE_BYTES_PER_CELL))
 
@@ -253,9 +253,11 @@ def _is_cupy_out_of_memory(exc: BaseException) -> bool:
     """Whether ``exc`` is cupy's device or pool out-of-memory error (recoverable, unlike a launch fault that poisons the context)."""
     try:
         import cupy as cp
-    except ImportError:  # no cupy, no cupy error
+
+        return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
+    except Exception as exc:  # no cupy, or a cupy that cannot name its own error classes (a poisoned context): not the recoverable kind  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        logging.getLogger(__name__).debug("out-of-memory probe failed (%s: %s); not the recoverable kind", type(exc).__name__, exc)
         return False
-    return isinstance(exc, cp.cuda.memory.OutOfMemoryError)
 
 
 def _free_device_pool() -> None:

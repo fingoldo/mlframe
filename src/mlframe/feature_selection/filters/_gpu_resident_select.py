@@ -28,7 +28,6 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 # Fraction of the free VRAM a scratch buffer may take before the leaner kernel is used instead.
-_SCRATCH_FREE_FRACTION = 0.5
 
 
 def _free_vram_bytes() -> int | None:
@@ -43,9 +42,11 @@ def _free_vram_bytes() -> int | None:
 
 
 def _scratch_fits(need_bytes: int) -> bool:
-    """Whether a scratch buffer of ``need_bytes`` stays within ``_SCRATCH_FREE_FRACTION`` of the free VRAM (True when the free size is unknown)."""
+    """Whether a scratch buffer of ``need_bytes`` with its margin fits the free VRAM (True when the free size is unknown)."""
+    from ._device_budget import with_margin
+
     free = _free_vram_bytes()
-    return free is None or need_bytes <= free * _SCRATCH_FREE_FRACTION
+    return free is None or with_margin(need_bytes) <= free
 
 from ._gpu_resident_select_kernels import (
     _RADIX_INTERP_CACHE,  # noqa: F401 -- tests clear this cache through the carve-out module's namespace
@@ -129,8 +130,8 @@ def _launch_radix_v3(cp, kern3, data_cm, n, K, threads, ranks_g, R, interp, ne_r
         if not _scratch_fits(K * cap * 8):
             log_throttle(
                 logger, "radix_v3_scratch_skipped", logging.INFO,
-                "radix select: the compaction scratch (%.2f GiB for n=%d, K=%d) would take over %d%% of the free VRAM; using the v2 kernel.",
-                K * cap * 8 / (1 << 30), int(n), int(K), int(_SCRATCH_FREE_FRACTION * 100),
+                "radix select: the compaction scratch (%.2f GiB for n=%d, K=%d) does not fit the free VRAM with its margin; using the v2 kernel.",
+                K * cap * 8 / (1 << 30), int(n), int(K),
             )
             return None
         cand = cp.empty((K, cap), dtype=cp.uint64)

@@ -127,6 +127,7 @@ from ._grouped_quantile_ranks import (  # noqa: F401  -- carved: percentile rank
     _member_pct_ranks_numpy,
     _pct_rank_in_sorted,
 )
+from ._grouped_quantile_ranks_ktc import pct_rank_in_sorted_auto
 
 
 def _quantile_recipe(
@@ -154,7 +155,6 @@ def _quantile_recipe(
         "global_p90p10": global_p90p10,
         "quantiles": list(quantiles),
     }
-
 
 def _groups_on_host(x: np.ndarray, group_rows: dict, global_sorted: np.ndarray, global_iqr: float, global_p90p10: float) -> tuple:
     """``(group_sorted, iqr_lookup, p90p10_lookup, pct_out)`` of one numeric column over the groups, the per-group host loop: a radix order of the finite values, the average-rank percentiles, the
@@ -193,7 +193,7 @@ def _groups_on_host(x: np.ndarray, group_rows: dict, global_sorted: np.ndarray, 
         # value against the stored train-only sorted array: a small systematic ~1/m per-group distributional
         # offset (not a y-leak). Acceptable and unchanged by design; documented so a future reader does not
         # mistake it for a fit/serve skew (mrmr_critique FE-F6).
-        pct_out[rows] = pct_vals if pct_vals is not None else _pct_rank_in_sorted(sv, vals)
+        pct_out[rows] = pct_vals if pct_vals is not None else pct_rank_in_sorted_auto(sv, vals)
 
     return group_sorted, iqr_lookup, p90p10_lookup, pct_out
 
@@ -215,7 +215,7 @@ def _groups_from_device(c: int, stats: dict, x: np.ndarray, group_rows: dict, gl
             group_sorted[str(gv)] = global_sorted
             iqr_lookup[str(gv)] = global_iqr
             p90p10_lookup[str(gv)] = global_p90p10
-            pct_out[rows] = _pct_rank_in_sorted(global_sorted, x[rows])
+            pct_out[rows] = pct_rank_in_sorted_auto(global_sorted, x[rows])
     return group_sorted, iqr_lookup, p90p10_lookup, pct_out
 
 
@@ -397,7 +397,7 @@ def apply_grouped_quantile(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
                 else:
                     sv = global_sorted
                 cache[key] = sv
-            out[rows] = _pct_rank_in_sorted(sv, x[rows])
+            out[rows] = pct_rank_in_sorted_auto(sv, x[rows])
         return _pct_rank_scrubbed(out)
     raise ValueError(f"apply_grouped_quantile: unknown op {op!r}")
 
@@ -539,7 +539,7 @@ def _prebinned_codes(frame: pd.DataFrame, cols: list, n_bins: int) -> dict:
         v = np.ascontiguousarray(np.stack(arrs[i : i + step]))
         codes = np.empty(v.shape, dtype=np.int16)
         nx = np.empty(v.shape[0], dtype=np.int64)
-        quantile_codes_block_auto(v, int(n_bins), codes, nx)
+        quantile_codes_block_auto(v, int(n_bins), codes, nx, host_consumer=True)  # the codes go to host dicts below
         out.update({c: codes[j].astype(np.int64) for j, c in enumerate(keep[i : i + step])})
     return out
 

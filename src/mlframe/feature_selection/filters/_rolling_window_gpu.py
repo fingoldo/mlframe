@@ -175,12 +175,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def rolling_device_chosen(n_rows: int) -> bool:
+def rolling_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether the rolling statistic of ``n_rows`` rows is made on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "rolling_window.choose_failed", logging.WARNING, "rolling_window_backend: KTC choose() failed, using the floor: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -188,7 +188,7 @@ def rolling_device_chosen(n_rows: int) -> bool:
 
 def rolling_dispatch(times: np.ndarray, vals: np.ndarray, group_codes: np.ndarray, td: Any, stat_code: int) -> "np.ndarray | None":
     """The device result when the tuned choice says so and a device is usable, else ``None`` (the host walk runs); a device fault returns ``None`` with a throttled warning."""
-    if int(vals.shape[0]) and rolling_device_chosen(int(vals.shape[0])):
+    if int(vals.shape[0]) and rolling_device_chosen(int(vals.shape[0]), operands=(vals,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

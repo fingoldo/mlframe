@@ -83,10 +83,11 @@ extern "C" __global__ void parity_mi_grid(const {ACC}* __restrict__ V, const uns
 _MODULE = RawModuleCache(_SRC.replace("{ACC}", "double"))
 
 
-def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_classes: int, grids: "list[np.ndarray]") -> "list[np.ndarray] | None":
+def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_classes: int, grids: "list[np.ndarray]", frame: Any = None, names: "list | None" = None) -> "list[np.ndarray] | None":
     """MI of ``floor(v / p) mod 2`` against ``y_codes`` for every period ``p`` of each column's grid, one array per column (or ``None`` when the device path does not apply: more than ``NC`` classes, no cupy, a device fault).
 
     ``columns`` are all-finite double-precision vectors of one length; ``y_codes`` is the dense class code of every row (the same rows for every column); ``grids[j]`` is the period grid of column ``j``.
+    ``frame`` and ``names`` (column ``j`` is ``frame[names[j]]``, the whole column) let single-precision columns come from the frame store.
     """
     if not columns or n_classes > NC or n_classes < 1:
         return None
@@ -104,7 +105,17 @@ def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_clas
         results: "list[np.ndarray]" = []
         for c0 in range(0, len(columns), COLUMN_BLOCK):
             block = columns[c0 : c0 + COLUMN_BLOCK]
-            v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c, dtype=np.float64) for c in block])))  # Intentional float64: floor(v / period) needs double precision on large values
+            stored = None
+            if frame is not None and names is not None and all(np.asarray(c).dtype == np.float32 for c in block):
+                from ._fe_frame_device_store import frame_matrix
+
+                stored = frame_matrix(frame, list(names[c0 : c0 + COLUMN_BLOCK]), np.float32, rows=True)
+            if stored is not None:
+                v_dev = stored.astype(cp.float64)  # Intentional float64: float32 widens exactly, so the kernel's double values are the same
+            elif all(np.asarray(c).dtype == np.float32 for c in block):
+                v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c) for c in block]))).astype(cp.float64)  # Intentional float64: float32 widens exactly, so the kernel's double values are the same for half the upload bytes
+            else:
+                v_dev = cp.asarray(np.ascontiguousarray(np.stack([np.asarray(c, dtype=np.float64) for c in block])))  # Intentional float64: floor(v / period) needs double precision on large values
             inv_dev = cp.asarray(np.ascontiguousarray(np.stack([1.0 / np.asarray(g, dtype=np.float64) for g in grids[c0 : c0 + COLUMN_BLOCK]])))  # Intentional float64: the host multiplies by the double reciprocal of the period
             out = cp.zeros((len(block), G), dtype=cp.float64)  # Intentional float64: MI statistic vector compared with the host's
             kernel((len(block), (G + PB - 1) // PB), (block_size_for(kernel, work_items=n),), (v_dev, y_dev, inv_dev, cls_tot, np.int64(n), np.int32(G), np.int32(n_classes), out))
@@ -115,7 +126,7 @@ def parity_mi_grids_gpu(columns: "list[np.ndarray]", y_codes: np.ndarray, n_clas
         return None
 
 
-def use_device_parity(n_rows: int) -> bool:
+def use_device_parity(n_rows: int, *, operands: object = None) -> bool:
     """Whether a parity scan over ``n_rows`` rows runs on the device: ``MLFRAME_PARITY_DEVICE=0|1`` forces a path, else the per-host kernel-tuning entry ``parity_scan_backend`` (swept over the row count),
     else ``PARITY_DEVICE_MIN_ROWS`` rows (the measured crossover, see the profile note)."""
     forced = os.environ.get("MLFRAME_PARITY_DEVICE", "").strip()
@@ -123,7 +134,7 @@ def use_device_parity(n_rows: int) -> bool:
         return forced == "1"
     if _SPEC is not None:
         try:
-            return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+            return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
         except Exception as exc:
             logger.debug("parity_scan_backend: KTC choose() failed, using the floor: %s", exc)
     return int(n_rows) >= PARITY_DEVICE_MIN_ROWS

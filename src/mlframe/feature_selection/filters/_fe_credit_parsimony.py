@@ -22,6 +22,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from numba import get_num_threads
 
 from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 from mlframe.utils.log_throttle import log_throttle
@@ -30,11 +31,22 @@ from ._unary_credit_stats import has_continuous_target_values
 
 logger = logging.getLogger(__name__)
 
+
+def _host_column(values):
+    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
+    if hasattr(values, "__cuda_array_interface__"):
+        import cupy as cp
+
+        return cp.asnumpy(values)
+    return values
+
+
 #: A column is removable when its removal costs less than this share of the variance of ``y`` in out-of-fold R^2, on both legs.
 R2_DROP = 0.003
 #: Rows of the design (a seeded draw above it), ridge folds and strength (per row, relative to the column count), hat functions per column of the smooth leg.
 MAX_ROWS = 6000
 FOLDS = 5
+_NJIT_MAX_COLUMNS = 64  # widest design the njit pass serves; the BLAS form is faster from about 90 columns
 RIDGE = 1e-4
 HATS = 8
 
@@ -54,7 +66,28 @@ def _standardise(matrix: np.ndarray) -> np.ndarray:
 
 
 def oof_squared_error(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
-    """Per-row out-of-fold squared error of a ridge fit of ``y`` on the intercept and the (standardised) ``design`` columns."""
+    """Per-row out-of-fold squared error of a ridge fit of ``y`` on the intercept and the (standardised) ``design`` columns.
+
+    The parallel njit pass (8 to 10 times faster than the BLAS form at 6 columns, 2 times at 48) or the BLAS form (which wins from about 90 columns) runs as the machine's measured route says (``_fe_credit_parsimony_route_ktc``); until it is measured, ``_NJIT_MAX_COLUMNS`` columns is the crossover.
+    """
+    k = design.shape[1]
+    from ._fe_credit_parsimony_route_ktc import oof_route
+
+    if oof_route(k) == "njit":
+        from ._numba_utils_fe_kernels import oof_squared_error_njit
+
+        # Intentional float64: the ridge system is formed and solved in double precision, as the BLAS form does
+        return np.asarray(
+            oof_squared_error_njit(
+                # Intentional float64: the host ridge fit solves in double precision, as the device twin's double module
+                np.ascontiguousarray(design, dtype=np.float64), np.ascontiguousarray(y, dtype=np.float64), np.ascontiguousarray(folds, dtype=np.int64), RIDGE, FOLDS, 4 * get_num_threads()
+            )
+        )
+    return _oof_squared_error_blas(design, y, folds)
+
+
+def _oof_squared_error_blas(design: np.ndarray, y: np.ndarray, folds: np.ndarray) -> np.ndarray:
+    """BLAS form of ``oof_squared_error``: per fold, the training Gram is the total minus the held-out ``held.T @ held``."""
     n, k = design.shape
     full = stack_columns([np.ones(n), design])
     gram = full.T @ full
@@ -85,22 +118,28 @@ def eliminate(columns: np.ndarray, y: np.ndarray, removable: "list[int]", *, see
     One removal per round, the one that costs least; the design shrinks after every removal so a later column is judged against what is left."""
     n = columns.shape[0]
     folds = np.random.default_rng(seed).permutation(n) % FOLDS
+    # the target is bounded like the columns: a column clipped at 8 standard deviations cannot follow a target whose tail is 80 standard deviations out (``a ** 2 / b`` with b uniform on (0, 1): kurtosis 3560), so
+    # the out-of-fold error was the error on a few rows and ranked the columns by it, a composite that IS the signal (correlation 1.000) came out as removable. Unchanged when nothing is clipped: the losses are
+    # relative to the variance and the ridge solution is linear in the target.
+    y = _standardise(np.asarray(y, dtype=np.float64)[:, None])[:, 0]  # Intentional float64: held-out error statistics of the parsimony pass
     design = _standardise(columns)
     # the linear term of the column rides in its block, so the coarse hats are not asked to rebuild a straight line (without it a second column that merely re-orders the same variable looked useful by refining the hats)
     smooth = [np.hstack([design[:, [j]], rank_hats(columns[:, j])]) for j in range(columns.shape[1])]
     variance = max(float(np.var(y)), 1e-300)
     alive = list(range(columns.shape[1]))
     dropped: "list[int]" = []
+    from ._fe_credit_parsimony_ktc import oof_squared_error_auto
+
     while len(alive) > 1:
-        base_lin = oof_squared_error(design[:, alive], y, folds).mean()
-        base_smooth = oof_squared_error(np.hstack([smooth[j] for j in alive]), y, folds).mean()
+        base_lin = oof_squared_error_auto(design[:, alive], y, folds).mean()
+        base_smooth = oof_squared_error_auto(np.hstack([smooth[j] for j in alive]), y, folds).mean()
         best = None
         for j in removable:
             if j not in alive:
                 continue
             rest = [a for a in alive if a != j]
-            loss_lin = (oof_squared_error(design[:, rest], y, folds).mean() - base_lin) / variance
-            loss_smooth = (oof_squared_error(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
+            loss_lin = (oof_squared_error_auto(design[:, rest], y, folds).mean() - base_lin) / variance
+            loss_smooth = (oof_squared_error_auto(np.hstack([smooth[a] for a in rest]), y, folds).mean() - base_smooth) / variance
             logger.debug("credit parsimony: column %d without it loses %.5f (linear head), %.5f (smooth head) of the variance; the limit is %.5f", j, loss_lin, loss_smooth, R2_DROP)
             if loss_lin < R2_DROP and loss_smooth < R2_DROP and (best is None or loss_lin + loss_smooth < best[0]):
                 best = (loss_lin + loss_smooth, j)
@@ -135,9 +174,10 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         columns: list[Any] = []
         labels: list[Any] = []
         removable: list[Any] = []
+        drop_raw = bool(getattr(self, "fe_drop_redundant_raw_operands", True))  # the toggle of the other drop sweeps of the tail: off keeps every raw column, only engineered ones are candidates
         for nm in raw_names:
             if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype):
-                if nm in credited_sources:
+                if drop_raw and nm in credited_sources:
                     removable.append(len(columns))
                 # Intentional float64: held-out error statistics of the parsimony pass
                 columns.append(np.asarray(X[nm].to_numpy(), dtype=np.float64))
@@ -145,11 +185,9 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         for recipe in recipes:
             try:
                 # Intentional float64: held-out error statistics of the parsimony pass
-                values = np.asarray(replay_candidate_continuous(recipe, X, apply_recipe), dtype=np.float64).ravel()
+                values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
             except Exception as exc:  # an unreplayable column stays, untouched
-                log_throttle(
-                    logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc
-                )
+                log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
                 continue
             if values.shape[0] != len(X) or not np.isfinite(values).all():
                 continue
@@ -171,14 +209,18 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         return False, selected_vars
     if not dropped:
         return False, selected_vars
-    drop_raw = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
-    drop_eng = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
+    raw_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "raw"}
+    eng_to_drop = {labels[j][1] for j in dropped if labels[j][0] == "eng"}
     if verbose:
-        logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(drop_raw | drop_eng))
-    keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in drop_eng]
+        logger.info("MRMR credit parsimony: dropped %d column(s) the credited form(s) make redundant: %s", len(dropped), sorted(raw_to_drop | eng_to_drop))
+    keep_pos = [i for i, r in enumerate(self._engineered_recipes_) if str(r.name) not in eng_to_drop]
     self._engineered_recipes_ = [self._engineered_recipes_[i] for i in keep_pos]
-    self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in drop_eng]
-    new_selected = [v for v in selected_vars if str(cols[int(v)]) not in drop_raw]
-    self.support_ = np.array(new_selected, dtype=np.int64)
-    self.n_features_ = len(new_selected) + len(self._engineered_recipes_)
+    self._engineered_features_ = [f for f in self._engineered_features_ if str(f) not in eng_to_drop]
+    new_selected = [v for v in selected_vars if str(cols[int(v)]) not in raw_to_drop]
+    # the raw columns the passes before this one re-attached live in ``support_`` only (the list this pass is handed does not hold them): the support is edited, not replaced by that list, or every
+    # re-attached raw operand went with the first engineered column dropped here
+    current = getattr(self, "support_", None)
+    kept_support = new_selected if current is None else [int(v) for v in current if str(cols[int(v)]) not in raw_to_drop]
+    self.support_ = np.array(kept_support, dtype=np.int64)
+    self.n_features_ = len(kept_support) + len(self._engineered_recipes_)
     return True, new_selected

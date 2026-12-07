@@ -175,8 +175,8 @@ def _collapsed_supervised_edges(
         if base == "quantile":
             if presorted is not None and _fallback_nb >= 2:
                 return _quantile_edges_of_sorted(presorted[0], _fallback_nb)
-            return _memoised_fallback("quantile", col, _fallback_nb, uniq, lambda: _an()._edges_from_quantiles(col, _fallback_nb))
-        return _memoised_fallback("uniform", col, _fallback_nb, uniq, lambda: _an()._edges_from_uniform(col, _fallback_nb))
+            return _memoised_fallback("quantile", col, _fallback_nb, uniq, lambda: _an()._quantile_edges_auto(col, _fallback_nb))
+        return _memoised_fallback("uniform", col, _fallback_nb, uniq, lambda: _an()._uniform_edges_auto(col, _fallback_nb))
     from ._supervised_collapse_refine import refine_near_collapsed_supervised_edges
 
     fallback_nbins = int(kwargs.get("collapsed_fallback_nbins", 5))

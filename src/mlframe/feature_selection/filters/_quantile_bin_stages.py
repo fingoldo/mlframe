@@ -58,3 +58,22 @@ def _quantile_crossing_cuts(n, n_bins, x):
             crossing[b - 1] = True
             any_crossing = True
     return any_crossing, crossing, cuts, starts
+
+
+@njit(cache=True, nogil=True)
+def _assign_by_cuts(x, cuts, n_bins):
+    """Bin of every value of ``x`` for the ascending bin cut values ``cuts``: the number of cuts at or below the value (binary search), int32; the non-crossing case of ``_quantile_bin_njit``."""
+    n = x.shape[0]
+    out = np.empty(n, dtype=np.int32)
+    for i in range(n):
+        v = x[i]
+        lo = 0
+        hi = n_bins - 1
+        while lo < hi:
+            m = (lo + hi) // 2
+            if cuts[m] <= v:
+                lo = m + 1
+            else:
+                hi = m
+        out[i] = lo
+    return out

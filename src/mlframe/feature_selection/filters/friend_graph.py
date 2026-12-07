@@ -41,7 +41,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .info_theory import entropy, merge_vars, mi, joint_entropy_2var
+from .info_theory import entropy, merge_vars, mi
+from .info_theory.shared import joint_entropy_2var_auto as joint_entropy_2var
 
 if TYPE_CHECKING:
     from mlframe.reporting.spec import FigureSpec

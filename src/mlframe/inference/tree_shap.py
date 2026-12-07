@@ -139,7 +139,8 @@ class TreeExplainer:
         try:
             classes = getattr(est, "classes_", None)
             return classes is None or len(classes) <= 2
-        except TypeError:  # best-effort: ``classes_`` without a length is not the single-margin case
+        except Exception as exc:  # best-effort: ``classes_`` that cannot be read (or has no length) is not the single-margin case
+            logger.warning("classes_ unreadable on %s (%s: %s); its explanation is not done here", type(est).__name__, type(exc).__name__, exc)
             return False
 
     def _catboost_backend(self) -> str:

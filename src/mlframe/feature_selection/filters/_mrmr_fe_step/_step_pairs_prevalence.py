@@ -19,25 +19,26 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
 # Share of the free host RAM one prescan block may hold (its operand rows and the usability kernel's working copies).
-_PRESCAN_FREE_FRACTION = 0.25
 
 
 def _prescan_budget_bytes(n_rows: int, dtype: Any) -> tuple[int, int]:
     """``(budget, per_row)``: the bytes one usability-scan block may upload and the bytes of one operand row of ``n_rows`` values.
 
-    The budget is the host share of the free RAM, and when cupy is present the free VRAM less the cushion the dispatcher keeps,
+    The budget is the free RAM less its margin, and when cupy is present the free VRAM less the cushion the dispatcher keeps,
     the dispatcher's own admission test (its footprint is the operand matrix at its dtype plus the double outputs)."""
     from .._orthogonal_univariate_fe._streamed_gpu_mi import _host_free_bytes
 
     n = max(1, int(n_rows))
-    budget = _PRESCAN_FREE_FRACTION * _host_free_bytes()
+    from .._device_budget import fit_bytes
+
+    budget = fit_bytes(_host_free_bytes())
     try:
         import cupy as cp
 
         from .._fe_gpu_vram import _cushion_bytes
 
         free_vram, total_vram = cp.cuda.runtime.memGetInfo()
-        budget = min(budget, max(0, int(free_vram) - _cushion_bytes(int(total_vram))) * 0.9)
+        budget = min(budget, fit_bytes(max(0, int(free_vram) - _cushion_bytes(int(total_vram)))))
     except Exception as exc:  # no cupy or no device: the host budget governs
         logger.debug("prescan block sizing uses the host budget only: %s", type(exc).__name__)
     return int(budget), n * np.dtype(dtype).itemsize
@@ -193,14 +194,15 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     _budget_pre, _row_pre = _prescan_budget_bytes(_y_batch.shape[0], _dtype_pre)
     _rows_per_block = max(2, int(_budget_pre // max(1, _row_pre)))
     if _rows_per_block < 64 and _n_scan_operands > _rows_per_block:
+        from .._device_budget import fit_bytes, fit_items
         from .._orthogonal_univariate_fe._streamed_gpu_mi import _host_free_bytes
 
         # the device share is nearly used up: group by the host share and let the dispatcher admit or decline the device for each group
-        _rows_per_block = max(_rows_per_block, int(_PRESCAN_FREE_FRACTION * _host_free_bytes() // max(1, _row_pre)))
+        _rows_per_block = max(_rows_per_block, fit_items(_host_free_bytes(), _row_pre))
     _chunk = max(1, min(_n_scan_operands, _rows_per_block // 2))
     _groups = _pair_groups_by_chunk(scan_pks, _chunk)
     _row_cache: dict = {}
-    _cache_rows = _n_scan_operands * _row_pre <= max(_budget_pre, 0) or _n_scan_operands * _row_pre <= _PRESCAN_FREE_FRACTION * _host_free_bytes_safe()
+    _cache_rows = _n_scan_operands * _row_pre <= max(_budget_pre, 0) or _n_scan_operands * _row_pre <= fit_bytes(_host_free_bytes_safe())
 
     def _row_of(idx: int) -> np.ndarray:
         """The subsampled operand row of ``idx`` in the scan dtype (kept for later groups when the rows of all operands fit the budget)."""

@@ -68,3 +68,16 @@ def test_mdlp_edges_do_not_change(name, monkeypatch):
     monkeypatch.setattr(qr, "_UNIQUE_COUNTS_MIN_SIZE", 10**9)
     want = sb.mdlp_bin_edges(x, y)
     np.testing.assert_array_equal(got, want)
+
+
+def test_sort_xy_keeps_input_order_inside_a_tie_of_both_zero_signs():
+    """-0.0 and +0.0 are one tie group: the labels inside it stay in input order, as a stable argsort leaves them."""
+    r = np.random.default_rng(5)
+    x = np.round(r.standard_normal(20000) * 3) / 3
+    x[::5] = np.where(r.random(x[::5].size) < 0.5, -0.0, 0.0)
+    y = r.integers(0, 2, x.size).astype(np.int8)
+    got = qr.sort_xy(x, y)
+    assert got is not None
+    order = np.argsort(x, kind="stable")
+    assert np.array_equal(got[0], x[order], equal_nan=True)
+    assert np.array_equal(got[1], y[order], equal_nan=True)

@@ -201,13 +201,14 @@ def _null_max_strict_gpu(X: np.ndarray, y: np.ndarray, permutations: "list[np.nd
         import cupy as cp
 
         from .._hermite_fe_mi import _plugin_mi_classif_batch_cuda_resident
+        from .._fe_frame_device_store import upload_block
 
         # Intentional float64: GPU f64 MI path, the same upload the per-call STRICT route makes.
         from .._device_upload_f64 import upload_as_float64
 
         # The observed MI (``_mi_classif_batch``) and its null must bin the same way: a float32 matrix stays float32 for both (``_strict_mi_keeps_float32``).
         keep_f32 = be._strict_mi_keeps_float32(X)
-        Xd = cp.asarray(np.ascontiguousarray(X)) if keep_f32 else upload_as_float64(cp, X)  # Intentional float64: the double path of the strict-resident MI kernels
+        Xd = upload_block(cp, X, 0, int(X.shape[1])) if keep_f32 else upload_as_float64(cp, X)  # Intentional float64: the double path of the strict-resident MI kernels
         cache: dict = {}
         y_arr = np.asarray(y)
         batched = _strict_null_max_batched(cp, Xd, y_arr, permutations, int(nbins), cache, keep_dtype=keep_f32)

@@ -97,16 +97,23 @@ def _resident_codes(cp: Any, fd: np.ndarray) -> "Any | None":
     # uploaded in column blocks and widened to int16 on the device: ``ascontiguousarray(fd, dtype=int16)`` of the whole matrix was a second host copy of it (1.1 GB at 500000 x 1100 int8 codes), the
     # largest step of the last minutes of the 500000 x 1000 fit; a block holds a few tens of MB
     try:
-        dev = cp.empty(fd.shape, dtype=cp.int8 if narrow else cp.int16)
+        if narrow and fd.flags["C_CONTIGUOUS"]:
+            # the byte matrix itself, kept in the resident cache when the card has plenty of room: the conditional MI kernels read the same device copy instead of uploading it again
+            from ._fe_resident_operands import resident_if_room
+
+            dev = resident_if_room(fd, "code_matrix", low_value=True)
+        else:
+            dev = cp.empty(fd.shape, dtype=cp.int8 if narrow else cp.int16)
     except cp.cuda.memory.OutOfMemoryError:
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "dcd_pair_su.resident_codes_oom", logging.WARNING, "resident codes: the %s device matrix of %d x %d does not fit; uploading column blocks instead", "int8" if narrow else "int16", int(fd.shape[0]), int(fd.shape[1]))
         return None  # the per-block upload path serves the sweep (a block of columns at a time), instead of the whole sweep falling to the host kernel
-    step = max(1, int((32 * 1024 * 1024) // max(1, int(fd.shape[0]) * int(fd.dtype.itemsize))))
-    for c0 in range(0, int(fd.shape[1]), step):
-        c1 = min(int(fd.shape[1]), c0 + step)
-        dev[:, c0:c1] = cp.asarray(np.ascontiguousarray(fd[:, c0:c1])).astype(dev.dtype, copy=False)
+    if not (narrow and fd.flags["C_CONTIGUOUS"]):
+        step = max(1, int((32 * 1024 * 1024) // max(1, int(fd.shape[0]) * int(fd.dtype.itemsize))))
+        for c0 in range(0, int(fd.shape[1]), step):
+            c1 = min(int(fd.shape[1]), c0 + step)
+            dev[:, c0:c1] = cp.asarray(np.ascontiguousarray(fd[:, c0:c1])).astype(dev.dtype, copy=False)
     with _RESIDENT_FD_LOCK:
         _RESIDENT_FD.append((weakref.ref(fd), key, dev))
         del _RESIDENT_FD[:-_RESIDENT_FD_MAX]
@@ -201,13 +208,13 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def entropy_device_chosen(n: int, k: int) -> bool:
+def entropy_device_chosen(n: int, k: int, *, operands: object = None) -> bool:
     """Whether ``k`` pairs over ``n`` rows take their joint entropies on the device: the per-host cache by rows x pairs, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     work = int(n) * int(k)
     if _SPEC is None:
         return work >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=work)) == "device"
     except Exception as exc:
         from mlframe.utils.log_throttle import log_throttle
 
@@ -217,7 +224,7 @@ def entropy_device_chosen(n: int, k: int) -> bool:
 
 def joint_entropies_dispatch(fd: np.ndarray, a_arr: np.ndarray, b_arr: np.ndarray, nb_arr: np.ndarray, host: Any) -> np.ndarray:
     """The joint entropies of the pairs: on the device when the tuned choice says so and a device is usable (pairs over the shared-memory limit, and every pair after a device fault, from ``host``), else ``host``."""
-    if a_arr.shape[0] and entropy_device_chosen(fd.shape[0], a_arr.shape[0]):
+    if a_arr.shape[0] and entropy_device_chosen(fd.shape[0], a_arr.shape[0], operands=(fd,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

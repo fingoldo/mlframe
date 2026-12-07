@@ -296,11 +296,11 @@ def _batch_pair_mi_fallback_choice(n_samples: int, n_pairs: int) -> str:
     return "njit_parallel" if n_samples >= 100_000 else "njit_serial"
 
 
-def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int) -> str:
+def _batch_pair_mi_backend_choice(n_samples: int, n_pairs: int, *, operands: object = None) -> str:
     """Per-host backend (njit_serial/njit_parallel/cuda/cupy) for this (n_samples,
     n_pairs) via the spec's choose(); maps a legacy 'njit' region (pre serial/parallel
     split) to njit_parallel."""
-    bc = _BPMI_SPEC.choose(n_samples=int(n_samples), n_pairs=int(n_pairs))
+    bc = _BPMI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_pairs=int(n_pairs))
     return "njit_parallel" if bc == "njit" else bc
 
 
@@ -321,8 +321,8 @@ def _gpu_upload_fits(required_bytes: int, *, n_samples: int = 0, n_cols: int = 0
     """Pre-flight VRAM check before launching a cuda/cupy pair-MI kernel - mirrors the ``_should_use_cuda``
     guard pattern already used by ``_cmi_cuda.py`` / ``gpu.py`` / ``hermite_fe`` / ``friend_graph_gpu.py`` /
     ``batch_mi_noise_gate_gpu.py`` / ``_permutation_null_pair_resident.py`` (this module was the one
-    remaining GPU dispatch site without the guard). Two layers: a relative cap (<=50% of currently free
-    VRAM, capped at 1.5 GB) as a cheap first pass, then the shared ABSOLUTE cushion floor from
+    remaining GPU dispatch site without the guard). Two layers: the bytes the upload needs, with their margin
+    (a tenth and 5 MB), against the VRAM free now as a cheap first pass, then the shared ABSOLUTE cushion floor from
     ``_fe_gpu_vram.fe_gpu_has_vram_cushion`` (>=1 GB free after the allocation, env-overridable via
     ``MLFRAME_FE_GPU_MIN_FREE_MB``) so every GPU dispatch site in this package agrees on one definition of
     "safe to launch".
@@ -341,12 +341,12 @@ def _gpu_upload_fits(required_bytes: int, *, n_samples: int = 0, n_cols: int = 0
     Permissive (``True``) whenever cupy/memGetInfo is unavailable, matching every sibling guard's fail-open
     contract for non-GPU / probe-failure hosts.
     """
-    cap = 1536 * 1024 * 1024  # 1.5 GB conservative cap (shared small card), same default as _cmi_cuda._should_use_cuda
+    from mlframe.feature_selection.filters._device_budget import with_margin
+
     try:
         import cupy as cp
 
         free_b, total_b = cp.cuda.runtime.memGetInfo()
-        cap = min(cap, int(free_b * 0.5))
     except ImportError as _exc:
         logger.debug("_gpu_upload_fits fell back to its default after %s", type(_exc).__name__)
         return True  # no cupy: no GPU dispatch can happen, so there is nothing to guard
@@ -354,21 +354,20 @@ def _gpu_upload_fits(required_bytes: int, *, n_samples: int = 0, n_cols: int = 0
         # A guard that cannot read free VRAM cannot say the upload fits; on a near-full card that is exactly the launch fault it prevents.
         logger.warning("%s._gpu_upload_fits: memGetInfo failed (%s: %s); refusing a %.2fGB GPU upload", context, type(e).__name__, e, required_bytes / 1024**3)
         return False
-    if required_bytes > cap:
+    if with_margin(required_bytes) > free_b:
         try:
             pool = cp.get_default_memory_pool()
             if int(pool.free_bytes()) > 0:
                 pool.free_all_blocks()
                 free_b, total_b = cp.cuda.runtime.memGetInfo()
-                cap = min(1536 * 1024 * 1024, int(free_b * 0.5))
         except Exception as e:
-            logger.debug("%s._gpu_upload_fits: pool flush/re-probe failed (%s); keeping prior cap", context, e)
-    if required_bytes > cap:
+            logger.debug("%s._gpu_upload_fits: pool flush/re-probe failed (%s); keeping the prior free figure", context, e)
+    if with_margin(required_bytes) > free_b:
         logger.warning(
             "%s: GPU upload REJECTED -- requested %.2fGB (n_samples=%d, n_cols=%d, n_pairs=%d, dtype=int32) "
-            "exceeds the safe relative cap %.2fGB (50%% of %.2fGB free / %.2fGB total VRAM) -- routing to a "
+            "does not fit the VRAM free now with its margin (%.2fGB free / %.2fGB total VRAM) -- routing to a "
             "row-chunked GPU path or CPU njit instead of risking a silent VRAM-oversubscription crash",
-            context, required_bytes / 1024**3, n_samples, n_cols, n_pairs, cap / 1024**3, free_b / 1024**3, total_b / 1024**3,
+            context, required_bytes / 1024**3, n_samples, n_cols, n_pairs, free_b / 1024**3, total_b / 1024**3,
         )
         return False
     try:
@@ -652,6 +651,14 @@ def dispatch_batch_pair_mi(
             mi = np.empty(pair_a.shape[0], dtype=np.float64)
             mi[fits], tag_fit = dispatch_batch_pair_mi(factors_data, pair_a[fits], pair_b[fits], nbins, classes_y, freqs_y, force_backend)
             mi[~fits], tag_wide = dispatch_batch_pair_mi(factors_data, pair_a[~fits], pair_b[~fits], nbins, classes_y, freqs_y, force_backend)
+            return mi, (tag_fit if int(fits.sum()) >= int((~fits).sum()) else tag_wide)
+    if force_backend is None and _CUDA_AVAIL and _CUPY_AVAIL:
+        fits = _shared_fit_mask(pair_a, pair_b, nbins, int(freqs_y.shape[0]))
+        if fits is not None:
+            # Intentional float64: pair MI statistic returned at full precision (the kernels' double output)
+            mi = np.empty(pair_a.shape[0], dtype=np.float64)
+            mi[fits], tag_fit = dispatch_batch_pair_mi(factors_data, pair_a[fits], pair_b[fits], nbins, classes_y, freqs_y)
+            mi[~fits], tag_wide = dispatch_batch_pair_mi(factors_data, pair_a[~fits], pair_b[~fits], nbins, classes_y, freqs_y)
             return mi, (tag_fit if int(fits.sum()) >= int((~fits).sum()) else tag_wide)
     run = _PairMiDispatch(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y)
     # Explicit override

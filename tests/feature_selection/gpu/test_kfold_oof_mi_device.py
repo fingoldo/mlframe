@@ -59,3 +59,39 @@ def test_fold_beyond_the_vram_cushion_is_not_copied_to_the_device(monkeypatch):
     monkeypatch.setattr(cp, "asarray", recording_asarray)
     assert G.fold_mi_device(arr, train, test, y[test], 8) is None
     assert not copies, "the fold was copied to the device before the admission check"
+
+
+def test_raw_matrix_is_read_from_the_frame_store_and_scores_are_unchanged(monkeypatch):
+    """The raw matrix of the folds comes from the frame store's columns: equal scores with the store off and on, and a second scoring of the frame does not send the raw block again."""
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+    from mlframe.feature_selection.filters import _kfold_oof_mi_gpu as G
+
+    rng = np.random.default_rng(4)
+    n = 20000
+    raw = pd.DataFrame({c: rng.standard_normal(n).astype(np.float32) for c in "abcd"})
+    eng = pd.DataFrame({"a__sq": (raw["a"] * raw["a"]).to_numpy(), "b__abs": np.abs(raw["b"]).to_numpy()})
+    y = (raw["a"].to_numpy() ** 2 + 0.3 * rng.standard_normal(n) > 1.0).astype(np.int64)
+    monkeypatch.setenv("MLFRAME_KFOLD_OOF_MI_DEVICE", "1")
+    monkeypatch.setattr(G, "kfold_oof_mi_device_enabled", lambda *a: True)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
+    want = score_features_by_kfold_oof_mi(raw, eng, y, n_folds=5, seed=0, nbins=10)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    first = score_features_by_kfold_oof_mi(raw, eng, y, n_folds=5, seed=0, nbins=10)
+    sent: list = []
+    real = cp.asarray
+
+    def counting(obj, *a, **k):
+        """Record the shapes of the 2-D host blocks copied to the device."""
+        if isinstance(obj, np.ndarray) and obj.ndim == 2:
+            sent.append(obj.shape)
+        return real(obj, *a, **k)
+
+    monkeypatch.setattr(cp, "asarray", counting)
+    second = score_features_by_kfold_oof_mi(raw, eng, y, n_folds=5, seed=0, nbins=10)
+    for got in (first, second):
+        for c in got.columns:
+            if got[c].dtype.kind == "f":
+                np.testing.assert_allclose(got[c].to_numpy(), want[c].to_numpy(), rtol=1e-9, atol=1e-12)
+    assert (n, 4) not in sent, sent
+    store.clear_frame_store()

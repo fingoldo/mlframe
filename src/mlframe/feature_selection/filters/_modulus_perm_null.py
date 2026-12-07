@@ -16,7 +16,6 @@ import numpy as np
 from numba import njit, prange
 
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
-from mlframe.feature_selection.filters._numba_utils import _quantile_bin_njit
 from mlframe.utils.log_throttle import log_throttle
 
 from ._pairwise_modular_fe import _combine, modulus_grid, select_modulus
@@ -78,7 +77,9 @@ def residue_mi_per_perm(r: np.ndarray, yi_perms: np.ndarray, n_bins: int) -> np.
     ``yi_perms`` is an ``(P, n)`` int64 matrix of encoded targets; every row has the same value set, so the class offset and
     count are shared across rows.
     """
-    x_binned = _quantile_bin_njit(np.ascontiguousarray(r, dtype=np.float64), int(n_bins))  # Intentional float64: permutation-null statistic at double, compared against the observed value
+    from ._quantile_bin_ktc import quantile_bin_auto
+
+    x_binned = quantile_bin_auto(np.ascontiguousarray(r, dtype=np.float64), int(n_bins))  # Intentional float64: permutation-null statistic at double, compared against the observed value
     y_min = int(yi_perms.min())
     n_classes = int(yi_perms.max()) - y_min + 1
     return cast(np.ndarray, _perm_mi_from_binned_njit(x_binned, yi_perms, int(n_bins), y_min, n_classes))
@@ -96,7 +97,9 @@ def perm_best_mis(hit: Any, X: Any, yi_perms: np.ndarray, nbins: int) -> np.ndar
         c_arr = _combine(arrs, hit.op)
     grid = modulus_grid(hit.modulus)
     n_perm, n_rows = yi_perms.shape
-    mis = {m: residue_mi_per_perm(np.mod(c_arr, m).astype(_crit_np_dtype()), yi_perms, max(nbins, m)) for m in grid}
+    from ._modulus_perm_null_ktc import residue_mi_per_perm_auto
+
+    mis = {m: residue_mi_per_perm_auto(np.mod(c_arr, m).astype(_crit_np_dtype()), yi_perms, max(nbins, m)) for m in grid}
     out = np.empty(n_perm, dtype=np.float64)  # Intentional float64: permutation-null statistic at double, compared against the observed value
     for p in range(n_perm):
         n_classes = int(np.unique(yi_perms[p]).size)

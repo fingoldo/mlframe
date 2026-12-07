@@ -79,6 +79,7 @@ def _apply_minmax_njit_serial(x: np.ndarray, lo: float, span: float, has_clip: b
 # fallback threshold below (used only pre-sweep / on tuner failure) is deliberately close to the loss
 # side for that reason, but the REAL per-host decision comes from the tuner's measured sweep.
 # Capped at 4M rows, as the other row sweeps: a 15M-row cell repeats per variant for seconds of work the crossover does not need.
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _MINMAX_SWEEP_N = [1_000, 1_000_000, 4_000_000]
 _MINMAX_SALT = 1
 
@@ -138,6 +139,11 @@ def _apply_minmax(x, params):
     clip = params.get("clip")
     if _NUMBA_AVAILABLE:
         xf = np.ascontiguousarray(x, dtype=_crit_np_dtype())
+        from ._minmax_replay_ktc import minmax_device_if_chosen
+
+        _dev_out = minmax_device_if_chosen(xf, float(params["lo"]), float(span), clip is not None, float(clip) if clip is not None else 0.0)
+        if _dev_out is not None:
+            return _dev_out
         try:
             choice = _MINMAX_PARALLELISM_SPEC.choose(n=int(xf.shape[0]))
         except Exception as e:

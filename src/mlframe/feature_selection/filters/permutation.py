@@ -617,7 +617,9 @@ def mi_direct(
             var_is_nominal=None, factors_nbins=factors_nbins, dtype=dtype,
         )
 
-    original_mi = compute_relevance_score(
+    from .info_theory.shared import compute_relevance_score_auto
+
+    original_mi = compute_relevance_score_auto(
         _use_su, classes_x, freqs_x, classes_y, freqs_y, dtype=dtype,
         use_mm=(use_mi_miller_madow() and not _use_su),
         use_cs=(use_mi_chao_shen() and not _use_su),

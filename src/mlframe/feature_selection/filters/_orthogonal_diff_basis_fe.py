@@ -50,6 +50,7 @@ from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS
 
 import logging
 from typing import Optional
+
 from collections.abc import Sequence
 
 import numpy as np
@@ -61,6 +62,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters.hermite_fe.shared import POLY_BASES as _POLY_BASES
 from ._orthogonal_shared import coerce_y_classif
+from ._numba_utils_fe_kernels import _pair_diff_njit  # noqa: F401 -- re-exported for callers of this module
 from ._orthogonal_univariate_fe import (
     _evaluate_basis_column,
     _mi_classif_batch,
@@ -266,9 +268,52 @@ def _diff_survivors(
     return survivors
 
 
+def _pair_cells_batched(diff: np.ndarray, basis: str, degrees: tuple) -> Optional[tuple[list, dict]]:
+    """``(cells, params)`` of every degree of one pair from one fit and one batched evaluation, or None when a degree has no batched cell or the fit raises."""
+    from ._orthogonal_diff_basis_fe_ktc import batched_cells_auto
+
+    try:
+        z, params = _POLY_BASES[basis]["fit"](diff)
+        cells = batched_cells_auto(diff, z, basis, degrees)
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        logger.debug("diff-basis batched cells unavailable (%r); per-degree path", exc)
+        return None
+    if cells is None:
+        return None
+    return list(cells), params
+
+
+def _pair_cells_legacy(diff: np.ndarray, basis: str, degrees: tuple, col_a: str, col_b: str) -> list:
+    """``[(degree, values, params)]`` of the degrees that evaluate, one fit per degree; a failing degree is logged and skipped."""
+    out = []
+    for d in degrees:
+        try:
+            # return_params=True: capture the fit-time params where the diff and the basis are both in hand, so the recipe build does not refit
+            vals, basis_params_d = _evaluate_basis_column(diff, basis, int(d), return_params=True)
+        except Exception as exc:
+            log_throttle(
+                logger, "diff_basis_eval_raised", logging.WARNING,
+                "generate_diff_basis_features: basis=%r degree=%d on pair (%r, %r) raised %r; skipping cell.",
+                basis, d, col_a, col_b, exc,
+            )
+            continue
+        out.append((int(d), vals, dict(basis_params_d) if basis_params_d is not None else None))
+    return out
+
+
+def _pair_cells(diff: np.ndarray, basis: str, degrees: tuple, col_a: str, col_b: str) -> list:
+    """``[(degree, values, params)]`` of one pair: the batched evaluation when every degree has a cell, else the per-degree path."""
+    batched = _pair_cells_batched(diff, basis, degrees)
+    if batched is None:
+        return _pair_cells_legacy(diff, basis, degrees, col_a, col_b)
+    cells, params = batched
+    return [(int(d), v, dict(params) if params is not None else None) for d, v in zip(degrees, cells)]
+
+
 def _enumerate_diff_cells(X: pd.DataFrame, pairs_norm: list, degrees: tuple, basis: str, _dt: type) -> tuple[list, list, list]:
     """Enumerate (pair, degree) cells; returns ``(cand_cols, cand_values, cand_meta)`` with ``cand_meta`` = ``(col_a, col_b, degree, basis_params)``."""
-    # ---- Step 3: enumerate (pair, degree) cells.
+    from ._orthogonal_diff_basis_fe_ktc import pair_diff_auto
+
     cand_cols: list[str] = []
     cand_values: list[np.ndarray] = []
     cand_meta: list[tuple[str, str, int, Optional[dict]]] = []  # (col_a, col_b, degree, basis_params)
@@ -276,45 +321,18 @@ def _enumerate_diff_cells(X: pd.DataFrame, pairs_norm: list, degrees: tuple, bas
     for col_a, col_b in pairs_norm:
         x_a: np.ndarray = np.asarray(X[col_a].to_numpy(), dtype=_dt)
         x_b: np.ndarray = np.asarray(X[col_b].to_numpy(), dtype=_dt)
-        finite_ab = np.isfinite(x_a) & np.isfinite(x_b)
-        if not finite_ab.all():
-            # Per-column mean-fill keeps the diff well-defined elementwise.
-            fa = np.isfinite(x_a)
-            fb = np.isfinite(x_b)
-            a_fill = float(np.mean(x_a[fa])) if fa.any() else 0.0
-            b_fill = float(np.mean(x_b[fb])) if fb.any() else 0.0
-            x_a = np.where(np.isfinite(x_a), x_a, a_fill)
-            x_b = np.where(np.isfinite(x_b), x_b, b_fill)
-        diff = x_a - x_b
-        if not np.isfinite(diff).all():
-            finite_d = np.isfinite(diff)
-            fill_d = float(np.nanmean(diff[finite_d])) if finite_d.any() else 0.0
-            diff = np.where(finite_d, diff, fill_d)
+        diff = pair_diff_auto(x_a, x_b)
         if float(np.std(diff)) <= 1e-12:
             # Constant diff (identical sources after fill) - no signal.
             continue
-        for d in degrees:
-            try:
-                # return_params=True: capture the fit-time basis-preprocess params here, at
-                # the ONE place the diff array + basis are both already in hand, so the recipe-build step
-                # below can thread them straight into build_orth_diff_basis_recipe instead of rebuilding
-                # ``x_a - x_b`` and re-evaluating the basis a second time purely to recover them.
-                vals, basis_params_d = _evaluate_basis_column(diff, basis, int(d), return_params=True)
-            except Exception as exc:
-                log_throttle(
-                    logger, "diff_basis_eval_raised", logging.WARNING,
-                    "generate_diff_basis_features: basis=%r degree=%d on "
-                    "pair (%r, %r) raised %r; skipping cell.",
-                    basis, d, col_a, col_b, exc,
-                )
-                continue
+        for d, vals, params in _pair_cells(diff, basis, degrees, col_a, col_b):
             if not np.isfinite(vals).all():
                 continue
             if float(np.std(vals)) <= 1e-12:
                 continue
-            cand_cols.append(_diff_col_name(col_a, col_b, basis, int(d)))
+            cand_cols.append(_diff_col_name(col_a, col_b, basis, d))
             cand_values.append(vals)
-            cand_meta.append((col_a, col_b, int(d), dict(basis_params_d) if basis_params_d is not None else None))
+            cand_meta.append((col_a, col_b, d, params))
     return cand_cols, cand_values, cand_meta
 
 

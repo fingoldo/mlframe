@@ -156,6 +156,7 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
         _fe_shared_subsample_idx=getattr(mrmr, "_fe_shared_subsample_idx", None),  # the dry runs cut the frame to the rows the real pass will use
         random_seed=getattr(mrmr, "random_seed", None),
         _credit_rows_cap=_MAX_ROWS,  # the verdict is read on at most this many rows below, so the dry run does not need more
+        _credit_ties=False,  # the tied-form names only annotate the verdicts of the scratch, which is discarded: the dry run skips their out-of-fold fits
         _credit_passes=1,  # one pass of the interaction credit: the second one only revisits the columns once their partners are credited
     )
     extra = credit_unary_forms(scratch, X, y_fit, names, seed=seed)
@@ -187,12 +188,25 @@ def _forms_mae(mrmr: Any, X: Any, y_original: np.ndarray, y_fit: np.ndarray, nam
 
 def _both_forms_mae(plain: Any, linked: Any) -> "tuple[float, float]":
     """The two dry runs of the choice (original and linked target) share no state: on two threads when ``MLFRAME_CREDIT_THREADS`` allows more than one (the default is half the cores), else one after the other."""
+    from ._fe_family_timing import fe_family_timer
     from ._unary_credit_interaction import design_threads
 
+    def timed(name, run):
+        """The dry run under its own timer on the thread it runs on, so its kernels are attributed to ``name`` in the execution log and in an Nsight trace."""
+
+        def _inner():
+            """Run the dry credit under the ``name`` timer on the calling thread."""
+            with fe_family_timer(name):
+                return run()
+
+        return _inner
+
+    plain_t = timed("stage:credit_dry_plain", plain)
+    linked_t = timed("stage:credit_dry_linked", linked)
     if design_threads(2) < 2:
-        return plain(), linked()
+        return plain_t(), linked_t()
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first, second = pool.submit(plain), pool.submit(linked)
+        first, second = pool.submit(plain_t), pool.submit(linked_t)
         return first.result(), second.result()
 
 

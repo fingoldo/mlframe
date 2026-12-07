@@ -173,6 +173,10 @@ def _fe_hoist_headroom_overhead() -> float:
 # When the reserve cannot be met (available <= reserve) the budget collapses toward 0; callers floor the
 # chunk width to the hard minimum (>= one pair's worth) so the loop ALWAYS makes progress, never deadlocks.
 _FE_MIN_FREE_RAM_GB: float = 3.0
+#: Peak footprint (buffer x overhead x workers) up to which a hoisted buffer is accepted regardless of the relative budget (see ``_decide_hoist_shared_buffer``): this many bytes, or this share of
+#: the free RAM when that is more.
+_FE_TINY_BUFFER_BYTES: int = 64 * 2**20
+_FE_SMALL_SHARE_OF_FREE: float = 0.1
 
 
 def _fe_min_free_ram_bytes() -> int:
@@ -322,6 +326,13 @@ def _available_ram_bytes_cached() -> int:
     return available
 
 
+def host_share_bytes(cap: int, share: float) -> int:
+    """Bytes a host-side cache or copy may take: ``share`` of the RAM available now, at most ``cap``; ``cap`` when the RAM cannot be read. Callers ask at the moment they would grow, so the limit follows the
+    memory free then, not a constant (the caps are the ceiling on a large machine)."""
+    avail = _available_ram_bytes_cached()
+    return int(cap) if avail < 0 else max(0, min(int(cap), int(share * avail)))
+
+
 def _can_hoist_shared_buffer(
     buffer_bytes: int,
     budget_ratio: float = _FE_BUFFER_RAM_BUDGET_RATIO,
@@ -386,6 +397,13 @@ def _decide_hoist_shared_buffer(
             buffer_bytes, _ceiling, available,
         )
         return False, buffer_bytes, available
+    # A buffer whose whole peak footprint is small beside the free RAM fits whatever the relative budget says: with free RAM just under the reserve (2.9 of 3 GiB on an 8 GiB host) the budget
+    # is 0, and the 150 MB peak of the pair-candidate buffer of a 10000-row fit was declined into the blocked recompute in about half of the fits (28 -> 52 s). The disable knobs (a ratio
+    # of 0) still decline.
+    _tiny_peak = int(buffer_bytes) * (_fe_hoist_headroom_overhead() if overhead_aware else 1) * max(1, int(n_workers))
+    if _tiny_peak <= max(_FE_TINY_BUFFER_BYTES, int(_FE_SMALL_SHARE_OF_FREE * available)) and available > 2 * _tiny_peak and budget_ratio > 0.0 and _get_live("_FE_BUFFER_RAM_BUDGET_RATIO") > 0.0:
+        logger.debug("_can_hoist_shared_buffer: buffer_bytes=%d, peak %d within the tiny-buffer allowance (available=%d) -- hoisting.", buffer_bytes, _tiny_peak, available)
+        return True, buffer_bytes, available
     if overhead_aware:
         budget = _fe_effective_buffer_budget_bytes(available, n_workers=n_workers)
     else:

@@ -53,8 +53,8 @@ def test_streamed_family_test_gives_the_same_frame_and_scores(monkeypatch):
     args = dict(periods=(7.0, 12.5, 30.0), top_k=5, n_boot=6, sample_fraction=0.8, seed=0, nbins=10, min_uplift_lcb=1.0)
     cols = list(X.columns)
     want_X, want_s = pf._hybrid_modular_fe_gate_first(X, y, cols, 2, **args)
-    monkeypatch.setattr(pf, "_STREAM_FAMILY_BYTES", 1)
-    monkeypatch.setattr(pf, "_STREAM_GROUP_BYTES", 40 * n)
+    monkeypatch.setattr(pf, "_stream_family_limit", lambda: 1)
+    monkeypatch.setattr(pf, "_stream_group_bytes", lambda: 40 * n)
     calls = []
     real = pf._ModularChunks.codes
     monkeypatch.setattr(pf._ModularChunks, "codes", lambda self, k: (calls.append(k), real(self, k))[1])
@@ -63,3 +63,28 @@ def test_streamed_family_test_gives_the_same_frame_and_scores(monkeypatch):
     pd.testing.assert_frame_equal(got_X, want_X)
     pd.testing.assert_frame_equal(got_s.reset_index(drop=True), want_s.reset_index(drop=True))
     assert any(c.startswith("t__") for c in got_X.columns)
+
+
+def test_a_small_family_is_tested_on_the_device_without_host_codes(monkeypatch):
+    """A family under the stream threshold takes the device family test when the device applies: no host code buffer is collected, and the frame and scores equal the host-buffer pipeline's."""
+    from mlframe.feature_selection.filters import _periodic_fe as pf
+
+    rng = np.random.default_rng(2)
+    n = 6000
+    t = rng.integers(0, 700, n).astype(float)
+    X = pd.DataFrame({"t": t, "a": rng.standard_normal(n), "b": rng.uniform(0, 50, n), "c": rng.integers(0, 30, n).astype(float)})
+    y = ((t % 7) < 2).astype(int) ^ (rng.random(n) < 0.1)
+    args = dict(periods=(7.0, 12.5), top_k=5, n_boot=6, sample_fraction=0.8, seed=0, nbins=10, min_uplift_lcb=1.0)
+    cols = list(X.columns)
+    assert len(cols) * 3 * 2 * n <= pf._stream_family_limit()
+    monkeypatch.setenv("MLFRAME_MODULAR_CODES_DEVICE", "0")
+    host_X, host_s = pf._hybrid_modular_fe_gate_first(X, y, cols, len(cols), **args)
+    monkeypatch.setenv("MLFRAME_MODULAR_CODES_DEVICE", "1")
+    collected = []
+    real = pf._collect_family_codes
+    monkeypatch.setattr(pf, "_collect_family_codes", lambda *a, **k: collected.append(1) or real(*a, **k))
+    dev_X, dev_s = pf._hybrid_modular_fe_gate_first(X, y, cols, len(cols), **args)
+    assert not collected
+    pd.testing.assert_frame_equal(dev_X, host_X)
+    pd.testing.assert_frame_equal(dev_s.reset_index(drop=True), host_s.reset_index(drop=True))
+    assert any(c.startswith("t__") for c in dev_X.columns)

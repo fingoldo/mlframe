@@ -80,7 +80,7 @@ except Exception as e:
     _SPEC = None
 
 
-def fe_batch_use_device(n_rows: int, n_cands: int) -> bool:
+def fe_batch_use_device(n_rows: int, n_cands: int, *, operands: object = None) -> bool:
     """Whether the FE batcher scores an ``n_rows x n_cands`` matrix on the device (outside STRICT, which forces it): the per-host tuning cache, else the work mark. ``MLFRAME_FE_BATCH_DEVICE=0|1`` forces a side."""
     forced = os.environ.get("MLFRAME_FE_BATCH_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -89,7 +89,7 @@ def fe_batch_use_device(n_rows: int, n_cands: int) -> bool:
     if _SPEC is None:
         return _fallback_choice(work) == "device"
     try:
-        return str(_SPEC.choose(n_work=work)) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_work=work)) == "device"
     except Exception as exc:
         log_throttle(logger, "_fe_batch_dispatch_ktc.fe_batch_use_device", logging.WARNING, "fe_batch_use_device: KTC choose() failed, using the work mark: %s", exc)
         return _fallback_choice(work) == "device"

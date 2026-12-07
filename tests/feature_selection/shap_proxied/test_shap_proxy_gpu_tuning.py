@@ -50,11 +50,11 @@ def test_su_route_uses_the_tuner_unless_a_width_is_given(monkeypatch):
     monkeypatch.setattr(su_mod, "_gpu_free_memory_bytes", lambda: 10**12)
     kwargs = dict(n_features=100, n_samples=1000, max_n_bins=10)
 
-    monkeypatch.setattr(su_mod, "su_gpu_pays_off", lambda f, n: False)
+    monkeypatch.setattr(su_mod, "su_gpu_pays_off", lambda f, n, **_k: False)
     assert su_mod._should_route_su_gpu(**kwargs) is False
     assert su_mod._should_route_su_gpu(**kwargs, gpu_min_features=50) is True
 
-    monkeypatch.setattr(su_mod, "su_gpu_pays_off", lambda f, n: True)
+    monkeypatch.setattr(su_mod, "su_gpu_pays_off", lambda f, n, **_k: True)
     assert su_mod._should_route_su_gpu(**kwargs) is True
     assert su_mod._should_route_su_gpu(**kwargs, gpu_min_features=500) is False
 

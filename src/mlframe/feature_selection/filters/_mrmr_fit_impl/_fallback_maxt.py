@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 import numpy as np
+from numba import njit, prange
 
 from .._mdlp_honest_bycol_njit import seeded_permutation
 from .._parity_fe import _mi_codes_njit
@@ -64,19 +65,36 @@ def fallback_maxt_floor(
             codes_p, nb_p = honest_codes_fn(row_perm)
             yp = np.ascontiguousarray(y[row_perm])
             n_yp = int(yp.max()) + 1
-            null_max[b] = max(
-                [0.0]
-                + [
-                    _mi_codes_njit(np.ascontiguousarray(np.asarray(codes_p[:, c]).astype(np.int64)), int(nb_p[c]), yp, n_yp)
-                    for c in cols_idx
-                    if c < codes_p.shape[1]
-                ]
-            )
+            null_max[b] = max([0.0] + [_mi_codes_njit(np.ascontiguousarray(np.asarray(codes_p[:, c]).astype(np.int64)), int(nb_p[c]), yp, n_yp) for c in cols_idx if c < codes_p.shape[1]])
         return observed, null_max
-    for b in range(int(n_perm)):
-        yp = y[rng.permutation(y.shape[0])]
-        null_max[b] = max(_mi_codes_njit(cand[j], n_x[j], yp, n_y) for j in range(len(cand)))
+    if not cand:
+        null_max[:] = 0.0
+        return observed, null_max
+    base_seed = int(rng.integers(0, 2**31 - 1))
+    from ._fallback_maxt_ktc import plain_null_maxima_auto
+
+    null_max = plain_null_maxima_auto(np.stack(cand), np.asarray(n_x, dtype=np.int64), y, n_y, base_seed, int(n_perm))
     return observed, null_max
+
+
+@njit(parallel=True, cache=True, nogil=True)
+def _plain_null_maxima(cand: np.ndarray, n_x: np.ndarray, y: np.ndarray, n_y: int, base_seed: int, n_perm: int) -> np.ndarray:
+    """Maximum plug-in MI over the rows of ``cand`` (k, n) for each of ``n_perm`` label permutations, permutation ``b`` being ``seeded_permutation(n, base_seed + b)``
+    (one prange over permutations: 999 permutations of 5 columns at 10000 rows took 2.6 s as Python-level ``rng.permutation`` calls)."""
+    n = y.shape[0]
+    out = np.zeros(n_perm, dtype=np.float64)  # Intentional float64: statistic vector, exact permutation ties
+    for b in prange(n_perm):
+        perm = seeded_permutation(n, base_seed + b)
+        yp = np.empty(n, dtype=np.int64)
+        for i in range(n):
+            yp[i] = y[perm[i]]
+        best = 0.0
+        for j in range(cand.shape[0]):
+            v = _mi_codes_njit(cand[j], n_x[j], yp, n_y)
+            if v > best:
+                best = v
+        out[b] = best
+    return out
 
 
 __all__ = ["CONFIRMED_ALPHA", "FALLBACK_CONFIRM_PERMUTATIONS", "FALLBACK_MAXT_PERMUTATIONS", "fallback_maxt_floor"]

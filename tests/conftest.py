@@ -563,6 +563,22 @@ def pytest_addoption(parser):
     )
 
 
+_CUDA_ENV_AT_START = {name: os.environ.get(name) for name in ("CUDA_VISIBLE_DEVICES", "MLFRAME_DISABLE_GPU")}
+
+
+def _restore_gpu_visibility_env() -> None:
+    """Put the GPU-visibility variables back to what the process started with.
+
+    Several benchmark modules under ``mlframe.feature_selection._benchmarks`` hide the GPU at import (``os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")``) for their own command-line run, and a test module
+    that imports one does it at COLLECTION, so every GPU test of the process then ran with the GPU switched off (``gpu_globally_disabled()``) and the device kernels answered ``None``: 80 GPU tests failed in a
+    whole-directory run and passed alone."""
+    for name, value in _CUDA_ENV_AT_START.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+
 def pytest_configure(config):
     """Wire ``--fast`` into the fast-mode env var and register conftest-private markers."""
     if config.getoption("--fast"):
@@ -983,6 +999,7 @@ def pytest_collection_finish(session):
     walking objects that were never garbage. Frozen objects are skipped by every later pass; a test's own garbage,
     including a cycle holding a large array, is still collected, so the OOM protection is unchanged.
     """
+    _restore_gpu_visibility_env()
     gc.collect()
     gc.freeze()
 

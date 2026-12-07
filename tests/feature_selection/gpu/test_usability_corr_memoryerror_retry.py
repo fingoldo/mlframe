@@ -36,7 +36,7 @@ def test_memoryerror_is_retried_on_the_device_with_smaller_blocks(monkeypatch):
         return real(*a, **k)
 
     monkeypatch.setattr(G, "batch_pair_usability_corr_cuda_warp", flaky)
-    monkeypatch.setattr(G, "_device_wins", lambda n: True)
+    monkeypatch.setattr(G, "_device_wins", lambda n, **_k: True)
     got, backend = G._dispatch_batch_pair_usability_corr_uncached(y, ops, pa, pb, forms)
     assert backend == "cuda_warp_blocked", backend
     np.testing.assert_allclose(got, cpu, rtol=0, atol=2e-5)
@@ -55,6 +55,6 @@ def test_other_errors_still_fall_back_to_the_cpu(monkeypatch):
         raise RuntimeError("driver fault")
 
     monkeypatch.setattr(G, "batch_pair_usability_corr_cuda_warp", broken)
-    monkeypatch.setattr(G, "_device_wins", lambda n: True)
+    monkeypatch.setattr(G, "_device_wins", lambda n, **_k: True)
     _got, backend = G._dispatch_batch_pair_usability_corr_uncached(y, ops, pa, pb, forms)
     assert backend == "cpu"

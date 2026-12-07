@@ -269,8 +269,10 @@ _PAIR_TILE_LIVE_ROWS = 5  # (rows, n) int64 buffers alive at once in a tile: va,
 
 
 def _pairs_per_tile(free_b: int, n: int, max_joint_card: int, n_pairs: int) -> int:
-    """Number of pairs one cupy tile may hold so its live (rows, n) int64 buffers stay within 35% of ``free_b`` bytes."""
-    budget = int(free_b * 0.35)
+    """Number of pairs one cupy tile may hold so its live (rows, n) int64 buffers fit ``free_b`` bytes with their margin."""
+    from mlframe.feature_selection.filters._device_budget import fit_bytes
+
+    budget = fit_bytes(free_b) // 3  # the per-pair figure lists the live buffers only; the scatter and the bincount of a tile need as much again
     bytes_per_pair = 8 * (_PAIR_TILE_LIVE_ROWS * n + max_joint_card)
     return min(n_pairs, max(1, budget // max(1, bytes_per_pair)))
 

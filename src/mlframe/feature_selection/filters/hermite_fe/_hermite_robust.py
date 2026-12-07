@@ -29,6 +29,7 @@ so the clean common case is byte-identical to legacy:
 The two gates are deliberately ORTHOGONAL knobs (a user can robustify the axis
 scale without changing the loss, or vice-versa) - not folded onto one flag.
 """
+
 from __future__ import annotations
 
 
@@ -59,6 +60,7 @@ _ROBUST_AXIS_MAX_FRAC = 0.20
 def _robust_axis_enabled() -> bool:
     """Default ON. ``MLFRAME_ROBUST_AXIS=0`` forces the legacy raw-scale path for replay / A-B compare."""
     import os as _os
+
     flag = _os.environ.get("MLFRAME_ROBUST_AXIS", "").strip().lower()
     return flag not in ("0", "false", "off", "no")
 
@@ -185,7 +187,106 @@ def heavy_tail_memo_scope() -> Iterator[None]:
                 _HEAVY_TAIL_MEMO["cache"] = None  # the outermost scope clears; an inner or concurrent one reuses the table
 
 
+#: Flags computed in one batch on the card, keyed by the content hash of the column (a miss runs the exact per-column gate below).
+_HEAVY_TAIL_FLAGS: "dict[tuple, bool]" = {}
+_HEAVY_TAIL_FLAGS_LOCK = _threading.Lock()
+#: Every flag the batch has computed, kept after a sweep drops ``_HEAVY_TAIL_FLAGS``: the next sweep over the same columns (another orth family of the same fit) restores its flags from here instead of
+#: uploading the columns again. The key is the content of the column, so a flag stays right for any array of these values; it is only read by the batch precompute, never by ``_detect_heavy_tail``.
+_HEAVY_TAIL_SEEN: "dict[tuple, bool]" = {}
+_HEAVY_TAIL_SEEN_MAX = 500_000
+
+
+def heavy_tail_flag_seen(x: np.ndarray) -> bool:
+    """Whether the batch has already computed the flag of a column with the content of ``x`` (an earlier sweep of this process): the precompute then restores it without the column going up."""
+    key = _heavy_tail_key(np.asarray(x))
+    with _HEAVY_TAIL_FLAGS_LOCK:
+        return key is not None and key in _HEAVY_TAIL_SEEN
+
+
+def precompute_heavy_tail_flags(columns: "list[np.ndarray]", device_stack: Any = None) -> int:
+    """Flags of every column in ``columns`` in ONE device batch (median and MAD per column on the card, the same gap test as the exact gate), kept in the cache for the per-column callers.
+
+    Selection-equivalent: the decision is the gap test of :func:`_detect_heavy_tail_numpy`; a column the batch cannot decide (too few finite values, a collapsed scale) is left for the exact gate.
+    ``device_stack``: the ``(len(columns), n)`` double-precision device matrix of the same columns, when the caller has them resident (the columns are then not uploaded again).
+    Returns the number of flags stored; 0 when no device is usable (the per-column gate then runs as before)."""
+    try:
+        import cupy as cp
+    except ImportError:
+        return 0
+    cols = [np.asarray(c) for c in columns]  # as given: the key is the dtype the per-column call sees
+    ok = [c for c in cols if c.ndim == 1 and c.size >= 8 and c.size == cols[0].size]
+    if not ok or len({c.size for c in ok}) != 1:
+        return 0
+    restored = 0
+    stack_rows = device_stack if (device_stack is not None and len(ok) == len(cols) and tuple(device_stack.shape) == (len(ok), ok[0].size)) else None
+    with _HEAVY_TAIL_FLAGS_LOCK:
+        todo = []
+        for i, c in enumerate(ok):
+            key = _heavy_tail_key(c)
+            if key is not None and key in _HEAVY_TAIL_SEEN:
+                _HEAVY_TAIL_FLAGS[key] = _HEAVY_TAIL_SEEN[key]
+                restored += 1
+            else:
+                todo.append(i)
+    if not todo:
+        return restored
+    if len(todo) < len(ok):
+        if stack_rows is not None:
+            stack_rows = stack_rows[cp.asarray(np.asarray(todo))]
+        ok = [ok[i] for i in todo]
+    try:
+        if stack_rows is not None:
+            X = stack_rows
+        else:
+            X = cp.asarray(np.stack([c if np.isfinite(c).all() else np.where(np.isfinite(c), c, np.nan) for c in ok]))
+        med = cp.nanmedian(X, axis=1, keepdims=True)
+        mad = cp.nanmedian(cp.abs(X - med), axis=1, keepdims=True) * 1.4826
+        dev = cp.abs(X - med)
+        thr = _ROBUST_AXIS_OUTER_K * mad
+        outer = dev > thr
+        bulk_edge = cp.where(outer | cp.isnan(dev), -cp.inf, dev).max(axis=1)
+        outer_min = cp.where(outer, dev, cp.inf).min(axis=1)
+        n_outer = outer.sum(axis=1)
+        finite_n = cp.isfinite(X).sum(axis=1)
+        trip = (n_outer > 0) & (n_outer <= _ROBUST_AXIS_MAX_FRAC * finite_n) & ((outer_min / cp.maximum(bulk_edge, 1e-12)) >= _ROBUST_AXIS_GAP) & (mad[:, 0] > 1e-12)
+        flags = cp.asnumpy(trip).astype(bool)
+        stored = 0
+        with _HEAVY_TAIL_FLAGS_LOCK:
+            for c, f in zip(ok, flags):
+                key = _heavy_tail_key(c) or _heavy_tail_key(np.ascontiguousarray(c))  # audit-exempt: default_via_or -- the left operand is None or a non-empty object, never a falsy value that should be kept
+                if key is not None:
+                    _HEAVY_TAIL_FLAGS[key] = bool(f)
+                    _HEAVY_TAIL_SEEN[key] = bool(f)
+                    stored += 1
+            if len(_HEAVY_TAIL_SEEN) > _HEAVY_TAIL_SEEN_MAX:
+                _HEAVY_TAIL_SEEN.clear()
+        return stored + restored
+    except Exception as exc:  # a device failure leaves the exact per-column gate in charge
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "heavy_tail_batch_failed", logging.WARNING, "heavy-tail flags: the batch failed (%s: %s); the per-column gate runs", type(exc).__name__, exc)
+        return 0
+
+
+def clear_heavy_tail_flags() -> None:
+    """Drop the batch flags once the column sweep that filled them is done."""
+    with _HEAVY_TAIL_FLAGS_LOCK:
+        _HEAVY_TAIL_FLAGS.clear()
+
+
 def _detect_heavy_tail(x: np.ndarray) -> bool:
+    """:func:`_detect_heavy_tail_exact`, answered from the batch cache when the column was precomputed."""
+    x = np.asarray(x)
+    if _HEAVY_TAIL_FLAGS:
+        with _HEAVY_TAIL_FLAGS_LOCK:
+            key = _heavy_tail_key(x)
+            hit = _HEAVY_TAIL_FLAGS.get(key) if key is not None else None
+        if hit is not None:
+            return hit
+    return _detect_heavy_tail_exact(x)
+
+
+def _detect_heavy_tail_exact(x: np.ndarray) -> bool:
     """Cheap per-column SPIKE-contamination gate (size-gated dispatcher). True iff a thin fraction of points sit beyond
     ``_ROBUST_AXIS_OUTER_K`` robust scales AND are separated from the bulk by a multiplicative GAP of >= ``_ROBUST_AXIS_GAP``.
 
@@ -296,6 +397,7 @@ def _robust_warp_fit_enabled() -> bool:
     for replay / A-B compare. Independent of ``MLFRAME_ROBUST_AXIS`` (orthogonal knob:
     axis-scale robustness vs loss robustness)."""
     import os as _os
+
     flag = _os.environ.get("MLFRAME_ROBUST_WARP_FIT", "").strip().lower()
     return flag not in ("0", "false", "off", "no")
 
@@ -332,7 +434,7 @@ def _robust_residual_scale(resid: np.ndarray) -> float:
     return s if s > 1e-12 else 1e-12
 
 
-def _huber_irls_lstsq(B: np.ndarray, y: np.ndarray, *, row_weight: np.ndarray | None = None) -> np.ndarray | None:
+def _huber_irls_lstsq_svd(B: np.ndarray, y: np.ndarray, *, row_weight: np.ndarray | None = None) -> np.ndarray | None:
     """Outlier-robust drop-in for :func:`_ols_lstsq`: solve ``min_c sum rho_Huber((y -
     B c)/s)`` via iteratively-reweighted least squares.
 
@@ -394,6 +496,76 @@ def _huber_irls_lstsq(B: np.ndarray, y: np.ndarray, *, row_weight: np.ndarray | 
     return np.ascontiguousarray(coef, dtype=np.float64)
 
 
+_NORMAL_MAX_CONDITION = 1e11  # condition of the weighted Gram matrix up to which the normal equations stand in for the SVD solve (squared design condition: about 3e5 of the design)
+_FALLBACK = object()  # the normal-equation loop hands the fit to the SVD loop
+
+
+def _solve_weighted_normal(G: np.ndarray, b: np.ndarray) -> "np.ndarray | None":
+    """Solution of ``G c = b`` for a weighted Gram matrix, or ``None`` when it is ill-conditioned (condition above ``_NORMAL_MAX_CONDITION``), singular or not finite: the SVD loop decides then."""
+    try:
+        if not np.isfinite(G).all() or np.linalg.cond(G) > _NORMAL_MAX_CONDITION:
+            return None
+        c = np.linalg.solve(G, b)
+    except np.linalg.LinAlgError:  # best-effort: a singular Gram hands the solve to the SVD loop, which is the documented contract
+        return None
+    return c if np.isfinite(c).all() else None
+
+
+def _huber_irls_normal(B: np.ndarray, y: np.ndarray, rw: "np.ndarray | None") -> "np.ndarray | object | None":
+    """The Huber IRLS loop of ``_huber_irls_lstsq_svd`` with the weighted re-solve done on the normal equations (two parallel njit passes and a ``d x d`` solve instead of an SVD of the scaled design).
+
+    Returns the coefficient vector, ``None`` for a non-finite fit, or ``_FALLBACK`` when any solve of the loop is ill-conditioned or fails (the SVD loop then runs from the start)."""
+    from numba import get_num_threads
+
+    from .._numba_utils_fe_kernels import huber_normal_njit, huber_residual_njit
+
+    nchunk = 4 * get_num_threads()
+    empty = np.empty(0)
+    # warm start: the host scales the rows by ``rw`` itself, so the normal equations carry ``rw ** 2``
+    G, b = huber_normal_njit(B, y, y, empty if rw is None else rw * rw, rw is not None, np.inf, nchunk)
+    coef = _solve_weighted_normal(G, b)
+    if coef is None:
+        return _FALLBACK
+    rw_arg = empty if rw is None else rw
+    for _ in range(_IRLS_MAX_ITER):
+        resid = huber_residual_njit(B, y, coef)
+        thr = _HUBER_C * _robust_residual_scale(resid)
+        G, b = huber_normal_njit(B, y, resid, rw_arg, rw is not None, thr, nchunk)
+        new = _solve_weighted_normal(G, b)
+        if new is None:
+            return _FALLBACK
+        if float(np.max(np.abs(new - coef))) <= _IRLS_TOL * (1.0 + float(np.max(np.abs(coef)))):
+            coef = new
+            break
+        coef = new
+    if not np.all(np.isfinite(coef)):
+        return None
+    return np.ascontiguousarray(coef, dtype=np.float64)  # Intentional float64: coefficient output of the double precision solve
+
+
+def _huber_irls_lstsq(B: np.ndarray, y: np.ndarray, *, row_weight: np.ndarray | None = None) -> np.ndarray | None:
+    """Outlier-robust drop-in for :func:`_ols_lstsq`: the Huber IRLS solve of ``y ~ B c`` (see :func:`_huber_irls_lstsq_svd` for the loop), the weighted re-solves on the normal equations by the njit passes
+    (3 to 10 times faster than the SVD of the scaled design at 4k to 400k rows), and the SVD loop itself when a Gram matrix is ill-conditioned (a near-collinear basis) or a solve fails.
+
+    Returns the coefficient vector, or ``None`` on a degenerate / non-finite solve (the caller then falls back to the OLS result)."""
+    # Intentional float64: least-squares solve (normal equations / IRLS) kept f64 for conditioning; the robust-fit gate depends on it
+    B64 = np.ascontiguousarray(B, dtype=np.float64)
+    # Intentional float64: same precision as the design block
+    y64 = np.ascontiguousarray(y, dtype=np.float64)
+    if B64.ndim != 2 or B64.shape[0] != y64.shape[0] or B64.shape[0] < B64.shape[1]:
+        return None
+    rw = None
+    if row_weight is not None:
+        # Intentional float64: row weights enter the normal equations, same precision as the SVD loop
+        rw = np.ascontiguousarray(row_weight, dtype=np.float64).reshape(-1)
+        if rw.shape[0] != y64.shape[0]:
+            rw = None
+    fitted = _huber_irls_normal(B64, y64, rw)
+    if fitted is _FALLBACK:
+        return _huber_irls_lstsq_svd(B, y, row_weight=row_weight)
+    return fitted  # type: ignore[return-value]
+
+
 def fit_basis_coef_robust(B: np.ndarray, y: np.ndarray, x_operand: np.ndarray, *, row_weight: np.ndarray | None = None) -> tuple:
     """Dispatcher: fit warp coefficients ``c`` for ``y ~ B c`` robustly IFF the
     operand column ``x_operand`` is heavy-tailed / outlier-contaminated and the robust
@@ -411,7 +583,9 @@ def fit_basis_coef_robust(B: np.ndarray, y: np.ndarray, x_operand: np.ndarray, *
     is byte-identical to legacy."""
     use_robust = _robust_warp_fit_enabled() and _detect_heavy_tail(np.asarray(x_operand))
     if use_robust:
-        coef = _huber_irls_lstsq(B, y, row_weight=row_weight)
+        from ._hermite_robust_ktc import huber_irls_auto
+
+        coef = huber_irls_auto(B, y, row_weight)
         if coef is not None:
             return coef, True, _robust_lo_hi(np.asarray(x_operand))
     # Clean column, gate off, or robust solve failed -> legacy OLS (byte-identical).

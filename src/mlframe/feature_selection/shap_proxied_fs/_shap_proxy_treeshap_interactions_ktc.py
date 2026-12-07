@@ -14,7 +14,9 @@ from typing import Any
 
 import numpy as np
 
-from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_ktc import make_sweep_ensemble, numba_gpu_sweep
+from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_ktc import numba_gpu_sweep
+
+from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_ktc import make_sweep_ensemble
 
 logger = logging.getLogger(__name__)
 
@@ -88,12 +90,12 @@ def _register() -> Any:
 _SPEC: Any = _register()
 
 
-def use_gpu(cells: int, trees: int) -> bool:
+def use_gpu(cells: int, trees: int, *, operands: object = None) -> bool:
     """Whether an interaction tensor of ``cells`` = rows x features^2 cells from ``trees`` trees goes to the device kernel: the per-host tuning cache, else the cell floor."""
     if _SPEC is None:
         return _fallback(cells, trees) == "gpu"
     try:
-        return bool(str(_SPEC.choose(cells=int(cells), trees=int(trees))) == "gpu")
+        return bool(str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), cells=int(cells), trees=int(trees))) == "gpu")
     except Exception as exc:
         logger.debug("shap_proxy_treeshap_interactions_backend: KTC choose() failed (%s); cell floor", exc)
         return _fallback(cells, trees) == "gpu"

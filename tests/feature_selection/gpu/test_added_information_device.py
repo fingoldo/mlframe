@@ -32,7 +32,7 @@ def test_p_values_equal_the_host(monkeypatch):
     """Forcing the device on, every candidate's p-value equals added_information_p (the wide one has a table over the limit and goes to the host)."""
     _needs_gpu()
     cands, s, t = _data()
-    monkeypatch.setattr(g, "added_device_chosen", lambda n, k: True)
+    monkeypatch.setattr(g, "added_device_chosen", lambda n, k, **_k: True)
     got = g.added_information_p_many(cands, s, t)
     want = [added_information_p(c, s, t) for c in cands]
     got_a, want_a = np.asarray(got, dtype=float), np.asarray(want, dtype=float)

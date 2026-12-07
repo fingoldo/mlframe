@@ -610,6 +610,7 @@ def _top_mi_num_cols(
     num_cols = [c for c in num_cols if c in X.columns]
     if len(num_cols) <= max_cols:
         return list(num_cols)
+    from ._fe_frame_device_store import mi_block
     from ._orthogonal_univariate_fe import _mi_classif_batch
     from ._unified_fe_gate import _coerce_y_classes
 
@@ -627,7 +628,7 @@ def _top_mi_num_cols(
         mi = hit[1]
     else:
         for start in range(0, len(num_cols), width):
-            block = X[num_cols[start : start + width]].to_numpy(dtype=_crit_np_dtype())
+            block = mi_block(X, num_cols[start : start + width], _crit_np_dtype())
             mi[start : start + block.shape[1]] = np.asarray(_mi_classif_batch(block, y_bin, nbins=10), dtype=_crit_np_dtype())
         if memo is not None:
             import weakref

@@ -16,13 +16,14 @@ import contextlib
 import logging
 import os
 import time
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .. import _stage_ledger as stage_ledger
 from .._fe_plan import plan
 from .._fe_plan._durations import StageDurationStore, get_store, stage_seconds
 from .._fe_plan._machines import MachineFacts, StageSpec, build_stage_model, decision_rows, device_of, plan_waves, probe_machine
 from ._fe_stage_dispatch import StageDispatcher
+from ._fe_stage_dispatch import concurrent_scale
 from ._fe_stage_concurrency import STAGE_VRAM_WEIGHTS, STAGE_WEIGHTS, merge_stage_state, private_copy, run_stages_concurrently, snapshot
 
 logger = logging.getLogger(__name__)
@@ -76,6 +77,29 @@ def _plan_report(group: str, first: Any, replans: int, stages: "dict[str, dict[s
     )
 
 
+def _slot_budgets(machines: Sequence[str], demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float]) -> "list[int | None]":
+    """The pool budget of every stage's device slot: its planned memory demand scaled by what the stages that can run together leave of the card (``None`` for a host stage).
+
+    The memory of a card used to be split among all the stages placed on it, but the dispatcher runs a few of them at a time (cores and the interpreter lock bound it), so each pool got a fraction of what it
+    may use and a stage that needed a 120 MB block beside 240 MB it held ran out of memory and fell back to the host."""
+    out: "list[int | None]" = []
+    for m, d in zip(machines, demands):
+        dev = device_of(m)
+        if dev is None:
+            out.append(None)
+            continue
+        res = f"vram{dev}"
+        group = [dd for mm, dd in zip(machines, demands) if mm == m]
+        out.append(int(float(d.get(res, 0.0)) * concurrent_scale(group, capacity, res)))
+    return out
+
+
+def _store_name(group: str, spec: StageSpec) -> str:
+    """The store key of a stage: its group and name, plus its input placement when the inputs start on the device (a wall measured with resident inputs holds no upload, so it is kept apart)."""
+    base = f"{group}:{spec.name}"
+    return base if spec.input_residency == "host" else f"{base}<{spec.input_residency}"
+
+
 def run_planned_lanes(
     lanes: Sequence[Callable[[Any], Any]],
     specs: Sequence[StageSpec],
@@ -101,7 +125,7 @@ def run_planned_lanes(
 
         def seconds(spec: StageSpec, kind: str) -> "tuple[float, str]":
             """The stage's planned wall from the store, a KTC prior or its reference."""
-            return stage_seconds(f"{group}:{spec.name}", kind, rows, cols, spec.reference_s, store=st)
+            return stage_seconds(_store_name(group, spec), kind, rows, cols, spec.reference_s, store=st)
 
         model = build_stage_model(specs, fx, rows=rows, cols=cols, vram_rows=vram_rows, seconds=seconds)
         current = plan(model.instance, time_limit_s=PLAN_TIME_LIMIT_S)
@@ -112,6 +136,7 @@ def run_planned_lanes(
     sources = dict(model.sources)
     epoch0 = time.time()
     walls: "dict[int, tuple[float, float]]" = {}
+    durations: "dict[int, float]" = {}
     index = {n: i for i, n in enumerate(names)}
     by_task = model.instance.by_name()
     placements = [current.placements[n] for n in names]
@@ -121,6 +146,7 @@ def run_planned_lanes(
     planned_waves = [[names[i] for i in w] for w in plan_waves(list(current.placements.values()), names)]
     demands = [next((dict(m.demand) for m in by_task[n].modes if m.machine == machines[i]), {}) for i, n in enumerate(names)]
     dispatcher = StageDispatcher(order, demands, model.instance.capacity)
+    budgets = _slot_budgets(machines, demands, model.instance.capacity)
 
     def timed(i: int, gate: bool) -> Callable[[Any], Any]:
         """Lane ``i`` with its epoch start and end recorded; ``gate`` makes it wait for its turn in the dispatcher first (the start is taken after the wait: the wall is the stage's work)."""
@@ -130,10 +156,12 @@ def run_planned_lanes(
             if gate:
                 dispatcher.enter(i)
             t0 = time.time()
+            p0 = time.perf_counter()
             try:
                 return lanes[i](holder)
             finally:
                 walls[i] = (t0, time.time())
+                durations[i] = time.perf_counter() - p0  # the wall from the monotonic clock: time.time() steps by ~15 ms on Windows and reads 0 for a short lane
                 if gate:
                     dispatcher.leave(i)
 
@@ -148,6 +176,7 @@ def run_planned_lanes(
             vram_weights=[float(specs[i].vram_mb) for i in range(len(lanes))],
             n_rows=int(rows),
             devices=[device_of(m) for m in machines],
+            budgets=budgets,
         )
     if outs is None:
         outs = []
@@ -161,7 +190,7 @@ def run_planned_lanes(
         t0, t1 = walls[i]
         pl = placements[i]
         kind = "cpu" if device_of(machines[i]) is None else "gpu"
-        st.record(f"{group}:{n}", kind, t1 - t0, rows, cols)
+        st.record(_store_name(group, specs[i]), kind, durations.get(i, t1 - t0), rows, cols)
         stages[n] = {
             "stage": n,
             "machine": machines[i],

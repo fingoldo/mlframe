@@ -560,7 +560,8 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
             # the columns are fingerprinted in place by one parallel pass over the matrix (a copy of each strided column cost more than the scoring it saves)
             import numba
 
-            from ._numba_utils_root_decision import column_fingerprints, column_fingerprints_numpy
+            from ._column_fingerprints_ktc import column_fingerprints_auto as column_fingerprints
+            from ._numba_utils_root_decision import column_fingerprints_numpy
 
             raw = np.ascontiguousarray(X_cols).view(np.uint32 if X_cols.dtype.itemsize == 4 else np.uint64)
             fp = column_fingerprints_numpy(raw) if numba.config.DISABLE_JIT else column_fingerprints(raw)

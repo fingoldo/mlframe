@@ -94,7 +94,7 @@ def relax_mrmr_score(
         # The interaction term is already signed (synergy rewarded, redundancy penalised); a negative alpha used to be silently
         # treated as 0 (the term skipped), indistinguishable from alpha=0.
         raise ValueError(f"relax_mrmr_score: alpha must be >= 0; got {alpha!r}.")
-    from ._bur_term import _mi_pair_njit  # reuse the 2-var plug-in MI kernel
+    from ._bur_term_ktc import mi_pair_auto  # the 2-var plug-in MI, on the side the kernel-tuning cache picks
 
     # Guard against out-of-range / -1-sentinel codes: the njit kernels index joint[x[i], y[i], z[i]] directly, so a
     # negative sentinel wraps to the last bin and an over-range code writes out of bounds (silent corruption). PID
@@ -129,7 +129,7 @@ def relax_mrmr_score(
         _k_sel_max = max(K_sel)
         check_joint_cardinality(K_x, _k_sel_max, _k_sel_max, what="relax_mrmr_score")
     # Relevance I(X; Y).
-    relevance = _mi_pair_njit(x_int, y_int, K_x, K_y)
+    relevance = mi_pair_auto(x_int, y_int, K_x, K_y)
     if n_S == 0:
         return float(relevance)
     # Pairwise redundancy (1/|S|) sum_j I(X; X_j): marginal MI between the candidate and each already-selected feature.
@@ -137,7 +137,7 @@ def relax_mrmr_score(
     sel_int = [np.asarray(col, dtype=np.int64) for col in selected_cols]
     pair_red = 0.0
     for j in range(n_S):
-        pair_red += _mi_pair_njit(x_int, sel_int[j], K_x, K_sel[j])
+        pair_red += mi_pair_auto(x_int, sel_int[j], K_x, K_sel[j])
     pair_red /= float(n_S)
     # 3-way interaction-information correction: alpha / C(|S|,2) * sum_{i<j} II(X; Z_i; Z_j),
     # where II = I(X; Z_i; Z_j | Y) - I(X; Z_i; Z_j) and each co-information is decomposed as

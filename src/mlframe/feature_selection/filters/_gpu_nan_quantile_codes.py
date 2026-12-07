@@ -14,18 +14,18 @@ import logging
 from typing import Any
 
 import numpy as np
+from ._device_budget import fit_items
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
 _BYTES_PER_COLUMN_ROW = 40  # Intentional float64: float64 block, its sorted copy, the sort workspace and the comparison temporaries
-_BUDGET_FRACTION = 0.2
 _COMPARE_COLUMNS = 8
 
 
 def _block_columns(cp: Any, n_rows: int, n_cols: int) -> int:
-    """Columns per block that the memory pool can still hold at ``_BUDGET_FRACTION`` (at least 4)."""
+    """Columns per block that the memory pool can still hold (at least 4)."""
     try:
         from ._device_sort_safe import device_room
 
@@ -33,7 +33,7 @@ def _block_columns(cp: Any, n_rows: int, n_cols: int) -> int:
     except Exception as exc:
         log_throttle(logger, "_gpu_nan_quantile_codes.except_33", logging.INFO, "nan quantile codes: free memory unknown (%s)", exc)
         return 16
-    return int(max(4, min(n_cols, (_BUDGET_FRACTION * room) // (_BYTES_PER_COLUMN_ROW * max(1, n_rows)))))
+    return max(4, fit_items(room, _BYTES_PER_COLUMN_ROW * max(1, n_rows), n_cols, slack=5.0))
 
 
 def nan_aware_quantile_codes_gpu(cand: Any, nbins: int) -> Any:

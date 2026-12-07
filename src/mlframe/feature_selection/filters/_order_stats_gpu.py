@@ -173,12 +173,12 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
     _SPEC = None
 
 
-def order_device_chosen(n_rows: int) -> bool:
+def order_device_chosen(n_rows: int, *, operands: object = None) -> bool:
     """Whether the order statistics of ``n_rows`` rows are made on the device: the per-host cache by the row count, else the ``DEVICE_FALLBACK_ROWS`` floor."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         log_throttle(logger, "order_stats.choose_failed", logging.WARNING, "order_stats_backend: KTC choose() failed (%s: %s); the %d-row floor decides", type(exc).__name__, exc, DEVICE_FALLBACK_ROWS)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -186,7 +186,7 @@ def order_device_chosen(n_rows: int) -> bool:
 
 def order_stats_dispatch(inverse: np.ndarray, y: np.ndarray, counts: np.ndarray, wanted: Sequence[str], trim_frac: float) -> "tuple[np.ndarray, ...] | None":
     """The seven raw per-category arrays from the device when the tuned choice says so and a device is usable, else ``None`` (the host sort and sweep run); a device fault returns ``None`` with a throttled warning."""
-    if int(y.shape[0]) and order_device_chosen(int(y.shape[0])):
+    if int(y.shape[0]) and order_device_chosen(int(y.shape[0]), operands=(y,)):
         try:
             from ._gpu_policy import cuda_available_for_run
 

@@ -67,4 +67,25 @@ class StageDispatcher:
             self._cond.notify_all()
 
 
-__all__ = ["StageDispatcher"]
+def concurrent_scale(demands: Sequence[Mapping[str, float]], capacity: Mapping[str, float], resource: str, max_stages: int = 14) -> float:
+    """How far the ``resource`` demands can be scaled up with every set of stages the dispatcher can run together still within the capacity of the resource: ``capacity / (largest total demand of such a set)``, at least 1.
+
+    A set runs together when its summed demands fit the capacities of every resource (the dispatcher's own rule; a stage that fits nowhere alone runs alone). Budgets of the device memory split among all
+    the stages of a group, instead of the stages that can overlap, left each stage a third of the memory it may use."""
+    n = len(demands)
+    cap = float(capacity.get(resource, 0.0))
+    if n == 0 or n > max_stages or cap <= 0.0:
+        return 1.0
+    best = max((float(d.get(resource, 0.0)) for d in demands), default=0.0)
+    for mask in range(1, 1 << n):
+        members = [i for i in range(n) if mask >> i & 1]
+        used: "dict[str, float]" = {}
+        for i in members:
+            for r, a in demands[i].items():
+                used[r] = used.get(r, 0.0) + float(a)
+        if all(used.get(r, 0.0) <= float(capacity.get(r, 0.0)) + _EPS for r in used):
+            best = max(best, used.get(resource, 0.0))
+    return max(1.0, cap / best) if best > 0.0 else 1.0
+
+
+__all__ = ["StageDispatcher", "concurrent_scale"]

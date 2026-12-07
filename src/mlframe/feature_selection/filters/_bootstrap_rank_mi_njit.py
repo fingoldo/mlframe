@@ -21,6 +21,7 @@ from numba import njit, prange
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 from ._cache_release import register_cache_releaser
+from ._fe_frame_device_store import select_columns
 
 __all__ = ["bootstrap_rank_mi"]
 
@@ -387,7 +388,7 @@ def _tied_on_device(arr: np.ndarray, prep: dict, n_bins: int, n_rep: int) -> "tu
         with parallel_kernel_entry(), _memory_capped_threads(int(bits_block.shape[0])):
             return dense_ranks_f32(bits_block, _tile_for(int(bits_block.shape[1]), int(bits_block.shape[0])))
 
-    return tied_replicate_mi_stream(np.ascontiguousarray(arr).view(np.uint32), prep, n_bins, _ranks)
+    return tied_replicate_mi_stream(np.ascontiguousarray(arr).view(np.uint32), prep, n_bins, _ranks, source=arr)
 
 
 def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray]", n_bins: int, try_tied_device: bool = True) -> "tuple[np.ndarray, np.ndarray]":
@@ -422,13 +423,13 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
     if try_tied_device and arr.dtype == np.float32 and arr.shape[1] > 0:
         from ._bootstrap_rank_mi_tied_gpu import use_device_tied
 
-        if use_device_tied(n):
+        if use_device_tied(n, operands=(arr,)):
             tied = _tied_on_device(arr, prep, int(n_bins), n_rep)
             if tied is not None:
                 mi_t, done_t, ok_t = tied
                 rest = np.flatnonzero(ok_t & ~done_t)
                 if rest.size:
-                    mi_r, ok_r = bootstrap_rank_mi(np.ascontiguousarray(arr[:, rest]), y, rep_rows, n_bins, try_tied_device=False)
+                    mi_r, ok_r = bootstrap_rank_mi(select_columns(arr, rest), y, rep_rows, n_bins, try_tied_device=False)
                     mi_t[:, rest] = mi_r
                     ok_t[rest] = ok_r
                 return mi_t, ok_t
@@ -436,7 +437,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
     if arr.dtype == np.float32:
         from ._bootstrap_rank_mi_gpu import distinct_walk_gpu, use_device_walk
 
-        if use_device_walk(n):
+        if use_device_walk(n, operands=(arr,)):
             on_device = distinct_walk_gpu(arr, prep, int(n_bins))  # the fully distinct finite columns; the others stay on the host walk below
             if on_device is not None:
                 mi_dev, done = on_device
@@ -445,7 +446,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
                 rest = np.flatnonzero(~done)
                 counts_t, cum = prep["counts_t"], prep["cum"]
                 with parallel_kernel_entry(), _memory_capped_threads(n):
-                    mi_rest, ok_rest = _bootstrap_rank_mi_f32(np.ascontiguousarray(arr[:, rest]).view(np.uint32), y_codes, n_classes, idx, lens, binpos, counts_t, cum, int(n_bins), _tile_for(int(rest.size), n))
+                    mi_rest, ok_rest = _bootstrap_rank_mi_f32(select_columns(arr, rest).view(np.uint32), y_codes, n_classes, idx, lens, binpos, counts_t, cum, int(n_bins), _tile_for(int(rest.size), n))
                 mi_dev[:, rest] = mi_rest
                 done[rest] = np.asarray(ok_rest)
                 return mi_dev, done

@@ -57,6 +57,7 @@ def test_the_flags_inside_the_window_are_the_full_tests_and_the_loop_ends_sooner
 def test_the_window_saves_permutations_when_only_far_columns_sit_near_the_threshold(monkeypatch):
     """Strong leaders with weaker columns near the threshold below them: the full test runs on for the weak ones, the windowed test stops once the leaders are certain."""
     cols, y = _family(7, graded=14, top=0.45, bottom=0.04)
+    monkeypatch.setenv("MLFRAME_FAMILY_GATE_UPLOAD", "0")  # this test is about the host gate: host code batches would otherwise go to the device gate
     drawn = _count_permutations(monkeypatch)
     full = gate.family_pass_batches(cols, y, alpha=0.01, n_perm=1999, seed=7)
     drawn_full = sum(drawn)

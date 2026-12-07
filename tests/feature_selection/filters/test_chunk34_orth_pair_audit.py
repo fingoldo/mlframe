@@ -210,7 +210,7 @@ def test_uplift_resident_gpu_failure_is_warned(monkeypatch, caplog):
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _uplift_univariate_resident as ur
 
     monkeypatch.setattr(_gpu_strict_fe, "fe_gpu_device_born_uplift_univariate_enabled", lambda: True)
-    monkeypatch.setattr(xb, "crossbasis_device_chosen", lambda n: True)
+    monkeypatch.setattr(xb, "crossbasis_device_chosen", lambda n, **_k: True)
     monkeypatch.setattr(xb, "_product_mi_blocked", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("device fault")))
     _fake_cupy(monkeypatch)
     raw = pd.DataFrame({"a": np.arange(50, dtype=np.float64)})

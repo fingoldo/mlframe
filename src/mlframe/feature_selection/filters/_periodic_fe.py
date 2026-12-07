@@ -70,13 +70,13 @@ if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
 try:
-    from numba import njit
+    from numba import njit, prange
 except ImportError:  # pragma: no cover - numba is a hard dep in practice
-    from mlframe._numba_fallback import njit
+    from mlframe._numba_fallback import njit, prange
 
 
 # op codes for the fused kernel: 0=mod, 1=sin, 2=cos
-@njit(cache=True, nogil=True)
+@njit(cache=True, nogil=True, parallel=True)
 def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     """Fused single-pass modular transform: residue ``x mod p`` (op 0), or
     ``sin``/``cos`` of its phase (ops 1/2), with NaN/inf -> 0. Replaces the
@@ -87,7 +87,7 @@ def _modular_njit(arr: np.ndarray, p: float, op_code: int) -> np.ndarray:
     n = arr.size
     out = np.empty(n, dtype=np.float64)  # Intentional float64: numba kernel body, dtype fixed at compile time (crit helper is not callable under njit)
     k = 2.0 * math.pi / p
-    for i in range(n):
+    for i in prange(n):
         v = arr[i]
         if not np.isfinite(v):
             out[i] = 0.0
@@ -475,10 +475,6 @@ def _gate_first_enabled() -> bool:
     return os.environ.get("MLFRAME_MODULAR_GATE_FIRST", "1").strip().lower() in ("1", "true", "on", "yes")
 
 
-_STREAM_FAMILY_BYTES = 256 * 1024 * 1024  # a family with more codes than this is tested group by group, its codes regenerated on demand instead of held
-_STREAM_GROUP_BYTES = 192 * 1024 * 1024  # codes of one group of the streamed family test
-
-
 def _chunk_family_codes(X, cs, periods, nbins, family_elements):
     """``(names, codes, nx)`` of the modular candidates of the source columns ``cs``: the codes are one row per candidate. The device pool when it applies, else the host pool."""
     from ._family_maxt_gate import family_codes_of_rows as _candidate_codes
@@ -492,6 +488,23 @@ def _chunk_family_codes(X, cs, periods, nbins, family_elements):
         return [], None, None
     cc, nx = _candidate_codes(eng_values, nbins)
     return eng_names, cc, nx
+
+
+_STACKED_GROUP_FOOTPRINT = 3.5  # the kernels hold about this many times a stacked group's bytes
+_STREAM_HOST_SHARE = 0.25  # the share of the free host RAM a streamed group's footprint may take
+
+
+def _stream_family_limit() -> int:
+    """Bytes of codes (one int8 per candidate and row) above which the family is tested group by group, its codes regenerated on demand: what the host can hold of them, :func:`_held_codes_budget`
+    (an eighth of the free host RAM). Read when the family is planned, so it follows the memory free at that moment, not a constant."""
+    return _held_codes_budget()
+
+
+def _stream_group_bytes() -> int:
+    """Bytes of codes of one group of the host-streamed family test: the group's kernel footprint (``_STACKED_GROUP_FOOTPRINT`` times its bytes) takes at most ``_STREAM_HOST_SHARE`` of the free host RAM."""
+    from ._orthogonal_univariate_fe._streamed_gpu_mi import _host_free_bytes
+
+    return max(1, int(_STREAM_HOST_SHARE * _host_free_bytes() / _STACKED_GROUP_FOOTPRINT))
 
 
 def _held_codes_budget() -> int:
@@ -598,14 +611,53 @@ def _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=True):
     return cols_buf, filled, nxs, names, kept_sources, source_of
 
 
+def _collect_family_layout(X, src_cols, chunk, periods):
+    """``(chunk_rows, nxs, names, kept_sources, source_of)`` of the family as :func:`_collect_family_codes` returns them for a streamed family, without generating any code: the candidate names follow from the
+    numeric source columns and the periods (``nxs`` is empty, the streamed test does not read it)."""
+    periods_pos = [float(p) for p in periods if float(p) > 0.0]
+    names: list = []
+    kept_sources: list = []
+    source_of: dict = {}
+    chunk_rows: list = []
+    for c0 in range(0, len(src_cols), chunk):
+        cs = list(_numeric_cols(X, list(src_cols[c0 : c0 + chunk])))
+        if not cs or not periods_pos:
+            continue
+        chunk_rows.append((c0 // chunk, len(cs) * 3 * len(periods_pos)))
+        for c in cs:
+            for p in periods_pos:
+                for op in ("mod", "sin", "cos"):
+                    nm = engineered_name_modular(c, p, op)
+                    names.append(nm)
+                    source_of[nm] = str(c)
+        kept_sources.extend(cs)
+    return chunk_rows, [], names, kept_sources, source_of
+
+
+def _modular_family_on_device(X, src_cols, periods) -> bool:
+    """Whether the codes of the whole modular family are made on the device (the streamed family then needs no host codes to learn its layout)."""
+    from ._modular_codes_gpu import _device_applies
+
+    periods_pos = [float(p) for p in periods if float(p) > 0.0]
+    try:
+        return bool(_device_applies(X, list(_numeric_cols(X, list(src_cols))), periods_pos, len(src_cols) * 3 * len(periods_pos) * len(X)))
+    except Exception as exc:
+        log_throttle(logger, "periodic_fe_modular_device_probe_failed", logging.WARNING, "modular family device probe failed (%s: %s); host codes", type(exc).__name__, exc)
+        return False
+
+
 def _stream_family_flags(X, y, src_cols, chunk, periods, nbins, chunk_rows, seed) -> np.ndarray:
     """The family test over every modular candidate with the codes regenerated group by group: the flags are those of ``family_maxt_pass_codes`` on the stacked codes."""
     from ._family_maxt_gate import FAMILY_MAXT_PERMUTATIONS
+    from ._family_maxt_gate_modular_device import family_flags_modular_device
     from ._family_maxt_stream import family_pass_columns_streamed
 
+    on_device = family_flags_modular_device(X, y, src_cols, periods, nbins, seed, sum(count for _k, count in chunk_rows))
+    if on_device is not None:
+        return on_device
     chunks = _ModularChunks(X, src_cols, chunk, periods, nbins, np.int8 if int(nbins) <= 127 else np.int16)
     mats = [_LazyCandidate(chunks, k, r) for k, count in chunk_rows for r in range(count)]
-    return family_pass_columns_streamed(mats, y, 0.01, FAMILY_MAXT_PERMUTATIONS, seed, _STREAM_GROUP_BYTES)
+    return family_pass_columns_streamed(mats, y, 0.01, FAMILY_MAXT_PERMUTATIONS, seed, _stream_group_bytes())
 
 
 def _hybrid_modular_fe_gate_first(X, y, src_cols, chunk, periods, top_k, n_boot, sample_fraction, seed, nbins, min_uplift_lcb):
@@ -622,8 +674,16 @@ def _hybrid_modular_fe_gate_first(X, y, src_cols, chunk, periods, top_k, n_boot,
     if not any(float(p) > 0.0 for p in periods):
         return X.copy(deep=False), pd.DataFrame()
     periods_pos = [float(p) for p in periods if float(p) > 0.0]
-    stream_family = len(src_cols) * 3 * len(periods_pos) * len(X) > _STREAM_FAMILY_BYTES  # one int8 code per candidate and row
-    cols_buf, filled, nxs, names, kept_sources, source_of = _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=not stream_family)
+    stream_family = len(src_cols) * 3 * len(periods_pos) * len(X) > _stream_family_limit()  # one int8 code per candidate and row
+    import os
+
+    drops_copies = os.environ.get("MLFRAME_MODULAR_DROP_COPIES", "0").strip().lower() in ("1", "true", "on", "yes")  # the candidate count then differs from the layout's: only a streamed family tolerates that
+    on_device = (stream_family or not drops_copies) and _modular_family_on_device(X, src_cols, periods)  # the family test on the device generates, codes and scores the candidates without a host copy, whatever the family's size
+    if on_device:
+        filled, nxs, names, kept_sources, source_of = _collect_family_layout(X, src_cols, chunk, periods)
+        cols_buf = None
+    else:
+        cols_buf, filled, nxs, names, kept_sources, source_of = _collect_family_codes(X, src_cols, chunk, periods, nbins, keep_codes=not stream_family)
     base_parts: list = []
     if not names or not kept_sources:
         return X.copy(deep=False), pd.DataFrame()
@@ -634,7 +694,7 @@ def _hybrid_modular_fe_gate_first(X, y, src_cols, chunk, periods, top_k, n_boot,
         base_parts.append(pd.DataFrame({"baseline_mi_lcb": baseline_lcb_by_bootstrap_mi(X[block], y, n_boot=n_boot, sample_fraction=sample_fraction, seed=seed, nbins=nbins)}, copy=False))
     base = pd.concat(base_parts, ignore_index=True)
     noise_floor = _modular_noise_floor(base)
-    if stream_family:
+    if stream_family or on_device:
         fam_ok = _stream_family_flags(X, y, src_cols, chunk, periods, nbins, filled, seed)
     else:
         if cols_buf is None:

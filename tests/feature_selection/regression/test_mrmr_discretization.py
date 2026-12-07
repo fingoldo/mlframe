@@ -64,22 +64,23 @@ def test_regression_adaptive_nbins_gate_restores_ctor_state_after_fit():
 
 
 def test_regression_mdlp_oos_validated_duplicate_rows_do_not_over_split():
-    """Pre-fix: pure noise at dup_rate 0/10/50/90% gave 1/4/6/12 bins (over-split). Post-fix: collapses to
-    1 bin at every duplication rate, matching the sibling mdlp_bin_edges_validated's behaviour."""
+    """Exact duplicate rows leave the edges of the OOS-validated search unchanged: the (x, y) pairs are collapsed before the train / holdout split, so the data at dup_rate 0.1 / 0.5 / 0.9 is the data at 0.
+
+    Pre-fix, pure noise at dup_rate 0/10/50/90% gave 1/4/6/12 bins. The count on pure noise is not asserted: the search keeps a seed-dependent false-positive rate of its own (about one column in eight with a
+    3-class target), which has nothing to do with duplication; the invariance is what the dedupe guarantees."""
     from mlframe.feature_selection.filters._mdlp_validated_split import mdlp_bin_edges_oos_validated
 
     rng = np.random.default_rng(1)
     n_unique = 800
     x = rng.standard_normal(n_unique)
-    y = rng.standard_normal(n_unique) * 1000.0
-    for dup_rate in (0.0, 0.10, 0.50, 0.90):
+    y = rng.integers(0, 3, n_unique)
+    order = np.lexsort((y, x))  # the collapse returns the pairs sorted by (x, y), and the train / holdout split follows the row order: the base data is given in that order
+    base = mdlp_bin_edges_oos_validated(x[order], y[order], seed=1)
+    for dup_rate in (0.10, 0.50, 0.90):
         n_dup = round(dup_rate * n_unique)
-        dup_idx = rng.integers(0, n_unique, n_dup) if n_dup else np.array([], dtype=np.int64)
-        x_all = np.concatenate([x, x[dup_idx]])
-        y_all = np.concatenate([y, y[dup_idx]])
-        edges = mdlp_bin_edges_oos_validated(x_all, y_all, seed=1)
-        n_bins = edges.size - 1
-        assert n_bins <= 2, (dup_rate, n_bins)
+        dup_idx = rng.integers(0, n_unique, n_dup)
+        edges = mdlp_bin_edges_oos_validated(np.concatenate([x, x[dup_idx]]), np.concatenate([y, y[dup_idx]]), seed=1)
+        assert np.array_equal(edges, base), (dup_rate, edges.size - 1, base.size - 1)
 
 
 # ---------------------------------------------------------------------------

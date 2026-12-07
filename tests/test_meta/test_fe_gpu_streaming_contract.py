@@ -118,3 +118,12 @@ def test_every_carved_module_is_still_in_its_parent_and_the_family_has_one_verdi
         for child in children:
             assert not carved_family_problems(child), (parent, child, carved_family_problems(child))
     assert carved_family_problems("not_a_carved_module") == []
+
+
+def test_column_entry_builder_registers_a_kernel_tuner():
+    """``column_entry(`` counts as a tuner registration in the contract because the builder registers a ``kernel_tuner(`` entry: pin that it still does."""
+    from mlframe.feature_selection._benchmarks.fe_gpu_coverage_inventory import KTC_REGISTRATION, module_text
+
+    builder = module_text("_ktc_entry")
+    assert builder is not None and "kernel_tuner(" in builder and "host_device_sweep(" in builder
+    assert KTC_REGISTRATION.search("_SPEC, _auto = column_entry(__name__, 'k', host, dev, inputs, rows)")

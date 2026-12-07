@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from typing import cast
 import logging
-from typing import Callable, Iterable, Iterator, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 
 import numpy as np
 from ._fe_frame_ops import fe_frame_from_columns
@@ -56,6 +56,7 @@ __all__ = [
     "BINARY_TRANSFORMS",
     "TRIG_BOUNDED_TRANSFORMS",
     "iter_candidates",
+    "generate_mi_greedy_features_resident",
     "generate_mi_greedy_features",
     "greedy_mi_fe_construct",
     "greedy_mi_fe_construct_with_recipes",
@@ -384,10 +385,11 @@ def _materialise_candidate(
         elif len(src_cols) == 2:
             a = _col(src_cols[0])
             b = _col(src_cols[1])
-            fn_b = BINARY_TRANSFORMS.get(tname)
-            if fn_b is None:
+            if tname not in BINARY_TRANSFORMS:
                 return None
-            out = fn_b(a, b)
+            from ._mi_greedy_fe_ktc import binary_transform_auto
+
+            out = binary_transform_auto(a, b, tname)
         else:
             return None
     except Exception as exc:
@@ -400,6 +402,158 @@ def _materialise_candidate(
         )
         return None
     return _zero_nonfinite(np.asarray(out, dtype=_crit_np_dtype()))
+
+def _candidate_specs(candidates: Iterable[tuple[tuple[str, ...], str]]) -> list[tuple[str, tuple[str, ...], str]]:
+    """``(name, source columns, transform)`` of every candidate, in order, the first of equal names kept; a candidate over neither one nor two columns is skipped."""
+    specs: list[tuple[str, tuple[str, ...], str]] = []
+    seen_names: set[str] = set()
+    for src_cols, tname in candidates:
+        if len(src_cols) == 1:
+            name = engineered_name_unary(src_cols[0], tname)
+        elif len(src_cols) == 2:
+            name = engineered_name_binary(src_cols[0], src_cols[1], tname)
+        else:
+            continue
+        if name in seen_names:
+            continue
+        seen_names.add(name)
+        specs.append((name, src_cols, tname))
+    return specs
+
+
+class LazyCandidateFrame:
+    """The engineered candidates of :func:`generate_mi_greedy_features_resident`: the names and the parsed specs are known, the values are made on the device where the binner reads them and on the host
+    only for the columns asked for (``frame[name]`` a Series, ``frame[[names]]`` a DataFrame, as the DataFrame of :func:`generate_mi_greedy_features` answers)."""
+
+    def __init__(self, X: pd.DataFrame, specs: "list[tuple[str, tuple[str, ...], str]]", device: tuple) -> None:
+        self._X = X
+        self._specs = specs
+        self._by_name = {name: i for i, (name, _sc, _t) in enumerate(specs)}
+        self.columns = [name for name, _sc, _t in specs]
+        self.index = X.index
+        self._device = device  # (sources (P, n), ia, ib, code) of every spec, the device matrix released by ``release``
+        self._col_cache: dict = {}
+
+    @property
+    def empty(self) -> bool:
+        """True when no candidate has any spread."""
+        return not self._specs
+
+    def __len__(self) -> int:
+        """Rows, as a frame's length."""
+        return len(self._X)
+
+    def _values(self, name: str) -> np.ndarray:
+        """The host column of ``name``, made as the host generator makes it."""
+        _n, src_cols, tname = self._specs[self._by_name[name]]
+        for c in src_cols:
+            if c not in self._col_cache:
+                self._col_cache[c] = self._X[c].to_numpy()
+        arr = _materialise_candidate(self._X, src_cols, tname, self._col_cache)
+        if arr is None:
+            raise KeyError(name)
+        return arr
+
+    def __getitem__(self, key: Any) -> Any:
+        """``frame[name]`` the column as a Series, ``frame[[names]]`` the columns as a DataFrame."""
+        if isinstance(key, str):
+            return pd.Series(self._values(key), index=self.index, name=key)
+        return fe_frame_from_columns({k: self._values(k) for k in key}, self.index)
+
+    def codes_block(self, positions: "Sequence[int]", nbins: int, dtype: Any) -> "list | None":
+        """Resident int64 quantile codes (one device row per candidate) of the candidates at ``positions``, made from the resident sources without a host copy; ``None`` when the device fails."""
+        try:
+            import cupy as cp
+
+            from ._mi_greedy_fe_twin_gpu import candidate_matrix_dev
+            from ._qbin_block_gpu import sync_free_qbin_codes_block
+
+            from ._qbin_block_gpu import _block_columns
+
+            sources, ia, ib, code = self._device
+            pos = np.asarray(positions, dtype=np.int64)
+            real = "float" if np.dtype(dtype) == np.float32 else "double"
+            step = _block_columns(cp, len(self._X), len(pos))
+            out: list = []
+            for s0 in range(0, len(pos), step):
+                part = pos[s0 : s0 + step]
+                block = candidate_matrix_dev(sources, ia[part], ib[part], code[part], real)
+                out.extend(sync_free_qbin_codes_block(cp, block.astype(dtype, copy=False), int(nbins)))
+                del block
+            return out
+        except Exception:
+            log_throttle(logger, "mi_greedy_resident_codes_block", logging.WARNING, "resident candidate block failed; the host columns are binned", exc_info=True)
+            return None
+
+    def release(self) -> None:
+        """Drop the device source matrix (the host columns stay available)."""
+        self._device = (None, *self._device[1:])
+
+
+def _resident_candidate_pass(X: pd.DataFrame, specs: "list[tuple[str, tuple[str, ...], str]]") -> "tuple[np.ndarray, tuple] | None":
+    """``(spread flags, device state)`` of the candidates: the source columns go up once, the candidates are made block by block by the fused kernel and each is tested for spread on the device
+    (``_has_no_spread``: a range above 1e-6, else a standard deviation above 1e-12). ``None`` when a form is outside the kernel."""
+    import cupy as cp
+
+    from ._device_sort_safe import device_room
+    from ._fe_frame_device_store import frame_matrix
+    from ._mi_greedy_fe_twin_gpu import FORM_CODE, UNARY_CODE, candidate_matrix_dev
+
+    codes = {**FORM_CODE, **UNARY_CODE}
+    if any(t not in codes for _n, _sc, t in specs):
+        return None
+    dt = _crit_np_dtype()
+    n = len(X)
+    src_names = list(dict.fromkeys(c for _n, sc, _t in specs for c in sc))
+    where = {c: i for i, c in enumerate(src_names)}
+    sources = cp.empty((len(src_names), n), dtype=dt)
+    for b0 in range(0, len(src_names), 128):
+        part = frame_matrix(X, src_names[b0 : b0 + 128], dt, rows=True)  # the frame store's columns when it holds them
+        sources[b0 : b0 + 128] = part if part is not None else cp.asarray(np.stack([np.asarray(X[c].to_numpy(), dtype=dt) for c in src_names[b0 : b0 + 128]]))
+    ia = np.array([where[sc[0]] for _n, sc, _t in specs], dtype=np.int32)
+    ib = np.array([where[sc[1]] if len(sc) == 2 else 0 for _n, sc, _t in specs], dtype=np.int32)
+    code = np.array([codes[t] for _n, _sc, t in specs], dtype=np.int32)
+    real = "float" if np.dtype(dt) == np.float32 else "double"
+    step = max(1, min(len(specs), int(device_room(cp)) // (8 * n * np.dtype(dt).itemsize)))
+    spread = np.empty(len(specs), dtype=np.bool_)
+    for c0 in range(0, len(specs), step):
+        block = candidate_matrix_dev(sources, ia[c0 : c0 + step], ib[c0 : c0 + step], code[c0 : c0 + step], real)
+        # Intentional float64: the range and the standard deviation are tested in double precision, as ``_has_no_spread`` does on the host values
+        wide = block.max(axis=1).astype(cp.float64) - block.min(axis=1).astype(cp.float64) > 1e-6
+        flat = ~wide
+        if bool(flat.any()):
+            wide[flat] = block[flat].astype(cp.float64).std(axis=1) > 1e-12  # Intentional float64: see above
+        spread[c0 : c0 + step] = cp.asnumpy(wide)
+        del block
+    return spread, (sources, ia, ib, code)
+
+
+def generate_mi_greedy_features_resident(X: pd.DataFrame, candidates: Iterable[tuple[tuple[str, ...], str]]) -> "tuple[LazyCandidateFrame, list] | None":
+    """:func:`generate_mi_greedy_features` with the candidates made on the device, or ``None`` when that does not apply (the strict-resident path is off, the criterion dtype is not float32, a form is
+    outside the fused kernel, or the device fails) and the caller builds the host frame.
+
+    The names and the parsed specs are those of the host function (same candidates dropped for having no spread); the values are made by one fused kernel over the resident source columns, where the
+    binner reads them, so the host build of the candidates and their upload are gone. The host columns are made on demand for the few that are asked for."""
+    try:
+        from ._gpu_strict_fe import fe_gpu_strict_resident_enabled
+
+        if not fe_gpu_strict_resident_enabled() or np.dtype(_crit_np_dtype()) != np.float32:
+            return None
+        specs = _candidate_specs(candidates)
+        if len(specs) < 2 or len(X) < 2:
+            return None
+        passed = _resident_candidate_pass(X, specs)
+        if passed is None:
+            return None
+        spread, (sources, ia, ib, code) = passed
+        keep = np.flatnonzero(spread)
+        kept = [specs[i] for i in keep]
+        frame = LazyCandidateFrame(X, kept, (sources, ia[keep], ib[keep], code[keep]))
+        return frame, [(sc, t) for _n, sc, t in kept]
+    except Exception:
+        log_throttle(logger, "mi_greedy_resident_candidates", logging.WARNING, "resident candidate generation failed; the host frame is built", exc_info=True)
+        return None
+
 
 @fe_timed("mi_greedy")
 def generate_mi_greedy_features(
@@ -418,19 +572,7 @@ def generate_mi_greedy_features(
         Aligned with the engineered DataFrame's columns; lets the caller
         rebuild recipes without re-parsing the names.
     """
-    specs: list[tuple[str, tuple[str, ...], str]] = []
-    seen_names: set[str] = set()
-    for src_cols, tname in candidates:
-        if len(src_cols) == 1:
-            name = engineered_name_unary(src_cols[0], tname)
-        elif len(src_cols) == 2:
-            name = engineered_name_binary(src_cols[0], src_cols[1], tname)
-        else:
-            continue
-        if name in seen_names:
-            continue
-        seen_names.add(name)
-        specs.append((name, src_cols, tname))
+    specs = _candidate_specs(candidates)
     # The source columns are read from the frame once (a candidate used to look its operands up in the frame: 2 lookups of 0.1 ms each per candidate), and the candidates are built on the edge pool
     # (the transforms are numpy ufuncs on whole columns, which release the GIL) and folded in the enumeration order, so the frame is the serial one.
     col_cache = {c: X[c].to_numpy() for c in dict.fromkeys(c for _n, sc, _t in specs for c in sc)}
@@ -766,10 +908,11 @@ def apply_mi_greedy_transform(
             )
         out = fn(src_values[0])
     elif len(src_values) == 2:
-        fn_b = BINARY_TRANSFORMS.get(transform)
-        if fn_b is None:
+        if transform not in BINARY_TRANSFORMS:
             raise KeyError(f"apply_mi_greedy_transform: unknown binary transform " f"{transform!r}; known: {sorted(BINARY_TRANSFORMS)}")
-        out = fn_b(src_values[0], src_values[1])
+        from ._mi_greedy_fe_ktc import binary_transform_auto
+
+        out = binary_transform_auto(src_values[0], src_values[1], transform)
     else:
         raise ValueError(f"apply_mi_greedy_transform: src_values length {len(src_values)} " f"unsupported (only unary / binary registered).")
     return _zero_nonfinite(np.asarray(out, dtype=_crit_np_dtype()))

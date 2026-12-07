@@ -280,11 +280,9 @@ def _expanding_stat_past_only(
     n = sorted_vals.size
     if n == 0:
         return np.full(0, np.nan, dtype=_STAT_DTYPE)
-    gc = np.ascontiguousarray(group_codes, dtype=np.int64)
-    n_groups = int(gc.max()) + 1 if gc.size else 1
-    return np.asarray(_expanding_stat_past_only_njit(
-        np.ascontiguousarray(sorted_vals, dtype=_STAT_DTYPE), gc, _EXPANDING_STAT_CODE[stat], n_groups,
-    ))
+    from ._temporal_agg_fe_ktc import expanding_stat_auto
+
+    return expanding_stat_auto(sorted_vals, group_codes, stat)
 
 @fe_timed("expanding_agg")
 def generate_expanding_agg_features(

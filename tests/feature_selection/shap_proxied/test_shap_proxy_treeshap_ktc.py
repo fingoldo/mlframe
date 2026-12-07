@@ -32,9 +32,9 @@ def test_pick_backend_follows_the_choice(monkeypatch):
     model = xgb.XGBRegressor(n_estimators=7, max_depth=3, verbosity=0).fit(X, X[:, 0])
     assert ex._n_trees(model) == 7
     seen = []
-    monkeypatch.setattr(ktc, "use_gpu", lambda n, t: seen.append((n, t)) or False)
+    monkeypatch.setattr(ktc, "use_gpu", lambda n, t, **_k: seen.append((n, t)) or False)
     monkeypatch.setattr("mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_gpu.gpu_treeshap_available", lambda: True)
     assert ex._pick_backend(model, pd.DataFrame(X), "auto") == "treeshap_numba"
     assert seen == [(300, 7)]
-    monkeypatch.setattr(ktc, "use_gpu", lambda n, t: True)
+    monkeypatch.setattr(ktc, "use_gpu", lambda n, t, **_k: True)
     assert ex._pick_backend(model, pd.DataFrame(X), "auto") == "treeshap_gpu"

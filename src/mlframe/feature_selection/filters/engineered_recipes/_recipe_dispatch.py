@@ -120,10 +120,10 @@ def _numeric_decompose(recipe: EngineeredRecipe, X: Any, cc: Any, bc: Any) -> np
 
 def _modular(recipe: EngineeredRecipe, X: Any, cc: Any, bc: Any) -> np.ndarray:
     """Layer 95 PART A: periodic / modular decomposition (x mod period + sin/cos phase) on the single source column; no y reference."""
-    from .._periodic_fe import apply_modular
+    from .._periodic_fe_ktc import apply_modular_auto
 
     vals = _extract_column(X, recipe.src_names[0], col_cache=cc)
-    return apply_modular(vals, float(recipe.extra["period"]), str(recipe.extra["op"]))
+    return apply_modular_auto(vals, float(recipe.extra["period"]), str(recipe.extra["op"]))
 
 
 def _pairwise_modular(recipe: EngineeredRecipe, X: Any, cc: Any, bc: Any) -> np.ndarray:

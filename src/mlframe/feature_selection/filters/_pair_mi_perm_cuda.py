@@ -173,16 +173,19 @@ def _launch_pairs(
     n_pairs: int,
     max_joint: int,
     columns: "np.ndarray | None" = None,
+    maxima_only: bool = False,
+    pair_bias: "np.ndarray | None" = None,
 ) -> np.ndarray:
     """Upload the byte columns, the pair index vectors and the targets of one set of pairs and run the kernel once: the ``(K, n_pairs)`` MI matrix.
 
-    ``columns``: the columns of ``factors_data`` that ``a`` and ``b`` index into (positions in ``columns``); ``None`` is every column. They are gathered and transposed on the host on every core, already padded."""
+    ``columns``: the columns of ``factors_data`` that ``a`` and ``b`` index into (positions in ``columns``); ``None`` is every column. They are gathered and transposed on the host on every core, already padded.
+    ``maxima_only``: the ``(K,)`` maximum over the pairs of ``MI - pair_bias`` (one bias per pair, ``None`` is zero), taken on the device."""
     n = int(factors_data.shape[0])
     K, ky = int(y_perms.shape[0]), int(freqs_y.shape[0])
     if ky == 2 and binary_kernel_enabled():
         from ._pair_mi_perm_cuda_bin import launch_pairs_binary
 
-        return launch_pairs_binary(cp, factors_data, a, b, nb, y_perms, freqs_y, cap, columns)
+        return launch_pairs_binary(cp, factors_data, a, b, nb, y_perms, freqs_y, cap, columns, maxima_only=maxima_only, pair_bias=pair_bias)
     stride = (n + 3) & ~3  # rows padded to 4 bytes for the 4-byte loads of the kernel; the pad is never read as a row
     cols = cp.asarray(gather_columns_cm(factors_data, np.arange(factors_data.shape[1]) if columns is None else columns, pad_to=4))
     d_a, d_b = cp.asarray(a), cp.asarray(b)
@@ -217,14 +220,58 @@ def _launch_pairs(
         ),  # Intentional float64: MI scalar handed to the kernel (kernel contract double)
         shared_mem=shared,
     )
+    if maxima_only:
+        if pair_bias is not None:
+            out -= cp.asarray(np.ascontiguousarray(pair_bias, dtype=np.float64))[None, :]  # Intentional float64: the statistic is the host's float64 difference
+        return np.asarray(cp.asnumpy(out.max(axis=1)), dtype=np.float64)  # Intentional float64: statistic vector
     host: np.ndarray = cp.asnumpy(out)
     return host
 
 
+def _stream_pair_blocks(
+    cp: Any, factors_data: np.ndarray, a: np.ndarray, b: np.ndarray, nb: np.ndarray, y_perms: np.ndarray, freqs_y: np.ndarray, cap: int, n_pairs: int, max_joint: int, free: int, maxima_only: bool, bias: "np.ndarray | None"
+) -> Optional[np.ndarray]:
+    """The pool does not fit the card: stream it in column blocks. A chunk of pairs touches a bounded set of byte columns; only those are gathered and uploaded, so the card holds
+    ``chunk_columns * n + K * n`` bytes of data and ``chunk_pairs * K * 8`` of output at a time (one pair block per launch, each launch the full kernel). ``None`` when no block fits."""
+    n, K = int(factors_data.shape[0]), int(y_perms.shape[0])
+    budget = free // 4 - K * n
+    max_columns = budget // max(1, n + 16)
+    if max_columns < 2:
+        return None
+    max_pairs = max(1, int((free // 4) // (K * 8 + 16)))
+    out = np.zeros((K, n_pairs), dtype=np.float64)  # Intentional float64: MI output matrix returned to the host (kernel contract double*)
+    best = None  # the running (K,) maximum of ``maxima_only``
+    for chunk in pair_chunks_by_operand_block(a, b, int(max_columns), max_pairs):
+        cols_used, inverse = np.unique(np.concatenate([a[chunk], b[chunk]]), return_inverse=True)
+        k = chunk.shape[0]
+        sub = _launch_pairs(
+            cp, factors_data, inverse[:k].astype(np.int64), inverse[k:].astype(np.int64), nb[cols_used], y_perms, freqs_y, cap, k, max_joint, columns=cols_used,
+            maxima_only=maxima_only, pair_bias=None if bias is None else bias[chunk],
+        )
+        if sub is None:
+            return None
+        if maxima_only:
+            best = sub if best is None else np.maximum(best, sub)
+        else:
+            out[:, chunk] = sub
+    return best if maxima_only else out
+
+
 def pair_mi_perm_matrix_cuda(
-    factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray, y_perms: np.ndarray, freqs_y: np.ndarray, cap: int
+    factors_data: np.ndarray,
+    pair_a: np.ndarray,
+    pair_b: np.ndarray,
+    nbins: np.ndarray,
+    y_perms: np.ndarray,
+    freqs_y: np.ndarray,
+    cap: int,
+    *,
+    maxima_only: bool = False,
+    pair_bias: "np.ndarray | None" = None,
 ) -> Optional[np.ndarray]:
     """``(K, n_pairs)`` plug-in joint MI of every pair against each row of ``y_perms``, or ``None`` when the device path does not apply.
+
+    With ``maxima_only`` the result is the ``(K,)`` maximum over the pairs of ``MI - pair_bias`` (``pair_bias`` has one value per pair, ``None`` is zero), reduced on the device so that K numbers cross the bus, not the matrix.
 
     ``None`` means "use the CPU kernel": no CUDA, codes that do not fit a byte, a histogram that does not fit shared memory, or a pool that does not fit free VRAM. Pairs the CPU kernel zeroes (joint
     cardinality above ``cap``) are zeroed here too; every other pair must have codes below its ``nbins``.
@@ -252,7 +299,8 @@ def pair_mi_perm_matrix_cuda(
     b = np.ascontiguousarray(pair_b, dtype=np.int64)
     valid = (nb[a] > 0) & (nb[b] > 0) & (nb[b] <= cap // ky) & (nb[a] <= cap // np.maximum(nb[b] * ky, 1))
     if not bool(valid.any()):
-        return np.zeros((K, n_pairs), dtype=np.float64)  # Intentional float64: MI accumulator returned to the host (kernel contract double*)
+        zeros = np.zeros((K, n_pairs), dtype=np.float64)  # Intentional float64: MI accumulator returned to the host (kernel contract double*)
+        return (zeros - (0.0 if pair_bias is None else pair_bias)).max(axis=1) if maxima_only else zeros
     max_joint = int((nb[a][valid] * nb[b][valid]).max())
     if (max_joint * ky + max_joint) * 4 > _SHARED_BUDGET_BYTES:
         return None
@@ -265,30 +313,16 @@ def pair_mi_perm_matrix_cuda(
     if int(lowest.min()) < 0 or int(highest.max()) > 255 or bool((highest >= nb[used]).any()):
         return None
     need = n_features * n + K * n + K * n_pairs * 8 + n_pairs * 16 + n_features * 4 + ky * 8
+    bias = None if pair_bias is None else np.ascontiguousarray(pair_bias, dtype=np.float64)  # Intentional float64: the statistic is the host's float64 difference
     try:
         free = int(cp.cuda.runtime.memGetInfo()[0])
         if need * 2 <= free:
             every, slot = np.unique(np.concatenate([a, b]), return_inverse=True)  # only the columns some pair reads go up
-            return _launch_pairs(cp, factors_data, slot[:n_pairs].astype(np.int64), slot[n_pairs:].astype(np.int64), nb[every], y_perms, freqs_y, cap, n_pairs, max_joint, columns=every)
-        # the whole pool does not fit: stream it in column blocks. A chunk of pairs touches a bounded set of byte columns; only those are gathered and uploaded, so the card holds
-        # ``chunk_columns * n + K * n`` bytes of data and ``chunk_pairs * K * 8`` of output at a time (one pair block per launch, each launch the full kernel).
-        budget = free // 4 - K * n
-        max_columns = budget // max(1, n + 16)
-        if max_columns < 2:
-            return None
-        max_pairs = max(1, int((free // 4) // (K * 8 + 16)))
-        out = np.zeros((K, n_pairs), dtype=np.float64)  # Intentional float64: MI output matrix returned to the host (kernel contract double*)
-        pair_blocks = pair_chunks_by_operand_block(a, b, int(max_columns), max_pairs)
-        for chunk in pair_blocks:
-            cols_used, inverse = np.unique(np.concatenate([a[chunk], b[chunk]]), return_inverse=True)
-            k = chunk.shape[0]
-            sub = _launch_pairs(
-                cp, factors_data, inverse[:k].astype(np.int64), inverse[k:].astype(np.int64), nb[cols_used], y_perms, freqs_y, cap, k, max_joint, columns=cols_used
+            return _launch_pairs(
+                cp, factors_data, slot[:n_pairs].astype(np.int64), slot[n_pairs:].astype(np.int64), nb[every], y_perms, freqs_y, cap, n_pairs, max_joint, columns=every,
+                maxima_only=maxima_only, pair_bias=bias,
             )
-            if sub is None:
-                return None
-            out[:, chunk] = sub
-        return out
+        return _stream_pair_blocks(cp, factors_data, a, b, nb, y_perms, freqs_y, cap, n_pairs, max_joint, free, maxima_only, bias)
     except Exception as exc:  # nosec B110 - a device fault or an allocation failure falls back to the exact CPU kernel
         logger.warning("pair_mi_perm_matrix_cuda failed (%s: %s); using the CPU kernel", type(exc).__name__, exc)
         return None
@@ -370,10 +404,10 @@ def _register_floor_spec() -> Any:
 _FLOOR_SPEC = _register_floor_spec()
 
 
-def floor_backend_choice(n_samples: int, n_pairs: int) -> str:
+def floor_backend_choice(n_samples: int, n_pairs: int, *, operands: object = None) -> str:
     """``"cuda"`` or ``"cpu"`` for a floor over ``n_samples`` rows and ``n_pairs`` pairs, from the host's tuning-cache entry (or the fallback)."""
     try:
-        return str(_FLOOR_SPEC.choose(n_samples=int(n_samples), n_pairs=int(n_pairs)))
+        return str(_FLOOR_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_samples), n_pairs=int(n_pairs)))
     except Exception as exc:  # nosec B110 - a cache that cannot be read leaves the fallback in charge
         log_throttle(logger, "pair_mi_perm.ktc_choose_failed", logging.WARNING, "pair_mi_perm_floor choose() failed (%s: %s); using the fallback", type(exc).__name__, exc)
         return _floor_fallback_choice(n_samples, n_pairs)

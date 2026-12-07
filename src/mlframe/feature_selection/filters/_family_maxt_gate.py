@@ -321,10 +321,10 @@ def _permutation_block(rng: np.random.Generator, y: np.ndarray, m: int) -> np.nd
         _fill_permutations(idx, int(rng.integers(0, 2**31 - 1)))
         _perm_block_cache[key] = (idx, rng.bit_generator.state)
         _perm_block_cache_bytes += idx.nbytes
-        while (
-            _perm_block_cache_bytes > (_PERM_BLOCK_CACHE_BYTES if n <= _PERM_CACHE_FULL_ROWS else min(_PERM_BLOCK_CACHE_BYTES, _PERM_CACHE_LARGE_N_BYTES))
-            and len(_perm_block_cache) > 1
-        ):
+        from ._feature_engineering_mem_budget import host_share_bytes
+
+        cache_cap = _PERM_BLOCK_CACHE_BYTES if n <= _PERM_CACHE_FULL_ROWS else min(_PERM_BLOCK_CACHE_BYTES, _PERM_CACHE_LARGE_N_BYTES)
+        while _perm_block_cache_bytes > host_share_bytes(cache_cap, 0.1) and len(_perm_block_cache) > 1:  # the cap, or a tenth of the RAM free now when that is less
             _, (old, _) = _perm_block_cache.popitem(last=False)
             _perm_block_cache_bytes -= old.nbytes
     return idx

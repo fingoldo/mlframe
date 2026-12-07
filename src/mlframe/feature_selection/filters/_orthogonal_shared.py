@@ -20,12 +20,12 @@ def _full_edge_codes(arr: np.ndarray, nbins: int, out: np.ndarray) -> np.ndarray
 
     With every edge distinct the dedup and the two-edge special case below do nothing, so the codes equal the numpy path's; a column with tied edges is left to it."""
     from ._numba_utils import quantile_codes_block
-    from ._quantile_codes_gpu import quantile_codes_block_auto
+    from ._quantile_codes_gpu import quantile_codes_block_auto, quantile_codes_stored_columns
 
-    v = np.ascontiguousarray(arr.T)
-    codes = np.empty(v.shape, dtype=np.int16)
-    nx = np.empty(v.shape[0], dtype=np.int64)
-    quantile_codes_block_auto(v, nbins, codes, nx, host_kernel=quantile_codes_block)
+    codes = np.empty((arr.shape[1], arr.shape[0]), dtype=np.int16)
+    nx = np.empty(arr.shape[1], dtype=np.int64)
+    if not quantile_codes_stored_columns(arr, nbins, codes, nx):  # a registered matrix is read from the device store, block by block, not transposed and uploaded
+        quantile_codes_block_auto(np.ascontiguousarray(arr.T), nbins, codes, nx, host_kernel=quantile_codes_block)
     full: np.ndarray = nx == nbins
     out[:, full] = codes[full].T
     return full
@@ -33,10 +33,9 @@ def _full_edge_codes(arr: np.ndarray, nbins: int, out: np.ndarray) -> np.ndarray
 
 def mean_fill_nonfinite(x: np.ndarray) -> None:
     """Replace the non-finite entries of ``x`` by the mean of its finite ones (0 when there are none), in place."""
-    finite_mask = np.isfinite(x)
-    if not finite_mask.all():
-        fill = float(np.nanmean(x[finite_mask])) if finite_mask.any() else 0.0
-        np.copyto(x, np.where(finite_mask, x, fill))
+    from ._orthogonal_shared_ktc import mean_fill_nonfinite_auto
+
+    mean_fill_nonfinite_auto(x)
 
 
 def fit_axis_column(X: Any, col: str) -> np.ndarray:

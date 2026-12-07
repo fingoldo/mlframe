@@ -24,9 +24,11 @@ from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from numba import njit, prange
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
-from ._ledoit_wolf import ledoit_wolf_fit
+from ._ledoit_wolf_ktc import ledoit_wolf_fit_auto as ledoit_wolf_fit
+from ._mahalanobis_density_fe_ktc import mahalanobis_scores_auto
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 if TYPE_CHECKING:
@@ -87,13 +89,29 @@ def mahalanobis_density_feature(
     return np.asarray(np.sqrt(np.maximum(d2, 0.0)))
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _mahalanobis_d2_njit(X, mu, sinv):
+    """Squared Mahalanobis distance ``delta' S delta`` of every row of ``X`` from ``mu``, one row per parallel task."""
+    n, p = X.shape
+    out = np.empty(n)
+    for r in prange(n):
+        acc = 0.0
+        for i in range(p):
+            di = X[r, i] - mu[i]
+            t = 0.0
+            for j in range(p):
+                t += sinv[i, j] * (X[r, j] - mu[j])
+            acc += di * t
+        out[r] = acc
+    return out
+
+
 def _score_from_frozen(X_cols: np.ndarray, mu: np.ndarray, sigma_inv: np.ndarray) -> np.ndarray:
     """Mahalanobis distance of the rows of ``X_cols`` from the frozen double-precision ``mu`` / ``sigma_inv``, at the policy dtype.
 
     The fit and the replay both go through this, so a replayed column equals the fitted one: the fit used to score in the policy dtype while the replay scored against the promoted double-precision
     payload, which differed in the 7th digit."""
-    delta = X_cols - mu
-    d2 = np.einsum("ni,ij,nj->n", delta, sigma_inv, delta)
+    d2 = _mahalanobis_d2_njit(np.ascontiguousarray(X_cols), np.ascontiguousarray(mu, dtype=np.float64), np.ascontiguousarray(sigma_inv, dtype=np.float64))  # Intentional float64: frozen double-precision payload
     scores: np.ndarray = np.sqrt(np.maximum(d2, 0.0)).astype(_crit_np_dtype())
     return scores
 
@@ -122,7 +140,7 @@ def generate_mahalanobis_density_features(X: "pd.DataFrame", cols: Sequence[str]
     mu = np.asarray(mu_fit, dtype=np.float64).copy()
     # Intentional float64: serialised recipe payload (mu / Sigma_inv) keeps a fixed f64 contract across the policy switch
     Sigma_inv = np.asarray(precision_fit, dtype=np.float64).copy()
-    scores = _score_from_frozen(X_cols, mu, Sigma_inv)
+    scores = mahalanobis_scores_auto(X_cols, mu, Sigma_inv)
 
     name = engineered_name_mahalanobis_density(cols)
     enc = pd.DataFrame({name: scores}, index=X.index, copy=False)
@@ -138,7 +156,7 @@ def apply_mahalanobis_density(X_test: "pd.DataFrame", payload: dict) -> "pd.Data
     if missing:
         raise KeyError(f"apply_mahalanobis_density: missing column(s) {missing} from X_test")
     X_cols = X_test[cols].to_numpy(dtype=_crit_np_dtype())
-    scores = _score_from_frozen(X_cols, payload["mu"], payload["Sigma_inv"])
+    scores = mahalanobis_scores_auto(X_cols, payload["mu"], payload["Sigma_inv"])
     name = engineered_name_mahalanobis_density(cols)
     return pd.DataFrame({name: scores}, index=X_test.index, copy=False)
 
@@ -172,7 +190,7 @@ def _apply_mahalanobis_density_recipe(recipe, X) -> np.ndarray:
                 X_cols = stack_columns([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
         except ImportError:
             X_cols = stack_columns([np.asarray(X[c], dtype=_crit_np_dtype()) for c in cols])
-    return _score_from_frozen(X_cols, recipe.extra["mu"], recipe.extra["Sigma_inv"])
+    return mahalanobis_scores_auto(X_cols, recipe.extra["mu"], recipe.extra["Sigma_inv"])
 
 
 def hybrid_mahalanobis_density_fe(

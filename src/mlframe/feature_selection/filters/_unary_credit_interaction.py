@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from ._fe_credit_parsimony import rank_hats
+from ._unary_credit_folds_gpu import folds_device_chosen
 from ._unary_credit_stats import (
     ALPHA,
     CANDIDATES,
@@ -32,12 +33,12 @@ from ._unary_credit_stats import (
     apply_form,
     candidate_forms,
     gate_mask,
-    robust_scaled,
     fold_coefficients,
     fold_mae,
     indistinguishable,
     simplest_tied,
 )
+from ._unary_credit_stats_ktc import robust_scaled_auto as robust_scaled
 
 #: Hats of the partner's rank (the coefficient of the column is any smooth function of the partner on this many knots).
 HATS = 8
@@ -82,7 +83,8 @@ def shortlist_forms(x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bas
     """The ``SHORTLIST_FORMS`` forms whose blocks explain most of the leftover of ``y`` on a strided subsample of ``SCREEN_ROWS`` rows (best over the partners), in the order of ``forms``.
 
     The discovery test builds one orthonormal block per form and partner on every row; this reads about a fifth of the rows for all of them and the full test then runs on the few that lead. The screen only narrows the
-    candidates of the discovery half: the form that comes out is still tested on the held-out half alone, so a form lost here costs power and never validity. ``MLFRAME_CREDIT_SHORTLIST`` sets the count (0 = off)."""
+    candidates of the discovery half: the form that comes out is still tested on the held-out half alone, so a form lost here costs power and never validity. ``MLFRAME_CREDIT_SHORTLIST`` sets the count (0 = off).
+    """
     raw = os.environ.get("MLFRAME_CREDIT_SHORTLIST", "").strip()
     keep_n = int(raw) if raw.isdigit() else SHORTLIST_FORMS
     n = x.shape[0]
@@ -114,6 +116,23 @@ class _PartnerDesign:
     def scores(self, residuals: np.ndarray) -> np.ndarray:
         """Share of every residual vector (columns) that each form's block explains: (forms, vectors)."""
         norms = np.maximum(np.einsum("ij,ij->j", residuals, residuals), 1e-300)
+        if self.blocks and hasattr(self.blocks[0], "__cuda_array_interface__"):  # a device-built design: the products run where the blocks are, only the (forms, vectors) shares come back
+            import cupy as cp
+
+            if self.blocks[0].dtype == cp.float32:
+                # the stacked blocks of the null scorer: one product for every form and one segment sum, where the loop below made three small launches a form (2448 allocations of the 10000 x 5 fit)
+                from ._unary_credit_null_gpu import _state
+
+                _q0, q_all, seg, _residual, n_forms = _state(self)
+                if q_all.shape[1] == 0:
+                    return np.zeros((n_forms, residuals.shape[1]))
+                t = q_all.T @ cp.asarray(residuals, dtype=cp.float32)
+                # Intentional float64: the shares are compared with the float64 null quantiles
+                return np.asarray(cp.asnumpy(seg.T @ (t * t)).astype(np.float64) / norms)
+            r = cp.asarray(residuals, dtype=self.blocks[0].dtype)
+            # Intentional float64: the shares are compared with the float64 null quantiles
+            sums = cp.asnumpy(cp.stack([((q.T @ r) ** 2).sum(axis=0) for q in self.blocks])).astype(np.float64)
+            return np.asarray(sums / norms)
         return np.array([((q.T @ residuals) ** 2).sum(axis=0) / norms for q in self.blocks])
 
     def null_scores(self, signs: np.ndarray) -> np.ndarray:
@@ -134,9 +153,7 @@ def identity_fold_mae(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, b
     return fold_mae(y, stack_columns([_interaction_base(y, mains, basis), _block(x, basis)]))
 
 
-def oof_fold_gains_interaction(
-    y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, mae_id: "np.ndarray | None" = None
-) -> np.ndarray:
+def oof_fold_gains_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, form: UnaryForm, mae_id: "np.ndarray | None" = None) -> np.ndarray:
     """Out-of-fold relative MAE reduction per fold of ``[1, mains, basis, f(x) block]`` against ``[1, mains, basis, x block]``: a form that only explains part of the leftover and throws the identity's effect away is no candidate.
 
     ``mae_id`` is the identity block's :func:`identity_fold_mae` when the caller has it (it is the same for every form of the column and the partner), else it is computed here."""
@@ -160,6 +177,80 @@ def oof_squared_errors_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: 
     return err
 
 
+def _fold_gains_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, bases: "list[np.ndarray]", forms: "list[UnaryForm]", partner_of: "list[int]") -> np.ndarray:
+    """``oof_fold_gains_interaction`` of every form, in ONE batched device solve: each design carries its own base (its partner's) and its own block, the identity reference of every partner is one more design of the same batch. A form whose device solve is not finite is recomputed by the host function."""
+    from ._unary_credit_folds_gpu import fold_fits_dev
+
+    parts = list(dict.fromkeys(partner_of))
+    slot = {j: k for k, j in enumerate(parts)}
+    bases_b = [_interaction_base(y, mains, bases[j]) for j in parts] + [_interaction_base(y, mains, bases[partner_of[i]]) for i in range(len(forms))]
+    blocks_b = [_block(x, bases[j]) for j in parts] + [_block(apply_form(f, x), bases[partner_of[i]]) for i, f in enumerate(forms)]
+    mae, _sq, ok = fold_fits_dev(y, np.stack(bases_b), np.stack(blocks_b))
+    mae, ok = np.asarray(mae.get()), np.asarray(ok.get())
+    ident = mae[[slot[j] for j in partner_of]]
+    gains = (ident - mae[len(parts) :]) / np.maximum(ident, 1e-300)
+    usable_device = ok[len(parts) :] & ok[[slot[j] for j in partner_of]]
+    for i in np.flatnonzero(~usable_device):
+        gains[i] = oof_fold_gains_interaction(y, mains, x, bases[partner_of[i]], forms[i], identity_fold_mae(y, mains, x, bases[partner_of[i]]))
+    return np.asarray(gains, dtype=np.float64)  # Intentional float64: credit gains are compared with float64 p-values and null quantiles
+
+
+def _errors_device(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", usable: np.ndarray) -> np.ndarray:
+    """``(forms, rows)`` pointwise out-of-fold squared errors on ``basis`` for the usable forms (``inf`` elsewhere), the forms solved together on the device."""
+    import cupy as cp
+
+    from ._unary_credit_folds_gpu import fold_fits_dev
+
+    base = _interaction_base(y, mains, basis)
+    blocks = np.stack([_block(apply_form(f, x), basis) for f in forms])
+    _m, sq, ok = fold_fits_dev(y, base, blocks)
+    sq, ok = cp.asnumpy(sq), cp.asnumpy(ok)
+    out = np.full((y.size, len(forms)), np.inf)
+    for i, f in enumerate(forms):
+        if not usable[i]:
+            continue
+        out[:, i] = sq[i] if ok[i] else oof_squared_errors_interaction(y, mains, x, basis, f)
+    return out
+
+
+def _observed_shares(designs: "list[_PartnerDesign]") -> np.ndarray:
+    """``(partners, forms)`` observed shares of every design's own residual, one host copy for all of them when every design is on the card (each design's ``scores`` read back separately before)."""
+    if designs and all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") and d.blocks[0].dtype == np.float32 for d in designs):
+        import cupy as cp
+
+        from ._unary_credit_null_gpu import _state
+
+        # every design's columns and residual at once: one GEMM of all columns against all residuals (the diagonal blocks are the projections
+        # of each design on its own residual), and one segment sum over the (design, form) pairs
+        states = [_state(d) for d in designs]
+        n_designs = len(designs)
+        n_forms = int(states[0][2].shape[1])
+        colform: list = []
+        owner: list = []
+        for i, d in enumerate(designs):
+            for f, q in enumerate(d.blocks):
+                w = int(q.shape[1])
+                colform.extend([i * n_forms + f] * w)
+                owner.extend([i] * w)
+        n_cols = len(colform)
+        if n_cols == 0:
+            # Intentional float64: statistic kept in double precision for the selection comparison
+            return np.zeros((n_designs, n_forms), dtype=np.float64)
+        q_cat = cp.concatenate([cp.asarray(s[1]) for s in states], axis=1)  # (n, columns of all designs)
+        resid = cp.stack([cp.asarray(s[3]).reshape(-1) for s in states], axis=1)  # (n, designs)
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        norm = cp.maximum(cp.einsum("ij,ij->j", resid, resid).astype(cp.float64), 1e-300)
+        cols = cp.arange(n_cols)
+        t = (q_cat.T @ resid)[cols, cp.asarray(np.asarray(owner, dtype=np.int64))]
+        seg = cp.zeros((n_cols, n_designs * n_forms), dtype=cp.float32)
+        seg[cols, cp.asarray(np.asarray(colform, dtype=np.int64))] = 1.0
+        # Intentional float64: statistic kept in double precision for the selection comparison
+        sums = (((t * t) @ seg).astype(cp.float64)).reshape(n_designs, n_forms)
+        # Intentional float64: the shares are compared with the float64 observed shares and null quantiles
+        return np.asarray(cp.asnumpy(sums / norm[:, None]), dtype=np.float64)
+    return np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])
+
+
 def _test_column(
     x: np.ndarray, y: np.ndarray, mains: "list[np.ndarray]", bases: "list[np.ndarray]", forms: "list[UnaryForm]", level: float, rng: np.random.Generator
 ) -> "tuple[int, float, float, int]":
@@ -168,13 +259,30 @@ def _test_column(
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     x = np.asarray(x, dtype=np.float64)
     designs = _build_designs(x, y, mains, bases, forms)
-    observed = np.array([d.scores(d.residual[:, None])[:, 0] for d in designs])  # (partners, forms)
+    observed = _observed_shares(designs)  # (partners, forms)
     per_form = observed.max(axis=0)
     gate = gate_mask(forms)
 
+    gate_cache: dict = {}  # the device copy of the gated form indices, uploaded once for this column
+
     def draw_maxima(k: int) -> np.ndarray:
         """``k`` null values of the maximum over forms and partners."""
-        signs = rng.choice([-1.0, 1.0], size=(n, k))
+        from ._unary_credit_null_gpu import device_signs, null_max_over_designs
+
+        if all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") for d in designs):
+            # one route per draw: the signs drawn on the card (selection-equivalent: the same distribution as the host draw) and the maxima taken there; a device refusal falls to the per-design route
+            # below with the host draw, never through a second device attempt on the same draw
+            on_device = null_max_over_designs(designs, device_signs(k, n, int(rng.integers(0, 2**31 - 1))), gate, gate_cache)
+            if on_device is not None:
+                return on_device
+            signs = rng.choice([-1.0, 1.0], size=(n, k))
+        else:
+            signs = rng.choice([-1.0, 1.0], size=(n, k))
+        if all(d.blocks and hasattr(d.blocks[0], "__cuda_array_interface__") for d in designs):
+            # the host draw on device designs: the signs go up once (the card keeps the last upload) and the maxima come back in ONE copy, not one copy per design
+            on_device = null_max_over_designs(designs, signs, gate, gate_cache)
+            if on_device is not None:
+                return on_device
         null = np.array([d.null_scores(signs) for d in designs])  # (partners, forms, k)
         return np.asarray(null[:, gate].max(axis=(0, 1)))
 
@@ -183,23 +291,28 @@ def _test_column(
         best = int(np.argmax(per_form))
         return best, float(per_form[best]), p, int(np.argmax(observed[:, best]))
     partner_of = [int(np.argmax(observed[:, f])) for f in range(len(forms))]
-    reference = {j: identity_fold_mae(y, mains, x, bases[j]) for j in dict.fromkeys(partner_of)}  # the identity block's errors, once per partner
-    fold_gains = np.array([oof_fold_gains_interaction(y, mains, x, bases[partner_of[f]], forms[f], reference[partner_of[f]]) for f in range(len(forms))])
+    on_device = folds_device_chosen(n * len(forms))  # KTC: the batched device fold fits, or the host loops below (the reference, kept)
+    if on_device:
+        fold_gains = _fold_gains_device(y, mains, x, bases, forms, partner_of)
+    else:
+        reference = {j: identity_fold_mae(y, mains, x, bases[j]) for j in dict.fromkeys(partner_of)}  # the identity block's errors, once per partner
+        fold_gains = np.array([oof_fold_gains_interaction(y, mains, x, bases[partner_of[f]], forms[f], reference[partner_of[f]]) for f in range(len(forms))])
     usable = fold_gains.mean(axis=1) > 0.0
     if not usable.any():
         best = int(np.argmax(per_form))
         return best, float(per_form[best]), 1.0, int(np.argmax(observed[:, best]))
     masked = np.where(usable, per_form, -np.inf)
     which = int(np.argmax(observed[:, int(np.argmax(masked))]))
-    errors = stack_columns([oof_squared_errors_interaction(y, mains, x, bases[which], f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
+    if on_device:
+        errors = _errors_device(y, mains, x, bases[which], forms, usable)
+    else:
+        errors = stack_columns([oof_squared_errors_interaction(y, mains, x, bases[which], f) if usable[i] else np.full(y.size, np.inf) for i, f in enumerate(forms)])
     top = int(np.argmin(np.where(usable, errors.mean(axis=0), np.inf)))
     best = simplest_tied(np.where(indistinguishable(errors, top, usable), per_form, -np.inf), [f.name for f in forms], float(per_form.max()))
     return best, float(per_form[best]), p, int(np.argmax(observed[:, best]))
 
 
-def tied_form_names_interaction(
-    y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", chosen: int
-) -> "tuple[str, ...]":
+def tied_form_names_interaction(y: np.ndarray, mains: "list[np.ndarray]", x: np.ndarray, basis: np.ndarray, forms: "list[UnaryForm]", chosen: int) -> "tuple[str, ...]":
     """Names of the forms (other than the chosen one's) the out-of-fold errors of the block models cannot tell from the best predicting form."""
     mae_id = identity_fold_mae(y, mains, x, basis)
     usable = np.array([oof_replacement_gain_interaction(y, mains, x, basis, f, mae_id) > 0.0 for f in forms])
@@ -247,11 +360,13 @@ def credit_interactions(
     alpha: float = ALPHA,
     seed: int = 0,
     passes: int = 2,
+    ties: bool = True,
 ) -> "tuple[list[ColumnVerdict], list[int | None]]":
     """``(verdicts, partners)`` of the columns of ``X``: the unary form each column's PRODUCT effect with the other columns calls for, and the index of the partner it showed in.
 
     ``start`` holds the forms already credited to a column by the single-column test (they enter as the partners' current forms); ``skip`` lists the columns not to test. A column is tested against at most
-    ``MAX_PARTNERS`` others, in the order of ``X`` (the caller puts the likeliest partners first). The decision of the last pass stands; the family-wise level is ``LEVEL_SHARE * alpha`` over the columns tested."""
+    ``MAX_PARTNERS`` others, in the order of ``X`` (the caller puts the likeliest partners first). The decision of the last pass stands; the family-wise level is ``LEVEL_SHARE * alpha`` over the columns tested.
+    """
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
     X = np.asarray(X, dtype=np.float64)
     # Intentional float64: regression sums of squares and p-values of the interaction credit test
@@ -268,6 +383,7 @@ def credit_interactions(
     if n < 400 or m < 2 or not np.isfinite(y).all() or float(y.std()) <= 0.0:
         return verdicts, partner_of
     disc, held = _split(n, rng)
+
     def initial(j: int) -> np.ndarray:
         """The column ``j`` as the single-column test left it: its credited form, or the raw column."""
         form = None if start is None else start[j]
@@ -304,7 +420,7 @@ def credit_interactions(
                 verdicts[j], partner_of[j] = none, None
                 continue
             nats = -0.5 * float(np.log(max(1.0 - min(share, 0.999999), 1e-12)))
-            verdicts[j] = ColumnVerdict(form, nats, p_family, True, effect, 0.0, share, tied_form_names_interaction(y[disc], mains_disc, raw[disc], bases_disc[which], forms, best))
+            verdicts[j] = ColumnVerdict(form, nats, p_family, True, effect, 0.0, share, tied_form_names_interaction(y[disc], mains_disc, raw[disc], bases_disc[which], forms, best) if ties else ())
             partner_of[j] = partners[which]
             current[j] = apply_form(form, raw)
     return verdicts, partner_of
@@ -336,9 +452,7 @@ def _product_stat(x: np.ndarray, y: np.ndarray, design: np.ndarray, rng: np.rand
     return observed, adaptive_max_pvalue(observed, draw_maxima, level)
 
 
-def select_products(
-    X: np.ndarray, y: np.ndarray, forms: "list[UnaryForm | None]", pairs: "list[tuple[int, int]]", *, alpha: float = ALPHA, seed: int = 0
-) -> "list[tuple[int, int]]":
+def select_products(X: np.ndarray, y: np.ndarray, forms: "list[UnaryForm | None]", pairs: "list[tuple[int, int]]", *, alpha: float = ALPHA, seed: int = 0) -> "list[tuple[int, int]]":
     """The pairs ``(i, j)`` of columns whose product ``f_i(x_i) * f_j(x_j)`` (the credited forms, the identity where ``None``) the target needs beyond the columns in their credited forms and the products accepted before.
 
     Forward selection on a discovery half: the best remaining product is tested (added variable, sign-flip null, Bonferroni over the pairs) and accepted only if it replicates on the held-out half (own test at ``alpha``

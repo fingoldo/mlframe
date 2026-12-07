@@ -23,9 +23,9 @@ def test_unmeasurable_dimensions_keep_a_nan_marker_in_the_bucket():
 
 def test_fingerprint_keeps_the_true_row_count_when_it_samples(monkeypatch):
     """Pre-sampling must not change the identity: n is the full frame's row count (29-F2)."""
-    import mlframe.utils._param_oracle_fingerprint as oracle
+    import mlframe.utils._param_oracle_fingerprint as fingerprint
 
-    monkeypatch.setattr(oracle, "_FINGERPRINT_MAX_CELLS", 10_000)  # shrink the cell budget so a small frame is sampled
+    monkeypatch.setattr(fingerprint, "_FINGERPRINT_MAX_CELLS", 10_000)  # shrink the cell budget so a small frame is sampled
     n_rows = 5_000
     df = pd.DataFrame({f"c{i}": np.arange(n_rows, dtype=np.float64) for i in range(10)})
     arr2d, n, p, _kind = _as_2d_numeric(df)

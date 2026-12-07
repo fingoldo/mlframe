@@ -685,7 +685,12 @@ def _device_code_matrix(cp: Any, x_cols: Any) -> Any:
     if isinstance(x_cols, cp.ndarray):
         X = x_cols if x_cols.dtype == cp.uint8 else x_cols.astype(cp.int64, copy=False)
     else:
-        X = cp.asarray(np.ascontiguousarray(x_cols).astype(np.int64))
+        host = np.ascontiguousarray(x_cols)
+        # codes in 0..255 (bin codes) cross the bus as bytes, an eighth of the int64 form, and stay bytes on the device like a resident byte matrix
+        if host.dtype.kind in "iu" and host.size and int(host.min()) >= 0 and int(host.max()) <= 255:
+            X = cp.asarray(host.astype(np.uint8, copy=False))
+        else:
+            X = cp.asarray(host.astype(np.int64))
     if X.ndim == 1:
         X = X[:, None]
     return cp.ascontiguousarray(X)  # the batched joint-hist kernels read X[row*K+col]; a no-op when already C-ordered

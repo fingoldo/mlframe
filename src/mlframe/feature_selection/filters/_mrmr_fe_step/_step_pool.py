@@ -10,6 +10,7 @@ block. Returns ``(numeric_vars_to_consider, _synergy_added_idx)``.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any, Sequence
 
 import numpy as np
@@ -128,6 +129,19 @@ def build_fe_operand_pool(
     return numeric_vars_to_consider, _synergy_added_idx
 
 
+def _projection_operand_indices(self: Any, cols: list[str]) -> set:
+    """Indices of the dense projections over many raw columns (random Fourier features, sliced-inverse-regression directions) in ``cols``. They stay selectable as
+    columns but are not operands of the pair search: a projection of every input mixes all signal groups, so arithmetic on it builds the cross-signal compounds the
+    selection must not admit (``sub(mul(sqr(a),reciproc(b)),add(cbrt(d),log(rff__a_b_c_d_e__49)))`` on y = a**2/b + log(c)*sin(d); NT_F2 red at 20000 rows under two
+    binnings). ``MLFRAME_FE_PROJECTION_OPERANDS=1`` keeps them in the pool."""
+    if os.environ.get("MLFRAME_FE_PROJECTION_OPERANDS", "0").strip().lower() in ("1", "true", "on", "yes"):
+        return set()
+    if bool(getattr(self, "fe_fast_search", False)):
+        return set()  # the fast search has no re-screen after the step: there the projection compounds were what carried the second term (test_fast_search..., both cases)
+    names = set(map(str, getattr(self, "random_fourier_features_", None) or ())) | set(map(str, getattr(self, "sir_direction_features_", None) or ()))
+    return {i for i, c in enumerate(cols) if str(c) in names} if names else set()
+
+
 def _build_fe_operand_pool_part1(
     self: Any, selected_vars: Any, categorical_vars: Any, X: Any, cols: list[str], num_fs_steps: int, data: np.ndarray,
     target_indices: Sequence[int] | np.ndarray, verbose: int, nbins: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray,
@@ -161,6 +175,7 @@ def _build_fe_operand_pool_part1(
     _non_numeric_idx = _non_numeric_column_indices(X, cols)
     if _non_numeric_idx:
         numeric_vars_to_consider = numeric_vars_to_consider - _non_numeric_idx
+    numeric_vars_to_consider = numeric_vars_to_consider - _projection_operand_indices(self, cols)
 
     # Honor factors_to_use / factors_names_to_use in the FE step too; intersect the FE pool with the user's
     # restriction so the contract matches the screening step.

@@ -128,7 +128,11 @@ def _host_codes_for_upload(factors_data: np.ndarray) -> np.ndarray:
 
 
 def _widen_on_device(cp: Any, host: np.ndarray) -> Any:
-    """Upload ``host`` and return it as the int32 device matrix the kernels read."""
+    """Upload ``host`` and return it as the int32 device matrix the kernels read; a narrower matrix is kept in the resident cache as it is while the card has plenty of room, so another consumer of the same codes does not upload it again."""
+    if host.dtype.itemsize < 4 and host.ndim == 2:
+        from .._fe_resident_operands import resident_if_room
+
+        return resident_if_room(host, "code_matrix", low_value=True).astype(cp.int32)
     dev = cp.asarray(host)
     return dev if dev.dtype == cp.int32 else dev.astype(cp.int32)
 

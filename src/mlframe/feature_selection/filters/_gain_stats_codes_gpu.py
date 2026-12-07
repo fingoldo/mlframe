@@ -59,7 +59,6 @@ extern "C" __global__ void quantile_codes_right(const {REAL}* __restrict__ x, co
 _MODULES = {"float": RawModuleCache(_SRC.replace("{REAL}", "float")), "double": RawModuleCache(_SRC.replace("{REAL}", "double"))}
 
 _THREADS = 256
-_BUDGET_FRACTION = 0.25  # of what the memory pool can still hand out
 _BLOCKS_PER_SM = 8
 MAX_DEVICE_BINS = 255  # the codes are one byte
 DEVICE_FALLBACK_ROWS = 20_000  # the hand-set mark used until a sweep has run on this host (a single block of 100 columns pays from about here)
@@ -128,7 +127,7 @@ def _block_width(cp: Any, n: int, k: int, itemsize: int) -> int:
     """Columns per device block (the column blocks the launch loop streams through): the input block, its sorted copy, the gathered order statistics and the byte codes must fit the VRAM cushion; halved from ``k``."""
     from ._fe_gpu_vram import pool_column_block
 
-    return min(int(k), pool_column_block(cp, n, bytes_per_column_row=3 * itemsize + 6, budget_fraction=_BUDGET_FRACTION, min_block=1, fallback=16, what="device gain-stats codes"))
+    return min(int(k), pool_column_block(cp, n, bytes_per_column_row=3 * itemsize + 6, min_block=1, fallback=16, what="device gain-stats codes", slack=4.0))
 
 
 def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Optional[list]:
@@ -216,7 +215,7 @@ def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, e
 
 def main_effect_z_columns(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, even: np.ndarray, base: float) -> Optional[np.ndarray]:
     """:func:`main_effect_z_device` when the tuner says the device for this row count, else ``None`` (the caller's host loop)."""
-    if len(cols) and quantile_codes_on_device(int(length_of(cols[0]))):
+    if len(cols) and quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         return main_effect_z_device(cols, bins, t, even, base)
     return None
 
@@ -265,7 +264,7 @@ def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.
 def plugin_mi_columns(cols: Sequence[np.ndarray], bins: int, y_codes: np.ndarray, ky: int) -> np.ndarray:
     """``(k,)`` plug-in MI of the ``bins``-level quantile codes of each column with ``y_codes``: :func:`plugin_mi_columns_device` when the tuner says the device for this row count, else the host
     codes and the compiled plug-in MI per column."""
-    if len(cols) and quantile_codes_on_device(int(length_of(cols[0]))):
+    if len(cols) and quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         got = plugin_mi_columns_device(cols, bins, y_codes, ky)
         if got is not None:
             return got
@@ -314,12 +313,12 @@ except Exception as e:  # best-effort: without a tuner entry the row-count fallb
     _SPEC = None
 
 
-def quantile_codes_on_device(n_rows: int) -> bool:
+def quantile_codes_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether a block of columns of ``n_rows`` rows is coded on the device: the per-host kernel-tuning cache, else the ``DEVICE_FALLBACK_ROWS`` mark."""
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("gain_stats_codes_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
@@ -331,7 +330,7 @@ def quantile_codes_columns(cols: Sequence[np.ndarray], bins: Any) -> list:
     bin_list = _bin_list(bins)
     if len(cols) == 0:
         return [np.empty((0, 0), dtype=np.int64) for _ in bin_list]
-    if quantile_codes_on_device(int(length_of(cols[0]))):
+    if quantile_codes_on_device(int(length_of(cols[0])), operands=(cols[0],)):
         got = quantile_codes_columns_device(cols, bin_list)
         if got is not None:
             return got

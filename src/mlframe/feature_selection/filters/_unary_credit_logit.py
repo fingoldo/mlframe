@@ -194,7 +194,7 @@ def _cost_groups(costs: "list[int]", budget: int) -> "list[list[int]]":
 
 def _newton_batch(offset: np.ndarray, z: np.ndarray, y: np.ndarray, steps: int, dtype: type, cp: Optional[Any]) -> np.ndarray:
     """Log-likelihood ``(candidates, draws)`` of a stacked null batch on the device when ``cp`` is given and the tuning entry picks it, else on the host (the same arithmetic)."""
-    if cp is not None and backend_choice(int(z.shape[0]), int(z.shape[1])) == "cuda":
+    if cp is not None and backend_choice(int(z.shape[0]), int(z.shape[1]), operands=(z,)) == "cuda":
         try:
             ll = _newton_loglik(cp.asarray(offset, dtype=dtype), cp.asarray(z, dtype=dtype), cp.asarray(y, dtype=dtype), steps, dtype, cp)
             return np.asarray(cp.asnumpy(ll), dtype=np.float64)  # Intentional float64: the statistic is compared with a threshold

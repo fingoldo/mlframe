@@ -50,6 +50,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric
 from .._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name
+from .._fe_frame_device_store import ROWS_ATTR, frame_fits, register_matrix
 from .._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -376,10 +377,13 @@ def _generate_and_store_basis(
         X, cols=cols, degrees=degrees, basis=basis, dedup_collinear_sources=dedup_collinear_sources, dedup_corr_threshold=dedup_corr_threshold, y=y, basis_routing=basis_routing,
     )
     if key is not None and isinstance(result, pd.DataFrame):
+        from .._feature_engineering_mem_budget import host_share_bytes
+
         size = int(result.memory_usage(index=False).sum())
-        if size <= _BASIS_MEMO_MAX_BYTES:
+        memo_cap = host_share_bytes(_BASIS_MEMO_MAX_BYTES, 0.1)  # the cap, or a tenth of the RAM free now when that is less
+        if size <= memo_cap:
             with _BASIS_MEMO_LOCK:
-                while _BASIS_MEMO and (len(_BASIS_MEMO) >= _BASIS_MEMO_MAX_ENTRIES or sum(int(d.memory_usage(index=False).sum()) for d in _BASIS_MEMO.values()) + size > _BASIS_MEMO_MAX_BYTES):
+                while _BASIS_MEMO and (len(_BASIS_MEMO) >= _BASIS_MEMO_MAX_ENTRIES or sum(int(d.memory_usage(index=False).sum()) for d in _BASIS_MEMO.values()) + size > memo_cap):
                     _BASIS_MEMO.pop(next(iter(_BASIS_MEMO)), None)  # evict-ok: a miss regenerates the basis columns
                 _BASIS_MEMO.setdefault(key, result.copy(deep=not _copy_on_write_active()))  # shallow under copy-on-write: the stored and the returned frame share blocks until one is written, then that block alone is copied
     return result
@@ -465,11 +469,19 @@ def _generate_univariate_basis_features_impl(
     from .._univariate_route_device import route_columns_on_device
 
     # The routing of all eligible columns in one device pass when the signal router applies (a column it cannot route is decided by the host router below).
-    _device_basis = route_columns_on_device(X, cols, y, degrees, _cols_auto, _aux_pool) if (basis == "auto" and basis_routing == "signal") else {}
+    _cells_on_device = os.environ.get("MLFRAME_UNIVARIATE_CELLS_DEVICE", "1").strip() != "0"
+    # the cells of the device-routed columns are built on the device too (float32; selection-equivalent to the host cells, see ``build_cells_on_device``), from the block that routed them
+    _device_cells: dict = {}
+    _device_basis = (
+        route_columns_on_device(X, cols, y, degrees, _cols_auto, _aux_pool, cells_sink=_device_cells if _cells_on_device else None, code=_BASIS_CODE)
+        if (basis == "auto" and basis_routing == "signal")
+        else {}
+    )
     from .._univariate_route_device import build_cells_on_device
 
-    # the cells of the device-routed columns are built on the device too (float32; selection-equivalent to the host cells, see ``build_cells_on_device``)
-    _device_cells = build_cells_on_device(X, _device_basis, degrees, _BASIS_CODE) if _device_basis and os.environ.get("MLFRAME_UNIVARIATE_CELLS_DEVICE", "1").strip() != "0" else {}
+    _unbuilt = {c: b for c, b in _device_basis.items() if c not in _device_cells}
+    if _unbuilt and _cells_on_device:
+        _device_cells.update(build_cells_on_device(X, _unbuilt, degrees, _BASIS_CODE))
     def _one_column(col):
         """The cells of one column (``{}`` when it is skipped, ``None`` once the fit deadline has passed); a column reads only its own data, so columns may run on the pool."""
         cells: dict = {}
@@ -522,10 +534,7 @@ def _generate_univariate_basis_features_impl(
             if not chosen_basis:
                 chosen_basis = _choose_univariate_basis(x, y, basis, basis_routing, degrees, aux_col)
             if chosen_basis not in _POLY_BASES:
-                log_throttle(
-                    logger, "univariate_basis_unknown_basis", logging.WARNING,
-                    "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col,
-                )
+                log_throttle(logger, "univariate_basis_unknown_basis", logging.WARNING, "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col)
                 return {}
             # FIT-ONCE-PER-COLUMN: the basis preprocess ``z`` + params depend ONLY on
             # (x, basis), NOT on degree - the degree only swaps the one-hot coefficient. Re-fitting it
@@ -540,9 +549,7 @@ def _generate_univariate_basis_features_impl(
                 if _z_cached is not None:
                     vals = np.asarray(eval_basis_cell(chosen_basis, _z_cached, int(d), _p_fit)).astype(_crit_np_dtype(), copy=False)  # one rounding to the output dtype, as the replay's cast
                 else:
-                    vals = _evaluate_basis_column(
-                        x, chosen_basis, int(d), aux_for_fit=aux_col,
-                    )
+                    vals = _evaluate_basis_column(x, chosen_basis, int(d), aux_for_fit=aux_col)
                 cells[f"{col}__{code.get(chosen_basis, chosen_basis)}{d}"] = vals
             except Exception as exc:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
                 log_throttle(
@@ -552,12 +559,16 @@ def _generate_univariate_basis_features_impl(
                 continue
         return cells
 
-    from .._edge_pool import map_on_edge_pool, until_first_none
-
-    results = map_on_edge_pool(_one_column, cols)
-    for found in until_first_none(results):
-        out_cols.update(found)
+    _run_columns_with_heavy_tail_flags(X, cols, [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)], _one_column, out_cols)
     return fe_frame_from_columns(out_cols, X.index)
+
+
+from ._heavy_tail_prefill import (
+    _HEAVY_TAIL_BLOCK_BYTES,
+    _fresh_device_stack,
+    _prefill_heavy_tail_flags,
+    _run_columns_with_heavy_tail_flags,
+)
 
 # Carved out to _orth_gpu_resident.py (monolith-split, LOC budget); re-exported here so the
 # package-facade names and all internal callers keep working.
@@ -598,6 +609,7 @@ def score_features_by_mi_uplift(
     raw_cols = list(raw_X.columns)
     from .._fe_usability_signal import _crit_np_dtype
     raw_np = raw_X.to_numpy(dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); scale-robust MI
+    register_matrix(raw_np, raw_X, raw_cols)
     # SF1a class-B :311 collapse: the RAW baseline matrix is the fit-constant raw columns verbatim;
     # under STRICT it already routes through the resident plug-in but re-uploads fresh at _orth_mi_backends:311.
     # Ride the resident-operand cache so it uploads ONCE. Same percentile-edge resident estimator the host STRICT

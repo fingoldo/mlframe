@@ -128,8 +128,19 @@ def _batched_code_columns(arr: np.ndarray, nbins: int) -> list[np.ndarray]:
     return [np.ascontiguousarray(codes[:, j]) for j in range(codes.shape[1])]
 
 
+def _register_binned(arr: np.ndarray, df: pd.DataFrame, raw: "pd.DataFrame | None", names: list) -> None:
+    """Record the host matrix ``arr`` of ``df`` with the frame store: as the frame's own columns, or as the basis cells of ``raw``."""
+    from ._fe_cells_device import register_cells
+    from ._fe_frame_device_store import register_matrix
+
+    if raw is None:
+        register_matrix(arr, df, names)
+    else:
+        register_cells(arr, raw, names)
+
+
 def _bin_columns(
-    df: pd.DataFrame, nbins: int,
+    df: pd.DataFrame, nbins: int, raw: "pd.DataFrame | None" = None,
 ) -> tuple[list[np.ndarray], list[int], list[str]]:
     """Quantile-bin every column of ``df``; return (bins, nbins_per_col, names).
 
@@ -139,6 +150,9 @@ def _bin_columns(
     Constant columns collapse to a single bin (``k_j = 1``) - the JMIM
     scorer then yields zero on that pair, which is the right "no signal"
     reading.
+
+    ``raw``: the frame whose columns ``df`` expands (``df`` is its engineered cells); ``None`` when ``df`` holds the frame's own columns. The matrix handed to the batched binner is recorded with the frame store under
+    that key, so the device coder reads its columns from the store (or builds the cells there) instead of uploading them.
 
     Layer 86 fast path: routes to :func:`_bin_columns_batched` when the
     DataFrame has 2+ all-finite numeric columns (the common case for
@@ -161,6 +175,7 @@ def _bin_columns(
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
 
     if arr64 is not None and np.isfinite(arr64).all():
+        _register_binned(arr64, df, raw, names)
         # Codes per column from the fit-scoped memo shared with tc's binner (the same batched quantile, same nbins, same code dtype).
         code_cols = cached_quantile_codes(arr64, nbins=int(nbins), method="quantile", compute=lambda a: _batched_code_columns(a, int(nbins)))
         ks = [(int(c.max()) + 1) if c.shape[0] else 1 for c in code_cols]
@@ -233,18 +248,35 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         py = cy[cy > 0] / n
         h_y = float(-np.sum(py * np.log(py)))
         out = cp.full(k, cp.inf)
+        from ._device_blocks import upload_codes_widened
         from ._device_sort_safe import device_room
         block = max(1, min(k, (device_room(cp) // 8) // max(1, n * (1 if kx <= 255 else 8))))
-        for b0 in range(0, k, block):
-            b1 = min(k, b0 + block)
-            Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
-            for z, kz in zip(sel_bins, sel_ks):
-                kz = int(kz)
-                zd = cp.asarray(np.ascontiguousarray(z, dtype=np.int64))
-                h_xz = _joint_h(Xd, zd, kx, kz)
-                h_xzy = _joint_h(Xd, yd * kz + zd, kx, int(K_y) * kz)
-                out[b0:b1] = cp.minimum(out[b0:b1], cp.maximum(h_xz + h_y - h_xzy, 0.0))
-            del Xd
+        # the references go up once, with their joint code with y, in chunks that fit beside a block of candidates: a chunk of references stays on the device while every block of candidates passes it (the candidate
+        # blocks are bytes, so one more upload of them per chunk costs far less than one upload of every reference per block)
+        n_refs = len(sel_bins)
+        per_chunk = max(1, min(n_refs, (int(device_room(cp)) // 4) // max(1, 2 * n * 8)))
+        held_x = None  # the candidate codes when they form ONE block: they go up once, not once per chunk of references
+        for r0 in range(0, n_refs, per_chunk):
+            r1 = min(n_refs, r0 + per_chunk)
+            z_block = upload_codes_widened(cp, sel_bins[r0:r1], cp.int64)  # one copy for the chunk of references, over the bus as bytes when the codes fit and widened here
+            refs_dev = [(z_block[i], yd * int(kz_) + z_block[i]) for i, kz_ in enumerate(sel_ks[r0:r1])]
+            del z_block
+            for b0 in range(0, k, block):
+                b1 = min(k, b0 + block)
+                if held_x is not None:
+                    Xd = held_x
+                else:
+                    Xd = cp.asarray(np.ascontiguousarray(np.asarray(eng_bins[b0:b1]).T, dtype=np.uint8 if kx <= 255 else np.int64))  # bytes when the codes fit: the histogram kernels read an eighth of the traffic per reference
+                    if block >= k and n_refs > per_chunk:
+                        held_x = Xd
+                for (zd, yz), kz_ in zip(refs_dev, sel_ks[r0:r1]):
+                    kz = int(kz_)
+                    h_xz = _joint_h(Xd, zd, kx, kz)
+                    h_xzy = _joint_h(Xd, yz, kx, int(K_y) * kz)
+                    out[b0:b1] = cp.minimum(out[b0:b1], cp.maximum(h_xz + h_y - h_xzy, 0.0))
+                del Xd
+            del refs_dev
+        del held_x
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: score statistic
     except Exception as exc:
         log_throttle(logger, "_orthogonal_jmim_fe.except_230", logging.WARNING, "device JMIM not used (%s: %s); host loop", type(exc).__name__, exc)
@@ -378,7 +410,7 @@ def score_features_by_jmim(
     K_y = max(1, K_y)
 
     eng_bins, eng_ks, eng_names = _bin_columns(
-        engineered_X, nbins=int(n_bins),
+        engineered_X, nbins=int(n_bins), raw=raw_X,
     )
 
     # Layer 86 optimization: pre-coerce y_bin to int64 ONCE and re-use

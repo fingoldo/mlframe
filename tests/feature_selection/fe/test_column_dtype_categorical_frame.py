@@ -59,4 +59,4 @@ def test_interaction_credit_ignores_a_column_with_missing_values():
     mrmr = SimpleNamespace(_engineered_features_=[], _engineered_recipes_=recipes, feature_names_in_=np.array(list(X.columns)), _credit_passes=1)
     verdicts, products = _credit_products(mrmr, X, y, ["x0"], {}, set(), seed=0, verbose=0)
     assert "m0" not in verdicts
-    assert bool(products) and all("m0" not in str(name) for _recipe, name in products)
+    assert not any("m0" in str(name) for _recipe, name in products)

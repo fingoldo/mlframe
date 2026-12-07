@@ -591,8 +591,11 @@ def _pooled_shuffle_maxima(factors_data, pa, pb, nb, classes_y, fy, K, random_se
     y_perms = _sequential_label_shuffles(classes_y, K, random_seed)
     # One device launch replays all K shuffles for every pair when the host's tuning-cache entry prefers it (and the shape fits); the shuffles above are the same host draws either way.
     all_mis = None
-    if floor_backend_choice(n, n_pairs) == "cuda":
-        all_mis = pair_mi_perm_matrix_cuda(factors_data, pa, pb, nb, y_perms, fy, cap)
+    if floor_backend_choice(n, n_pairs, operands=(factors_data,)) == "cuda":
+        # only the maximum over the pool of each shuffle is used: the device reduces the (K, n_pairs) matrix and K numbers come back
+        device_maxima = pair_mi_perm_matrix_cuda(factors_data, pa, pb, nb, y_perms, fy, cap, maxima_only=True, pair_bias=mm_bias)
+        if device_maxima is not None:
+            return np.asarray(device_maxima, dtype=np.float64)  # Intentional float64: statistic vector (null max inputs)
     if all_mis is None:
         if device_only:
             raise DeviceKernelDeclinedError("the one-launch device kernel does not apply to this pool")

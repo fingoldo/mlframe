@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import ast
 import gc
+import os
 
 import pytest
+
+from tests.test_meta import _memory_governor as governor
 
 # Every meta-test scans the same few thousand source files, each with its own ``ast.parse`` and ``ast.walk`` of the whole module.
 # Parsing a given file's text once and walking each tree once for the whole run serves all of them, including the shared
@@ -50,21 +53,41 @@ def _shared_parse(source, filename="<unknown>", mode="exec", *, type_comments=Fa
         tree = _PARSED.get(source)
         if tree is None:
             tree = _parse_module_paused(source, filename)
-            _PARSED[source] = tree
-            _SHARED_IDS.add(id(tree))
+            if governor.may_keep(len(source) * governor.BYTES_PER_SOURCE_CHAR):
+                _PARSED[source] = tree
+                _SHARED_IDS.add(id(tree))
+                governor.mark_kept(tree)
         return tree
     return _real_parse(source, filename, mode, type_comments=type_comments, feature_version=feature_version, **kwargs)
 
 
 def _shared_walk(node):
-    """``ast.walk`` that walks a shared module tree once and replays the node list afterwards."""
+    """``ast.walk`` that walks a shared module tree once and replays the node list afterwards, while the memory budget allows."""
     if id(node) in _SHARED_IDS:
         nodes = _WALKS.get(id(node))
         if nodes is None:
-            nodes = _WALKS[id(node)] = list(_real_walk(node))
+            nodes = list(_real_walk(node))
+            if governor.may_keep(len(nodes) * 8):
+                _WALKS[id(node)] = nodes
         return iter(nodes)
     return _real_walk(node)
 
+
+def _clear_shared_trees() -> None:
+    """Drop the shared trees, their node lists and the parse cache of py_ci_shared that holds the same trees."""
+    _PARSED.clear()
+    _SHARED_IDS.clear()
+    _WALKS.clear()
+    try:
+        from py_ci_shared._core.source import clear_parse_cache
+    except ImportError:
+        return
+    clear_parse_cache()
+
+
+governor.register(_clear_shared_trees)
+# py_ci_shared keeps its own parse cache, sized from the TOTAL memory of the host (half, at most 8 GiB). Bound it by the share of what is free now, so the two caches together stay in budget.
+os.environ.setdefault("PY_CI_SHARED_PARSE_CACHE_MB", str(governor.parse_cache_share_mb()))
 
 ast.parse = _shared_parse
 ast.walk = _shared_walk
@@ -136,7 +159,10 @@ def pytest_addoption(parser):
     from py_ci_shared.import_cycles import REFRESH_FLAG as IMPORT_CYCLES_FLAG
     from py_ci_shared.no_xfail_to_defer import REFRESH_FLAG as XFAIL_FLAG
 
-    register_refresh_options(parser, [IMPORT_CYCLES_FLAG, XFAIL_FLAG])  # _import_cycles_baseline.json, _xfail_baseline.json
+    from py_ci_shared.cuda_block_slack_declared import REFRESH_FLAG as CUDA_SLACK_FLAG
+    from py_ci_shared.cuda_memory_share_gates import REFRESH_FLAG as CUDA_SHARE_FLAG
+
+    register_refresh_options(parser, [IMPORT_CYCLES_FLAG, XFAIL_FLAG, CUDA_SLACK_FLAG, CUDA_SHARE_FLAG])  # _import_cycles_baseline.json, _xfail_baseline.json, the two _cuda_* baselines
 
 
 @pytest.fixture(autouse=True)

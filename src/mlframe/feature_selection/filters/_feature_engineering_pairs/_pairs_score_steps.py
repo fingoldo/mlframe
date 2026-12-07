@@ -174,8 +174,8 @@ def _batched_abs_corr(chunk_state, transformed_vars, buf_cols, y, y_finite):
     when a column is already on the host, there is no target, or the device path faults (the caller then runs the per-column capability)."""
     if y is None or y_finite is None or not len(buf_cols):
         return None
-    if any(chunk_state["resolved_cols"].get(c) is not None for c in buf_cols):
-        return None
+    # a column an earlier read already resolved to the host is re-materialised here too (the same kernel, the same bytes): one resolved column of the pair sent every config of all 63 pairs of a
+    # 10000 x 5 fit to the per-config loop, one launch set each
     try:
         import cupy as cp
         from mlframe.feature_selection.filters._gpu_resident_fe import _fe_materialise_block_gpu, _resident_operand_table
@@ -749,9 +749,30 @@ def _score_one_pair_step5_any_error_leaves(
 
 def _zerofill_corr_dev(win_dev, _unused_win_host, operand_host) -> float:
     """``_abs_corr_zerofill_njit``-shaped callable that scores the DEVICE winner column against a host operand (the host winner slot is unused)."""
-    from ._pairs_abs_corr_gpu import abs_corr_zerofill_gpu
+    from ._pairs_abs_corr_gpu import abs_corr_zerofill_fused, abs_corr_zerofill_gpu
 
-    return abs_corr_zerofill_gpu(win_dev, operand_host)
+    try:
+        return abs_corr_zerofill_fused(win_dev, operand_host)  # one launch and one read; the cupy chain below is the reference and the fallback
+    except Exception as exc:
+        log_throttle(logger, "pairs_zerofill_fused_failed", logging.WARNING, "fused zero-fill |corr| failed (%s: %s); the cupy chain answers", type(exc).__name__, exc)
+        return abs_corr_zerofill_gpu(win_dev, operand_host)
+
+
+def _recomputed_winner_column(st, best_config, vars_transformations, binary_transformations, transformed_vars):
+    """The winner's column on the recompute path (no buffer holds it): its binary operator on the operand columns of its transformations, scrubbed and cast to the buffer dtype like the buffered column.
+
+    The vetoes below read the winner's values; without them a pair the buffered path vetoes (a near-noise wrap of a strong operand, a re-wrap of one operand) passed on the recompute path, so the selection
+    depended on whether the candidate buffer fitted in free RAM."""
+    tp, name = best_config[0], best_config[1]
+    a = np.ascontiguousarray(transformed_vars[:, vars_transformations[tp[0]]])
+    b = np.ascontiguousarray(transformed_vars[:, vars_transformations[tp[1]]])
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        col = np.ascontiguousarray(np.asarray(binary_transformations[name](a, b)).reshape(-1))
+    buf = getattr(st, "_col_buf_1d", None)
+    if buf is not None:
+        col = np.ascontiguousarray(col, dtype=buf.dtype)
+    scrub_nonfinite(col)
+    return col
 
 
 def _score_one_pair_step6_wide_fraction_margin(
@@ -769,6 +790,7 @@ def _score_one_pair_step6_wide_fraction_margin(
     _NOISE_WRAP_CORR_COLLAPSE_FRAC,
     verbose,
     transformed_vars,
+    binary_transformations=None,
 ):
     """Step 6 of _score_one_pair: lines starting at ``if (st._passes_joint_gate or st._prewarp_accept or st._marginal_uplift``."""
     if (
@@ -792,6 +814,10 @@ def _score_one_pair_step6_wide_fraction_margin(
             _win_corr = _win_corr_dev if _win_has_corr else 0.0
             if not _win_has_corr and (final_transformed_vals is not None or _this_chunk_deferred):
                 _win_vals = _resolve_col(st.best_config[2])
+                _win_corr = _safe_abs_corr(_win_vals)
+                _win_has_corr = True
+            elif not _win_has_corr and binary_transformations is not None:  # the recompute path: no buffer holds the winner, so it is recomputed from its config
+                _win_vals = _recomputed_winner_column(st, st.best_config, vars_transformations, binary_transformations, transformed_vars)
                 _win_corr = _safe_abs_corr(_win_vals)
                 _win_has_corr = True
             # Compare against the strongest CLEAN per-operand column the winner actually used: each operand

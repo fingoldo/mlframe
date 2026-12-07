@@ -14,18 +14,24 @@ from __future__ import annotations
 
 import logging
 from . import _fe_execution_log as _xlog
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
 
+from ._device_sort_safe import device_room
+
 logger = logging.getLogger(__name__)
 
 
 class _NotApplicableError(Exception):
     """The family cannot be scored by the bit-set kernels on this device."""
+
+
+class _TooBigError(_NotApplicableError):
+    """The bit sets of the whole family do not fit the card at once; the family is scored in column blocks (:class:`_ChunkedFamily`)."""
 
 
 def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
@@ -37,6 +43,58 @@ def _device_codes(batches: Sequence[Any]) -> "Optional[list]":
             return None
         out.append(dev)
     return out
+
+
+#: The share of the room the calling stage can still allocate that the uploaded host codes of one family may take (the bit sets and the kernels' tables are built from them on the card).
+_UPLOAD_ROOM_SHARE = 0.25
+
+
+def _upload_limit_bytes(cp: Any) -> int:
+    """Bytes of host codes the device gate uploads for one family: ``_UPLOAD_ROOM_SHARE`` of the room of the calling stage's pool; a larger family keeps the host gate (its streamed path bounds host memory)."""
+
+    return int(_UPLOAD_ROOM_SHARE * device_room(cp))
+
+
+def _uploaded_host_family(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
+    """``([device matrix], widths)`` of a family of plain host integer code matrices, uploaded as one stacked device array; ``None`` when a batch is not a 2-D integer host
+    array of the code types the bit-set pack reads, the rows differ, the family is above ``_upload_limit_bytes`` (a share of the free room), no device is usable, or ``MLFRAME_FAMILY_GATE_UPLOAD=0``."""
+    try:
+        from ._batch_mi_noise_gate_bits import _C_TYPES
+        from ._gpu_policy import cuda_available_for_run
+
+        import os
+
+        if not batches or not cuda_available_for_run() or os.environ.get("MLFRAME_FAMILY_GATE_UPLOAD", "1").strip().lower() in ("0", "false", "off", "no"):
+            return None
+        mats = []
+        for b in batches:
+            if type(b).__module__.split(".", 1)[0] != "numpy" or getattr(b, "ndim", 0) != 2 or b.dtype not in _C_TYPES:
+                return None
+            mats.append(b)
+        if len({int(m.shape[0]) for m in mats}) != 1:
+            return None
+        import cupy as cp
+
+        total, limit = sum(int(m.nbytes) for m in mats), _upload_limit_bytes(cp)
+        if total > limit:
+            log_throttle(logger, "family_gate.upload_over_room", logging.WARNING, "device family gate not used: %d MB of codes exceed the %d MB of free device room it may take; the host gate runs", total >> 20, limit >> 20)
+            return None
+
+        dtype = np.result_type(*[m.dtype for m in mats])
+        if dtype not in _C_TYPES:
+            return None
+        # the family is built column-major (one row per code column: each batch's columns are contiguous copies) and transposed on the device: concatenating ~1200 (n, 1) columns
+        # along axis 1 wrote one byte at a stride of the family width (35 ms a call at 10000 rows, against 10 ms for this)
+        widths = [int(m.shape[1]) for m in mats]
+        rows = np.empty((sum(widths), int(mats[0].shape[0])), dtype=dtype)
+        at = 0
+        for m, w in zip(mats, widths):
+            rows[at : at + w] = m.T
+            at += w
+        return [cp.ascontiguousarray(cp.asarray(rows).T)], widths
+    except Exception as exc:  # no device or an upload failure: the host gate answers
+        log_throttle(logger, "family_gate_upload_failed", logging.WARNING, "family gate: the host codes could not be uploaded (%s: %s); the host gate runs", type(exc).__name__, exc)
+        return None
 
 
 def _merged_device_codes(batches: Sequence[Any]) -> "Optional[tuple[list, list]]":
@@ -143,7 +201,7 @@ def _distinct_columns_on_device(cp: Any, devs: "list") -> "tuple[Any, np.ndarray
         return None
     n = int(devs[0].shape[0])
     dtype = devs[0].dtype
-    if n * k_total * int(dtype.itemsize) > min(DEDUPE_MAX_BYTES, int(cp.cuda.runtime.memGetInfo()[0]) // 8):
+    if n * k_total * int(dtype.itemsize) > min(DEDUPE_MAX_BYTES, device_room(cp) // 8):
         return None
     layout = _multi_layout(cp, list(devs), n)
     block: Any = None
@@ -199,7 +257,7 @@ class _FamilyOnDevice:
     """The column bit sets of one family on the device, with the observed-MI and null-maximum evaluations over them."""
 
     def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
-        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module
+        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES, _C_TYPES, MAX_BINS, _pack_module, pack_tiles
         from ._family_maxt_cuda_bits import null_kernel_applies
         from ._family_maxt_null_v2_njit import xlogx_table
 
@@ -234,9 +292,9 @@ class _FamilyOnDevice:
         words = (n + 63) // 64
         if n == 0 or k_total == 0 or not 1 <= cap <= MAX_BINS or not null_kernel_applies(cp, self.n_y, words):
             raise _NotApplicableError("shape outside the bit-set kernels")
-        free_bytes = int(cp.cuda.runtime.memGetInfo()[0])
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
         if cap * words * k_total * 8 > min(_BUDGET_CAP_BYTES, free_bytes // 3):
-            raise _NotApplicableError("bit sets do not fit the card")
+            raise _TooBigError("bit sets do not fit the card")
         self.cap, self.words = cap, words
         self.n_x = n_x
         table_host = xlogx_table(n)
@@ -256,37 +314,39 @@ class _FamilyOnDevice:
             px = cp.zeros((kg, cap), dtype=cp.int64)
             if layout is not None:
                 # every batch of the group in ONE launch: the group's columns are the threads, the batch of each found by binary search; 101591 launches of 3 to 10 threads each before
-                _pack_multi = _pack_module(cp, cap, self.n_y, layout[0]).get_function("pack_bins_multi")
-                _bb = block_size_for(_pack_multi, work_items=kg)
-                _pack_multi(
-                    ((kg + _bb - 1) // _bb, words),
-                    (_bb,),
-                    (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
-                )
+                for _b0, _capt in pack_tiles(cap):  # a column of more than PACK_TILE_BINS bins is packed one bin tile per launch
+                    _pack_multi = _pack_module(cp, cap, self.n_y, layout[0], _b0, _capt).get_function("pack_bins_multi")
+                    _bb = block_size_for(_pack_multi, work_items=kg)
+                    _pack_multi(
+                        ((kg + _bb - 1) // _bb, words),
+                        (_bb,),
+                        (layout[1], layout[2], layout[3], np.int32(len(parts)), np.int64(n), np.int32(words), np.int32(g0), np.int32(kg), bits, px),
+                    )
             else:
                 for codes, p0, p1 in zip(parts, starts[:-1], starts[1:]):
                     lo, hi = max(g0, int(p0)), min(g1, int(p1))
                     if lo >= hi:
                         continue
-                    pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype]).get_function("pack_bins")
                     width = hi - lo
-                    bins_block = block_size_for(pack_bins, work_items=width)
-                    pack_bins(
-                        ((width + bins_block - 1) // bins_block, words),
-                        (bins_block,),
-                        (
-                            codes,
-                            np.int64(n),
-                            np.int32(codes.shape[1]),
-                            np.int32(lo - int(p0)),
-                            np.int32(width),
-                            np.int32(words),
-                            np.int32(kg),
-                            np.int32(lo - g0),
-                            bits,
-                            px,
-                        ),
-                    )
+                    for _b0, _capt in pack_tiles(cap):
+                        pack_bins = _pack_module(cp, cap, self.n_y, _C_TYPES[codes.dtype], _b0, _capt).get_function("pack_bins")
+                        bins_block = block_size_for(pack_bins, work_items=width)
+                        pack_bins(
+                            ((width + bins_block - 1) // bins_block, words),
+                            (bins_block,),
+                            (
+                                codes,
+                                np.int64(n),
+                                np.int32(codes.shape[1]),
+                                np.int32(lo - int(p0)),
+                                np.int32(width),
+                                np.int32(words),
+                                np.int32(kg),
+                                np.int32(lo - g0),
+                                bits,
+                                px,
+                            ),
+                        )
             self.groups.append((g0, g1, bits, px, self.table[px].sum(axis=1)))
             occupied.append((px > 0).sum(axis=1))
         self.nx_occ = cp.asnumpy(cp.concatenate(occupied).astype(cp.int16)).astype(np.int64)  # occupied-level counts are at most MAX_BINS: int16 over the bus
@@ -336,12 +396,125 @@ class _FamilyOnDevice:
         return out
 
 
+def _halve_block(block: "list") -> "tuple[list, list]":
+    """The column slices of ``block`` cut into two lists of about equal width (a slice that straddles the cut is split)."""
+    half = sum(int(d.shape[1]) for d in block) // 2
+    head: list = []
+    tail: list = []
+    seen = 0
+    for d in block:
+        k = int(d.shape[1])
+        take = max(0, min(k, half - seen))
+        if take:
+            head.append(d[:, :take])
+        if take < k:
+            tail.append(d[:, take:])
+        seen += k
+    return head, tail
+
+
+def _each_fitting(cp: Any, block: "list", y: np.ndarray, n_y: int, fn: Callable[[Any], Any]) -> list:
+    """``fn(family)`` for the family of ``block``, in column order; a block whose bit sets no longer fit (the card gave some of its room away since the width was chosen) is scored as two halves,
+    each from a fresh family and the same permutation stream, so the answer is the elementwise combination the whole block would give. Each family is dropped before the next is built."""
+    try:
+        fam = _FamilyOnDevice(cp, block, y, n_y)
+    except _TooBigError:
+        if sum(int(d.shape[1]) for d in block) < 2:
+            raise
+        log_throttle(logger, "family_gate.block_split", logging.WARNING, "device family gate: a block of %d columns no longer fits the card; scoring it in two halves", sum(int(d.shape[1]) for d in block))
+        head, tail = _halve_block(block)
+        return _each_fitting(cp, head, y, n_y, fn) + _each_fitting(cp, tail, y, n_y, fn)
+    out = [fn(fam)]
+    del fam
+    return out
+
+
+class _ChunkedFamily:
+    """A family whose bit sets do not fit the card together, scored in blocks of columns: the same observed values and null maxima as one :class:`_FamilyOnDevice`, without the codes leaving the device.
+
+    The null maximum of the family is the maximum over its columns for each permutation, so it is the elementwise maximum of the blocks' null maxima under the same permutations: every block replays
+    the permutation stream from the same generator state, and the caller's generator is left where one block left it. A block's bit sets live only while it is scored (they are packed again by
+    the next call), so the card holds one block at a time."""
+
+    def __init__(self, cp: Any, devs: "list", y: np.ndarray, n_y: int) -> None:
+        from ._batch_mi_noise_gate_bits import _BUDGET_CAP_BYTES
+
+        self.cp, self.y, self.n_y = cp, y, int(n_y)
+        self.n = int(devs[0].shape[0])
+        words = (self.n + 63) // 64
+        cap = int(max(int(cp.concatenate([d.max(axis=0) for d in devs]).max()) + 1, 1))
+        free_bytes = device_room(cp)  # the room under this stage's pool, not the device-wide free memory (concurrent stages share the card)
+        per_column = cap * words * 8
+        width = int(min(_BUDGET_CAP_BYTES, free_bytes // 3) // per_column)
+        if width < 1:
+            raise _NotApplicableError("one column's bit sets do not fit the card")
+        self.blocks: list = []  # lists of device column slices, each at most ``width`` columns
+        cur: list = []
+        room = width
+        for d in devs:
+            c0, k = 0, int(d.shape[1])
+            while c0 < k:
+                take = min(room, k - c0)
+                cur.append(d[:, c0 : c0 + take])
+                c0 += take
+                room -= take
+                if room == 0:
+                    self.blocks.append(cur)
+                    cur, room = [], width
+        if cur:
+            self.blocks.append(cur)
+        observed, occupied = [], []
+        for block in self.blocks:
+            for obs, occ in _each_fitting(cp, block, y, n_y, lambda fam: (np.asarray(fam.observed()), np.asarray(fam.nx_occ))):
+                observed.append(obs)
+                occupied.append(occ)
+        self._observed: np.ndarray = np.concatenate(observed)
+        self.nx_occ = np.concatenate(occupied)
+
+    def observed(self) -> np.ndarray:
+        """Observed MI of every column, in column order."""
+        return self._observed
+
+    def null_max(self, m: int, rng: np.random.Generator) -> np.ndarray:
+        """The next ``m`` null maxima over every column: the elementwise maximum of the blocks' maxima under the same permutations; ``rng`` advances as one block advances it."""
+        import copy
+
+        best = None
+        first_state = None
+        def null_of(fam: Any) -> "tuple[np.ndarray, Any]":
+            """The null maxima of one family under a copy of the permutation stream, and where that copy ended."""
+            replay = copy.deepcopy(rng)
+            return fam.null_max(m, replay), replay.bit_generator.state
+
+        for block in self.blocks:
+            for part, state in _each_fitting(self.cp, block, self.y, self.n_y, null_of):
+                if first_state is None:
+                    first_state = state
+                best = part if best is None else np.maximum(best, part)
+        if first_state is not None:
+            rng.bit_generator.state = first_state
+        return best if best is not None else np.empty(0, dtype=np.float64)  # Intentional float64: null maxima
+
+
+def _build_family(cp: Any, devs: "list", y: np.ndarray, n_y: int) -> Any:
+    """The family on the device: whole when its bit sets fit the card, in column blocks otherwise."""
+    try:
+        return _FamilyOnDevice(cp, devs, y, n_y)
+    except _TooBigError:  # best-effort: a family too big for one card is built in column blocks, the same sets and the same gate
+        return _ChunkedFamily(cp, devs, y, n_y)
+
+
 def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alpha: float, n_perm: int, seed: int, decide: "Optional[Sequence[bool]]" = None) -> "Optional[list]":
     """Family-wise pass flags of resident device batches (see ``family_pass_batches``), or ``None`` when the device path does not apply. ``decide`` limits the exact test to the batches whose flag is read."""
     merged = _merged_device_codes(batches)
     devs = None if merged is not None else _device_codes(batches)
+    uploaded = None
     if merged is None and devs is None:
-        return None
+        # host integer code batches: one upload of the family (2000 columns x 5000 rows of int8 is 10 MB) instead of the host permutation gate (about 120 s a pair at 5000 rows)
+        uploaded = _uploaded_host_family(batches)
+        if uploaded is None:
+            return None
+        merged = uploaded
     try:
         import cupy as cp
 
@@ -356,14 +529,14 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
             widths = [int(d.shape[1]) for d in devs]
             devs = _merge_adjacent_views(cp, devs)
         starts = np.cumsum([0, *widths])
-        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="device")
+        _xlog.annotate(family_gate="device", family_columns=int(starts[-1]), family_batches=len(widths), family_rows=int(devs[0].shape[0]), family_labels=int(n_y), codes_residency="host-uploaded" if uploaded is not None else "device")
         deduped = _distinct_columns_on_device(cp, devs)
         inverse = None
         if deduped is None:
-            fam = _FamilyOnDevice(cp, devs, y, n_y)
+            fam = _build_family(cp, devs, y, n_y)
         else:
             compact, inverse = deduped
-            fam = _FamilyOnDevice(cp, [compact], y, n_y)  # the null runs over the distinct partitions; the observed values and the triage below still cover every column
+            fam = _build_family(cp, [compact], y, n_y)  # the null runs over the distinct partitions; the observed values and the triage below still cover every column
         observed = _observed_from_noise_gate(batches, y)
         if observed is None:
             observed = fam.observed()
@@ -390,7 +563,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         return [bool(f) for f in flags]
     except _NotApplicableError as exc:
         _xlog.annotate(family_gate="host", family_gate_reason=str(exc))
-        log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.INFO, "device family gate does not apply (%s); the host gate runs", exc)
+        log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.WARNING, "device family gate does not apply (%s); the host gate runs", exc)
         return None
     except Exception as exc:  # any device failure: the host gate gives the decisions
         logger.warning("device family gate failed (%s: %s); the host gate runs", type(exc).__name__, exc)

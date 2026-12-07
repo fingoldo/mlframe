@@ -83,9 +83,12 @@ def _floor_mean_from_nulls_dev(cp, nulls_dev, quantile: float) -> tuple[float, f
     lo = int(np.floor(pos))
     hi = min(lo + 1, m - 1)
     frac = pos - lo
-    q_dev = vs[lo] + (vs[hi] - vs[lo]) * frac  # device 0-dim; numpy's interpolation form, exact when the two order statistics tie
-    both = cp.asnumpy(cp.stack([q_dev, cp.mean(nulls_dev)]))  # single D2H for (floor, mean)
-    return float(both[0]), float(both[1])
+    # the two order statistics are a view of the sorted vector (no launch) and travel with the mean in ONE concatenate and ONE D2H; numpy's interpolation form is applied on the host (exact when the two tie).
+    # The device form of this line was a subtraction, a multiplication, an addition and a stack of two 0-dim arrays: four more launches per call, 431 calls in a 10000 x 5 fit.
+    packed = cp.asnumpy(cp.concatenate([vs[lo : hi + 1], cp.mean(nulls_dev).reshape(1)]))  # the order statistics and the mean in the dtype of the null vector (the mean is the same device value as before)
+    v_lo = float(packed[0])
+    v_hi = float(packed[1 if hi > lo else 0])
+    return v_lo + (v_hi - v_lo) * frac, float(packed[-1])
 
 
 def perm_null_gpu_resident_enabled() -> bool:
@@ -303,7 +306,7 @@ def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: An
             z_rank_d[:, 0].astype(cp.int32)[None, :],
             x_sorted_d.astype(cp.int32, copy=False)[None, :],
             rs.randint(0, 1 << r32, size=(nperm, n), dtype=cp.int32),
-            cp.arange(nperm, dtype=cp.int32)[:, None],
+            _permutation_index_column(cp, nperm, cp.int32),
             r32 + x_bits,
             x_bits,
             low32,
@@ -317,13 +320,31 @@ def _flat_within_stratum_shuffle(cp: Any, rs: Any, x_sorted_d: Any, z_rank_d: An
         z_rank_d[:, 0].astype(cp.int64)[None, :],
         x_sorted_d.astype(cp.int64, copy=False)[None, :],
         rs.randint(0, 1 << rand_bits, size=(nperm, n), dtype=cp.int64),
-        cp.arange(nperm, dtype=cp.int64)[:, None],
+        _permutation_index_column(cp, nperm, cp.int64),
         rand_bits + x_bits,
         x_bits,
         low,
     )
     flat = cp.sort(key.ravel())
     return (flat & np.int64((1 << x_bits) - 1)).reshape(nperm, n)
+
+
+_PERM_INDEX_COLUMNS_LOCK = threading.Lock()
+_PERM_INDEX_COLUMNS: dict = {}  # (device, nperm, dtype) -> the (nperm, 1) device column 0..nperm-1; read-only input of the key-pack kernel
+
+
+def _permutation_index_column(cp, nperm: int, dtype):
+    """The ``(nperm, 1)`` column ``0..nperm-1`` of ``dtype`` on the current device, built once per ``(device, nperm, dtype)`` (the flat shuffle asked for a fresh ``arange`` on every candidate of every round).
+
+    The kernel only reads it. The table holds a handful of entries (one per permutation count in use), each a few hundred bytes."""
+    key = (int(cp.cuda.Device().id), int(nperm), np.dtype(dtype).str)
+    with _PERM_INDEX_COLUMNS_LOCK:
+        col = _PERM_INDEX_COLUMNS.get(key)
+        if col is None:
+            if len(_PERM_INDEX_COLUMNS) >= 16:
+                _PERM_INDEX_COLUMNS.clear()  # evict-ok: a miss rebuilds the column, a pure function of its key
+            col = _PERM_INDEX_COLUMNS[key] = cp.arange(int(nperm), dtype=dtype)[:, None]
+        return col
 
 
 _MARGINAL_PERM_CACHE: list = []  # [(key, perm)], newest last; one entry: the permutations are a pure function of (seed, rows, draws)
@@ -399,6 +420,75 @@ def _within_stratum_orders(cp, rs, z_rank_d, n: int, nperm: int, _nrank: int):
     return _column_argsort(cp, keys)
 
 
+def _conditional_perm_null_device(
+    cp: Any, rs: Any, dx: Any, y_h: np.ndarray, z_i: Any, order: Any, z_rank: Any, n: int, nperm: int, quantile: float, kx_known: int, ky_known: int, kz_known: int, host_validated: bool
+) -> tuple[float, float]:
+    """The within-stratum (conditional) half of :func:`conditional_perm_null_gpu`: the candidate ``dx`` shuffled inside the strata of ``z_i`` on the device and the null CMI of every permutation, as ``(floor, null_mean)``."""
+    # CONDITIONAL null: within-stratum uniform shuffle via the single-key argsort (z_rank + key), SAME as CPU.
+    # order / z_rank are per-support derivations (argsort + stratum-rank). Measured DISTINCT across the gate's
+    # perm-null calls (the conditioning support grows as features are selected), so they are NOT resident-cached
+    # (caching them would only pin per-call VRAM with no reuse); a fresh transient upload, freed below.
+    # RESIDENT-SUPPORT: a device-born z_support (the CMI-redundancy gate's ``_renumber_joint_gpu`` of the
+    # resident candidate codes) is handed in AS a cupy array -> derive the stratum grouping (``order``) and dense
+    # stratum rank ON device so the support codes / order / z_rank never cross H2D (the ``cmi_z`` upload + the
+    # ``permnull_cand_x`` order/z_rank uploads). ``cp.argsort(z)`` groups rows by stratum with a DIFFERENT
+    # tie-order than the host ``np.argsort(kind='stable')``, but this GPU-resident null is ALREADY selection-
+    # equivalent (its shuffle keys are device-RNG, not numpy's), and any valid stratum grouping yields the same
+    # conditional null in distribution -> the floor/mean agree within the gate's razor tolerance. Host z_i keeps
+    # the passed-in host order/z_rank (byte path unchanged).
+    z_for_cmi, order_d, z_rank_d = _stratum_layout(cp, z_i, order, z_rank, n)
+    x_sorted_d = dx[order_d]  # x reordered into contiguous stratum blocks
+
+    # WITHIN-STRATUM shuffle keys. INT32 RANK-PACK fast path (nsys-driven): the argsort of the
+    # combined (z_rank + key) matrix was the dominant per-call cost (micro-bench 305ms of ~880ms at n=1M,
+    # nperm=25) because cub radix-sorts f64 in 8 byte-passes. Pack the stratum rank into the HIGH bits of an
+    # int32 and the random key into the remaining LOW bits - blocks still never overlap (rank dominates), the
+    # low bits give an independent uniform draw per row - and radix-sort int32 in HALF the passes (~2x). Ties
+    # (two rows drawing the same low bits within one stratum, ~2^-rand_bits per pair) sort in stable index
+    # order: a microscopically non-uniform but valid permutation - the same selection-equivalence bar as the
+    # device RNG stream itself. Falls back to the exact f64 (rank + uniform) sum when the occupied stratum
+    # count leaves fewer than 12 random bits (never at the gate's shapes).
+    _nrank = int(z_rank_d[-1, 0]) + 1  # dense ranks are monotone over the sorted rows
+    if not _perm_null_sparse_enabled():
+        flat_xp = _flat_within_stratum_shuffle(cp, rs, x_sorted_d, z_rank_d, nperm, kx_known, _nrank)
+        if flat_xp is not None:
+            from ._cmi_null_strata_gpu import strata_null_cmi
+            from ._fe_resident_operands import resident_operand
+
+            _dy_dev = resident_operand(np.ascontiguousarray(y_h, dtype=np.int64).ravel(), "cmi_y", dtype=np.int64)
+            _dz_dev = z_for_cmi if isinstance(z_for_cmi, cp.ndarray) else cp.asarray(z_for_cmi)
+            _strata = strata_null_cmi(cp, flat_xp, _dy_dev[order_d], z_rank_d[:, 0], _dz_dev, _dy_dev, kx_known, order_d, x_sorted_d)
+            if _strata is not None:
+                return _floor_mean_from_nulls_dev(cp, _strata, quantile)
+            Xp_d = cp.empty((n, nperm), dtype=cp.int64)
+            Xp_d[order_d, :] = flat_xp.T  # xp[order] = the shuffled z-sorted x, per perm
+            del flat_xp, x_sorted_d, z_rank_d
+            nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
+            return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
+    within = _within_stratum_orders(cp, rs, z_rank_d, n, nperm, _nrank)
+
+    # SPARSE sort/run-length CMI (design-agent + nsys): at the raw-redundancy gate the conditioning
+    # support is near-continuous (Kz ~ 1e5 -> Kx*Kyz multi-million), so the dense (chunk, Kx*Kyz) joint of the
+    # chunked scorer is multi-GB - the chunk collapses to ~1 perm and the ~nperm dense passes serialize (the
+    # gate's 14.7s). The plug-in CMI needs only OCCUPIED-cell counts, and in the z-SORTED domain (order_d /
+    # z_rank already built above) each permuted column's occupied (x,z) / (x,y,z) cells are the RUNS of a
+    # composite int64 key - one batched cp.sort(axis=0) over ALL perms, O(n*nperm) memory, ZERO chunking.
+    # Same occupied-cell definition -> same partition counts; fp order differs ~1e-15 (selection-equivalent).
+    # Engaged only when the dense joint would exceed the sparse working set (huge-joint predicate); the dense
+    # atomic path (faster at small joints) is otherwise unchanged. Opt-out MLFRAME_FE_CMI_PERM_NULL_SPARSE=0.
+    if _perm_null_sparse_enabled():
+        _sparse = _sparse_perm_null(cp, y_h, dx, n, nperm, _nrank, z_rank_d, order_d, x_sorted_d, within, quantile)
+        if _sparse is not None:
+            return _sparse
+
+    Xp_d = cp.empty((n, nperm), dtype=cp.int64)
+    Xp_d[order_d, :] = x_sorted_d[within]  # xp[order] = x_sorted[within], per perm
+    del within, x_sorted_d, z_rank_d, order_d  # free the (n,nperm) build + per-call order/zrank
+    # (dx is resident-cached -> retained by the cache, not freed here)
+    nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
+    return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
+
+
 def conditional_perm_null_gpu(
     x: np.ndarray,
     y_i: np.ndarray,
@@ -466,69 +556,7 @@ def conditional_perm_null_gpu(
     if z_i is None:
         return _marginal_null_floor_mean(cp, rs, dev_seed, dx, y_h, n, nperm, quantile)
 
-    # CONDITIONAL null: within-stratum uniform shuffle via the single-key argsort (z_rank + key), SAME as CPU.
-    # order / z_rank are per-support derivations (argsort + stratum-rank). Measured DISTINCT across the gate's
-    # perm-null calls (the conditioning support grows as features are selected), so they are NOT resident-cached
-    # (caching them would only pin per-call VRAM with no reuse); a fresh transient upload, freed below.
-    # RESIDENT-SUPPORT: a device-born z_support (the CMI-redundancy gate's ``_renumber_joint_gpu`` of the
-    # resident candidate codes) is handed in AS a cupy array -> derive the stratum grouping (``order``) and dense
-    # stratum rank ON device so the support codes / order / z_rank never cross H2D (the ``cmi_z`` upload + the
-    # ``permnull_cand_x`` order/z_rank uploads). ``cp.argsort(z)`` groups rows by stratum with a DIFFERENT
-    # tie-order than the host ``np.argsort(kind='stable')``, but this GPU-resident null is ALREADY selection-
-    # equivalent (its shuffle keys are device-RNG, not numpy's), and any valid stratum grouping yields the same
-    # conditional null in distribution -> the floor/mean agree within the gate's razor tolerance. Host z_i keeps
-    # the passed-in host order/z_rank (byte path unchanged).
-    z_for_cmi, order_d, z_rank_d = _stratum_layout(cp, z_i, order, z_rank, n)
-    x_sorted_d = dx[order_d]  # x reordered into contiguous stratum blocks
-
-    # WITHIN-STRATUM shuffle keys. INT32 RANK-PACK fast path (nsys-driven): the argsort of the
-    # combined (z_rank + key) matrix was the dominant per-call cost (micro-bench 305ms of ~880ms at n=1M,
-    # nperm=25) because cub radix-sorts f64 in 8 byte-passes. Pack the stratum rank into the HIGH bits of an
-    # int32 and the random key into the remaining LOW bits - blocks still never overlap (rank dominates), the
-    # low bits give an independent uniform draw per row - and radix-sort int32 in HALF the passes (~2x). Ties
-    # (two rows drawing the same low bits within one stratum, ~2^-rand_bits per pair) sort in stable index
-    # order: a microscopically non-uniform but valid permutation - the same selection-equivalence bar as the
-    # device RNG stream itself. Falls back to the exact f64 (rank + uniform) sum when the occupied stratum
-    # count leaves fewer than 12 random bits (never at the gate's shapes).
-    _nrank = int(z_rank_d[-1, 0]) + 1  # dense ranks are monotone over the sorted rows
-    if not _perm_null_sparse_enabled():
-        flat_xp = _flat_within_stratum_shuffle(cp, rs, x_sorted_d, z_rank_d, nperm, kx_known, _nrank)
-        if flat_xp is not None:
-            from ._cmi_null_strata_gpu import strata_null_cmi
-            from ._fe_resident_operands import resident_operand
-
-            _dy_dev = resident_operand(np.ascontiguousarray(y_h, dtype=np.int64).ravel(), "cmi_y", dtype=np.int64)
-            _dz_dev = z_for_cmi if isinstance(z_for_cmi, cp.ndarray) else cp.asarray(z_for_cmi)
-            _strata = strata_null_cmi(cp, flat_xp, _dy_dev[order_d], z_rank_d[:, 0], _dz_dev, _dy_dev, kx_known, order_d, x_sorted_d)
-            if _strata is not None:
-                return _floor_mean_from_nulls_dev(cp, _strata, quantile)
-            Xp_d = cp.empty((n, nperm), dtype=cp.int64)
-            Xp_d[order_d, :] = flat_xp.T  # xp[order] = the shuffled z-sorted x, per perm
-            del flat_xp, x_sorted_d, z_rank_d
-            nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
-            return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
-    within = _within_stratum_orders(cp, rs, z_rank_d, n, nperm, _nrank)
-
-    # SPARSE sort/run-length CMI (design-agent + nsys): at the raw-redundancy gate the conditioning
-    # support is near-continuous (Kz ~ 1e5 -> Kx*Kyz multi-million), so the dense (chunk, Kx*Kyz) joint of the
-    # chunked scorer is multi-GB - the chunk collapses to ~1 perm and the ~nperm dense passes serialize (the
-    # gate's 14.7s). The plug-in CMI needs only OCCUPIED-cell counts, and in the z-SORTED domain (order_d /
-    # z_rank already built above) each permuted column's occupied (x,z) / (x,y,z) cells are the RUNS of a
-    # composite int64 key - one batched cp.sort(axis=0) over ALL perms, O(n*nperm) memory, ZERO chunking.
-    # Same occupied-cell definition -> same partition counts; fp order differs ~1e-15 (selection-equivalent).
-    # Engaged only when the dense joint would exceed the sparse working set (huge-joint predicate); the dense
-    # atomic path (faster at small joints) is otherwise unchanged. Opt-out MLFRAME_FE_CMI_PERM_NULL_SPARSE=0.
-    if _perm_null_sparse_enabled():
-        _sparse = _sparse_perm_null(cp, y_h, dx, n, nperm, _nrank, z_rank_d, order_d, x_sorted_d, within, quantile)
-        if _sparse is not None:
-            return _sparse
-
-    Xp_d = cp.empty((n, nperm), dtype=cp.int64)
-    Xp_d[order_d, :] = x_sorted_d[within]  # xp[order] = x_sorted[within], per perm
-    del within, x_sorted_d, z_rank_d, order_d  # free the (n,nperm) build + per-call order/zrank
-    # (dx is resident-cached -> retained by the cache, not freed here)
-    nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
-    return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
+    return _conditional_perm_null_device(cp, rs, dx, y_h, z_i, order, z_rank, n, nperm, quantile, kx_known, ky_known, kz_known, host_validated)
 
 
 def _sparse_batched_entropy_k(cp, keys2d, inv_n: float):
@@ -637,8 +665,10 @@ def _batched_cmi_resident_chunked(Xp_d, y_h: np.ndarray, z, shared_xz: bool = Fa
     except Exception as e:
         logger.warning("cp.cuda.runtime.memGetInfo() failed, assuming 1GiB free: %s", e)
         free_b = 1 << 30
-    # 0.30 of free VRAM leaves headroom for batched_cmi_gpu's sort / entropy temporaries beyond the dense joint.
-    chunk = max(1, min(nperm, int(free_b * 0.30) // joint_bytes))
+    # a permutation costs its dense joint twice: batched_cmi_gpu's sort / entropy temporaries come on top of it.
+    from mlframe.feature_selection.filters._device_budget import fit_items
+
+    chunk = fit_items(free_b, joint_bytes, nperm, slack=3.4)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     nulls_dev = cp.empty(nperm, dtype=cp.float64)  # assembled RESIDENT -> reduced on-device by caller
     s = 0
@@ -721,7 +751,7 @@ except Exception as e:  # best-effort: without a tuner entry the host table null
     _SPEC = None
 
 
-def perm_null_on_device(n_rows: int) -> bool:
+def perm_null_on_device(n_rows: int, *, operands: object = None) -> bool:
     """Whether the conditional permutation null of ``n_rows`` rows runs on the device: ``MLFRAME_CMI_PERM_NULL_DEVICE=0|1`` forces a side, else the per-host kernel-tuning cache, else the row mark."""
     forced = os.environ.get("MLFRAME_CMI_PERM_NULL_DEVICE", "").strip()
     if forced in ("0", "1"):
@@ -729,7 +759,7 @@ def perm_null_on_device(n_rows: int) -> bool:
     if _SPEC is None:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
     try:
-        return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        return str(_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n_rows))) == "device"
     except Exception as exc:
         logger.debug("cmi_perm_null_backend: KTC choose() failed, using the row-count fallback: %s", exc)
         return int(n_rows) >= DEVICE_FALLBACK_ROWS

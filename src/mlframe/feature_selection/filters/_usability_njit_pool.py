@@ -246,7 +246,7 @@ def _gpu_marginal_mi(codes, kx, y_codes, h_y, k_y, n):
     return out
 
 
-_GPU_BATCH_BYTES = 768 * 1024 * 1024  # budget for the (n, m) candidate block of one batch (it is sorted, so ~3 copies are live)
+_GPU_BATCH_BYTES = 768 * 1024 * 1024  # ceiling of the (n, m) candidate block of one batch; the width is also bounded by a quarter of the pool's room (it is sorted, so ~3 copies are live)
 
 
 def _pair_combo_mi_cupy(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, xmin_a, xmin_b):
@@ -284,15 +284,16 @@ def _pair_combo_mi_cupy(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, x
     U2 = cp.stack([_gpu_apply_unary(d_x2, c, xmin_b) for c in ub_distinct], axis=1)  # (n, nu2)
     ia = np.searchsorted(ua_distinct, ua_arr)
     ib = np.searchsorted(ub_distinct, ub_arr)
-    batch = max(1, min(nc, _GPU_BATCH_BYTES // (8 * n)))
+    from ._fe_gpu_vram import pool_column_block
+
+    cap_columns = max(1, min(nc, _GPU_BATCH_BYTES // (8 * n)))
+    # columns per batch from what the pool can hand out now (about three float64 copies of the block are live while it is sorted), at most the ceiling above
+    batch = pool_column_block(cp, n, bytes_per_column_row=3 * 8, min_block=1, fallback=cap_columns, what="usability pair-combo candidate block", max_block=cap_columns, slack=4.0)
     for start in range(0, nc, batch):
         stop = min(start + batch, nc)
         m = stop - start
-        # The batch width above is sized from a FIXED byte budget, not the device's actual free VRAM, so it
-        # does not adapt when the pool is already tight (e.g. from the resident-operand cache). Without this
-        # check, a pool pinned near its limit fails the SAME doomed (n, m) allocation on every remaining
-        # batch of every remaining pair with the same OutOfMemoryError (the GPU11-13/14 pattern) instead of
-        # raising once so the caller's own try/except (line ~532) routes the rest of this pair to the CPU.
+        # The batch width above follows the pool's room at the start of the call; a pool that tightens during the call (the resident-operand cache growing) would fail the SAME doomed (n, m) allocation on
+        # every remaining batch of every remaining pair with the same OutOfMemoryError (the GPU11-13/14 pattern); this check raises once so the caller's own try/except routes the rest of this pair to the CPU.
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
         if not fe_gpu_has_vram_cushion(n * m * 8):
@@ -459,7 +460,7 @@ _USABILITY_PARALLELISM_SPEC = kernel_tuner(
 )
 
 
-def _usability_backend_choice(n_rows: int, n_combos: int) -> str:
+def _usability_backend_choice(n_rows: int, n_combos: int, *, operands: object = None) -> str:
     """Per-host backend ('serial'/'parallel'/'gpu') for this (n_rows, n_combos) via the spec's
     choose(). Env override ``MLFRAME_USABILITY_POOL_BACKEND`` (njit|njit_parallel|gpu) forces a
     backend for testing (mirrors ``MLFRAME_MI_BACKEND``). The GPU choice is gated downstream on live
@@ -472,7 +473,7 @@ def _usability_backend_choice(n_rows: int, n_combos: int) -> str:
     if forced == "gpu":
         return "gpu"
     try:
-        return str(_USABILITY_PARALLELISM_SPEC.choose(n_rows=int(n_rows), n_combos=int(n_combos)))
+        return str(_USABILITY_PARALLELISM_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_rows=int(n_rows), n_combos=int(n_combos)))
     except Exception as e:
         log_throttle(logger, "_usability_njit_pool.choose", logging.WARNING, "kernel_tuning_cache choose() failed, using the size-based fallback: %s", e)
         return _usability_fallback_choice(int(n_rows), int(n_combos))

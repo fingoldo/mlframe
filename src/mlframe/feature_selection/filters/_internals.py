@@ -377,6 +377,8 @@ def njit_functions_dict(
     instead of recompiling the same signature repeatedly."""
     for key, func in list(dict_.items()):
         if key not in exceptions:
+            if isinstance(func, np.ufunc):  # a numpy ufunc is already a compiled element-wise kernel and cannot be wrapped by njit: it stays as it is, without a warning
+                continue
             try:
                 ck = _njit_cache_key(func)
                 if ck is not None:

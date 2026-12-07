@@ -14,26 +14,9 @@ from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
+from ._numba_utils_fe_kernels import _partition_hashes  # noqa: F401 -- re-exported for callers of this module
+
 __all__ = ["unique_columns"]
-
-
-@njit(cache=True, parallel=True, nogil=True)
-def _partition_hashes(cols: np.ndarray, n_codes: int) -> np.ndarray:
-    """FNV-1a hash of the first-appearance relabelling of every row of ``cols`` ``(K, n)`` (rows with the same partition get the same hash)."""
-    k, n = cols.shape
-    out = np.empty(k, dtype=np.uint64)
-    for j in prange(k):
-        label = np.full(n_codes, -1, dtype=np.int64)
-        nxt = 0
-        h = np.uint64(14695981039346656037)
-        for i in range(n):
-            c = cols[j, i]
-            if label[c] < 0:
-                label[c] = nxt
-                nxt += 1
-            h = (h ^ np.uint64(label[c])) * np.uint64(1099511628211)
-        out[j] = h
-    return out
 
 
 @njit(cache=True, parallel=True, nogil=True)
@@ -107,10 +90,12 @@ def _same_partition_numpy(cols: np.ndarray, rep: np.ndarray) -> bool:
 
 
 def _partition_hashes_dispatch(cols: np.ndarray, n_codes: int) -> np.ndarray:
-    """The njit hash, or the vectorised numpy one when numba is disabled (both return the same uint64 values)."""
+    """The measured-route njit/device hash, or the vectorised numpy one when numba is disabled (both return the same uint64 values)."""
     if numba_config.DISABLE_JIT:
         return _partition_hashes_numpy(cols, n_codes)
-    return _partition_hashes(cols, n_codes)
+    from ._family_columns_dedupe_ktc import partition_hashes_auto
+
+    return partition_hashes_auto(cols, n_codes)
 
 
 def _same_partition_dispatch(cols: np.ndarray, rep: np.ndarray, n_codes: int) -> bool:

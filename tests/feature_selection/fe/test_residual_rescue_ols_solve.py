@@ -103,6 +103,25 @@ def _reference_oos_gain(rest, candidate, y, std_full):
     return float(d.mean() / se), float(d.mean() / (float(np.var(yr[~even])) or 1.0))
 
 
+def _reference_oos_gain(rest, candidate, y, std_full):
+    """``linear_oos_gain`` as it was written before the base design was shared: both full designs built and multiplied over all rows."""
+    yr = R._winsorised(np.asarray(y, dtype=np.float64).ravel())
+    n = len(yr)
+    even = np.arange(n) % 2 == 0
+    cols = [c for c in (std_full[k] for k in rest) if c is not None]
+    x = R._standardised(candidate)
+
+    def residual(columns):
+        """Odd-row residual of the OLS on ``columns`` fitted on the even rows."""
+        L = np.column_stack([*columns, np.ones(n)])
+        beta = np.linalg.lstsq(L[even], yr[even], rcond=None)[0]
+        return (yr - L @ beta)[~even]
+
+    d = residual(cols) ** 2 - residual([*cols, x]) ** 2
+    se = float(d.std()) / np.sqrt(len(d))
+    return float(d.mean() / se), float(d.mean() / (float(np.var(yr[~even])) or 1.0))
+
+
 @pytest.mark.parametrize("p", [1, 6, 25])
 def test_linear_oos_gain_equals_the_two_full_designs_form(p):
     """The shared-base form gives the t statistic and the variance share of the form that built both designs in full."""

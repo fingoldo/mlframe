@@ -613,7 +613,7 @@ def _triple_mi_scores(codes: np.ndarray, y_arr: np.ndarray, base: int, n_y: int)
     p, n = int(codes.shape[0]), int(codes.shape[1])
     from ._triple_mi_gpu import triple_mi_gpu, use_device_triples
 
-    if p >= 3 and use_device_triples(n, p * (p - 1) * (p - 2) // 6):
+    if p >= 3 and use_device_triples(n, p * (p - 1) * (p - 2) // 6, operands=(codes,)):
         got = triple_mi_gpu(codes, y_arr, base, n_y)
         if got is not None:
             return got

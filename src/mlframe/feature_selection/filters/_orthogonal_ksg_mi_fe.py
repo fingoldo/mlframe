@@ -64,6 +64,7 @@ from ._orthogonal_univariate_fe import generate_univariate_basis_features
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
+from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -161,6 +162,37 @@ def _ksg_mi_batch(
         X = np.asarray(X_in, dtype=np.float64)  # Intentional float64: a float32 cast quantises columns with a large offset before the k-NN distances
         return ksg_mi_continuous_target(X, y_arr.astype(np.float64), n_neighbors=int(n_neighbors), random_state=int(random_state))
 
+_KSG_FRAME_BLOCK_BYTES = 128 * 1024 * 1024
+
+
+def _frame_block(frame: pd.DataFrame, j0: int, j1: int, stored: bool = True, raw: "pd.DataFrame | None" = None) -> np.ndarray:
+    """The criterion-dtype host matrix of the columns ``j0:j1`` of ``frame``; ``stored`` registers it under the column names so the device scorer reads the frame store's columns instead of uploading the block
+    (a frame of one-shot engineered columns is not registered: the store would keep columns nothing reads again and push the raw ones out)."""
+    from ._fe_frame_device_store import register_matrix
+
+    host: np.ndarray = frame.iloc[:, j0:j1].to_numpy(dtype=_crit_np_dtype())
+    if stored:
+        register_matrix(host, frame, list(frame.columns[j0:j1]))
+    elif raw is not None:
+        from ._fe_cells_device import register_cells
+
+        register_cells(host, raw, list(frame.columns[j0:j1]))  # the device rebuilds the cells from the stored raw columns instead of uploading them
+    return host
+
+
+def _ksg_mi_frame(frame: pd.DataFrame, y_arr: np.ndarray, *, n_neighbors: int, random_state: int, stored: bool = True, raw: "pd.DataFrame | None" = None) -> np.ndarray:
+    """:func:`_ksg_mi_batch` of a frame's columns in the criterion dtype (the estimator scales and adds its noise in double precision from the widened values, on the device when it can). A discrete target scores every column
+    on its own noise stream, so the copy of the frame is made in column blocks of at most 128 MB (a 458 MB double copy at 30000 x 2000 failed to allocate beside a wide fit); a continuous target draws one noise stream across the columns and takes the whole block."""
+    n, k = len(frame), frame.shape[1]
+    width = max(1, _KSG_FRAME_BLOCK_BYTES // max(1, 8 * n))  # sized by the double copy the estimator makes of a block
+    if k <= width or not _is_discrete_target(y_arr):
+        return _ksg_mi_batch(_frame_block(frame, 0, k, stored, raw), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+    out = np.empty(k, dtype=np.float64)  # Intentional float64: MI output vector (output contract of the ranking consumers)
+    for j0 in range(0, k, width):
+        out[j0 : j0 + width] = _ksg_mi_batch(_frame_block(frame, j0, j0 + width, stored, raw), y_arr, n_neighbors=n_neighbors, random_state=random_state)
+    return out
+
+
 def score_features_by_ksg_mi_uplift(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -213,16 +245,9 @@ def score_features_by_ksg_mi_uplift(
             "engineered_col", "source_col", "baseline_mi",
             "engineered_mi", "uplift",
         ])
-    # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
-    raw_mi = _ksg_mi_batch(
-        raw_X.to_numpy(dtype=np.float64), y_arr,  # Intentional float64: the KSG estimator computes at double, matching the shared y-side prep
-        n_neighbors=int(n_neighbors), random_state=int(random_state),
-    )
+    raw_mi = _ksg_mi_frame(raw_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state))
     raw_mi_map = dict(zip(raw_cols, raw_mi.tolist()))
-    eng_mi = _ksg_mi_batch(
-        engineered_X.to_numpy(dtype=np.float64), y_arr,  # Intentional float64: the KSG estimator computes at double, matching the shared y-side prep
-        n_neighbors=int(n_neighbors), random_state=int(random_state),
-    )
+    eng_mi = _ksg_mi_frame(engineered_X, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state), stored=False, raw=raw_X)
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):
         source = source_of_engineered_name(eng_name)

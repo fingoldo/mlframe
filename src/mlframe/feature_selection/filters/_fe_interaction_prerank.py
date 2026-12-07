@@ -37,6 +37,8 @@ from typing import Any, Optional
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.feature_selection.filters._numba_utils_fe_kernels import _abs_col_corr_njit
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
@@ -61,13 +63,8 @@ def _abs_col_corr(M: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Vectorised |Pearson corr| between every column of ``M`` (n, p) and the vector ``v`` (n,).
 
     Returns a length-p array; a constant column (zero variance) scores 0 (its corr is undefined)."""
-    Mc = M - M.mean(axis=0)
-    vc = v - v.mean()
-    num = Mc.T @ vc  # (p,)
-    den = np.sqrt((Mc * Mc).sum(axis=0) * float(vc @ vc))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        r = np.where(den > 0.0, num / den, 0.0)
-    return np.asarray(np.abs(np.nan_to_num(r, nan=0.0, posinf=0.0, neginf=0.0)))
+    with parallel_kernel_entry():
+        return _abs_col_corr_njit(np.ascontiguousarray(M), np.ascontiguousarray(v))  # type: ignore[no-any-return]
 
 
 _NOMINAL_MAX_CLASSES = 64  # at/below this many distinct y values, treat y as discrete (one-hot, relabel-invariant)
@@ -98,7 +95,9 @@ def _prep_values_y(values: np.ndarray, y):
 def _second_moment_core(V: np.ndarray, V2: np.ndarray, yf: np.ndarray, classes: np.ndarray, y_is_float: bool) -> np.ndarray:
     """The second-moment propensity score from the prepared (V, V2, yf, classes). See second_moment_propensity."""
     if classes.size > _NOMINAL_MAX_CLASSES and y_is_float:
-        return np.asarray(_abs_col_corr(V2, yf) + _abs_col_corr(V, yf * yf))  # genuine regression target
+        from ._fe_interaction_prerank_ktc import abs_col_corr_auto
+
+        return np.asarray(abs_col_corr_auto(V2, yf) + abs_col_corr_auto(V, yf * yf))  # genuine regression target
     if classes.size > _NOMINAL_MAX_CLASSES:
         # high-cardinality NOMINAL/integer target: one-hot the _NOMINAL_MAX_CLASSES most FREQUENT classes
         # (covers the mass; relabel-invariant; O(K) bounded) instead of squaring arbitrary codes.
@@ -237,12 +236,14 @@ def fused_propensity(values: np.ndarray, y: np.ndarray, use_gbm: bool = True) ->
     V, V2, yf, classes, _y_is_float = _prep_values_y(values, y)
     sm = _second_moment_core(V, V2, yf, classes, _y_is_float)
     # cheap main-effect channel: |corr(x, 1[y=c])| summed over classes (reuses the standardized machinery).
+    from ._fe_interaction_prerank_ktc import abs_col_corr_auto
+
     main = np.zeros(V.shape[1], dtype=np.float64)  # Intentional float64: accumulator or output buffer; statistic at float64
     if classes.size > 1 and classes.size <= _NOMINAL_MAX_CLASSES:
         for c in classes:
-            main += _abs_col_corr(V, (yf == c).astype(np.float64))  # Intentional float64: absolute correlation statistic input
+            main += abs_col_corr_auto(V, (yf == c).astype(np.float64))  # Intentional float64: absolute correlation statistic input
     else:
-        main = _abs_col_corr(V, yf)
+        main = abs_col_corr_auto(V, yf)
     ingredients = [_rank_desc(sm), _rank_desc(main)]
     if use_gbm:
         gbm = gbm_split_propensity(values, y)

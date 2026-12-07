@@ -504,11 +504,8 @@ _PREBUILT_OPERAND_TABLE_MAX = 8
 _PREBUILT_OPERAND_TABLE_LOCK = threading.Lock()  # - see _OPERAND_TABLE_CACHE_LOCK's note
 
 
-_OPERAND_CACHE_VRAM_FRACTION = 0.25
-
-
-def _operand_cache_budget_bytes() -> int:
-    """Byte cap for the device operand-table caches: ``MLFRAME_FE_OPERAND_CACHE_MAX_MB`` when set, else a quarter of the device's total VRAM
+def _operand_cache_budget_bytes(held: int = 0) -> int:
+    """Byte cap for the device operand-table caches: ``MLFRAME_FE_OPERAND_CACHE_MAX_MB`` when set, else what the caches hold (``held``) plus the memory free above the cushion and the next dispatch's headroom
     (0 = unknown device, caller then falls back to the entry-count cap only)."""
     try:
         env = os.environ.get("MLFRAME_FE_OPERAND_CACHE_MAX_MB")
@@ -516,7 +513,9 @@ def _operand_cache_budget_bytes() -> int:
             return int(float(env) * (1 << 20))
         import cupy as cp
 
-        return int(cp.cuda.runtime.memGetInfo()[1] * _OPERAND_CACHE_VRAM_FRACTION)
+        from ._device_budget import cache_budget
+
+        return cache_budget(cp, held, 0)
     except Exception as e:  # no cupy / no device / bad env value: entry-count cap only
         # fallback: no cupy or no CUDA device leaves no byte budget, so only the entry-count cap applies.
         logger.debug("operand cache byte budget unavailable (%s: %s)", type(e).__name__, e)
@@ -527,8 +526,8 @@ def _trim_operand_cache(cache: "OrderedDict[int, tuple]", max_entries: int) -> N
     """Under the cache's lock: drop entries whose host array died, then evict oldest-first while over the entry or byte cap. The newest entry stays."""
     for k in [k for k, v in cache.items() if v[0]() is None]:
         del cache[k]
-    budget = _operand_cache_budget_bytes()
     total = sum(int(getattr(v[1], "nbytes", 0)) for v in cache.values())
+    budget = _operand_cache_budget_bytes(total)
     while len(cache) > 1 and (len(cache) > max_entries or (budget > 0 and total > budget)):
         # evict-ok: a miss re-uploads the operand table
         _, (_ref, _dev) = cache.popitem(last=False)

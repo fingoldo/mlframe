@@ -448,7 +448,7 @@ def _adaptive_arity_mi_resident_block(X, y_arr, eval_results_k, *, basis: str, n
         import cupy as cp
         from ._orthogonal_univariate_fe._gpu_resident_cross_basis import _product_mi_blocked, crossbasis_device_chosen
 
-        if not crossbasis_device_chosen(len(X)):
+        if not crossbasis_device_chosen(len(X), operands=(X,)):
             return None  # the kernel-tuning entry says the host scorer is faster at this row count
         specs = [{"legs": [(tup[i], int(degs[i])) for i in range(len(tup))]} for (tup, degs, _name, _prod) in eval_results_k]
         return _product_mi_blocked(cp, X, specs, y_arr, nbins, basis)

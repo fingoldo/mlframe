@@ -1,0 +1,87 @@
+diff --git a/src/mlframe/feature_selection/filters/_mdlp_oos_honest_null_twin_gpu.py b/src/mlframe/feature_selection/filters/_mdlp_oos_honest_null_twin_gpu.py
+index b8e000775..61021218a 100644
+--- a/src/mlframe/feature_selection/filters/_mdlp_oos_honest_null_twin_gpu.py
++++ b/src/mlframe/feature_selection/filters/_mdlp_oos_honest_null_twin_gpu.py
+@@ -34,11 +34,18 @@ import threading
+
+ _BUDGET_BYTES = 256 * 1024 * 1024
+ _SHARED_LIMIT = 48 * 1024
++_SH_TABLE = 2048  # ints of the shared contingency table (``SH_TABLE`` in the source)
++_SH_EDGES = 512  # values of the shared edge list (``SH_EDGES``)
++_SH_TAIL = 4 * _SH_TABLE + 8 * _SH_EDGES + 8  # bytes of the shared tail: the table, the edges and the alignment of the edges
+ LAST_LAUNCHES = 0
+
+ _SRC = r"""
+ // HN_STOP = k ends every block after phase k (a per-phase profiling build, the cumulative time of a phase is the difference of two builds): 1 holdout selection, 2 holdout gather,
+ // 25 train compaction, 3 tie order, 4 cut search and sorted cuts, 5 edges, 99 the whole kernel (the default)
++#ifndef SH_TABLE
++#define SH_TABLE 2048  // ints of the shared contingency table
++#define SH_EDGES 512   // values of the shared edge list
++#endif
+ #ifndef HN_STOP
+ #define HN_STOP 99
+ #endif
+@@ -533,6 +540,20 @@ extern "C" __global__ void honest_null_fused(
+     for (int i = tid; i < C; i += bd) sy[i] = 0;
+     __syncthreads();
+     const int has_nan = col_nan[j];
++    // A table and an edge list that fit the shared tail of the block are counted and searched there (shared atomics, no global traffic per row) and the table is written to ``Tw`` after the pass;
++    // the flags of the codes and classes that occur are read off the table, not stored per row.
++    unsigned char* tail = (unsigned char*)(hcnt + (long long)bd * cs);
++    tail += (8 - (size_t)(tail - smem) % 8) % 8;
++    int* Ts = (int*)tail;
++    {REAL}* Es = ({REAL}*)(Ts + SH_TABLE);
++    const bool shm = Xn * C <= SH_TABLE && (!cont || elen <= SH_EDGES);
++    if (shm) {
++        for (int i = tid; i < Xn * C; i += bd) Ts[i] = 0;
++        for (int i = tid; i < elen && cont; i += bd) Es[i] = mb[i];
++        __syncthreads();
++    }
++    const {REAL}* ed = (shm && cont) ? Es : mb;
++    int* Tc = shm ? Ts : Tw;
+     for (long long t = tid; t < m; t += bd) {
+         const long long r = eval_rows[t];
+         const int yv = (int)yc[r];
+@@ -543,15 +564,26 @@ extern "C" __global__ void honest_null_fused(
+             } else {
+                 const {REAL} v = xcol[r];
+                 int lo = 0, hi = elen;
+-                while (lo < hi) { const int mid = (lo + hi) / 2; if (mb[mid] <= v) lo = mid + 1; else hi = mid; }
++                while (lo < hi) { const int mid = (lo + hi) / 2; if (ed[mid] <= v) lo = mid + 1; else hi = mid; }
+                 code = lo;
+             }
+         } else {
+             code = (int)fcT[(long long)slot * n + r];
+         }
+-        atomicAdd(&Tw[code * C + yv], 1);
+-        sy[yv] = 1;
+-        sx[code] = 1;
++        atomicAdd(&Tc[code * C + yv], 1);
++    }
++    __syncthreads();
++    if (shm) for (int i = tid; i < Xn * C; i += bd) Tw[i] = Ts[i];
++    __syncthreads();
++    for (int a = tid; a < Xn; a += bd) {
++        int rs = 0;
++        for (int b = 0; b < C; ++b) rs += Tw[a * C + b];
++        sx[a] = rs != 0;
++    }
++    for (int b = tid; b < C; b += bd) {
++        int cs_ = 0;
++        for (int a = 0; a < Xn; ++a) cs_ += Tw[a * C + b];
++        sy[b] = cs_ != 0;
+     }
+     __syncthreads();
+     // the MI of the table: every thread sums a strided share of the codes, the shares are combined by a tree
+@@ -712,9 +744,9 @@ def honest_validated_null_columns_fused_dev(
+
+     cs = C if C % 2 else C + 1
+     bd = max(32, _block(threads_for(K, max(n, 1))))  # the tiled train-row compaction ranks rows by warp ballots: a block is whole warps
+-    while bd > 32 and bd * 8 + 64 + bd * 4 + 32 + 12 * C + 1024 + 4 * bd * cs + 8 > _SHARED_LIMIT:
++    while bd > 32 and bd * 8 + 64 + bd * 4 + 32 + 12 * C + 1024 + 4 * bd * cs + 8 + _SH_TAIL > _SHARED_LIMIT:
+         bd //= 2
+-    shared = bd * 8 + 64 + bd * 4 + 32 + 12 * C + 1024 + 4 * bd * cs + 8
++    shared = bd * 8 + 64 + bd * 4 + 32 + 12 * C + 1024 + 4 * bd * cs + 8 + _SH_TAIL
+     if shared > _SHARED_LIMIT:
+         return None
+     kk = cp.arange(nt + n_hold + 2, dtype=cp.float64)  # Intentional float64: the k log k table the node scans are summed from

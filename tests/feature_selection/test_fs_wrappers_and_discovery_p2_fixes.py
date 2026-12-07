@@ -173,7 +173,8 @@ def test_pair_usability_uid_table_is_bounded(monkeypatch: pytest.MonkeyPatch) ->
 # ---------------------------------------------------------------- 27-F1
 def test_unary_form_fill_is_fixed_at_fit_time() -> None:
     """A non-finite input is replaced by the discovery-rows median regardless of the batch it is replayed with."""
-    from mlframe.feature_selection.filters._unary_credit_stats import apply_form, fit_form
+    from mlframe.feature_selection.filters._unary_credit_stats import apply_form
+    from tests.feature_selection.gpu._ktc_oracles import fit_form
 
     rng = np.random.default_rng(0)
     x = rng.normal(size=200)
@@ -186,7 +187,7 @@ def test_unary_form_fill_is_fixed_at_fit_time() -> None:
 
 def test_unary_recipe_round_trips_fill() -> None:
     """The recipe stores the fill and replays NaN to it on a one-row frame."""
-    from mlframe.feature_selection.filters._unary_credit_stats import fit_form
+    from tests.feature_selection.gpu._ktc_oracles import fit_form
     from mlframe.feature_selection.filters.engineered_recipes._unary_credit_recipes import _apply_unary_credit, build_unary_credit_recipe
 
     x = np.random.default_rng(1).normal(size=100)

@@ -40,6 +40,24 @@ def _placement(operands: Any, data_in_residency: "str | None", data_out_residenc
     return out
 
 
+def _operands_residency(operands: Any) -> str:
+    """``"device"`` when the first array of ``operands`` is a device array, else ``"host"``."""
+    first = operands[0] if isinstance(operands, (tuple, list)) and operands else operands
+    return "device" if hasattr(first, "__cuda_array_interface__") else "host"
+
+
+def _residencies(placement: "dict | None", answer: bool) -> "tuple[str, str]":
+    """``(input, output)`` residency a decision was made for: the named ones, else the operands' own side for the input, and for the output the device when the device answered over device inputs."""
+    p = placement or {}
+    data_in = p.get("data_in_residency")
+    if data_in is None:
+        data_in = _operands_residency(p["operands"]) if "operands" in p else "host"
+    data_out = p.get("data_out_residency")
+    if data_out is None:
+        data_out = "device" if (answer and data_in == "device") else "host"
+    return data_in, data_out
+
+
 def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pairs: bool = False) -> Any:
     """The device-or-host decision of a kernel module whose ``kernel_tuner`` entry sits in ``_SPEC`` (module named ``owner``, pass ``__name__``).
 
@@ -52,8 +70,11 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
 
     def _decide(work: int, placement: "dict | None" = None) -> bool:
         """The decision of ``_decide_device``, noted on the open interval of the execution log (kernel label, work, device chosen)."""
+        from ._fit_residency import default_placement
+
+        placement = default_placement(placement)  # a resident fit asks for the device-in / device-out scenario when the caller named no placement
         answer = _decide_device(work, placement)
-        _note_ktc(label, work, answer)
+        _note_ktc(label, work, answer, *_residencies(placement, answer))
         return answer
 
     def _decide_device(work: int, placement: "dict | None" = None) -> bool:
@@ -101,9 +122,9 @@ def ktc_device_chooser(owner: str, label: str, *, env: "str | None" = None, pair
     return use_device
 
 
-#: the placements of the data a caller of a host-versus-device kernel can have, as ``(input, output)``: host arrays and a host result (the default), device-resident inputs read back on the host, and device-resident
-#: inputs with the result kept on the device.
-SWEEP_PLACEMENTS = (("host", "host"), ("device", "host"), ("device", "device"))
+#: the placements of the data a caller of a host-versus-device kernel can have, as ``(input, output)``: host arrays and a host result (the default), host inputs with the result moved to the device (host->gpu),
+#: device-resident inputs read back on the host (gpu->host), and device-resident inputs with the result kept on the device (gpu->gpu).
+SWEEP_PLACEMENTS = (("host", "host"), ("host", "device"), ("device", "host"), ("device", "device"))
 
 
 def _cupy_usable() -> bool:

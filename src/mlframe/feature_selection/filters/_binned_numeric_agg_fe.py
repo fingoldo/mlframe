@@ -35,7 +35,7 @@ from ._y_encoding import FEW_CLASSES_MAX, _has_more_distinct_than
 import pandas as pd
 from numba import njit
 
-from ._fast_host_ops import searchsorted_right  # multi-core bin search for the large group columns
+from ._fast_host_ops_ktc import searchsorted_right_auto as searchsorted_right  # bin search for the large group columns: host or device by the tuning cache
 from ._binned_agg_cheap_mi import (  # noqa: F401  -- carved sibling, re-exported
     _DEVICE_QUANTILE_MIN_N,
     _cheap_mi_batch_njit,
@@ -314,7 +314,9 @@ def _global_stats_all(v: np.ndarray, needed: Sequence[str]) -> dict:
             out_const["kurt"] = 0.0
         return out_const
     # Intentional float64: moment-kernel input (centred moments) kept f64, paired with the accumulators above.
-    mean, s2, s3, s4 = _centered_moments_njit(np.ascontiguousarray(vf, dtype=np.float64))
+    from ._binned_numeric_agg_fe_ktc import centered_moments_auto
+
+    mean, s2, s3, s4 = centered_moments_auto(vf)
     out: dict = {}
     if "mean" in needed:
         out["mean"] = mean
@@ -577,13 +579,14 @@ def build_binned_numeric_agg_recipe(name: str, info: dict) -> EngineeredRecipe:
 def _auto_detect_numeric_cols(X: pd.DataFrame) -> list:
     """RAW numeric columns eligible as group / aggregate sources (finite, non-constant)."""
     from ._column_scan import finite_non_constant
+    from ._fe_frame_device_store import frame_tags
 
     crit = np.dtype(_crit_np_dtype())
     numeric = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
     # the columns of the criterion dtype (the usual case) are scanned in one pass each, on the backend the tuning entry chooses (7.4 s of numpy for 405 columns of 500000 rows on the host's numpy);
     # any other numeric dtype keeps the per-column test that casts before it looks
     scanned = [c for c in numeric if X[c].dtype == crit]
-    keep = dict(zip(scanned, finite_non_constant([X[c].to_numpy() for c in scanned]).tolist())) if scanned else {}
+    keep = dict(zip(scanned, finite_non_constant([X[c].to_numpy() for c in scanned], frame_tags(X, scanned)).tolist())) if scanned else {}
     out = []
     for c in numeric:
         if c in keep:

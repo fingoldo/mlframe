@@ -46,26 +46,25 @@ def release_registered_caches() -> int:
     return freed
 
 
-#: Free host RAM below which a family gate drops the registered stage caches before the family starts: the larger of this many bytes and this share of the total.
-_LOW_FREE_BYTES = 2 * 1024**3
-_LOW_FREE_FRACTION = 0.15
+#: Free host RAM below which a family gate drops the registered stage caches before the family starts (an absolute floor: a share of the total would demand tens of GB free on a large host).
+_LOW_FREE_BYTES = 4 * 1024**3
 _PROBE_WARNED = False
 
 
 def release_if_memory_low() -> int:
-    """Drop the registered stage caches when the free host RAM is below ``max(2 GB, 15% of the total)``; returns the bytes freed (0 when memory is plentiful or unknown).
+    """Drop the registered stage caches when the free host RAM is below the floor ``_LOW_FREE_BYTES``; returns the bytes freed (0 when memory is plentiful or unknown).
 
     The caches were released only when a budget check refused a fast path, so on a long frame they accumulated through the FE stages (about 1 GB after a 300000-row fit,
     several GB at 10 million rows) until the next large allocation failed; checked at every family start, they are dropped before the family needs the room."""
     try:
-        available, total = host_memory()
+        available, _total = host_memory()
     except Exception as exc:  # no psutil: nothing is known about the free memory, keep the caches
         global _PROBE_WARNED
         if not _PROBE_WARNED:
             _PROBE_WARNED = True
             logger.warning("free-memory probe failed (%r); keeping the caches (reported once per process)", exc)
         return 0
-    if available >= max(_LOW_FREE_BYTES, int(_LOW_FREE_FRACTION * total)):
+    if available >= _LOW_FREE_BYTES:
         return 0
     freed = release_registered_caches()
     if freed:

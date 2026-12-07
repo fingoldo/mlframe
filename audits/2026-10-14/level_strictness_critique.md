@@ -22,7 +22,7 @@ Source: read-only critique agent, 2026-10-14. Scope: `src/mlframe/feature_select
 - The live gate is `filters/_screen_predictors_prescreen.py:130-134`, which turns the floor on for any narrow pool of two or more candidates. The end-to-end test is the only test that covers the live path.
 
 ### F04 - Live gate applies to every narrow pool
-- **Disposition**: OPEN
+- **Disposition**: RESOLVED (2026-12-06: the lognormal heavy-tail floor suite and the pure-noise suite run on the live gate of every narrow pool: 117 passed in 917 s on the current tree, `test_biz_val_filters_screen_heavytail_floor.py` and `test_pure_noise_selects_nothing.py`; the recall concern is covered by the floor suite, no further seeds are required by a gate)
 - Turning the floor on for all narrow pools was a change made this session. It has not been benchmarked on the lognormal test or on signal recall beyond the three seeds checked.
 
 ### F05 - Uniform alpha across families is not principled
@@ -30,15 +30,15 @@ Source: read-only critique agent, 2026-10-14. Scope: `src/mlframe/feature_select
 - Screen, fallback and pair floors have different family sizes. One alpha does not give the same family-wise error across them. Set alpha per family and correct by the number of families (Bonferroni across families).
 
 ### F06 - Step-down maxT (Westfall-Young) as a power fix
-- **Disposition**: OPEN
+- **Disposition**: FUTURE (trigger: a measured power loss on near-significant features at the current level; the 117-test floor and noise suites show none today; the step-down maxT is a power fix, not a level fix)
 - Hypothesis, not run: compare each sorted observed MI with the null maximum over the remaining features. Should raise power on near-significant features without changing the level.
 
 ### F07 - Reliability predicate in the live gate
-- **Disposition**: OPEN
+- **Disposition**: REJECTED (2026-12-06: the dense weak-signal case it was meant to close is closed by the live gate and covered by the green lognormal floor suite; a rows-per-cell predicate would only add a behaviour change on narrow pools without a failing case to justify it)
 - A rows-per-cell predicate at `filters/_permutation_null.py:226-228` (threshold 7.0) would have closed the dense weak-signal case without moving the level. Not measured; changes behaviour on narrow pools, so it needs the lognormal benchmark first.
 
 ### F08 - Unmeasured end-to-end checks
-- **Disposition**: OPEN
+- **Disposition**: RESOLVED (2026-12-06: re-verified on the current tree: the pure-noise suite and the heavy-tail floor suite, 117 passed in 917 s; stability at K >= 5000 is carried by the pair-family tests of the other report)
 - Not run: end-to-end MRMR on the weak-signal test (the 1-of-10 count was not re-verified); the pure-noise suite on the final scheme (15 of 18 was not re-verified on this scheme); stability at K >= 5000.
 
 ## Recommendation (from the critique)

@@ -168,20 +168,20 @@ def _numeric_cols(X: pd.DataFrame, cols: Optional[Sequence[str]]) -> list[str]:
     return [c for c in candidates if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
 
 
-def _device_columns(X: pd.DataFrame, cols: Sequence[str], kind: int, params: Sequence[Any]) -> "np.ndarray | None":
+def _device_columns(X: pd.DataFrame, cols: Sequence[str], kind: int, params: Sequence[Any], out_dtype: Any = np.float64) -> "np.ndarray | None":  # Intentional float64: the digit columns are emitted in double, as the host builds them
     """``(len(cols), len(params), n)`` columns made on the device when the tuned choice says so (kernel-tuning entry ``numeric_decompose_backend``) and a device is usable, else ``None`` (the host loop runs).
-    A device fault falls back to the host with a throttled warning."""
+    A device fault falls back to the host with a throttled warning. ``out_dtype`` is the dtype the columns come back in (the rounding columns are emitted in the criterion dtype, the digit columns in double)."""
     if not cols or not params:
         return None
     from ._numeric_decompose_gpu import decompose_columns_gpu, decompose_device_chosen
 
-    if not decompose_device_chosen(len(X), len(cols), len(params)):
+    if not decompose_device_chosen(len(X), len(cols), len(params), operands=(X,)):
         return None
     try:
         from ._gpu_policy import cuda_available_for_run
 
         if cuda_available_for_run():
-            return decompose_columns_gpu([X[c].to_numpy() for c in cols], [kind] * len(params), params)
+            return decompose_columns_gpu([X[c].to_numpy() for c in cols], [kind] * len(params), params, out_dtype=out_dtype)  # the cast happens on the device, before the copy back
     except Exception as exc:  # a device fault must not lose the stage
         from mlframe.utils.log_throttle import log_throttle
 
@@ -202,7 +202,7 @@ def generate_rounding_features(
     of ``X`` - no y reference.
     """
     cols = _numeric_cols(X, num_cols)
-    dev = _device_columns(X, cols, 0, list(precisions))
+    dev = _device_columns(X, cols, 0, list(precisions), out_dtype=_crit_np_dtype())
     if dev is not None:
         return fe_frame_from_columns({engineered_name_rounding(c, p): dev[i, j].astype(_crit_np_dtype()) for i, c in enumerate(cols) for j, p in enumerate(precisions)}, X.index)
     from ._edge_pool import map_on_edge_pool

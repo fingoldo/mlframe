@@ -86,6 +86,8 @@ from typing import Any, Optional, cast
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe.feature_selection.filters._fe_sufficient_summary_ktc import shannon_entropy_nats_auto
+from mlframe.feature_selection.filters._numba_utils_fe_kernels import _code_entropy_njit
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.utils.numeric_floors import SD_FLOOR
@@ -194,13 +196,7 @@ def _shannon_entropy_nats(codes: np.ndarray, nbins_hint: int = 0) -> float:
     c = np.ascontiguousarray(codes).astype(np.int64, copy=False)
     if c.size == 0:
         return 0.0
-    minlen = int(max(int(c.max()) + 1 if c.size else 1, int(nbins_hint)))
-    counts = np.bincount(c[c >= 0], minlength=minlen).astype(np.float64)  # entropy differences need double  # Intentional float64: entropy and MI are differences of entropies, which need double
-    total = float(counts.sum())
-    if total <= 0:
-        return 0.0
-    p = counts[counts > 0] / total
-    return float(-(p * np.log(p)).sum())
+    return float(_code_entropy_njit(np.ascontiguousarray(c))[0])
 
 
 def _validated_target(v: Any, data: np.ndarray, nbins: np.ndarray, y_continuous: np.ndarray, target_col_idx: int, sel: list, raws: list) -> tuple:
@@ -225,7 +221,7 @@ def _validated_target(v: Any, data: np.ndarray, nbins: np.ndarray, y_continuous:
     # --- H(y) on the discretised target (the resolution the screen used). ---
     y_nbins = int(nbins[int(target_col_idx)]) if 0 <= int(target_col_idx) < len(nbins) else 0
     y_codes = np.ascontiguousarray(data[:, int(target_col_idx)]).astype(np.int64, copy=False)
-    h_y = _shannon_entropy_nats(y_codes, nbins_hint=y_nbins)
+    h_y = shannon_entropy_nats_auto(y_codes, nbins_hint=y_nbins)
     if h_y <= 1e-9:
         v.reason = "degenerate (single-class) target"
         return None, 0

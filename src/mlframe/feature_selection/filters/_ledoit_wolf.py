@@ -18,7 +18,8 @@ def ledoit_wolf_fit(X: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray,
     n, p = A.shape
     location = A.mean(axis=0)
     C = A - location
-    emp_cov = C.T @ C / n
+    gram = C.T @ C  # the one (p, p) Gram product: the covariance and the shrinkage term both come from it
+    emp_cov = gram / n
     mu = float(np.trace(emp_cov)) / p
     if p == 1:
         shrinkage = 0.0
@@ -26,7 +27,7 @@ def ledoit_wolf_fit(X: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray,
         sq = C**2
         emp_cov_trace = sq.sum(axis=0) / n
         beta_acc = float((sq.T @ sq).sum())
-        delta_acc = float(((C.T @ C) ** 2).sum()) / n**2
+        delta_acc = float((gram**2).sum()) / n**2
         beta_raw = 1.0 / (p * n) * (beta_acc / n - delta_acc)
         delta = delta_acc - 2.0 * mu * float(emp_cov_trace.sum()) + p * mu**2
         delta /= p

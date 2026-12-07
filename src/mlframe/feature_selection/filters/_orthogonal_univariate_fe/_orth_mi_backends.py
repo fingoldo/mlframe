@@ -466,7 +466,9 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
             if _keep_f32:
                 # A float32 candidate matrix stays float32 on the device: the radix select, the transpose and the copy no longer widen it to double (about half of a 500-candidate gate pass).
                 # The order statistics are float32 ones (selection-equivalent, not bit-identical, to the double path; ``MLFRAME_STRICT_MI_F32=0`` restores it).
-                Xd = X if isinstance(X, cp.ndarray) else cp.asarray(np.ascontiguousarray(X))
+                from .._fe_frame_device_store import upload_block
+
+                Xd = X if isinstance(X, cp.ndarray) else (upload_block(cp, X, 0, int(X.shape[1])) if X.ndim == 2 else cp.asarray(np.ascontiguousarray(X)))  # the frame store's columns when X is a registered frame matrix
             elif isinstance(X, cp.ndarray):
                 # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
                 Xd = X.astype(cp.float64, copy=False)
@@ -538,7 +540,6 @@ def _strict_mi_keeps_float32(X: Any) -> bool:
 
 #: Device bytes the resident MI holds per element of a candidate block at its peak: the block, its column-major copy and the select / sort scratch (float32 candidates; float64 ones are charged by ``itemsize``).
 _STRICT_MI_BYTES_PER_ELEMENT_FACTOR = 6
-_STRICT_MI_BUDGET_FRACTION = 0.5
 
 
 def _strict_resident_vector(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
@@ -559,7 +560,7 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
 
         k = int(X.shape[1])
         col_block = pool_column_block(
-            cp, int(X.shape[0]), bytes_per_column_row=_STRICT_MI_BYTES_PER_ELEMENT_FACTOR * int(X.dtype.itemsize), budget_fraction=_STRICT_MI_BUDGET_FRACTION, min_block=16, fallback=k, what="strict resident MI"
+            cp, int(X.shape[0]), bytes_per_column_row=_STRICT_MI_BYTES_PER_ELEMENT_FACTOR * int(X.dtype.itemsize), min_block=16, fallback=k, what="strict resident MI", slack=2.0
         )
     except Exception as exc:  # no cupy or no readable pool: one call, as before
         logger.debug("strict resident MI: block width unknown (%r); one call", exc)
@@ -577,7 +578,48 @@ def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) ->
     return np.asarray(cp.asnumpy(cp.concatenate(parts)), dtype=np.float64)  # Intentional float64: MI statistic vector, one read for every block
 
 
+#: A host candidate matrix is looked up in the per-column MI memo only from this many cells: below it the hash of the columns costs more than the upload it can save.
+_COLUMN_MEMO_MIN_CELLS = 1_000_000
+
+
+def _column_memo_keys(X: Any, y: Any, nbins: int, rank_binning: bool) -> "Optional[list]":
+    """Memo keys, one per column, of a host 2-D matrix ``X`` against the host labels ``y`` (None when the matrix is not a host array, or is too small to repay the hashing).
+
+    A column's MI depends on its values, the labels, ``nbins`` and the binning kind only, so the raw columns the fit scores again (the marginal-MI ranking of the numeric block, the noise floor of the unified
+    gate, the raw baselines) share one entry; the key carries the dtype of the column and of the target."""
+    if not isinstance(X, np.ndarray) or X.ndim != 2 or X.shape[0] * X.shape[1] < _COLUMN_MEMO_MIN_CELLS or not isinstance(y, np.ndarray):
+        return None
+    from .._fe_resident_operands import operand_signature
+
+    y_flat = np.ascontiguousarray(y).ravel()
+    y_sig = operand_signature(y_flat.astype(np.int64, copy=False) if y_flat.dtype.kind in "iub" else y_flat)  # integer labels of any width are one key
+    return [("raw_col_mi", operand_signature(np.ascontiguousarray(X[:, j])), y_sig, int(nbins), bool(rank_binning)) for j in range(X.shape[1])]
+
+
 def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
+    """Batch MI(X_j; y) for classification target (:func:`_mi_classif_batch_uncached`), the columns an earlier call of this fit already scored taken from the per-column memo.
+
+    A matrix whose columns are all known never reaches the device; when some are known, the rest are scored as one block. The memo lives with the resident-operand caches and is dropped with them."""
+    keys = _column_memo_keys(X, y, nbins, rank_binning)
+    if keys is None:
+        return _mi_classif_batch_uncached(X, y, nbins=nbins, rank_binning=rank_binning)
+    from .._fe_resident_operands import column_mi_lookup, column_mi_store
+
+    found = column_mi_lookup(keys)
+    missing = [j for j, v in enumerate(found) if v is None]
+    if missing:
+        sub = X if len(missing) == X.shape[1] else np.ascontiguousarray(X[:, missing])
+        fresh = np.asarray(_mi_classif_batch_uncached(sub, y, nbins=nbins, rank_binning=rank_binning)).ravel()
+        if len(missing) == X.shape[1] and fresh.dtype == np.float64:  # Intentional float64: the memo stores the double-precision MI values
+            column_mi_store(keys, fresh.tolist())
+            return fresh
+        column_mi_store([keys[j] for j in missing], fresh.tolist())
+        for j, v in zip(missing, fresh.tolist()):
+            found[j] = float(v)
+    return np.asarray(found, dtype=np.float64)  # Intentional float64: MI output vector (output contract for the ranking)
+
+
+def _mi_classif_batch_uncached(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
     """Batch MI(X_j; y) for classification target.
 
     ``rank_binning`` (GATE MI ONLY, default False): the STRICT-residency MI core bins by percentile EDGES,
@@ -786,6 +828,7 @@ def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: 
     with parallel_kernel_entry():
         try:
             from ._imbalance_mi import _class_balanced_mi_batch_njit
+            from ._imbalance_mi_ktc import class_balanced_mi_auto
         except ImportError as e:
             log_throttle(logger, "orth_mi.balanced_import_failed", logging.WARNING, "_imbalance_mi import failed (%s); plain MI replaces the class-balanced MI", e)
             return None
@@ -804,7 +847,7 @@ def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: 
                     X_dense = np.ascontiguousarray(X)
                 else:
                     X_dense = np.ascontiguousarray(X[:, dense_cols])
-                mis[dense_cols] = _class_balanced_mi_batch_njit(X_dense, y_i64, class_w, nbins)
+                mis[dense_cols] = class_balanced_mi_auto(X_dense, y_i64, class_w, nbins)
             for j in partial_cols:
                 col = X[:, j]
                 finite = np.isfinite(col)

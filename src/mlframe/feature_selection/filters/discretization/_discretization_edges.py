@@ -136,7 +136,9 @@ def _knuth_bin_edges(a: np.ndarray, edge_type: str = "quantile", m_max_cap: int 
     # Forcing M >= 2 yields the same posterior optimum on non-uniform inputs
     # AND a useful 2-bin median split on uniform inputs. Bench regression:
     # uniform mean MI 0.0000 -> ~0.50 with this fix.
-    best_M = _knuth_best_M(np.sort(a), a_min, a_max, M_max)
+    from ._discretization_edges_ktc import knuth_best_M_auto
+
+    best_M = knuth_best_M_auto(np.sort(a), a_min, a_max, M_max)
     if edge_type == "quantile":
         # Quantile edges at the Knuth-optimal M. Preserves the posterior's M
         # selection (the empirical Knuth contribution) while routing edges
@@ -218,6 +220,15 @@ def _bayesian_blocks_midpoints(t_sorted: np.ndarray) -> np.ndarray:
     return edges
 
 def _bayesian_blocks_bin_edges(
+    a: np.ndarray, p0: float = 0.05, edge_placement: str = "start", subsample_threshold: int = 0, m_max_cap: int = 500,
+) -> np.ndarray:
+    """``_bayesian_blocks_bin_edges_host`` on the side the kernel tuning cache picks for the row count."""
+    from ._discretization_edges_ktc import bayesian_blocks_bin_edges_auto
+
+    return bayesian_blocks_bin_edges_auto(a, p0, edge_placement, subsample_threshold, m_max_cap)
+
+
+def _bayesian_blocks_bin_edges_host(
     a: np.ndarray, p0: float = 0.05, edge_placement: str = "start", subsample_threshold: int = 0, m_max_cap: int = 500,
 ) -> np.ndarray:
     """Scargle (2013) Bayesian Blocks bin edges.

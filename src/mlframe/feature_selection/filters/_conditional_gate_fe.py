@@ -80,7 +80,7 @@ logger = logging.getLogger(__name__)
 
 # The gate-grid build kernels live in a sibling (file-size carve only); re-exported here because the parent
 # is their only caller and `_conditional_gate_fe._gate_select_grid_njit` is the name benchmarks reference.
-from ._conditional_gate_kernels import _gate_mask_grid_njit, _gate_select_grid_njit
+from ._conditional_gate_kernels import _gate_select_grid_njit
 from mlframe.utils.env_flags import env_int
 from mlframe.utils.log_throttle import log_throttle
 
@@ -221,7 +221,7 @@ def best_existing_op_mi(arrs: dict, names: Sequence[str], yi: np.ndarray, nbins:
     _gate_rank = _gate_rank_binning()
     try:
         from ._resident_candidate_mi_ktc import rescand_use_resident
-        if rescand_use_resident(length_of(arrs[names[0]]), _k):
+        if rescand_use_resident(length_of(arrs[names[0]]), _k, operands=(arrs[names[0]],)):
             from ._resident_candidate_mi import best_existing_op_mi_resident
             # y is a fit-constant -> host-derive y_min / n_classes once and pass them so the resident plug-in
             # skips the per-call GPU cp.min + cp.max reduction (same data -> bit-identical bincount layout).
@@ -307,7 +307,7 @@ def best_existing_op_mi_many(arrs: dict, key_list: Sequence[Sequence[str]], yi: 
     try:
         from ._resident_candidate_mi_ktc import rescand_use_resident
 
-        if any(rescand_use_resident(n, len(k) + 4 * (len(k) * (len(k) - 1) // 2) + (3 if len(k) >= 3 else 2)) for k in keys):
+        if any(rescand_use_resident(n, len(k) + 4 * (len(k) * (len(k) - 1) // 2) + (3 if len(k) >= 3 else 2), operands=(arrs[keys[0][0]],)) for k in keys):
             from ._resident_candidate_mi import best_existing_op_mi_resident_many
 
             _yi = np.ascontiguousarray(np.asarray(yi)).astype(np.int64).ravel()
@@ -579,7 +579,7 @@ def _walked_gate_divergence(mat, yi, probe_idx, nbins, gate_dev, gate_meds):
 
     if gate_dev is not None:
         return gate_divergence_device(gate_dev[0], gate_dev[1], gate_dev[2], probe_idx, nbins, medians=gate_meds)
-    if gate_divergence_on_device(int(mat.shape[0])) and np.isfinite(mat).all():
+    if gate_divergence_on_device(int(mat.shape[0]), operands=(mat,)) and np.isfinite(mat).all():
         try:
             import cupy as cp
 
@@ -705,7 +705,9 @@ def _gate_build_feats(mode, operands, taus):
         _t = np.ascontiguousarray(taus, dtype=_crit_np_dtype())
         _cv = np.ascontiguousarray(cv, dtype=_crit_np_dtype())
         if mode == "mask":
-            return _gate_mask_grid_njit(_cv, np.ascontiguousarray(operands[1], dtype=_crit_np_dtype()), _t)
+            from ._conditional_gate_kernels_ktc import gate_mask_auto
+
+            return gate_mask_auto(_cv, np.ascontiguousarray(operands[1], dtype=_crit_np_dtype()), _t)
         return _gate_select_grid_njit(_cv, np.ascontiguousarray(operands[1], dtype=_crit_np_dtype()), np.ascontiguousarray(operands[2], dtype=_crit_np_dtype()), _t)
     feats = np.empty((n, len(taus)), dtype=_crit_np_dtype())
     if mode == "mask":

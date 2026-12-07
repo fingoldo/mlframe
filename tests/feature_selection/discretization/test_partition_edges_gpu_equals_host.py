@@ -94,3 +94,41 @@ def test_twins_leave_no_cached_blocks_in_the_pool(monkeypatch):
     assert cp.get_default_memory_pool().free_bytes() < (64 << 20)
     assert C.partition_codes_device(arr, edges, np.int8) is not None
     assert cp.get_default_memory_pool().free_bytes() < (64 << 20)
+
+
+def test_fused_codes_equal_host_kernel_and_upload_the_frame_once(monkeypatch):
+    """The codes made beside the edges equal the host kernel's for every column (plain columns from the fused pass, the others from the second pass), and the plain columns go up once."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters.discretization import _discretization_dataset as DD
+    from mlframe.feature_selection.filters.discretization._kernels import _searchsorted_2d_right_njit_parallel
+
+    monkeypatch.setenv("MLFRAME_PARTITION_CODES_DEVICE", "1")
+    monkeypatch.setenv("MLFRAME_PARTITION_EDGES_DEVICE", "1")
+    rng = np.random.default_rng(3)
+    n = 20000
+    plain = rng.standard_normal((n, 6)).astype(np.float32)
+    arr = np.ascontiguousarray(np.concatenate([plain, _frame(n)[:, 2:5]], axis=1))  # six continuous columns, then integer, binary and constant ones
+    kw = {"partition": "quantile", "count_rule": "rice_capped", "nbins_cap": 48, "fixed_nbins": 10}
+    fused: dict = {}
+    edges = M.partition_edges_device(arr, kw, fused)
+    assert edges is not None and fused["done"][:6].all() and not fused["done"][6:].any()
+    width = max(int(e.size) for e in edges)
+    padded = np.full((width, arr.shape[1]), np.inf)
+    for j, e in enumerate(edges):
+        padded[: e.size, j] = e
+    ref = np.empty(arr.shape, dtype=np.int8)
+    _searchsorted_2d_right_njit_parallel(padded, arr, ref)
+    uploads = []
+    orig = cp.asarray
+
+    def spy(a, *x, **k):
+        """Record float32 frame uploads."""
+        if isinstance(a, np.ndarray) and a.dtype == np.float32 and a.size >= n:
+            uploads.append(a.size)
+        return orig(a, *x, **k)
+
+    monkeypatch.setattr(cp, "asarray", spy)
+    got = DD._codes_with_fused(arr, edges, np.int8, fused)
+    assert got is not None and np.array_equal(got, ref)
+    assert sum(uploads) == n * 3, f"only the three non-plain columns go up again, got {uploads}"

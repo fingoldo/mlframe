@@ -54,6 +54,54 @@ extern "C" __global__ void feistel_shuffle(const {DT}* __restrict__ y, const uns
 """
 
 
+_SRC_TIGHT = r"""
+__device__ __forceinline__ unsigned int mix32t(unsigned int x) {
+    x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
+    return x;
+}
+// coalescing-ok: as feistel_shuffle; the gather y[image] is data-dependent
+extern "C" __global__ void feistel_shuffle_tight(const {DT}* __restrict__ y, const unsigned int* __restrict__ keys, const unsigned int n, const unsigned int bits,
+                                                 const int nperm, {DT}* __restrict__ out) {
+    const unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;
+    const int k = blockIdx.y;
+    if (i >= n || k >= nperm) return;
+    unsigned int kr[8];
+    for (int t = 0; t < 8; ++t) kr[t] = keys[(size_t)k * 8 + t];
+    const unsigned int b0 = bits >> 1, b1 = bits - b0;  // an unbalanced network on [0, 2^bits): the smallest power of two >= n, so cycle-walking repeats about n / 2^bits < 2 times
+    unsigned int x = i;
+    do {
+        unsigned int lb = b1, rb = b0;
+        unsigned int l = x >> rb, r = x & ((1u << rb) - 1u);
+        #pragma unroll
+        for (int t = 0; t < 8; ++t) {  // (l, r) -> (r, l ^ F(r)): invertible, the widths swap every round and come back after the even round count
+            const unsigned int f = mix32t(r ^ kr[t]) & ((1u << lb) - 1u);
+            const unsigned int nl = r;
+            r = l ^ f;
+            l = nl;
+            const unsigned int tmp = lb; lb = rb; rb = tmp;
+        }
+        x = (l << rb) | r;
+    } while (x >= n);
+    out[(size_t)k * n + i] = y[x];
+}
+"""
+
+
+def shuffled_rows_tight(cp: Any, d_y: Any, nperm: int, seed: int) -> Any:
+    """:func:`shuffled_rows` on the tight domain: an unbalanced eight-round Feistel network on the smallest power of two that holds ``n`` (cycle-walking under two passes, not 2.6 at 100000 rows)
+    with the round keys in registers: 12.9 -> see the tracker ms for 99 rows of 100000 bytes. A different permutation family from :func:`shuffled_rows` (the maxT floor keeps that one)."""
+    n = int(d_y.shape[0])
+    out = cp.empty((int(nperm), n), dtype=d_y.dtype)
+    if n == 0 or nperm == 0:
+        return out
+    keys = cp.asarray(_round_keys(nperm, seed))
+    kernel = typed_module(cp, _SRC_TIGHT, _C_TYPES[d_y.dtype]).get_function("feistel_shuffle_tight")
+    block = block_size_for(kernel, work_items=n)
+    bits = max(2, int(max(n, 2) - 1).bit_length())
+    kernel(((n + block - 1) // block, int(nperm)), (block,), (d_y, keys, np.uint32(n), np.uint32(bits), np.int32(nperm), out))  # launch-ok: one thread per (row, element)
+    return out
+
+
 def _round_keys(nperm: int, seed: int) -> np.ndarray:
     """``(nperm, ROUNDS)`` uint32 keys: the low 32 bits of the splitmix64 output at the counters ``1 .. nperm * ROUNDS`` of ``seed``."""
     count = int(nperm) * ROUNDS

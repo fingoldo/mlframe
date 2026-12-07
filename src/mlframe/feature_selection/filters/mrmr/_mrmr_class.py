@@ -2376,7 +2376,7 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         # decision needs a fixture where the default scorer genuinely under-detects (e.g. a signal
         # right at the edge of what degree-2/3 Chebyshev can fit) before flipping this default,
         # given the added n_boot x 9-scorer bootstrap cost per engineered column.
-        # Default OFF (owner decision): whole-MRMR ablations on 17 targets (two 100000 x 100 frames and 15 six-thousand-row frames built from the signals of the biz_val tests of the four orth variants)
+        # Default OFF (the owner's decision): whole-MRMR ablations on 17 targets (two 100000 x 100 frames and 15 six-thousand-row frames built from the signals of the biz_val tests of the four orth variants)
         # found no selection or score the scorer pool changed, at 19-34 s of a 100000 x 100 continuous fit; the high-degree polynomial signals are carried by adaptive_degree and conditional_routing, both still on.
         fe_hybrid_orth_auto_scorer_enable: bool = False,
         fe_hybrid_orth_auto_scorer_n_boot: int = 5,
@@ -2389,7 +2389,7 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         # smooths over the instability because a column ranked high by
         # ANY of the participating scorers keeps a high consensus rank
         # even if no individual scorer wins the LCB tournament on every
-        # seed. Default OFF (owner decision, same ablation as the auto scorer: no selection or score changed, 21-25 s of a 100000 x 100 continuous fit).
+        # seed. Default OFF (the owner's decision, same ablation as the auto scorer: no selection or score changed, 21-25 s of a 100000 x 100 continuous fit).
         fe_hybrid_orth_ensemble_enable: bool = False,
         fe_hybrid_orth_ensemble_aggregator: str = "mean_rank",
         # HSIC added to the ensemble default pool;

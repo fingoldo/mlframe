@@ -605,24 +605,22 @@ def _pairs_route_enabled() -> bool:
     return os.environ.get("MLFRAME_SORT_XY_PAIRS", "1").strip() != "0"
 
 
+def _unsigned_zeros(x: np.ndarray) -> np.ndarray:
+    """A contiguous copy of ``x`` in which every ``-0.0`` is ``+0.0`` (``x + 0.0``): the radix keys put -0.0 before +0.0 although they compare equal, which reordered the labels inside that tie group
+    against the stable argsort and made an order-sensitive consumer (the permutation null of the validated MDLP split) see another sequence of labels."""
+    return np.ascontiguousarray(x + x.dtype.type(0.0))
+
+
 def sort_xy(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(x sorted ascending as double precision, y in that order)`` by the radix route for a large NaN-free float32 ``x`` with a 1-D integer ``y`` of the same length, else ``None`` (the caller sorts with numpy)."""
     if x.dtype == np.float32 and x.ndim == 1 and x.size >= _UNIQUE_COUNTS_MIN_SIZE and y.ndim == 1 and y.shape[0] == x.shape[0] and y.dtype.kind in "iu":
         if _pairs_route_enabled():
-            pairs: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(np.ascontiguousarray(x), np.ascontiguousarray(y))
+            pairs: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(_unsigned_zeros(x), np.ascontiguousarray(y))
             return pairs
-        pair: "tuple[np.ndarray, np.ndarray]" = _sort_xy_f32_njit(np.ascontiguousarray(x), np.ascontiguousarray(y))
+        pair: "tuple[np.ndarray, np.ndarray]" = _sort_xy_f32_njit(_unsigned_zeros(x), np.ascontiguousarray(y))
         return pair
-    if (
-        x.dtype == np.float64
-        and x.ndim == 1
-        and x.size >= _UNIQUE_COUNTS_MIN_SIZE
-        and y.ndim == 1
-        and y.shape[0] == x.shape[0]
-        and y.dtype.kind in "iu"
-        and not np.isnan(x).any()
-    ):  # Intentional float64: the engineered-column dtype
-        x64 = np.ascontiguousarray(x)
+    if x.dtype == np.float64 and x.ndim == 1 and x.size >= _UNIQUE_COUNTS_MIN_SIZE and y.ndim == 1 and y.shape[0] == x.shape[0] and y.dtype.kind in "iu" and not np.isnan(x).any():  # Intentional float64: the engineered-column dtype
+        x64 = _unsigned_zeros(x)
         if _pairs_route_enabled():
             exact, x32 = _f64_as_f32_njit(
                 x64

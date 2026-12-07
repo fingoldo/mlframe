@@ -47,9 +47,9 @@ def test_per_category_order_stats_identical_with_the_device_forced_and_it_ran(mo
     inv, y, cats = _data()
     stats = list(oso.ORDER_STATS)
     gstats = oso.global_order_stats(y, stats)
-    monkeypatch.setattr(g, "order_device_chosen", lambda n: False)
+    monkeypatch.setattr(g, "order_device_chosen", lambda n, **_k: False)
     want = oso.per_category_order_stats(inv, y, cats, stats, gstats)
-    monkeypatch.setattr(g, "order_device_chosen", lambda n: True)
+    monkeypatch.setattr(g, "order_device_chosen", lambda n, **_k: True)
     calls = {"n": 0}
     real = g.segment_order_stats_gpu
 

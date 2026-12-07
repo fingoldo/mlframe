@@ -313,7 +313,7 @@ repos:
         # memory note for the prior (now superseded) rationale for sharing.
         # mypy_gate requires mypy's own completion line and a file floor: --min-files 1850 against the ~2000 source files mypy checks
         # (about 90%), held there by tests/test_meta/test_mypy_gate_floor.py.
-        entry: python -m host_gate_lock --label mypy-full --min-headroom-gib 30 -- python -m py_ci_shared.mypy_gate --min-files 2100 src/mlframe --cache-dir=.mypy_cache_precommit_full
+        entry: python -m host_gate_lock --label mypy-full --min-headroom-gib 30 -- python -m py_ci_shared.mypy_gate --min-files 2300 src/mlframe --cache-dir=.mypy_cache_precommit_full
         language: system
         types: [python]
         pass_filenames: false
@@ -682,7 +682,7 @@ repos:
   # runnable via `pre-commit run mypy-full-manual --hook-stage manual` for a quick changed-files-
   # only check without paying the whole-project scan) rather than deleting the hook entirely.
   - repo: https://github.com/fingoldo/py-ci-shared
-    rev: 4d9393c31261d5fb179710a7fa12dd831d4b4fc7  # v1.23.22  # pragma: allowlist secret
+    rev: 51859d9e755861a5fa90708ee5c255e95ab4c6ba  # v1.23.23  # pragma: allowlist secret
     hooks:
       - id: mypy-full-manual
         pass_filenames: true

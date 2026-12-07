@@ -79,7 +79,7 @@ def test_unsupported_requests_decline_and_the_dispatcher_falls_back():
 def test_dispatcher_uses_the_host_when_the_tuner_says_host(monkeypatch):
     """With the tuner answering 'host' no device call is made and the codes are the host form."""
     cols = _columns(np.float32, 3000)[:4]
-    monkeypatch.setattr(mod, "quantile_codes_on_device", lambda n_rows: False)
+    monkeypatch.setattr(mod, "quantile_codes_on_device", lambda n_rows, **_k: False)
     monkeypatch.setattr(mod, "quantile_codes_columns_device", lambda *a, **k: pytest.fail("device called"))
     got = mod.quantile_codes_columns(cols, 10)
     assert np.array_equal(got[0], np.stack([quantile_codes(c, 10) for c in cols]))
@@ -99,7 +99,7 @@ def test_screens_keep_their_verdicts_whether_the_device_or_the_host_codes_them(m
     y_noise = rng.standard_normal(n)
     answers = {}
     for label, forced in (("device", True), ("host", False)):
-        monkeypatch.setattr(mod, "quantile_codes_on_device", lambda n_rows, f=forced: f)
+        monkeypatch.setattr(mod, "quantile_codes_on_device", lambda n_rows, f=forced, **_k: f)
         answers[label] = (target_has_structure(X, y_pair), target_has_structure(X, y_noise), pair_interaction_screen(X, y_pair))
     assert answers["device"][0] == answers["host"][0] and answers["device"][1] == answers["host"][1]
     assert answers["device"][2] == answers["host"][2], "pair statistics must be identical"

@@ -61,6 +61,7 @@ def test_cushion_decision_matches_manual_formula_when_probe_supplied(monkeypatch
     import mlframe.feature_selection.filters._fe_gpu_vram as _vram
 
     monkeypatch.setattr(_vram, "_own_pool_free_bytes", lambda: 0)
+    monkeypatch.setattr(_vram, "_relieve_pressure", lambda *a, **k: 0)  # caches that earlier tests registered would give real memory back
     total_b = 4 * 1024 * 1024 * 1024
     cushion = _cushion_bytes(total_b)
     free_b_ok = cushion + 10**7  # just above the cushion floor
