@@ -1,0 +1,49 @@
+# mrmr_audit_2026-12-07 — master tracker
+
+4-agent parallel read-only audit (see `_BRIEF.md`) against git `6ddfc01fe`, emphasis on `MRMR.fit` speed. Reports: `orchestration.md` (ORCH), `gpu_kernels.md` (GPU), `host_hot_paths.md` (HOST), `core_and_small_fits.md` (CORE).
+**Totals: 42 findings.** Status legend: TODO / DONE (fixed, tested, benched) / DOC / REJECTED (with reason) / FUTURE (with reason). Magnitudes in the cluster docs are unmeasured claims until a row says DONE with numbers.
+
+| Status | ID | Sev | Summary | Evidence |
+|---|---|---|---|---|
+| TODO | CORE-1 | P2 | CMI prefill rebuilds all candidate keys and scans every (candidate, selected var) pair on every confirmation round |  |
+| TODO | CORE-2 | P2 | Per-round Python fan-out over every candidate in `score_candidates` |  |
+| TODO | CORE-3 | P3 | Local import executed per candidate inside `should_skip_candidate` |  |
+| TODO | CORE-4 | P2 | Numba cache digest re-stats every dependency on every cache load |  |
+| TODO | CORE-5 | P2 | Import-time side effect starts a 5 s numba compile thread |  |
+| TODO | CORE-6 | P2 | `_ktc_entry.auto` swallows a KTC `choose` failure at debug level and silently pins the host path |  |
+| TODO | CORE-7 | P3 | Uncached GPU probes on the fallback path |  |
+| TODO | CORE-8 | P3 | Object-column inf scan runs a Python per-cell loop on any non-string object column |  |
+| TODO | CORE-9 | P3 | `_check_fit_footprint` calls `psutil.virtual_memory()` directly, not the cheap probe |  |
+| TODO | CORE-10 | P3 | Per-call psutil `cpu_count` in resolver helpers |  |
+| TODO | CORE-11 | P3 | Recipe replay wraps the caller's ndarray in a DataFrame per transform |  |
+| DONE | GPU-1 | P2 | Device argsort of 2-D blocks is a Python loop of one cupy sort per vector | 353ed9e70, fa777a48a: fused packed argsort, 243.2 s on against 255.5 s off (100000 x 1000, two runs each), nvprof counters at the bandwidth floor |
+| TODO | GPU-2 | P2 | Raw cupy sorts bypass the OOM guard; redundant int64 copy and a per-call recomputed sort |  |
+| DONE | GPU-3 | P2 | Two device-to-host syncs per column block where the comment promises one | 3b6dacfc9: ok flags and level counts read back in one transfer |
+| TODO | GPU-4 | P2 | Pool cache released on every call; the bootstrap walk re-uploads the matrix the tied path already holds on the device |  |
+| TODO | GPU-5 | P3 | Per-sub-block allocations in the tied replicate loop |  |
+| TODO | GPU-6 | P3 | Launch geometry hard-coded behind `launch-ok` markers |  |
+| TODO | GPU-7 | P3 | Docstring contradicts the default of the free-VRAM floor |  |
+| TODO | GPU-8 | P2 | Device routes decided by env-only switches or constants without a KTC entry |  |
+| TODO | GPU-9 | P3 | Unmeasured small-n fallback thresholds in the bootstrap/KSG family |  |
+| TODO | GPU-10 | P3 | Per-call `cp.asnumpy` of a redo block inside the column loop |  |
+| TODO | HOST-1 | P2 | JMIM host score is a Python loop of njit calls per (candidate, reference) |  |
+| TODO | HOST-2 | P2 | KSG missing-value path copies the whole row block per column |  |
+| TODO | HOST-3 | P3 | pair-setup unary loop: per-call dispatch imports and strided column writes |  |
+| TODO | HOST-4 | P2 | permutation labels materialised as `(K, n)` int64 with a double copy |  |
+| TODO | HOST-5 | P2 | discretiser prange over columns writes interleaved column slices |  |
+| TODO | HOST-6 | P2 | copula residual columns: scipy rank and numpy bins per column, y re-ranked per column |  |
+| TODO | HOST-7 | P3 | kernel-tuning lookup per raw pair, not memoised per (n, K) |  |
+| TODO | HOST-8 | P3 | float64 scalar division in the float32 materialise kernel |  |
+| TODO | HOST-9 | P3 | bootstrap fallback re-gathers the resample for each scorer |  |
+| TODO | HOST-10 | P3 | njit kernel defined inside a lazy getter, with fastmath |  |
+| TODO | HOST-11 | P3 | `_xi` and `_copula` per-block Python loops |  |
+| REJECTED-PRIOR | ORCH-1 | P2 | Critical path: early_a runs alone, then the dominance gate, then the three later cascades; the planner never sees early_a | four-way run measured 315.4 s against 252.7 s on the 4 GB card (3e0a33e92); a single planned early_a instance is still open as a separate bench |
+| DONE | ORCH-2 | P2 | Per-pair Python loop in the prevalence debias, once per FE step | 3b6dacfc9: vectorised under-sample guard, test_undersample_guarded_bias.py |
+| TODO | ORCH-3 | P2 | Whole-frame copies and column-at-a-time DataFrame inserts in the FE materialise path |  |
+| TODO | ORCH-4 | P2 | Fixed per-call overhead on small fits: planner solve, machine probe, thread pools |  |
+| TODO | ORCH-5 | P3 | Dominance check on the serial path at 100k rows scores every column at full length |  |
+| TODO | ORCH-6 | P3 | Full-matrix code copy in every materialise call |  |
+| TODO | ORCH-7 | P2 | Serial host phases between the hybrid lanes and the group-2 stages |  |
+| TODO | ORCH-8 | P3 | Process-wide edge-job count without a lock on the read |  |
+| TODO | ORCH-9 | P3 | Stage-state merge uses O(n*m) identity-or-equality scans |  |
+| TODO | ORCH-10 | P3 | `plan_stage_waves` fallback is reachable only with the planner off |  |
