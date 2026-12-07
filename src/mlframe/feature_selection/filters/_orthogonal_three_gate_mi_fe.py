@@ -659,7 +659,8 @@ def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" 
     Columns containing any non-finite value fall back to the scalar ``_quantile_bin`` per column
     (mirrors that function's own finite-mask branch, not worth vectorizing for the rare partial-NaN case).
     """
-    mat = np.ascontiguousarray(mat, dtype=np.float64)  # Intentional float64: matrix operand for the MI statistic
+    # a float32 matrix stays float32: its values are exact in double, the quantile-codes block interpolates its edges in double either way, and a large float32 block is coded on the device
+    mat = np.ascontiguousarray(mat, dtype=np.float32 if mat.dtype == np.float32 else np.float64)  # Intentional float64: matrix operand for the MI statistic
     n_rows, p = mat.shape
     out = np.zeros((n_rows, p), dtype=dtype)
     if n_rows == 0 or p == 0:
@@ -675,7 +676,7 @@ def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" 
             dense_mat, int(nbins), dtype
         )  # the same edges, dedup and searchsorted convention, from the compiled quantile-codes block where every edge is distinct
     for j in partial_idx:
-        out[:, j] = _quantile_bin(mat[:, j], nbins=nbins)
+        out[:, j] = _quantile_bin(np.asarray(mat[:, j], dtype=np.float64), nbins=nbins)  # Intentional float64: the per-column numpy quantiles are taken in double
     return out
 
 
@@ -718,11 +719,12 @@ def _cmi_gate_scores(
     # The engineered columns go through in blocks: every column's CMI is independent of the others, and one (n, p) pass keeps about 34 bytes a cell alive at once (the float64 matrix and its C copy, the int64
     # codes, the transposed copy and the int16 codes): 30000 rows x 3018 columns was 3 GB of host memory in the 500000 x 1000 fit.
     columns = list(engineered_X.columns)
+    all_f32 = bool(len(columns)) and all(dt == np.float32 for dt in engineered_X.dtypes)
     block = _cmi_gate_block_columns(int(engineered_X.shape[0]), len(columns))
     scores = np.empty(len(columns), dtype=np.float64)  # Intentional float64: CMI statistic vector
     for c0 in range(0, len(columns), block):
         c1 = min(len(columns), c0 + block)
-        eng_mat = engineered_X.iloc[:, c0:c1].to_numpy(dtype=np.float64)  # Intentional float64: engineered matrix for the CMI statistic
+        eng_mat = engineered_X.iloc[:, c0:c1].to_numpy(dtype=np.float32 if all_f32 else np.float64)  # Intentional float64: engineered matrix for the CMI statistic (float32 columns stay float32: the same values, coded on the device when large)
         eng_bins_mat = _quantile_bin_batched(eng_mat, nbins, dtype=np.uint8 if int(nbins) <= 255 else np.int64)  # codes narrow; the batched route and the per-column route below cast to int64 at the point of use
         batched = _cmi_gate_scores_batched(eng_bins_mat, y_bin, z_joint)
         if batched is not None:
