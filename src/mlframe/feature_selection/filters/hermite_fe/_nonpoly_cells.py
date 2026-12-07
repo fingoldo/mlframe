@@ -48,7 +48,7 @@ def nonpoly_cell(basis: str, z: np.ndarray, degree: int, params: "Mapping[str, A
         # the cell is ONE harmonic, so one sin or cos per sample: on the host that is a millisecond for 48k rows, while the device round trip of the packed-coefficient evaluator
         # waits behind the fit's other device work (measured 7.7 ms up and 7.9 ms down per call at the same size, 181 MB of transfers over a fit)
         angle = (2.0 * np.pi * ((d + 1) // 2)) * zc
-        return np.sin(angle) if d % 2 else np.cos(angle)
+        return np.asarray(np.sin(angle) if d % 2 else np.cos(angle))
     if basis == "pade":
         c = _one_hot(2 * d + 1, 0)
         c[2 * d] = 1.0
