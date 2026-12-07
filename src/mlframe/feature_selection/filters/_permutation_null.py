@@ -510,7 +510,7 @@ _PAIR_FLOOR_MEMO_MIN_WORK = 50_000_000  # pairs x shuffles x rows from which has
 def _sequential_label_shuffles(classes_y: np.ndarray, k: int, random_seed: Any) -> np.ndarray:
     """``(k, n)`` labels after each of ``k`` SEQUENTIAL in-place shuffles from ``default_rng(random_seed)`` (the per-shuffle loop's permutations)."""
     rng = np.random.default_rng(random_seed)
-    y_perm = np.ascontiguousarray(classes_y).astype(np.int64).copy()
+    y_perm = np.ascontiguousarray(classes_y).astype(np.int64)
     y_perms = np.empty((k, y_perm.shape[0]), dtype=np.int64)
     for i in range(k):
         rng.shuffle(y_perm)
@@ -824,7 +824,7 @@ def pooled_triple_permutation_null_joint_mi_floor(
 
     rng = np.random.default_rng(random_seed)
     K = int(n_permutations)
-    y_perm = np.ascontiguousarray(classes_y).astype(np.int64).copy()
+    y_perm = np.ascontiguousarray(classes_y).astype(np.int64)
     y_perms = np.empty((K, y_perm.shape[0]), dtype=np.int64)
     for k in range(K):
         rng.shuffle(y_perm)  # SAME sequential in-place shuffles as the per-shuffle loop -> identical permutations

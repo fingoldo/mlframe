@@ -48,7 +48,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 **Why it is costly:** for n = 100000 and K = 1000 this is 800 MB of int64 held alongside the fit (the brief's "no extra allocations beside a big fit" rule). The labels are small class codes that fit int8 or int16.
 **Fix:** drop the `astype(...).copy()` pair in favour of one `np.array(classes_y, dtype=<narrow>)`. Check whether the consumers accept a narrower dtype (their signatures were not read: unverified). Otherwise generate permutations in blocks of K.
 **Test:** `test_sequential_label_shuffles_stream_unchanged` — the same permutations for the same seed at a narrower dtype, and peak allocation bounded by the block size.
-- **Disposition**: OPEN
+- **Disposition**: COMPLETED in part, rest FUTURE (the redundant `astype(...).copy()` of the n-element vector is removed in both places; the audit assumed K = 1000 shuffles but the pair-floor K is `n_permutations` (200 at most by default), so `y_perms` is 160 MB at n = 100000 in the worst case and 20 MB at 25; narrowing it to int8/int16 needs the dtype of every njit and CUDA consumer (`batch_pair_mi_perm_batched`, `pair_mi_perm_matrix_cuda`, `batch_triple_mi_perm_batched`) checked and benched, deferred until a profile shows it)
 
 ### HOST-5 — discretiser prange over columns writes interleaved column slices  [P2, hypothesis]
 **Where:** `discretization/__init__.py:717-719` (`_discretize_2d_array_njit`): `res = np.empty_like(arr, dtype=dtype)`, then `for col in prange(arr.shape[1]): res[:, col] = _discretize_array_impl(arr=arr[:, col], ...)`.
