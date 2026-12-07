@@ -197,8 +197,9 @@ def use_device_tied(n_rows: int, *, operands: object = None) -> bool:
 
 
 #: Rows from which the device counting sort is the fallback choice. Measured on the GTX 1050 Ti (856 rounding / digit / raw columns, 10 resamples of 80%):
-#: 100000 rows host 2.98 s, device 1.75 s.
-DEVICE_TIED_MIN_ROWS = 30_000
+#: 100000 rows host 2.98 s, device 1.75 s. Crossover re-measured 2026-12-07 (300 rounded columns, 10 resamples of 80%, min of 3, host / device seconds): 10000 rows 0.068 / 0.044,
+#: 20000 0.168 / 0.081, 30000 0.238 / 0.124, 50000 0.486 / 0.213, 100000 1.209 / 0.496: the device wins from 10000 rows, so the pre-sweep floor sits there.
+DEVICE_TIED_MIN_ROWS = 10_000
 _SALT = 1
 
 

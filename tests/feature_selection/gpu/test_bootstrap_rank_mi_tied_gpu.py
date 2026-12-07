@@ -134,3 +134,12 @@ def test_sub_blocks_reuse_the_gather_and_result_buffers(monkeypatch):
     got, _ = bootstrap_rank_mi(arr, y, reps, 10)
     np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
     assert 1 <= len(int16_allocs) <= 2, int16_allocs  # one per column block (the tied columns fit one block); before the change one per sub-block (3 or more)
+
+
+def test_tied_fallback_floor_follows_the_measured_crossover():
+    """The pre-sweep choice is the device from the measured crossover (10000 rows) and the host below it."""
+    from mlframe.feature_selection.filters import _bootstrap_rank_mi_tied_gpu as tied
+
+    assert tied._bootstrap_tied_fallback_choice(9_999) == "host"
+    assert tied._bootstrap_tied_fallback_choice(10_000) == "device"
+    assert tied.DEVICE_TIED_MIN_ROWS == 10_000

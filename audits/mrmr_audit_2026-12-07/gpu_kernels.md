@@ -75,7 +75,7 @@ Sampled, not exhaustive: about 200 `*gpu*`, `*cuda*`, `_device_*`, `_fe_gpu_*` m
 **Note:** `_unary_credit_folds_gpu.py:25` and `_unary_credit_stats_gpu.py:30` set `DEVICE_FALLBACK_ROWS = 10**12`, i.e. the fallback never picks the device. That is valid only if the KTC entry is always present; unverified.
 
 ### GPU-9 — Unmeasured small-n fallback thresholds in the bootstrap/KSG family  [P3]
-- **Disposition**: OPEN
+- **Disposition**: DONE (partly). Tied counting sort: the crossover was measured (300 rounded columns, 10 resamples, min of 3, host / device seconds): 10000 rows 0.068 / 0.044, 20000 0.168 / 0.081, 30000 0.238 / 0.124, 50000 0.486 / 0.213, 100000 1.209 / 0.496. The device wins from 10000 rows, so `DEVICE_TIED_MIN_ROWS` went from 30000 to 10000 (`test_tied_fallback_floor_follows_the_measured_crossover`; the sweep still overrides it). The audit's claim of a single 100000-row measurement was wrong for the bootstrap walk: its comment records 30000 rows re-measured on 2026-11-01 (host 0.05 s, device 0.04 s), so `DEVICE_WALK_FALLBACK_ROWS` stays. `_ksg_cd_gpu.DEVICE_FALLBACK_ROWS` (20000) was not re-measured: FUTURE.
 **Where:** `_bootstrap_rank_mi_gpu.py:366` (`DEVICE_WALK_FALLBACK_ROWS = 30_000`), `_bootstrap_rank_mi_tied_gpu.py:201` (`DEVICE_TIED_MIN_ROWS = 30_000`, comment at `:199-200` measured only at 100 000 rows: host 2.98 s, device 1.75 s), `_ksg_cd_gpu.py:39` (`DEVICE_FALLBACK_ROWS = 20_000`).
 **What:** the fallback picks the device from these row counts before a sweep exists. The only recorded measurement is at 100 000 rows.
 **Fix:** rely on the sweep (`_SPEC`) on first use; if the sweep is absent in production, the fallback is untested between 20 000 and 100 000 rows.

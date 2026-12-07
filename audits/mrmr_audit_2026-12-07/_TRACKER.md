@@ -24,7 +24,7 @@
 | REJECTED | GPU-6 | P3 | Launch geometry hard-coded behind `launch-ok` markers | 256 vs 128 threads: 2% slower |
 | DOC | GPU-7 | P3 | Docstring contradicts the default of the free-VRAM floor | docstring fixed, test added |
 | REJECTED | GPU-8 | P2 | Device routes decided by env-only switches or constants without a KTC entry | every switch already carries its measured loss in source |
-| TODO | GPU-9 | P3 | Unmeasured small-n fallback thresholds in the bootstrap/KSG family |  |
+| DONE | GPU-9 | P3 | Unmeasured small-n fallback thresholds in the bootstrap/KSG family | tied floor 30000 to 10000 by sweep; ksg_cd not re-measured |
 | FUTURE | GPU-10 | P3 | Per-call `cp.asnumpy` of a redo block inside the column loop | redo path not on the profile; restructure for no measured share |
 | FUTURE | HOST-1 | P2 | JMIM host score is a Python loop of njit calls per (candidate, reference) | device twin is the route at 100000 rows (KTC); host loop off the critical path |
 | DONE | HOST-2 | P2 | KSG missing-value path copies the whole row block per column | single-column gather, bit-identical test; only frames with NaN |
