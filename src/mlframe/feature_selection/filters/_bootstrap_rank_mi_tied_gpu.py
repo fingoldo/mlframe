@@ -300,8 +300,9 @@ def device_dense_ranks(cp: Any, dev: Any) -> "tuple[Any, np.ndarray, np.ndarray]
         rows = (order + cp.arange(c1 - c0, dtype=order.dtype)[:, None] * n).ravel()  # the flat positions of the sorted values in the block's rows of ``rk``
         rk[c0:c1].reshape(-1)[rows] = level.ravel()
         top_dev[c0:c1] = level[:, -1]
-    ok = cp.asnumpy(ok_dev)
-    n_levels = cp.asnumpy(top_dev).astype(np.int64) + 1
+    both = cp.asnumpy(cp.concatenate([ok_dev.astype(cp.int32), top_dev]))  # one transfer for both vectors
+    ok = both[:w].astype(bool)
+    n_levels = both[w:].astype(np.int64) + 1
     return rk, n_levels, ok
 
 
