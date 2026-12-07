@@ -44,6 +44,6 @@
 | REJECTED | ORCH-5 | P3 | Dominance check on the serial path at 100k rows scores every column at full length | 0.60 s total, screen would save ~0.2 s |
 | REJECTED | ORCH-6 | P3 | Full-matrix code copy in every materialise call | 36 ms per 100 MB append, 4 sites |
 | REJECTED | ORCH-7 | P2 | Serial host phases between the hybrid lanes and the group-2 stages | g2 phases ~1 s; the gap is planner waves |
-| TODO | ORCH-8 | P3 | Process-wide edge-job count without a lock on the read |  |
-| TODO | ORCH-9 | P3 | Stage-state merge uses O(n*m) identity-or-equality scans |  |
-| TODO | ORCH-10 | P3 | `plan_stage_waves` fallback is reachable only with the planner off |  |
+| FUTURE | ORCH-8 | P3 | Process-wide edge-job count without a lock on the read | semantics of the count need a decision |
+| DONE | ORCH-9 | P3 | Stage-state merge uses O(n*m) identity-or-equality scans | 38 ms to a set lookup for name lists |
+| FUTURE | ORCH-10 | P3 | `plan_stage_waves` fallback is reachable only with the planner off | waits for ORCH-1 |

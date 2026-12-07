@@ -70,7 +70,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **Bench:** ledger dump of one `fit_transfers.py 100000 1000` run, grouped by stage name.
 
 ### ORCH-8 — Process-wide edge-job count without a lock on the read  [P3, concurrency]
-- **Disposition**: OPEN
+- **Disposition**: FUTURE. Not a speed item and not reproduced: the count is the number of cascades running together, set by `concurrent_stages` and lowered by `stage_finished`, so the audit's increment-and-decrement counter changes its meaning (the count of a wave, not a depth). It matters only when two fits run in threads of one process; the effect is a wrong pool size, never a wrong result. Needs a decision on the semantics (per-fit counter in a context variable) before a test can pin it.
 **Where:** `_edge_pool.py:17-38` (`_ACTIVE_STAGES` list, `concurrent_stages` saves and restores `prev`), `_adaptive_nbins.py:699` (`_resolved_jobs // _ACTIVE_STAGES[0]`, read without `_ACTIVE_LOCK`).
 **What:** `concurrent_stages` restores the value it saw on entry rather than decrementing. Two fits in parallel threads (joblib threads, nested fit) interleave the save and restore, so the count after one fit ends can be the other's.
 **Why:** Wrong pool sizing only (no wrong results), but it can leave the count at 1 for a later fit (serial edge pools) or at n for a fit that runs alone. Confirmed by reading only; not reproduced.
@@ -78,14 +78,14 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **Test:** `test_concurrent_stages_counter_restores_under_threads` — two threads enter and leave `concurrent_stages` in opposite orders; the counter ends at 1.
 
 ### ORCH-9 — Stage-state merge uses O(n*m) identity-or-equality scans  [P3, 100k x 1000 merge tail]
-- **Disposition**: OPEN
+- **Disposition**: DONE. `_appended_since` measured 38.2 ms for 50 appended names against a rebuilt list of 2000 (once per rebuilt list per merge); when both sides are all strings it now looks the names up in a set (same items, same order), other item types keep the `_same` scan (arrays, tuples, numbers). `test_appended_since_name_lists_use_set_lookup_and_keep_order`; the merge tests pass (8 passed).
 **Where:** `_fe_stage_concurrency.py:146-150` (`_appended_since`: `any(_same(item, other) for other in rebuilt)` for every appended item), `_fold_changed` at 165-178.
 **What:** For each list that a stage rebuilt, every appended item is compared against every item of the rebuilt list with `_same`, which on arrays is `np.array_equal` (device sync on cupy).
 **Why:** Quadratic in list length at the serial tail of the planner. The lists are feature-name lists (strings), so the cost is small at present. Only a concern if a list grows into the thousands. Unverified.
 **Fix:** Compare with a set of the names for string items; keep `_same` for arrays.
 
 ### ORCH-10 — `plan_stage_waves` fallback is reachable only with the planner off  [P3, quality]
-- **Disposition**: OPEN
+- **Disposition**: FUTURE (as the finding itself says: do not delete the waves module until ORCH-1 is decided; ORCH-1 stays open). Quality item, no speed effect.
 **Where:** `_fe_stage_cascade_run.py:62-79` (`_run_later_cascades`), `_mrmr_fit_impl/_fe_stage_waves.py` (whole file).
 **What:** With the default planner on, `run_planned_cascades` returns a result or `None` (no plan); `None` then falls through to `memory_allows_concurrency`, then to the waves. The waves path is the pre-planner scheduler and carries its own partition enumeration.
 **Why:** Two schedulers to keep consistent (both fold state in stage order, both need the device-slot rules). Not a speed issue.

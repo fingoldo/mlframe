@@ -147,7 +147,11 @@ def _appended_since(held: Any, before: list, rebuilt: list) -> list:
     """The items an earlier stage appended to the target's list ``held`` after ``before`` (its value at the start of the wave), left out of ``rebuilt`` (a later stage's own list): without them the rebuild dropped them (AUD23-05)."""
     if not (isinstance(held, list) and _same(held[: len(before)], before)):
         return []
-    return [item for item in held[len(before) :] if not any(_same(item, other) for other in rebuilt)]
+    new = held[len(before) :]
+    if all(isinstance(x, str) for x in new) and all(isinstance(x, str) for x in rebuilt):
+        rebuilt_names = set(rebuilt)  # name lists (the usual case): one hash lookup per item instead of a scan of the rebuilt list
+        return [item for item in new if item not in rebuilt_names]
+    return [item for item in new if not any(_same(item, other) for other in rebuilt)]
 
 
 def _collect_created(created: "dict[str, Any]", name: str, value: Any) -> None:
