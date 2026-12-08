@@ -67,9 +67,30 @@ def test_whole_column_frame_equals_the_per_record_frame():
         pd.testing.assert_frame_equal(fast, slow, check_dtype=False)
 
 
-def test_a_ledger_with_a_dict_row_takes_the_per_record_builder():
-    """A dict row among the pair rows makes the whole-column builder decline."""
-    est = SimpleNamespace(_fe_rejection_records_=[], feature_names_in_=None)
-    L.record_pair_rejection(est, (0, 1), "g", 0.1, 0.2, "r", 1, ["a", "b"])
-    est._fe_rejection_records_.append({"candidate": "x"})
+def test_dict_rows_among_pair_rows_build_the_same_frame():
+    """Plain row dicts (the cap marker, other gates) among the pair rows: the whole-column builder gives the per-record builder's frame, with and without ``feature_names_in_``."""
+    import numpy as np
+    import pandas as pd
+
+    cols = ["a", "b", "c", "d"]
+    rng = np.random.default_rng(1)
+    for names in (None, np.array(cols)):
+        est = SimpleNamespace(_fe_rejection_records_=[], feature_names_in_=names)
+        for k, (a, b) in enumerate(rng.integers(0, 4, (40, 2))):
+            L.record_pair_rejection(est, (int(a), int(b)), "g", 0.1 * k, 0.2, "r", k, cols)
+            if k % 9 == 0:
+                est._fe_rejection_records_.append(
+                    {"candidate": f"x{k}", "operands": "(1, 7)", "operator": "raw", "gate": "other", "observed": 0.5, "threshold": 0.1, "margin": 0.4, "reason": "z", "step": k, "operand_names": ""}
+                )
+        columns = list(L._LEDGER_COLUMNS)
+        fast = L._pair_ledger_frame(est, est._fe_rejection_records_, columns)
+        assert fast is not None
+        slow = L._ledger_frame(est, est._fe_rejection_records_, columns)
+        L._resolve_index_columns(est, slow)
+        pd.testing.assert_frame_equal(fast, slow, check_dtype=False)
+
+
+def test_a_ledger_without_a_pair_row_takes_the_per_record_builder():
+    """No pair row in the ledger: the whole-column builder declines."""
+    est = SimpleNamespace(_fe_rejection_records_=[{"candidate": "x"}], feature_names_in_=None)
     assert L._pair_ledger_frame(est, est._fe_rejection_records_, list(L._LEDGER_COLUMNS)) is None
