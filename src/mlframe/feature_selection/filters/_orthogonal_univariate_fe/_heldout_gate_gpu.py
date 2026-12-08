@@ -122,14 +122,25 @@ def _kernel(cp: Any) -> Any:
 
 
 def _sorted_keys(cp: Any, xs: Any) -> Any:
-    """``(k, n)`` uint64 keys, ascending per row: the order-preserving float32 bits of the value (``-0.0`` folded into ``0.0``) over the row index."""
-    n = int(xs.shape[1])
+    """``(k, n)`` uint64 keys, ascending per row: the order-preserving float32 bits of the value (``-0.0`` folded into ``0.0``) over the row index.
+
+    The block is sorted in ONE radix sort of the flattened keys ``column << (32 + rb) | value << rb | row`` (cb / rb the bits of the column and row counts: 32 + cb + rb <= 64), so a block costs
+    a handful of launches instead of the 8 a column of per-row sorts did; equal values keep row order (a stable order). The sorted keys are rewritten as ``value << 32 | row``.
+    """
+    k, n = int(xs.shape[0]), int(xs.shape[1])
     u = (xs.astype(cp.float32) + cp.float32(0.0)).view(cp.uint32)
     mono = cp.where((u >> 31) == 1, ~u, u | cp.uint32(0x80000000)).astype(cp.uint64)
-    keys = (mono << cp.uint64(32)) | cp.arange(n, dtype=cp.uint64)[None, :]
-    for j in range(keys.shape[0]):
-        keys[j].sort()
-    return keys
+    rb = max(1, (n - 1).bit_length())
+    cb = max(1, (k - 1).bit_length())
+    if 32 + cb + rb > 64:  # too wide to pack the column: sort the rows one by one
+        keys = (mono << cp.uint64(32)) | cp.arange(n, dtype=cp.uint64)[None, :]
+        for j in range(k):
+            keys[j].sort()
+        return keys
+    flat = (cp.arange(k, dtype=cp.uint64)[:, None] << cp.uint64(32 + rb)) | (mono << cp.uint64(rb)) | cp.arange(n, dtype=cp.uint64)[None, :]
+    flat = cp.sort(flat.ravel())
+    out = (((flat >> cp.uint64(rb)) & cp.uint64(0xFFFFFFFF)) << cp.uint64(32)) | (flat & cp.uint64((1 << rb) - 1))
+    return out.reshape(k, n)
 
 
 def heldout_r2_block(cp: Any, xs: Any, prep: tuple) -> "tuple[np.ndarray, np.ndarray]":
@@ -194,7 +205,7 @@ def prefetch_heldout_r2(columns: "dict[str, np.ndarray]", prep: tuple, fit_host:
 
 _SWEEP_COLS = 64
 _SWEEP_ROWS = [5_000, 30_000, 100_000, 300_000]
-_SALT = 3
+_SALT = 4
 DEVICE_FALLBACK_ROWS = 10**12
 
 

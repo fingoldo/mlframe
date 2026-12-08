@@ -98,8 +98,8 @@ def relevance_scores(columns: "list[np.ndarray]", yy: np.ndarray) -> "np.ndarray
         if n != yy.shape[0] or any(c.dtype != np.float32 for c in columns):
             return None
         y_dev = cp.asarray(np.ascontiguousarray(yy, dtype=np.float64))
-        # column block: keys (8 B), the float32 operand and the sort scratch of a block stay under _BLOCK_BYTES
-        per_block = max(1, _BLOCK_BYTES // max(1, n * 24))
+        # column block: the packed keys, their sort scratch and the rewritten keys (about ten 8-byte arrays of the block) stay under _BLOCK_BYTES
+        per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
         out = np.empty(len(columns))
         kern = _MODULE.get(cp).get_function("bin_moments")
         for s in range(0, len(columns), per_block):
@@ -116,7 +116,7 @@ def relevance_scores(columns: "list[np.ndarray]", yy: np.ndarray) -> "np.ndarray
 
 _SWEEP_COLS = 64
 _SWEEP_ROWS = [5_000, 30_000, 50_000]
-_SALT = 1
+_SALT = 2
 DEVICE_FALLBACK_ROWS = 10**12
 
 
@@ -174,8 +174,15 @@ except Exception as _exc:
 
 
 def use_device_relevance(n: int, cols: int) -> bool:
-    """Whether ``cols`` scores of ``n``-row columns run on the device: only when ``MLFRAME_RELEVANCE_RANK_DEVICE=1`` forces it.
-
-    Not a default: the swept verdict (``relevance_rank_backend``, device against the pooled host, standalone) does not hold inside a fit, where the stages share the device and the per-column sort
-    launches queue behind theirs; interleaved fits at 100000 x 500 took 2.32 / 1.95 s for the two ranking calls against 1.74 / 1.23 s on the host."""
-    return os.environ.get("MLFRAME_RELEVANCE_RANK_DEVICE", "").strip() == "1"
+    """Whether ``cols`` scores of ``n``-row columns run on the device: ``MLFRAME_RELEVANCE_RANK_DEVICE`` forces, else the swept per-host verdict (device against the pooled host), else the host."""
+    forced = os.environ.get("MLFRAME_RELEVANCE_RANK_DEVICE", "").strip()
+    if forced in ("0", "1"):
+        return forced == "1"
+    n_eq = min(work_equivalent_rows(n, cols), max(_SWEEP_ROWS))
+    if _SPEC is None:
+        return n_eq >= DEVICE_FALLBACK_ROWS
+    try:
+        return str(_SPEC.choose(n_samples=n_eq)) == "device"
+    except Exception as exc:
+        logger.debug("relevance_rank_backend: KTC choose() failed (%s); the host answers", exc)
+        return n_eq >= DEVICE_FALLBACK_ROWS
