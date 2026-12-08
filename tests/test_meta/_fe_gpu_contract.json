@@ -471,7 +471,9 @@
     "_fe_cells_device": "a registry of the engineered matrices the scorers read and the device rebuild of a block of their columns from the raw columns the frame store holds, through the evaluators of _gpu_resident_basis (the kernels live there and in the numeric-decomposition twin); it owns no kernel and no sweep of its own, the host or device choice is that of the evaluator's entries; measured 2026-12-06: no scorer re-uploads a cell block at 100000 x 500 (REPEATED_H2D 0)",
     "_extra_basis_legs_batch": "orchestrator of the fixed-grid Fourier legs of generate_extra_basis_features: it owns no kernel; it stacks the source columns and calls fourier_block_cuda (compliant, entry fourier_block_backend) or its numba twin fourier_block_host, in blocks of at most 256 MB of output. Counters of the kernel are in audits/2026-10-22/profiles/_extra_basis_legs_batch.md.",
     "_fourier_axis_fit_gpu": "device axis fit of the extra-basis scan: cupy reductions only, no custom kernel; record audits/2026-10-22/profiles/_fourier_axis_fit_gpu.md",
-    "_fourier_axis_fit_ktc": "tuner entry of the Fourier axis fit (kernel_tuner fourier_axis_fit_backend, row-count sweep, fallback = host until swept, MLFRAME_FOURIER_AXIS_FIT_DEVICE=0|1 forces a side): owns no kernel and no array work"
+    "_fourier_axis_fit_ktc": "tuner entry of the Fourier axis fit (kernel_tuner fourier_axis_fit_backend, row-count sweep, fallback = host until swept, MLFRAME_FOURIER_AXIS_FIT_DEVICE=0|1 forces a side): owns no kernel and no array work",
+    "_heldout_gate_gpu": "opt-in device scoring of the held-out cubic gate, slower than the pooled host in a fit; record audits/2026-10-22/profiles/_heldout_gate_gpu.md",
+    "_heldout_gate_ktc": "opt-in switch of the held-out gate (MLFRAME_HELDOUT_GATE_DEVICE=1); owns no kernel and no array work"
   },
   "pending": [],
   "pending_notes": {}

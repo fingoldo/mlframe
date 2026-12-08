@@ -8,6 +8,7 @@ scaffolding (``_dedup_collinear_source_cols``, ``score_features_by_mi_uplift``)
 lives in the parent module ``_orthogonal_univariate_fe`` and is lazy-imported
 in-body to avoid a cycle.
 """
+
 from __future__ import annotations
 
 from ._fourier_block_host import sincos_legs
@@ -53,8 +54,10 @@ from ._orth_extra_basis_fe import (
 )
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+
 if TYPE_CHECKING:
     from ..engineered_recipes import EngineeredRecipe
+
 
 def _std_vs(v: np.ndarray, thr: float) -> float:
     """A stand-in for ``float(np.std(v))`` that compares with ``thr`` exactly as the std does, at the cost of one min / max pass in the common case.
@@ -73,11 +76,11 @@ def _std_vs(v: np.ndarray, thr: float) -> float:
     return float(np.std(v))
 
 
-def _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed) -> bool:
+def _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, r2=None) -> bool:
     """Whether the adaptive Fourier/chirp detector may run on one column: the raw column must not already be a strong smooth predictor of y, and it must be within the column cap."""
     if y_adapt is None or not (fourier_adaptive or fourier_chirp):
         return True
-    _r2 = _heldout_smooth_r2_fast(x, y_adapt_prep) if y_adapt_prep is not None else _heldout_smooth_r2(x, y_adapt)
+    _r2 = r2 if r2 is not None else _heldout_smooth_r2_fast(x, y_adapt_prep) if y_adapt_prep is not None else _heldout_smooth_r2(x, y_adapt)
     if not _r2 < _ADAPTIVE_FE_RAW_USABILITY_CAP:
         return False
     return adaptive_allowed is None or col in adaptive_allowed
@@ -86,6 +89,7 @@ def _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fou
 def _emit_spline_legs(x, col, spline_knots, out_cols, meta) -> None:
     """Emit the cubic B-spline basis columns of one column; a failing fit is logged and that column's spline legs are skipped."""
     from mlframe.feature_selection.filters.engineered_recipes.shared import bspline_basis_values as _bspline_basis_values  # local import
+
     try:
         knots, lo, hi, n_basis = _fit_spline_for_col(x, spline_knots)
         span = max(hi - lo, 1e-12)
@@ -100,13 +104,18 @@ def _emit_spline_legs(x, col, spline_knots, out_cols, meta) -> None:
             name = f"{col}__sp{i}"
             out_cols[name] = vals
             meta[name] = {
-                "basis": "spline", "src": col,
-                "knots": knots, "idx": i,
-                "lo": float(lo), "hi": float(hi),
+                "basis": "spline",
+                "src": col,
+                "knots": knots,
+                "idx": i,
+                "lo": float(lo),
+                "hi": float(hi),
             }
     except Exception as exc:
         log_throttle(
-            logger, "extra_basis_spline_raised", logging.WARNING,
+            logger,
+            "extra_basis_spline_raised",
+            logging.WARNING,
             "generate_extra_basis_features: spline on col=%r raised " "%r; skipping spline for that column.",
             col,
             exc,
@@ -140,8 +149,11 @@ def generate_extra_basis_features(
         return pd.DataFrame(index=X.index), {}
     if dedup_collinear_sources:
         from . import _dedup_collinear_source_cols
+
         cols = _dedup_collinear_source_cols(
-            X, list(cols), corr_threshold=dedup_corr_threshold,
+            X,
+            list(cols),
+            corr_threshold=dedup_corr_threshold,
         )
     out_cols: dict = {}
     meta: dict = {}
@@ -174,10 +186,22 @@ def generate_extra_basis_features(
     # peaks up to ~12 and the multitone deflation needs headroom above them.
     _chirp_f_grid = tuple(0.5 * k for k in range(1, 49))  # 0.5 .. 24.0
     from .._fe_deadline import fe_deadline_passed
+
     _adaptive_allowed = _adaptive_cols_by_relevance(X, cols, _y_adapt, max_adaptive_cols)
     _axis_fits = _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers)
     _gate_cache, _pre_freqs = _prefetch_adaptive_fourier(
-        X, cols, extra_bases, fourier_powers, _y_adapt, _y_adapt_prep, fourier_adaptive, fourier_chirp, _adaptive_allowed, _adaptive_f_grid, fourier_adaptive_min_val_corr, _axis_fits
+        X,
+        cols,
+        extra_bases,
+        fourier_powers,
+        _y_adapt,
+        _y_adapt_prep,
+        fourier_adaptive,
+        fourier_chirp,
+        _adaptive_allowed,
+        _adaptive_f_grid,
+        fourier_adaptive_min_val_corr,
+        _axis_fits,
     )
     _pre_chirp = _prefetch_chirp_fourier(X, cols, extra_bases, _y_adapt, _gate_cache, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr)
 
@@ -211,12 +235,35 @@ def generate_extra_basis_features(
             return {}, {}
         # Auto-gate: only let the adaptive Fourier/chirp operators fire where the raw column is NOT already a strong smooth predictor of y (see _ADAPTIVE_FE_RAW_USABILITY_CAP).
         # Column-count cap on the expensive detector (see max_adaptive_cols): columns beyond it still get the cheap fixed-grid Fourier basis.
-        _adaptive_fe_ok = _gate_cache[col] if col in _gate_cache else _adaptive_fe_ok_for_col(x, col, _y_adapt, _y_adapt_prep, fourier_adaptive, fourier_chirp, _adaptive_allowed)
+        _adaptive_fe_ok = (
+            _gate_cache[col]
+            if col in _gate_cache
+            else _adaptive_fe_ok_for_col(x, col, _y_adapt, _y_adapt_prep, fourier_adaptive, fourier_chirp, _adaptive_allowed)
+        )
         if "spline" in extra_bases:
             _emit_spline_legs(x, col, spline_knots, out_cols, meta)
         # Skip Fourier on integer-valued low-cardinality categorical group keys: sin/cos of an arbitrary label code (region 0..9)
         # is spurious periodicity that floods the support and displaces the genuinely useful grouped aggregates of that key.
-        _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, _pre_freqs.get(col), _pre_chirp.get(col), leg_sink=leg_names, axis_fits=_axis_fits)
+        _fourier_extra_basis(
+            extra_bases,
+            x,
+            fourier_powers,
+            _y_adapt,
+            _adaptive_fe_ok,
+            _adaptive_f_grid,
+            fourier_adaptive_min_val_corr,
+            fourier_freqs,
+            col,
+            out_cols,
+            meta,
+            fourier_chirp,
+            _chirp_f_grid,
+            fourier_chirp_min_val_corr,
+            _pre_freqs.get(col),
+            _pre_chirp.get(col),
+            leg_sink=leg_names,
+            axis_fits=_axis_fits,
+        )
         if "fourier" in extra_bases:
             leg_x[col] = x
         # Backlog #13: Haar wavelet / localized multiresolution
@@ -240,6 +287,7 @@ def generate_extra_basis_features(
         fill_fourier_legs(out_cols, meta, leg_names, leg_x)
     return fe_frame_from_columns(out_cols, X.index), meta
 
+
 def _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers) -> dict:
     """``{(column, power): (lo, span)}`` of the Fourier axes of the all-finite numeric scanned columns, fitted together on the device when the swept verdict says so; ``{}`` otherwise."""
     if "fourier" not in extra_bases or len(cols) < 2:
@@ -260,8 +308,29 @@ def _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers) -> dict:
     return prefetch_axis_fits(columns, tuple(int(p) for p in fourier_powers), _fit_fourier_for_col)
 
 
+def _prefetch_heldout_r2_for(X, cols, y_adapt_prep) -> dict:
+    """``{column: held-out cubic R^2}`` of the all-finite numeric scanned columns scored together on the device when the swept verdict says so; ``{}`` otherwise (each gate scores for itself)."""
+    if y_adapt_prep is None or len(cols) < 2:
+        return {}
+    from ._heldout_gate_ktc import use_device_heldout_gate
 
-def _prefetch_adaptive_fourier(X, cols, extra_bases, fourier_powers, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, f_grid, min_val_corr, axis_fits=None) -> "tuple[dict, dict]":
+    if not use_device_heldout_gate(len(X), len(cols)):
+        return {}
+    from ._heldout_gate_gpu import prefetch_heldout_r2
+    from ._orth_extra_basis_fe import _heldout_smooth_r2_fast
+
+    columns = {}
+    for col in cols:
+        if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
+            x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
+            if np.isfinite(x).all():
+                columns[col] = x
+    return prefetch_heldout_r2(columns, y_adapt_prep, _heldout_smooth_r2_fast)
+
+
+def _prefetch_adaptive_fourier(
+    X, cols, extra_bases, fourier_powers, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, f_grid, min_val_corr, axis_fits=None
+) -> "tuple[dict, dict]":
     """``(gate, freqs)``: the adaptive-Fourier gate of every scanned column and, when the batched device detector applies, the frequencies of all gated columns detected in one resident batch.
 
     The per-column device detector is a chain of about 100 launches and ten blocking reads per column; the columns are independent and share their row split, so the batch detector
@@ -279,12 +348,13 @@ def _prefetch_adaptive_fourier(X, cols, extra_bases, fourier_powers, y_adapt, y_
         x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
         if not np.isfinite(x).all():
             return col, None, None
-        gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed)
+        gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, r2s.get(col))
         if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or _std_vs(x, 1e-12) <= 1e-12:
             return col, gate, None
         lo_f, span_f = (axis_fits or {}).get((col, 1)) or _fit_fourier_for_col(x)
         return col, gate, (x - lo_f) / max(span_f, 1e-12)
 
+    r2s = _prefetch_heldout_r2_for(X, cols, y_adapt_prep)
     prepared = map_on_edge_pool(prepare, list(cols))
     gate_cache = {col: gate for col, gate, _z in prepared if gate is not None}
     jobs = [(col, z) for col, _gate, z in prepared if z is not None]
@@ -333,7 +403,8 @@ def _relevance_score(X, c, rows, yy) -> "float | None":
 
 def _prefetch_chirp_fourier(X, cols, extra_bases, y_adapt, gate_cache, fourier_chirp, chirp_f_grid, min_val_corr) -> dict:
     """``{col: chirp frequencies}`` of every gated column detected in one resident batch, the chirp-axis twin of :func:`_prefetch_adaptive_fourier` (same detector, held-out split and arithmetic as the
-    per-column call in :func:`_emit_chirp_fourier_legs`, so the lists are the same). Empty (the columns detect for themselves) when the device mode is off, there is no target or fewer than two columns qualify."""
+    per-column call in :func:`_emit_chirp_fourier_legs`, so the lists are the same). Empty (the columns detect for themselves) when the device mode is off, there is no target or fewer than two columns qualify.
+    """
     if y_adapt is None or not fourier_chirp or "fourier" not in extra_bases:
         return {}
     from .._edge_pool import map_on_edge_pool
@@ -375,7 +446,8 @@ def _emit_chirp_fourier_legs(x, col, y_adapt, adaptive_fe_ok, fourier_chirp, chi
                     list(pre_freqs)  # detected for all columns together beforehand (``_prefetch_chirp_fourier``)
                     if pre_freqs is not None
                     else _detect_fourier_freqs_for_col(
-                        u_axis, y_adapt,
+                        u_axis,
+                        y_adapt,
                         f_grid=chirp_f_grid,
                         min_val_corr=float(fourier_chirp_min_val_corr),
                         min_rows=800,
@@ -388,23 +460,33 @@ def _emit_chirp_fourier_legs(x, col, y_adapt, adaptive_fe_ok, fourier_chirp, chi
                         name_qs = f"{col}__qsin{_cf:g}"
                         out_cols[name_qs] = sc_vals
                         meta[name_qs] = {
-                            "basis": "fourier", "src": col,
-                            "kind": "sin", "freq": float(_cf),
+                            "basis": "fourier",
+                            "src": col,
+                            "kind": "sin",
+                            "freq": float(_cf),
                             "arg": "quadratic",
-                            "mean": float(_c_mean), "std": float(_c_std),
-                            "lo": float(_c_lo), "span": float(_c_span),
-                            "power": 1, "adaptive": True,
+                            "mean": float(_c_mean),
+                            "std": float(_c_std),
+                            "lo": float(_c_lo),
+                            "span": float(_c_span),
+                            "power": 1,
+                            "adaptive": True,
                         }
                     if _std_vs(cc_vals, 1e-12) > 1e-12:
                         name_qc = f"{col}__qcos{_cf:g}"
                         out_cols[name_qc] = cc_vals
                         meta[name_qc] = {
-                            "basis": "fourier", "src": col,
-                            "kind": "cos", "freq": float(_cf),
+                            "basis": "fourier",
+                            "src": col,
+                            "kind": "cos",
+                            "freq": float(_cf),
                             "arg": "quadratic",
-                            "mean": float(_c_mean), "std": float(_c_std),
-                            "lo": float(_c_lo), "span": float(_c_span),
-                            "power": 1, "adaptive": True,
+                            "mean": float(_c_mean),
+                            "std": float(_c_std),
+                            "lo": float(_c_lo),
+                            "span": float(_c_span),
+                            "power": 1,
+                            "adaptive": True,
                         }
 
 
@@ -412,12 +494,32 @@ def adaptive_fourier_grid(n_rows: int) -> tuple:
     """Coarse z-space frequency grid of the adaptive Fourier detector: 0.5 steps up to 16 cycles over the column's range, then 1.0 steps up to ``clip(n_rows / 250, 16, 64)``.
 
     The detector can only lock a peak the grid reaches: a 20-cycle signal on 14000 rows went undetected with the old 16-cycle top (the fit then rebuilt it from a digit feature, held-out AUC 0.70 against 0.97 for the sine itself).
-    The top grows with the rows because a faster oscillation needs more samples per cycle to pass the held-out gate; the refinement around the coarse peak (+-0.25 at 0.05) is unchanged."""
+    The top grows with the rows because a faster oscillation needs more samples per cycle to pass the held-out gate; the refinement around the coarse peak (+-0.25 at 0.05) is unchanged.
+    """
     top = int(min(64, max(16, n_rows // 250)))
     return tuple(0.5 * k for k in range(1, 33)) + tuple(float(f) for f in range(17, top + 1))
 
 
-def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, pre_freqs=None, pre_chirp_freqs=None, leg_sink=None, axis_fits=None):
+def _fourier_extra_basis(
+    extra_bases,
+    x,
+    fourier_powers,
+    _y_adapt,
+    _adaptive_fe_ok,
+    _adaptive_f_grid,
+    fourier_adaptive_min_val_corr,
+    fourier_freqs,
+    col,
+    out_cols,
+    meta,
+    fourier_chirp,
+    _chirp_f_grid,
+    fourier_chirp_min_val_corr,
+    pre_freqs=None,
+    pre_chirp_freqs=None,
+    leg_sink=None,
+    axis_fits=None,
+):
     """Build the Fourier extra-basis candidates of one column; with ``leg_sink`` (a list) the fixed-grid legs are registered as ``None`` placeholders and their names appended to it,
     to be built for all columns together by ``fill_fourier_legs``."""
     if "fourier" in extra_bases and not _is_int_as_cat_axis(x):
@@ -460,7 +562,8 @@ def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_
                     # passes the held-out 0.30 floor, so noise never inflates
                     # the count (a pure-noise column stops at the first peak).
                     _adaptive_freqs = _detect_fourier_freqs_for_col(
-                        z, _y_adapt,
+                        z,
+                        _y_adapt,
                         f_grid=_adaptive_f_grid,
                         min_val_corr=float(fourier_adaptive_min_val_corr),
                         min_rows=500,
@@ -479,10 +582,14 @@ def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_
                             name_k = f"{col}__{_pfx}{kind}{freq:g}"
                             out_cols[name_k] = None
                             meta[name_k] = {
-                                "basis": "fourier", "src": col,
-                                "kind": kind, "freq": float(freq),
-                                "lo": float(lo_f), "span": float(span_f),
-                                "power": _p, "adaptive": _is_adaptive,
+                                "basis": "fourier",
+                                "src": col,
+                                "kind": kind,
+                                "freq": float(freq),
+                                "lo": float(lo_f),
+                                "span": float(span_f),
+                                "power": _p,
+                                "adaptive": _is_adaptive,
                             }
                             leg_sink.append(name_k)
                         continue
@@ -491,19 +598,27 @@ def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_
                         name_s = f"{col}__{_pfx}sin{freq:g}"
                         out_cols[name_s] = s_vals
                         meta[name_s] = {
-                            "basis": "fourier", "src": col,
-                            "kind": "sin", "freq": float(freq),
-                            "lo": float(lo_f), "span": float(span_f),
-                            "power": _p, "adaptive": _is_adaptive,
+                            "basis": "fourier",
+                            "src": col,
+                            "kind": "sin",
+                            "freq": float(freq),
+                            "lo": float(lo_f),
+                            "span": float(span_f),
+                            "power": _p,
+                            "adaptive": _is_adaptive,
                         }
                     if _std_vs(c_vals, 1e-12) > 1e-12:
                         name_c = f"{col}__{_pfx}cos{freq:g}"
                         out_cols[name_c] = c_vals
                         meta[name_c] = {
-                            "basis": "fourier", "src": col,
-                            "kind": "cos", "freq": float(freq),
-                            "lo": float(lo_f), "span": float(span_f),
-                            "power": _p, "adaptive": _is_adaptive,
+                            "basis": "fourier",
+                            "src": col,
+                            "kind": "cos",
+                            "freq": float(freq),
+                            "lo": float(lo_f),
+                            "span": float(span_f),
+                            "power": _p,
+                            "adaptive": _is_adaptive,
                         }
             # ADAPTIVE-CHIRP: a SECOND argument-warp alongside
             # the linear-adaptive path above. The chirp axis u = sign(z)*z**2
@@ -519,14 +634,19 @@ def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_
             # additive (on a plain linear target the chirp legs are harmless,
             # Ridge regularises them to ~0). N-gated identically (>= 800 rows
             # inside the detector); a pure-noise column admits none.
-            _emit_chirp_fourier_legs(x, col, _y_adapt, _adaptive_fe_ok, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, out_cols, meta, pre_chirp_freqs)
+            _emit_chirp_fourier_legs(
+                x, col, _y_adapt, _adaptive_fe_ok, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, out_cols, meta, pre_chirp_freqs
+            )
         except Exception as exc:
             log_throttle(
-                logger, "extra_basis_fourier_raised", logging.WARNING,
+                logger,
+                "extra_basis_fourier_raised",
+                logging.WARNING,
                 "generate_extra_basis_features: fourier on col=%r raised " "%r; skipping fourier for that column.",
                 col,
                 exc,
             )
+
 
 def _wavelet_extra_basis(extra_bases, y, x, col, out_cols, meta):
     """Build the wavelet extra-basis candidates when requested."""
@@ -536,6 +656,7 @@ def _wavelet_extra_basis(extra_bases, y, x, col, out_cols, meta):
                 _dyadic_haar_leg,
                 _select_wavelet_legs,
             )
+
             _yv = np.asarray(y).ravel()
             if _yv.size == x.size:
                 xf = x[np.isfinite(x)]
@@ -552,17 +673,23 @@ def _wavelet_extra_basis(extra_bases, y, x, col, out_cols, meta):
                         name = f"{col}__haar_j{_wj}k{_wk}"
                         out_cols[name] = _w_leg
                         meta[name] = {
-                            "basis": "wavelet", "src": col,
-                            "j": int(_wj), "k": int(_wk),
-                            "lo": float(_w_lo), "span": float(_w_span),
+                            "basis": "wavelet",
+                            "src": col,
+                            "j": int(_wj),
+                            "k": int(_wk),
+                            "lo": float(_w_lo),
+                            "span": float(_w_span),
                         }
         except Exception as exc:
             log_throttle(
-                logger, "extra_basis_wavelet_raised", logging.WARNING,
+                logger,
+                "extra_basis_wavelet_raised",
+                logging.WARNING,
                 "generate_extra_basis_features: wavelet on col=%r raised " "%r; skipping wavelet for that column.",
                 col,
                 exc,
             )
+
 
 def _build_recipe_from_meta(name: str, meta_entry: dict):
     """Materialise an ``EngineeredRecipe`` from one ``generate_extra_basis_features``
@@ -571,25 +698,33 @@ def _build_recipe_from_meta(name: str, meta_entry: dict):
         build_orth_fourier_recipe,
         build_orth_spline_recipe,
     )
+
     basis = meta_entry["basis"]
     if basis == "spline":
         return build_orth_spline_recipe(
-            name=name, src_name=str(meta_entry["src"]),
+            name=name,
+            src_name=str(meta_entry["src"]),
             knots=np.asarray(meta_entry["knots"], dtype=_crit_np_dtype()),
             idx=int(meta_entry["idx"]),
-            lo=float(meta_entry["lo"]), hi=float(meta_entry["hi"]),
+            lo=float(meta_entry["lo"]),
+            hi=float(meta_entry["hi"]),
         )
     if basis == "wavelet":
         # Backlog #13: Haar wavelet leg recipe (orth_wavelet).
         from .._wavelet_basis_fe_recipes import build_orth_wavelet_recipe
+
         return build_orth_wavelet_recipe(
-            name=name, src_name=str(meta_entry["src"]),
-            j=int(meta_entry["j"]), k=int(meta_entry["k"]),
-            lo=float(meta_entry["lo"]), span=float(meta_entry["span"]),
+            name=name,
+            src_name=str(meta_entry["src"]),
+            j=int(meta_entry["j"]),
+            k=int(meta_entry["k"]),
+            lo=float(meta_entry["lo"]),
+            span=float(meta_entry["span"]),
         )
     if basis == "fourier":
         return build_orth_fourier_recipe(
-            name=name, src_name=str(meta_entry["src"]),
+            name=name,
+            src_name=str(meta_entry["src"]),
             kind=str(meta_entry["kind"]),
             freq=float(meta_entry["freq"]),
             lo=float(meta_entry["lo"]),
@@ -601,6 +736,7 @@ def _build_recipe_from_meta(name: str, meta_entry: dict):
             std=(None if meta_entry.get("std") is None else float(meta_entry["std"])),
         )
     return None
+
 
 def _extra_basis_peak_bytes(X: "pd.DataFrame", y: Any = None, *, cols: Any = None, subsample_n: int = 0, **_ignored: Any) -> int:
     # Intentional float64: basis evaluation of the generated columns
@@ -666,7 +802,9 @@ def hybrid_orth_extra_basis_fe_with_recipes(
     if _do_sub:
         _sub_idx = np.sort(
             np.random.default_rng(int(subsample_seed)).choice(
-                _full_n, size=int(subsample_n), replace=False,
+                _full_n,
+                size=int(subsample_n),
+                replace=False,
             )
         )
         _Xd = X.iloc[_sub_idx].reset_index(drop=True)
@@ -675,21 +813,32 @@ def hybrid_orth_extra_basis_fe_with_recipes(
         _Xd, _yd = X, y
     # DECISION (adaptive-frequency detection + MI ranking) on the (subsampled) fit frame.
     engineered, meta = generate_extra_basis_features(
-        _Xd, cols=cols, extra_bases=extra_bases,
-        fourier_freqs=fourier_freqs, fourier_powers=fourier_powers,
+        _Xd,
+        cols=cols,
+        extra_bases=extra_bases,
+        fourier_freqs=fourier_freqs,
+        fourier_powers=fourier_powers,
         spline_knots=spline_knots,
-        y=_yd, fourier_adaptive=fourier_adaptive,
+        y=_yd,
+        fourier_adaptive=fourier_adaptive,
         fourier_adaptive_min_val_corr=fourier_adaptive_min_val_corr,
         fourier_chirp=fourier_chirp,
         fourier_chirp_min_val_corr=fourier_chirp_min_val_corr,
         max_adaptive_cols=max_adaptive_cols,
     )
     if engineered.empty:
-        empty_scores = pd.DataFrame(columns=[
-            "engineered_col", "source_col", "baseline_mi", "engineered_mi", "uplift",
-        ])
+        empty_scores = pd.DataFrame(
+            columns=[
+                "engineered_col",
+                "source_col",
+                "baseline_mi",
+                "engineered_mi",
+                "uplift",
+            ]
+        )
         return X, empty_scores, []
     from . import score_features_by_mi_uplift
+
     raw_X = _Xd[[c for c in (cols or _Xd.columns) if c in _Xd.columns and pd.api.types.is_numeric_dtype(_Xd[c])]]
     # Pass the per-column fit ``meta`` so the ENGINEERED extra-basis matrix is rebuilt DEVICE-BORN from the
     # resident raw operands (SF1c :311 collapse) instead of the host matrix uploading; None-safe host fallback.
@@ -727,16 +876,20 @@ def hybrid_orth_extra_basis_fe_with_recipes(
     # dropped (it could not be reproduced at transform time anyway).
     if _do_sub:
         from ..engineered_recipes import apply_recipe
+
         _full_cols: dict = {}
         for r in recipes:
             try:
                 _full_cols[r.name] = np.asarray(apply_recipe(r, X))
             except Exception:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
                 log_throttle(logger, "extra_basis_subsample_replay_failed", logging.WARNING, "extra-basis subsample replay failed for %r; dropping.", r.name)
-        X_aug = pd.concat([X, fe_frame_from_columns(_full_cols, X.index)], axis=1) if _full_cols else X.copy(deep=False)  # the replayed columns are full length: no consolidation copy
+        X_aug = (
+            pd.concat([X, fe_frame_from_columns(_full_cols, X.index)], axis=1) if _full_cols else X.copy(deep=False)
+        )  # the replayed columns are full length: no consolidation copy
     else:
         X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X.copy(deep=False)
     return X_aug, scores, recipes
+
 
 def _detect_fourier_freq_for_col(
     z01: np.ndarray,
@@ -794,7 +947,11 @@ def _detect_fourier_freq_for_col(
     from ._orth_extra_basis_fe import _detect_fourier_freqs_for_col
 
     freqs = _detect_fourier_freqs_for_col(
-        z01, y, f_grid=f_grid, min_val_corr=min_val_corr,
-        min_rows=min_rows, max_freqs=1,
+        z01,
+        y,
+        f_grid=f_grid,
+        min_val_corr=min_val_corr,
+        min_rows=min_rows,
+        max_freqs=1,
     )
     return float(freqs[0]) if freqs else None
