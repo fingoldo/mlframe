@@ -79,40 +79,38 @@ extern "C" __global__ void radix_hist1(const float* __restrict__ V, const long l
     __syncthreads();
     for (int b = threadIdx.x; b < 2048; b += blockDim.x) if (sh[b]) atomicAdd(&H1[(long long)col * 2048 + b], sh[b]);
 }
+__device__ __forceinline__ void build_chains(short* first, short* nxt, const int* b1, const int T) {
+    for (int b = threadIdx.x; b < 2048; b += blockDim.x) first[b] = -1;
+    __syncthreads();
+    if (threadIdx.x == 0) for (int t = 0; t < T; ++t) { nxt[t] = first[b1[t]]; first[b1[t]] = (short)t; }
+    __syncthreads();
+}
 extern "C" __global__ void radix_hist2(const float* __restrict__ V, const long long n, const int* __restrict__ BIN1, const int T, unsigned int* __restrict__ H2) {
-    __shared__ unsigned char is_target[2048];
+    __shared__ short first[2048];
+    __shared__ short nxt[512];
     const int col = blockIdx.y;
     const float* v = V + (long long)col * n;
-    const int* b1 = BIN1 + (long long)col * T;
-    for (int b = threadIdx.x; b < 2048; b += blockDim.x) is_target[b] = 0;
-    __syncthreads();
-    for (int t = threadIdx.x; t < T; t += blockDim.x) is_target[b1[t]] = 1;
-    __syncthreads();
+    build_chains(first, nxt, BIN1 + (long long)col * T, T);
     for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
         const unsigned int key = to_key(v[i]);
-        const int top = (int)(key >> 21);
-        if (!is_target[top]) continue;
-        for (int t = 0; t < T; ++t)
-            if (top == b1[t]) atomicAdd(&H2[((long long)col * T + t) * 2048 + ((key >> 10) & 2047u)], 1u);
+        short t = first[key >> 21];
+        for (; t >= 0; t = nxt[t]) atomicAdd(&H2[((long long)col * T + t) * 2048 + ((key >> 10) & 2047u)], 1u);
     }
 }
 extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long long n, const int* __restrict__ BIN1, const int* __restrict__ BIN2, const int T, unsigned int* __restrict__ H3) {
-    __shared__ unsigned char is_target[2048];
+    __shared__ short first[2048];
+    __shared__ short nxt[512];
     const int col = blockIdx.y;
     const float* v = V + (long long)col * n;
-    const int* b1 = BIN1 + (long long)col * T;
     const int* b2 = BIN2 + (long long)col * T;
-    for (int b = threadIdx.x; b < 2048; b += blockDim.x) is_target[b] = 0;
-    __syncthreads();
-    for (int t = threadIdx.x; t < T; t += blockDim.x) is_target[b1[t]] = 1;
-    __syncthreads();
+    build_chains(first, nxt, BIN1 + (long long)col * T, T);
     for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
         const unsigned int key = to_key(v[i]);
-        const int top = (int)(key >> 21);
-        if (!is_target[top]) continue;
+        short t = first[key >> 21];
+        if (t < 0) continue;
         const int mid = (int)((key >> 10) & 2047u);
-        for (int t = 0; t < T; ++t)
-            if (top == b1[t] && mid == b2[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
+        for (; t >= 0; t = nxt[t])
+            if (mid == b2[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
     }
 }
 extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB, const int per_column_row) {
@@ -147,6 +145,8 @@ extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const 
 }
 """
 
+#: the radix kernels keep one chain link per rank in shared memory
+_RADIX_MAX_RANKS = 512
 _RADIX = RawModuleCache(_RADIX_SRC)
 
 
@@ -154,6 +154,8 @@ def _order_statistics_f32(cp, v_dev, ranks: np.ndarray):
     """``(columns, len(ranks))`` float32: the value of rank ``ranks[t]`` (0-based, ascending, distinct) of every row of ``v_dev`` ``(columns, n)``, by three radix passes (11 + 11 + 10 key bits) instead of a sort."""
     cb, n = int(v_dev.shape[0]), int(v_dev.shape[1])
     T = int(ranks.size)
+    if T > _RADIX_MAX_RANKS:
+        raise ValueError(f"{T} ranks exceed the radix kernels' chain table ({_RADIX_MAX_RANKS})")
     mod = _RADIX.get(cp)
     w = cp.asarray(ranks.astype(np.int64))
     hist1, hist2, hist3 = (mod.get_function(f"radix_hist{i}") for i in (1, 2, 3))
@@ -250,7 +252,7 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
         v_dev = cp.asarray(np.ascontiguousarray(v[c0:c1]))
         real = "float" if v_dev.dtype == cp.float32 else "double"  # the kernel type follows the buffer that is launched
         kernel = _MODULES[real].get(cp).get_function("quantile_codes_f32" if real == "float" else "quantile_codes_f64")
-        if method == "radix" and v.dtype == np.float32:
+        if method == "radix" and v.dtype == np.float32 and w_unique.size <= _RADIX_MAX_RANKS:
             few = np.flatnonzero(_few_levels_mask(np.ascontiguousarray(v[c0:c1]), int(n_bins)))
             vals = _order_statistics_f32(cp, v_dev, w_unique)  # (cb, T) values at the ranks the edges read
             # Intentional float64: the edges are computed in numpy's double-precision arithmetic, as the host kernel does
