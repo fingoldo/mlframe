@@ -420,6 +420,43 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
             prep = _resample_tables(rep_rows, y_arr, n, n_bins, arr.dtype == np.float32)
             _PREP_CACHE.clear()  # evict-ok: only the latest resample tables are kept; a miss rebuilds them
             _PREP_CACHE["latest"] = {"key": cache_key, "reps": rep_rows, "prep": prep}
+    y_codes, n_classes, lens, idx, binpos = prep["y_codes"], prep["n_classes"], prep["lens"], prep["idx"], prep["binpos"]
+    walked_first = False
+    if try_tied_device and arr.dtype == np.float32 and arr.shape[1] > 0:
+        # The fully distinct columns are scored first (the device walk ranks them itself): ranking every column on the host to find the tied ones cost as much as the walk
+        # when none of them is tied (0.9 s for 500 columns of 30000 rows), so only the columns the walk leaves are looked at for repeated values.
+        from ._bootstrap_rank_mi_gpu import distinct_walk_gpu, use_device_walk
+        from ._bootstrap_rank_mi_tied_gpu import use_device_tied
+
+        if use_device_walk(n, operands=(arr,)):
+            walked_first = True
+            first = distinct_walk_gpu(arr, prep, int(n_bins))
+            if first is not None:
+                mi_dev, done = first
+                if done.all():
+                    return mi_dev, done
+                rest = np.flatnonzero(~done)
+                sub = select_columns(arr, rest)
+                mi_sub = ok_sub = None
+                if use_device_tied(n, operands=(sub,)):
+                    tied = _tied_on_device(sub, prep, int(n_bins), n_rep)
+                    if tied is not None:
+                        mi_sub, done_t, ok_sub = tied
+                        left = np.flatnonzero(ok_sub & ~done_t)
+                        if left.size:
+                            counts_t, cum = prep["counts_t"], prep["cum"]
+                            with parallel_kernel_entry(), _memory_capped_threads(n):
+                                mi_l, ok_l = _bootstrap_rank_mi_f32(select_columns(sub, left).view(np.uint32), y_codes, n_classes, idx, lens, binpos, counts_t, cum, int(n_bins), _tile_for(int(left.size), n))
+                            mi_sub[:, left] = mi_l
+                            ok_sub[left] = np.asarray(ok_l)
+                if mi_sub is None:
+                    counts_t, cum = prep["counts_t"], prep["cum"]
+                    with parallel_kernel_entry(), _memory_capped_threads(n):
+                        mi_sub, ok_sub = _bootstrap_rank_mi_f32(sub.view(np.uint32), y_codes, n_classes, idx, lens, binpos, counts_t, cum, int(n_bins), _tile_for(int(rest.size), n))
+                    ok_sub = np.asarray(ok_sub)
+                mi_dev[:, rest] = mi_sub
+                done[rest] = ok_sub
+                return mi_dev, done
     if try_tied_device and arr.dtype == np.float32 and arr.shape[1] > 0:
         from ._bootstrap_rank_mi_tied_gpu import use_device_tied
 
@@ -437,7 +474,7 @@ def bootstrap_rank_mi(arr: np.ndarray, y: np.ndarray, rep_rows: "list[np.ndarray
     if arr.dtype == np.float32:
         from ._bootstrap_rank_mi_gpu import distinct_walk_gpu, use_device_walk
 
-        if use_device_walk(n, operands=(arr,)):
+        if not walked_first and use_device_walk(n, operands=(arr,)):
             on_device = distinct_walk_gpu(arr, prep, int(n_bins))  # the fully distinct finite columns; the others stay on the host walk below
             if on_device is not None:
                 mi_dev, done = on_device
