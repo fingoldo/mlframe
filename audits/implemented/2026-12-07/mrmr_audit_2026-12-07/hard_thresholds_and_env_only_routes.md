@@ -1,0 +1,47 @@
+# Host/device routes decided by a fixed threshold or an env var instead of the kernel-tuning cache
+
+Found 2026-12-08 by reading the route gates of `src/mlframe/feature_selection/filters` (only gates between a host and a device implementation; caps, cache sizes and statistical floors are left out).
+A site is listed when its decision does not consult a KTC entry. Status of each: OPEN unless stated. The check for each is the same: sweep both sides over (rows, columns) with `column_entry` / `host_device_sweep`, keep the fixed value only as the fallback.
+
+## Fixed threshold, no KTC in the decision
+
+| Site | Gate | Note |
+|---|---|---|
+| `_conditional_quantile_rank_gpu.use_device_cqr` | `n_rows >= 50_000` (+ `MLFRAME_CQR_DEVICE`) | no `cqr` kernel registered |
+| `_honest_null_presort_gpu` | `n * cols >= 5_000_000` (+ `MLFRAME_HONEST_PRESORT_DEVICE`) | no presort kernel registered |
+| `_ksg_cc_fast` | `cells >= 200_000` and `n_neighbors <= 16` (+ `MLFRAME_KSG_GPU`) | the `cd` twin has `fe_ksg_cd_device`, the `cc` one has none |
+| `_mrmr_fe_step/_conditional_maxt` | `cells >= 1_000_000` | |
+| `_mi_greedy_cmi_fe_binning` | `_GPU_QBIN_MIN_ROWS = 50_000`, `_HOST_ONLY_DEVICE_MIN_N = 200_000` | `quantile_bin_backend` / `fe_quantile_codes_device` exist but are not what these two read |
+| `_fe_subsample` | `_DEVICE_STRATIFY_MIN_N = 200_000` | |
+| `_device_sort_safe` | `_PER_VECTOR_SORT_MIN_LEN = 80_000`, `_PACKED_MAX_LEN = 200_000`, `_PACKED_MIN_VECTORS = 4` | `fe_device_sort_backend` exists (cupy against torch) and `use_torch_sort` ignores its verdict. The packed route is not in it: it was 4 to 5 times the library argsort at 20000 to 50000 rows and was shut out by the 80000 floor |
+| `_orthogonal_univariate_fe/_fourier_block_host` | `_SINCOS_MIN_ROWS = 20_000` | host algorithm choice (fused parallel pass or numpy), measured once at 100000 rows |
+| `_dynamic_cluster_discovery/_dcd_swap_null` | `GROUPED_MIN_CELLS = 1 << 20` | algorithm variant |
+| `_dcd_pair_su_batch` | `_CONTIGUOUS_MIN_PAIRS_ANY = 150`, `_BATCH_MARGINALS_MIN_COLUMNS = 8` | algorithm variant |
+| `_family_maxt_gate_device` | `DEDUPE_MIN_COLUMNS = 32` | algorithm variant |
+
+## Fixed floor placed in front of a KTC verdict
+
+| Site | Gate | Note |
+|---|---|---|
+| `_quantile_codes_gpu._device_wanted` | `elements < DEVICE_MIN_ELEMENTS (1_500_000)` returns False before `use_device_quantile_codes` is read; `STRICT_DEVICE_MIN_ELEMENTS = 20_000_000` under strict-resident | the strict bound is a contract, the 1.5M floor is a measurement on one card |
+
+## Env var only (no size gate, no KTC)
+
+| Site | Variable | Default |
+|---|---|---|
+| `_mdlp_gpu_presort` | `MLFRAME_MDLP_GPU_PRESORT` | off, opt-in |
+| `_usability_gpu` | `MLFRAME_FE_GPU_USABILITY` | off until "a host has verified" it |
+| `_cluster_hierarchy` | `MLFRAME_SU_QUANTISE_GPU` | off (`n >= 0 and p >= 0` is always true) |
+| `_unary_credit_logit` | `MLFRAME_FE_CREDIT_GPU` | on, no size gate |
+| `_hinge_detect_gpu_resident` | `MLFRAME_FE_HINGE_GPU` | on, no size gate |
+| `_orthogonal_univariate_fe/__init__` | `MLFRAME_UNIVARIATE_CELLS_DEVICE` | on, no size gate |
+| `_permutation_null_pair_resident` | `MLFRAME_FE_PAIR_MAXT_PERM_NULL_GPU` | on; `n_pairs` "no longer gate" |
+| `_sort_backend_ktc.use_torch_sort` | `MLFRAME_DEVICE_SORT_BACKEND` | torch off: one in-fit measurement (334 s against 253 s) replaced the swept verdict |
+
+## Gates that were STRICT-only and are fixed
+
+`_cmi_gate_scores_batched` and the candidate-batch sites in `_mi_greedy_cmi_fe_steps`, `_fe_cmi_redundancy_gate`, `_grouped_agg_fe`, `_fe_additive_fusion` now take the device under STRICT or the swept `cmi_candidate_batch_backend` crossover (`_cmi_candidates_on_device`).
+
+## Still STRICT-only, no crossover alongside (not yet checked for a swept alternative)
+
+`_binned_numeric_agg_batches:42`, `_mrmr_degenerate:230,254`, `_orth_dedup:433`, `_orth_mi_null_max:163`, `_orth_auto_scorer_fe:329`, `_permutation_null_pair_resident:333`, `_fe_frame_device_store:381`, `_family_maxt_gate:443`.
