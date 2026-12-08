@@ -221,6 +221,8 @@ def ensure_sort_headroom(a: Any) -> None:
 #: at 300000 rows (32 columns: 103 ms against 19 ms, 1.6 times at 100000 rows) and faster than them below ~50000 rows, where a launch per column costs more than it saves; results are identical,
 #: ties included.
 _PER_VECTOR_SORT_MIN_LEN = 80_000
+#: Fewest vectors of a short (below ``_PER_VECTOR_SORT_MIN_LEN``) 2-D sort for which the packed route is taken.
+_PACKED_MIN_VECTORS = 4
 #: Longest vector the packed single-sort route takes: at 300000 rows it is level with the per-vector sorts (21.3 ms against 23.0 for 32 columns) and costs 24 bytes per element, so the loop keeps it.
 _PACKED_MAX_LEN = 200_000
 
@@ -264,7 +266,11 @@ def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
 def _packed_route(cp: Any, a: Any, axis: int) -> Any:
     """The order of the rows of the C-contiguous float32 matrix ``a`` from one packed radix sort (``packed_f32_argsort``) when ``a`` is sorted along its last axis, the sort is not longer than ``_PACKED_MAX_LEN`` (above it
     the per-vector sorts win) and the card holds the keys (24 bytes per element beside the sort's own temporaries); ``None`` otherwise (the per-vector sorts run). ``MLFRAME_PACKED_SORT_ROUTE=0`` turns the route off (an A/B override)."""
-    if os.environ.get("MLFRAME_PACKED_SORT_ROUTE", "1").strip() == "0" or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
+    if os.environ.get("MLFRAME_PACKED_SORT_ROUTE", "1").strip() == "0" or getattr(a, "ndim", 0) != 2 or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
+        return None
+    # one packed sort beats the library's 2-D sort from a handful of vectors at every length measured (64 x 50000: 7 ms against 31, 256 x 20000: 11 against 54, 1000 x 4000: 9 against 37); two or three vectors
+    # of a short length tie, so they stay with the library, while the long vectors keep the two-vector minimum of the per-vector routes
+    if int(a.shape[0]) < (2 if int(a.shape[1]) >= _PER_VECTOR_SORT_MIN_LEN else _PACKED_MIN_VECTORS):
         return None
     if 24 * int(a.size) > device_room(cp) // 2:
         return None
@@ -275,7 +281,7 @@ def device_argsort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     """``cupy.argsort(a, axis, **kwargs)`` that raises ``OutOfMemoryError`` instead of aborting when the pool is short."""
     import cupy as cp
 
-    if not kwargs and _vectors_of(a, axis) is not None:
+    if not kwargs:
         packed = _packed_route(cp, a, axis)  # outside ``sort_room``: the packed sort takes the pool's lock itself, and the lock is not reentrant
         if packed is not None:
             return packed
@@ -293,6 +299,10 @@ def device_sort(a: Any, axis: int = -1, **kwargs: Any) -> Any:
     """``cupy.sort(a, axis, **kwargs)`` that raises ``OutOfMemoryError`` instead of aborting when the pool is short."""
     import cupy as cp
 
+    if not kwargs:
+        order = _packed_route(cp, a, axis)  # the values are the packed order's gather: 2.1 to 2.4 times faster than the library's 2-D value sort (64 x 50000: 9.7 ms against 23.6)
+        if order is not None:
+            return cp.take_along_axis(a, order, axis=1)
     with sort_room(a):
         if not kwargs:
             routed = _torch_route(cp, a, axis, False)
