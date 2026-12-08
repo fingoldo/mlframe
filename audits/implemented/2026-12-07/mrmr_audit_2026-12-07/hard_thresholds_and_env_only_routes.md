@@ -42,9 +42,9 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 
 `_cmi_gate_scores_batched` and the candidate-batch sites in `_mi_greedy_cmi_fe_steps`, `_fe_cmi_redundancy_gate`, `_grouped_agg_fe`, `_fe_additive_fusion` now take the device under STRICT or the swept `cmi_candidate_batch_backend` crossover (`_cmi_candidates_on_device`).
 
-## Still STRICT-only, no crossover alongside (not yet checked for a swept alternative)
+## Still STRICT-only list, checked 2026-12-08
 
-`_binned_numeric_agg_batches:42`, `_mrmr_degenerate:230,254`, `_orth_dedup:433`, `_orth_mi_null_max:163`, `_orth_auto_scorer_fe:329`, `_permutation_null_pair_resident:333`, `_fe_frame_device_store:381`, `_family_maxt_gate:443`.
+None of these is a plain STRICT switch. Each calls `fe_gpu_strict_enabled(n=, p=)`, which under the auto default applies one shared per-call floor: `n * p >= _STRICT_MIN_CALL_WORK` (1_000_000) and `p >= _STRICT_MIN_CALL_P_SHAPE` (8). The p floor was measured (wall paired and alternated at 100k and 300k rows; floors 2, 4, 8 and 16 gave the same wall); the work floor mirrors the CMI-bootstrap crossover. So the sites decide on a fixed shared number, not on a per-site swept verdict. `_family_maxt_gate` already has its own swept `_family_null_backend` next to the strict test. Open item: give the shared floor a swept per-site verdict where a site's own cost curve differs (candidate: `_mrmr_degenerate._gram_matrix`, a GEMM whose crossover is not the CMI-bootstrap one); nothing here shows up as an idle window in the 100000-row profiles, so it is ranked below the dispersed host gaps.
 
 ## Batched plug-in MI dispatch (`_plugin_mi_classif_batch_dispatch_uncached`), measured 2026-12-08
 
