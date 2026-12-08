@@ -29,7 +29,7 @@ _COMPARE_COLUMNS = 16
 _SORT_BYTES_PER_ROW_COLUMN = 24
 
 
-def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int) -> "Any":
+def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool = False) -> "Any":
     """Resident int64 codes ``(k, n)`` of the rows of the resident float matrix ``xd`` ``(k, n)`` (one column per row, contiguous); row ``j`` equals ``_sync_free_qbin_codes(cp, xd[j], nbins)``."""
     k, n = int(xd.shape[0]), int(xd.shape[1])
     qs = cp.linspace(0.0, 100.0, int(nbins) + 1)
@@ -45,6 +45,8 @@ def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int) -> "Any":
         xlo = xs[:, lo]
         xhi = xs[:, hi]
         del xs
+    if edge_double:  # the numpy path interpolates the edges of a single-precision column in double: the order statistics are exact in both
+        xlo, xhi = xlo.astype(cp.float64), xhi.astype(cp.float64)
     diff = xhi - xlo
     e = cp.where(frac >= 0.5, xhi - diff * (1 - frac), xlo + diff * frac)  # (k, nbins + 1), ascending per row
     dup = cp.zeros(e.shape, dtype=bool)

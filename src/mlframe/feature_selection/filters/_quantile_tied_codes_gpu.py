@@ -18,7 +18,7 @@ __all__ = ["tied_quantile_codes_device"]
 
 
 def tied_quantile_codes_device(arr: np.ndarray, nbins: int, dtype: Any) -> "np.ndarray | None":
-    """The ``(n, k)`` codes of the double-precision columns ``arr`` by the numpy path's rule, computed on the device in column blocks; ``None`` when the device is not usable.
+    """The ``(n, k)`` codes of the float32 or double-precision columns ``arr`` (a float32 block is uploaded as it is, its order statistics are selected by the radix kernels and its edges interpolated in double) by the numpy path's rule, computed on the device in column blocks; ``None`` when the device is not usable.
 
     The block is ``sync_free_qbin_codes_block`` of ``_qbin_block_gpu`` (one row sort or radix selection per block, the numpy lerp of the edges, the dedup of ``np.unique`` and the
     fused kernel that counts the kept edges ``<= x``): the per-column loop and the padded-edge comparison loop of the first version are not needed."""
@@ -34,7 +34,7 @@ def tied_quantile_codes_device(arr: np.ndarray, nbins: int, dtype: Any) -> "np.n
         def block_work(lo: int, hi: int) -> int:
             """Codes of the columns ``lo:hi`` into ``out``."""
             dev = cp.asarray(np.ascontiguousarray(arr[:, lo:hi].T))
-            out[:, lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, dev, int(nbins))).T.astype(dtype, copy=False)
+            out[:, lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, dev, int(nbins), edge_double=dev.dtype == cp.float32)).T.astype(dtype, copy=False)
             return hi - lo
 
         run_column_blocks(cp, k, first_block(cp, n, k, 8, 4), block_work)

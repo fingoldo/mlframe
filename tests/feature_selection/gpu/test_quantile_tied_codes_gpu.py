@@ -30,3 +30,14 @@ def test_tied_codes_equal_numpy_rule():
     got = tied_quantile_codes_device(arr, 10, np.int64)
     assert got is not None
     np.testing.assert_array_equal(got, _numpy_codes(arr, 10))
+
+
+def test_float32_columns_equal_numpy_double_rule():
+    """A float32 block (radix selection, edges interpolated in double) gives the codes numpy gets from the same values in double."""
+    pytest.importorskip("cupy")
+    rng = np.random.default_rng(5)
+    n = 6000
+    arr32 = np.column_stack([rng.integers(0, 4, n), np.round(rng.standard_normal(n), 1), rng.integers(0, 7, n), (rng.standard_normal(n) > 1) * 1.0]).astype(np.float32)
+    got = tied_quantile_codes_device(arr32, 10, np.int64)
+    assert got is not None
+    np.testing.assert_array_equal(got, _numpy_codes(arr32.astype(np.float64), 10))
