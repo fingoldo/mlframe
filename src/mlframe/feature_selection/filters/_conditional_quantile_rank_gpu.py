@@ -17,8 +17,12 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-#: Rows from which the device twin is the default choice (below it the host loop over a few bins is faster than the launches).
+#: Rows from which the device twin is the default choice before the first sweep (below it the host loop over a few bins is faster than the launches); the per-host sweep of ``cqr_backend`` replaces it.
 DEVICE_MIN_ROWS = 50_000
+DEVICE_FALLBACK_ROWS = DEVICE_MIN_ROWS
+_SWEEP_ROWS = [5_000, 20_000, 50_000, 100_000, 300_000]
+_SWEEP_BINS = 10
+_SALT = 1
 
 
 def use_device_cqr(n_rows: int) -> bool:
@@ -30,7 +34,14 @@ def use_device_cqr(n_rows: int) -> bool:
 
     if gpu_globally_disabled() or not cuda_available_for_run():
         return False
-    return forced == "1" or int(n_rows) >= DEVICE_MIN_ROWS
+    if forced == "1":
+        return True
+    if _SPEC is not None:
+        try:
+            return str(_SPEC.choose(n_samples=int(n_rows))) == "device"
+        except Exception as exc:  # the cache is optional; the fixed row bound answers
+            logger.debug("cqr_backend choose failed (%s: %s); the row bound answers", type(exc).__name__, exc)
+    return int(n_rows) >= DEVICE_MIN_ROWS
 
 
 def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool, out_dtype: Any = np.float64) -> "tuple[np.ndarray, list[np.ndarray]] | None":  # Intentional float64: the default is the double rank of the host twin
@@ -84,6 +95,51 @@ def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool, 
     except Exception as exc:
         logger.warning("device conditional quantile rank failed (%s: %s); host path", type(exc).__name__, exc)
         return None
+
+
+def _sweep_inputs(dims: dict) -> tuple:
+    """``(x_i, x_j_bins)``: a normal column with non-finite holes and ``_SWEEP_BINS`` conditioning bins (fixed seed)."""
+    rng = np.random.default_rng(0)
+    n = int(dims["n_samples"])
+    x = rng.standard_normal(n)
+    x[rng.integers(0, n, max(1, n // 100))] = np.nan
+    return x, rng.integers(0, _SWEEP_BINS, n).astype(np.int64)
+
+
+def _sweep_host(x_i: np.ndarray, x_j_bins: np.ndarray) -> np.ndarray:
+    """The host loop on the sweep inputs."""
+    from ._conditional_quantile_rank_fe import conditional_quantile_rank_host
+
+    x_i, x_j_bins = np.asarray(x_i), np.asarray(x_j_bins)
+    return conditional_quantile_rank_host(x_i, x_j_bins, x_i, x_j_bins)
+
+
+def _sweep_device(x_i: Any, x_j_bins: Any) -> np.ndarray:
+    """The device rank on the sweep inputs, host in and host out."""
+    got = conditional_quantile_rank_device(x_i, x_j_bins)
+    if got is None:
+        raise RuntimeError("device conditional quantile rank declined")
+    return got
+
+
+try:
+    from ._ktc_fallback import host_device_sweep, rows_fallback
+
+    from pyutilz.performance.kernel_tuning.registry import kernel_tuner
+
+    _SPEC: Any = kernel_tuner(
+        kernel_name="cqr_backend",
+        variant_fns=(),  # the two backends are timed by the sweep callable
+        tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=1e-12, atol=1e-12),
+        axes={"n_samples": list(_SWEEP_ROWS)},
+        fallback=rows_fallback(__name__),
+        gpu_capable=True,
+        salt=_SALT,
+        cli_label="cqr_backend",
+    )
+except Exception as e:  # best-effort: without a tuner entry the row bound decides
+    logger.warning("kernel_tuner spec build for cqr_backend failed: %s", e)
+    _SPEC = None
 
 
 def conditional_quantile_rank_device(x_i: np.ndarray, x_j_bins: np.ndarray) -> "np.ndarray | None":

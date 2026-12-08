@@ -72,7 +72,7 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
     if done.all():
         return out
     cols = np.flatnonzero(~done)
-    arr = arr[:, cols]
+    arr = np.asarray(arr[:, cols], dtype=np.float64)  # Intentional float64: the numpy edges of the tied columns are interpolated in double whatever the input precision
     out_all = out
     out = np.zeros((n, cols.size), dtype=dtype)
     k = cols.size

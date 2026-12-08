@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mlframe.feature_selection.filters import _device_blocks, _device_sort_safe
+from mlframe.feature_selection.filters import _device_blocks, _device_budget, _device_sort_safe
 
 
 @pytest.fixture
@@ -27,7 +27,8 @@ def test_a_cap_below_one_item_still_gives_one_item_per_block(roomy):
 
 def test_room_bounds_the_block_when_the_cap_is_larger(monkeypatch):
     """Check that room bounds the block when the cap is larger."""
-    monkeypatch.setattr(_device_sort_safe, "device_room", lambda cp: 8 * 100 * 5)
+    need = 8 * 100 * 5  # the bytes a block of 100 items may use: a fifth of the room, once the margin of the budget is taken off
+    monkeypatch.setattr(_device_sort_safe, "device_room", lambda cp: _device_budget.MARGIN_FIXED_BYTES + int(need * (1.0 + _device_budget.MARGIN_FRACTION)) + 1)
     blocks = _device_blocks.item_blocks(None, 250, 8, cap_bytes=10**9)
     assert blocks == [(0, 100), (100, 200), (200, 250)]
 

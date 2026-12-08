@@ -334,7 +334,7 @@ def _device_min_elements() -> int:
             return STRICT_DEVICE_MIN_ELEMENTS
     except Exception as exc:
         logger.debug("strict-resident probe failed (%s); using the default bound", exc)
-    return DEVICE_MIN_ELEMENTS
+    return 0  # outside the strict contract the swept verdict decides at every size (its fallback is DEVICE_MIN_ELEMENTS)
 
 
 def quantile_codes_block_auto(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray, host_kernel: Any = None, host_consumer: bool = False) -> None:
@@ -362,7 +362,7 @@ def _device_wanted(dtype: Any, elements: int, host_consumer: bool = False) -> bo
         return forced == "1"
     if dtype != np.float32:
         return False
-    strict_bound = DEVICE_MIN_ELEMENTS if host_consumer else _device_min_elements()
+    strict_bound = 0 if host_consumer else _device_min_elements()
     if elements < strict_bound:  # the strict-resident bound is a contract, not a speed choice: below it the host codes whatever the cache says
         return False
     from ._quantile_codes_ktc import use_device_quantile_codes

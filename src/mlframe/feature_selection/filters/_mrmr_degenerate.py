@@ -226,11 +226,13 @@ def _gram_matrix(M: np.ndarray) -> np.ndarray:
     p, n_rows = M.shape
     try:
         from ._fe_gpu_strict import fe_gpu_strict_enabled
+        from ._gram_ktc import use_device_gram
 
-        if not fe_gpu_strict_enabled(n=n_rows, p=p):
+        # the strict switch says the fit is on the device path; the product itself goes there only where the swept verdict for its size and element type says it wins
+        if not (fe_gpu_strict_enabled(n=n_rows, p=p) and use_device_gram(p, n_rows, M.dtype)):
             return np.asarray(M @ M.T)
     except Exception as e:  # nosec B110 - strict-gate probe failure must never break the diagnostic scan
-        logger.debug("fe_gpu_strict_enabled probe failed (%s: %s) -- falling back to CPU GEMM for the diagnostic scan", type(e).__name__, e)
+        logger.debug("gram backend probe failed (%s: %s) -- falling back to CPU GEMM for the diagnostic scan", type(e).__name__, e)
         return np.asarray(M @ M.T)
     try:
         import cupy as cp

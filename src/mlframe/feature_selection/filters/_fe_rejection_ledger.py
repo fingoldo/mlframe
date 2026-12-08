@@ -341,6 +341,68 @@ def ledger_rows(records: Any) -> list:
     return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
 
 
+def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
+    """:func:`_ledger_frame` for a ledger of :class:`PairRejection` rows (plus any plain row dicts, e.g. the cap marker) over plain non-negative integer positions and one shared column-name
+    list, built from whole columns (one comprehension per column, each distinct text formatted from the integers directly) instead of one Python pass per record: the operand names are
+    resolved here too, so the caller's :func:`_resolve_index_columns` pass is not needed. ``None`` when the records do not fit that shape (the per-record builder runs)."""
+    if not records:
+        return None
+    pr_idx = [i for i, r in enumerate(records) if type(r) is PairRejection]
+    if not pr_idx:
+        return None
+    d_idx = [i for i, r in enumerate(records) if type(r) is not PairRejection]
+    if any(type(records[i]) is not dict for i in d_idx):
+        return None
+    prs = [records[i] for i in pr_idx]
+    cols0 = prs[0].cols
+    pairs = [r.pair for r in prs]
+    if not all(r.cols is cols0 for r in prs):
+        return None
+    if not all(type(p) is tuple and len(p) == 2 and type(p[0]) is int and type(p[1]) is int and p[0] >= 0 and p[1] >= 0 for p in pairs):
+        return None
+    fni = getattr(mrmr_self, "feature_names_in_", None)
+    have_names = fni is not None
+    names = [str(n) for n in fni] if fni is not None else []
+    if have_names and not names:
+        return None
+    raw_names = [str(c) for c in cols0] if not have_names else []
+    if not have_names and max(max(p) for p in pairs) >= len(raw_names):
+        return None  # the per-record builder raises the same IndexError and the caller returns the empty frame
+    texts = [f"({a}, {b})" for a, b in pairs]
+    obs = [_safe_float(r.observed) for r in prs]
+    thr = [_safe_float(r.threshold) for r in prs]
+    inf = float("inf")
+    mrg = [o - t if (o == o and t == t and abs(o) != inf and abs(t) != inf) else float("nan") for o, t in zip(obs, thr)]
+    if have_names:
+        n_names = len(names)
+
+        def _nm(i: int) -> str:
+            """The name at raw position ``i``, or the engineered marker past the raw columns."""
+            return names[i] if i < n_names else f"<engineered#{i}>"
+
+        onames = [f"({_nm(a)}, {_nm(b)})" for a, b in pairs]
+    else:
+        onames = [f"({raw_names[a]}, {raw_names[b]})" for a, b in pairs]
+    fast: "dict[str, list]" = {
+        "candidate": texts, "operands": texts, "operator": ["pair"] * len(prs), "gate": [str(r.gate) for r in prs], "observed": obs, "threshold": thr, "margin": mrg,
+        "reason": [str(r.reason) for r in prs], "step": [int(r.step) for r in prs], "operand_names": onames,
+    }
+    if not d_idx:
+        return pd.DataFrame(fast, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
+    rows = [records[i] for i in d_idx]
+    render = _operand_renderer(names) if have_names else None
+    merged: dict = {}
+    for c in columns:
+        col = np.empty(len(pr_idx) + len(d_idx), dtype=object)
+        col[pr_idx] = np.asarray(fast[c], dtype=object) if len(fast[c]) else np.empty(0, dtype=object)
+        if c == "operand_names" and render is not None:
+            col[d_idx] = [render(r.get("operands")) for r in rows]
+        else:
+            col[d_idx] = [r.get(c) for r in rows]
+        merged[c] = col.tolist()
+    return pd.DataFrame(merged, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
+
+
 def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.DataFrame:
     """The ledger frame built column by column: a :class:`PairRejection` contributes its fields straight to the column lists (a row dict per record and a frame from a list of 500000 dicts took 8 s), the
     other records are the dicts they always were. A pair row's operand names come from the fit's working column names only when the estimator has no ``feature_names_in_`` to resolve them from afterwards
@@ -379,6 +441,9 @@ def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
     if not records:
         return empty
     try:
+        df = _pair_ledger_frame(mrmr_self, records, columns)
+        if df is not None:
+            return df
         df = _ledger_frame(mrmr_self, records, columns)
     except Exception as exc:
         logger.warning("MRMR fe_rejection_ledger_ build failed (%s); returning empty.", exc)

@@ -659,7 +659,8 @@ def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" 
     Columns containing any non-finite value fall back to the scalar ``_quantile_bin`` per column
     (mirrors that function's own finite-mask branch, not worth vectorizing for the rare partial-NaN case).
     """
-    mat = np.ascontiguousarray(mat, dtype=np.float64)  # Intentional float64: matrix operand for the MI statistic
+    # a float32 matrix stays float32: its values are exact in double, the quantile-codes block interpolates its edges in double either way, and a large float32 block is coded on the device
+    mat = np.ascontiguousarray(mat, dtype=np.float32 if mat.dtype == np.float32 else np.float64)  # Intentional float64: matrix operand for the MI statistic
     n_rows, p = mat.shape
     out = np.zeros((n_rows, p), dtype=dtype)
     if n_rows == 0 or p == 0:
@@ -675,7 +676,7 @@ def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" 
             dense_mat, int(nbins), dtype
         )  # the same edges, dedup and searchsorted convention, from the compiled quantile-codes block where every edge is distinct
     for j in partial_idx:
-        out[:, j] = _quantile_bin(mat[:, j], nbins=nbins)
+        out[:, j] = _quantile_bin(np.asarray(mat[:, j], dtype=np.float64), nbins=nbins)  # Intentional float64: the per-column numpy quantiles are taken in double
     return out
 
 
@@ -709,7 +710,9 @@ def _cmi_gate_scores(
     # Build the support joint key. Batched via _quantile_bin_batched - one np.quantile call
     # per matrix instead of one per column; bit-identical to the scalar _quantile_bin loop (see that
     # function's docstring for the verified-equivalence note).
-    sup_mat = current_support.to_numpy(dtype=np.float64)  # Intentional float64: support matrix for the CMI statistic
+    # float32 support columns stay float32 (the same values, coded on the device like the engineered block below); anything else is widened as before
+    sup_f32 = all(dt == np.float32 for dt in current_support.dtypes)
+    sup_mat = current_support.to_numpy(dtype=np.float32 if sup_f32 else np.float64)  # Intentional float64: support matrix for the CMI statistic (float32 columns stay float32)
     sup_bins_mat = _quantile_bin_batched(sup_mat, nbins)
     sup_bins = [np.ascontiguousarray(sup_bins_mat[:, j]) for j in range(sup_bins_mat.shape[1])]
     z_joint, _ = _renumber_joint(*sup_bins)
@@ -718,11 +721,12 @@ def _cmi_gate_scores(
     # The engineered columns go through in blocks: every column's CMI is independent of the others, and one (n, p) pass keeps about 34 bytes a cell alive at once (the float64 matrix and its C copy, the int64
     # codes, the transposed copy and the int16 codes): 30000 rows x 3018 columns was 3 GB of host memory in the 500000 x 1000 fit.
     columns = list(engineered_X.columns)
+    all_f32 = bool(len(columns)) and all(dt == np.float32 for dt in engineered_X.dtypes)
     block = _cmi_gate_block_columns(int(engineered_X.shape[0]), len(columns))
     scores = np.empty(len(columns), dtype=np.float64)  # Intentional float64: CMI statistic vector
     for c0 in range(0, len(columns), block):
         c1 = min(len(columns), c0 + block)
-        eng_mat = engineered_X.iloc[:, c0:c1].to_numpy(dtype=np.float64)  # Intentional float64: engineered matrix for the CMI statistic
+        eng_mat = engineered_X.iloc[:, c0:c1].to_numpy(dtype=np.float32 if all_f32 else np.float64)  # Intentional float64: engineered matrix for the CMI statistic (float32 columns stay float32: the same values, coded on the device when large)
         eng_bins_mat = _quantile_bin_batched(eng_mat, nbins, dtype=np.uint8 if int(nbins) <= 255 else np.int64)  # codes narrow; the batched route and the per-column route below cast to int64 at the point of use
         batched = _cmi_gate_scores_batched(eng_bins_mat, y_bin, z_joint)
         if batched is not None:
@@ -751,9 +755,11 @@ def _cmi_gate_scores_batched(eng_bins_mat: np.ndarray, y_bin: np.ndarray, z_join
     """The Miller-Madow CMI of every binned column against ``y`` given ``z`` in ONE device pass (``batched_cmi_gpu``), or ``None`` when the device CMI route is off or fails (the caller then scores the
     columns one by one). The per-column route costs three joint-entropy launches and three blocking reads per column (120 columns x 30000 rows: 0.36 s against the batched pass); the statistic is the same
     plug-in entropy combination over the same codes."""
-    from ._mi_greedy_cmi_fe_steps import _cmi_gpu_enabled
+    from ._mi_greedy_cmi_fe_steps import _cmi_candidate_batch_on_device, _cmi_gpu_enabled
 
-    if eng_bins_mat.shape[1] < 2 or not _cmi_gpu_enabled(n=int(eng_bins_mat.shape[0]), p=int(eng_bins_mat.shape[1])):
+    n_rows, n_cols = int(eng_bins_mat.shape[0]), int(eng_bins_mat.shape[1])
+    # STRICT forces the device; otherwise the swept crossover of the batched candidate CMI decides, as in ``mi_greedy`` (the device counts the same partitions, scores equal to rounding)
+    if n_cols < 2 or not (_cmi_gpu_enabled(n=n_rows, p=n_cols) or _cmi_candidate_batch_on_device(n=n_rows, p=n_cols)):
         return None
     try:
         from ._fe_batched_mi_blocks import batched_cmi_gpu

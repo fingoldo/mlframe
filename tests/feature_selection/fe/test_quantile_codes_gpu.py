@@ -125,3 +125,16 @@ def test_resident_block_codes_come_back_as_bytes_when_the_bins_fit_a_byte(monkey
         assert max(seen)[1] == dtype
         np.testing.assert_array_equal(c_d, c_h)
         np.testing.assert_array_equal(nx_d, nx_h)
+
+
+def test_the_swept_verdict_decides_below_the_pre_sweep_crossover(monkeypatch):
+    """Outside the strict-resident path no fixed floor sits in front of the cache: a block far below ``DEVICE_MIN_ELEMENTS`` goes to the device when the verdict says so."""
+    from mlframe.feature_selection.filters import _quantile_codes_gpu as m
+    from mlframe.feature_selection.filters import _quantile_codes_ktc as ktc
+
+    monkeypatch.delenv("MLFRAME_QUANTILE_CODES_DEVICE", raising=False)
+    monkeypatch.setattr(m, "_device_min_elements", lambda: 0)
+    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda elements: True)
+    assert m._device_wanted(np.float32, 10_000) is True
+    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda elements: False)
+    assert m._device_wanted(np.float32, 10_000_000) is False
