@@ -30,3 +30,20 @@ def test_device_scores_match_host_score_and_njit_twin():
         host = _relevance_score(X, c, rows, yy)
         assert g == pytest.approx(host, rel=1e-9, abs=1e-12), c
         assert relevance_score_njit(X[c].to_numpy(), yy) == pytest.approx(host, rel=1e-9, abs=1e-12), c
+
+
+def test_resident_scores_match_host_scores_and_skip_non_finite_columns():
+    """Device-resident columns score as the host columns do, and a column with a non-finite value scores ``None``."""
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe._relevance_rank_gpu import relevance_scores, relevance_scores_resident
+
+    rng = np.random.default_rng(5)
+    n = 20000
+    cols = [rng.standard_normal(n).astype(np.float32) for _ in range(3)]
+    bad = cols[1].copy()
+    bad[17] = np.nan
+    yy = rng.standard_normal(n)
+    got = relevance_scores_resident([cp.asarray(cols[0]), cp.asarray(bad), cp.asarray(cols[2])], yy)
+    want = relevance_scores([cols[0], cols[2]], yy)
+    assert got[1] is None
+    assert [got[0], got[2]] == pytest.approx(list(want), rel=1e-12)
