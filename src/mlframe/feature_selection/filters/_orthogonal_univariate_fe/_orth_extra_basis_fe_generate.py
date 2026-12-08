@@ -292,7 +292,7 @@ def _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers) -> dict:
     """``{(column, power): (lo, span)}`` of the Fourier axes of the all-finite numeric scanned columns, fitted together on the device when the swept verdict says so; ``{}`` otherwise."""
     if "fourier" not in extra_bases or len(cols) < 2:
         return {}
-    from ._fourier_axis_fit_ktc import use_device_axis_fit
+    from ._fourier_axis_fit_gpu import use_device_axis_fit
 
     n = len(X)
     if not use_device_axis_fit(n, len(cols) * max(1, len(fourier_powers))):

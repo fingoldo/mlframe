@@ -34,3 +34,19 @@ def test_axis_fit_equals_host(power):
         xp = x if power == 1 else np.power(x, power)
         want = _fit_fourier_for_col(xp)
         np.testing.assert_allclose(got[(c, power)], want, rtol=2e-5, atol=1e-6, err_msg=c)
+
+
+@pytest.mark.parametrize("n", [999, 1000, 4097])
+def test_radix_select_medians_match_cupy_and_the_njit_twin(n):
+    """The radix-select medians equal ``cupy.median`` (odd and even n, ties, negatives) and the njit twin's middle pair."""
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _fourier_axis_fit_gpu as m
+
+    cp = pytest.importorskip("cupy")
+    rng = np.random.default_rng(n)
+    x = (rng.standard_normal((5, n)) * 7).astype(np.float32)
+    x[1] = np.round(x[1])
+    x[2] = -np.abs(x[2])
+    got = cp.asnumpy(m._medians(cp, cp.asarray(x)))
+    np.testing.assert_array_equal(got, cp.asnumpy(cp.median(cp.asarray(x), axis=1)))
+    pair = m.median_pair_njit(x[3])
+    assert got[3] == np.float32((pair[0] + pair[1]) * np.float32(0.5))
