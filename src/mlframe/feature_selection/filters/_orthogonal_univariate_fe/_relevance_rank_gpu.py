@@ -91,23 +91,54 @@ def relevance_scores(columns: "list[np.ndarray]", yy: np.ndarray) -> "np.ndarray
     """Scores of the finite float32 ``columns`` (equal length, the rows of ``yy``), one per column; ``None`` when the device cannot score them."""
     if not columns:
         return np.empty(0)
+    if any(c.dtype != np.float32 for c in columns):
+        return None
+    import cupy as cp
+
+    return _score_blocks(len(columns), int(columns[0].shape[0]), lambda s, e: cp.asarray(np.stack(columns[s:e])), yy)
+
+
+def relevance_scores_resident(columns: list, yy: np.ndarray) -> "list | None":
+    """Scores of float32 device ``columns`` (one array each, equal length): a column with a non-finite value scores ``None`` (the host skips it), the rest are scored together; ``None`` for the whole set when
+    the device cannot score them."""
+    if not columns:
+        return []
+    import cupy as cp
+
+    n = int(columns[0].shape[0])
+    finite = [bool(f) for f in cp.asnumpy(cp.stack([cp.isfinite(c).all() for c in columns]))]
+    live = [i for i, f in enumerate(finite) if f]
+    out: list = [None] * len(columns)
+    if not live:
+        return out
+    got = _score_blocks(len(live), n, lambda s, e: cp.stack([columns[i] for i in live[s:e]]), yy)
+    if got is None:
+        return None
+    for i, v in zip(live, got):
+        out[i] = float(v)
+    return out
+
+
+def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndarray | None":
+    """Scores of ``count`` columns of ``n`` rows, ``block_of(s, e)`` giving the device block of columns ``s:e``; ``None`` when the device cannot score them."""
     try:
         import cupy as cp
 
-        n = int(columns[0].shape[0])
-        if n != yy.shape[0] or any(c.dtype != np.float32 for c in columns):
+        if n != yy.shape[0]:
             return None
         y_dev = cp.asarray(np.ascontiguousarray(yy, dtype=np.float64))
         # column block: the packed keys, their sort scratch and the rewritten keys (about ten 8-byte arrays of the block) stay under _BLOCK_BYTES
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
-        out = np.empty(len(columns))
+        out = np.empty(count)
         kern = _MODULE.get(cp).get_function("bin_moments")
-        for s in range(0, len(columns), per_block):
-            part = columns[s : s + per_block]
-            keys = _sorted_keys(cp, cp.asarray(np.stack(part)))
-            score = cp.empty(len(part), dtype=cp.float64)
-            kern((len(part),), (_THREADS,), (keys, y_dev, score, np.int32(n)))  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            out[s : s + len(part)] = cp.asnumpy(score)
+        for s in range(0, count, per_block):
+            e = min(count, s + per_block)
+            keys = _sorted_keys(cp, block_of(s, e))
+            score = cp.empty(e - s, dtype=cp.float64)
+            kern(
+                (e - s,), (_THREADS,), (keys, y_dev, score, np.int32(n))
+            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+            out[s:e] = cp.asnumpy(score)
         return out
     except Exception as exc:
         logger.warning("relevance ranking: device scoring failed (%s: %s); the columns score on the host", type(exc).__name__, exc)

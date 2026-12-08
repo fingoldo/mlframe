@@ -419,6 +419,10 @@ def _device_relevance_scores(X, cols, rows, yy) -> "list | None":
         return None
     from .._edge_pool import map_on_edge_pool
 
+    resident = _resident_relevance_scores(X, cols, rows, yy)
+    if resident is not None:
+        return resident
+
     def gather(c):
         """The column on ``rows``, or ``None`` for an absent, non-numeric or non-finite column (the host skips these)."""
         if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
@@ -435,6 +439,33 @@ def _device_relevance_scores(X, cols, rows, yy) -> "list | None":
     for i, v in zip(live, got):
         out[i] = float(v)
     return out
+
+
+def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
+    """:func:`_device_relevance_scores` for a frame whose columns the device store holds (a tagged copy of the fit's subsample): the rows are cut and the finiteness is read on the device, so no column is
+    gathered or tested on the host; ``None`` when the store does not hold them (the host gather runs)."""
+    try:
+        import cupy as cp
+
+        from .._fe_frame_device_store import frame_columns, frame_tags
+        from ._relevance_rank_gpu import relevance_scores_resident
+
+        names = [c for c in cols if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
+        tags = frame_tags(X, names)
+        if tags is None or not names:
+            return None
+        stored = frame_columns([X[c].to_numpy() for c in names], np.float32, tags)
+        if stored is None:
+            return None
+        rows_d = cp.asarray(np.ascontiguousarray(rows, dtype=np.int64))
+        got = relevance_scores_resident([cp.take(g, rows_d) for g in stored], yy)
+        if got is None:
+            return None
+        by_name = dict(zip(names, got))
+        return [by_name.get(c) for c in cols]
+    except Exception as exc:
+        logger.warning("resident relevance scoring failed (%s: %s); the columns are gathered on the host", type(exc).__name__, exc)
+        return None
 
 
 def _relevance_score(X, c, rows, yy) -> "float | None":
