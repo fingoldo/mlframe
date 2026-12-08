@@ -45,3 +45,8 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 ## Still STRICT-only, no crossover alongside (not yet checked for a swept alternative)
 
 `_binned_numeric_agg_batches:42`, `_mrmr_degenerate:230,254`, `_orth_dedup:433`, `_orth_mi_null_max:163`, `_orth_auto_scorer_fe:329`, `_permutation_null_pair_resident:333`, `_fe_frame_device_store:381`, `_family_maxt_gate:443`.
+
+## Batched plug-in MI dispatch (`_plugin_mi_classif_batch_dispatch_uncached`), measured 2026-12-08
+
+Fixed to the host njit route. Isolated: device 0.065 s vs njit 0.109 s (100000x64), 0.303 vs 0.528 s (100000x300), 0.089 vs 0.168 s (30000x300).
+In the 100000x500 fit: njit TOTAL_WALL 130.9 s, GPU_UTIL 34.6%; `MLFRAME_MI_BACKEND=cuda` 129.5 s, 34.9%. No in-fit gain, so the route stays njit; the switch stays as the non-default override.
