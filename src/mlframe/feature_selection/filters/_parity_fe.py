@@ -72,7 +72,9 @@ from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 
 def _parity_grid(v: np.ndarray) -> np.ndarray:
     """Geometric grid of candidate periods spanning the column's central range, from a small fraction to twice its span."""
-    lo, hi = np.nanquantile(np.asarray(v, dtype=np.float64), [0.01, 0.99])  # Intentional float64: the quantiles of a float32 column are taken in double, as before
+    lo, hi = np.nanquantile(
+        np.asarray(v, dtype=np.float64), [0.01, 0.99]
+    )  # Intentional float64: the quantiles of a float32 column are taken in double, as before
     span = float(hi - lo)
     if not np.isfinite(span) or span <= 0.0:
         return np.empty(0)
@@ -97,7 +99,9 @@ def _dense_codes(y: np.ndarray) -> np.ndarray:
 def _raw_mi(v: np.ndarray, y: np.ndarray) -> float:
     """MI of the raw column with the target: exact codes for a column with at most ``_BINS`` distinct values, else quantile binning into ``_BINS`` bins."""
     # a head sample with more than ``_BINS`` distinct values already decides "many levels": the sort of the whole column is only needed for a column that may have few
-    v = np.asarray(v, dtype=np.float64)  # Intentional float64: transient per-column widening (exact for a float32 column); the stored column keeps its own dtype
+    v = np.asarray(
+        v, dtype=np.float64
+    )  # Intentional float64: transient per-column widening (exact for a float32 column); the stored column keeps its own dtype
     head = v[:4096]
     levels = np.unique(v) if (head.shape[0] == v.shape[0] or np.unique(head).size <= _BINS) else None
     if levels is not None and levels.size <= _BINS:
@@ -136,7 +140,7 @@ def scan_parity_period(v: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return float(grid[g]), max(float(mis[g]), 0.0)
 
 
-def _scan_parity_columns(usable: list, y_arr: np.ndarray, frame: Any = None) -> "list[tuple[float, float]]":
+def _scan_parity_columns(usable: list, y_arr: np.ndarray, frame: Any = None, pre_grids: "list | None" = None) -> "list[tuple[float, float]]":
     """``scan_parity_period`` of every ``(name, values, labels, all_finite)`` entry: the all-finite columns go to the device grid scan in one batch (when it applies), the others to the host scan one by one."""
     out: "list[Any]" = [None] * len(usable)
     batch = [i for i, (_c, v, _y, fin) in enumerate(usable) if fin]
@@ -145,10 +149,21 @@ def _scan_parity_columns(usable: list, y_arr: np.ndarray, frame: Any = None) -> 
 
         n_rows = len(usable[batch[0]][1])
         if use_device_parity(n_rows, operands=(usable[batch[0]][1],)):
-            grids = [_parity_grid(usable[i][1]) for i in batch]
+            grids = [pre_grids[i] if pre_grids is not None and pre_grids[i] is not None else _parity_grid(usable[i][1]) for i in batch]
             ok_idx = [j for j, g in enumerate(grids) if g.size]
             y_codes = _dense_codes(y_arr)
-            mis = parity_mi_grids_gpu([usable[batch[j]][1] for j in ok_idx], y_codes, int(y_codes.max()) + 1, [grids[j] for j in ok_idx], frame, [usable[batch[j]][0] for j in ok_idx]) if ok_idx else None
+            mis = (
+                parity_mi_grids_gpu(
+                    [usable[batch[j]][1] for j in ok_idx],
+                    y_codes,
+                    int(y_codes.max()) + 1,
+                    [grids[j] for j in ok_idx],
+                    frame,
+                    [usable[batch[j]][0] for j in ok_idx],
+                )
+                if ok_idx
+                else None
+            )
             if mis is not None:
                 for j, mi in zip(ok_idx, mis):
                     best = int(np.argmax(mi))
@@ -157,6 +172,32 @@ def _scan_parity_columns(usable: list, y_arr: np.ndarray, frame: Any = None) -> 
                     if not grid.size:
                         out[batch[j]] = (float("nan"), 0.0)
     return [out[i] if out[i] is not None else scan_parity_period(usable[i][1], usable[i][2]) for i in range(len(usable))]
+
+
+def _device_prep(X: Any, cols: "Sequence[str]", y_arr: np.ndarray) -> dict:
+    """``{column: (period grid, raw MI)}`` of the all-finite float32 columns of ``cols``, prepared together on the device when the swept verdict says so (``{}`` otherwise: each column prepares on the host)."""
+    n = len(y_arr)
+    if n < 20 or len(cols) < 2:
+        return {}
+    f32 = [c for c in cols if pd.api.types.is_numeric_dtype(X[c]) and X[c].dtype == np.float32]
+    if len(f32) < 2:
+        return {}
+    from ._parity_prep_gpu import parity_prep_block, use_device_parity_prep
+
+    if not use_device_parity_prep(n, len(f32)):
+        return {}
+    got = parity_prep_block([np.asarray(X[c].to_numpy()) for c in f32], _dense_codes(y_arr))
+    if got is None:
+        return {}
+    lo, hi, mi, fin = got
+    out: dict = {}
+    for j, c in enumerate(f32):
+        if not fin[j]:
+            continue
+        span = float(hi[j] - lo[j])
+        grid = np.geomspace(span / 200.0, span * 2.0, _GRID_POINTS) if np.isfinite(span) and span > 0.0 else np.empty(0)  # as ``_parity_grid``
+        out[c] = (grid, float(mi[j]))
+    return out
 
 
 @fe_timed("parity")
@@ -183,7 +224,13 @@ def hybrid_parity_fe_with_recipes(
 
     for start in range(0, len(cols), block):
         usable = []
+        prepared = _device_prep(
+            X, cols[start : start + block], y_arr
+        )  # {column: (grid, raw MI)} of the all-finite float32 columns, prepared together on the device
         for c in cols[start : start + block]:
+            if c in prepared:
+                usable.append((c, np.asarray(X[c].to_numpy()), y_arr, True))
+                continue
             v = np.asarray(X[c].to_numpy())  # a float column stays in its own dtype (widening a float32 value is exact and happens inside the kernels)
             if v.dtype.kind != "f":
                 v = v.astype(np.float64)  # Intentional float64: integer columns are widened for floor(v / period) mod 2
@@ -191,9 +238,11 @@ def hybrid_parity_fe_with_recipes(
             if ok.sum() < 20:
                 continue
             usable.append((c, v[ok], y_arr[ok], bool(ok.all())))
-        scans = _scan_parity_columns(usable, y_arr, X)
+        scans = _scan_parity_columns(usable, y_arr, X, [prepared[u[0]][0] if u[0] in prepared else None for u in usable])
         # the raw MI of a column (a sort and a quantile pass) reads that column only: the columns go to the edge-jobs pool (one thread was 40 percent CPU at 1000000 rows)
-        raws = map_on_edge_pool(lambda item: _raw_mi(item[1], item[2]), usable)
+        rest = [u for u in usable if u[0] not in prepared]
+        pooled = iter(map_on_edge_pool(lambda item: _raw_mi(item[1], item[2]), rest))
+        raws = [prepared[u[0]][1] if u[0] in prepared else next(pooled) for u in usable]
         for (c, _v_ok, _y_ok, _all_finite), (period, pmi), raw in zip(usable, scans, raws):
             if not np.isfinite(period):
                 continue

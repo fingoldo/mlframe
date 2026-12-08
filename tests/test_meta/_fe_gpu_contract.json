@@ -234,6 +234,7 @@
     "_pairwise_modular_resident",
     "_parity_fe",
     "_parity_gpu",
+    "_parity_prep_gpu",
     "_periodic_fe",
     "_periodic_fe_twin_gpu",
     "_polynom_search_backend",
