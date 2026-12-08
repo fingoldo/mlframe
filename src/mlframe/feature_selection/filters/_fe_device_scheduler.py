@@ -52,7 +52,7 @@ def plan_stage_slots(
     weights: Sequence[float],
     *,
     device_ids: "Sequence[int] | None" = None,
-    cushion_bytes: int = 1 << 30,
+    cushion_bytes: int = 1 << 28,
     min_budget_bytes: int = MIN_STAGE_BUDGET_BYTES,
     facts: "Sequence[tuple[int, int, int]] | None" = None,
     vram_weights: "Sequence[float] | None" = None,
