@@ -180,6 +180,9 @@ def generate_extra_basis_features(
     )
     _pre_chirp = _prefetch_chirp_fourier(X, cols, extra_bases, _y_adapt, _gate_cache, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr)
 
+    leg_names: list = []  # fixed-grid Fourier legs registered by the scan, built together after it (``fill_fourier_legs``)
+    leg_x: dict = {}
+
     def _one_column(col):
         """The extra-basis columns of one source column as ``(out_cols, meta)`` (own dictionaries, so columns can be scanned together), ``None`` once the wall-clock budget has passed."""
         out_cols: dict = {}
@@ -212,7 +215,9 @@ def generate_extra_basis_features(
             _emit_spline_legs(x, col, spline_knots, out_cols, meta)
         # Skip Fourier on integer-valued low-cardinality categorical group keys: sin/cos of an arbitrary label code (region 0..9)
         # is spurious periodicity that floods the support and displaces the genuinely useful grouped aggregates of that key.
-        _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, _pre_freqs.get(col), _pre_chirp.get(col))
+        _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, _pre_freqs.get(col), _pre_chirp.get(col), leg_sink=leg_names)
+        if "fourier" in extra_bases:
+            leg_x[col] = x
         # Backlog #13: Haar wavelet / localized multiresolution
         # legs. The per-column held-out scale-selection lives in the standalone
         # ``_wavelet_basis_fe`` module (candidate-count control via the noise-aware
@@ -228,6 +233,10 @@ def generate_extra_basis_features(
     for found in until_first_none(results):
         out_cols.update(found[0])
         meta.update(found[1])
+    if leg_names:
+        from ._extra_basis_legs_batch import fill_fourier_legs
+
+        fill_fourier_legs(out_cols, meta, leg_names, leg_x)
     return fe_frame_from_columns(out_cols, X.index), meta
 
 def _prefetch_adaptive_fourier(X, cols, extra_bases, fourier_powers, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, f_grid, min_val_corr) -> "tuple[dict, dict]":
@@ -386,8 +395,9 @@ def adaptive_fourier_grid(n_rows: int) -> tuple:
     return tuple(0.5 * k for k in range(1, 33)) + tuple(float(f) for f in range(17, top + 1))
 
 
-def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, pre_freqs=None, pre_chirp_freqs=None):
-    """Build the Fourier extra-basis candidates of one column."""
+def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, pre_freqs=None, pre_chirp_freqs=None, leg_sink=None):
+    """Build the Fourier extra-basis candidates of one column; with ``leg_sink`` (a list) the fixed-grid legs are registered as ``None`` placeholders and their names appended to it,
+    to be built for all columns together by ``fill_fourier_legs``."""
     if "fourier" in extra_bases and not _is_int_as_cat_axis(x):
         try:
             # POWER-ARGUMENT Fourier: build the Fourier on x**p for
@@ -442,6 +452,18 @@ def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_
                         _adaptive_set.add(_af)
                 for freq in _freqs_for_col:
                     _is_adaptive = freq in _adaptive_set
+                    if leg_sink is not None:
+                        for kind in ("sin", "cos"):
+                            name_k = f"{col}__{_pfx}{kind}{freq:g}"
+                            out_cols[name_k] = None
+                            meta[name_k] = {
+                                "basis": "fourier", "src": col,
+                                "kind": kind, "freq": float(freq),
+                                "lo": float(lo_f), "span": float(span_f),
+                                "power": _p, "adaptive": _is_adaptive,
+                            }
+                            leg_sink.append(name_k)
+                        continue
                     s_vals, c_vals = sincos_legs(z, freq)
                     if _std_vs(s_vals, 1e-12) > 1e-12:
                         name_s = f"{col}__{_pfx}sin{freq:g}"
