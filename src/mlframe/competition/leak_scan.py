@@ -180,8 +180,8 @@ def sort_by_density_leak_scan(
     candidate_pairs.sort(key=lambda t: t[2], reverse=True)
 
     # The target occupies mask column 0 when given; the public ordering and density address df.columns only.
-    offset = 1 if target is not None else 0
-    col_density = col_density_all[offset:]
+    target_offset = 1 if target is not None else 0
+    col_density = col_density_all[target_offset:]
     col_order = np.argsort(col_density, kind="stable")
 
     return {

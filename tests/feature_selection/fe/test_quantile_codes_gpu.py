@@ -35,7 +35,10 @@ def test_auto_dispatch_follows_size_dtype_and_override(monkeypatch):
 
     calls = []
     monkeypatch.setattr(m, "quantile_codes_block_gpu", lambda *a, **k: calls.append("device") or True)
-    host = lambda *a, **k: calls.append("host")
+    def host(*a, **k):
+        """Record a host-path call."""
+        calls.append("host")
+
     small = np.zeros((6, 5000), dtype=np.float32)
     codes, nx = np.empty((6, 5000), dtype=np.int16), np.empty(6, dtype=np.int64)
     monkeypatch.delenv("MLFRAME_QUANTILE_CODES_DEVICE", raising=False)
@@ -68,7 +71,10 @@ def test_a_genuine_oom_notes_the_shared_cooldown(monkeypatch):
 
     vram_mod._reset_gpu_oom_cooldown()
     calls = []
-    host = lambda *a, **k: calls.append("host")
+    def host(*a, **k):
+        """Record a host-path call."""
+        calls.append("host")
+
     small = np.zeros((6, 5000), dtype=np.float32)
     codes, nx = np.empty((6, 5000), dtype=np.int16), np.empty(6, dtype=np.int64)
     monkeypatch.setenv("MLFRAME_QUANTILE_CODES_DEVICE", "1")
@@ -134,7 +140,7 @@ def test_the_swept_verdict_decides_below_the_pre_sweep_crossover(monkeypatch):
 
     monkeypatch.delenv("MLFRAME_QUANTILE_CODES_DEVICE", raising=False)
     monkeypatch.setattr(m, "_device_min_elements", lambda: 0)
-    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda elements: True)
+    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda _elements: True)
     assert m._device_wanted(np.float32, 10_000) is True
-    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda elements: False)
+    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda _elements: False)
     assert m._device_wanted(np.float32, 10_000_000) is False

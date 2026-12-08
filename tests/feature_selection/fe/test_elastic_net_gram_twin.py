@@ -60,7 +60,7 @@ def test_streamed_blocks_equal_the_resident_design(monkeypatch):
     from mlframe.feature_selection.filters import _device_budget as budget
 
     real = budget.fit_items
-    monkeypatch.setattr(budget, "fit_items", lambda room, per_item, n_items=None, fixed=0, slack=1.0: min(int(n_items), 3000))
+    monkeypatch.setattr(budget, "fit_items", lambda room, _per_item, n_items=None, fixed=0, slack=1.0: min(int(n_items), 3000))
     try:
         streamed = twin.standardized_gram(X, Y, standardize=True)
     finally:

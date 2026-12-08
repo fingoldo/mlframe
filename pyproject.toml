@@ -993,7 +993,7 @@ exclude = '''
 [tool.ruff]
 extend = "$PY_CI_SHARED_DIR/configs/ruff-base.toml"
 target-version = "py39"
-exclude = ["tests", "scripts", ".git", "__pycache__", "build", "dist", "legacy"]
+exclude = ["tests", "scripts", "profiling", ".git", "__pycache__", "build", "dist", "legacy"]
 
 [tool.ruff.lint]
 extend-select = [

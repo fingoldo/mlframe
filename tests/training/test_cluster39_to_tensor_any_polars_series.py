@@ -5,7 +5,10 @@ A ``pl.Series`` used to fall through every branch and raise AttributeError. It n
 
 import numpy as np
 import polars as pl
+import pytest
 import torch
+
+pytest.importorskip("lightning")  # mlframe.training.neural imports lightning at package import
 
 from mlframe.training.neural._base_tensor_helpers import to_tensor_any
 
