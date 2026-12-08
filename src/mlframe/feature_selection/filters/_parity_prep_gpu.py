@@ -191,7 +191,7 @@ def _linear_quantile(s: np.ndarray, q: float) -> float:
     r = a + d * g
     if g >= 0.5:
         r = b - d * (1.0 - g)
-    return r
+    return float(r)
 
 
 @numba.njit(cache=True, nogil=True)
