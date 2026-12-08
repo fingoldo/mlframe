@@ -45,7 +45,7 @@ extern "C" __global__ void heldout_sums(const unsigned long long* __restrict__ k
         while (lo > 0 && (unsigned int)(k[lo - 1] >> 32) == hi) { --lo; if (++w > walk_cap) { bad = 1; break; } }
         w = 0;
         while (up < n - 1 && (unsigned int)(k[up + 1] >> 32) == hi) { ++up; if (++w > walk_cap) { bad = 1; break; } }
-        const int row = (int)(k[i] & 0xffffffffULL);
+        const int row = (int)((k[i] & 0xffffffffULL) >> 3);
         const {ACC} z = 0.5 * ({ACC})(lo + up) * scale - 1.0;
         const {ACC} y = yfull[row];
         {ACC} pw[7];
@@ -121,23 +121,27 @@ def _kernel(cp: Any) -> Any:
     return _MODULE.get(cp).get_function("heldout_sums")
 
 
-def _sorted_keys(cp: Any, xs: Any) -> Any:
+def _sorted_keys(cp: Any, xs: Any, tag: Any = None) -> Any:
     """``(k, n)`` uint64 keys, ascending per row: the order-preserving float32 bits of the value (``-0.0`` folded into ``0.0``) over the row index.
 
-    The block is sorted in ONE radix sort of the flattened keys ``column << (32 + rb) | value << rb | row`` (cb / rb the bits of the column and row counts: 32 + cb + rb <= 64), so a block costs
-    a handful of launches instead of the 8 a column of per-row sorts did; equal values keep row order (a stable order). The sorted keys are rewritten as ``value << 32 | row``.
+    The block is sorted in ONE radix sort of the flattened keys ``column << (32 + rb + 3) | value << (rb + 3) | row << 3 | tag`` (cb / rb the bits of the column and row counts: 32 + cb + rb + 3 <= 64), so a block
+    costs a handful of launches instead of the 8 a column of per-row sorts did; equal values keep row order (a stable order). The sorted keys are rewritten as ``value << 32 | row << 3 | tag`` (the row
+    index shifted left by three, ``tag`` the optional 3-bit label of each row, 0 when none), so a reader that needs a per-row label finds it in the key instead of gathering it by row.
     """
     k, n = int(xs.shape[0]), int(xs.shape[1])
     u = (xs.astype(cp.float32) + cp.float32(0.0)).view(cp.uint32)
     mono = cp.where((u >> 31) == 1, ~u, u | cp.uint32(0x80000000)).astype(cp.uint64)
-    rb = max(1, (n - 1).bit_length())
+    rb = max(1, (n - 1).bit_length()) + 3
     cb = max(1, (k - 1).bit_length())
+    rows = cp.arange(n, dtype=cp.uint64) << cp.uint64(3)
+    if tag is not None:
+        rows = rows | cp.asarray(tag).astype(cp.uint64)
     if 32 + cb + rb > 64:  # too wide to pack the column: sort the rows one by one
-        keys = (mono << cp.uint64(32)) | cp.arange(n, dtype=cp.uint64)[None, :]
+        keys = (mono << cp.uint64(32)) | rows[None, :]
         for j in range(k):
             keys[j].sort()
         return keys
-    flat = (cp.arange(k, dtype=cp.uint64)[:, None] << cp.uint64(32 + rb)) | (mono << cp.uint64(rb)) | cp.arange(n, dtype=cp.uint64)[None, :]
+    flat = (cp.arange(k, dtype=cp.uint64)[:, None] << cp.uint64(32 + rb)) | (mono << cp.uint64(rb)) | rows[None, :]
     flat = cp.sort(flat.ravel())
     out = (((flat >> cp.uint64(rb)) & cp.uint64(0xFFFFFFFF)) << cp.uint64(32)) | (flat & cp.uint64((1 << rb) - 1))
     return out.reshape(k, n)

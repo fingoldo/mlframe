@@ -46,7 +46,7 @@ extern "C" __global__ void bin_moments(const unsigned long long* __restrict__ ke
             if (cur >= 0) { atomicAdd(&sm[cur], acc); atomicAdd(&cnt[cur], c); }
             cur = bin; acc = 0.0; c = 0;
         }
-        acc += yy[(int)(k[i] & 0xffffffffULL)];
+        acc += yy[(int)((k[i] & 0xffffffffULL) >> 3)];
         ++c;
     }
     if (cur >= 0) { atomicAdd(&sm[cur], acc); atomicAdd(&cnt[cur], c); }
