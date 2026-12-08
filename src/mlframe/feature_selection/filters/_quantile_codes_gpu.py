@@ -115,6 +115,36 @@ extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long l
             if (top == b1[t] && mid == b2[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
     }
 }
+extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB, const int per_column_row) {
+    // one block per (column, rank): the first bin whose running count passes the rank, and what is left of the rank before it (128 threads, NB a multiple of 128)
+    __shared__ long long part[128];
+    const int t = blockIdx.x, col = blockIdx.y;
+    const unsigned int* h = H + (per_column_row ? (long long)col : (long long)col * T + t) * NB;
+    const long long r = R[(long long)col * T + t];
+    const int per = NB / 128;
+    long long s = 0;
+    for (int k = 0; k < per; ++k) s += h[threadIdx.x * per + k];
+    part[threadIdx.x] = s;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        long long acc = 0;
+        int owner = 128;
+        for (int j = 0; j < 128; ++j) {
+            if (acc + part[j] > r) { owner = j; break; }
+            acc += part[j];
+        }
+        int bin = NB;
+        if (owner < 128) {
+            for (int k = 0; k < per; ++k) {
+                const long long c = h[owner * per + k];
+                if (acc + c > r) { bin = owner * per + k; break; }
+                acc += c;
+            }
+        }
+        BIN[(long long)col * T + t] = bin;
+        REM[(long long)col * T + t] = r - acc;
+    }
+}
 """
 
 _RADIX = RawModuleCache(_RADIX_SRC)
@@ -130,24 +160,28 @@ def _order_statistics_f32(cp, v_dev, ranks: np.ndarray):
     # the histograms use fixed shared tables and a grid-stride loop: any block width gives the same counts, so each launch takes its own from the device
     t1, t2, t3 = (block_size_for(k, work_items=n) for k in (hist1, hist2, hist3))
 
+    pick = mod.get_function("radix_pick")
+
+    def select(h, rank, per_column_row: bool, nb: int):
+        """``(bin, rank left within the bin)`` of every (column, rank) of the histograms ``h``, one launch."""
+        bins = cp.empty((cb, T), dtype=cp.int32)
+        left = cp.empty((cb, T), dtype=cp.int64)
+        pick(
+            (T, cb), (128,), (h, rank, bins, left, np.int32(T), np.int32(nb), np.int32(1 if per_column_row else 0))
+        )  # launch-ok: 128 threads scan 16 bins each, the block is fixed by the kernel
+        return bins, left
+
     h1 = cp.zeros((cb, 2048), dtype=cp.uint32)
     hist1((min(64, (n + t1 - 1) // t1), cb), (t1,), (v_dev, np.int64(n), h1))
-    cs1 = cp.cumsum(h1, axis=1, dtype=cp.int64)
-    bin1 = (cs1[:, None, :] <= w[None, :, None]).sum(axis=2).astype(cp.int32)  # (cb, T): first bin whose running count passes the rank
-    before1 = cp.where(bin1 > 0, cp.take_along_axis(cs1, cp.maximum(bin1 - 1, 0).astype(cp.int64), axis=1), 0)
-    r1 = (w[None, :] - before1).astype(cp.int32)
+    bin1, r1 = select(h1, cp.ascontiguousarray(cp.broadcast_to(w[None, :], (cb, T))), True, 2048)  # (cb, T): first bin whose running count passes the rank
 
     h2 = cp.zeros((cb, T, 2048), dtype=cp.uint32)
-    hist2((min(64, (n + t2 - 1) // t2), cb), (t2,), (v_dev, np.int64(n), cp.ascontiguousarray(bin1), np.int32(T), h2))
-    cs2 = cp.cumsum(h2, axis=2, dtype=cp.int32)
-    bin2 = (cs2 <= r1[:, :, None]).sum(axis=2).astype(cp.int32)
-    before2 = cp.where(bin2 > 0, cp.take_along_axis(cs2, cp.maximum(bin2 - 1, 0).astype(cp.int64)[:, :, None], axis=2)[:, :, 0], 0)
-    r2 = (r1 - before2).astype(cp.int32)
+    hist2((min(64, (n + t2 - 1) // t2), cb), (t2,), (v_dev, np.int64(n), bin1, np.int32(T), h2))
+    bin2, r2 = select(h2, r1, False, 2048)
 
     h3 = cp.zeros((cb, T, 1024), dtype=cp.uint32)
-    hist3((min(64, (n + t3 - 1) // t3), cb), (t3,), (v_dev, np.int64(n), cp.ascontiguousarray(bin1), cp.ascontiguousarray(bin2), np.int32(T), h3))
-    cs3 = cp.cumsum(h3, axis=2, dtype=cp.int32)
-    bin3 = (cs3 <= r2[:, :, None]).sum(axis=2).astype(cp.int32)
+    hist3((min(64, (n + t3 - 1) // t3), cb), (t3,), (v_dev, np.int64(n), bin1, bin2, np.int32(T), h3))
+    bin3, _ = select(h3, r2, False, 1024)
 
     key = (bin1.astype(cp.uint32) << 21) | (bin2.astype(cp.uint32) << 10) | bin3.astype(cp.uint32)
     bits = cp.where((key >> 31) != 0, key ^ cp.uint32(0x80000000), ~key)
@@ -242,7 +276,9 @@ def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: 
         grid = (min(1024, (n + threads - 1) // threads), c1 - c0)
         kernel(grid, (threads,), (v_dev, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out))
         nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
-        codes[c0:c1] = cp.asnumpy(out.astype(cp.int8) if int(n_bins) <= 127 else out)  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
+        codes[c0:c1] = cp.asnumpy(
+            out.astype(cp.int8) if int(n_bins) <= 127 else out
+        )  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
         if few.size:  # few distinct values: exact level codes, as the host kernel gives them
             rows = c0 + few
             sub_codes = np.empty((few.size, n), dtype=np.int16)
@@ -284,7 +320,9 @@ def _resident_f32_blocks(cp: Any, v_dev: Any, n_bins: int) -> Any:
         hi_code = cp.maximum(keep.sum(axis=1).astype(cp.int32) - 2, 0).astype(cp.int32)
         out = cp.empty((c1 - c0, n), dtype=cp.int16)
         threads = block_size_for(kernel, work_items=n)
-        kernel((min(1024, (n + threads - 1) // threads), c1 - c0), (threads,), (vb, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out))
+        kernel(
+            (min(1024, (n + threads - 1) // threads), c1 - c0), (threads,), (vb, cp.ascontiguousarray(edges), keep, hi_code, np.int64(n), np.int32(nb1), out)
+        )
         rows = np.empty(0, dtype=np.int64)
         sub_codes = np.empty((0, n), dtype=np.int16)
         sub_nx = np.empty(0, dtype=np.int64)
@@ -305,7 +343,9 @@ def quantile_codes_resident_f32(cp: Any, v_dev: Any, n_bins: int, codes: np.ndar
     than ``n_bins`` distinct values has more levels, the others are checked exactly by the host kernel and, when few-valued, take its exact level codes."""
     for c0, c1, out, rows, sub_codes, sub_nx in _resident_f32_blocks(cp, v_dev, n_bins):
         nx[c0:c1] = cp.asnumpy(out.max(axis=1)).astype(np.int64) + 1
-        codes[c0:c1] = cp.asnumpy(out.astype(cp.int8) if int(n_bins) <= 127 else out)  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
+        codes[c0:c1] = cp.asnumpy(
+            out.astype(cp.int8) if int(n_bins) <= 127 else out
+        )  # the codes are below n_bins: bytes come back when they fit one, the assignment widens them into the int16 block
         if rows.size:
             codes[c0 + rows] = sub_codes
             nx[c0 + rows] = sub_nx
@@ -325,6 +365,8 @@ def quantile_codes_resident_f32_device(cp: Any, v_dev: Any, n_bins: int, dtype: 
         if rows.size:
             nx[c0 + rows] = sub_nx
     return codes, nx
+
+
 def _device_min_elements() -> int:
     """Elements from which the device codes are the default: ``DEVICE_MIN_ELEMENTS``, or ``STRICT_DEVICE_MIN_ELEMENTS`` under the strict-resident path, whose contract forbids a bulk device-to-host copy that a host consumer of the codes needs (the codes are copied back here)."""
     try:
@@ -413,4 +455,10 @@ def _note_oom(exc: Exception) -> None:
         logger.debug("GPU out-of-memory cooldown note failed", exc_info=True)
 
 
-__all__ = ["quantile_codes_block_gpu", "quantile_codes_block_auto", "quantile_codes_resident_f32", "quantile_codes_resident_f32_device", "quantile_codes_stored_columns"]
+__all__ = [
+    "quantile_codes_block_gpu",
+    "quantile_codes_block_auto",
+    "quantile_codes_resident_f32",
+    "quantile_codes_resident_f32_device",
+    "quantile_codes_stored_columns",
+]
