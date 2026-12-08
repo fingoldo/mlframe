@@ -3,12 +3,15 @@ cluster-basis, CMIM, diff-basis, JMIM, quadruplet, routing, three-gate-MI, total
 triplet, ...): small utilities independently duplicated across those modules, consolidated here
 so a fix can't silently drift out of sync across copies.
 """
+
 from __future__ import annotations
 
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS
 
 from typing import cast
 from typing import Any
+
+import os
 
 import numpy as np
 
@@ -18,13 +21,16 @@ _CODE_TO_BASIS = CODE_TO_BASIS
 def _full_edge_codes(arr: np.ndarray, nbins: int, out: np.ndarray) -> np.ndarray:
     """Fill ``out`` with the bin codes of the columns whose ``nbins + 1`` quantile edges are all distinct, from the compiled (device when large float32) quantile-codes block, and return which columns that was.
 
-    With every edge distinct the dedup and the two-edge special case below do nothing, so the codes equal the numpy path's; a column with tied edges is left to it."""
+    With every edge distinct the dedup and the two-edge special case below do nothing, so the codes equal the numpy path's; a column with tied edges is left to it.
+    """
     from ._numba_utils import quantile_codes_block
     from ._quantile_codes_gpu import quantile_codes_block_auto, quantile_codes_stored_columns
 
     codes = np.empty((arr.shape[1], arr.shape[0]), dtype=np.int16)
     nx = np.empty(arr.shape[1], dtype=np.int64)
-    if not quantile_codes_stored_columns(arr, nbins, codes, nx):  # a registered matrix is read from the device store, block by block, not transposed and uploaded
+    if not quantile_codes_stored_columns(
+        arr, nbins, codes, nx
+    ):  # a registered matrix is read from the device store, block by block, not transposed and uploaded
         quantile_codes_block_auto(np.ascontiguousarray(arr.T), nbins, codes, nx, host_kernel=quantile_codes_block)
     full: np.ndarray = nx == nbins
     out[:, full] = codes[full].T
@@ -61,13 +67,24 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
     convention. Bit-equivalent to ``_quantile_bin`` on all-finite numeric input; the
     per-column fallback handles mixed-NaN / Inf data via the original per-column path.
 
-    ``dtype`` is the code dtype of the result (int64 by default); ``np.uint8`` holds ``nbins <= 255`` codes in an eighth of the memory, for callers that cast a column back before arithmetic on it."""
+    ``dtype`` is the code dtype of the result (int64 by default); ``np.uint8`` holds ``nbins <= 255`` codes in an eighth of the memory, for callers that cast a column back before arithmetic on it.
+    """
     n, k = arr.shape
     if np.dtype(dtype).itemsize == 1 and int(nbins) > 255:
         raise ValueError(f"nbins={nbins} codes do not fit {np.dtype(dtype)}")
     out = np.zeros((n, k), dtype=dtype)
     if n == 0 or k == 0:
         return out
+    if arr.dtype == np.float32 and os.environ.get("MLFRAME_QUANTILE_BATCH_ALL_DEVICE", "1") != "0":
+        from ._quantile_codes_gpu import _device_wanted
+        from ._quantile_tied_codes_gpu import tied_quantile_codes_device
+
+        # one device pass over every column (distinct and tied edges alike, the tied-edge codes of ``tied_quantile_codes_device`` equal the compiled block's on the others): the compiled block
+        # plus a second pass for the tied columns cost 1.8 times as much at 30000 x 250
+        if _device_wanted(np.float32, int(arr.size), host_consumer=True):
+            all_codes = tied_quantile_codes_device(arr, int(nbins), dtype)
+            if all_codes is not None:
+                return all_codes
     done = _full_edge_codes(arr, int(nbins), out)
     if done.all():
         return out
@@ -82,7 +99,9 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
         if tied is not None:
             out[:, cols] = tied
             return out
-    arr = np.asarray(tied_cols, dtype=np.float64)  # Intentional float64: the numpy edges of the tied columns are interpolated in double whatever the input precision
+    arr = np.asarray(
+        tied_cols, dtype=np.float64
+    )  # Intentional float64: the numpy edges of the tied columns are interpolated in double whatever the input precision
     out_all = out
     out = np.zeros((n, cols.size), dtype=dtype)
     k = cols.size
