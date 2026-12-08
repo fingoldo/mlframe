@@ -15,6 +15,7 @@ from typing import Any, Callable
 import numba
 import numpy as np
 
+from mlframe.feature_selection.filters._device_sort_safe import sort_room
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
 
@@ -139,10 +140,13 @@ def _sorted_keys(cp: Any, xs: Any, tag: Any = None) -> Any:
     if 32 + cb + rb > 64:  # too wide to pack the column: sort the rows one by one
         keys = (mono << cp.uint64(32)) | rows[None, :]
         for j in range(k):
-            keys[j].sort()
+            with sort_room(keys[j]):  # a short pool raises out of memory here instead of aborting inside thrust
+                keys[j].sort()
         return keys
     flat = (cp.arange(k, dtype=cp.uint64)[:, None] << cp.uint64(32 + rb)) | (mono << cp.uint64(rb)) | rows[None, :]
-    flat = cp.sort(flat.ravel())
+    flat = flat.ravel()
+    with sort_room(flat):  # a short pool raises out of memory here instead of aborting inside thrust
+        flat = cp.sort(flat)
     out = (((flat >> cp.uint64(rb)) & cp.uint64(0xFFFFFFFF)) << cp.uint64(32)) | (flat & cp.uint64((1 << rb) - 1))
     return out.reshape(k, n)
 
@@ -163,7 +167,9 @@ def heldout_r2_block(cp: Any, xs: Any, prep: tuple) -> "tuple[np.ndarray, np.nda
     yfull[cp.asarray(np.ascontiguousarray(va))] = cp.asarray(np.ascontiguousarray(yv, dtype=np.float64))
     out = cp.zeros((k, _NSUM), dtype=cp.float64)
     flag = cp.zeros(k, dtype=cp.int32)
-    _kernel(cp)((_BLOCKS_PER_COLUMN, k), (_THREADS,), (keys, is_val, yfull, out, flag, np.int32(n), np.int32(_TIE_WALK)))  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+    _kernel(cp)(
+        (_BLOCKS_PER_COLUMN, k), (_THREADS,), (keys, is_val, yfull, out, flag, np.int32(n), np.int32(_TIE_WALK))
+    )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
     idx = np.array([[6 - r - c for c in range(4)] for r in range(4)])
     a = out[:, idx]
     b = out[:, 7:11][:, ::-1]

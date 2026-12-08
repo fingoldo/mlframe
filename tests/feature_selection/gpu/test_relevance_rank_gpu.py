@@ -73,3 +73,19 @@ def test_out_of_memory_block_is_halved_and_scores_are_unchanged(monkeypatch):
     got = mod.relevance_scores(cols, yy)
     assert got == pytest.approx(list(want), rel=1e-12)
     assert sizes[0] == 6 and min(sizes) <= 2
+
+
+def test_short_pool_does_not_abort_the_process_in_the_key_sort():
+    """Under a pool limit that cannot hold the sort of the keys the scoring declines (``None``) instead of aborting inside thrust."""
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe._relevance_rank_gpu import relevance_scores
+
+    rng = np.random.default_rng(3)
+    n = 200000
+    cols = [rng.standard_normal(n).astype(np.float32) for _ in range(2)]
+    yy = rng.standard_normal(n)
+    pool = cp.cuda.MemoryPool()
+    pool.set_limit(size=12 << 20)
+    with cp.cuda.using_allocator(pool.malloc):
+        got = relevance_scores(cols, yy)
+    assert got is None
