@@ -228,7 +228,7 @@ def _edge_positions(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.nd
 
 def _quantile_codes_column_block(cp, n_rows: int) -> int:
     """Columns per launch within what the memory pool can still hand out (at least 4)."""
-    return pool_column_block(cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=4, fallback=16, what="device quantile codes", slack=4.0)
+    return pool_column_block(cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=4, fallback=16, what="device quantile codes", slack=1.5)
 
 
 def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray, method: str = "radix") -> bool:
