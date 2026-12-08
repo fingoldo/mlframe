@@ -40,19 +40,25 @@ def _block_analytic_nulls(n: int, k_z: Any, k_xz: Any, k_yz: Any, k_xyz: Any, qu
     df = k_xyz + int(k_z) - k_xz - int(k_yz)
     nf = float(max(1, n))
     cells = np.maximum(1, k_xyz)
-    applies = (df > 0) & ((nf / cells.astype(np.float64)) >= _min_expected_cell())  # Intentional float64: the chi-square quantile and the cell counts are double, as in the scalar gate
+    applies = (df > 0) & (
+        (nf / cells.astype(np.float64)) >= _min_expected_cell()
+    )  # Intentional float64: the chi-square quantile and the cell counts are double, as in the scalar gate
     if not (_HAVE_CHI2 and analytic_null_enabled() and n >= _cmi_analytic_null_min_n()):
         applies[:] = False
     floor = np.zeros(df.shape, dtype=np.float64)  # Intentional float64: null statistic
     mean = np.zeros(df.shape, dtype=np.float64)  # Intentional float64: null statistic
     if applies.any():
         d = df[applies]
-        floor[applies] = np.maximum(np.asarray(_chi2.ppf(float(_CMI_QUANTILE), d), dtype=np.float64) / (2.0 * nf), 0.0)  # Intentional float64: the chi-square quantile and the cell counts are double, as in the scalar gate
+        floor[applies] = np.maximum(
+            np.asarray(_chi2.ppf(float(_CMI_QUANTILE), d), dtype=np.float64) / (2.0 * nf), 0.0
+        )  # Intentional float64: the chi-square quantile and the cell counts are double, as in the scalar gate
         mean[applies] = d / (2.0 * nf)
     return floor, mean, applies
 
 
-def _block_verdicts(data_dev: Any, data_host: np.ndarray, cols: list, y: np.ndarray, z_col: int, z: Any, seeds: list) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
+def _block_verdicts(
+    data_dev: Any, data_host: np.ndarray, cols: list, y: np.ndarray, z_col: int, z: Any, seeds: list
+) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(cmi, floor, null_mean)`` of the candidate columns ``cols`` given the support column ``z_col``: one batched CMI on the device-resident codes, the
     analytic null of the whole block, the per-pair null only where the analytic one does not apply. ``z`` is the support column ``z_col`` as a contiguous int64 device array, built once per group by :func:`_support_column` (it does not change between the blocks of a group). ``data_host`` is the same (strided) code matrix as ``data_dev``: the
     columns the per-pair null needs are read from it, not copied back from the device (the same column was fetched once per block that met it)."""
@@ -60,7 +66,9 @@ def _block_verdicts(data_dev: Any, data_host: np.ndarray, cols: list, y: np.ndar
     from mlframe.feature_selection.filters._fe_cmi_redundancy_gate import _conditional_perm_null
 
     x = data_dev[:, cols]
-    cmi, k_z, k_xz, k_yz, k_xyz = batched_cmi_gpu(x, y, z, return_cards=True)  # x is a fancy-indexed gather, already C-contiguous (checked for int8/16/32); no second copy
+    cmi, k_z, k_xz, k_yz, k_xyz = batched_cmi_gpu(
+        x, y, z, return_cards=True
+    )  # x is a fancy-indexed gather, already C-contiguous (checked for int8/16/32); no second copy
     floor, mean, applies = _block_analytic_nulls(int(y.shape[0]), k_z, k_xz, k_yz, k_xyz, _CMI_QUANTILE)
     if not applies.all():
         z_h = np.ascontiguousarray(data_host[:, z_col], dtype=np.int64)
@@ -179,6 +187,36 @@ def batched_perm_null_admissions(self: Any, gate_cache: dict, cached_MIs: dict, 
         return {}
 
 
+_CHUNK_CELL_BYTES = 192 << 20  # the gathered candidate codes of one chunk of blocks stay under this many bytes
+
+
+def _verdicts_in_chunks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, blocks: list) -> list:
+    """:func:`_verdicts_for_blocks` over chunks of blocks whose gathered codes fit :data:`_CHUNK_CELL_BYTES`; a chunk the card cannot hold is scored in two halves (the pool released first), so a wide frame no longer
+    sends every pair of the pass through the one-by-one path (1000 columns: one workload of every block ran out of memory and 10993 pairs were scored serially, 79 s).
+    """
+    import cupy as cp
+
+    per_block = int(y.shape[0]) * 64 * 8
+    step = max(1, _CHUNK_CELL_BYTES // max(1, per_block))
+    out: list = []
+
+    def run(chunk: list) -> None:
+        """Score ``chunk``; on a device out-of-memory error split it in two and retry each half."""
+        try:
+            out.extend(_verdicts_for_blocks(data_dev, data_host, y, chunk))
+        except cp.cuda.memory.OutOfMemoryError:
+            if len(chunk) == 1:
+                raise
+            cp.get_default_memory_pool().free_all_blocks()
+            mid = len(chunk) // 2
+            run(chunk[:mid])
+            run(chunk[mid:])
+
+    for c0 in range(0, len(blocks), step):
+        run(blocks[c0 : c0 + step])
+    return out
+
+
 def _score_groups(self: Any, groups: dict, cached_MIs: dict, data: np.ndarray, classes_y: np.ndarray, stride: int) -> dict:
     """The verdicts of every anchor group, one batched CMI per block of candidates."""
     y = np.ascontiguousarray(np.asarray(classes_y, dtype=np.int64)[::stride])
@@ -194,7 +232,7 @@ def _score_groups(self: Any, groups: dict, cached_MIs: dict, data: np.ndarray, c
             block = members[b0 : b0 + _BLOCK_COLUMNS]
             blocks.append((int(anchor), [c for _, c in block], [seed0 + 7919 * int(pair[0]) + int(pair[1]) for pair, _ in block]))
             meta.append((anchor_mi, block))
-    for (anchor_mi, block), (cmi, floor, mean) in zip(meta, _verdicts_for_blocks(data_dev, data_host, y, blocks)):
+    for (anchor_mi, block), (cmi, floor, mean) in zip(meta, _verdicts_in_chunks(data_dev, data_host, y, blocks)):
         for j, (pair, _cand) in enumerate(block):
             obs = float(cmi[j])
             out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= excess_frac * max(anchor_mi, 1e-9))
@@ -245,7 +283,13 @@ def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx:
                 out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= floor[j])
         return out
     except Exception as exc:
-        log_throttle(logger, "_pair_admission_batch.except_172", logging.INFO, "batched asymmetric-synergy relaxation failed (%s); the gate scores the pairs one by one", exc)
+        log_throttle(
+            logger,
+            "_pair_admission_batch.except_172",
+            logging.INFO,
+            "batched asymmetric-synergy relaxation failed (%s); the gate scores the pairs one by one",
+            exc,
+        )
         return {}
 
 
