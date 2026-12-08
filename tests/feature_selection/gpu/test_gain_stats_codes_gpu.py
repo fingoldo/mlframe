@@ -168,3 +168,30 @@ def test_device_plugin_mi_equals_the_host_plugin_mi_of_the_codes(dt, ky):
     assert got[0] > got[1], "the column that drives the labels carries more information than a random one"
     np.testing.assert_allclose(mod.plugin_mi_columns(cols, 10, y, ky), want, rtol=1e-9, atol=1e-12)
     assert mod.plugin_mi_columns_device([np.where(np.arange(n) % 5 == 0, np.nan, cols[0])], 10, y, ky) is None
+
+
+def test_a_block_out_of_device_memory_is_retried_narrower_not_handed_to_the_host(monkeypatch):
+    """The first block of every device pass raises out-of-memory once: the result is the device's (not ``None``) and equals the unconstrained pass."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _gain_stats_codes_gpu as g
+
+    rng = np.random.default_rng(0)
+    cols = [rng.standard_normal(3000).astype(np.float32) for _ in range(12)]
+    y = rng.integers(0, 2, 3000)
+    want = g.plugin_mi_columns_device(cols, 10, y, 2)
+    assert want is not None
+    real = g._codes_of_block
+    state = {"fired": False}
+
+    def flaky(cp_, x, bins, **kw):
+        """Fails the first call with an out-of-memory error, then behaves as the real one."""
+        if not state["fired"]:
+            state["fired"] = True
+            raise cp.cuda.memory.OutOfMemoryError(1, 1)
+        return real(cp_, x, bins, **kw)
+
+    monkeypatch.setattr(g, "_codes_of_block", flaky)
+    got = g.plugin_mi_columns_device(cols, 10, y, 2)
+    assert got is not None
+    np.testing.assert_allclose(got, want)

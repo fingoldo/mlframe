@@ -156,10 +156,16 @@ def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Opti
                 o[j] = quantile_codes(x[j], b)
         idx = np.flatnonzero(finite_cols)
         width = _block_width(cp, n, int(idx.size), int(x.dtype.itemsize)) if idx.size else 1
-        for c0 in range(0, int(idx.size), width):
-            sel = idx[c0 : c0 + width]
+        from ._device_blocks import run_column_blocks
+
+        def block_work(lo: int, hi: int) -> None:
+            """The codes of the finite columns ``idx[lo:hi]``; a block that runs out of device memory is retried at half the width instead of leaving every column to the host."""
+            sel = idx[lo:hi]
             for o, got in zip(outs, _codes_of_block(cp, np.ascontiguousarray(x[sel]), bin_list)):
                 o[sel] = got
+
+        if idx.size:
+            run_column_blocks(cp, int(idx.size), width, block_work)
         return outs
     except Exception as exc:
         log_throttle(logger, "gain_stats_codes_gpu_device_quantile_codes_failed", logging.WARNING, "device quantile codes failed (%s: %s); host form", type(exc).__name__, exc)
@@ -204,9 +210,14 @@ def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, e
         ev, od = cp.asarray(even_idx), cp.asarray(odd_idx)
         out = np.empty(k, dtype=np.float64)  # Intentional float64: the statistic is compared with a threshold
         width = _block_width(cp, n, k, int(x.dtype.itemsize))
-        for c0 in range(0, k, width):
-            codes = _codes_of_block(cp, np.ascontiguousarray(x[c0 : c0 + width]), [int(bins)], on_device=True)[0]
-            out[c0 : c0 + width] = cp.asnumpy(_main_effect_z(cp, codes, t_dev, ev, od, int(bins), float(base)))
+        from ._device_blocks import run_column_blocks
+
+        def block_work(lo: int, hi: int) -> None:
+            """The statistic of the columns ``lo:hi``; a block that runs out of device memory is retried at half the width instead of leaving every column to the host."""
+            codes = _codes_of_block(cp, np.ascontiguousarray(x[lo:hi]), [int(bins)], on_device=True)[0]
+            out[lo:hi] = cp.asnumpy(_main_effect_z(cp, codes, t_dev, ev, od, int(bins), float(base)))
+
+        run_column_blocks(cp, k, width, block_work)
         return out
     except Exception as exc:
         log_throttle(logger, "gain_stats_codes_gpu_device_main_effect_statistics_failed", logging.WARNING, "device main-effect statistics failed (%s: %s); host form", type(exc).__name__, exc)
@@ -252,9 +263,14 @@ def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.
         y_dev = cp.asarray(np.asarray(y_codes, dtype=np.int64))
         out = np.empty(k, dtype=np.float64)  # Intentional float64: the statistic ranks columns
         width = _block_width(cp, n, k, int(x.dtype.itemsize))
-        for c0 in range(0, k, width):
-            codes = _codes_of_block(cp, np.ascontiguousarray(x[c0 : c0 + width]), [int(bins)], on_device=True)[0]
-            out[c0 : c0 + width] = cp.asnumpy(_plugin_mi_of_device_codes(cp, codes, int(bins), y_dev, int(ky)))
+        from ._device_blocks import run_column_blocks
+
+        def block_work(lo: int, hi: int) -> None:
+            """The plug-in MI of the columns ``lo:hi``; a block that runs out of device memory is retried at half the width instead of leaving every column to the host."""
+            codes = _codes_of_block(cp, np.ascontiguousarray(x[lo:hi]), [int(bins)], on_device=True)[0]
+            out[lo:hi] = cp.asnumpy(_plugin_mi_of_device_codes(cp, codes, int(bins), y_dev, int(ky)))
+
+        run_column_blocks(cp, k, width, block_work)
         return out
     except Exception as exc:
         log_throttle(logger, "gain_stats_codes_gpu_device_plugin_mi_failed", logging.WARNING, "device plug-in MI of quantile codes failed (%s: %s); host form", type(exc).__name__, exc)
