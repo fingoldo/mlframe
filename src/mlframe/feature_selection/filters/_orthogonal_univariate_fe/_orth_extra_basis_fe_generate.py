@@ -376,10 +376,40 @@ def _adaptive_cols_by_relevance(X, cols, y, max_adaptive_cols):
     from .._edge_pool import map_on_edge_pool
 
     # the columns are independent (a sort of 50k rows each: 5 s for 1000 columns on one thread), so they are scored on the edge-jobs pool and folded in column order
-    scored = map_on_edge_pool(lambda c: _relevance_score(X, c, rows, yy), list(cols))
+    scored = _device_relevance_scores(X, cols, rows, yy)
+    if scored is None:
+        scored = map_on_edge_pool(lambda c: _relevance_score(X, c, rows, yy), list(cols))
     scores = {c: score for c, score in zip(cols, scored) if score is not None}
     ranked = sorted(scores, key=lambda c: -scores[c])
     return set(ranked[: int(max_adaptive_cols)])
+
+
+def _device_relevance_scores(X, cols, rows, yy) -> "list | None":
+    """The scores of ``cols`` in column order (``None`` for a column the host skips), computed together on the device when the swept verdict says so; ``None`` when the host scores them."""
+    if np.dtype(_crit_np_dtype()) != np.float32:
+        return None
+    from ._relevance_rank_gpu import relevance_scores, use_device_relevance
+
+    if not use_device_relevance(len(rows), len(cols)):
+        return None
+    from .._edge_pool import map_on_edge_pool
+
+    def gather(c):
+        """The column on ``rows``, or ``None`` for an absent, non-numeric or non-finite column (the host skips these)."""
+        if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
+            return None
+        x = np.asarray(X[c].to_numpy(), dtype=np.float32)[rows]
+        return x if np.isfinite(x).all() else None
+
+    xs = map_on_edge_pool(gather, list(cols))
+    live = [i for i, x in enumerate(xs) if x is not None]
+    got = relevance_scores([xs[i] for i in live], yy) if live else np.empty(0)
+    if got is None:
+        return None
+    out: list = [None] * len(xs)
+    for i, v in zip(live, got):
+        out[i] = float(v)
+    return out
 
 
 def _relevance_score(X, c, rows, yy) -> "float | None":

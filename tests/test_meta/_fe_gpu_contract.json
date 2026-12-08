@@ -244,6 +244,7 @@
     "_ratio_delta_screen_gpu",
     "_relaxmrmr_pair_gpu",
     "_relaxmrmr_pair_loop",
+    "_relevance_rank_gpu",
     "_residual_rescue_fe",
     "_residual_rescue_fe_twin_gpu",
     "_residual_rescue_gpu",
