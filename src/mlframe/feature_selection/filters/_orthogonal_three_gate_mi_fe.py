@@ -710,7 +710,9 @@ def _cmi_gate_scores(
     # Build the support joint key. Batched via _quantile_bin_batched - one np.quantile call
     # per matrix instead of one per column; bit-identical to the scalar _quantile_bin loop (see that
     # function's docstring for the verified-equivalence note).
-    sup_mat = current_support.to_numpy(dtype=np.float64)  # Intentional float64: support matrix for the CMI statistic
+    # float32 support columns stay float32 (the same values, coded on the device like the engineered block below); anything else is widened as before
+    sup_f32 = all(dt == np.float32 for dt in current_support.dtypes)
+    sup_mat = current_support.to_numpy(dtype=np.float32 if sup_f32 else np.float64)  # Intentional float64: support matrix for the CMI statistic (float32 columns stay float32)
     sup_bins_mat = _quantile_bin_batched(sup_mat, nbins)
     sup_bins = [np.ascontiguousarray(sup_bins_mat[:, j]) for j in range(sup_bins_mat.shape[1])]
     z_joint, _ = _renumber_joint(*sup_bins)
