@@ -131,14 +131,23 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
         out = np.empty(count)
         kern = _MODULE.get(cp).get_function("bin_moments")
-        for s in range(0, count, per_block):
+        s = 0
+        while s < count:
             e = min(count, s + per_block)
-            keys = _sorted_keys(cp, block_of(s, e))
-            score = cp.empty(e - s, dtype=cp.float64)
-            kern(
-                (e - s,), (_THREADS,), (keys, y_dev, score, np.int32(n))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            out[s:e] = cp.asnumpy(score)
+            try:
+                keys = _sorted_keys(cp, block_of(s, e))
+                score = cp.empty(e - s, dtype=cp.float64)
+                kern(
+                    (e - s,), (_THREADS,), (keys, y_dev, score, np.int32(n))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                out[s:e] = cp.asnumpy(score)
+            except cp.cuda.memory.OutOfMemoryError:
+                if per_block == 1:
+                    raise
+                cp.get_default_memory_pool().free_all_blocks()
+                per_block = max(1, per_block // 2)  # the card holds less than the budget assumed: the same columns again in smaller blocks
+                continue
+            s = e
         return out
     except Exception as exc:
         logger.warning("relevance ranking: device scoring failed (%s: %s); the columns score on the host", type(exc).__name__, exc)
