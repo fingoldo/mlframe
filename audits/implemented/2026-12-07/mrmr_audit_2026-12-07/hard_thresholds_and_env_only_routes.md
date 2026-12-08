@@ -30,8 +30,8 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 | Site | Variable | Default |
 |---|---|---|
 | `_mdlp_gpu_presort` | `MLFRAME_MDLP_GPU_PRESORT` | off, opt-in |
-| `_usability_gpu` | `MLFRAME_FE_GPU_USABILITY` | off until "a host has verified" it |
-| `_cluster_hierarchy` | `MLFRAME_SU_QUANTISE_GPU` | off (`n >= 0 and p >= 0` is always true) |
+| `_usability_gpu` | `MLFRAME_FE_GPU_USABILITY` | off until "a host has verified" it; open: the verification is a per-host equivalence check, which is exactly what `host_device_sweep` does, so the gate should become a swept entry (not done: needs the twin's tolerance against the host scorer decided first) |
+| `_cluster_hierarchy` | `MLFRAME_SU_QUANTISE_GPU` | off by measurement: host wins at 100000 x 100 (0.24 s against 0.44 s) and 300000 x 100 (0.88 s against 1.25 s); the `n >= 0 and p >= 0` clause is a placeholder for a shape where the device wins, none measured yet (the SU quantiser runs once per hierarchy build) |
 | `_unary_credit_logit` | `MLFRAME_FE_CREDIT_GPU` | on, no size gate |
 | `_hinge_detect_gpu_resident` | `MLFRAME_FE_HINGE_GPU` | on, no size gate |
 | `_orthogonal_univariate_fe/__init__` | `MLFRAME_UNIVARIATE_CELLS_DEVICE` | on, no size gate |
