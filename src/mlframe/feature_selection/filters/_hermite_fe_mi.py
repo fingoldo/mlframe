@@ -177,6 +177,38 @@ def _get_fused_mi_term():
     return _FUSED_MI_TERM
 
 
+try:
+    from numba import njit as _njit, prange as _prange
+
+    @_njit(parallel=True, cache=True)
+    def _offset_dwarfs_spread_njit(x, ratio, tiny):  # pragma: no cover - numba
+        """Whether any column of ``x`` has ``|mean| > ratio * max(std, tiny)``; float64 accumulators, two passes per column, no float64 copy of ``x``."""
+        n, k = x.shape
+        nb = 64
+        step = (n + nb - 1) // nb
+        sums = np.zeros((nb, k))
+        for b in _prange(nb):
+            for i in range(b * step, min(n, (b + 1) * step)):
+                for j in range(k):
+                    sums[b, j] += x[i, j]
+        mean = sums.sum(axis=0) / n
+        ssq = np.zeros((nb, k))
+        for b in _prange(nb):
+            for i in range(b * step, min(n, (b + 1) * step)):
+                for j in range(k):
+                    d = x[i, j] - mean[j]
+                    ssq[b, j] += d * d
+        std = np.sqrt(ssq.sum(axis=0) / n)
+        flags = np.zeros(k, dtype=np.uint8)
+        for j in range(k):
+            if abs(mean[j]) > ratio * max(std[j], tiny):
+                flags[j] = 1
+        return flags.any()
+
+except ImportError:  # pragma: no cover
+    _offset_dwarfs_spread_njit = None
+
+
 def _binning_dtype(X_cols: np.ndarray):
     """The dtype the rank binning runs in: the criterion float, unless a column's offset dwarfs its spread.
 
@@ -184,14 +216,14 @@ def _binning_dtype(X_cols: np.ndarray):
     columns are binned in double; ordinary columns keep the float32 criterion dtype, so the common case stays fast.
     """
     if isinstance(X_cols, np.ndarray) and X_cols.size:
-        x = np.asarray(
-            X_cols, dtype=np.float64  # Intentional float64: double-precision variant: the statistic needs the full mantissa
-        )  # Intentional float64: columns with a large offset are binned in double so the edges are not lost to float32 rounding
+        if _offset_dwarfs_spread_njit is not None and X_cols.ndim == 2 and X_cols.dtype in (np.float32, np.float64):
+            if _offset_dwarfs_spread_njit(X_cols, 1000.0, float(np.finfo(np.float64).tiny)):
+                return np.float64
+            return crit_float_dtype()
+        x = np.asarray(X_cols, dtype=np.float64)  # Intentional float64: columns with a large offset are binned in double so the edges are not lost to float32 rounding
         spread = x.std(axis=0)
         offset = np.abs(x.mean(axis=0))
-        if np.any(
-            offset > 1000.0 * np.maximum(spread, np.finfo(np.float64).tiny)  # Intentional float64: double-precision tiny: the offset-to-spread test runs in float64 arithmetic as on the host
-        ):  # Intentional float64: columns with a large offset are binned in double so the edges are not lost to float32 rounding
+        if np.any(offset > 1000.0 * np.maximum(spread, np.finfo(np.float64).tiny)):  # Intentional float64: offset-to-spread test in float64 as on the host
             return np.float64
     return crit_float_dtype()
 
