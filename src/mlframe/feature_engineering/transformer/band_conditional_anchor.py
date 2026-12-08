@@ -140,7 +140,7 @@ def _align_band_blocks(all_anchors: np.ndarray, reference_raw: np.ndarray, scale
     for start in range(0, all_anchors.shape[0], anchors_per_band):
         block = slice(start, start + anchors_per_band)
         aligned[block] = align_anchors(all_anchors[block], reference_raw[block], scaler)
-    return aligned
+    return np.asarray(aligned)
 
 
 def compute_band_conditional_anchor_features(

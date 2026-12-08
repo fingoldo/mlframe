@@ -119,6 +119,8 @@ def _predict_fn(model: Any) -> _ScalarPredictor:
     def proba_column(arr: np.ndarray) -> Optional[np.ndarray]:
         """Positive-class probability column, or ``None`` when the shape/error signals a fallback to ``predict``."""
         # A bound ``predict_proba`` is not proof the model is a classifier: mlframe's PartialFitESWrapper always defines the method and only raises at CALL time when wrapping a regressor (no predict_proba / decision_function underneath). Treat that raise like the multiclass case -> return None so the caller falls back to predict, instead of failing the whole PDP/ICE diagnostic.
+        if proba is None:
+            return None
         try:
             p = np.asarray(proba(arr))
         except (AttributeError, NotImplementedError, TypeError) as _exc:

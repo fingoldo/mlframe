@@ -30,4 +30,4 @@ def alignment_permutation(anchors_raw: np.ndarray, reference_raw: np.ndarray) ->
 
 def align_anchors(anchors: np.ndarray, reference_raw: np.ndarray, scaler: Optional[Any] = None) -> np.ndarray:
     """Reorder ``anchors`` (standardized by ``scaler`` when given) so row ``j`` is the cluster matching reference anchor ``j``."""
-    return anchors[alignment_permutation(anchors_to_raw(anchors, scaler), reference_raw)]
+    return np.asarray(anchors[alignment_permutation(anchors_to_raw(anchors, scaler), reference_raw)])

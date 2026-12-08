@@ -147,7 +147,7 @@ def permutation_mi_bias(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = P
     key = (c.shape[0], int(reps), int(seed), hashlib.blake2b(c.tobytes() + b"|" + yy.tobytes(), digest_size=16).digest())
     hit = _PERMUTATION_BIAS_MEMO.get(key)
     if hit is not None:
-        return hit
+        return float(hit)
     value = _permutation_mi_bias_uncached(c, yy, reps=reps, seed=seed)
     if len(_PERMUTATION_BIAS_MEMO) >= _PERMUTATION_BIAS_MEMO_MAX:
         _PERMUTATION_BIAS_MEMO.clear()

@@ -54,7 +54,7 @@ def _bin_calibration_errors(counts, mass, true_mass, pred_mass, nbins, use_weigh
         cal_mae = np.sum(diffs * bw)
         cal_std = np.sqrt(np.sum(((diffs - cal_mae) ** 2) * bw))
         return cal_mae, cal_std, n_nonempty
-    cal_mae = 0.0
+    cal_mae = np.float64(0.0)
     for b in range(n_scored):
         cal_mae += abs(freqs_pred[b] - freqs_true[b])
     cal_mae /= n_scored

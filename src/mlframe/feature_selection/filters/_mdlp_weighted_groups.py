@@ -248,14 +248,15 @@ def _group_bounds_dispatch(counts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def _grouped_best_split_dispatch(counts: np.ndarray, lo_arr: np.ndarray, hi_arr: np.ndarray, min_split_size: int) -> tuple[int, float, int]:
     """Grouped best split dispatch."""
     if _use_jit_kernels():
-        return _grouped_best_split_njit(counts, lo_arr, hi_arr, min_split_size)
+        k_best, gain, n_left = _grouped_best_split_njit(counts, lo_arr, hi_arr, min_split_size)
+        return int(k_best), float(gain), int(n_left)
     return _grouped_best_split_numpy(counts, lo_arr, hi_arr, min_split_size)
 
 
 def _unit_permutation_null_dispatch(*args) -> np.ndarray:
     """Unit permutation null dispatch."""
     if _use_jit_kernels():
-        return _unit_permutation_null_njit(*args)
+        return np.asarray(_unit_permutation_null_njit(*args))
     return _unit_permutation_null_numpy(*args)
 
 

@@ -28,11 +28,11 @@ def quantile_bin_numpy(x: np.ndarray, n_bins: int) -> np.ndarray:
     if n == 0:
         return np.empty(0, dtype=np.int32)
     xc = np.ascontiguousarray(x)
-    key = (hashlib.blake2b(xc.view(np.uint8), digest_size=16).digest(), int(n_bins), str(xc.dtype), int(n))
+    key = (hashlib.blake2b(xc.view(np.uint8).data, digest_size=16).digest(), int(n_bins), str(xc.dtype), int(n))
     with _BIN_CACHE_LOCK:
         hit = _BIN_CACHE.get(key)
     if hit is not None:
-        return hit.copy()
+        return np.array(hit, copy=True)
     out = _quantile_bin_numpy_uncached(xc, n_bins)
     with _BIN_CACHE_LOCK:
         if len(_BIN_CACHE) >= _BIN_CACHE_MAX:

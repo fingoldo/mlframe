@@ -232,7 +232,7 @@ def _sum_only_count_snapshots(
     The exact integer counts tell an empty window (equal counts) from real cancellation, so a sum-only request does not send every empty window
     through the per-row repair loop.
     """
-    count_only = {col: ["count"] for col, fns in agg_funcs.items() if "sum" in fns and "count" not in fns}
+    count_only: Dict[str, Sequence[str]] = {col: ["count"] for col, fns in agg_funcs.items() if "sum" in fns and "count" not in fns}
     if not count_only:
         return None
     upper = leakage_safe_aggregate(history_df, entity_col=entity_col, time_col=time_col, as_of=upper_query, agg_funcs=count_only, query_entity_col=query_entity_col)

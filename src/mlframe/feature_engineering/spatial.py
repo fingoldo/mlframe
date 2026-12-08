@@ -484,6 +484,7 @@ def knn_within_bucket_aggregate(
             )
         else:
             if query_is_ref:
+                assert self_pos is not None  # query_is_ref built self_pos above
                 compact_indices, compact_dist = _drop_self_match(indices, distances, k, _bucket_self_index(self_pos, ref_bucket, b, q_idx))
             else:
                 compact_indices = indices[:, :k]

@@ -323,9 +323,13 @@ def _fit_step1_strict_no_op(self, st, df, train_idx):
             # surviving columns, and hence the MI baseline and mi_gain, match the eager path's.
             _lazy_names = [st._usable_features_list[i] for i in _surviving_orig_idx]
             _rows_screen = st.train_idx_screen
+            def _lazy_column(j: int, _names: list = _lazy_names, _rows: Any = _rows_screen) -> np.ndarray:
+                """Read lazy column ``j`` from the frame for the carry-test (loop variables bound as defaults)."""
+                return _extract_column_array(df, _names[j], rows=_rows)
+
             _carry_keep = base_carrying_keep_mask(
                 None, base_screen, nbins=int(self.config.mi_nbins), n_cols=len(_lazy_names),
-                column=lambda j, _names=_lazy_names, _rows=_rows_screen: _extract_column_array(df, _names[j], rows=_rows),
+                column=_lazy_column,
             )
             if _carry_keep.any() and not _carry_keep.all():
                 if st._x_prebinned is not None:

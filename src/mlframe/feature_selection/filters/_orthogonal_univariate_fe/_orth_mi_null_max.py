@@ -123,7 +123,7 @@ def _mi_from_codes_rows(codes: np.ndarray, y: np.ndarray, n_bins: int) -> np.nda
 
     if numba.config.DISABLE_JIT:
         return _mi_from_codes_rows_numpy(codes, y, n_bins)
-    return _mi_from_codes_rows_njit(codes, y, n_bins)
+    return np.asarray(_mi_from_codes_rows_njit(codes, y, n_bins))
 
 
 def _imbalance_weighting_on() -> bool:

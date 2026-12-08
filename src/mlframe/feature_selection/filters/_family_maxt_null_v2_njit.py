@@ -229,7 +229,7 @@ def _family_null_max_bitsets_classes_numpy(bits: np.ndarray, n_x: np.ndarray, cl
         s = np.where(ok[None, :], s + table[rest], s)
     mi = (((s + nlogn) - c_a[None, :]) - c_b) / n
     mi = np.where(np.isnan(mi), -np.inf, mi)
-    return np.maximum(mi.max(axis=1), 0.0)
+    return np.asarray(np.maximum(mi.max(axis=1), 0.0))
 
 
 @njit(cache=True, parallel=True, nogil=True)

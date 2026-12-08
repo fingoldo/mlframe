@@ -531,6 +531,7 @@ def base_carrying_keep_mask(
 
     # ``column(j)`` reads one column as floats without a full matrix (the lazy path has no float plane); the eager path indexes the matrix.
     if column is None:
+        assert x_matrix is not None  # the eager path always passes the matrix
         n_cols = x_matrix.shape[1]
         read = lambda j: x_matrix[:, j]  # noqa: E731 -- a one-line column reader is clearer than a def here
     else:

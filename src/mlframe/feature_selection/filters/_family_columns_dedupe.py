@@ -102,7 +102,7 @@ def _same_partition_dispatch(cols: np.ndarray, rep: np.ndarray, n_codes: int) ->
     """The njit verdict, or the vectorised numpy one when numba is disabled (both return the same bool)."""
     if numba_config.DISABLE_JIT:
         return _same_partition_numpy(cols, rep)
-    return _same_partition_as_representative(cols, rep, n_codes)
+    return bool(_same_partition_as_representative(cols, rep, n_codes))
 
 
 def unique_columns(cols: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
