@@ -34,8 +34,8 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 | `_cluster_hierarchy` | `MLFRAME_SU_QUANTISE_GPU` | off by measurement: host wins at 100000 x 100 (0.24 s against 0.44 s) and 300000 x 100 (0.88 s against 1.25 s); the `n >= 0 and p >= 0` clause is a placeholder for a shape where the device wins, none measured yet (the SU quantiser runs once per hierarchy build) |
 | `_unary_credit_logit` | `MLFRAME_FE_CREDIT_GPU` | switch only: whether a call uses the device is the swept `_unary_credit_logit_cuda.backend_choice`; nothing to convert |
 | `_hinge_detect_gpu_resident` | `MLFRAME_FE_HINGE_GPU` | on under the strict-resident path only (auto from 100000 rows). Measured per column, host against device (same taus): 4000 rows 3.7 / 30.6 ms, 30000 19 / 31, 100000 68 / 49, 300000 243 / 67 (a column with no kink: 100000 13 / 12 ms, 300000 53 / 22). The crossover sits at the auto-strict row floor, so the gate is already where the measurement puts it; a forced strict run at small n pays up to 8x per column, which is the forced contract |
-| `_orthogonal_univariate_fe/__init__` | `MLFRAME_UNIVARIATE_CELLS_DEVICE` | on, no size gate |
-| `_permutation_null_pair_resident` | `MLFRAME_FE_PAIR_MAXT_PERM_NULL_GPU` | on; `n_pairs` "no longer gate" |
+| `_orthogonal_univariate_fe/__init__` | `MLFRAME_UNIVARIATE_CELLS_DEVICE` | diagnostic opt-out only: whether the device pass runs is the swept `fe_basis_cells_device` (`use_device_cells`); the switch only decides whether the routed columns' cells are built in that same pass; nothing to convert |
+| `_permutation_null_pair_resident` | `MLFRAME_FE_PAIR_MAXT_PERM_NULL_GPU` | gated by the VRAM cushion and the shared strict floor `fe_gpu_strict_enabled(n, p=n_pairs)` (see the STRICT-only section); no sweep of its own |
 | `_sort_backend_ktc.use_torch_sort` | `MLFRAME_DEVICE_SORT_BACKEND` | torch off: one in-fit measurement (334 s against 253 s) replaced the swept verdict |
 
 ## Gates that were STRICT-only and are fixed
