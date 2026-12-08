@@ -8,13 +8,14 @@ from mlframe.feature_selection.filters._fe_device_scheduler import MIN_STAGE_BUD
 from tests._cuda_require import require_free_vram
 
 GB = 1 << 30
+CUSHION = 256 << 20
 
 
 def test_single_device_splits_usable_memory_by_weight():
-    """Three stages on one 4 GB card with a 1 GB cushion: budgets follow the weights and sum to the usable memory."""
+    """Three stages on one 4 GB card with the default 256 MB cushion: budgets follow the weights and sum to the usable memory."""
     slots = plan_stage_slots([30.0, 10.0, 20.0], facts=[(0, 4 * GB, 6)])
     assert [s.device_id for s in slots] == [0, 0, 0]
-    assert sum(s.budget_bytes for s in slots) <= 3 * GB
+    assert sum(s.budget_bytes for s in slots) <= 4 * GB - CUSHION
     assert slots[0].budget_bytes > slots[2].budget_bytes > slots[1].budget_bytes
 
 
@@ -24,12 +25,12 @@ def test_heterogeneous_devices_put_the_heavy_stage_on_the_larger_card():
     slots = plan_stage_slots([34.0, 19.0, 12.0], facts=facts)
     assert slots[0].device_id == 1
     for dev, free_b, _s in facts:
-        assert sum(s.budget_bytes for s in slots if s.device_id == dev) <= free_b - GB
+        assert sum(s.budget_bytes for s in slots if s.device_id == dev) <= free_b - CUSHION
 
 
 def test_a_starved_plan_is_refused():
     """With less usable memory than the minimum budget per stage the planner returns None, so the cascade stays sequential."""
-    assert plan_stage_slots([1.0, 1.0, 1.0], facts=[(0, GB + (300 << 20), 6)]) is None
+    assert plan_stage_slots([1.0, 1.0, 1.0], facts=[(0, CUSHION + (500 << 20), 6)]) is None
     assert plan_stage_slots([1.0], facts=[]) is None
     assert plan_stage_slots([], facts=[(0, 4 * GB, 6)]) == []
 
@@ -86,7 +87,7 @@ def test_light_stage_gets_the_minimum_before_the_weighted_split():
     assert slots is not None and len(slots) == 3
     assert min(s.budget_bytes for s in slots) >= MIN_STAGE_BUDGET_BYTES
     assert slots[0].budget_bytes > slots[1].budget_bytes > slots[2].budget_bytes
-    assert sum(s.budget_bytes for s in slots) <= int(2.4 * GB) - GB
+    assert sum(s.budget_bytes for s in slots) <= int(2.4 * GB) - CUSHION
 
 
 def test_pool_cached_blocks_count_as_free(monkeypatch):
