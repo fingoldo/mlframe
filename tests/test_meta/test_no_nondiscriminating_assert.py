@@ -60,6 +60,7 @@ import orjson
 import pytest
 from py_ci_shared.nondiscriminating_shapes import SHAPE_HELP, shape_reasons
 
+from tests.test_meta import _memory_governor as governor
 from tests.test_meta._shared_ast_cache import parsed_ast, source_text, walk_statements
 
 _TESTS_DIR = Path(__file__).resolve().parent.parent
@@ -75,6 +76,8 @@ def _refresh_requested() -> bool:
     return "--refresh-nondiscriminating-assert-baseline" in sys.argv
 
 
+# An entry keeps its function (and so its module's tree) alive, hence the charge per node rather than per pointer.
+_KEEP_BYTES_PER_NODE = 280
 _OWN_NODES: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
 
 
@@ -91,12 +94,15 @@ def _own_nodes(func: ast.AST) -> list[ast.AST]:
         nodes.append(node)
         if not isinstance(node, _FUNC_NODES):
             stack.extend(ast.iter_child_nodes(node))
-    _OWN_NODES[id(func)] = (func, nodes)
+    if governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):
+        _OWN_NODES[id(func)] = (func, nodes)
     return nodes
 
 
 _STATEMENT_KINDS = (ast.stmt, ast.excepthandler, ast.match_case)
 _OWN_STATEMENTS: dict[int, tuple[ast.AST, list[ast.AST]]] = {}
+governor.register(_OWN_NODES.clear)
+governor.register(_OWN_STATEMENTS.clear)
 
 
 def _own_statements(func: ast.AST) -> list[ast.AST]:
@@ -114,7 +120,8 @@ def _own_statements(func: ast.AST) -> list[ast.AST]:
         nodes.append(node)
         if not isinstance(node, _FUNC_NODES):
             stack.extend(c for c in ast.iter_child_nodes(node) if isinstance(c, _STATEMENT_KINDS))
-    _OWN_STATEMENTS[id(func)] = (func, nodes)
+    if governor.may_keep(_KEEP_BYTES_PER_NODE * len(nodes)):
+        _OWN_STATEMENTS[id(func)] = (func, nodes)
     return nodes
 
 
