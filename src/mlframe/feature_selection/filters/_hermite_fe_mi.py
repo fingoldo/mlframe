@@ -638,6 +638,10 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         # 2 cached imports + 2 env reads + gpu_globally_disabled + shape) = 10.1 us/call -> 0.075% at the real
         # ~157-call F2 count; full-vs-njit A/B aggregate -0.78% (noise). COMPUTE-FLOOR: no wrapper/wasted-work/hoist
         # win here; see _benchmarks/bench_plugin_mi_batch_dispatch_overhead.py for the numbers.
+        from ._plugin_mi_batch_ktc import use_device_plugin_mi_batch
+
+        if X_cols.ndim == 2 and use_device_plugin_mi_batch(int(X_cols.shape[0]), int(X_cols.shape[1])):
+            return np.asarray(_plugin_mi_classif_batch_cuda(X_cols, y, n_bins))
         return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
 
 

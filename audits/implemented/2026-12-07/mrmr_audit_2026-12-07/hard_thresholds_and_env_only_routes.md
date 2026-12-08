@@ -50,3 +50,5 @@ None of these is a plain STRICT switch. Each calls `fe_gpu_strict_enabled(n=, p=
 
 Fixed to the host njit route. Isolated: device 0.065 s vs njit 0.109 s (100000x64), 0.303 vs 0.528 s (100000x300), 0.089 vs 0.168 s (30000x300).
 In the 100000x500 fit: njit TOTAL_WALL 130.9 s, GPU_UTIL 34.6%; `MLFRAME_MI_BACKEND=cuda` 129.5 s, 34.9%. No in-fit gain, so the route stays njit; the switch stays as the non-default override.
+
+Update 2026-12-08 (later): the route is now the swept `plugin_mi_batch_backend` (`_plugin_mi_batch_ktc.py`; device from the first swept cell on this card). Alternated in-fit runs at 100000 x 500: forced cuda 121.4 and 120.5 s against njit 123.1 s; shipped route 120.9 and 120.8 s against njit 121.8 s. The earlier no-gain reading (129.5 against 130.9 s) was inside the run-to-run spread; two alternated pairs hold the 1 to 2.5 s gain. `MLFRAME_MI_BACKEND=njit|cuda` still forces a side.
