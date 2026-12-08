@@ -218,6 +218,16 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_batched_joint_hist2_i32_smem_u8_v2",
         ("int64",),
     ),
+    "fe_batched_mi_cmi_hist.batched_joint_hist2_i32_smem_u8_v3": (
+        "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
+        "kernel_batched_joint_hist2_i32_smem_u8_v3",
+        ("int64",),
+    ),
+    "fe_batched_mi_cmi_hist.batched_joint_hist2_i32_smem_u8_v4": (
+        "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
+        "kernel_batched_joint_hist2_i32_smem_u8_v4",
+        ("int64",),
+    ),
     "fe_batched_mi_cmi_hist.batched_joint_hist1_i32_u8": (
         "mlframe.feature_selection.filters._fe_batched_mi_cmi_hist",
         "kernel_batched_joint_hist1_i32_u8",
