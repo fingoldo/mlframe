@@ -165,7 +165,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 def _yy(n: int) -> np.ndarray:
     """The centred fixed target of the sweep."""
     y = np.random.default_rng(1).standard_normal(n)
-    return y - y.mean()
+    return np.asarray(y - y.mean(), dtype=np.float64)
 
 
 def _sweep_host(x):

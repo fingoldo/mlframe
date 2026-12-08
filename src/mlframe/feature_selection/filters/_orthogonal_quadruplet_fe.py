@@ -117,7 +117,7 @@ def _product4_clean(h_a: np.ndarray, h_b: np.ndarray, h_c: np.ndarray, h_d: np.n
     """The cleaned four-leg product: fused when the legs are one-dimensional of one float width, else the numpy chain."""
     if h_a.ndim == 1 and h_a.dtype.kind == "f" and h_a.dtype == h_b.dtype == h_c.dtype == h_d.dtype and h_a.shape == h_b.shape == h_c.shape == h_d.shape:
         return np.asarray(_product4_clean_njit(h_a, h_b, h_c, h_d))
-    return np.nan_to_num(h_a * h_b * h_c * h_d, nan=0.0, posinf=0.0, neginf=0.0)
+    return np.asarray(np.nan_to_num(h_a * h_b * h_c * h_d, nan=0.0, posinf=0.0, neginf=0.0))
 
 
 def _emit_quadruplet_products(out_cols, cache, x_i, x_j, x_k, x_l, basis_i, basis_j, basis_k, basis_l, col_i, col_j, col_k, col_l, min_d, max_d):

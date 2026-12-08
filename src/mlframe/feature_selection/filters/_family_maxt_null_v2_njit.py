@@ -223,7 +223,7 @@ def _family_null_max_bitsets_classes_numpy(bits: np.ndarray, n_x: np.ndarray, cl
         ok = valid[:, a]  # (k,)
         rest = np.broadcast_to(px[:, a].astype(np.int64), (b_count, k)).copy()
         for c in range(n_y - 1):
-            cnt = np.bitwise_count(x[None, :, :] & cls_all[:, c, :][:, None, :]).sum(axis=2).astype(np.int64)  # (B, k)
+            cnt = np.bitwise_count(x[None, :, :] & cls_all[:, c, :][:, None, :]).sum(axis=2).astype(np.int64)  # type: ignore[attr-defined]  # (B, k)
             s = np.where(ok[None, :], s + table[cnt], s)
             rest -= cnt
         s = np.where(ok[None, :], s + table[rest], s)

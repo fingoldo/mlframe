@@ -233,7 +233,7 @@ def gather_binary_stream(yr_b: np.ndarray, order_row: np.ndarray, ys: np.ndarray
         if v != prev:
             trans += 1
         prev = v
-    return ones, trans
+    return int(ones), trans
 
 
 @njit(cache=True, nogil=True)
