@@ -72,3 +72,26 @@ def test_continuous_ksg_sorts_go_through_the_guarded_wrappers(monkeypatch):
     y = (X[:, 0] + 0.2 * rng.standard_normal(600)).astype(np.float32)
     mod.mi_cc_columns_gpu(X, y, 3, _psi_table(700))
     assert seen.count("argsort") == 2 and seen.count("sort") == 1
+
+
+def test_the_cache_verdict_decides_the_device_route_and_the_cell_bound_is_the_fallback(monkeypatch):
+    """``_device_wanted`` follows the swept ``ksg_cc_backend`` verdict; without an entry the fixed cell bound answers."""
+    from mlframe.feature_selection.filters import _ksg_cc_fast as fast
+
+    class _Spec:
+        """A cache entry that answers a fixed side."""
+
+        def __init__(self, side):
+            """Remember the side."""
+            self.side = side
+
+        def choose(self, **_dims):
+            """The fixed side."""
+            return self.side
+
+    monkeypatch.setattr(fast, "_SPEC", _Spec("device"))
+    assert fast._device_wanted(10) is True
+    monkeypatch.setattr(fast, "_SPEC", _Spec("host"))
+    assert fast._device_wanted(10**9) is False
+    monkeypatch.setattr(fast, "_SPEC", None)
+    assert fast._device_wanted(fast.KSG_GPU_MIN_CELLS) is True and fast._device_wanted(fast.KSG_GPU_MIN_CELLS - 1) is False

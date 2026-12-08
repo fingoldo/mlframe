@@ -8,8 +8,8 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 | Site | Gate | Note |
 |---|---|---|
 | `_conditional_quantile_rank_gpu.use_device_cqr` | DONE: `cqr_backend` sweep (device chosen from 20000 rows on the development card, the fixed bound was 50000); `DEVICE_MIN_ROWS` is the pre-sweep fallback, `MLFRAME_CQR_DEVICE` forces a side | |
-| `_honest_null_presort_gpu` | `n * cols >= 5_000_000` (+ `MLFRAME_HONEST_PRESORT_DEVICE`) | no presort kernel registered |
-| `_ksg_cc_fast` | `cells >= 200_000` and `n_neighbors <= 16` (+ `MLFRAME_KSG_GPU`) | the `cd` twin has `fe_ksg_cd_device`, the `cc` one has none |
+| `_honest_null_presort_gpu` | NOT a speed threshold: the floor protects the strict fit's residency budget (the order comes back to the host and is uploaded again; lowering it to the speed crossover added 2.1 MB of device-to-host traffic to a 30000-row strict fit). Keep until the order stays on the device | |
+| `_ksg_cc_fast` | DONE: `ksg_cc_backend` sweep over the cell count (device from 100000 cells on the development card, the fixed bound was 200000); the device kernel is float32 so the sweep tolerance is atol 1e-4 / rtol 1e-3 (a first sweep with 1e-6 judged the device not equivalent and chose the host everywhere, against measured 10x device wins) | |
 | `_mrmr_fe_step/_conditional_maxt` | `cells >= 1_000_000` | |
 | `_mi_greedy_cmi_fe_binning` | `_GPU_QBIN_MIN_ROWS = 50_000`, `_HOST_ONLY_DEVICE_MIN_N = 200_000` | `quantile_bin_backend` / `fe_quantile_codes_device` exist but are not what these two read |
 | `_fe_subsample` | `_DEVICE_STRATIFY_MIN_N = 200_000` | |

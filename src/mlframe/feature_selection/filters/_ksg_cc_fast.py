@@ -7,6 +7,8 @@ same ``RandomState`` in the same order, same ``nextafter`` radius, same ``<=`` c
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 from numba import njit, prange
 
@@ -118,8 +120,69 @@ def _mi_cc_columns(X, y, n_neighbors):
     return out
 
 
-#: Cells (rows x columns) from which the device route runs (30000 x 210: 0.53 s against 2.7 s on 8 host threads; one column of 30000 rows costs a few ms either way).
+#: Cells (rows x columns) from which the device route runs before the first sweep (30000 x 210: 0.53 s against 2.7 s on 8 host threads; one column of 30000 rows costs a few ms either way); the per-host
+#: sweep of ``ksg_cc_backend`` (the axis is the cell count) replaces it.
 KSG_GPU_MIN_CELLS = 200_000
+DEVICE_FALLBACK_ROWS = KSG_GPU_MIN_CELLS  # the name ``rows_fallback`` reads
+_SWEEP_ROWS = [20_000, 100_000, 400_000, 2_000_000, 10_000_000]  # cells; a sweep input has ``_SWEEP_COLUMNS`` columns
+_SWEEP_COLUMNS = 16
+_SWEEP_NEIGHBORS = 3
+_SALT = 1
+
+
+def _sweep_inputs(dims: dict) -> tuple:
+    """``(X, y)``: ``_SWEEP_COLUMNS`` standard-normal columns of ``dims["n_samples"] // _SWEEP_COLUMNS`` rows and a target correlated with the first (fixed seed)."""
+    rng = np.random.default_rng(0)
+    n = max(64, int(dims["n_samples"]) // _SWEEP_COLUMNS)
+    X = rng.standard_normal((n, _SWEEP_COLUMNS))
+    return X, X[:, 0] + 0.5 * rng.standard_normal(n)
+
+
+def _sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The host kernel on the sweep inputs."""
+    return np.asarray(_mi_cc_columns(np.ascontiguousarray(X), np.ascontiguousarray(y), _SWEEP_NEIGHBORS), dtype=np.float64)
+
+
+def _sweep_device(X: Any, y: Any) -> np.ndarray:
+    """The device kernel on the sweep inputs, host in and host out."""
+    from ._ksg_cc_gpu import mi_cc_columns_gpu
+
+    Xh, yh = np.ascontiguousarray(np.asarray(X.get() if hasattr(X, "get") else X)), np.ascontiguousarray(np.asarray(y.get() if hasattr(y, "get") else y))
+    return np.asarray(mi_cc_columns_gpu(Xh, yh, _SWEEP_NEIGHBORS, np.asarray(_psi_table(Xh.shape[0]))), dtype=np.float64)
+
+
+try:
+    from ._ktc_fallback import host_device_sweep, rows_fallback
+
+    from pyutilz.performance.kernel_tuning.registry import kernel_tuner
+
+    _SPEC: Any = kernel_tuner(
+        kernel_name="ksg_cc_backend",
+        variant_fns=(),  # the two backends are timed by the sweep callable
+        tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=1e-3, atol=1e-4),  # the device kernel runs in float32 by default: its MI differs from the double host kernel by 5e-6 at 25000 rows
+        axes={"n_samples": list(_SWEEP_ROWS)},
+        fallback=rows_fallback(__name__),
+        gpu_capable=True,
+        salt=_SALT,
+        cli_label="ksg_cc_backend",
+    )
+except Exception as _e:  # best-effort: without a tuner entry the cell bound decides
+    import logging as _logging
+
+    _logging.getLogger(__name__).warning("kernel_tuner spec build for ksg_cc_backend failed: %s", _e)
+    _SPEC = None
+
+
+def _device_wanted(cells: int) -> bool:
+    """Whether a block of ``cells`` (rows x columns) runs on the device: the swept per-host verdict, else the fixed cell bound."""
+    if _SPEC is not None:
+        try:
+            return str(_SPEC.choose(n_samples=int(cells))) == "device"
+        except Exception as exc:  # the cache is optional; the fixed bound answers
+            import logging
+
+            logging.getLogger(__name__).debug("ksg_cc_backend choose failed (%s: %s); the cell bound answers", type(exc).__name__, exc)
+    return int(cells) >= KSG_GPU_MIN_CELLS
 
 
 def _mi_cc_columns_dispatch(X: np.ndarray, y: np.ndarray, n_neighbors: int) -> np.ndarray:
@@ -127,7 +190,7 @@ def _mi_cc_columns_dispatch(X: np.ndarray, y: np.ndarray, n_neighbors: int) -> n
     ``MLFRAME_KSG_GPU=0`` keeps the host. A device failure falls back to the host kernel with a warning."""
     import os
 
-    if os.environ.get("MLFRAME_KSG_GPU", "1").strip().lower() not in ("0", "false", "off", "no") and X.shape[0] * X.shape[1] >= KSG_GPU_MIN_CELLS and int(n_neighbors) <= 16:
+    if os.environ.get("MLFRAME_KSG_GPU", "1").strip().lower() not in ("0", "false", "off", "no") and _device_wanted(X.shape[0] * X.shape[1]) and int(n_neighbors) <= 16:
         try:
             from ._gpu_policy import cuda_available_for_run
 
