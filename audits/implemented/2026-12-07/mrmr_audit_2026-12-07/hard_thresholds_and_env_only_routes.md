@@ -12,7 +12,7 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 | `_ksg_cc_fast` | DONE: `ksg_cc_backend` sweep over the cell count (device from 100000 cells on the development card, the fixed bound was 200000); the device kernel is float32 so the sweep tolerance is atol 1e-4 / rtol 1e-3 (a first sweep with 1e-6 judged the device not equivalent and chose the host everywhere, against measured 10x device wins) | |
 | `_mrmr_fe_step/_conditional_maxt` | `cells >= 1_000_000` | |
 | `_mi_greedy_cmi_fe_binning` | `_GPU_QBIN_MIN_ROWS = 50_000`, `_HOST_ONLY_DEVICE_MIN_N = 200_000` | `quantile_bin_backend` / `fe_quantile_codes_device` exist but are not what these two read |
-| `_fe_subsample` | `_DEVICE_STRATIFY_MIN_N = 200_000` | |
+| `_fe_subsample` | `_DEVICE_STRATIFY_MIN_N = 200_000` | KEPT: one call per subsample draw (host quantile + digitize + unique on 1M rows about 0.9 s), no repeated-launch chain, and the device branch needs the strict-resident path, which is on from n >= 100000 anyway; a sweep would move one call by well under 1% of the fit wall |
 | `_device_sort_safe` | `_PER_VECTOR_SORT_MIN_LEN = 80_000`, `_PACKED_MAX_LEN = 200_000` | packed route DONE: `fe_packed_sort_backend` (cupy against packed, swept over length x vectors); the sweep moved the crossover from the fixed four-vector rule (cupy won 4 vectors at 1000 and 15000 elements, packed won 2 vectors at 50000). `use_torch_sort` still ignores `fe_device_sort_backend` (below) |
 | `_orthogonal_univariate_fe/_fourier_block_host` | `_SINCOS_MIN_ROWS = 20_000` | host algorithm choice (fused parallel pass or numpy), measured once at 100000 rows |
 | `_dynamic_cluster_discovery/_dcd_swap_null` | `GROUPED_MIN_CELLS = 1 << 20` | algorithm variant |
