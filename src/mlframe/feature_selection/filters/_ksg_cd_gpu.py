@@ -270,8 +270,24 @@ def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any
     return x if keep_idx is None else x[:, keep_idx]
 
 
-@device_exclusive
 def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int, device_cm: Any = None) -> Optional[np.ndarray]:
+    """:func:`_mi_cd_columns_device_raw_once` retried once after the pools' idle blocks are released when its set-up allocations (the class tables, the noise, the partial-sum buffer) ran out of device memory: that
+    failure is raised before the column blocks start, where ``run_column_blocks`` cannot halve a block, and sent the whole column set to the host kernel."""
+    import cupy as cp
+
+    from ._device_sort_safe import _current_pool
+
+    try:
+        return _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm, raise_oom=True)
+    except cp.cuda.memory.OutOfMemoryError:
+        for pool in (_current_pool(cp), cp.get_default_memory_pool()):
+            if pool is not None:
+                pool.free_all_blocks()
+    return _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm)
+
+
+@device_exclusive
+def _mi_cd_columns_device_raw_once(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int, device_cm: Any = None, raise_oom: bool = False) -> Optional[np.ndarray]:
     """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; single or double precision, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
     their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it.
 
@@ -313,6 +329,8 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
         run_column_blocks(cp, n_cols, block, block_work)
         return t.mi(sum_m)
     except Exception as exc:
+        if raise_oom and type(exc).__name__ == "OutOfMemoryError":
+            raise
         log_throttle(logger, "ksg_cd_gpu.raw_failed", logging.WARNING, "device KSG MI of the raw columns failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 
