@@ -362,7 +362,7 @@ def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "p
         return None
     fni = getattr(mrmr_self, "feature_names_in_", None)
     have_names = fni is not None
-    names = [str(n) for n in fni] if have_names else []
+    names = [str(n) for n in fni] if fni is not None else []
     if have_names and not names:
         return None
     raw_names = [str(c) for c in cols0] if not have_names else []
@@ -383,7 +383,7 @@ def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "p
         onames = [f"({_nm(a)}, {_nm(b)})" for a, b in pairs]
     else:
         onames = [f"({raw_names[a]}, {raw_names[b]})" for a, b in pairs]
-    fast = {
+    fast: "dict[str, list]" = {
         "candidate": texts, "operands": texts, "operator": ["pair"] * len(prs), "gate": [str(r.gate) for r in prs], "observed": obs, "threshold": thr, "margin": mrg,
         "reason": [str(r.reason) for r in prs], "step": [int(r.step) for r in prs], "operand_names": onames,
     }
@@ -393,7 +393,7 @@ def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "p
     render = _operand_renderer(names) if have_names else None
     merged: dict = {}
     for c in columns:
-        col = np.empty(len(records), dtype=object)
+        col = np.empty(len(pr_idx) + len(d_idx), dtype=object)
         col[pr_idx] = np.asarray(fast[c], dtype=object) if len(fast[c]) else np.empty(0, dtype=object)
         if c == "operand_names" and render is not None:
             col[d_idx] = [render(r.get("operands")) for r in rows]

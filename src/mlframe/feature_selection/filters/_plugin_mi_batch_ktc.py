@@ -9,6 +9,7 @@ was measured before the fit's operands and the target stayed resident across cal
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import numpy as np
 
@@ -58,7 +59,7 @@ try:
 
     from ._ktc_fallback import host_device_sweep, rows_fallback
 
-    _SPEC = kernel_tuner(
+    _SPEC: Any = kernel_tuner(
         kernel_name="plugin_mi_batch_backend",
         variant_fns=(),
         tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=1e-3, atol=1e-4),  # the device bins at percentile edges: equal up to ties and rounding

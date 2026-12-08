@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any
 
 import numpy as np
 
@@ -51,7 +52,7 @@ try:
 
     from ._ktc_fallback import host_device_sweep, rows_fallback
 
-    _SPEC = kernel_tuner(
+    _SPEC: Any = kernel_tuner(
         kernel_name="gram_backend",
         variant_fns=(),
         tuner=host_device_sweep(__name__, _sweep_host, _sweep_device, rtol=1e-3, atol=1e-2),  # single-precision sums of 400000 products differ in the last digits
