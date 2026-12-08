@@ -7,7 +7,7 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 
 | Site | Gate | Note |
 |---|---|---|
-| `_conditional_quantile_rank_gpu.use_device_cqr` | `n_rows >= 50_000` (+ `MLFRAME_CQR_DEVICE`) | no `cqr` kernel registered |
+| `_conditional_quantile_rank_gpu.use_device_cqr` | DONE: `cqr_backend` sweep (device chosen from 20000 rows on the development card, the fixed bound was 50000); `DEVICE_MIN_ROWS` is the pre-sweep fallback, `MLFRAME_CQR_DEVICE` forces a side | |
 | `_honest_null_presort_gpu` | `n * cols >= 5_000_000` (+ `MLFRAME_HONEST_PRESORT_DEVICE`) | no presort kernel registered |
 | `_ksg_cc_fast` | `cells >= 200_000` and `n_neighbors <= 16` (+ `MLFRAME_KSG_GPU`) | the `cd` twin has `fe_ksg_cd_device`, the `cc` one has none |
 | `_mrmr_fe_step/_conditional_maxt` | `cells >= 1_000_000` | |

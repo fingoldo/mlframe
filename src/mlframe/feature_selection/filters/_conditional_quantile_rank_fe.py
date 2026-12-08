@@ -91,6 +91,12 @@ def conditional_quantile_rank_fe(
             if on_device is not None:
                 return on_device
 
+    return conditional_quantile_rank_host(x_i, x_j_bins, fit_x, fit_bins)
+
+
+def conditional_quantile_rank_host(x_i: np.ndarray, x_j_bins: np.ndarray, fit_x: np.ndarray, fit_bins: np.ndarray) -> np.ndarray:
+    """The host loop of :func:`conditional_quantile_rank_fe`: per fitted bin, the right-hand rank of the bin's rows among its sorted finite fit values (NaN for a bin never fitted or a non-finite row)."""
+    n = x_i.shape[0]
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     out = np.full(n, np.nan, dtype=np.float64)
     finite_mask = np.isfinite(x_i)
