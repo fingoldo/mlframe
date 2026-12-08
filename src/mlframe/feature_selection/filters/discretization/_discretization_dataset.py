@@ -352,9 +352,8 @@ def _codes_with_fused(arr: np.ndarray, edges_per_col: list, code_dtype: Any, fus
     rest = np.flatnonzero(~done)
     if not rest.size and np.dtype(code_dtype) == np.int8:
         return cast(np.ndarray, fused["codes"])
-    out: np.ndarray = np.empty(arr.shape, dtype=code_dtype)
-    keep = np.flatnonzero(done)
-    out[:, keep] = fused["codes"][:, keep]
+    # the fused codes are most of the frame: one contiguous (type-converting) copy of the whole matrix, the remaining columns overwritten below, replaces a gather of the kept columns out of a row-major matrix
+    out: np.ndarray = np.array(fused["codes"], dtype=code_dtype, order="C", copy=True)
     if rest.size:
         part = partition_codes_device(np.ascontiguousarray(arr[:, rest]), [edges_per_col[j] for j in rest], code_dtype)
         if part is None:
