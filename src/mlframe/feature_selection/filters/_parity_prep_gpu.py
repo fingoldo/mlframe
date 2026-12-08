@@ -178,28 +178,26 @@ _MODULE = RawModuleCache(
 
 
 @numba.njit(cache=True, nogil=True)
-def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.ndarray:
-    """Host twin of ``parity_prep`` for one all-finite column: ``[q01, q99, raw_mi]`` with numpy's linear interpolation, the level / edge codes and the plug-in MI of the host ``_raw_mi``."""
-    s = np.sort(v.astype(np.float64))
+def _linear_quantile(s: np.ndarray, q: float) -> float:
+    """The ``q`` quantile of the sorted column ``s`` with numpy's linear interpolation."""
     n = s.shape[0]
-    res = np.zeros(3)
+    pos = (n - 1) * q
+    i0 = int(np.floor(pos))
+    g = pos - i0
+    i1 = i0 + 1 if i0 + 1 < n else n - 1
+    a = s[i0]
+    b = s[i1]
+    d = b - a
+    r = a + d * g
+    if g >= 0.5:
+        r = b - d * (1.0 - g)
+    return r
 
-    def quant(q):
-        """The ``q`` quantile of the sorted column with numpy's linear interpolation."""
-        pos = (n - 1) * q
-        i0 = int(np.floor(pos))
-        g = pos - i0
-        i1 = i0 + 1 if i0 + 1 < n else n - 1
-        a = s[i0]
-        b = s[i1]
-        d = b - a
-        r = a + d * g
-        if g >= 0.5:
-            r = b - d * (1.0 - g)
-        return r
 
-    res[0] = quant(0.01)
-    res[1] = quant(0.99)
+@numba.njit(cache=True, nogil=True)
+def _level_or_edge_codes(s: np.ndarray, v: np.ndarray) -> tuple:
+    """``(codes, count)`` of the column ``v`` (``s`` its sorted copy): the level codes when it has at most ``BINS`` distinct values, else the codes of the unique quantile edges."""
+    n = s.shape[0]
     levels = 1
     for i in range(1, n):
         if s[i] != s[i - 1]:
@@ -215,23 +213,28 @@ def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.n
                 uniq[c] = s[i]
         for i in range(n):
             codes[i] = np.searchsorted(uniq, v[i])
-        nx = levels
-    else:
-        edges = np.empty(BINS + 1)
-        m = 0
-        for j in range(BINS + 1):
-            q = 1.0 if j == BINS else j * 0.1
-            e = quant(q)
-            if m == 0 or e != edges[m - 1]:
-                edges[m] = e
-                m += 1
-        for i in range(n):
-            if m <= 2:
-                codes[i] = 0
-            else:
-                code = int(np.searchsorted(edges[:m], v[i], side="right")) - 1
-                codes[i] = min(max(code, 0), m - 2)
-        nx = max(m - 1, 1)
+        return codes, levels
+    edges = np.empty(BINS + 1)
+    m = 0
+    for j in range(BINS + 1):
+        q = 1.0 if j == BINS else j * 0.1
+        e = _linear_quantile(s, q)
+        if m == 0 or e != edges[m - 1]:
+            edges[m] = e
+            m += 1
+    for i in range(n):
+        if m <= 2:
+            codes[i] = 0
+        else:
+            code = int(np.searchsorted(edges[:m], v[i], side="right")) - 1
+            codes[i] = min(max(code, 0), m - 2)
+    return codes, max(m - 1, 1)
+
+
+@numba.njit(cache=True, nogil=True)
+def _plug_in_mi(codes: np.ndarray, y_codes: np.ndarray, nx: int, n_classes: int) -> float:
+    """Plug-in MI of the codes against the class codes, in the host ``_raw_mi`` term order."""
+    n = codes.shape[0]
     joint = np.zeros((nx, n_classes), dtype=np.int64)
     for i in range(n):
         joint[codes[i], y_codes[i]] += 1
@@ -246,7 +249,18 @@ def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.n
             if nab == 0:
                 continue
             mi += (nab / n) * np.log((nab * n) / (px[a] * py[b]))
-    res[2] = mi
+    return mi
+
+
+@numba.njit(cache=True, nogil=True)
+def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.ndarray:
+    """Host twin of ``parity_prep`` for one all-finite column: ``[q01, q99, raw_mi]`` with numpy's linear interpolation, the level / edge codes and the plug-in MI of the host ``_raw_mi``."""
+    s = np.sort(v.astype(np.float64))
+    res = np.zeros(3)
+    res[0] = _linear_quantile(s, 0.01)
+    res[1] = _linear_quantile(s, 0.99)
+    codes, nx = _level_or_edge_codes(s, v)
+    res[2] = _plug_in_mi(codes, y_codes, nx, n_classes)
     return res
 
 

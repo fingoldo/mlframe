@@ -586,6 +586,37 @@ def adaptive_fourier_grid(n_rows: int) -> tuple:
     return tuple(0.5 * k for k in range(1, 33)) + tuple(float(f) for f in range(17, top + 1))
 
 
+def _power_axis_usable(rng, n: int, xp) -> bool:
+    """Whether the powered column of a Fourier candidate has a usable axis: with the device's ``rng`` (the column is known finite, ``rng`` its spread) only a spread that rounds to nothing needs the host spread test;
+    without it the column must be finite and not constant. ``xp()`` builds the powered column when it is read."""
+    if rng is None:
+        return bool(np.all(np.isfinite(xp())) and _std_vs(xp(), 1e-12) > 1e-12)
+    return not (rng / np.sqrt(2.0 * n) <= 2e-12 and _std_vs(xp(), 1e-12) <= 1e-12)
+
+
+def _fourier_leg_meta(col, kind: str, freq: float, lo: float, span: float, power: int, adaptive: bool) -> dict:
+    """The recipe metadata of one Fourier leg."""
+    return {"basis": "fourier", "src": col, "kind": kind, "freq": float(freq), "lo": float(lo), "span": float(span), "power": power, "adaptive": adaptive}
+
+
+def _emit_fourier_freq_legs(col, pfx: str, freq: float, z, lo: float, span: float, power: int, adaptive: bool, leg_sink, out_cols, meta) -> None:
+    """The sin / cos legs of one frequency of a column: with ``leg_sink`` both are registered as ``None`` placeholders (their names appended to it) for ``fill_fourier_legs``, else they are built from the
+    unit axis ``z()`` and a leg that is constant is left out."""
+    if leg_sink is not None:
+        for kind in ("sin", "cos"):
+            name = f"{col}__{pfx}{kind}{freq:g}"
+            out_cols[name] = None
+            meta[name] = _fourier_leg_meta(col, kind, freq, lo, span, power, adaptive)
+            leg_sink.append(name)
+        return
+    s_vals, c_vals = sincos_legs(z(), freq)
+    for kind, vals in (("sin", s_vals), ("cos", c_vals)):
+        if _std_vs(vals, 1e-12) > 1e-12:
+            name = f"{col}__{pfx}{kind}{freq:g}"
+            out_cols[name] = vals
+            meta[name] = _fourier_leg_meta(col, kind, freq, lo, span, power, adaptive)
+
+
 def _fourier_extra_basis(
     extra_bases,
     x,
@@ -629,10 +660,7 @@ def _fourier_extra_basis(
                         _held["v"] = x if _p == 1 else np.power(x, _p)
                     return _held["v"]
 
-                if _rng is None:
-                    if not np.all(np.isfinite(_xp())) or _std_vs(_xp(), 1e-12) <= 1e-12:
-                        continue
-                elif _rng / np.sqrt(2.0 * x.size) <= 2e-12 and _std_vs(_xp(), 1e-12) <= 1e-12:
+                if not _power_axis_usable(_rng, x.size, _xp):
                     continue
                 lo_f, span_f = _fit or _fit_fourier_for_col(_xp())
 
@@ -679,50 +707,7 @@ def _fourier_extra_basis(
                         _freqs_for_col.append(_af)
                         _adaptive_set.add(_af)
                 for freq in _freqs_for_col:
-                    _is_adaptive = freq in _adaptive_set
-                    if leg_sink is not None:
-                        for kind in ("sin", "cos"):
-                            name_k = f"{col}__{_pfx}{kind}{freq:g}"
-                            out_cols[name_k] = None
-                            meta[name_k] = {
-                                "basis": "fourier",
-                                "src": col,
-                                "kind": kind,
-                                "freq": float(freq),
-                                "lo": float(lo_f),
-                                "span": float(span_f),
-                                "power": _p,
-                                "adaptive": _is_adaptive,
-                            }
-                            leg_sink.append(name_k)
-                        continue
-                    s_vals, c_vals = sincos_legs(_z(), freq)
-                    if _std_vs(s_vals, 1e-12) > 1e-12:
-                        name_s = f"{col}__{_pfx}sin{freq:g}"
-                        out_cols[name_s] = s_vals
-                        meta[name_s] = {
-                            "basis": "fourier",
-                            "src": col,
-                            "kind": "sin",
-                            "freq": float(freq),
-                            "lo": float(lo_f),
-                            "span": float(span_f),
-                            "power": _p,
-                            "adaptive": _is_adaptive,
-                        }
-                    if _std_vs(c_vals, 1e-12) > 1e-12:
-                        name_c = f"{col}__{_pfx}cos{freq:g}"
-                        out_cols[name_c] = c_vals
-                        meta[name_c] = {
-                            "basis": "fourier",
-                            "src": col,
-                            "kind": "cos",
-                            "freq": float(freq),
-                            "lo": float(lo_f),
-                            "span": float(span_f),
-                            "power": _p,
-                            "adaptive": _is_adaptive,
-                        }
+                    _emit_fourier_freq_legs(col, _pfx, freq, _z, lo_f, span_f, _p, freq in _adaptive_set, leg_sink, out_cols, meta)
             # ADAPTIVE-CHIRP: a SECOND argument-warp alongside
             # the linear-adaptive path above. The chirp axis u = sign(z)*z**2
             # (z standardised on the column) makes a growing-frequency
