@@ -135,3 +135,34 @@ def test_float32_pass_redo_columns_are_read_in_one_transfer(monkeypatch):
     assert got is not None and want is not None
     np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-6)
     assert len(calls) in (2, 3), calls  # the flags and float32 sums in one read, the redo sums in one read, nothing per block
+
+
+@pytest.mark.parametrize("entry", ["mi_cd_columns_device", "mi_cd_columns_device_raw"])
+def test_out_of_memory_in_a_block_is_retried_narrower_not_handed_to_the_host(entry, monkeypatch):
+    """One out-of-memory error inside a block's kernel does not drop the device route: the block is retried at half the width and the scores equal the run without the error."""
+    X, d = _block(6000, 3, 8, 4)
+    k = int(d.max()) + 1
+    draw = np.random.default_rng(5).standard_normal(X.shape[0])
+
+    def run():
+        """The entry under test on the same columns."""
+        if entry == "mi_cd_columns_device":
+            return gpu.mi_cd_columns_device(X, d, k, 3)
+        return gpu.mi_cd_columns_device_raw(X, draw, d, k, 3)
+
+    want = run()
+    real = gpu._block_sums_device
+    state = {"raised": 0}
+
+    def flaky(*args, **kwargs):
+        """Raise out of memory on the first call only."""
+        if state["raised"] == 0:
+            state["raised"] = 1
+            raise cp.cuda.memory.OutOfMemoryError(1, 0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gpu, "_block_sums_device", flaky)
+    got = run()
+    assert state["raised"] == 1
+    assert want is not None and got is not None
+    np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-9)

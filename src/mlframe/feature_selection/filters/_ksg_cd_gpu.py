@@ -18,6 +18,7 @@ import logging
 from typing import Any, Optional
 
 import numpy as np
+from ._device_blocks import run_column_blocks
 from ._device_budget import fit_items
 
 
@@ -218,14 +219,18 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
         # Intentional float64: the resident accumulator of the statistic, kept in double precision; one D2H after the loop instead of one per chunk
         sum_m_dev = cp.empty(n_cols, dtype=cp.float64)
         pending_redo: list = []  # (first column, width, device flags of the columns float32 cannot hold): read once after the loop, not once per block
-        for c0 in range(0, n_cols, block):
-            host_block = X_kept[:, c0 : c0 + block]
+        def block_work(c0: int, c1: int) -> None:
+            """Score the columns ``c0:c1`` into the resident sums; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width instead of leaving the columns to the host kernel."""
+            host_block = X_kept[:, c0:c1]
             width = host_block.shape[1]
             # Intentional float64: the double-precision fallback runs when float32 cannot hold the column (the f32 path is the default)
             sums, redo = _block_sums(cp, host_block, np.float32 if f32 else np.float64, d_dev, counts_dev, psi_dev, n_kept, n_neighbors, partial_buf)
             sum_m_dev[c0 : c0 + width] = sums
             if redo is not None:
                 pending_redo.append((c0, width, redo))
+
+        run_column_blocks(cp, n_cols, block, block_work)
+        pending_redo.sort(key=lambda item: item[0])  # a retried block lands after later ones; the flags are read in column order
         # one read of the redo flags of every block and of the sums of the float32 pass; a column float32 cannot hold is scored again in double precision and its sum replaces the float32 one
         flag_parts = [r.astype(cp.float64) for _c, _w, r in pending_redo]  # Intentional float64: the flags ride the double buffer, exact
         flat = cp.asnumpy(cp.concatenate([*flag_parts, sum_m_dev]))
@@ -287,15 +292,16 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
         keep_idx = None if t.n_kept == n else cp.asarray(np.flatnonzero(t.keep))
         partial_buf = cp.empty((block, _BLOCKS_PER_COLUMN), dtype=cp.float64)  # Intentional float64: double-precision accumulator / output buffer: sums keep full precision
         sum_m = np.empty(n_cols, dtype=np.float64)  # Intentional float64: the statistic of the blocks
-        for c0 in range(0, n_cols, block):
-            xd = device_cm[c0 : c0 + block] if device_cm is not None else _transpose_to_cm(upload_block(cp, X, c0, c0 + block))  # the frame store's columns when X is a registered frame matrix
+        def block_work(c0: int, c1: int) -> None:
+            """Score the columns ``c0:c1`` into ``sum_m``; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width, with the pools released, instead of leaving the whole column set to the host kernel."""
+            xd = device_cm[c0:c1] if device_cm is not None else _transpose_to_cm(upload_block(cp, X, c0, c1))  # the frame store's columns when X is a registered frame matrix
             x64 = _prepare_block_device(cp, xd, draw_dev, keep_idx)
             del xd
             width = x64.shape[0]
             if not f32:
                 sums, _ = _block_sums_device(cp, x64, t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
                 sum_m[c0 : c0 + width] = cp.asnumpy(sums)
-                continue
+                return
             sums, redo = _block_sums_device(cp, x64.astype(cp.float32), t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
             both = cp.asnumpy(cp.concatenate([sums, redo.astype(cp.float64)]))  # Intentional float64: the flags ride the sums buffer, exact; one transfer for the block
             sum_m[c0 : c0 + width] = both[:width]
@@ -303,7 +309,8 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
             if redo_idx.size:
                 sums64, _ = _block_sums_device(cp, x64[cp.asarray(redo_idx)], t.d_dev, t.counts_dev, t.psi_dev, t.n_kept, n_neighbors, partial_buf)
                 sum_m[c0 + redo_idx] = cp.asnumpy(sums64)
-            del x64
+
+        run_column_blocks(cp, n_cols, block, block_work)
         return t.mi(sum_m)
     except Exception as exc:
         log_throttle(logger, "ksg_cd_gpu.raw_failed", logging.WARNING, "device KSG MI of the raw columns failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
