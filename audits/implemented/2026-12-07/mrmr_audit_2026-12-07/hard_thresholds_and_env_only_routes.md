@@ -23,7 +23,7 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 
 | Site | Gate | Note |
 |---|---|---|
-| `_quantile_codes_gpu._device_wanted` | `elements < DEVICE_MIN_ELEMENTS (1_500_000)` returns False before `use_device_quantile_codes` is read; `STRICT_DEVICE_MIN_ELEMENTS = 20_000_000` under strict-resident | the strict bound is a contract, the 1.5M floor is a measurement on one card |
+| `_quantile_codes_gpu._device_wanted` | `elements < DEVICE_MIN_ELEMENTS (1_500_000)` returns False before `use_device_quantile_codes` is read; `STRICT_DEVICE_MIN_ELEMENTS = 20_000_000` under strict-resident | DONE: outside the strict-resident path the floor is gone and `fe_quantile_codes_device` decides at every size (its pre-sweep fallback is still 1.5M). Re-swept: host at 30000, 128000 and 640000 elements, device at 1500000 and 6400000, so the verdict lands where the old floor was but follows the host. The strict bound stays: it is a contract |
 
 ## Env var only (no size gate, no KTC)
 
