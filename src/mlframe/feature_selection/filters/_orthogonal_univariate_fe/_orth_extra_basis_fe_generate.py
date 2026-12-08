@@ -312,7 +312,7 @@ def _prefetch_heldout_r2_for(X, cols, y_adapt_prep) -> dict:
     """``{column: held-out cubic R^2}`` of the all-finite numeric scanned columns scored together on the device when the swept verdict says so; ``{}`` otherwise (each gate scores for itself)."""
     if y_adapt_prep is None or len(cols) < 2:
         return {}
-    from ._heldout_gate_ktc import use_device_heldout_gate
+    from ._heldout_gate_gpu import use_device_heldout_gate
 
     if not use_device_heldout_gate(len(X), len(cols)):
         return {}

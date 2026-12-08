@@ -118,6 +118,7 @@
     "_group_distance_fe_twin_gpu",
     "_group_distance_gpu",
     "_grouped_quantile_fe",
+    "_heldout_gate_gpu",
     "_hermite_basis_eval",
     "_hermite_fe_mi",
     "_hermite_fe_optimise",
@@ -472,8 +473,7 @@
     "_extra_basis_legs_batch": "orchestrator of the fixed-grid Fourier legs of generate_extra_basis_features: it owns no kernel; it stacks the source columns and calls fourier_block_cuda (compliant, entry fourier_block_backend) or its numba twin fourier_block_host, in blocks of at most 256 MB of output. Counters of the kernel are in audits/2026-10-22/profiles/_extra_basis_legs_batch.md.",
     "_fourier_axis_fit_gpu": "device axis fit of the extra-basis scan: cupy reductions only, no custom kernel; record audits/2026-10-22/profiles/_fourier_axis_fit_gpu.md",
     "_fourier_axis_fit_ktc": "tuner entry of the Fourier axis fit (kernel_tuner fourier_axis_fit_backend, row-count sweep, fallback = host until swept, MLFRAME_FOURIER_AXIS_FIT_DEVICE=0|1 forces a side): owns no kernel and no array work",
-    "_heldout_gate_gpu": "opt-in device scoring of the held-out cubic gate, slower than the pooled host in a fit; record audits/2026-10-22/profiles/_heldout_gate_gpu.md",
-    "_heldout_gate_ktc": "opt-in switch of the held-out gate (MLFRAME_HELDOUT_GATE_DEVICE=1); owns no kernel and no array work"
+    "_heldout_gate_ktc": "tuner entry of the held-out gate (kernel_tuner heldout_gate_backend, device against the pooled host, MLFRAME_HELDOUT_GATE_DEVICE=0|1 forces a side); owns no kernel and no array work"
   },
   "pending": [],
   "pending_notes": {}

@@ -33,3 +33,22 @@ def test_heldout_gate_matches_host_without_ties():
 def test_heldout_gate_matches_host_with_ties_and_constant():
     """Tied and constant columns (the constant one goes to the host)."""
     _check(20000, True)
+
+
+def test_kernel_moments_match_the_njit_twin():
+    """The 22 moments of the fused kernel equal the njit twin's for a tied column."""
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _heldout_gate_gpu as m
+
+    rng = np.random.default_rng(5)
+    n = 5000
+    x = np.round(rng.standard_normal((1, n)) * 3).astype(np.float32)
+    va = np.zeros(n, dtype=bool)
+    va[rng.permutation(n)[: n // 3]] = True
+    yfull = rng.standard_normal(n)
+    keys = m._sorted_keys(cp, cp.asarray(x))
+    out = cp.zeros((1, 22), dtype=cp.float64)
+    flag = cp.zeros(1, dtype=cp.int32)
+    m._kernel(cp)((m._BLOCKS_PER_COLUMN, 1), (m._THREADS,), (keys, cp.asarray(va.astype(np.uint8)), cp.asarray(yfull), out, flag, np.int32(n), np.int32(10**6)))
+    order = np.argsort(x[0], kind="stable")
+    twin = m.heldout_moments_njit(x[0][order], order, va, yfull)
+    np.testing.assert_allclose(cp.asnumpy(out)[0], twin, rtol=1e-9, atol=1e-9)
