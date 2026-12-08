@@ -85,7 +85,7 @@ def _medians(cp: Any, xs: Any) -> Any:
         return cp.median(xs, axis=1)
     k, n = int(xs.shape[0]), int(xs.shape[1])
     out = cp.empty((k, 2), dtype=cp.float32)
-    _MODULE.get(cp).get_function("median_pair")((k,), (_THREADS,), (xs, out, np.int32(n), np.int32((n - 1) // 2), np.int32(n // 2)))
+    _MODULE.get(cp).get_function("median_pair")((k,), (_THREADS,), (xs, out, np.int32(n), np.int32((n - 1) // 2), np.int32(n // 2)))  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
     return ((out[:, 0] + out[:, 1]) * cp.float32(0.5)).astype(cp.float32)
 
 

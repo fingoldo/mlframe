@@ -285,9 +285,15 @@ def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tupl
             starts = cp.zeros(kp * _BLOCKS_PER_COLUMN, dtype=cp.int32)
             joint = cp.zeros(kp * BINS * NC, dtype=cp.int32)
             grid = (_BLOCKS_PER_COLUMN, kp)
-            k_levels(grid, (_THREADS,), (keys, starts, o_lo, o_hi, o_ok, np.int32(n)))
-            k_codes(grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n)))
-            k_mi(((kp + 63) // 64,), (64,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny)))
+            k_levels(
+                grid, (_THREADS,), (keys, starts, o_lo, o_hi, o_ok, np.int32(n))
+            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+            k_codes(
+                grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n))
+            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+            k_mi(
+                ((kp + 63) // 64,), (64,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
+            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
             lo[s : s + len(part)], hi[s : s + len(part)], mi[s : s + len(part)] = cp.asnumpy(o_lo), cp.asnumpy(o_hi), cp.asnumpy(o_mi)
             fin[s : s + len(part)] = cp.asnumpy(o_ok) != 0
         return lo, hi, mi, fin

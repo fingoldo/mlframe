@@ -163,7 +163,7 @@ def heldout_r2_block(cp: Any, xs: Any, prep: tuple) -> "tuple[np.ndarray, np.nda
     yfull[cp.asarray(np.ascontiguousarray(va))] = cp.asarray(np.ascontiguousarray(yv, dtype=np.float64))
     out = cp.zeros((k, _NSUM), dtype=cp.float64)
     flag = cp.zeros(k, dtype=cp.int32)
-    _kernel(cp)((_BLOCKS_PER_COLUMN, k), (_THREADS,), (keys, is_val, yfull, out, flag, np.int32(n), np.int32(_TIE_WALK)))
+    _kernel(cp)((_BLOCKS_PER_COLUMN, k), (_THREADS,), (keys, is_val, yfull, out, flag, np.int32(n), np.int32(_TIE_WALK)))  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
     idx = np.array([[6 - r - c for c in range(4)] for r in range(4)])
     a = out[:, idx]
     b = out[:, 7:11][:, ::-1]

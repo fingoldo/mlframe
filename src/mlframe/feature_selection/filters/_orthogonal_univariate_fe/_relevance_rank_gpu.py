@@ -106,7 +106,7 @@ def relevance_scores(columns: "list[np.ndarray]", yy: np.ndarray) -> "np.ndarray
             part = columns[s : s + per_block]
             keys = _sorted_keys(cp, cp.asarray(np.stack(part)))
             score = cp.empty(len(part), dtype=cp.float64)
-            kern((len(part),), (_THREADS,), (keys, y_dev, score, np.int32(n)))
+            kern((len(part),), (_THREADS,), (keys, y_dev, score, np.int32(n)))  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
             out[s : s + len(part)] = cp.asnumpy(score)
         return out
     except Exception as exc:
