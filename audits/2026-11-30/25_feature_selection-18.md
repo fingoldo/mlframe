@@ -24,3 +24,7 @@ Scope: the 50 files of manifests/25_feature_selection-18.txt (orthogonal univari
 - Not read in full (only grep-scanned): the CUDA kernel modules (`_pair_mi_perm_cuda*`, `_fourier_*_gpu`, `_extra_basis_*`, `_pairwise_modular_*`, `_periodic_fe`, `_orth_pair_cross_fe`, `_orth_extra_basis_fe_generate*`). The scan found no salted `hash()` or global-RNG use there.
 
 - 25-F1: FIXED. _UIDS capped at _MAX_UIDS=200000; on overflow _UIDS and _TABLES are cleared together. Tests: test_pair_usability_uid_table_is_bounded
+
+- 25-F2: FIXED. per_fold_majority_accept: accept is now False when any fold score is non-finite (mean_delta stays NaN); docstring updated. Tests: tests/feature_selection/filters/test_per_fold_majority_nonfinite_scores.py
+
+- 25-F3: FIXED. Removed the redundant debug log in _orth_mi_backends.py except and corrected the comment to point at the WARN in _retry_mi_column_blocks. Tests: text only

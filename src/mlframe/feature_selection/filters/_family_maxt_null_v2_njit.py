@@ -12,6 +12,7 @@ division per occupied cell and a second pass over the cells for every marginal. 
 from __future__ import annotations
 
 import numpy as np
+from numba import config as numba_config
 from numba import njit, prange, types
 from numba.extending import intrinsic, overload
 
@@ -203,6 +204,34 @@ def family_null_max_bitsets(bits: np.ndarray, n_x: np.ndarray, y_perms: np.ndarr
     return out
 
 
+def _family_null_max_bitsets_classes_numpy(bits: np.ndarray, n_x: np.ndarray, cls_all: np.ndarray, n: int, table: np.ndarray, c_a: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndarray:
+    """Vectorised twin of :func:`family_null_max_bitsets_classes` for ``NUMBA_DISABLE_JIT=1``: the same values, bit for bit.
+
+    The kernel adds the terms of each column in one fixed sequence (for every bin ``a``: the table value of each class count ``c``, then of the bin's remainder), so this twin
+    runs the same sequence as a loop over bins and classes, vectorised over all permutations and columns; the float sums therefore see the same operands in the same order.
+    """
+    b_count, n_y = cls_all.shape[0], cls_all.shape[1]
+    k, cap = bits.shape[0], bits.shape[1]
+    c_b = 0.0
+    for b in range(n_y):
+        c_b += table[py[b]]
+    nlogn = table[n]
+    s = np.zeros((b_count, k), dtype=np.float64)
+    valid = np.arange(cap)[None, :] < np.asarray(n_x)[:, None]  # (k, cap): bins that exist for each column
+    for a in range(cap):
+        x = bits[:, a, :]  # (k, words)
+        ok = valid[:, a]  # (k,)
+        rest = np.broadcast_to(px[:, a].astype(np.int64), (b_count, k)).copy()
+        for c in range(n_y - 1):
+            cnt = np.bitwise_count(x[None, :, :] & cls_all[:, c, :][:, None, :]).sum(axis=2).astype(np.int64)  # (B, k)
+            s = np.where(ok[None, :], s + table[cnt], s)
+            rest -= cnt
+        s = np.where(ok[None, :], s + table[rest], s)
+    mi = (((s + nlogn) - c_a[None, :]) - c_b) / n
+    mi = np.where(np.isnan(mi), -np.inf, mi)
+    return np.asarray(np.maximum(mi.max(axis=1), 0.0))
+
+
 @njit(cache=True, parallel=True, nogil=True)
 def family_null_max_bitsets_classes(bits: np.ndarray, n_x: np.ndarray, cls_all: np.ndarray, n: int, table: np.ndarray, c_a: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndarray:
     """:func:`family_null_max_bitsets` from the class bit sets ``cls_all`` ``(permutations, n_y, words)`` of the permuted labels, four permutations per pass over the column bitsets.
@@ -338,7 +367,8 @@ def null_max_bitsets_from_classes(prep: tuple, n_x: np.ndarray, cls_all: np.ndar
     table, c_a, px, groups = prep
     out = np.zeros(cls_all.shape[0], dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     for lo, hi, bits in groups:
-        np.maximum(out, family_null_max_bitsets_classes(bits, n_x[lo:hi], cls_all, n, table, c_a[lo:hi], px[lo:hi], py), out=out)
+        kernel = _family_null_max_bitsets_classes_numpy if numba_config.DISABLE_JIT else family_null_max_bitsets_classes
+        np.maximum(out, kernel(bits, n_x[lo:hi], cls_all, n, table, c_a[lo:hi], px[lo:hi], py), out=out)
     return out
 
 
@@ -373,3 +403,49 @@ def mi_all_columns_counts(cols: np.ndarray, n_x: np.ndarray, y_codes: np.ndarray
             s += table[joint[c]]
         out[j] = (s + table[n] - c_a - c_b) / n
     return out
+
+
+def _sequential_sum(values: np.ndarray) -> float:
+    """The left-to-right float64 sum of ``values`` starting from 0.0 (``np.cumsum`` adds in sequence, unlike the pairwise ``np.sum``), the order of the kernels' scalar accumulation."""
+    return float(np.cumsum(values)[-1]) if values.size else 0.0
+
+
+def _mi_all_columns_counts_numpy(cols: np.ndarray, n_x: np.ndarray, y_codes: np.ndarray, n_y: int) -> np.ndarray:
+    """Vectorised twin of :func:`mi_all_columns_counts` for ``NUMBA_DISABLE_JIT=1``: the same values, bit for bit.
+
+    The bin and joint counts are ``bincount`` calls (exact integers) and every sum of the kernel runs in the kernel's order (:func:`_sequential_sum`), so the float operands and their order are the kernel's."""
+    k = cols.shape[0]
+    n = y_codes.shape[0]
+    table = xlogx_table(n)
+    y = np.asarray(y_codes, dtype=np.int64)
+    c_b = _sequential_sum(table[np.bincount(y, minlength=n_y)[:n_y]])
+    out = np.zeros(k, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
+    for j in range(k):
+        n_bins = int(n_x[j])
+        col = np.asarray(cols[j], dtype=np.int64)
+        px = np.bincount(col, minlength=n_bins)[:n_bins]
+        joint = np.bincount(col * n_y + y, minlength=n_bins * n_y)[: n_bins * n_y]
+        c_a = _sequential_sum(table[px])
+        out[j] = (_sequential_sum(table[joint]) + table[n] - c_a - c_b) / n
+    return out
+
+
+def _column_bin_bitsets_numpy(cols: np.ndarray, n_x: np.ndarray, cap: int) -> np.ndarray:
+    """Vectorised twin of :func:`column_bin_bitsets` for ``NUMBA_DISABLE_JIT=1``: bit ``i`` of word ``i >> 6`` of ``[j, a]`` is ``cols[j, i] == a``, packed little-endian, exactly the kernel's bits (the kernel's per-row
+    scalar update is a Python step per code under the interpreter)."""
+    k, n = cols.shape
+    words = (n + 63) // 64
+    pad = np.zeros(words * 64 - n, dtype=np.bool_)
+    out = np.zeros((k, cap, words), dtype=np.uint64)
+    for j in range(k):
+        col = cols[j]
+        for a in range(cap):
+            out[j, a] = np.packbits(np.concatenate([col == a, pad]), bitorder="little").view(np.uint64)
+    return out
+
+
+if numba_config.DISABLE_JIT:
+    mi_all_columns_counts_loop = mi_all_columns_counts  # the loop bodies, kept for the equivalence tests
+    column_bin_bitsets_loop = column_bin_bitsets
+    mi_all_columns_counts = _mi_all_columns_counts_numpy
+    column_bin_bitsets = _column_bin_bitsets_numpy

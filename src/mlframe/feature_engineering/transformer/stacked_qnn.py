@@ -68,10 +68,14 @@ def _mode_a_nested(
             seed=seed, k=k, quantile_grid=quantile_grid, softmax_temp=softmax_temp,
             standardize=standardize, column_prefix=f"{column_prefix}_l1", dtype=np.float32,
         ).to_numpy().astype(np.float32)
-        bank = np.concatenate([X[tr], Q1_tr], axis=1)
+        # Inner-split rows that no inner validation fold covers have no layer-1 feature (NaN). They cannot enter the layer-2 bank
+        # (the bank must be fully finite), so they are dropped from the bank together with their labels; they still get outputs
+        # from the query side below.
+        keep = np.isfinite(Q1_tr).all(axis=1)
+        bank = np.concatenate([X[tr][keep], Q1_tr[keep]], axis=1)
         query = np.concatenate([X[va], Q1_va], axis=1)
         Q2_va = compute_quantile_neighbours(
-            X_train=bank, y_train=y[tr], X_query=query, splitter=None,
+            X_train=bank, y_train=y[tr][keep], X_query=query, splitter=None,
             seed=seed + 1, k=k, quantile_grid=quantile_grid, softmax_temp=softmax_temp,
             standardize=standardize, column_prefix=column_prefix, dtype=dtype,
         )
@@ -108,11 +112,11 @@ def compute_stacked_quantile_neighbours(
     if X_query is not None:
         validate_numeric_input(X_query, name="X_query", allow_fp16=False)
 
+    if splitter is None:
+        raise ValueError("compute_stacked_quantile_neighbours requires a splitter: layer 1 is built out-of-fold over X_train in both modes.")
     if X_query is None:
         # Mode A: nested out-of-fold layer 2 (09-F7). Layer-1 features feeding a held-out row's layer-2 bank must not see that row's label,
         # so each outer fold rebuilds layer 1 on its own training part only.
-        if splitter is None:
-            raise ValueError("Mode A (X_query=None) requires a splitter.")
         Q2_df = _mode_a_nested(
             X_train, y_train, splitter, seed=seed, k=k, quantile_grid=quantile_grid,
             softmax_temp=softmax_temp, standardize=standardize, column_prefix=column_prefix, dtype=dtype,
@@ -131,20 +135,19 @@ def compute_stacked_quantile_neighbours(
     )
     Q1_train = Q1_train_df.to_numpy().astype(np.float32)
 
-    if X_query is not None:
-        Q1_query_df = compute_quantile_neighbours(
-            X_train=X_train, y_train=y_train, X_query=X_query, splitter=None,
-            seed=seed, k=k, quantile_grid=quantile_grid, softmax_temp=softmax_temp,
-            standardize=standardize, column_prefix=f"{column_prefix}_l1",
-            dtype=np.float32,
-        )
-        Q1_query = Q1_query_df.to_numpy().astype(np.float32)
-        X_stacked_train = np.concatenate([np.asarray(X_train, dtype=np.float32), Q1_train], axis=1)
-        X_stacked_query = np.concatenate([np.asarray(X_query, dtype=np.float32), Q1_query], axis=1)
-        Q2_df = compute_quantile_neighbours(
-            X_train=X_stacked_train, y_train=y_train, X_query=X_stacked_query, splitter=None,
-            seed=seed + 1, k=k, quantile_grid=quantile_grid, softmax_temp=softmax_temp,
-            standardize=standardize, column_prefix=column_prefix,
-            dtype=dtype,
-        )
-        return Q2_df
+    Q1_query_df = compute_quantile_neighbours(
+        X_train=X_train, y_train=y_train, X_query=X_query, splitter=None,
+        seed=seed, k=k, quantile_grid=quantile_grid, softmax_temp=softmax_temp,
+        standardize=standardize, column_prefix=f"{column_prefix}_l1",
+        dtype=np.float32,
+    )
+    Q1_query = Q1_query_df.to_numpy().astype(np.float32)
+    X_stacked_train = np.concatenate([np.asarray(X_train, dtype=np.float32), Q1_train], axis=1)
+    X_stacked_query = np.concatenate([np.asarray(X_query, dtype=np.float32), Q1_query], axis=1)
+    Q2_df = compute_quantile_neighbours(
+        X_train=X_stacked_train, y_train=y_train, X_query=X_stacked_query, splitter=None,
+        seed=seed + 1, k=k, quantile_grid=quantile_grid, softmax_temp=softmax_temp,
+        standardize=standardize, column_prefix=column_prefix,
+        dtype=dtype,
+    )
+    return Q2_df

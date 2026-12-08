@@ -26,3 +26,5 @@ Scope: manifest 23_feature_selection-16.txt (51 files, ~15.7k lines) at master c
 - 23-F1: FIXED. partial_fit validates weight length and trims first-call weights to the windowed buffer. Tests: test_partial_fit_first_call_trims_weights_with_window
 
 - 23-F2: FIXED. New per-row weight buffer _partial_fit_w_buffer_ (setstate default, reset on explicit fit), validated every call, trimmed with the window and multiplied into decay weights at refit. _weight_trailing_batch is now unused but kept. Tests: test_partial_fit_buffered_batch_weights_are_kept_and_validated
+
+- 23-F3: FIXED. Rescale in null_mi_threshold guarded by max_candidates >= 2; one-candidate table returns the floor unscaled. Tests: tests/feature_selection/filters/test_null_mi_threshold_single_candidate_table.py

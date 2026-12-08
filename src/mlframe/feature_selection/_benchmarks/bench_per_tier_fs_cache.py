@@ -78,13 +78,18 @@ def main():
     cache: dict[Any, Any] = {}
     params_hash = hash(tuple(sorted((k, str(v)) for k, v in m0.get_params(deep=False).items())))
     t = time.perf_counter()
-    for _ in range(n_tiers - 1):
-        tok = _cheap_token(X, params_hash, "t")
-        if tok in cache:
-            _ = cache[tok]
-        else:
-            cache[tok] = support0
+    # Each tier has its own name, so the first sweep misses on every tier (token build + store) and the second sweep hits on every tier.
+    n_hits = 0
+    for _sweep in range(2):
+        for tier in range(n_tiers - 1):
+            tok = _cheap_token(X, params_hash, f"t{tier}")
+            if tok in cache:
+                _ = cache[tok]
+                n_hits += 1
+            else:
+                cache[tok] = support0
     results["per_tier_cheapcache_total_s"] = time.perf_counter() - t
+    results["per_tier_cheapcache_hits"] = n_hits
 
     print(json.dumps(results, indent=2, sort_keys=True))
     saved = results["per_tier_refit_total_s"] - results["per_tier_cheapcache_total_s"]

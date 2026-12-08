@@ -29,6 +29,8 @@ def mean_ranking(self, mean_type: str = "arithmetic") -> pd.Series:
         return (table * self.weights / self.weights.sum()).sum(axis=1).sort_values(ascending=False)
     elif mean_type == "geometric":
         # An all-NaN task column is a missing task, not a zero score; say so instead of the zero-score message (42-F7).
+        # Zero-weight columns (e.g. GLUE's diagnostic AX) cannot affect gmean(weights=...), so they are dropped before the domain checks.
+        table = table.loc[:, (self.weights > 0).reindex(table.columns, fill_value=True).to_numpy()]
         missing = [c for c in table.columns if table[c].isna().all()]
         if missing:
             raise ValueError(f"mean_ranking(mean_type='geometric'): task column(s) {missing} have no scores at all (the table is missing a task).")
@@ -37,7 +39,7 @@ def mean_ranking(self, mean_type: str = "arithmetic") -> pd.Series:
                 "mean_ranking(mean_type='geometric') requires every score to be strictly positive "
                 "(scipy.stats.gmean's domain constraint); found a zero/negative score in the table."
             )
-        scores = pd.Series(index=table.index, data=gmean(table, axis=1, weights=self.weights))
+        scores = pd.Series(index=table.index, data=gmean(table, axis=1, weights=self.weights.reindex(table.columns)))
         return scores.sort_values(ascending=False)
     else:
         raise ValueError(f"Only arithmetic and geometric mean is supported, got {mean_type}")

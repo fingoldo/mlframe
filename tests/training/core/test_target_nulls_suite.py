@@ -56,7 +56,7 @@ def _suite(df, targets, data_dir, common_init_params, split_config, models=("lgb
         use_mlframe_ensembles=False,
         split_config=split_config,
         behavior_config=TrainingBehaviorConfig(prefer_gpu_configs=False, target_null_policy="drop_rows"),
-        composite_target_discovery_config=CompositeTargetDiscoveryConfig(enabled=False),
+        composite_target_discovery_config=CompositeTargetDiscoveryConfig(enabled=False, mix_offset_enabled=False),
         preprocessing_extensions=PreprocessingExtensionsConfig(row_wise_extreme_columns_enabled=False),
         pipeline_config=PreprocessingBackendConfig(prefer_polarsds=False, categorical_encoding=None, scaler_name=None, imputer_strategy=None),
         reporting_config=common_init_params,
@@ -76,7 +76,7 @@ def _train(df, tmp_path, common_init_params, extractor, **overrides):
         use_ordinary_models=True,
         use_mlframe_ensembles=False,
         behavior_config=TrainingBehaviorConfig(prefer_gpu_configs=False, target_null_policy="drop_rows"),
-        composite_target_discovery_config=CompositeTargetDiscoveryConfig(enabled=False),
+        composite_target_discovery_config=CompositeTargetDiscoveryConfig(enabled=False, mix_offset_enabled=False),
         reporting_config=common_init_params,
         output_config=OutputConfig(data_dir=str(tmp_path), models_dir="models"),
         verbose=0,
@@ -194,10 +194,16 @@ def test_a_right_censored_target_trains_without_test_rows_and_logs_nothing_faili
     assert entry.metrics["val"] and not entry.metrics.get("test")
     # Not about this target: the host's commit headroom, and the default val placement mixing random in-period rows.
     unrelated = ("mlframe.training._commit_headroom", "mlframe.training.baselines._dummy_baseline_regression")
+    # The pre-screen's designed skip (split_config.use_groups defaults to True and this frame has no group column): a deliberate
+    # WARN that names an empty protected set, not a failure of this target. Matched on its message, so any other pre-screen warning still counts.
+    designed_skip = "[pre-screen] split_config.use_groups=True but protected_columns set is empty"
     bad = [
         r.getMessage()
         for r in caplog.records
-        if r.levelno >= logging.WARNING and r.name not in unrelated and any(w in r.getMessage().lower() for w in ("failed", "raised", "empty"))
+        if r.levelno >= logging.WARNING
+        and r.name not in unrelated
+        and not r.getMessage().startswith(designed_skip)
+        and any(w in r.getMessage().lower() for w in ("failed", "raised", "empty"))
     ]
     assert not bad, bad
 
@@ -227,7 +233,7 @@ def test_the_cross_target_ensemble_of_a_target_with_gaps_is_built_on_its_labelle
     df = _frame(3)
     models, _meta = _train(
         df, tmp_path, common_init_params, SimpleFeaturesAndTargetsExtractor(regression_targets=["y_full", "y_part"], columns_to_drop={"row_id"}),
-        composite_target_discovery_config=CompositeTargetDiscoveryConfig(enabled=True),
+        composite_target_discovery_config=CompositeTargetDiscoveryConfig(enabled=True, mix_offset_enabled=False),
     )
     labelled = df["y_part"].notna().to_numpy()
     assert "y_part" in seen.get("xt", {}), "the cross-target ensemble step never ran for the target with gaps"

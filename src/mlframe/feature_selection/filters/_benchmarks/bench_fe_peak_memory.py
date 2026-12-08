@@ -52,14 +52,14 @@ class _RSSPoller(threading.Thread):
         super().__init__(daemon=True)
         self.interval = interval
         self.peak_mb = 0.0
-        self._stop = threading.Event()
+        self._stop_evt = threading.Event()
         import psutil  # local import so the module loads without psutil
         self._proc = psutil.Process()
 
     def __getstate__(self) -> dict:
         """Pickle everything but the stop event and the process handle, which cannot be pickled."""
         state = self.__dict__.copy()
-        del state["_stop"]
+        del state["_stop_evt"]
         del state["_proc"]
         return state
 
@@ -68,18 +68,18 @@ class _RSSPoller(threading.Thread):
         import psutil  # local import so the module loads without psutil
 
         self.__dict__.update(state)
-        self._stop = threading.Event()
+        self._stop_evt = threading.Event()
         self._proc = psutil.Process()
 
     def run(self):
-        while not self._stop.is_set():
+        while not self._stop_evt.is_set():
             rss = self._proc.memory_info().rss / 1e6
             if rss > self.peak_mb:
                 self.peak_mb = rss
             time.sleep(self.interval)
 
     def stop(self):
-        self._stop.set()
+        self._stop_evt.set()
 
 
 def main() -> None:
@@ -89,6 +89,7 @@ def main() -> None:
     ap.add_argument("--fe-max-steps", type=int, default=2)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--top", type=int, default=20, help="top-N tracemalloc allocation sites to print")
+    ap.add_argument("--no-trace", action="store_true", help="skip tracemalloc: the RSS peak and wall time are then comparable with the untraced bench_scaling figures")
     args = ap.parse_args()
 
     df, y = _make_case(args.n, args.n_noise, args.seed)
@@ -101,25 +102,30 @@ def main() -> None:
 
     poller = _RSSPoller()
     poller.start()
-    tracemalloc.start(25)
+    traced = not args.no_trace
+    if traced:
+        tracemalloc.start(25)
     t0 = time.perf_counter()
     fs = MRMR(
         verbose=0, random_seed=args.seed, fe_max_steps=args.fe_max_steps,
         dcd_enable=False, build_friend_graph=False, cluster_aggregate_enable=False,
     ).fit(df, y)
     wall = time.perf_counter() - t0
-    snap = tracemalloc.take_snapshot()
+    snap = tracemalloc.take_snapshot() if traced else None
     poller.stop()
-    tracemalloc.stop()
+    if traced:
+        tracemalloc.stop()
 
     print(f"n={args.n} fe_max_steps={args.fe_max_steps} noise={args.n_noise}")
-    print(f"WALL = {wall:.1f}s")
+    print(f"WALL = {wall:.1f}s" + (" (tracemalloc ON: inflated; use --no-trace to compare with untraced baselines)" if traced else ""))
     if base_mb is not None:
         print(f"baseline RSS (data loaded) = {base_mb:,.0f} MB")
-    print(f"PEAK process RSS during fit  = {poller.peak_mb:,.0f} MB")
+    print(f"PEAK process RSS during fit  = {poller.peak_mb:,.0f} MB" + (" (traced run, biased high)" if traced else ""))
+    print(f"selected: {list(fs.get_feature_names_out())[:8]}")
+    if snap is None:
+        return
     tm_total = sum(s.size for s in snap.statistics("filename")) / 1e6
     print(f"tracemalloc end-of-fit total = {tm_total:,.0f} MB (Python/numpy only; gap vs RSS = native buffers)")
-    print(f"selected: {list(fs.get_feature_names_out())[:8]}")
     print(f"\n=== top {args.top} allocation sites by size (tracemalloc, traceback) ===")
     for st in snap.statistics("traceback")[: args.top]:
         frame = st.traceback[0]

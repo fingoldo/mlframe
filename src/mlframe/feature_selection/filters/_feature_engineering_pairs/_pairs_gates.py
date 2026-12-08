@@ -132,7 +132,30 @@ PERMUTATION_BIAS_MAX_ROWS = 60_000
 PERMUTATION_BIAS_REPS = 8
 
 
+#: Memo of :func:`permutation_mi_bias` keyed by the content of its inputs (it is a pure function of them, reps and seed). The pair search asks for the same
+#: joint and target again on the serial and the concurrent pass of one fit, so a hit returns the value the computation already produced.
+_PERMUTATION_BIAS_MEMO: dict = {}
+_PERMUTATION_BIAS_MEMO_MAX = 4096
+
+
 def permutation_mi_bias(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = PERMUTATION_BIAS_REPS, seed: int = 12345) -> float:
+    """Memoised :func:`_permutation_mi_bias_uncached` (same value; the memo is keyed by the bytes of both inputs, reps and seed)."""
+    import hashlib
+
+    c = np.ascontiguousarray(np.asarray(codes, dtype=np.int64).ravel())
+    yy = np.ascontiguousarray(np.asarray(y_codes, dtype=np.int64).ravel())
+    key = (c.shape[0], int(reps), int(seed), hashlib.blake2b(c.tobytes() + b"|" + yy.tobytes(), digest_size=16).digest())
+    hit = _PERMUTATION_BIAS_MEMO.get(key)
+    if hit is not None:
+        return float(hit)
+    value = _permutation_mi_bias_uncached(c, yy, reps=reps, seed=seed)
+    if len(_PERMUTATION_BIAS_MEMO) >= _PERMUTATION_BIAS_MEMO_MAX:
+        _PERMUTATION_BIAS_MEMO.clear()
+    _PERMUTATION_BIAS_MEMO[key] = value
+    return value
+
+
+def _permutation_mi_bias_uncached(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = PERMUTATION_BIAS_REPS, seed: int = 12345) -> float:
     """Mean plug-in mutual information (nats) of ``codes`` with ``reps`` shuffles of ``y_codes``: the bias a table of these codes carries against a target it does not depend on.
 
     The Miller-Madow term ``(K - 1)(k_y - 1) / 2n`` is the large-count limit of that bias; on a sparse table (about two observations per cell: a 22 x 22 joint of two operands at 10000 rows with a ten-class target) the

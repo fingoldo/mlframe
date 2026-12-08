@@ -49,22 +49,21 @@ def _target_type_and_imbalance(y_arr: np.ndarray, n: int) -> tuple[str, float]:
     # Absolute label cap (mirrors _univariate_ht._MULTICLASS_MAX_LABELS): a sqrt(n)-growing threshold mis-labels a
     # high-cardinality integer regression target (counts / ages / integer-coded ordinals) as 'multiclass' on large n.
     _MAX_LABELS = 50
+    # The 0.05 * n rule needs a floor: on a tiny frame (n < 60) it would type a 3-class target as regression.
+    max_multiclass = min(_MAX_LABELS, max(5.0, 0.05 * n))
     if y_arr.dtype.kind in "iub":
         uniq = np.unique(y_arr)
-        if uniq.size == 2:
-            target_type = "binary"
-        elif uniq.size <= _MAX_LABELS and uniq.size <= 0.05 * n:
-            target_type = "multiclass"
-        else:
-            target_type = "regression"
+    elif y_arr.dtype.kind == "f":
+        uniq = np.unique(y_arr[~np.isnan(y_arr)])
     else:
-        uniq = np.unique(y_arr[~np.isnan(y_arr)]) if y_arr.dtype.kind == "f" else np.unique(y_arr)
-        if uniq.size == 2:
-            target_type = "binary"
-        elif uniq.size <= _MAX_LABELS and uniq.size <= 0.05 * n:
-            target_type = "multiclass"
-        else:
-            target_type = "regression"
+        uniq = np.unique(y_arr)
+    if uniq.size == 2:
+        target_type = "binary"
+    elif uniq.size <= max_multiclass or y_arr.dtype.kind not in "iubf":
+        # A non-numeric (string / object) target is never a regression target: std/mean of its labels is undefined.
+        target_type = "multiclass"
+    else:
+        target_type = "regression"
     # Target imbalance
     if target_type in ("binary", "multiclass"):
         # np.unique handles negative / non-contiguous integer labels; np.bincount(astype(int)) would raise
@@ -141,6 +140,27 @@ def _array_column_signals(X, y_arr: np.ndarray, p: int) -> tuple[bool, float, fl
     return has_nan, max_corr, mean_corr
 
 
+def _array_fraction_signals(X, n: int, p: int) -> tuple[float, float, float]:
+    """(frac_numeric, frac_high_card, frac_constant) of an ndarray ``X``, mirroring the DataFrame pass (high-card is integer-typed columns only)."""
+    X_arr = np.asarray(X)
+    if X_arr.ndim != 2 or p == 0:
+        return 1.0, 0.0, 0.0
+    if X_arr.dtype.kind not in "fiub":
+        return 0.0 if X_arr.dtype.kind in "OUS" else 1.0, 0.0, 0.0
+    int_typed = X_arr.dtype.kind in "iub"
+    hi_card = const = 0
+    for j in range(p):
+        col = X_arr[:, j]
+        if not int_typed:
+            col = col[~np.isnan(col)]
+        nu = int(np.unique(col).size)
+        if nu <= 1:
+            const += 1
+        elif int_typed and nu > 0.5 * n:
+            hi_card += 1
+    return 1.0, hi_card / max(1, p), const / max(1, p)
+
+
 def _column_signals(X, y_arr: np.ndarray, p: int, n: int) -> tuple[float, float, float, float, float, bool]:
     """Cheap per-column signals of ``X`` against ``y_arr``: fractions, target-correlation stats and NaN presence."""
     # Column-level signals (cheap pass).
@@ -184,6 +204,7 @@ def _column_signals(X, y_arr: np.ndarray, p: int, n: int) -> tuple[float, float,
             mean_corr = float(np.mean(corrs))
     else:
         has_nan, max_corr, mean_corr = _array_column_signals(X, y_arr, p)
+        frac_numeric, frac_high_card, frac_constant = _array_fraction_signals(X, n, p)
     return frac_numeric, frac_high_card, frac_constant, max_corr, mean_corr, has_nan
 
 @dataclass(frozen=True)

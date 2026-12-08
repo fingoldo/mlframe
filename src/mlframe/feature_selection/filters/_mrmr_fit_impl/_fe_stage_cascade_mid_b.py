@@ -50,7 +50,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
         _rc_cols = tuple(getattr(self, "fe_rare_category_cols", ()) or ())
         _rc_cols = [c for c in _rc_cols if c in X.columns] or None  # type: ignore[assignment]
         _X_before_rc_cols = list(X.columns)
-        _rc_raw_floor = X[[c for c in _raw_input_cols_pre_fe if c in X.columns]] if _raw_input_cols_pre_fe else None
+        _rc_raw_floor_cols = [c for c in _raw_input_cols_pre_fe if c in X.columns] or None if _raw_input_cols_pre_fe else None  # names only: no full-frame copy
         X_rc, _rc_appended, _rc_recipes, _ = hybrid_rare_category_fe(
             X, _y_for_rc,
             cat_cols=_rc_cols,
@@ -59,7 +59,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
             mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
             mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
             reject_sink=_rc_reject_sink,
-            raw_floor_X=_rc_raw_floor,
+            raw_floor_columns=_rc_raw_floor_cols,
         )
         _rc_appended = [c for c in _rc_appended if c not in _X_before_rc_cols]
         if _rc_appended:
@@ -363,8 +363,8 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                 _y_for_cr = _y_np
                 _cr_cols = tuple(getattr(self, "fe_conditional_residual_cols", ()) or ())
                 _cr_cols = [c for c in _cr_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (mirrors conditional_dispersion / wavelet): X is
-                # already augmented with engineered intermediates here, and a
+                # RAW columns only (mirrors conditional_dispersion / wavelet): the step input can
+                # carry engineered intermediates of earlier steps, and a
                 # conditional-residual recipe built on an engineered x_i / x_j source
                 # cannot be replayed at transform() (the engineered parent is not
                 # present in the apply X) -> KeyError. Scope auto-detect to raw cols.
@@ -372,7 +372,7 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                     _cr_raw = set(_raw_input_cols_pre_fe)
                     _cr_cols = [c for c in X.columns if c in _cr_raw] or None
                 _X_before_cr_cols = list(X.columns)
-                _cr_raw_floor = X[[c for c in _raw_input_cols_pre_fe if c in X.columns]] if _raw_input_cols_pre_fe else None
+                _cr_raw_floor_cols = [c for c in _raw_input_cols_pre_fe if c in X.columns] or None if _raw_input_cols_pre_fe else None  # names only: no full-frame copy
                 X_cr, _cr_appended, _cr_recipes, _ = hybrid_conditional_residual_fe(
                     X, _y_for_cr,
                     num_cols=_cr_cols,
@@ -382,7 +382,7 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                     mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_cr_reject_sink,
-                    raw_floor_X=_cr_raw_floor,
+                    raw_floor_columns=_cr_raw_floor_cols,
                 )
                 _cr_appended = [c for c in _cr_appended if c not in _X_before_cr_cols]
                 if _cr_appended:
@@ -646,8 +646,8 @@ def _stage_wavelet(self, _fe_family_on, _fe_budget_ok, X, _y_np, _raw_input_cols
                 _wv_cols = tuple(getattr(self, "fe_wavelet_cols", ()) or ())
                 _wv_cols = [c for c in _wv_cols if c in X.columns] or None  # type: ignore[assignment]
                 # RAW columns only (fix, mirrors the extra-basis stage's
-                # guard at the hybrid_orth call above): by this point X is ALREADY
-                # augmented with poly/fourier/spline/hinge engineered columns, so the
+                # guard at the hybrid_orth call above): the step input can carry
+                # poly/fourier/spline/hinge engineered columns, so the
                 # all-numeric default scope emitted NESTED recipes (e.g.
                 # ``x0__p2sin1__haar_j3k5`` - a Haar leg of an engineered Fourier
                 # column) whose 1-deep replay cannot order the parent materialisation

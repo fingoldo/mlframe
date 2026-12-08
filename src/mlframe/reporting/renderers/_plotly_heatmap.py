@@ -326,7 +326,7 @@ def _heatmap_cell_text(
         # this subplot's xref/yref (row/col -> axis-reference mapping is plotly-internal, not worth
         # reimplementing); every remaining cell reuses that SAME xref/yref (constant for a fixed
         # row/col) and is appended in ONE batched tuple assignment instead of N individual calls.
-        cells = [(i, j) for i in range(mat.shape[0]) for j in range(mat.shape[1])]
+        cells = [(i, j) for i in range(mat.shape[0]) for j in range(mat.shape[1]) if np.isfinite(mat[i, j])]  # non-finite cells stay blank
         if cells:
             i0, j0 = cells[0]
             fig.add_annotation(

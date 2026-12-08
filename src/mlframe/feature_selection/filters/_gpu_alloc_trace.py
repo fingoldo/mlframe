@@ -113,8 +113,9 @@ class _TracingAllocator:
     def __call__(self, size: int) -> Any:
         """Allocate ``size`` bytes from the pool, recording the allocation (and, for a large one or a failure, its call site)."""
         state = self._state
-        state.n_allocations += 1
-        state.total_bytes += int(size)
+        with state.lock:  # stage threads allocate concurrently: an unlocked += loses updates
+            state.n_allocations += 1
+            state.total_bytes += int(size)
         try:
             mem = self._pool.malloc(size)
         except Exception as exc:
@@ -136,7 +137,11 @@ def traced_allocator(pool: Any) -> Any:
 def gpu_alloc_trace_scope(estimator: Any = None) -> "Iterator[Any]":
     """Trace the device allocations of the calling thread (default pool) and of the stage threads (``traced_allocator``) inside the block; on exit the record is stored as ``estimator.gpu_alloc_trace_`` and logged.
 
-    A no-op without cupy, with ``MLFRAME_GPU_ALLOC_TRACE=0``, or inside another trace scope (the outer one keeps the record)."""
+    A no-op without cupy, with ``MLFRAME_GPU_ALLOC_TRACE=0``, or inside another trace scope (the outer one keeps the record).
+
+    The scope is process-global on purpose: the stage threads of one fit must report into the same counters, which a thread-local could not give them. The cost is that two fits running at once in one
+    process share one scope: the later one is a no-op, its allocations land in the earlier fit's record, and only the earlier estimator receives ``gpu_alloc_trace_``. Run concurrent fits with
+    ``MLFRAME_GPU_ALLOC_TRACE=0`` if per-fit records matter."""
     global _STATE
     if os.environ.get("MLFRAME_GPU_ALLOC_TRACE", "1").strip().lower() in ("0", "false", "off", "no"):
         yield None

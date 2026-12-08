@@ -33,6 +33,46 @@ from ._utils import require_seed, validate_numeric_input
 logger = logging.getLogger(__name__)
 
 
+# Cap on the (rows, k, d) neighbour/deviation temporaries held at once; a larger query is processed in row blocks (bit-identical per row).
+_LOCAL_INTRINSIC_DIM_BLOCK_BYTES: int = 64 * 1024 * 1024
+
+
+def _block_spectrum_features(neighbor_X: np.ndarray, n_features: int) -> np.ndarray:
+    """Spectrum-derived features of a block of neighbourhoods ``(rows, k_eff, d)``; returns ``(rows, n_features)`` float32."""
+    # Center the neighbour matrix on the neighbour mean, the local PCA centre. Centring on the query row added a constant offset from the
+    # query to every neighbour, so a query off the local manifold reported extra dimensions it does not have.
+    deviations = neighbor_X - neighbor_X.mean(axis=1, keepdims=True)  # (n_q, k_eff, d)
+    # Per-row covariance stack (n_q, d, d) from one batched matmul, then one batched eigvalsh over the leading axis: no Python per-row frame.
+    n_q, k_eff, d = deviations.shape
+    cov = np.matmul(deviations.transpose(0, 2, 1), deviations) / np.float32(k_eff)  # (n_q, d, d)
+    lambdas = np.linalg.eigvalsh(cov)  # (n_q, d) ascending
+    lambdas = np.clip(lambdas, 0.0, None) + 1e-9
+    sum_l = lambdas.sum(axis=1)  # (n_q,)
+    sum_l_sq = (lambdas**2).sum(axis=1)  # (n_q,)
+    out = np.empty((n_q, n_features), dtype=np.float32)
+    out[:, 0] = (sum_l * sum_l) / sum_l_sq  # participation_ratio
+    top1 = lambdas[:, -1]
+    top2 = lambdas[:, -2] if d >= 2 else np.full(n_q, 1e-9, dtype=lambdas.dtype)
+    out[:, 1] = top1 / sum_l  # top1_ratio
+    out[:, 2] = top2 / top1  # top2_ratio
+    p = lambdas / sum_l[:, None]
+    spectrum_entropy = -np.sum(p * np.log(p + 1e-9), axis=1)
+    out[:, 3] = spectrum_entropy
+    out[:, 4] = np.exp(spectrum_entropy)  # effective_dim
+    return out
+
+
+def _spectrum_features(Xt_s: np.ndarray, idx: np.ndarray, n_features: int) -> np.ndarray:
+    """Spectrum features for every query row, gathering neighbours in row blocks sized by ``_LOCAL_INTRINSIC_DIM_BLOCK_BYTES``."""
+    n_q, k_eff = idx.shape
+    d = Xt_s.shape[1]
+    block = max(1, int(_LOCAL_INTRINSIC_DIM_BLOCK_BYTES // max(1, k_eff * d * 4 * 3)))
+    out = np.empty((n_q, n_features), dtype=np.float32)
+    for start in range(0, n_q, block):
+        out[start : start + block] = _block_spectrum_features(Xt_s[idx[start : start + block]], n_features)
+    return out
+
+
 def compute_local_intrinsic_dim_features(
     X_train: np.ndarray,
     y_train: np.ndarray,
@@ -72,32 +112,7 @@ def compute_local_intrinsic_dim_features(
         k_eff = min(k_neighbors, Xt_s.shape[0])
         nn = NearestNeighbors(n_neighbors=k_eff, n_jobs=-1).fit(Xt_s)
         _, idx = nn.kneighbors(Xq_s)  # (n_q, k_eff)
-        neighbor_X = Xt_s[idx]  # (n_q, k_eff, d)
-        # Center the neighbour matrix on the neighbour mean, the local PCA centre. Centring on the query row added a constant offset from the
-        # query to every neighbour, so a query off the local manifold reported extra dimensions it does not have.
-        deviations = neighbor_X - neighbor_X.mean(axis=1, keepdims=True)  # (n_q, k_eff, d)
-        # Per-row covariance stack (n_q, d, d) built in one batched matmul (BLAS gemm
-        # batched path), then a single batched eigvalsh over the leading axis -- both run
-        # in C with no Python per-row frame. The spectrum math is vectorized over rows.
-        # Equivalent to the prior `for q in range(n_q)` loop (same LAPACK eigvalsh per
-        # slice); float32 identity within ~1e-6 abs / ~1e-7 rel. ~7.3x @ d=8, ~1.3x @ d=50.
-        n_q, _, d = deviations.shape
-        cov = np.matmul(deviations.transpose(0, 2, 1), deviations) / np.float32(k_eff)  # (n_q, d, d)
-        lambdas = np.linalg.eigvalsh(cov)  # (n_q, d) ascending
-        lambdas = np.clip(lambdas, 0.0, None) + 1e-9
-        sum_l = lambdas.sum(axis=1)  # (n_q,)
-        sum_l_sq = (lambdas**2).sum(axis=1)  # (n_q,)
-        out = np.empty((n_q, n_features), dtype=np.float32)
-        out[:, 0] = (sum_l * sum_l) / sum_l_sq  # participation_ratio
-        top1 = lambdas[:, -1]
-        top2 = lambdas[:, -2] if d >= 2 else np.full(n_q, 1e-9, dtype=lambdas.dtype)
-        out[:, 1] = top1 / sum_l  # top1_ratio
-        out[:, 2] = top2 / top1  # top2_ratio
-        p = lambdas / sum_l[:, None]
-        spectrum_entropy = -np.sum(p * np.log(p + 1e-9), axis=1)
-        out[:, 3] = spectrum_entropy
-        out[:, 4] = np.exp(spectrum_entropy)  # effective_dim
-        return out
+        return _spectrum_features(Xt_s, idx, n_features)
 
     def _make_df(feats: np.ndarray) -> dict[str, np.ndarray]:
         """Slice the raw ``(n_rows, 5)`` feature matrix into named, dtype-cast columns for the output frame."""

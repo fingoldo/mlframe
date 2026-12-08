@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+import numba
 import numpy as np
 from numba import njit, prange
 
@@ -41,6 +42,20 @@ def _column_fingerprints(codes: np.ndarray, mul_a: np.ndarray, mul_b: np.ndarray
     return out
 
 
+def _column_fingerprints_numpy(codes: np.ndarray, mul_a: np.ndarray, mul_b: np.ndarray) -> np.ndarray:
+    """:func:`_column_fingerprints` for a process that runs with ``NUMBA_DISABLE_JIT=1``: the kernel's per-row, per-column scalar loop is ``sum_r (code[r, j] + 1) * mul[r]`` modulo 2**64, a ``uint64`` matrix-vector
+    product (integer ``dot`` wraps around exactly like the kernel's scalar adds), taken over chunks of columns so the widened copy of the codes stays small. Bit-identical to the kernel."""
+    _, k = codes.shape
+    out = np.zeros((k, 2), dtype=np.uint64)
+    mult = np.stack([np.asarray(mul_a, dtype=np.uint64), np.asarray(mul_b, dtype=np.uint64)], axis=1)  # (n, 2)
+    with np.errstate(over="ignore"):
+        for lo in range(0, k, _COLUMN_CHUNK):
+            hi = min(k, lo + _COLUMN_CHUNK)
+            block = codes[:, lo:hi].astype(np.uint64) + np.uint64(1)  # (n, chunk); a negative code wraps to the same value ``np.uint64(code)`` gives the kernel
+            out[lo:hi] = block.T @ mult
+    return out
+
+
 def distinct_columns(codes: np.ndarray, fingerprints: "np.ndarray | None" = None) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(keep, inverse)``: the first column of each group of byte-identical columns (ascending) and, for every column, its row in ``keep``; ``None`` when no column repeats."""
     n, k = codes.shape
@@ -48,8 +63,11 @@ def distinct_columns(codes: np.ndarray, fingerprints: "np.ndarray | None" = None
         rng = np.random.default_rng(0)
         mul_a = rng.integers(1, 2**62, n, dtype=np.uint64) | np.uint64(1)
         mul_b = rng.integers(1, 2**62, n, dtype=np.uint64) | np.uint64(1)
-        with parallel_kernel_entry():
-            fingerprints = _column_fingerprints(codes, mul_a, mul_b)
+        if numba.config.DISABLE_JIT:
+            fingerprints = _column_fingerprints_numpy(codes, mul_a, mul_b)
+        else:
+            with parallel_kernel_entry():
+                fingerprints = _column_fingerprints(codes, mul_a, mul_b)
     order = np.lexsort((fingerprints[:, 1], fingerprints[:, 0]))
     sorted_fp = fingerprints[order]
     boundary = np.ones(k, dtype=bool)

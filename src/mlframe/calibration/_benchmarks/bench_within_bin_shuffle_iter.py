@@ -1,8 +1,9 @@
-"""Bench PERF#2: within-bin shuffle in generate_similar_probs_by_ranking.
+"""Bench: within-bin shuffle in generate_similar_probs_by_ranking.
 
-Old path: per bin does np.unique + full-array np.where scan -> O(n_bins*N).
-New path: single argsort-by-bin + contiguous-slice walk (bins ascending, same
-draw order per bin as np.unique -> bit-identical shuffled output).
+SHIPPED path (``old_shuffle``): per bin np.unique + full-array np.where scan -> O(n_bins*N); production keeps it because the vectorised
+boolean scans beat the alternatives at every tested cell.
+REJECTED alternatives (``new_shuffle``, ``new_shuffle_contig``): single argsort-by-bin + contiguous-slice walk (same draw order per bin as
+np.unique -> bit-identical shuffled output) but slower. Bins use the production formula ``(ranks - 1) * n_bins // n``.
 """
 from typing import Any
 import time
@@ -54,7 +55,7 @@ def run(n: Any, n_bins: Any, seed: Any = 0, reps: Any = 5) -> Any:
     probs = rng0.random(n)
     from scipy.stats import rankdata
     ranks = rankdata(probs, method="ordinal")
-    bins = np.floor_divide(ranks * n_bins, n)
+    bins = np.floor_divide((ranks - 1) * n_bins, n)
 
     # correctness: bit-identical
     a = old_shuffle(probs, bins, probs.copy(), check_random_state(123))

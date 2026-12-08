@@ -17,7 +17,7 @@ def test_cpu_result_has_the_criterion_float_dtype():
     rng = np.random.default_rng(0)
     n = 200
     y = rng.normal(size=n)
-    operand = rng.normal(size=(n, 4))
+    operand = rng.normal(size=(4, n))  # one row per operand
     pair_a = np.array([0, 1, 2], dtype=np.int64)
     pair_b = np.array([1, 2, 3], dtype=np.int64)
     table, _ = bp.dispatch_batch_pair_usability_corr(y, operand, pair_a, pair_b, force_backend="cpu")

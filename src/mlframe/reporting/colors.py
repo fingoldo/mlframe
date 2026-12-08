@@ -120,11 +120,11 @@ def line_color(idx: int) -> str:
 
 
 def line_style(idx: int) -> str:
-    """Line style that varies on each palette WRAP, so colour reuse past 20 series is still distinguishable.
+    """Line style that varies on each palette WRAP, so colour reuse past 10 series is still distinguishable.
 
-    ``line_color`` cycles at ``len(LINE_PALETTE)``, so a 25-class overlay draws classes 0 and 20 in the exact
+    ``line_color`` cycles at ``len(LINE_PALETTE)``, so a 25-class overlay draws classes 0 and 10 in the exact
     same colour with nothing else to tell them apart. Advancing the dash pattern once per wrap keeps every
-    series visually distinct up to 20 * len(_LINE_STYLE_CYCLE) of them, at no cost for the common K <= 20 case
+    series visually distinct up to len(LINE_PALETTE) * len(_LINE_STYLE_CYCLE) of them, at no cost for the common K <= len(LINE_PALETTE) case
     (wrap 0 is a solid line, which is what every existing caller already draws).
     """
     return _LINE_STYLE_CYCLE[(idx // len(LINE_PALETTE)) % len(_LINE_STYLE_CYCLE)]

@@ -60,7 +60,7 @@ def compute_test_likeness(
         signal) and ``auc_margin_from_chance`` (``abs(auc - 0.5)``).
     """
     from sklearn.ensemble import RandomForestClassifier
-    from sklearn.model_selection import cross_val_predict
+    from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
     if classifier_factory is None:
         classifier_factory = lambda: RandomForestClassifier(n_estimators=100, max_depth=6, random_state=random_state)  # noqa: E731
@@ -70,7 +70,7 @@ def compute_test_likeness(
     source_label = np.concatenate([np.zeros(n_train, dtype=int), np.ones(len(X_test), dtype=int)])
 
     clf = classifier_factory()
-    oof_proba = cross_val_predict(clf, X_union, source_label, cv=cv, method="predict_proba")[:, 1]
+    oof_proba = cross_val_predict(clf, X_union, source_label, cv=StratifiedKFold(cv, shuffle=True, random_state=random_state), method="predict_proba")[:, 1]
     test_likeness = np.asarray(oof_proba[:n_train])
 
     if not return_diagnostics:

@@ -333,6 +333,8 @@ class BasisTerm(_DatasetSubSpec):
     * ``ratio`` -- ``numerator / max(|denominator|, floor)`` over exactly two columns. Neither operand is
       informative alone at a fixed marginal, and the floor keeps a near-zero denominator from producing a
       single row that dominates every scale computed downstream.
+    * ``friedman_impedance`` / ``friedman_phase`` -- Friedman's second and third functions over exactly four columns
+      ``(x0, x1, x2, x3)``: ``sqrt(x0^2 + (x1 x2 - 1/(x1 x3))^2)`` and ``atan((x1 x2 - 1/(x1 x3)) / x0)``.
     * ``identity`` -- the column itself, so a bed can express a weighted linear term in the same list as
       its nonlinear ones instead of splitting one formula across two fields.
     * ``group_effect`` -- one value drawn per DISTINCT LEVEL of a column and shared by every row of that
@@ -341,7 +343,7 @@ class BasisTerm(_DatasetSubSpec):
       sides of it and every estimate taken across that split is optimistic.
     """
 
-    kind: Literal["sin_product", "centered_square", "abs_deviation", "ratio", "identity", "group_effect", "log_abs_sin"] = "identity"
+    kind: Literal["sin_product", "centered_square", "abs_deviation", "ratio", "identity", "group_effect", "log_abs_sin", "friedman_impedance", "friedman_phase"] = "identity"
     columns: Tuple[str, ...] = Field(min_length=1)
     weight: float = 1.0
     #: Kind-specific constants: ``frequency`` for ``sin_product``, ``center`` for the centred kinds,
@@ -367,6 +369,8 @@ class BasisTerm(_DatasetSubSpec):
             raise ValueError(f"basis term 'ratio' takes exactly two columns (numerator, denominator); got {self.columns!r}")
         if self.kind == "log_abs_sin" and len(self.columns) != 2:
             raise ValueError(f"basis term 'log_abs_sin' takes exactly two columns (the log operand, the sine operand); got {self.columns!r}")
+        if self.kind in ("friedman_impedance", "friedman_phase") and len(self.columns) != 4:
+            raise ValueError(f"basis term {self.kind!r} takes exactly four columns (x0, x1, x2, x3); got {self.columns!r}")
         if self.kind == "sin_product" and len(self.columns) < 1:
             raise ValueError("basis term 'sin_product' needs at least one column")
         return self

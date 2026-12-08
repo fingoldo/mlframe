@@ -25,7 +25,7 @@ def _softmax_weights(scores, temperature="auto"):
     numeric ``temperature`` restores the legacy fixed-divisor behaviour (used by the unit-test fixture
     where weights have a calibrated [0,10] range).
 
-    Returns a length-N double precision vector that sums to 1; falls back to a uniform vector when every entry
+    Returns a length-N vector in the criterion dtype (float32 by default) that sums to 1; falls back to a uniform vector when every entry
     is non-finite (degenerate input, e.g. all-constant working frame) so callers never crash."""
     s = np.asarray(scores, dtype=_crit_np_dtype()).copy()
     finite = np.isfinite(s)
@@ -77,7 +77,7 @@ def _zipf_card_probs(min_card, max_card, alpha):
 
     Pulled out as a small helper so unit tests can inspect the prior directly (mean k under Zipf is a
     cheap structural assertion of "small-k-heavy"). ``alpha`` is clamped to ``>=0``; ``alpha=0`` is
-    mathematically uniform in ``k`` (every entry equals ``1/range``). Returns a double precision vector that
+    mathematically uniform in ``k`` (every entry equals ``1/range``). Returns a vector in the criterion dtype (float32 by default) that
     sums to 1; never NaN/zero for ``min_card>=1`` (we never raise ``0**alpha``)."""
     alpha = max(0.0, float(alpha))
     ks = np.arange(int(min_card), int(max_card) + 1, dtype=_crit_np_dtype())

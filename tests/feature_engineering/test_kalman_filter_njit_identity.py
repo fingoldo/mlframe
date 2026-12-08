@@ -44,6 +44,10 @@ def _kf_reference(observations, prior_traj, *, transition_sigma, observation_sig
             mean = mean_pred + K * innovation
             var = (1.0 - K) * var_pred
             log_lik = -0.5 * (math.log(2.0 * math.pi * innovation_var) + (innovation * innovation) / innovation_var)
+            if t == 0:
+                innovation = math.nan
+                innovation_var = math.nan
+                log_lik = math.nan
         else:
             mean = mean_pred
             var = var_pred
@@ -133,3 +137,18 @@ def test_kalman_filter_posterior_1d_bit_identical_with_groups():
 
     assert np.array_equal(res["mean"], exp_mean, equal_nan=True)
     assert np.array_equal(res["log_lik"], exp_ll, equal_nan=True)
+
+
+def test_kalman_row_zero_innovation_and_loglik_are_nan():
+    """Row 0 updates against its own seed observation, so innovation, innovation_var and log_lik are NaN there, in the reference and the kernel path."""
+    obs = np.array([0.5, 1.0, 1.5, 0.8], dtype=np.float64)
+    prior = np.zeros(4, dtype=np.float64)
+    ref = _kf_reference(obs, prior, transition_sigma=0.5, observation_sigma=1.0, initial_variance=1.0)
+    assert np.isnan(ref[0, [2, 3, 4]]).all()
+    assert np.isfinite(ref[1:, [2, 3, 4]]).all()
+    res = B.kalman_filter_posterior_1d(
+        obs, prior, group_ids=np.zeros(4, dtype=np.int64), transition_sigma=0.5, observation_sigma=1.0, initial_variance=1.0,
+    )
+    assert np.isnan(res["innovation"][0])
+    assert np.isnan(res["log_lik"][0])
+    assert np.array_equal(res["log_lik"], ref[:, 4], equal_nan=True)

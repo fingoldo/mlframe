@@ -203,3 +203,10 @@ shared_mem_bytes  # tests/feature_selection/gpu/test_joint_hist_sweep_times_skew
 sidecar_oldest  # tests/utils/test_cluster29_disk_cache_protect_names.py:43 (+1 more)
 small_pool_allowed  # tests/feature_selection/filters/test_pair_floor_scaled.py:46 (+7 more)
 tile_rows  # tests/feature_selection/discretization/test_categorize_dataset_no_nan_mask.py:30
+y_test_test  # tests/evaluation/test_oracle_drift_bootstrap_decorrelator_data_fixes.py:199
+span_correction  # tests/feature_engineering/test_feature_engineering_edge_semantics.py:72
+cf_base  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:54 (+1 more)
+cf_va  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:54
+autoreset  # tests/test_colorama_init_patch_covers_package_binding.py:15
+is_partial_fit  # tests/training/test_pipeline_composite_fe_p2_fixes.py:97
+z_joint  # tests/feature_selection/fe/gates/test_three_gate_batched_cmi_splits_on_out_of_memory.py:23 (mock replacement parameter kept for the real signature)

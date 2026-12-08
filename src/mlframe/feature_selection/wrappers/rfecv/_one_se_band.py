@@ -1,7 +1,10 @@
 """Tolerance band of the ``one_se_*`` subset-size rules.
 
-``cv_std_perf`` holds the across-FOLD population std of the k fold scores.  The standard error of the mean CV score is that std over sqrt(k), so
-a band of one fold-std is sqrt(k) times wider than one standard error and on noise-robust learners swallows the whole N-range.
+``cv_std_perf`` holds the across-FOLD population std (ddof=0) of the k fold scores.  The sample standard error of the mean CV score is that std over
+sqrt(k - 1), so a band of one fold-std is sqrt(k - 1) times wider than one standard error and on noise-robust learners swallows the whole N-range.
+Caveat: the fold scores share training data and are positively correlated, so this standard error treats them as independent and understates the true
+uncertainty (Bengio and Grandvalet 2004); the ``one_se_*`` band is therefore somewhat narrower than a calibrated one (the Nadeau-Bengio inflation
+``sqrt(1/k + n_test/n_train)`` is not applied).
 """
 from __future__ import annotations
 

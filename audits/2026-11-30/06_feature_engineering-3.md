@@ -41,9 +41,7 @@ Scope: the 93 files of manifest 06_feature_engineering-3.txt (src/mlframe/featur
 
 - 06-F1: FIXED. boosted_attention: the per-layer prediction is now nan_to_num(mean over heads, nan=0), so rows that no fold validates (TimeSeriesSplit first block) get no residual update and the next layer's target stays finite. The output columns keep their NaN (NaN-preserving). Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py
 
-- 06-F2: PARTIAL. Fixed for anchor_attention only. Mode A now fits a reference KMeans on the full train (identical to the Mode B anchors, same seed/scaler). Each fold's anchors are Hungarian-matched to it in raw space and reordered before scoring, so sim_a{a} means the same cluster in every fold and in Mode B. Not done: class_conditional_anchor.py (sim_pos/sim_neg per anchor) and band_conditional_anchor.py (weights per anchor) have the same pattern. They need the same alignment applied; aggregates (soft, mass) are already stable. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py
 
-- 06-F3: PARTIAL. One-hot encoding in boosting_leaf now builds its column set from the model config (every leaf id 0..min(2**max_depth,63)-1 for every tree), not from the data, so Mode A and Mode B frames have identical names and widths. Not done: the ordinal columns still hold per-fold leaf ids that mean different regions in each fold's model. Fixing that needs an owner decision (a single reference model, or model-independent leaf statistics such as leaf value or count), which changes results for every caller. Tests: tests/feature_engineering/transformer/test_w1130_transformers_batch.py
 
 - 06-F4: FIXED. Mode-A OOF buffers changed from np.zeros to np.full(NaN) in 45 transformer modules (regex over 'out: np.ndarray = np.zeros((n_train,..' plus local_classifier/local_lift per-column buffers and pred_augmented/residual_attention matrices). No shared helper was added; the allocation is inline. Tests: test_w1201_p2_batch_05.py::test_f4 (local_lift under TimeSeriesSplit)
 
@@ -59,6 +57,31 @@ Scope: the 93 files of manifest 06_feature_engineering-3.txt (src/mlframe/featur
 
 - 06-F10: FIXED. upper_asym is now the bounded (up-lo)/(up+lo+eps), in [-1,1], via bounded_upper_asymmetry. This changes the feature's values and scale for every caller. Tests: test_w1201_p2_batch_05.py::test_f10
 
-- 06-F11: PARTIAL. three_member_predictions gained a class_weight argument, and its logistic-failure fallback now logs at WARNING. baseline_disagreement, _balanced, _smote (augment first) and _v2 (shared three plus ExtraTrees) now call it. gradient_direction_agreement and fisher_weighted_residual._oof_train_predictions still carry their own copies. The WARNING is not throttled to once. Tests: test_w1201_p2_batch_05.py::test_f11 (single-class guard)
 
-- 06-F12: PARTIAL. local_density_gradient now processes the (n_q,k,d) temporaries in row blocks sized by _LOCAL_DENSITY_GRADIENT_BLOCK_BYTES (bit-identical). Not done: local_intrinsic_dim blocking, batched solves in local_classifier and local_curvature, and vectorising the cutmix and smote_interpolate row loops. Tests: test_w1201_p2_batch_05.py::test_f12 (blocked == unblocked)
+
+- 06-F13: FIXED. adaptive_bandwidth and local_linear clamp k to the pool size in query_topk. Tests: existing suites only
+
+- 06-F14: FIXED. _kernels_cupy: comments aligned with _MAX_STAGE4_K=1024; host-side check refuses topk_ids outside [0, n_keys) before any launch (before the GPU check, so testable without CUDA). Tests: test_stage4_cupy_rejects_out_of_range_neighbour_ids
+
+- 06-F15: FIXED. autoencoder._extract_bottleneck now raises ValueError on width mismatch, matching the denoising variant; pad branch deleted. Tests: test_autoencoder_bottleneck_width_mismatch_raises
+
+- 06-F16: FIXED. bgmm_virtual, cluster_smote, cutmix, diffusion_noise use far_pos_loggap_columns; bgmm_quantile_bands uses FAR_DISTANCE; unused cast import removed from cutmix. Tests: test_far_block_helper_used_by_degenerate_folds
+
+- 06-F17: FIXED. apriori_itemsets: import-time np.in1d patch replaced by a context manager _numpy_in1d_shim applied only around the mlxtend import and fpgrowth call, restoring numpy afterwards. Tests: test_apriori_in1d_shim_does_not_leak_into_numpy
+
+- 06-F18: DOCUMENTED. mdl_binning_pairwise docstring now states the combo uses only the first two columns and top_k_pairs is reserved (non-default raises NotImplementedError). Ranked pair selection is a feature, not built.
+
+- 06-F19: FIXED. gradient_direction_agreement._gradient finite-difference fallback now perturbs one private copy of X instead of the caller's buffer. Tests: test_gradient_fallback_does_not_mutate_caller_array
+
+- 06-F20: DOCUMENTED. Module docstring says proba_ prefix is kept for schema stability and proba_focal is the median quantile LightGBM under regression; simplified focal=task=='binary'. Column not renamed (schema break).
+
+- 06-F21: DOCUMENTED. Sharing the ANN index across temperatures needs a multi-temperature entry in compute_row_attention (separate module); docstring now states the rebuild cost and the remedy.
+
+- 06-F3: DOCUMENTED. Owner decision needed: a single reference model, or model-independent leaf statistics such as leaf value or count, for the boosting_leaf ordinal columns. Either choice changes results for every caller.
+
+- 06-F2: FIXED. class_conditional_anchor (pos and neg anchors) and band_conditional_anchor (per-band blocks) now Hungarian-match each OOF fold's anchors to full-train reference anchors in raw space, so a column means the same cluster in every fold and in Mode B. The shared helper is the new transformer/_anchor_alignment.py, and anchor_attention uses it too. _standardize_pair now returns (fit, other, scaler). Tests: tests/feature_engineering/transformer/test_anchor_column_alignment_across_folds.py
+
+- 06-F11: FIXED. New shared fit_three_members and fit_shallow_member in _baseline_oof.py. three_member_predictions, gradient_direction_agreement._fit_3baselines and fisher_weighted_residual._oof_train_predictions all use them, so the private copies are gone. A logistic-fit failure now logs a WARNING throttled through log_throttle, once per owner. Tests: tests/feature_engineering/transformer/test_baseline_oof_shared_members.py
+
+
+- 06-F12: DOCUMENTED. Done: local_intrinsic_dim now gathers neighbourhoods in row blocks bounded by _LOCAL_INTRINSIC_DIM_BLOCK_BYTES, with the same result as one pass. Still open, all needing an owner decision: (1) batched solves in local_classifier and local_curvature, because np.linalg.lstsq has no batched form and pinv or solve would change numerics on ill-conditioned neighbourhoods; (2) vectorising the cutmix per-row rng.choice loop and the smote_interpolate draw loop, because that changes the seeded random stream and so changes outputs for a fixed seed. Tests: tests/feature_engineering/transformer/test_local_intrinsic_dim_blocking.py Owner decision needed: batched solves in local_classifier/local_curvature (changes numerics on ill-conditioned neighbourhoods) and vectorised cutmix/smote draws (changes the seeded stream).

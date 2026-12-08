@@ -64,11 +64,12 @@ def coerce_to_numpy(arr: Any, *, allow_none: bool = False) -> Any:
     # pyutilz wrappers occasionally do). Saves a no-op copy on hot loops that pass ndarrays in.
     if isinstance(arr, np.ndarray):
         return arr
-    # Fast-path for pandas Series: .values is a zero-copy view of the underlying ndarray
-    # (when dtype is numeric / object), strictly cheaper than .to_numpy() which always
-    # honours its copy=False default with an extra dtype-resolution step.
+    # Fast-path for pandas Series: .values is a zero-copy view of the underlying ndarray for plain numpy dtypes (a caller that mutates the result
+    # writes into the Series), strictly cheaper than .to_numpy(). Extension dtypes (categorical, nullable Int64, string) yield an ExtensionArray
+    # from .values, so those go through .to_numpy() to honour the ndarray contract.
     if isinstance(arr, pd.Series):
-        return arr.values
+        values = arr.values
+        return values if isinstance(values, np.ndarray) else arr.to_numpy()
     # Fast-path for polars Series: explicit allow_copy=True keeps the
     # Arrow-materialise step available (nullable / chunked Arrow series need
     # the copy; disallowing it would raise). polars 0.20.10 renamed the kwarg
@@ -164,7 +165,7 @@ def drop_columns_from_dataframe(
         return df
 
     if verbose:
-        logger.info("Dropping %d column(s): %s...", len(all_cols_to_drop), shorten(",".join(all_cols_to_drop), 250))
+        logger.info("Dropping %d column(s): %s...", len(all_cols_to_drop), shorten(",".join(sorted(map(str, all_cols_to_drop))), 250))
 
     # Guard isinstance with `pl is not None` -- the module's top-level
     # `import polars as pl` is wrapped in try/except (line 27) so `pl`

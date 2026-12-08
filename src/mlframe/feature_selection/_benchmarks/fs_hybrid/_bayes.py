@@ -182,11 +182,12 @@ def _hdi_from_grid(grid: np.ndarray, density: np.ndarray, mass: float = 0.95) ->
     total = weights.sum()
     if total <= 0.0:
         return (float("nan"), float("nan"))
-    cdf = np.cumsum(weights) / total
-    lo_target, hi_target = (1.0 - mass) / 2.0, 1.0 - (1.0 - mass) / 2.0
-    lo = float(np.interp(lo_target, cdf, grid))
-    hi = float(np.interp(hi_target, cdf, grid))
-    return (lo, hi)
+    # Highest-density cells first until their cumulative mass reaches ``mass``; the hull of those cells is the HDI.
+    order = np.argsort(-weights, kind="stable")
+    cum = np.cumsum(weights[order]) / total
+    n_keep = int(np.searchsorted(cum, mass, side="left")) + 1
+    kept = grid[order[:n_keep]]
+    return (float(kept.min()), float(kept.max()))
 
 
 def _mu_mixture(effects: Sequence[ScenarioEffect], prior: str, tau_grid_points: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:

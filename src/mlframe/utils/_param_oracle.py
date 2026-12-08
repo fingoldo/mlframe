@@ -321,7 +321,10 @@ class ParamOracle:
         if not regions:
             return 0
         cap_key = f"{axis}_max"
-        imported = 0
+        # Regions already in the store (same fn / host / fingerprint bucket / param combo) are not imported again: the singleton
+        # re-runs this bridge on every process start, and re-adding the rows would grow n_obs with no new measurement behind it.
+        known = {(r.get("fn_name"), r.get("host"), r.get("fp_bucket_json"), r.get("param_combo_json")) for r in self.store.read_rows()}
+        new_rows: list[dict] = []
         for region in regions:
             cap = region.get(cap_key)
             if cap is None:
@@ -342,20 +345,17 @@ class ParamOracle:
             fp = dict(fixed_fp or {})
             fp[fp_dim] = size
             objective = {objective_metric: float(raw_obj) * float(objective_scale)}
-            self.record(
-                fp, {param_field: param_value}, objective,
-                ts=ts, fn_name=fn_name,
-            )
-            imported += int(n_obs)
-            # If the caller asked for n_obs > 1 confidence weight, append the
-            # remaining duplicate observations so the imported region clears
-            # the min_observations gate.
-            for _ in range(max(0, int(n_obs) - 1)):
-                self.record(
-                    fp, {param_field: param_value}, objective,
-                    ts=ts, fn_name=fn_name,
-                )
-        return imported
+            row = self._observation_row(fp, {param_field: param_value}, objective, ts, fn_name)
+            row_key = (row["fn_name"], row["host"], row["fp_bucket_json"], row["param_combo_json"])
+            if row_key in known:
+                continue
+            known.add(row_key)
+            # One row carrying the confidence weight, not n_obs duplicate rows: it clears min_observations all the same.
+            row["n_obs"] = max(1, int(n_obs))
+            new_rows.append(row)
+        if new_rows:
+            self.store.append(new_rows)
+        return sum(int(r["n_obs"]) for r in new_rows)
 
     @classmethod
     def from_kernel_tuning_cache(

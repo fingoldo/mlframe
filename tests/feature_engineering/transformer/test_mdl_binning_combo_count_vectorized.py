@@ -147,7 +147,7 @@ def test_combo_base_is_derived_from_the_edge_count_at_the_production_site(monkey
 
     # 150 edges on every feature: bin1 indices then span [0, 150], straddling the old hardcoded base.
     fine_edges = np.quantile(X_train[:, 1], np.linspace(0.005, 0.995, 150)).tolist()
-    monkeypatch.setattr(mdl, "_mdl_bin_edges", lambda x, y_class, n_classes, max_bins=8, min_size=20: list(fine_edges))
+    monkeypatch.setattr(mdl, "_mdl_bin_edges", lambda x, y_class, n_classes, max_bins=8, min_size=20, max_depth=1: list(fine_edges))
 
     df = mdl.compute_mdl_binning_pairwise_features(X_train, y_train, X_query, None, seed=0, task="regression", standardize=False)
     combo_col = [c for c in df.columns if "combo_count" in c]

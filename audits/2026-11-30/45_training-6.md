@@ -13,3 +13,5 @@ Scope: slice of 65 files under src/mlframe/training/composite (master c7cba51dc)
 - _fit_steps.py clip-bound fallbacks (inf bounds on zero MAD) are consistent.
 - glm.py, multi_output.py, model_card.py, post_shim.py, _inner_frame.py debug-level fallbacks are ImportError/TypeError narrow and benign.
 - grouped_block_stacking.py _select_group and missing.py _with_column: polars null -> NaN via float64 cast, assign/with_columns do not mutate the caller frame.
+
+- 45-F1: FIXED. _oof_split.py: removed the unreachable .tolist() branch and the set round trip; np.isin(g, eval_groups) is used directly. Tests: existing

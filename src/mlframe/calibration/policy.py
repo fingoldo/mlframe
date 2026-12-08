@@ -782,6 +782,14 @@ def pick_best_calibrator(
         Resample count for the OOF ECE CI; ``DEFAULT_N_BOOTSTRAP=1000``.
     n_bins
         ECE bin count; ``DEFAULT_ECE_NBINS=10`` minimises RMSE vs ground-truth ECE.
+    selection
+        ``"inner_cv"`` (default) ranks candidates by HELD-OUT ECE - each candidate is fitted on
+        ``inner_cv_splits``-1 inner folds and scored on the held-out fold, averaged - so a flexible
+        calibrator (Isotonic) cannot interpolate its own score to ~0; the reported ``ece_mean`` is the honest held-out estimate.
+        ``"same_oof"`` is the legacy path that fits AND scores every candidate on the same OOF rows
+        (optimistic by ~0.006 ECE, Isotonic-biased); kept for replay / A-B comparison.
+    inner_cv_splits
+        Inner-CV fold count for ``selection="inner_cv"``; default 5.
     random_state
         Seed for the bootstrap RNG. Pin for reproducibility.
     emit_plot
@@ -798,22 +806,12 @@ def pick_best_calibrator(
            "n_oof": int, "plot_path": Optional[str],
            "secondary_ece": Optional[float]}`` (``secondary_ece`` is None unless ``probs``/``y`` given).
 
-    selection
-        ``"inner_cv"`` (default) ranks candidates by HELD-OUT ECE - each candidate is fitted on
-        ``inner_cv_splits``-1 inner folds and scored on the held-out fold, averaged - so a flexible
-        calibrator (Isotonic) cannot interpolate its own score to ~0; the chosen calibrator is then refit
-        on the full OOF for deployment and the reported ``ece_mean`` is the honest held-out estimate.
-        ``"same_oof"`` is the legacy path that fits AND scores every candidate on the same OOF rows
-        (optimistic by ~0.006 ECE, Isotonic-biased); kept for replay / A-B comparison.
-    inner_cv_splits
-        Inner-CV fold count for ``selection="inner_cv"``; default 5.
-
     Selection rule
     --------------
     For ``selection="inner_cv"`` (default):
     1. Build ``inner_cv_splits`` stratified inner folds of the OOF.
     2. For each candidate, fit on the fold complement, score ECE on the held-out fold, average.
-    3. Pick the lowest held-out-ECE candidate; refit it on the FULL OOF for deployment.
+    3. Pick the lowest held-out-ECE candidate (the result carries only its name; the caller refits ``chosen`` on the full OOF).
     4. Report the honest held-out ECE as ``ece_mean`` (no longer ~0 for Isotonic).
 
     For ``selection="same_oof"`` (legacy):

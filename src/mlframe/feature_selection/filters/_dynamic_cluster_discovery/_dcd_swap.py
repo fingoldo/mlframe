@@ -51,7 +51,7 @@ def _select_swap_method_auto(
     member_names: tuple,
     n_folds: int = 5,
 ) -> tuple:
-    """K-fold OOF MI bake-off over the three linear-combiner methods.
+    """K-fold OOF MI bake-off over the ``_AUTO_METHOD_CANDIDATES`` combiner methods.
 
     For each method in ``_AUTO_METHOD_CANDIDATES``:
       1. Split rows into ``n_folds`` folds (deterministic by hash of member_names).
@@ -364,8 +364,8 @@ def _evaluate_swap_cand_upper_tail_shuffled_rep(B, state, anchor, target, S_minu
             # mutate-free loop (prange spawn not worth it below ``_PARALLEL_MIN_B``, mirrors the member path).
             from mlframe.feature_selection.filters._dynamic_cluster_discovery._dcd_swap_null import _PARALLEL_MIN_B, _member_null_cmi_prange, _member_null_mi_prange
             if B >= _PARALLEL_MIN_B:
-                # Pre-generate all B shuffles of the rep column SERIALLY with the SAME rng sequence the
-                # (still-present, tiny-B) serial path below uses - bit-identical permutation multiset -
+                # Pre-generate all B shuffles of the rep column (per-draw seeds from ``rng``; the
+                # tiny-B serial path below keeps the legacy draws, so the null is the same in distribution, not draw for draw),
                 # then ``prange`` the per-draw (C)MI over a thread-local shuffled column. No frame copy: Y/Z
                 # are read read-only from ``data_with_rep`` (already built once above), only the shuffled
                 # rep column is passed directly into the kernel.

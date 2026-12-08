@@ -14,7 +14,8 @@ import logging
 from typing import Any, Callable, Union
 
 import numpy as np
-import pandas as pd
+
+from mlframe.utils.array_shape import shape_of
 
 logger = logging.getLogger(__name__)
 
@@ -108,34 +109,46 @@ def _conditional_permutation(
     )
 
 
-def _drop_column(model: object, data: Any, target: Any, train_data: Any, **_: Any) -> Any:
-    """Refit ``model`` with each column individually dropped and measure the score drop against the full-X baseline."""
-    # Drop-column importance: refit ``model`` on data with each column
-    # individually dropped, measure score drop vs full-X baseline.
-    # O(p * full_fit_time) - infeasible on p>=1000. Useful as a
-    # ground-truth oracle when benchmarking other importance methods.
+def _without_column(X: Any, j: int) -> Any:
+    """``X`` with column position ``j`` removed (DataFrame keeps its remaining column names)."""
+    if hasattr(X, "columns"):
+        return X.drop(columns=[X.columns[j]])
+    return np.delete(np.asarray(X), j, axis=1)
+
+
+def _drop_column_split(data: Any, target: Any, train_data: Any, train_target: Any) -> tuple[Any, Any]:
+    """``(fit_X, fit_y)`` for drop-column refits: the training rows when both are supplied, else ``data``/``target`` (legacy same-data protocol)."""
+    if train_data is not None and train_target is not None:
+        return train_data, train_target
+    return data, target
+
+
+def _drop_column(model: object, data: Any, target: Any, train_data: Any, *, train_target: Any = None, **_: Any) -> Any:
+    """Refit ``model`` with each column individually dropped and measure the score drop against the full-X baseline.
+
+    With ``train_data`` and ``train_target`` every fit uses the training rows and every score the held-out ``data``/``target`` (baseline and drops alike).
+    Without them, fits and scores both use ``data``.
+    """
+    # O(p * full_fit_time): infeasible on p>=1000. Useful as a ground-truth oracle when benchmarking other importance methods.
     if data is None or target is None:
         raise ValueError("importance_getter='drop_column' requires data (X) and target (y) at the call site.")
     from sklearn.base import clone as _clone
-    _Xnp = data.to_numpy(copy=False) if hasattr(data, "to_numpy") else np.asarray(data)
-    # The baseline follows the SAME protocol as every dropped fit (refit a clone on ``data`` and score it on ``data``): scoring the already-fitted ``model`` (fit on the train rows) on the
-    # held-out ``data`` would compare an out-of-sample score with in-sample refits and shift every column's importance by the model's overfit gap.
+    _fit_X, _fit_y = _drop_column_split(data, target, train_data, train_target)
+    _n_cols = len(data.columns) if hasattr(data, "columns") else int(shape_of(data)[1])
+    # The baseline follows the SAME protocol as every dropped fit (a clone refit on the fit rows, scored on the score rows).
     try:
         _base_model = _clone(model)
-        _base_model.fit(data, target)
+        _base_model.fit(_fit_X, _fit_y)
         _baseline = float(_base_model.score(data, target))
     except Exception as e:
         log_throttle(logger, "importance_methods.drop_column_baseline", logging.WARNING, "drop-column importance baseline refit failed, scoring the fitted model instead: %s", e)
         _baseline = float(model.score(data, target))  # type: ignore[attr-defined]  # model: object at signature (accepts any estimator-like with .score)
-    _scores = np.zeros(_Xnp.shape[1], dtype=float)
-    for _j in range(_Xnp.shape[1]):
-        _X_drop = np.delete(_Xnp, _j, axis=1)
-        if hasattr(data, "columns"):
-            _X_drop = pd.DataFrame(_X_drop, columns=[c for i, c in enumerate(data.columns) if i != _j])
+    _scores = np.zeros(_n_cols, dtype=float)
+    for _j in range(_n_cols):
         _m = _clone(model)
         try:
-            _m.fit(_X_drop, target)
-            _scores[_j] = _baseline - float(_m.score(_X_drop, target))
+            _m.fit(_without_column(_fit_X, _j), _fit_y)
+            _scores[_j] = _baseline - float(_m.score(_without_column(data, _j), target))
         except Exception as e:
             log_throttle(logger, "importance_methods.hot_loop_warning", logging.WARNING, "drop-column importance fit/score failed for column %d, recording NaN: %s", _j, e)
             _scores[_j] = np.nan  # a 0.0 would outrank every column whose removal IMPROVED the score
@@ -399,6 +412,7 @@ def named_importance(
     cpi_min_samples_leaf: int,
     n_repeats: int,
     random_state: int,
+    train_target: Any = None,
 ) -> Any:
     """Importance vector for a string ``importance_getter``: a named method from the table, else an attribute read (``'auto'`` included)."""
     method = _NAMED_METHODS.get(importance_getter, _attribute)
@@ -412,4 +426,5 @@ def named_importance(
         cpi_min_samples_leaf=cpi_min_samples_leaf,
         n_repeats=n_repeats,
         random_state=random_state,
+        train_target=train_target,
     )

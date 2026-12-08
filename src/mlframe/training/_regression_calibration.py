@@ -117,7 +117,7 @@ def recalibration_rmse_gain(
 def cv2_recalibration_gain(y_pred_cal: np.ndarray, y_cal: np.ndarray, method: str = "isotonic") -> float:
     """Honest 2-fold gain estimate WITHIN the calib slice (no extra holdout spent).
 
-    Fits ``g`` on each half and scores the other, averaging ``rmse(raw) - rmse(g(raw))`` -- so the
+    Fits ``g`` on each interleaved (even/odd) half and scores the other, averaging ``rmse(raw) - rmse(g(raw))`` -- so the
     apply/skip decision never measures gain on the rows ``g`` was fit on (which would be optimistic).
     Used as the ship-gate before applying recalibration to the model. Returns 0.0 when the slice is
     too small to split.
@@ -129,11 +129,13 @@ def cv2_recalibration_gain(y_pred_cal: np.ndarray, y_cal: np.ndarray, method: st
     n = yp.size
     if n < 40:
         return 0.0
-    mid = n // 2
-    g_a = PointRecalibrator(method).fit(yp[:mid], yt[:mid])
-    g_b = PointRecalibrator(method).fit(yp[mid:], yt[mid:])
-    gain_b = _rmse(yt[mid:], yp[mid:]) - _rmse(yt[mid:], g_a.transform(yp[mid:]))
-    gain_a = _rmse(yt[:mid], yp[:mid]) - _rmse(yt[:mid], g_b.transform(yp[:mid]))
+    # Interleaved (even/odd) halves: a contiguous split of a time-ordered slice would measure regime drift, not overfit.
+    ya, pa = yt[0::2], yp[0::2]
+    yb, pb = yt[1::2], yp[1::2]
+    g_a = PointRecalibrator(method).fit(pa, ya)
+    g_b = PointRecalibrator(method).fit(pb, yb)
+    gain_b = _rmse(yb, pb) - _rmse(yb, g_a.transform(pb))
+    gain_a = _rmse(ya, pa) - _rmse(ya, g_b.transform(pa))
     return 0.5 * (gain_a + gain_b)
 
 

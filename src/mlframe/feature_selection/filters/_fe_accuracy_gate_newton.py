@@ -148,7 +148,9 @@ def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_t
     f = n * np.log(2.0)
     tol = grad_tol * max(1.0, float(n)) ** 0.5
     for _ in range(max_iter):
-        r, s = _residual_and_curvature(z, y)
+        mu = 1.0 / (1.0 + np.exp(-z))
+        r = mu - y
+        s = mu * (1.0 - mu)
         grad = A.T @ r + reg * w
         if np.max(np.abs(grad)) < tol:
             w_out[:] = w
@@ -162,7 +164,7 @@ def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_t
         for _ in range(12):
             w_new = w - t * step
             z_new = A @ w_new
-            f_new = _penalised_loss(z_new, y, w_new, lam)
+            f_new = _objective(z_new, y, w_new, lam)
             if f_new <= f + 1e-11 * abs(f):
                 accepted = True
                 break
@@ -185,10 +187,13 @@ def fit_logistic_ridge_newton(X: np.ndarray, y01: np.ndarray, C: float = 1.0) ->
     A = np.ascontiguousarray(np.concatenate([np.asarray(X, dtype=np.float64), np.ones((X.shape[0], 1), dtype=np.float64)], axis=1))
     y = np.ascontiguousarray(y01, dtype=np.float64)  # Intentional float64: the Newton solve is in double precision
     w = np.zeros(A.shape[1])
+    import numba
+
     try:
         from ._fe_accuracy_gate_newton_route_ktc import newton_route
 
-        route = newton_route(A.shape[0], A.shape[1])  # the machine's measured route; until it is measured, the two constants below decide
+        # Under NUMBA_DISABLE_JIT the scalar njit kernel runs as Python loops over every row and triple; the BLAS form is the same iteration in numpy.
+        route = "blas" if numba.config.DISABLE_JIT else newton_route(A.shape[0], A.shape[1])  # the machine's measured route; until it is measured, the two constants below decide
         if route == "blas":
             converged = _newton_blas(A, y, 1.0 / float(C), int(_MAX_ITER), float(_GRAD_TOL), w)
         else:
@@ -233,7 +238,7 @@ def fit_logistic_ridge_newton_numpy(X: np.ndarray, y01: np.ndarray, C: float = 1
             w_new = w - t * step
             z_new: np.ndarray = A @ w_new
             f_new = _objective(z_new, y, w_new, lam)
-            if f_new <= f:
+            if f_new <= f + 1e-11 * abs(f):  # the same acceptance rule as the numba kernel and the BLAS path
                 break
             t *= 0.5
         else:

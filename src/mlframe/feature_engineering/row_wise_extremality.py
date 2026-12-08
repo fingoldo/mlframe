@@ -13,6 +13,7 @@ the missing-value-count idea's intent (a compact per-row unusualness signal) but
 """
 from __future__ import annotations
 
+import warnings
 from typing import Optional, Sequence
 
 import numpy as np
@@ -101,7 +102,7 @@ def _compute_extremality_matrix(X: pd.DataFrame, columns: Optional[Sequence[str]
     #
     # PERF WIN (incidental to a profiling cycle): the note above only ever compared two NUMPY
     # forms and never tried njit. Replaced the per-column Python loop with `_extremality_matrix_njit`
-    # (parallel njit, one thread per column) -- parallelises across cores instead of running serially.
+    # (njit, serial: the parallel=True variant crashed, see its docstring) -- compiled, so far faster than the Python loop.
     extremality = np.full((n_rows, n_cols), np.nan, dtype=np.float64)
     _extremality_matrix_njit(np.ascontiguousarray(values, dtype=np.float64), extremality)
 
@@ -117,6 +118,12 @@ def _extremality_for(X, columns, reference):
     descriptive, batch-relative score.
     """
     if reference is None:
+        warnings.warn(
+            "row_wise_extremality: reference=None ranks each column within the batch passed in, so a row's score depends on the other rows; "
+            "fit a reference on training data for batch-independent scores.",
+            UserWarning,
+            stacklevel=3,
+        )
         return _compute_extremality_matrix(X, columns)
     from .row_wise_extremality_reference import extremality_matrix_from_reference
 
@@ -139,6 +146,10 @@ def row_wise_extremality_index(
         Column subset to summarize per row (default: every numeric column of ``X``).
     column_name
         Output column/Series name.
+    reference
+        Optional fitted per-column reference (sorted training values). With the default ``None`` each column is ranked
+        within the CURRENT batch, so a row's score depends on the other rows scored with it (batch-relative, train/serve
+        skew when scoring single rows); pass a reference fitted on training data for batch-independent scores.
 
     Returns
     -------

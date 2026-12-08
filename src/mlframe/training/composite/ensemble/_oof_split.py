@@ -100,8 +100,7 @@ def _carve_inner_eval_split(
                     if cumulative >= n_eval_target:
                         break
                 if 0 < cumulative < n - 100 and len(eval_groups) < uniq.size:
-                    eval_set = set(eval_groups.tolist() if hasattr(eval_groups, "tolist") else list(eval_groups))
-                    eval_mask = np.isin(g, list(eval_set))
+                    eval_mask = np.isin(g, eval_groups)
                     fit_mask = ~eval_mask
                     return _ret(_slice_rows(X, fit_mask), y[fit_mask], _slice_rows(X, eval_mask), y[eval_mask], fit_mask)
             # Group carve impossible (too few groups, or one group swamps the eval target): skip ES rather than fall through to the group-blind tail

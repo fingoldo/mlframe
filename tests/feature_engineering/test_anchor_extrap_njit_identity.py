@@ -44,7 +44,7 @@ def test_njit_core_matches_python_fallback_bit_identical(K_slope, anchor_rate, s
     label, is_anchor = _make_stream(rng, n, anchor_rate, nan_rate=0.1)
 
     python_ref = _anchor_features_for_segment(label, is_anchor, K_slope)
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=K_slope)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=K_slope, strictly_past=False)
 
     np.testing.assert_array_equal(dispatched["rows_since_last_anchor"], python_ref["rows_since"])
     np.testing.assert_array_equal(dispatched["last_anchor_value"], python_ref["last_anchor_value"])
@@ -58,7 +58,7 @@ def test_njit_core_matches_python_fallback_no_anchors():
     label = np.full(n, np.nan)
     is_anchor = np.zeros(n, dtype=bool)
     python_ref = _anchor_features_for_segment(label, is_anchor, K_slope=3)
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=3)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=3, strictly_past=False)
     assert np.isnan(dispatched["rows_since_last_anchor"]).all()
     np.testing.assert_array_equal(dispatched["rows_since_last_anchor"], python_ref["rows_since"])
 
@@ -71,7 +71,7 @@ def test_njit_core_matches_python_fallback_single_anchor():
     label[10] = 3.5
     is_anchor[10] = True
     python_ref = _anchor_features_for_segment(label, is_anchor, K_slope=5)
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=5)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=5, strictly_past=False)
     np.testing.assert_allclose(dispatched["last_anchor_local_slope_K5"], python_ref["local_slope"], atol=1e-9, rtol=0)
     np.testing.assert_allclose(dispatched["linear_extrap_pred_K5"], python_ref["linear_extrap_pred"], atol=1e-9, rtol=0)
     assert dispatched["linear_extrap_pred_K5"][30] == 3.5
@@ -86,7 +86,7 @@ def test_njit_core_matches_python_fallback_grouped(seed):
     label, is_anchor = _make_stream(rng, n, anchor_rate=0.15, nan_rate=0.05)
     group_ids = rng.integers(0, 4, n)
 
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, group_ids, K_slope=4)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, group_ids, K_slope=4, strictly_past=False)
 
     expected = {
         "rows_since_last_anchor": np.full(n, np.nan),

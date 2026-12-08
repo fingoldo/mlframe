@@ -2,7 +2,7 @@
 
 The detector's `low` hits in the current source, one row per function; the same dispositions as the high table (FALSE POSITIVE, FALLBACK, REAL, LEGACY).
 
-Rows: 49.
+Rows: 56.
 
 | file | function | line(s) | disposition |
 |---|---|---|---|
@@ -39,6 +39,7 @@ Rows: 49.
 | feature_selection/filters/_orthogonal_univariate_fe/_streamed_gpu_mi.py | mi_classif_streamed_fill | 278 | FALSE POSITIVE: a blocked loop (`for k in range(n_blocks)`), each trip one batched operation over its block |
 | feature_selection/filters/_pairwise_modular_fe.py | _mi_columns | 224 | FALSE POSITIVE: loops over column blocks bounded by `_MI_COLUMNS_BLOCK_BYTES`, each one batched MI |
 | feature_selection/filters/_pairwise_modular_fe.py | _mi_many | 186 | FALSE POSITIVE: loops over column blocks, each one batched MI (the resident route takes the stacked block on the device) |
+| feature_selection/filters/_occupied_joint_k_gpu.py | occupied_joint_k_device | 97 | FALSE POSITIVE: a blocked loop over the fitting pairs in chunks of 1 << 20 (line 97), ceil(fits / 2^20) trips, each one kernel over up to 1M pairs |
 | feature_selection/filters/_parity_gpu.py | parity_mi_grids_gpu | 105 | FALSE POSITIVE: a blocked loop (`for c0 in range(0, len(columns), COLUMN_BLOCK)`), each trip one batched operation over its block |
 | feature_selection/filters/_permutation_null_pair_tiles.py | _pooled_pair_null_perm_tiles | 21 | FALSE POSITIVE: a blocked loop (`for p0 in range(0, nperm, perm_chunk)`), each trip one batched operation over its block |
 | feature_selection/filters/_qbin_block_gpu.py | resident_qbin_codes_block | 174 | FALSE POSITIVE: a blocked loop (`for s0 in range(0, len(miss), step)`), each trip one batched operation over its block |
@@ -51,6 +52,7 @@ Rows: 49.
 | feature_selection/shap_proxied_fs/_shap_proxy_cluster_su.py | _pairwise_su_edges_gpu | 250 | FALSE POSITIVE: a blocked loop (`for i_start in range(0, n_features, pair_chunk_size)`), each trip one batched operation over its block |
 | feature_selection/shap_proxied_fs/_shap_proxy_treeshap_interactions_gpu.py | interaction_tensor_gpu_path | 365 | FALSE POSITIVE: the row-block loop, the block sized from the free device memory (:func:`_row_block`) so the pair tensor of a block fits; each trip is one kernel launch over the block, one trip at the sizes the path is chosen for |
 | feature_selection/shap_proxied_fs/_shap_proxy_treeshap_table_gpu.py | treeshap_phi_base_table_gpu | 255 | FALSE POSITIVE: the row-block loop, the block sized from the free device memory (:func:`_row_block`); the node arrays and the table stay resident, each trip is one kernel launch over the block |
+| feature_selection/filters/_fe_batched_cmi_groups.py | batched_cmi_groups_gpu | 210-215 | FALSE POSITIVE: a blocked loop (`for c0 in range(0, m_total, B)`), each trip one segmented-count launch over its block of columns (the group index folded into one kernel) plus four entropy evaluations; the block width comes from the VRAM budget, so the trip count is the memory-bound chunk count, not the group count |
 | metrics/_gpu_metrics.py | gpu_multiple_pr_auc_scores | 531 | FALSE POSITIVE: a blocked loop (`for c0 in range(0, M, block_cols)`), each trip one pass over its block of columns; its inner per-column loop only sorts (72 of 154 ms at 100000 x 100, memory bound, a flat sort is only 15% faster) |
 | metrics/_gpu_metrics.py | gpu_multiple_roc_auc_scores | 452 | FALSE POSITIVE: a blocked loop (`for c0 in range(0, M, block_cols)`), each trip one flat rank pass over its block of columns |
 | feature_selection/filters/_mdlp_oos_honest_null_twin_gpu.py | honest_validated_null_columns_fused_dev | 539 | FALSE POSITIVE: The loop is over blocks of Pc permutations, each one fused launch over every permutation and column of the block; the nested per-(permutation, column) loop only copies rows of an already downloaded result array on the host. |

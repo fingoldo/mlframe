@@ -49,7 +49,7 @@ def test_driver_accepts_missing_classes_y() -> None:
     from mlframe.feature_selection.filters._evaluation_driver import _evaluate_candidates_inner
 
     out = _evaluate_candidates_inner(
-        workload=[], y=[0], best_gain=0.0, factors_data=np.zeros((4, 2), dtype=np.int32), factors_nbins=np.array([2, 2]),
+        workload=[], y=[0], factors_data=np.zeros((4, 2), dtype=np.int32), factors_nbins=np.array([2, 2]),
         factors_names=["a", "b"], partial_gains={}, selected_vars=[], baseline_npermutations=0,
         classes_y=None, entropy_cache={}, cached_cond_MIs={}, verbose=0,
     )

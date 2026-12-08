@@ -37,6 +37,7 @@ import numpy as np
 import polars as pl
 
 from ._utils import require_seed, validate_numeric_input
+from ._anchor_alignment import align_anchors, anchors_to_raw
 from ._squared_dists_shared import squared_dists as _squared_dists
 from mlframe.utils.log_throttle import log_throttle
 
@@ -102,14 +103,27 @@ def _validate_class_anchor_inputs(X_train: Any, X_query: Any, task: str, n_ancho
         raise ValueError(f"softmax_temp must be > 0; got {softmax_temp}.")
 
 
-def _standardize_pair(X_fit: np.ndarray, X_other: np.ndarray, standardize: bool) -> Tuple[np.ndarray, np.ndarray]:
-    """Scale both matrices with a RobustScaler fitted on ``X_fit`` when ``standardize``; otherwise return them unchanged."""
+def _standardize_pair(X_fit: np.ndarray, X_other: np.ndarray, standardize: bool) -> Tuple[np.ndarray, np.ndarray, Optional[Any]]:
+    """Scale both matrices with a RobustScaler fitted on ``X_fit`` when ``standardize``; returns (fit, other, scaler or None)."""
     if not standardize:
-        return X_fit, X_other
+        return X_fit, X_other, None
     from sklearn.preprocessing import RobustScaler
 
     scaler = RobustScaler().fit(X_fit)
-    return scaler.transform(X_fit).astype(np.float32), scaler.transform(X_other).astype(np.float32)
+    return scaler.transform(X_fit).astype(np.float32), scaler.transform(X_other).astype(np.float32), scaler
+
+
+def _reference_class_anchors_raw(
+    X_train_f: np.ndarray, y_train_f: np.ndarray, *, n_anch_pos: int, n_anch_neg: int, standardize: bool, seed: int
+) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """Full-train per-class anchors (the ones Mode B fits) in raw space: the cross-fold column reference; None when a class has < 2 rows."""
+    pos_mask = y_train_f > 0.5
+    if int(pos_mask.sum()) < 2 or int((~pos_mask).sum()) < 2:
+        return None
+    Xt_std, _, scaler = _standardize_pair(X_train_f, X_train_f[:1], standardize)
+    anchors_pos = _fit_kmeans(Xt_std[pos_mask], n_anchors=n_anch_pos, seed=seed)
+    anchors_neg = _fit_kmeans(Xt_std[~pos_mask], n_anchors=n_anch_neg, seed=seed + 1)
+    return anchors_to_raw(anchors_pos, scaler), anchors_to_raw(anchors_neg, scaler)
 
 
 def compute_class_conditional_anchor_attention(
@@ -140,7 +154,7 @@ def compute_class_conditional_anchor_attention(
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
 
     if X_query is not None:
-        Xt_std, Xq_std = _standardize_pair(X_train_f, np.asarray(X_query, dtype=np.float32), standardize)
+        Xt_std, Xq_std, _ = _standardize_pair(X_train_f, np.asarray(X_query, dtype=np.float32), standardize)
         pos_mask = y_train_f > 0.5
         neg_mask = ~pos_mask
         n_pos = int(pos_mask.sum())
@@ -178,11 +192,12 @@ def compute_class_conditional_anchor_attention(
     out_neg: np.ndarray = np.full((n_train, n_anch_neg), np.nan, dtype=dtype)
     out_mass: np.ndarray = np.full(n_train, np.nan, dtype=dtype)
 
+    reference = _reference_class_anchors_raw(X_train_f, y_train_f, n_anch_pos=n_anch_pos, n_anch_neg=n_anch_neg, standardize=standardize, seed=seed)
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
         X_tr = X_train_f[train_idx]
         X_va = X_train_f[val_idx]
         y_tr = y_train_f[train_idx]
-        X_tr_s, X_va_s = _standardize_pair(X_tr, X_va, standardize)
+        X_tr_s, X_va_s, scaler = _standardize_pair(X_tr, X_va, standardize)
         pos_mask = y_tr > 0.5
         neg_mask = ~pos_mask
         if int(pos_mask.sum()) < 2 or int(neg_mask.sum()) < 2:
@@ -190,6 +205,9 @@ def compute_class_conditional_anchor_attention(
             continue
         anchors_pos = _fit_kmeans(X_tr_s[pos_mask], n_anchors=n_anch_pos, seed=int(seed) + fold_idx)
         anchors_neg = _fit_kmeans(X_tr_s[neg_mask], n_anchors=n_anch_neg, seed=int(seed) + fold_idx + 1)
+        if reference is not None:
+            anchors_pos = align_anchors(anchors_pos, reference[0], scaler)
+            anchors_neg = align_anchors(anchors_neg, reference[1], scaler)
         feats = _compute_class_anchor_features(
             X_va_s, anchors_pos=anchors_pos, anchors_neg=anchors_neg,
             softmax_temp=softmax_temp,

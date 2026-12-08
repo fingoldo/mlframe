@@ -65,6 +65,8 @@ def _column_bounds(values: np.ndarray, rule: str = "auto") -> Tuple[float, float
     ``rule="mad"`` force that specific rule regardless of skewness/inflation -- MAD is provided as an explicit
     opt-in (see the A/B note above on why it is not the automatic fallback).
     """
+    if rule not in ("auto", "iqr", "mad"):
+        raise ValueError(f"_column_bounds: rule must be 'auto', 'iqr' or 'mad'; got {rule!r}.")
     finite = values[np.isfinite(values)]
     if finite.size < 4:
         return -np.inf, np.inf
@@ -81,8 +83,6 @@ def _column_bounds(values: np.ndarray, rule: str = "auto") -> Tuple[float, float
         return _iqr_bounds()
     if rule == "mad":
         return _mad_bounds(finite)
-    if rule != "auto":
-        raise ValueError(f"_column_bounds: rule must be 'auto', 'iqr' or 'mad'; got {rule!r}.")
 
     s = float(skew(finite))
     mean, std = float(finite.mean()), float(finite.std())
@@ -206,12 +206,15 @@ def apply_outlier_cap_or_missing(df: pd.DataFrame, state: dict) -> pd.DataFrame:
             _orig_dtype = out[col].dtype
             if np.issubdtype(_orig_dtype, np.integer) and np.all(_capped == np.floor(_capped)):
                 out[col] = _capped.astype(_orig_dtype)
+            elif _orig_dtype.kind == "f":
+                out[col] = _capped.astype(_orig_dtype)  # keep float32/float16 columns in their own precision
             else:
                 out[col] = _capped
         else:
             treated = values.copy()
             treated[is_outlier] = col_state["median"]
-            out[col] = treated  # replace mode introduces the median, which may be fractional -> float is correct
+            _orig_dtype = out[col].dtype
+            out[col] = treated.astype(_orig_dtype) if _orig_dtype.kind == "f" else treated  # replace mode introduces the median, which may be fractional -> float is correct
     return out
 
 

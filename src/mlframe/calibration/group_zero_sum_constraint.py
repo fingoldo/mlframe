@@ -138,6 +138,8 @@ def apply_group_zero_sum_constraint_multi(
 
     n_constraints = len(groups)
     targets = [0.0] * n_constraints if target_sums is None else list(target_sums)
+    if len(targets) != n_constraints:
+        raise ValueError(f"apply_group_zero_sum_constraint_multi: got {len(targets)} target_sums for {n_constraints} groups; need one per group")
 
     corrected = np.asarray(predictions, dtype=np.float64).copy()
     w_arr = np.ones_like(corrected) if weights is None else np.asarray(weights, dtype=np.float64)

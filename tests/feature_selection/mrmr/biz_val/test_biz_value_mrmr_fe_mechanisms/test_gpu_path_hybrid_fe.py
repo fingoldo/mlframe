@@ -482,7 +482,7 @@ class TestRoundTripAcrossBackends:
 # ---------------------------------------------------------------------------
 
 
-def test_cupy_availability_reported():
+def test_cupy_availability_reported(record_property):
     """Informational: always passes; the message records whether GPU
     contracts (TestGPUBitEquivalence, TestGPUSpeedup) actually ran on
     this host. Use ``pytest -v -s`` to see it.
@@ -491,7 +491,7 @@ def test_cupy_availability_reported():
         msg = "cupy import + CUDA context OK -- GPU contracts will run"
     else:
         msg = "cupy unavailable on this host -- GPU contracts skipped via pytest.importorskip / skipif. CPU contracts still pinned."
-    # The "assert True" is here so the test never fails; the message
-    # is captured by pytest -s.
+    # The message is attached to the test report as a property (visible in junit XML without ``-s``) and printed for ``-s``.
+    record_property("cupy_status", msg)
     print(msg)
     assert isinstance(_cupy_ok(), bool), "the cupy probe must report a boolean availability"

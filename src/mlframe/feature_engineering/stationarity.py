@@ -444,7 +444,9 @@ def cusum_features(
     relative to the expanding mean of the rows seen so far, with reset whenever they exceed
     ``threshold``. Both the reference mean and the default threshold use past rows only
     (audit 24-F6): the default threshold is ``5 * MAD`` of the first ``_CUSUM_WARMUP_ROWS``
-    finite rows of each group, so early rows do not depend on the future. Emits:
+    finite rows of each group. Rows past the warm-up depend on past rows only; the warm-up rows themselves are
+    scored with that same threshold, so they depend on rows up to ``_CUSUM_WARMUP_ROWS`` (pass an explicit
+    ``threshold`` for strictly causal output at every row). Emits:
     * ``cusum_pos`` / ``cusum_neg`` — instantaneous CUSUM values
     * ``rows_since_reset`` — rows since last threshold crossing
     * ``n_resets_in_window`` — running count of resets
@@ -518,7 +520,7 @@ def quantile_normalize_per_group(
     """Map values to within-group uniform CDF rank in [0, 1].
 
     For each group, transform values to their empirical-CDF rank
-    (ties broken by stable sort, scaled to [1/n, n/n]). With
+    (tied values share their average rank -- ``per_group_rank`` default ``method="average"`` -- scaled to [1/n, n/n]). With
     ``to_normal=True``, applies the inverse standard-normal CDF
     (probit) so the result is N(0, 1)-distributed within each group --
     useful for downstream models that assume Gaussian features.

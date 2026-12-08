@@ -77,9 +77,22 @@ def test_lgb_shim_fit_path_uses_lgb_default_n_jobs_on_darwin(monkeypatch, reques
     rng = np.random.default_rng(0)
     X = rng.random((100, 4)).astype(np.float64)
     y = (X[:, 0] > 0.5).astype(int)
+    # fit() resolves n_jobs through lgb_default_n_jobs and restores the caller's value afterwards (28-F58), so
+    # spy on the resolver to see the value fit actually runs with, and check the caller's value is unchanged.
+    resolved = []
+    original = m.lgb_default_n_jobs
+
+    def _spy(requested):
+        """Record and return the resolved n_jobs."""
+        value = original(requested)
+        resolved.append(value)
+        return value
+
+    monkeypatch.setattr(m, "lgb_default_n_jobs", _spy)
     model = m.LGBMClassifierWithDatasetReuse(n_estimators=5, verbose=-1)
     model.fit(X, y)
-    assert model.n_jobs == 1
+    assert resolved == [1]
+    assert model.n_jobs is None
 
 
 def test_helpers_training_configs_lgb_general_params_serial_on_darwin(monkeypatch, request):

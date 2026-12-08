@@ -16,3 +16,7 @@ Scope: the 54-file slice in manifests/29_feature_selection-22.txt (hermite_fe, i
 - `_mrmr_class_transform.py`: the width logic in `get_feature_names_out` and `_append_usability_union` is consistent. The `input_features` drift check follows the sklearn contract. The recipe-name cache invalidates because a refit creates a new list object.
 - `_state_and_dispatch.py`: the thread-local toggles default off, so the default path is unchanged. The SU > Chao-Shen > Miller-Madow precedence in `mi_or_su` matches its comments.
 - `_hermite_prewarp.py` (lines 300-552): `_bounded_preprocess` leaves an existing clip alone and clamps to the fit range. The fit paths return `None` on a degenerate input or a LinAlgError/ValueError. Replay uses only the stored parameters, so there is no `y` leakage. The parallel-kernel guard is not nested.
+
+- 29-F1: FIXED. _huber_irls_lstsq: row scale is now sqrt(huber_w)*rw, matching the OLS warm start and the OLS fallback (rw, not sqrt(rw)). Parameter kept (public signature, dispatcher forwards it). Tests: tests/feature_selection/filters/test_hermite_robust_row_weight_convention.py (fails pre-fix)
+
+- 29-F2: FIXED. _apply_minmax routes the choose() failure warning through log_throttle with a fixed key. Behaviour test not added (needs a failing tuner cache; throttle helper already tested).

@@ -231,8 +231,8 @@ def _interval_band_panel(y_true, preds_NK, alphas) -> PanelSpec:
 def _width_dist_panel(y_true, preds_NK, alphas) -> PanelSpec:
     """Histogram of interval widths (q_hi - q_lo).
 
-    Uses the OUTERMOST alpha pair (first vs last column) for the width;
-    that's the widest interval the model is committing to. Concentrated
+    Uses the column-wise span (max - min across all alpha columns) for the width;
+    that's the widest interval the model is committing to, and stays non-negative under crossing. Concentrated
     histogram = uniform sharpness; right-skewed = some inputs cause
     the model to widen drastically.
     """
@@ -778,7 +778,7 @@ _TOKEN_CAPTIONS: Dict[str, str] = {
     ),
     "PINBALL_BY_ALPHA": ("Pinball loss per alpha is the proper scoring rule for a quantile, so it, not coverage alone, is what ranks two quantile models."),
     "PINBALL_DECOMP": (
-        "The pinball decomposition splits the loss into the part paid for being too low and the part paid for being too high, which names the direction of the miss."
+        "The pinball decomposition splits the loss into miscalibration, discrimination and uncertainty (CORP), which separates a fixable calibration error from a ranking weakness."
     ),
     "PIT_HIST": ("The PIT histogram is flat when the whole predicted distribution is calibrated, not just one quantile of it."),
     "QUANTILE_CROSSING": (

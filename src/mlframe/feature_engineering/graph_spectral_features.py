@@ -83,7 +83,8 @@ def graph_spectral_features(
     ----------
     n_nodes : number of nodes; node ids are ``0..n_nodes-1``.
     edges : ``(m, 2)`` int array of undirected edges (each edge once; self-loops dropped).
-    weights : optional ``(m,)`` edge weights (default 1).
+    weights : optional ``(m,)`` edge weights (default 1). Weights enter the spectral quantities and ``mean_degree``;
+        ``n_edges`` / ``n_triangles`` are always COUNTS over the non-zero entries. A repeated edge row overwrites the earlier one.
     k : how many of the smallest non-trivial normalized-Laplacian eigenvalues to emit as the shape fingerprint
         (padded with the maximum value 2.0 when the graph has fewer than ``k`` non-trivial eigenvalues).
     max_nodes : guard - dense eigendecomposition is O(n^3); raise above this to avoid a silent blow-up.
@@ -105,7 +106,13 @@ def graph_spectral_features(
     evA = np.linalg.eigvalsh(A)
     spectral_radius = float(evA[-1])
     graph_energy = float(np.abs(evA).sum())
-    n_triangles = float(np.round((evA**3).sum() / 6.0))  # tr(A^3)/6 (unweighted count; rounded for FP noise)
+    adj_bool = A != 0
+    if weights is None:
+        n_triangles = float(np.round((evA**3).sum() / 6.0))  # tr(A^3)/6 (unweighted count; rounded for FP noise)
+    else:
+        adj01 = adj_bool.astype(np.float64)  # counts, not weight products
+        n_triangles = float(np.round(np.trace(adj01 @ adj01 @ adj01) / 6.0))
+    n_edges = int(np.count_nonzero(np.triu(adj_bool, 1)))
 
     L = np.diag(deg) - A
     evL = np.linalg.eigvalsh(L)
@@ -142,7 +149,7 @@ def graph_spectral_features(
 
     out = {
         "n_nodes": float(n),
-        "n_edges": float(np.round(m)),
+        "n_edges": float(n_edges),
         "mean_degree": float(avg_deg),
         "n_components": float(n_components),
         "algebraic_connectivity": algebraic_connectivity,

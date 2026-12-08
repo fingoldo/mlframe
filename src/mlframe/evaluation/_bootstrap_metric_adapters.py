@@ -22,7 +22,10 @@ def log_loss(yy: np.ndarray, pp: np.ndarray) -> float:
 def ll_per_row(yy: np.ndarray, pp: np.ndarray) -> np.ndarray:
     """Per-row cross-entropy contribution, used by the BCa jackknife's O(n) exact-algebraic
     leave-one-out formula for log-loss."""
-    _eps = np.finfo(np.asarray(pp).dtype).eps
+    pp = np.asarray(pp)
+    if not np.issubdtype(pp.dtype, np.floating):
+        pp = pp.astype(np.float64)
+    _eps = np.finfo(pp.dtype).eps
     _pc = np.clip(pp, _eps, 1.0 - _eps)
     return np.asarray(np.where(np.asarray(yy) == 1, -np.log(_pc), -np.log(1.0 - _pc)))
 

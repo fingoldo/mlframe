@@ -7,7 +7,6 @@ and so compared the kernel against a policy production no longer runs.
 """
 from __future__ import annotations
 
-from functools import cmp_to_key, partial
 from typing import Callable
 
 import numpy as np
@@ -29,26 +28,32 @@ _REL_TOL = 32.0 * np.finfo(np.float64).eps
 # emitted in (A,B,C keeps {A, C}; B,A,C keeps {B} alone), and that order is whatever the upstream families happened to append, which
 # shifts whenever one of their top_k does. Processing strongest-first makes the survivor set a function of the values instead: the
 # preferred column of any colliding cluster is always already kept when the others arrive, so it is never evicted by a weaker one.
-# ``_eng_dedup_prefer`` reports False both ways when MI is unavailable, which sorts as equal and leaves those columns in emission order,
-# exactly the previous behaviour for an unscored cluster.
-def _strongest_first_cmp(_a: str, _b: str, _eng_dedup_prefer: Callable[[str, str], bool]) -> int:
-    """Order two candidates strongest-first, treating an unscored pair as equal so the sort stays stable.
+# ``_eng_dedup_prefer`` is a pairwise predicate that is NOT a strict weak ordering (same-stage pairs compare equal while cross-stage pairs are strict, so A~C, C>B>A is
+# possible), and a comparison sort over such a predicate returns an order that depends on its input order. The scan order is therefore a TOTAL key: each column's net
+# preference count (columns it is preferred over minus columns preferred over it), stable on ties, so the order is a function of the values and ties keep emission order.
+# A predicate that never prefers (MI unavailable) gives every column count 0, i.e. exactly the emission order.
+def _strongest_first_order(cols: list[str], _eng_dedup_prefer: Callable[[str, str], bool]) -> list[str]:
+    """Order ``cols`` strongest-first by net preference count, ties kept in emission order.
 
     Args:
-        _a: the first candidate name.
-        _b: the second candidate name.
+        cols: the candidate names in emission order.
         _eng_dedup_prefer: the two-argument predicate reporting whether the first candidate is preferred.
 
     Returns:
-        -1, 0 or 1 in the ``cmp`` convention.
+        The names sorted by descending net preference count.
     """
-    if _a == _b:
-        return 0
-    if _eng_dedup_prefer(_a, _b):
-        return -1
-    if _eng_dedup_prefer(_b, _a):
-        return 1
-    return 0
+    net = {c: 0 for c in cols}
+    for i, a in enumerate(cols):
+        for b in cols[i + 1 :]:
+            if a == b:
+                continue
+            if _eng_dedup_prefer(a, b):
+                net[a] += 1
+                net[b] -= 1
+            if _eng_dedup_prefer(b, a):
+                net[b] += 1
+                net[a] -= 1
+    return sorted(cols, key=lambda c: -net[c])
 
 
 class _RankRowBuffer:
@@ -191,7 +196,7 @@ def scan_engineered_duplicates(
     )
 
     _eng_fully_finite: dict[str, bool] = {}
-    _scan_order = sorted(_eng_cols_appended, key=cmp_to_key(partial(_strongest_first_cmp, _eng_dedup_prefer=_eng_dedup_prefer)))
+    _scan_order = _strongest_first_order(_eng_cols_appended, _eng_dedup_prefer)
     _pre_ranks = _precompute_full_ranks(X, _scan_order, _adaptive_fourier_keep)
     _orders = _CandidateOrderPrefetch(X, _scan_order)
     for _c in _scan_order:

@@ -12,8 +12,9 @@ signal), NOT leakage into held-out metrics -- held-out / query rows are scored a
 the standard Mode-B path, so honest holdout numbers DEGRADE (never inflate) from the skew. Opt-in only.
 
 Per query emit 5 features:
-- nearest_correct_distance (min distance to any OOF-correct row of dominant class)
-- log_trust_ratio (binary: log d(other) - log d(same); regression: log d(high-resid) - log d(low-resid))
+- nearest_pos_dist (min distance to any in-sample-correct row of the positive class; regression: correct rows with y above the train median)
+- log_trust_ratio (log d_neg_mean / d_pos_mean over the k nearest correct rows of the negative / positive class; regression: negative = correct
+  rows with y at or below the train median, positive = above it)
 - raw_d_correct (any class)
 - raw_d_incorrect
 - frac_correct_in_topK

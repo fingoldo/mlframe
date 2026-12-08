@@ -69,35 +69,75 @@ DISCRETE_MAX_UNIQUE: int = 12
 CATEGORICAL_PDP_MAX_CATEGORIES: int = DEFAULT_PDP_GRID
 
 
-def _predict_fn(model: Any) -> Tuple[Callable[[np.ndarray], Optional[np.ndarray]], str]:
-    """Pick the model's per-row scalar output: ``predict_proba``[:, 1] for a binary classifier, else ``predict``.
+class _ScalarPredictor:
+    """Per-row scalar output of a model: the positive-class ``predict_proba`` column, or ``predict`` when that is unavailable.
 
-    Returns ``(fn, kind)`` where ``kind`` is "proba" / "predict" for the panel y-label. For a multiclass
-    ``predict_proba`` (>2 columns) the positive read is ambiguous, so we fall back to ``predict`` (the class /
-    value the model would output) rather than guessing a class column.
+    ``output_kind`` is read after the calls: it is ``"proba"`` only while ``predict_proba`` answers. A multiclass shape or a raising
+    ``predict_proba`` sets ``fell_back`` and the values are then labels/predictions, so the chart axis must not say probability.
+    """
+
+    def __init__(self, proba_fn: Optional[Callable[[np.ndarray], Optional[np.ndarray]]], predict: Optional[Callable[[np.ndarray], Any]]) -> None:
+        # Holds the proba reader (``None`` when the model has no ``predict_proba``) and the ``predict`` fallback.
+        self._proba_fn = proba_fn
+        self._predict = predict
+        self.fell_back = False
+
+    @property
+    def output_kind(self) -> str:
+        """``"proba"`` when the values are predicted probabilities, ``"predict"`` when they are labels or predictions."""
+        return "predict" if self._proba_fn is None or self.fell_back else "proba"
+
+    def __call__(self, arr: np.ndarray) -> np.ndarray:
+        """Scalar per-row output for ``arr``: the positive-class probability when available, else ``predict``."""
+        out = self._proba_fn(arr) if self._proba_fn is not None else None
+        if out is not None:
+            return np.asarray(out, dtype=np.float64).ravel()
+        if self._predict is None:
+            raise TypeError("model must expose predict_proba or predict")
+        if self._proba_fn is not None:
+            self.fell_back = True
+            from mlframe.utils.log_throttle import log_throttle
+
+            log_throttle(
+                logger, "pdp_predict_proba_fallback", logging.WARNING,
+                "predict_proba gave no positive-class column; the PDP/ICE falls back to predict() (labels/predictions, not probabilities).",
+            )
+        return _scalar_from_predict_output(self._predict(arr))
+
+
+def _predict_fn(model: Any) -> _ScalarPredictor:
+    """Build the scalar predictor for ``model``: ``predict_proba``[:, 1] for a binary classifier, else ``predict``.
+
+    For a multiclass ``predict_proba`` (>2 columns) the positive read is ambiguous, so the call falls back to ``predict`` (the class /
+    value the model would output) rather than guessing a class column; the predictor records that fallback in ``output_kind``.
     """
     proba = getattr(model, "predict_proba", None)
-    if callable(proba):
-        def fn(arr: np.ndarray) -> Optional[np.ndarray]:
-            """Positive-class probability column, or ``None`` when the shape/error signals a fallback to ``predict``."""
-            # A bound ``predict_proba`` is not proof the model is a classifier: mlframe's PartialFitESWrapper always defines the method and only raises at CALL time when wrapping a regressor (no predict_proba / decision_function underneath). Treat that raise like the multiclass case -> return None so _scalar_predict falls back to predict, instead of failing the whole PDP/ICE diagnostic.
-            try:
-                p = np.asarray(proba(arr))
-            except (AttributeError, NotImplementedError, TypeError) as _exc:
-                logger.debug("fn fell back to its default after %s", type(_exc).__name__)
-                return None
-            if p.ndim == 2 and p.shape[1] == 2:
-                return p[:, 1]
-            if p.ndim == 1:
-                return p
-            return None  # multiclass / unexpected shape -> caller falls back to predict
-        # Probe shape once on a tiny slice is avoided (a predict call has side-effect cost); instead detect at call
-        # time and signal multiclass via a None return that the wrapper below converts to a predict fallback.
-        return fn, "proba"
     predict = getattr(model, "predict", None)
-    if not callable(predict):
+    if not callable(proba) and not callable(predict):
         raise TypeError("model must expose predict_proba or predict")
-    return (lambda arr: _scalar_from_predict_output(predict(arr))), "predict"
+
+    def proba_column(arr: np.ndarray) -> Optional[np.ndarray]:
+        """Positive-class probability column, or ``None`` when the shape/error signals a fallback to ``predict``."""
+        # A bound ``predict_proba`` is not proof the model is a classifier: mlframe's PartialFitESWrapper always defines the method and only raises at CALL time when wrapping a regressor (no predict_proba / decision_function underneath). Treat that raise like the multiclass case -> return None so the caller falls back to predict, instead of failing the whole PDP/ICE diagnostic.
+        if proba is None:
+            return None
+        try:
+            p = np.asarray(proba(arr))
+        except (AttributeError, NotImplementedError, TypeError) as _exc:
+            from mlframe.utils.log_throttle import log_throttle
+
+            log_throttle(
+                logger, "pdp_predict_proba_fallback", logging.WARNING,
+                "predict_proba raised %s: %s; the PDP/ICE falls back to predict() (labels/argmax, not probabilities).", type(_exc).__name__, _exc,
+            )
+            return None
+        if p.ndim == 2 and p.shape[1] == 2:
+            return p[:, 1]
+        if p.ndim == 1:
+            return p
+        return None  # multiclass / unexpected shape -> caller falls back to predict
+
+    return _ScalarPredictor(proba_column if callable(proba) else None, predict if callable(predict) else None)
 
 
 def _scalar_from_predict_output(out: Any) -> np.ndarray:
@@ -115,21 +155,9 @@ def _scalar_from_predict_output(out: Any) -> np.ndarray:
     return arr.ravel().astype(np.float64)
 
 
-def _scalar_predict(model: Any) -> Tuple[Callable[[np.ndarray], np.ndarray], str]:
-    """Wrap ``_predict_fn`` so a multiclass-proba None falls back to ``predict`` transparently."""
-    fn, kind = _predict_fn(model)
-    predict = getattr(model, "predict", None)
-
-    def call(arr: np.ndarray) -> np.ndarray:
-        """Scalar per-row prediction: the proba column when ``fn`` resolves one, else ``predict`` on ``arr``."""
-        out = fn(arr)
-        if out is None:
-            if not callable(predict):
-                raise TypeError("multiclass predict_proba but no predict to fall back on")
-            return _scalar_from_predict_output(predict(arr))
-        return np.asarray(out, dtype=np.float64).ravel()
-
-    return call, ("predict" if kind == "predict" else "proba")
+def _scalar_predict(model: Any) -> _ScalarPredictor:
+    """Scalar per-row predictor for ``model``; read its ``output_kind`` after the calls for the panel axis label."""
+    return _predict_fn(model)
 
 
 def _as_2d(X: Any) -> Tuple[np.ndarray, Any, Optional[List[str]]]:
@@ -375,7 +403,7 @@ def compute_pdp(
     carrier = _carrier_with_categoricals(carrier, model)  # so categorical models can predict on the substituted block
     n, n_cols = vals.shape
     col_idx = _resolve_feature_index(feature, names, n_cols)
-    predict, kind = _scalar_predict(model)
+    predict = _scalar_predict(model)
 
     idx = _subsample_idx(n, sample, seed)
     base = vals[idx]  # (m, n_cols) float view -- grid + ICE-x only
@@ -436,7 +464,7 @@ def compute_pdp(
         "ice_centered": ice_centered,
         "is_discrete": bool(is_discrete),
         "is_categorical": _cat_labels is not None,
-        "kind": kind,
+        "kind": predict.output_kind,
         "feature_index": col_idx,
     }
 
@@ -462,7 +490,7 @@ def compute_pdp_2d(
     n, n_cols = vals.shape
     i0 = _resolve_feature_index(features[0], names, n_cols)
     i1 = _resolve_feature_index(features[1], names, n_cols)
-    predict, kind = _scalar_predict(model)
+    predict = _scalar_predict(model)
 
     idx = _subsample_idx(n, sample, seed)
     base = vals[idx]
@@ -520,7 +548,7 @@ def compute_pdp_2d(
                 ).reshape(m, g1).mean(axis=0)
 
     return {
-        "grid0": grid0, "grid1": grid1, "surface": surface, "kind": kind, "feature_index": (i0, i1),
+        "grid0": grid0, "grid1": grid1, "surface": surface, "kind": predict.output_kind, "feature_index": (i0, i1),
         "is_categorical": (_cat0_labels is not None, _cat1_labels is not None),
     }
 

@@ -51,6 +51,11 @@ class DenoiseResult:
         self.denoised = denoised
 
 
+def _floor_on_grid(scaled: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """``np.floor`` that keeps values already on the grid: ``0.29 * 100 == 28.999999999999996`` must floor to 29, not 28."""
+    return np.asarray(np.floor(np.round(scaled, 9)), dtype=np.float64)
+
+
 class FloatPrecisionDenoiser:
     """Recovers a coarse-grained (integer/low-decimal) true value hidden behind injected float noise.
 
@@ -98,7 +103,7 @@ class FloatPrecisionDenoiser:
         """Mean fractional residual of ``x * denominator`` -- lower means a better-fitting denominator."""
         scaled = x * denominator
         if self.use_floor:
-            frac = scaled - np.floor(scaled)
+            frac = scaled - _floor_on_grid(scaled)
             # circular residue: distance to the nearest integer from below (floor semantics)
             return float(np.mean(frac))
         frac = np.abs(scaled - np.round(scaled))
@@ -134,7 +139,7 @@ class FloatPrecisionDenoiser:
         """
         x = np.asarray(series, dtype=np.float64)
         scaled = x * self.denominator_
-        rounded = np.floor(scaled) if self.use_floor else np.round(scaled)
+        rounded = _floor_on_grid(scaled) if self.use_floor else np.round(scaled)
         return cast("np.ndarray", rounded / self.denominator_)
 
     def fit_transform(self, series: npt.ArrayLike) -> DenoiseResult:

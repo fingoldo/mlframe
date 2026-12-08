@@ -76,6 +76,8 @@ def main():
             old = _old_apply(test, "a", "b", "c", mapping, **kw)
             new = apply_cat_triple_cross(test, "a", "b", "c", mapping, **kw)
             identical = np.array_equal(old, new)
+            if not identical:
+                raise AssertionError(f"apply_cat_triple_cross differs from the old path at n={n} card={card} enc={enc}")
 
             reps = 3 if n >= 1_000_000 else 7
             best_old = min(_time(lambda: _old_apply(test, "a", "b", "c", mapping, **kw)) for _ in range(reps))

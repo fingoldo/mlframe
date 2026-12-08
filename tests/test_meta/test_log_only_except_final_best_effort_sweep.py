@@ -220,7 +220,7 @@ def test_flat_torch_module_sites_marked_best_effort():
     import mlframe.training.neural._flat_torch_module as ftm
 
     src = comment_text(ftm)
-    assert src.count("# best-effort:") == 2
+    assert src.count("# best-effort:") == 3
 
 
 def test_flat_torch_loss_site_marked_best_effort():

@@ -59,6 +59,8 @@ def bench(n: int, ki: int, kj: int, reps: int = 9):
     out_old = old_replay(cats_i, cats_j, mapping, sentinel)
     out_new = new_replay(cats_i, cats_j, mapping, sentinel)
     identical = np.array_equal(out_old, out_new)
+    if not identical:
+        raise AssertionError("new_replay does not reproduce old_replay: a speedup of a broken path is not a result")
 
     def timed(fn):
         best = float("inf")

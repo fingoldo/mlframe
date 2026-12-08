@@ -227,7 +227,7 @@ def parallel_fleuret(
     use_jmim: bool = False,  # S-F2: threaded from get_fleuret_criteria_confidence_parallel (JMIM confirmation statistic).
     jmim_discount_only: bool = False,  # threaded like use_jmim
 ) -> tuple:
-    """Joblib worker: rebuild numba.typed.Dict from pickled Python dicts, run the njit core, return a Python dict for the parent's union."""
+    """Sequential segment runner (no joblib pool, no process isolation): rebuild numba.typed.Dict from the Python dicts, run the njit core on ``data`` in place, return its counts for the parent's union."""
     # No per-segment copy: the segments run one after the other and the core restores every column it shuffles (mutate-and-restore), so ``data`` is safe to hand over.
     data_copy = data
 

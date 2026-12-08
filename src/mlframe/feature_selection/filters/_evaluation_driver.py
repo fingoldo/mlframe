@@ -186,7 +186,6 @@ def _prefill_cond_MIs_gpu(
 def evaluate_candidates(
     workload: list,
     y: Sequence[int],
-    best_gain: float,
     factors_data: np.ndarray,
     factors_nbins: np.ndarray,
     factors_names: Sequence[str],
@@ -259,7 +258,7 @@ def evaluate_candidates(
     set_mi_miller_madow(bool(mi_miller_madow))
     try:
         return _evaluate_candidates_inner(
-            workload=workload, y=y, best_gain=best_gain,
+            workload=workload, y=y,
             factors_data=factors_data, factors_nbins=factors_nbins,
             factors_names=factors_names, partial_gains=partial_gains,
             selected_vars=selected_vars,
@@ -361,7 +360,7 @@ def _seed_numba_caches(entropy_cache: Any, cached_cond_MIs: Any, cached_jmim_MIs
 
 
 def _evaluate_candidates_inner(
-    workload, y, best_gain, factors_data, factors_nbins, factors_names,
+    workload, y, factors_data, factors_nbins, factors_names,
     partial_gains, selected_vars, baseline_npermutations,
     classes_y=None, freqs_y=None, freqs_y_safe=None, use_gpu=True,
     cached_MIs=None, cached_confident_MIs=None, cached_cond_MIs=None,

@@ -44,9 +44,6 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-_LOG_LOSS_EPS_F64 = float(np.finfo(np.float64).eps)
-
-
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _bootstrap_batch_auc_brier_ll_ece(
     idxs: np.ndarray,
@@ -56,6 +53,7 @@ def _bootstrap_batch_auc_brier_ll_ece(
     y_by_rank: np.ndarray,
     n: int,
     n_bins: int,
+    ll_eps: float,
 ):
     """One ``prange`` pass over ``idxs`` (``(R, m)`` int64 resamples): every resample's
     brier/log_loss/ece/auc computed concurrently, no per-resample Python dispatch.
@@ -80,7 +78,7 @@ def _bootstrap_batch_auc_brier_ll_ece(
         yy = y_f64[idx]
         pp = p_f64[idx]
         brier_out[r] = _fast_brier_score_loss_seq(yy, pp)
-        ll_out[r] = _fast_log_loss_binary_seq(yy, pp, _LOG_LOSS_EPS_F64)
+        ll_out[r] = _fast_log_loss_binary_seq(yy, pp, ll_eps)
         ece_out[r] = _ece_score_numba_serial(yy, pp, n_bins)
 
         counts = np.zeros(n, dtype=np.int64)
@@ -120,6 +118,7 @@ def _bootstrap_batch_auc_brier_ll_ece_grouped(
     y_base: np.ndarray,
     ngroups: int,
     n_bins: int,
+    ll_eps: float,
 ):
     """Tie-aware twin of :func:`_bootstrap_batch_auc_brier_ll_ece` for base scores with duplicate values.
 
@@ -141,7 +140,7 @@ def _bootstrap_batch_auc_brier_ll_ece_grouped(
         yy = y_f64[idx]
         pp = p_f64[idx]
         brier_out[r] = _fast_brier_score_loss_seq(yy, pp)
-        ll_out[r] = _fast_log_loss_binary_seq(yy, pp, _LOG_LOSS_EPS_F64)
+        ll_out[r] = _fast_log_loss_binary_seq(yy, pp, ll_eps)
         ece_out[r] = _ece_score_numba_serial(yy, pp, n_bins)
 
         counts = np.zeros(ngroups, dtype=np.int64)
@@ -229,13 +228,20 @@ def _iter_resample_idx_chunks(
         yield lo, hi, chunk
 
 
+def _prediction_log_loss_eps(p_pos: np.ndarray) -> float:
+    """Return the log-loss clipping eps of the prediction dtype (float64 eps for non-float inputs), matching ``fast_log_loss``."""
+    dtype = p_pos.dtype if p_pos.dtype.kind == "f" else np.dtype(np.float64)
+    return float(np.finfo(dtype).eps)
+
+
 def _fused_applicable(y_true: np.ndarray, p_pos: np.ndarray) -> bool:
     """Whether the fused bundle can score these inputs: at least two rows and labels that are exactly 0/1.
 
     The fused AUC counts y as 0/1 (``ones += y``), so any other encoding ({-1, +1}, {1, 2}, NaN, ...) would give a meaningless value with no error.
+    NaN scores are also not applicable: the fallback's AUC resampler returns NaN for them (the fast_roc_auc convention), which the fused kernel does not.
     Not applicable means the caller falls back to ``bootstrap_metrics`` (audit 22-F25).
     """
-    return p_pos.shape[0] >= 2 and bool(np.all((y_true == 0) | (y_true == 1)))
+    return p_pos.shape[0] >= 2 and bool(np.all((y_true == 0) | (y_true == 1))) and not bool(np.isnan(p_pos).any())
 
 
 def bootstrap_auc_brier_ll_ece_batch(
@@ -266,7 +272,8 @@ def bootstrap_auc_brier_ll_ece_batch(
     identical per-resample metric values (same underlying njit kernels -- the grouped AUC counting is
     bit-identical to the exact/tie-free resampler on ANY base scores, tied or not, per
     ``_fused_resample_auc_grouped``'s docstring), identical CI reduction (the same ``_ci_from_samples``
-    / jackknife helpers, called unchanged).
+    / jackknife helpers, called unchanged). Log-loss is clipped at the eps of the prediction dtype (:func:`_prediction_log_loss_eps`), exactly as the
+    fallback's ``fast_log_loss`` does, so float32 probabilities holding exact 0/1 score the same on both paths.
     """
     y_true = np.ascontiguousarray(y_true)
     p_pos = np.ascontiguousarray(p_pos)
@@ -280,6 +287,7 @@ def bootstrap_auc_brier_ll_ece_batch(
 
     y_f64 = np.ascontiguousarray(y_true, dtype=np.float64)
     p_f64 = np.ascontiguousarray(p_pos, dtype=np.float64)
+    ll_eps = _prediction_log_loss_eps(p_pos)
 
     stratify = _validated_stratify(stratify, n)
     rng = np.random.default_rng(random_state)
@@ -294,7 +302,7 @@ def bootstrap_auc_brier_ll_ece_batch(
         base_rank[asc_order] = np.arange(n, dtype=np.int64)
         y_by_rank = np.ascontiguousarray(y_true[asc_order].astype(np.int64))
         for lo, hi, idx_chunk in idx_chunks:
-            auc_c, brier_c, ll_c, ece_c = _bootstrap_batch_auc_brier_ll_ece(idx_chunk, y_f64, p_f64, base_rank, y_by_rank, n, n_bins)
+            auc_c, brier_c, ll_c, ece_c = _bootstrap_batch_auc_brier_ll_ece(idx_chunk, y_f64, p_f64, base_rank, y_by_rank, n, n_bins, ll_eps)
             auc_samples[lo:hi] = auc_c
             brier_samples[lo:hi] = brier_c
             ll_samples[lo:hi] = ll_c
@@ -312,7 +320,7 @@ def bootstrap_auc_brier_ll_ece_batch(
         group_of_base[asc_order] = group_by_rank
         y_base = np.ascontiguousarray(y_true.astype(np.int64))
         for lo, hi, idx_chunk in idx_chunks:
-            auc_c, brier_c, ll_c, ece_c = _bootstrap_batch_auc_brier_ll_ece_grouped(idx_chunk, y_f64, p_f64, group_of_base, y_base, ngroups, n_bins)
+            auc_c, brier_c, ll_c, ece_c = _bootstrap_batch_auc_brier_ll_ece_grouped(idx_chunk, y_f64, p_f64, group_of_base, y_base, ngroups, n_bins, ll_eps)
             auc_samples[lo:hi] = auc_c
             brier_samples[lo:hi] = brier_c
             ll_samples[lo:hi] = ll_c
@@ -321,7 +329,7 @@ def bootstrap_auc_brier_ll_ece_batch(
     points = {
         "roc_auc": float(fast_roc_auc_unstable(y_true, p_pos)),
         "brier": float(_fast_brier_score_loss_seq(y_f64, p_f64)),
-        "log_loss": float(_fast_log_loss_binary_seq(y_f64, p_f64, _LOG_LOSS_EPS_F64)),
+        "log_loss": float(_fast_log_loss_binary_seq(y_f64, p_f64, ll_eps)),
         "ece": float(_ece_score_numba_serial(y_f64, p_f64, n_bins)),
     }
 
@@ -354,7 +362,7 @@ def bootstrap_auc_brier_ll_ece_batch(
                 per_row = (p_f64 - y_f64) ** 2
                 jackknife = _jackknife_mean_metric(y_true, per_row, requires_both_classes=False)
             elif name == "log_loss":
-                _pc = np.clip(p_f64, _LOG_LOSS_EPS_F64, 1.0 - _LOG_LOSS_EPS_F64)
+                _pc = np.clip(p_f64, ll_eps, 1.0 - ll_eps)
                 per_row = np.where(y_f64 == 1, -np.log(_pc), -np.log(1.0 - _pc))
                 jackknife = _jackknife_mean_metric(y_true, per_row, requires_both_classes=True)
             elif name == "ece":

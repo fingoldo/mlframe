@@ -268,9 +268,9 @@ def _row_pattern_signature(isna_block: np.ndarray) -> np.ndarray:
     """Convert an (n, k) bool / int isna block into one int64 hash per row.
 
     Uses a deterministic packing: for k <= 63 we pack bits into an int64;
-    for k > 63 we fall back to a Python-level tuple hash (slower but
-    unambiguous). MRMR is typically called with small ``cols`` sets so
-    the bitpack path covers the common case.
+    for k > 63 the columns are packed in chunks of 63 bits and the chunk words are folded
+    into one int64 with a deterministic multiply-xor mix. That signature is unique for
+    k <= 63 and a 64-bit hash (a collision is possible in principle, not expected) beyond it.
     """
     arr = np.asarray(isna_block, dtype=np.uint8)
     n, k = arr.shape
@@ -281,12 +281,15 @@ def _row_pattern_signature(isna_block: np.ndarray) -> np.ndarray:
         from ._missingness_fe_ktc import bitpack_rows_auto
 
         return bitpack_rows_auto(np.ascontiguousarray(arr))
-    # Fallback: per-row tuple hash. Determinism guaranteed by sorting cols
-    # caller-side before passing the block in.
-    out = np.empty(n, dtype=np.int64)
-    for i in range(n):
-        out[i] = hash(tuple(arr[i].tolist()))
-    return out
+    # Chunked bit-pack + vectorised fold: O(n*k) in compiled code, deterministic across processes (unlike ``hash(tuple)``), caller sorts cols.
+    mixed = np.zeros(n, dtype=np.uint64)
+    mult = np.uint64(0x9E3779B97F4A7C15)
+    for start in range(0, k, 63):
+        word = np.asarray(_bitpack_rows_njit(np.ascontiguousarray(arr[:, start : start + 63]))).astype(np.uint64)
+        with np.errstate(over="ignore"):
+            mixed = (mixed ^ word) * mult
+            mixed ^= mixed >> np.uint64(29)
+    return np.asarray(mixed.view(np.int64))
 
 def missingness_pattern_fit(
     X: pd.DataFrame,

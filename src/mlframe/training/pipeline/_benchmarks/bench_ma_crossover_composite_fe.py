@@ -13,6 +13,7 @@ import pandas as pd
 
 from mlframe.training._preprocessing_configs import PreprocessingExtensionsConfig
 from mlframe.training.pipeline._ma_crossover_composite_fe import apply_ma_crossover_composite_fe
+from mlframe.training.pipeline._benchmarks._bench_checks import assert_columns_added
 
 
 def _run(n_rows: int, n_groups: int, n_cols: int):
@@ -22,7 +23,9 @@ def _run(n_rows: int, n_groups: int, n_cols: int):
     data = {f"val{i}": rng.normal(size=n_rows).cumsum() for i in range(n_cols)}
     df = pd.DataFrame(data)
     cfg = PreprocessingExtensionsConfig(ma_crossover_columns=list(data.keys()), ma_crossover_windows=[3, 5, 10])
-    apply_ma_crossover_composite_fe(df, None, None, cfg, group_ids, ts, np.arange(n_rows), None, None, metadata={}, verbose=0)
+    n_cols_before = df.shape[1]
+    result = apply_ma_crossover_composite_fe(df, None, None, cfg, group_ids, ts, np.arange(n_rows), None, None, metadata={}, verbose=0)
+    assert_columns_added(result, n_cols_before, "ma_crossover")
 
 
 if __name__ == "__main__":

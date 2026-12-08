@@ -77,9 +77,9 @@ def _apply_unary_high(v, code):
     elif code == _OP_CBRT:
         return np.cbrt(v)
     elif code == _OP_INVCBRT:  # np.power(x, -1/3)
-        return 1e9 if v == 0.0 else v ** (-1.0 / 3.0)
+        return 1e9 if v == 0.0 else np.power(v, -1.0 / 3.0)  # float ** fraction is complex in pure Python; np.power gives nan like numba
     elif code == _OP_INVSQRT:  # np.power(x, -1/2)
-        return 1e9 if v == 0.0 else v ** (-0.5)
+        return 1e9 if v == 0.0 else np.power(v, -0.5)
     else:  # exp
         return np.exp(v)
 

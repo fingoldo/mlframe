@@ -100,7 +100,12 @@ except Exception as e:  # nosec B110 - xxhash optional: correctness identical vi
 
 
 def _content_hash(host: Any) -> int:
-    """O(n) content hash of a host operand, copy-free when possible (see module note on the collision domain)."""
+    """O(n) content hash of a host operand, copy-free when possible (see module note on the collision domain).
+
+    Accepted risk: the key is 64 bits (the key also carries shape and dtype), so two same-shape same-dtype operands whose hashes collide
+    would share a stale device buffer, with probability about 2**-64 per pair. This is deliberate for a per-upload hot path; the sibling
+    ``_fe_accuracy_gate._baseline_cv_key`` uses a 128-bit-or-wider digest because a wrong hit there returns a cached score for a whole fit.
+    """
     if _xxh3_64 is not None and host.flags["C_CONTIGUOUS"]:
         return int(_xxh3_64(host))
     # xxhash-absent fallback: copy-free njit word hash (~3x the tobytes path) when the array is C-contiguous.

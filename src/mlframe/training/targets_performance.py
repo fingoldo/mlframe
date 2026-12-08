@@ -281,7 +281,8 @@ def load_targets_performance(path: str) -> pd.DataFrame:
     case -- so the suite writes the frame as CSV and this reads it back. CSV, not a pickle, so a frame
     survives the classes that produced it being refactored away.
     """
-    return pd.read_csv(path)
+    # Target identifiers stay strings: the default parse turns "1" into an int and "NA"/"null" into NaN, so the comparison's string match found no target.
+    return pd.read_csv(path, converters={"target_name": str, "target_type": str})
 
 
 def _as_frame(run: Any, split: str) -> pd.DataFrame:

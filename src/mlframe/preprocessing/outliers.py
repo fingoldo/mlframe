@@ -140,6 +140,7 @@ def _nanminmax_cols(X: np.ndarray):
     nt = numba.get_num_threads()
     lmins = np.full((nt, d), np.inf)
     lmaxs = np.full((nt, d), -np.inf)
+    lseen = np.zeros((nt, d), dtype=np.bool_)
     chunk = (n + nt - 1) // nt
     for t in prange(nt):
         s = t * chunk
@@ -150,6 +151,7 @@ def _nanminmax_cols(X: np.ndarray):
             for j in range(d):
                 v = X[i, j]
                 if v == v:  # not NaN
+                    lseen[t, j] = True
                     if v < lmins[t, j]:
                         lmins[t, j] = v
                     if v > lmaxs[t, j]:
@@ -159,13 +161,16 @@ def _nanminmax_cols(X: np.ndarray):
     for j in range(d):
         mn = np.inf
         mx = -np.inf
+        seen = False
         for t in range(nt):
+            if lseen[t, j]:
+                seen = True
             if lmins[t, j] < mn:
                 mn = lmins[t, j]
             if lmaxs[t, j] > mx:
                 mx = lmaxs[t, j]
-        # All-NaN column: no finite value updated the seeds — collapse to NaN like numpy's empty-slice nanmin/nanmax.
-        if mn == np.inf:
+        # All-NaN column: no non-NaN value seen (a column of only +inf is NOT empty) — collapse to NaN like numpy's empty-slice nanmin/nanmax.
+        if not seen:
             mn = np.nan
             mx = np.nan
         mins[j] = mn
@@ -182,17 +187,19 @@ def _nanminmax_cols_serial(X: np.ndarray):
     n, d = X.shape
     mins = np.full(d, np.inf, dtype=X.dtype)
     maxs = np.full(d, -np.inf, dtype=X.dtype)
+    seen = np.zeros(d, dtype=np.bool_)
     for i in range(n):
         for j in range(d):
             v = X[i, j]
             if v == v:  # not NaN
+                seen[j] = True
                 if v < mins[j]:
                     mins[j] = v
                 if v > maxs[j]:
                     maxs[j] = v
     for j in range(d):
         # All-NaN column: collapse to NaN like numpy's empty-slice nanmin/nanmax (mirrors the parallel kernel).
-        if mins[j] == np.inf:
+        if not seen[j]:
             mins[j] = np.nan
             maxs[j] = np.nan
     return mins, maxs

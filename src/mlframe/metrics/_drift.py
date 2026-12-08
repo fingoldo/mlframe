@@ -61,7 +61,7 @@ def _safe_quantile_bins(
     # (one populated bin). Re-grid on the pooled ref+target support in that case.
     interior = edges[np.isfinite(edges)]
     ref_spread = float(finite.max() - finite.min())
-    ref_collapsed = ref_spread <= 0.0 or interior.size < 1 or float(np.ptp(np.unique(finite))) == 0.0
+    ref_collapsed = ref_spread <= 0.0 or interior.size < 1
     if edges.shape[0] < 3 or ref_collapsed:
         # Reference too constant to bin against itself. Re-bin on the pooled
         # ref+target support so a shifted target still occupies a distinct bin

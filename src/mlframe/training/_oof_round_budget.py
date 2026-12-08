@@ -22,22 +22,24 @@ def deployed_round_budget(model: Any) -> Optional[int]:
     inner_reg = getattr(model, "regressor_", None)
     if inner_reg is not None:
         model = inner_reg
+    getter = getattr(model, "get_best_iteration", None)
+    if callable(getter):
+        # CatBoost also exposes ``best_iteration_`` but 0-based, so it must be handled before the 1-based LightGBM attribute.
+        try:
+            cb_best = getter()
+        except Exception as exc:
+            # fallback: estimators without a usable get_best_iteration have no best round, so the budget stays unset.
+            logger.debug("get_best_iteration unavailable on %s: %r", type(model).__name__, exc)
+            return None
+        if isinstance(cb_best, int) and not isinstance(cb_best, bool) and cb_best >= 0:
+            return int(cb_best) + 1
+        return None
     best = getattr(model, "best_iteration_", None)
     if isinstance(best, int) and not isinstance(best, bool) and best > 0:
         return int(best)
     best = getattr(model, "best_iteration", None)
     if isinstance(best, int) and not isinstance(best, bool) and best >= 0 and hasattr(model, "get_booster"):
         return int(best) + 1
-    getter = getattr(model, "get_best_iteration", None)
-    if callable(getter):
-        try:
-            cb_best = getter()
-        except Exception as exc:
-            # fallback: estimators without get_best_iteration (non-CatBoost) have no best round, so the budget stays unset.
-            logger.debug("get_best_iteration unavailable on %s: %r", type(model).__name__, exc)
-            return None
-        if isinstance(cb_best, int) and cb_best >= 0:
-            return int(cb_best) + 1
     return None
 
 

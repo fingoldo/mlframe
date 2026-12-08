@@ -398,8 +398,7 @@ def _stage_grouped_quantile(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_f
 
                 _y_for_gq = _y_np
                 # Scope auto-detection to the RAW pre-FE columns: by this point X
-                # is already augmented with engineered intermediates from prior FE
-                # stages, and a grouped_quantile recipe built on an engineered group
+                # can carry engineered intermediates of earlier FE steps, and a grouped_quantile recipe built on an engineered group
                 # / num source cannot be replayed at transform() (the engineered
                 # parent is regenerated independently, not present in the apply X)
                 # -> KeyError. Mirrors the cat_pair / cat_triple guard.

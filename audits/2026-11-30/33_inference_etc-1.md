@@ -36,3 +36,9 @@ Scope: manifest 33_inference_etc-1.txt (89 files) at master c7cba51dc. Read in f
 - 33-F5: FIXED. explainability.py: new _pipeline_prepared helper; compute_shap_on_cv explains the final estimator on X run through the Pipeline's earlier steps (tree, shap.Explainer and CatBoost-native paths). Tests: test_33_f5_compute_shap_on_cv_pipeline_uses_prefit_steps
 
 - 33-F6: FIXED. _bootstrap_auc_resample.py: chunk_size default None, derived from a 256MB byte budget (min(200, budget // (8*n))); docstring corrected (200 x 2e6 x 8 = 3.2GB). Tests: test_33_f6_bootstrap_chunk_is_byte_budgeted
+
+- 33-F7: FIXED. inference/explainability.py: _fit_fold_model collapsed the identical eval_fraction branches and dropped the unused X_test, y_test and generated_params arguments. The caller no longer builds the unused X_test/y_test. Two tests that called the old 7-arg signature were updated. Tests: tests/inference/test_cluster25_catboost_fold_never_uses_test_as_eval.py and tests/metrics/test_cluster25_entry_checks_and_fold_fits.py (updated, pass)
+
+- 33-F8: FIXED. metrics/_ranking_extras.py: expected_reciprocal_rank raises ValueError for max_grade<=0 instead of silently using 1.0. _split_by_group (used by all four public functions) calls _check_equal_length(y_true, group_ids), so a mismatched group_ids length raises. Tests: tests/metrics/test_ranking_extras_input_validation.py
+
+- 33-F9: FIXED. metrics/_drift.py _safe_quantile_bins: removed the redundant float(np.ptp(np.unique(finite)))==0.0 term, which was the same condition as ref_spread<=0 and cost an extra O(n log n) sort per call. Tests: tests/metrics/test_ranking_drift_extras.py and tests/metrics/test_drift_quantile_ranking_methodology_fixes.py (existing, pass)

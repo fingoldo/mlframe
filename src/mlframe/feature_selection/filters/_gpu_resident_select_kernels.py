@@ -891,7 +891,6 @@ def _get_radix_select_f32_dispatch(n: int):
         try:
             return _get_radix_select_f32_v3_kernel()
         except Exception:
-            import logging
             log_throttle(logging.getLogger(__name__), "gpu_select.f32_v3_compile", logging.WARNING,
                                 "v3 radix kernel compile failed; bsearch fallback", exc_info=True)
             variant = "bsearch"

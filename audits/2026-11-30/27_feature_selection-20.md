@@ -37,3 +37,11 @@ Scope: slice 27_feature_selection-20 (56 files, ~15.9k lines under src/mlframe/f
 - 27-F3: FIXED. Streaming cache stores per-column content hashes (col_hashes) and reuses a marginal MI only when the hash matches. Legacy caches without hashes are never reused. The index-vs-name keying is covered by the content hash, not changed. Tests: test_streaming_cache_not_reused_for_a_permuted_column
 
 - 27-F4: FIXED. apply_temporal_rolling merges train history and test rows into one stream scored by the njit kernel for count/mean/std/min/max. Median keeps the per-row path. Tests: test_rolling_replay_uses_the_njit_kernel_and_matches_brute_force
+
+- 27-F5: FIXED. _wavelet_legs_fused_gpu.py: dropped the dead float RawModuleCache entry (_MODULES_BY_REAL -> _MODULE_DOUBLE) since z is always float64; fixed the misleading comment. No behaviour change (GPU only, no test). Tests: text/dead code only
+
+- 27-F6: FIXED. bases.py: new _scrub_and_finite helper; _rbf_fit/_sigmoid_fit compute quantiles, iqr and Silverman bandwidth on the finite entries only (all-nonfinite falls back to [0.0]); _rbf_apply (and aliased _sigmoid_apply) scrubs non-finite to 0.0 like fit's returned x, so no NaN through the njit kernels. Tests: tests/feature_selection/filters/test_bases_nonfinite_fit_apply.py
+
+- 27-F7: FIXED. hybrid_temporal_agg_fe now calls the shared encode_y_for_classif_mi instead of its hard-coded >32 / qcut(10) copy; removed the unused log_throttle import. Tests: tests/feature_selection/filters/test_temporal_lag_ring_and_target_encoding.py
+
+- 27-F8: FIXED. _lag_ring_buffer_njit: per-entity ring of min(max_lag, group count) slots in one flat buffer with offsets (count pass first); results identical to the naive reference. Tests: tests/feature_selection/filters/test_temporal_lag_ring_and_target_encoding.py

@@ -26,15 +26,25 @@ def _build_heavy_tail_frame(n: int = 3000, seed: int = 0) -> pd.DataFrame:
     return df
 
 
-def _run_suite(df: pd.DataFrame, *, tmp, enable_analyzer: bool, hyperparams: dict | None = None, verbose: int = 1):
-    """Run suite."""
+def _run_suite(
+    df: pd.DataFrame,
+    *,
+    tmp,
+    enable_analyzer: bool,
+    hyperparams: dict | None = None,
+    verbose: int = 1,
+    mix_offset_enabled: bool | None = None,
+):
+    """Run suite. ``mix_offset_enabled=False`` drops the mix-offset companion-target fit (a full MRMR FDR run) for tests that do not assert it."""
     from mlframe.training.core.main import train_mlframe_models_suite
     from mlframe.training import OutputConfig, ReportingConfig
+    from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=True)
     hp = {"iterations": 30}
     if hyperparams is not None:
         hp.update(hyperparams)
+    extra = {} if mix_offset_enabled is None else {"composite_target_discovery_config": CompositeTargetDiscoveryConfig(mix_offset_enabled=mix_offset_enabled)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         models, meta = train_mlframe_models_suite(
@@ -50,6 +60,7 @@ def _run_suite(df: pd.DataFrame, *, tmp, enable_analyzer: bool, hyperparams: dic
             verbose=verbose,
             hyperparams_config=hp,
             enable_target_distribution_analyzer=enable_analyzer,
+            **extra,
         )
     return models, meta
 
@@ -127,8 +138,9 @@ class TestMiniHPTSuiteWiring:
                 "target": y_sorted[perm].astype(np.float32),
             }
         )
-        with caplog.at_level(logging.INFO, logger="mlframe.training.core.main"):
-            _models, meta = _run_suite(df, tmp=tmp_path, enable_analyzer=True, verbose=1)
+        # The mini-HPT time-axis decision is logged by its own module logger (audit 37-F44), so capture at that level.
+        with caplog.at_level(logging.INFO, logger="mlframe.training.core._main_train_suite_target_distribution"):
+            _models, meta = _run_suite(df, tmp=tmp_path, enable_analyzer=True, verbose=1, mix_offset_enabled=False)
         msgs = " | ".join(r.getMessage() for r in caplog.records)
         assert "candidate time-axis column(s) ['depth'] present but NOT monotonic" in msgs, (
             "Auto-detection should log the monotonicity-rejection line on shuffled rows so operators see why the AR detector skipped. msgs=" + msgs[:500]

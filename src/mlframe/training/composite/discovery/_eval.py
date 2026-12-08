@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from typing import Any
@@ -174,6 +175,19 @@ def _bootstrap_mi_y_replicates(bootstrap_n, seed, n_screen, y_valid, x_pb_valid,
     return values, fails
 
 
+def _blake2b_of_array(arr) -> bytes:
+    """blake2b-128 digest of an array's C-order bytes, fed from a buffer view instead of a ``tobytes`` copy."""
+    h = hashlib.blake2b(digest_size=16)
+    h.update(np.ascontiguousarray(arr).view(np.uint8).data)
+    return h.digest()
+
+
+def _mask_key(mask) -> tuple[int, bytes]:
+    """Collision-safe memo key of a boolean row mask: ``(n_valid, blake2b-128 digest of its bytes)``."""
+    arr = np.asarray(mask)
+    return int(arr.sum()), _blake2b_of_array(arr)
+
+
 def _shared_bootstrap_inputs(ctx, valid_screen, bootstrap_n, seed, n_screen, y_valid, x_prebinned, x_screen_valid, mi_kwargs, config):
     """The row-major prebinned block and the ``MI(y, X)`` replicates for this base, mask and seed, built once and shared.
 
@@ -182,7 +196,7 @@ def _shared_bootstrap_inputs(ctx, valid_screen, bootstrap_n, seed, n_screen, y_v
     same mask and seed draws the same replicates, so the copy and the ``MI(y, X)`` vector are shared through the base
     context. Candidates run concurrently: whichever takes the key's lock first computes them, the others wait and reuse.
     """
-    key = (hash(valid_screen.tobytes()), bootstrap_n, seed)
+    key = (_mask_key(valid_screen), bootstrap_n, seed)
     with ctx["_mi_y_compare_memo_lock"]:
         entry = ctx.setdefault("_bootstrap_memo", {}).setdefault(key, {"lock": threading.Lock(), "value": None})
     with entry["lock"]:
@@ -612,7 +626,7 @@ def _screen_mi_scores(
     # Many transforms that share the SAME base produce the SAME valid_screen mask
     # (every non-domain-shrinking bivariate residual on one base keeps the full
     # screen), so this baseline MI is otherwise recomputed identically per
-    # transform. Memoise it on ``hash(valid_screen.tobytes())`` within the base
+    # transform. Memoise it on ``_mask_key(valid_screen)`` within the base
     # context so N transforms on one base compute it ONCE, bit-identical -- the
     # cached value is the exact scalar the recompute would return. The memo lives
     # on the base context (not ``self``), guarded by a per-base lock because
@@ -620,7 +634,7 @@ def _screen_mi_scores(
     if valid_screen.sum() < y_screen.size:
         _memo = _ctx.get("_mi_y_compare_memo")
         _memo_lock = _ctx.get("_mi_y_compare_memo_lock")
-        _memo_key = hash(valid_screen.tobytes()) if _memo is not None else None
+        _memo_key = _mask_key(valid_screen) if _memo is not None else None
         mi_y_compare = None
         if _memo is not None:
             assert _memo_lock is not None  # the memo and its lock are always created together in the base context

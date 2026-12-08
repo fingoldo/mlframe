@@ -55,11 +55,15 @@ def load_real():
 
 
 def mrmr_fe_variant(fe_strict):
+    """Mrmr fe variant."""
     from mlframe.feature_selection.filters import MRMR
     import re
     _SAFE = re.compile(r"^[A-Za-z0-9_]+$")
     class _Sel:
+        """The selector wrapper of one FE variant."""
+
         def fit(self, X, y):
+            """Fit."""
             kw: dict[str, Any] = dict(fe_synergy_min_prevalence=1.5, fe_min_engineered_mi_prevalence=0.97) if fe_strict else {}
             self.m_ = MRMR(verbose=0, fe_max_steps=1, n_jobs=-1, random_seed=0, **kw); self.m_.fit(X, y)
             out = list(self.m_.transform(X.iloc[:5]).columns)
@@ -73,6 +77,12 @@ def mrmr_fe_variant(fe_strict):
 FLIP_SPLIT_SEEDS = 5
 
 
+def disjoint_blocks(n_rows, n_blocks, seed=0):
+    """Split ``range(n_rows)`` into ``n_blocks`` row-index arrays that share no row (a seeded shuffle, then equal slices), so a delta measured on each block is independent of the others (10-F3)."""
+    perm = np.random.default_rng(seed).permutation(n_rows)
+    return [np.sort(part) for part in np.array_split(perm, n_blocks)]
+
+
 def flip_verdict(deltas, tol=0.003):
     """(holds, mean, se) for paired strict-minus-default deltas; holds only when the lower 95% bound of the mean is at least -tol.
 
@@ -81,13 +91,14 @@ def flip_verdict(deltas, tol=0.003):
     d = np.asarray(deltas, dtype=np.float64)
     mean = float(d.mean())
     se = float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else float("inf")
-    # n is tiny (5 overlapping resamples of one dataset): the normal 1.96 understates the interval, so use the Student-t critical value for n-1 dof (10-F3).
-    # The splits are NOT independent (same data, overlapping rows), so even this bound is optimistic; treat "holds" as necessary, not sufficient.
+    # n is tiny (5 blocks): the normal 1.96 understates the interval, so use the Student-t critical value for n-1 dof (10-F3).
+    # The deltas come from DISJOINT row blocks (``disjoint_blocks``), so they are independent and this bound is the stated 95% one.
     crit = float(student_t.ppf(0.975, len(d) - 1)) if len(d) > 1 else float("inf")
     return bool(mean - crit * se >= -tol), mean, se
 
 
 def main():
+    """Main."""
     X, y, name = load_real()
     print(f"REAL dataset: {name}  shape={X.shape}  pos_rate={round(float(y.mean()),3)}", flush=True)
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.4, random_state=0, stratify=y)
@@ -115,10 +126,12 @@ def main():
     df = pd.DataFrame(rows).sort_values("auc_mean", ascending=False)
     print("\n=== ranked (real data) ===")
     print(df.to_string(index=False))
-    # 12-F33: one split with a fixed tolerance decided the flip. Re-run both variants over several splits and judge the paired delta.
+    # 12-F33 / 10-F3: one split with a fixed tolerance decided the flip, and overlapping resamples of one dataset are not independent.
+    # Run both variants on FLIP_SPLIT_SEEDS DISJOINT row blocks (each split into its own train/test) and judge the paired delta.
     deltas = []
-    for split_seed in range(FLIP_SPLIT_SEEDS):
-        Xa, Xb, ya, yb = train_test_split(X, y, test_size=0.4, random_state=split_seed, stratify=y)
+    for split_seed, block in enumerate(disjoint_blocks(len(X), FLIP_SPLIT_SEEDS)):
+        Xblk, yblk = X.iloc[block].reset_index(drop=True), y.iloc[block].reset_index(drop=True)
+        Xa, Xb, ya, yb = train_test_split(Xblk, yblk, test_size=0.4, random_state=split_seed, stratify=yblk)
         pair = {}
         for tag, strict in (("default", False), ("strict", True)):
             sel = mrmr_fe_variant(fe_strict=strict)
@@ -127,7 +140,7 @@ def main():
             pair[tag] = float(np.nanmean(list(downstream(Za, Zb, ya, yb).values())))
         deltas.append(pair["strict"] - pair["default"])
     holds, mean_d, se_d = flip_verdict(deltas)
-    print(f"\nfe_strict vs default over {FLIP_SPLIT_SEEDS} splits: mean delta {mean_d:+.4f} (se {se_d:.4f})"
+    print(f"\nfe_strict vs default over {FLIP_SPLIT_SEEDS} disjoint blocks: mean delta {mean_d:+.4f} (se {se_d:.4f})"
           f" -> {'fe_strict holds/helps -> safe to flip MRMR default' if holds else 'fe_strict NOT shown to hold -> do NOT flip global default'}")
 
 

@@ -13,9 +13,8 @@ generate for itself:
 
 Two honest caveats about what the port does and does not preserve:
 
-* **Friedman-1 is reproduced exactly; Friedman-2 and -3 are APPROXIMATIONS (audit 02-F9).** The link vocabulary
-  has no ``x1*x2 - 1/(x1*x3)`` inner term, so those two beds use ``x1*x2 + x0/x3`` and ``x1/x0 - x1*x2`` and
-  say so in their provenance; do not cite them as the published functions.
+* **Friedman-1, -2 and -3 are reproduced exactly as latent scores.** The second and third use the
+  ``friedman_impedance`` / ``friedman_phase`` basis kinds, which implement the published inner term ``x1*x2 - 1/(x1*x3)``.
 * **Friedman's functions are regression targets and this suite's protocol is binary.** The score
   is the published one for Friedman-1 only, and the binary label is drawn from it through the same calibrated
   link every other bed uses. So the STRUCTURE is the published one and the recovery task is the published
@@ -99,9 +98,7 @@ def friedman2_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
     scoring sees a different problem from one that does not, and this is the only bed here where that
     difference is built into the published design rather than added by this suite.
 
-    APPROXIMATION, not the published function (audit 02-F9): the inner term ``x1*x2 - 1/(x1*x3)`` is not
-    expressible in the link vocabulary, so the score is ``x1*x2 + x0/x3`` (``x0`` enters as a ratio, not
-    squared). Do not report results on this bed as "Friedman-2 recovery".
+    The score is the published one, built from the ``friedman_impedance`` basis kind.
 
     Args:
         n_probes: Irrelevant columns, drawn over the same span as the informative ones.
@@ -130,23 +127,21 @@ def friedman2_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
                 prevalence=0.5,
                 link=LinkSpec(
                     kind="linear",
-                    interactions=(("x1", "x2"),),
-                    interaction_weights=(1.0,),
-                    basis_terms=(BasisTerm(kind="ratio", columns=("x0", "x3"), weight=1.0, params={"floor": 1.0}),),
+                    basis_terms=(BasisTerm(kind="friedman_impedance", columns=("x0", "x1", "x2", "x3"), weight=1.0),),
                 ),
                 calibrate_to=CeilingTarget(metric="auc", value=ceiling),
             ),
         ),
         edges=tuple(EdgeSpec(source=name, target="y") for name in ("x0", "x1", "x2", "x3")),
-        provenance={"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "Friedman-inspired approximation (x1*x2 + x0/x3), NOT the published Friedman-2 function; the link vocabulary cannot express it exactly (04-F11)"},
+        provenance={"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "the published Friedman-2 impedance function as the latent score"},
     )
 
 
 def friedman3_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return Friedman's third function, the same four columns in a ratio the arctangent compresses.
 
-    Uses the same column ranges as :func:`friedman2_spec`. APPROXIMATION, not the published function
-    (audit 02-F9): the score is ``x1/x0 - x1*x2``, not ``atan((x1 x2 - 1/(x1 x3))/x0)``.
+    Uses the same column ranges as :func:`friedman2_spec`. The score is the published
+    ``atan((x1 x2 - 1/(x1 x3))/x0)``, built from the ``friedman_phase`` basis kind.
 
     Args:
         n_probes: Irrelevant columns.
@@ -158,18 +153,13 @@ def friedman3_spec(n_probes: int = 6, n_samples: int = 5000, ceiling: float = 0.
         The specification.
     """
     base = friedman2_spec(n_probes=n_probes, n_samples=n_samples, ceiling=ceiling, seed=seed)
-    link = LinkSpec(
-        kind="linear",
-        basis_terms=(BasisTerm(kind="ratio", columns=("x1", "x0"), weight=1.0, params={"floor": 1.0}),),
-        interactions=(("x1", "x2"),),
-        interaction_weights=(-1.0,),
-    )
+    link = LinkSpec(kind="linear", basis_terms=(BasisTerm(kind="friedman_phase", columns=("x0", "x1", "x2", "x3"), weight=1.0),))
     target = TargetSpec(name="y", prevalence=0.5, link=link, calibrate_to=CeilingTarget(metric="auc", value=ceiling))
     return base.model_copy(
         update={
             "name": "friedman3" if n_probes == 6 else f"friedman3_p{4 + n_probes}",
             "targets": (target,),
-            "provenance": {"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "Friedman-inspired approximation (x1/x0 - x1*x2), NOT the published Friedman-3 function; the link vocabulary cannot express it exactly (04-F11)"},
+            "provenance": {"family": "reference", "source": "Friedman 1991, Annals of Statistics 19(1)", "purpose": "the published Friedman-3 phase function as the latent score"},
         }
     )
 

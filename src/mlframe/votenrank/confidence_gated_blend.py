@@ -151,6 +151,8 @@ def confidence_gated_blend(
     np.ndarray
         The blended prediction, same shape as ``ensemble_pred``.
     """
+    if force_backend and force_backend not in ("numpy", "njit", "njit_parallel", "cupy"):
+        raise ValueError(f"force_backend must be one of 'numpy', 'njit', 'njit_parallel', 'cupy'; got {force_backend!r}")
     if not (0.0 <= gated_weight <= 1.0) or not (0.0 <= default_weight <= 1.0):
         raise ValueError("confidence_gated_blend: gated_weight and default_weight must be in [0, 1]")
     ensemble_pred = np.asarray(ensemble_pred, dtype=np.float64)

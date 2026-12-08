@@ -1,9 +1,9 @@
 """Device twin of the sorted walk of ``_bootstrap_rank_mi_njit`` for columns whose values are all distinct.
 
 Win axis: the host kernel sorts each column once and walks the sorted rows for all resamples (about 3 to 4 s for 105 columns, 10 resamples of 80000 rows). Here ``cupy.argsort`` orders all columns in one call and one
-thread per (column, resample) walks the sorted rows, emitting each row ``counts[row, resample]`` times into the equi-frequency slices of that resample and ending with the plug-in MI, the host walk step for step.
-It handles only fully distinct finite columns: a block of equal values of DIFFERENT rows is emitted in draw order by the host (``rowptr`` / ``poslist``), and that tie rule stays there. For a distinct column the
-repeats of one row are adjacent and of one class, so the draw order inside them cannot matter and the MI equals the host's (summed in double in the same order).
+block per (column, resample) walks the sorted rows in chunks, emitting each row ``counts[row, resample]`` times into the equi-frequency slices of that resample and ending with the plug-in MI, the host walk step for step.
+Columns with up to ``MAX_TIE_FRACTION`` ties are admitted: a run of equal values takes the bin of the draws before its first row (the tie rule of the rank binners), so no run is split across bins and the
+draw order inside it does not matter; columns above that tie share stay on the host walk.
 
 The kernel reads only integers (row ids, multiplicities, class codes, slice ends), so there is no ``{REAL}``; the MI sums are double.
 """
@@ -38,55 +38,6 @@ _COLUMN_BLOCK = 256
 _SRC = render(r"""
 #define KMAX 16
 #define BMAX 32
-extern "C" __global__ void bootstrap_rank_walk(const int* __restrict__ ord, const unsigned char* __restrict__ tie, const int* __restrict__ counts, const int* __restrict__ ycode,
-                                               const int* __restrict__ cum, const int* __restrict__ lens, const int n, const int kc, const int B, const int nbins, const int ncls,
-                                               {ACC}* __restrict__ out, unsigned char* __restrict__ bad) {
-    const long long t = blockIdx.x * (long long)blockDim.x + threadIdx.x;
-    if (t >= (long long)kc * B) return;
-    const int j = (int)(t / B);
-    const int b = (int)(t - (long long)j * B);
-    const int* oj = ord + (long long)j * n;
-    long long hist[BMAX * KMAX];
-    for (int u = 0; u < nbins * ncls; ++u) hist[u] = 0;
-    const unsigned char* tj = tie + (long long)j * n;
-    int pos = 0, cur = 0;
-    for (int i = 0; i < n; ++i) {
-        // rows i .. last hold one value (``tie`` marks a row equal to the next sorted row); all their draws, repeats of a row included, take the bin of the run's
-        // first sorted position: the tie rule of the rank binners, so no run is split across bins and the draw order inside it does not matter
-        int last = i;
-        while (tj[last]) ++last;
-        int total = 0;
-        for (int r = i; r <= last; ++r) total += counts[(long long)oj[r] * B + b];
-        if (total > 0) {
-            while (pos >= cum[b * nbins + cur] && cur < nbins - 1) ++cur;
-            for (int r = i; r <= last; ++r) {
-                const int row = oj[r];
-                hist[cur * ncls + ycode[row]] += counts[(long long)row * B + b];
-            }
-            pos += total;
-        }
-        i = last;
-    }
-    bad[(long long)b * kc + j] = 0;
-    long long hx[BMAX], hy[KMAX];
-    for (int u = 0; u < nbins; ++u) hx[u] = 0;
-    for (int c = 0; c < ncls; ++c) hy[c] = 0;
-    for (int u = 0; u < nbins; ++u) for (int c = 0; c < ncls; ++c) { hx[u] += hist[u * ncls + c]; hy[c] += hist[u * ncls + c]; }
-    const int m = pos;
-    const {ACC} log_n = log(({ACC})m);
-    {ACC} mi = 0.0;
-    for (int u = 0; u < nbins; ++u) {
-        if (hx[u] == 0) continue;
-        const {ACC} log_hx = log(({ACC})hx[u]);
-        for (int c = 0; c < ncls; ++c) {
-            const long long nxy = hist[u * ncls + c];
-            if (nxy == 0 || hy[c] == 0) continue;
-            mi += (({ACC})nxy / ({ACC})m) * (log(({ACC})nxy) + log_n - log_hx - log(({ACC})hy[c]));
-        }
-    }
-    out[(long long)b * kc + j] = mi < 0.0 ? 0.0 : mi;
-}
-
 extern "C" __global__ void bootstrap_rank_walk_blocks(const int* __restrict__ ord, const unsigned char* __restrict__ tie, const int* __restrict__ counts_bt, const int* __restrict__ ycode,
                                                       const int* __restrict__ cum, const int n, const int kc, const int B, const int nbins, const int ncls, {ACC}* __restrict__ out) {
     // One block per (column, resample); the block walks the sorted rows in chunks of blockDim.x. The draws before a row are the exclusive prefix sum of the multiplicities along the sorted order, a run of

@@ -58,3 +58,23 @@ Scope: all 55 files of manifest 36_preprocessing-1.txt (src/mlframe/preprocessin
 - 36-F8: FIXED. reject_outliers gains random_state (default 0) passed to IsolationForest; documented, incl. the SimpleImputer note. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
 
 - 36-F9: FIXED. Bench CPX18 now times np.unique vs _get_nunique(skip_nan=True) (real njit path), with a spy guard that the kernel runs; remeasured 0.75x@100k, 1.20x@1M (mixed), cleaning.py rejection comment rewritten with that honest data. Tests: tests/preprocessing/test_w1201_p2_batch_10_preprocessing.py
+
+- 36-F10: FIXED. outliers.py: both nanminmax kernels track a per-column seen flag instead of testing mn==inf; +inf-only column now returns inf/inf. Tests: tests/preprocessing/test_preprocessing_edge_semantics.py
+
+- 36-F11: FIXED. bench_update_sub_df_col_copy_elimination.py: bench_end_to_end now passes an all-True analyse_mask so the changed branch is exercised. Tests: none (bench)
+
+- 36-F12: FIXED. Deleted dead auto_transform_select._apply_transform (no callers in src/tests; gaussian_power_transform_search has its own live copy). Tests: existing auto_transform_select tests pass
+
+- 36-F13: FIXED. Removed the never-read double_scarcenes_after parameter from is_variable_truly_continuous (no callers pass it). Tests: tests/preprocessing/test_cleaning.py
+
+- 36-F14: FIXED. _column_bounds validates rule before the finite.size<4 early return. Tests: test_preprocessing_edge_semantics.py
+
+- 36-F15: FIXED. cluster.clusterize: list_members block moved out of the show_plot branch. Tests: test_preprocessing_edge_semantics.py
+
+- 36-F16: FIXED. Reworded the rationale in bench_fused_precision_scan.py docstring and _cleaning_helpers.py comment: bench is a plain k-pass vs 1-pass sweep and does not model the early break.
+
+- 36-F17: FIXED. UnseenCategoryImputer.fit logs a WARNING (logger added) when no category reaches min_count and all are treated as reliable. Tests: test_preprocessing_edge_semantics.py
+
+- 36-F18: FIXED. sibling_group_cold_start_fill result is .fillna(global_fallback) so NaN-group rows get the fallback. Tests: test_preprocessing_edge_semantics.py
+
+- 36-F19: FIXED. outlier_capping_or_missing apply: float columns (cap and missing_impute modes) are cast back to their original float dtype. Tests: test_preprocessing_edge_semantics.py

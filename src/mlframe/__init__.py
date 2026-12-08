@@ -326,6 +326,14 @@ def _patch_colorama_reinit_storm() -> None:
     _idempotent_init._mlframe_idempotent = True  # type: ignore[attr-defined]
     _ci.init = _idempotent_init
     try:
+        import colorama as _colorama_pkg
+
+        # ``colorama/__init__.py`` binds its OWN ``init`` name to the original function, so ``colorama.init()`` callers need the rebind too
+        if getattr(_colorama_pkg, "init", None) is _orig_init:
+            _colorama_pkg.init = _idempotent_init
+    except Exception as e:  # nosec B110 - best-effort: colorama package restructured its public init binding
+        logging.getLogger(__name__).debug("skipping colorama.init patch: %s", e)
+    try:
         import numba.core.errors as _ne
         if getattr(_ne, "init", None) is _orig_init:
             _ne.init = _idempotent_init

@@ -13,3 +13,5 @@ Scope: manifest 26_feature_selection-19.txt (68 files under src/mlframe/feature_
 - _relative_uplift.py: a non-positive or non-finite baseline gives NaN. The scalar and array forms agree.
 - _prewarm.py: the debug-level swallows are only on optional warmup paths. Genuine init failures log at warning.
 - `hash()` in _target_encoding_fe.py:281-282 is used only for in-process cache keys, so per-process salting is harmless.
+
+- 26-F1: FIXED. unit_interval: a NaN span now scales the finite entries (NaN entries stay NaN, all-NaN stays NaN, degenerate finite part gives zeros) instead of zeroing the column. Only caller _extra_basis_fe_proto._to_unit. Tests: tests/feature_selection/filters/test_safe_scale_unit_interval_nan.py

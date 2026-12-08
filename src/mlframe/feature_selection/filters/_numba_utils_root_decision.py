@@ -124,16 +124,17 @@ def _best_gain_over_bound(yd: np.ndarray, forb: np.ndarray, n_forb: int, lo: int
 
     A candidate's gain is the mutual information of its 2 x 2 table, bounded by ln(1 + phi^2) with phi^2 = d^2 / (n_l n_r n_1 n_0), d = c1l * n - n_l * n_1 (KL <= ln(1 + chi^2)); ``scale`` is
     phi_min^2 * n_1 * n_0, so a candidate is skipped when d^2 < scale * n_l * n_r."""
-    c1l = 0
+    # int64 accumulators: under NUMBA_DISABLE_JIT a numpy int8 label would otherwise keep int8 arithmetic and overflow on c1l * n.
+    c1l = np.int64(0)
     for i in range(lo):
-        c1l += yd[i]
+        c1l += np.int64(yd[i])
     # Usual outcome on a permuted label: no position reaches the bound. A branch-light scan over all positions (a superset of the candidates) settles that before the per-candidate work.
     run1 = c1l
     reached = False
     fn = float(n)
     ft1 = float(tot1)
     for i in range(lo, hi + 1):
-        run1 += yd[i]
+        run1 += np.int64(yd[i])
         fl = float(i + 1)
         dd = float(run1) * fn - fl * ft1
         if dd * dd >= scale * fl * (fn - fl):
@@ -145,7 +146,7 @@ def _best_gain_over_bound(yd: np.ndarray, forb: np.ndarray, n_forb: int, lo: int
     inv_n = 1.0 / n
     fb = 0
     for i in range(lo, hi + 1):
-        y_i = yd[i]
+        y_i = np.int64(yd[i])
         c1l += y_i
         n_l = i + 1
         n_r = n - n_l
@@ -189,9 +190,9 @@ def root_decision_binary(
         return REJECTED
     if not (n >= analytic_min_n and float(n) / max(1.0, 2.0 * 2) >= analytic_min_cell):
         return UNDECIDED
-    tot1 = 0
+    tot1 = np.int64(0)
     for i in range(n):
-        tot1 += yd[i]
+        tot1 += np.int64(yd[i])
     lo = min_split_size - 1  # first scanned position: n_l = lo + 1 >= min_split_size
     hi = n - min_split_size - 1  # last scanned position: n_r = n - hi - 1 >= min_split_size
     n_cand = _count_stream_candidates(yd, forb, n_forb, lo, hi)
@@ -220,15 +221,15 @@ def _root_verdict(yd: np.ndarray, forb: np.ndarray, n_forb: int, n: int, tot1: i
 @njit(cache=True, nogil=True)
 def gather_binary_stream(yr_b: np.ndarray, order_row: np.ndarray, ys: np.ndarray) -> "tuple[int, int]":
     """``ys[i] = yr_b[order_row[i]]`` in one pass that also counts the ones and the label changes between neighbours (``i`` and ``i + 1``)."""
-    ones = 0
+    ones = np.int64(0)  # int64 accumulator: a numpy int8 label would keep int8 arithmetic under NUMBA_DISABLE_JIT
     trans = 0
     prev = yr_b[order_row[0]]
     ys[0] = prev
-    ones += prev
+    ones += np.int64(prev)
     for i in range(1, ys.shape[0]):
         v = yr_b[order_row[i]]
         ys[i] = v
-        ones += v
+        ones += np.int64(v)
         if v != prev:
             trans += 1
         prev = v
@@ -558,6 +559,32 @@ def column_fingerprints(bits: np.ndarray) -> np.ndarray:
         for jj in range(w):
             out[j0 + jj, 0] = h1[jj]
             out[j0 + jj, 1] = h2[jj]
+    return out
+
+
+def column_fingerprints_numpy(bits: np.ndarray) -> np.ndarray:
+    """NumPy twin of :func:`column_fingerprints` (used under ``NUMBA_DISABLE_JIT``): the same two FNV-1a lanes, uint64 wrap-around arithmetic.
+
+    Each column's chain is sequential over rows but independent of the other columns, so the loop runs over rows and every step updates all columns at once.
+    ``tests/feature_selection/filters/test_column_fingerprints_numpy_twin.py`` checks it against the reference loop on the same data.
+    """
+    b = np.asarray(bits)
+    n, k = b.shape
+    out = np.empty((k, 2), dtype=np.uint64)
+    h1 = np.full(k, np.uint64(14695981039346656037), dtype=np.uint64)
+    h2 = np.full(k, np.uint64(0x9E3779B97F4A7C15), dtype=np.uint64)
+    prime = np.uint64(1099511628211)
+    add = np.uint64(0x632BE59BD9B4E019)
+    mix = np.uint64(0xC2B2AE3D27D4EB4F)
+    shift = np.uint64(29)
+    with np.errstate(over="ignore"):
+        for i in range(n):
+            v = b[i].astype(np.uint64)
+            h1 = (h1 ^ v) * prime
+            x = (h2 ^ (v + add)) * mix
+            h2 = x ^ (x >> shift)
+    out[:, 0] = h1
+    out[:, 1] = h2
     return out
 
 

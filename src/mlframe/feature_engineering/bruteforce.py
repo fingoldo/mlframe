@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # Refuse PySR runs whose sampled frame would exceed this many bytes after polars-side imputation. PySR routes the full ndarray through sklearn ``check_array``, which densifies once on the Python side and once again inside Julia -- on 100+ GB frames the doubled materialisation is the actual OOM trigger. Override via ``MLFRAME_PYSR_INPUT_BYTES_LIMIT``.
 _DEFAULT_PYSR_INPUT_BYTES_LIMIT = 2_000_000_000
 
-# Module-level lock serialises Julia access across concurrent joblib workers. PySR spawns Julia subprocesses that contend for the same .julia/ precompile cache and shared memory; the lock keeps them sequential per-process.
+# Module-level lock serialises Julia access across threads of ONE process (it is not shared with process-based joblib workers). PySR spawns Julia subprocesses that contend for the same .julia/ precompile cache and shared memory; the lock keeps them sequential per-process.
 #
 # CONTRACT: callers MUST set ``n_jobs=1`` at the joblib level when ``pysr_enabled=True``. The lock is held across the entire ``model.fit()`` call (potentially hours on tabular FE search), so any sibling worker waiting on PySR FE blocks for the same duration. Throughput-oriented FE parallelism is incompatible with PySR; pick one.
 _PYSR_LOCK = threading.Lock()
@@ -145,15 +145,16 @@ def _drop_missing_target_rows(df: Union[pd.DataFrame, pl.DataFrame], target_col:
     return out
 
 
-def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, random_state: Optional[int], bytes_limit: int) -> pd.DataFrame:
-    """Sample ``df`` down to ``sample_size`` rows as a pandas frame, median-imputed and checked against the byte limit."""
+def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, random_state: Optional[int], bytes_limit: int, fill_nans: bool = True) -> pd.DataFrame:
+    """Sample ``df`` down to ``sample_size`` rows as a pandas frame, median-imputed (unless ``fill_nans`` is False) and checked against the byte limit."""
     if isinstance(df, pl.DataFrame):
         n = min(sample_size, len(df))
         sampled = df.sample(n, seed=random_state) if random_state is not None else df.sample(n)
         # Polars-side per-column median imputation: keeps the fill inside the Arrow buffer so the downstream ``to_pandas()`` allocates exactly once. Numeric-only because non-numeric columns (Utf8 / Datetime / Duration) hit the dtype-mismatch path on polars 1.x and would either be dropped or encoded downstream anyway. Median (not 0) preserves central tendency so PySR's candidate-score ranking does not silently collapse NaN rows onto real-0 rows.
         #
         # ``drop_nans()`` BEFORE ``median()`` is required: polars 1.x ``Series.median()`` includes NaN in the sort order, so on [1,2,3,4,NaN,6,7,8,9,10] it returns 6.5 (mid-pair of the 10-element sort) instead of 6.0 (median of the 9 finite values). Verified against polars 1.x.
-        sampled = median_fill_polars(sampled)
+        if fill_nans:
+            sampled = median_fill_polars(sampled)
         sampled_bytes = sampled.estimated_size()
         if sampled_bytes > bytes_limit:
             raise ValueError(
@@ -177,7 +178,7 @@ def _sample_pysr_frame(df: Union[pd.DataFrame, pl.DataFrame], sample_size: int, 
                 "Either lower sample_size, drop columns before calling, or raise MLFRAME_PYSR_INPUT_BYTES_LIMIT."
             )
         # Pandas-side per-column median imputation on numeric columns only. ``.fillna(0)`` on a Categorical with a NaN would raise ``Cannot setitem on a Categorical with a new category (0)``; categoricals get dropped or encoded downstream anyway, so leave their NaNs alone here.
-        return median_fill_pandas(tmp_df)
+        return median_fill_pandas(tmp_df) if fill_nans else tmp_df
     raise TypeError(f"Input must be a pandas or polars DataFrame, got {type(df).__name__}.")
 
 
@@ -299,6 +300,7 @@ def run_pysr_feature_engineering(
     leakage_free_n_splits: int = 5,
     random_state: Optional[int] = None,
     verbose: int = 1,
+    fill_nans: bool = True,
 ) -> Any:
     """Run symbolic regression on a sampled frame using PySR.
 
@@ -336,6 +338,8 @@ def run_pysr_feature_engineering(
         Forwarded to ``.sample(...)`` and the KFold splitter for reproducibility.
     verbose
         ``0`` = silent; ``>0`` = log info + warn about excluded columns.
+    fill_nans
+        ``True`` (default) median-imputes numeric NaN/null in the sampled features; ``False`` leaves them untouched (the caller owns NaN handling).
 
     Returns
     -------
@@ -367,7 +371,7 @@ def run_pysr_feature_engineering(
         raise ValueError(f"drop_columns not found in dataframe: {missing_drop!r}")
     df = _drop_missing_target_rows(df, target_col)
 
-    tmp_df = _sample_pysr_frame(df, sample_size, random_state, _bytes_limit)
+    tmp_df = _sample_pysr_frame(df, sample_size, random_state, _bytes_limit, fill_nans)
 
     clean_ram()
 

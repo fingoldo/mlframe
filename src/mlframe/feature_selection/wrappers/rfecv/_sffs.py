@@ -35,6 +35,27 @@ def _mean_importance(feature_importances: dict) -> dict:
     return {f: float(np.mean(v)) for f, v in fi_acc.items() if v}
 
 
+def _take_rows(a, idx):
+    """Row-subset ``a`` by positional ``idx`` for pandas objects and arrays alike."""
+    return a.iloc[idx] if hasattr(a, "iloc") else np.asarray(a)[idx]
+
+
+def _weighted_cv_scores(estimator, X, y, cv, scoring, sample_weight, groups) -> np.ndarray:
+    """Per-fold scores where the estimator is fit with ``sample_weight`` AND the scorer receives the fold-test weights.
+
+    ``cross_val_score`` only forwards the weights to ``fit``; the main CV path also weights the scorer, so the swap trials do the same here.
+    """
+    from ._fit_fold import _score_with_optional_weight
+
+    sw = np.asarray(sample_weight)
+    scores = []
+    for train_idx, test_idx in cv.split(X, y, groups):
+        fitted = clone(estimator)
+        fitted.fit(_take_rows(X, train_idx), _take_rows(y, train_idx), sample_weight=sw[train_idx])
+        scores.append(float(_score_with_optional_weight(scoring, fitted, _take_rows(X, test_idx), _take_rows(y, test_idx), sw[test_idx])))
+    return np.asarray(scores, dtype=float)
+
+
 def _sffs_swap_pass(
     self, X, y, estimator, cv, scoring,
     best_nfeatures: int, best_score_ref: float,
@@ -78,7 +99,7 @@ def _sffs_swap_pass(
     # enable_metadata_routing at its default False, params={"sample_weight": full_length_array} still
     # auto-slices per CV fold exactly like the old fit_params did.
     _sw = getattr(self, "_fit_sample_weight_", None)
-    _cv_score_kwargs: dict = {"params": {"sample_weight": _sw}} if _sw is not None else {}
+    _cv_score_kwargs: dict = {}
     _groups = getattr(self, "_fit_groups_", None)
     if _groups is not None:
         _cv_score_kwargs["groups"] = _groups
@@ -106,11 +127,14 @@ def _sffs_swap_pass(
                 _of = list(original_features)
                 idx = [_of.index(f) if f in _of else f for f in _fit_cols]
                 trial_X = X[:, idx]
-            trial_scores = cross_val_score(
-                clone(estimator), trial_X, y, cv=cv,
-                scoring=scoring, n_jobs=1,
-                **_cv_score_kwargs,
-            )
+            if _sw is not None:
+                trial_scores = _weighted_cv_scores(estimator, trial_X, y, cv, scoring, _sw, _groups)
+            else:
+                trial_scores = cross_val_score(
+                    clone(estimator), trial_X, y, cv=cv,
+                    scoring=scoring, n_jobs=1,
+                    **_cv_score_kwargs,
+                )
         except Exception as _exc:
             if verbose:
                 log_throttle(

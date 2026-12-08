@@ -34,6 +34,7 @@ from mlframe.models.optimization import (
 )
 
 from .._enums import OptimumSearch
+from ._knobs import effective_knob
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
@@ -99,7 +100,7 @@ def _build_mbh_optimizer(self, *, original_features, max_refits, top_predictors_
     #   p > 50  AND budget >= 30 iters       : K = 5
     # Override via init_design_size=int (>=1) or None (legacy single seed).
     _p = len(original_features)
-    _init_size_param = getattr(self, "init_design_size", "auto")
+    _init_size_param = effective_knob(self, "init_design_size", "auto")
     if _init_size_param is None:
         _seeded = [min(2, _p)]
     else:

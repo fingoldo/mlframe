@@ -147,10 +147,9 @@ def _bootstrap_threshold_kernel(y_sorted: np.ndarray, s_sorted: np.ndarray, idx:
     """One sweep per bootstrap resample, all resamples in parallel; returns the per-resample winning thresholds.
 
     ``idx`` is ``(n_boot, n)`` of positions into the ALREADY DESCENDING-sorted arrays, drawn once by the caller so
-    the RNG order is reproducible and the draw itself stays out of the GIL-bound Python loop. Sorting once and
-    The caller sorts each row of ``idx`` before handing it over, which is what keeps every resample in
-    descending score order -- the invariant this sweep's incremental counts depend on. Sampling positions
-    does NOT preserve sortedness on its own; that earlier claim was wrong and cost the interval its meaning.
+    the RNG order is reproducible and the draw itself stays out of the GIL-bound Python loop.
+    Each row of ``idx`` must be sorted ascending by the caller, which keeps every resample in descending score
+    order -- the invariant this sweep's incremental counts depend on. The kernel does not sort.
     """
     n_boot = idx.shape[0]
     n = idx.shape[1]
@@ -232,7 +231,7 @@ def optimal_threshold_bootstrap_ci(
     done = 0
     while done < int(n_boot):
         take = min(rows_per_chunk, int(n_boot) - done)
-        idx = rng.integers(0, n, size=(take, n)).astype(np.int64)
+        idx = rng.integers(0, n, size=(take, n)).astype(np.int64, copy=False)
         # Sorted per row. ``idx`` holds POSITIONS into the descending-sorted arrays, drawn at random, so each
         # resample reached the kernel in random score order -- and the kernel's incremental counts are only
         # confusion counts when the walk is monotone: ``tn = N - fp`` and ``fn = P - tp`` presuppose that every

@@ -92,13 +92,14 @@ def genie_weights(estimator_bias_rates: Sequence[float], estimator_variance: Seq
 
         minimize  sum_k w_k^2 * var_k   s.t.  sum_k w_k = 1  and  sum_k w_k * b_k = 0
 
-    Closed-form Lagrangian solution; ridge-regularised so the constraint
-    matrix stays invertible when biases are nearly collinear.
+    Closed-form Lagrangian solution; ``ridge`` is added to the variance diagonal only (the bias and
+    sum constraint rows are not regularised), so nearly collinear biases can still give a nearly
+    singular system and large opposite-sign weights; only an exactly singular system falls back to uniform.
 
     Args:
         estimator_bias_rates: known bias-rate signatures per estimator (K,).
         estimator_variance: variance proxies per estimator (K,).
-        ridge: small Tikhonov term on the bias constraint.
+        ridge: small term added to the variance diagonal (keeps the variance block positive definite).
 
     Returns:
         weights of shape (K,), summing to 1.

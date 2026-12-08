@@ -289,4 +289,4 @@ def print_stage_table(timings: dict, total: float) -> None:
     for k in order:
         v = timings.get(k)
         if v is not None:
-            print(f"    {k:24s} {v:8.3f}s ({100 * v / total:5.1f}%)")
+            print(f"    {k:24s} {v:8.3f}s ({100 * v / (total if total > 0 else 1.0):5.1f}%)")

@@ -129,6 +129,44 @@ def _contingency_svd_row_coords(M: np.ndarray, n_eff: int, normalize: str) -> np
     raise ValueError(f"normalize must be 'ca' or 'raw'; got {normalize!r}")
 
 
+def _sparse_contingency_row_coords(src_inv: np.ndarray, oth_inv: np.ndarray, n_src: int, n_oth: int, n_eff: int, normalize: str) -> np.ndarray:
+    """Row coordinates of the contingency SVD without materialising the dense matrix: truncated ``svds`` on the sparse counts.
+
+    ``"ca"`` decomposes the standardised residual ``D_r^-1/2 P D_c^-1/2 - sqrt(r) sqrt(c)^T`` as a sparse term minus a rank-one term, applied through a
+    LinearOperator, so memory is O(nnz + n_src + n_oth). ``svds`` needs ``n_eff < min(n_src, n_oth)``.
+    """
+    from scipy import sparse
+    from scipy.sparse.linalg import LinearOperator, svds
+
+    if n_eff >= min(n_src, n_oth):
+        raise ValueError(
+            f"cat_cooccurrence_svd_fit: the sparse path needs n_components < min(card_src, card_other) = {min(n_src, n_oth)}; got {n_eff}. "
+            "Lower n_components or raise max_cells."
+        )
+    counts = sparse.coo_matrix((np.ones(src_inv.shape[0], dtype=np.float64), (src_inv, oth_inv)), shape=(n_src, n_oth)).tocsr()
+    v0 = np.ones(min(n_src, n_oth), dtype=np.float64)  # fixed start vector: deterministic run to run
+    if normalize == "raw":
+        U, _s, _vt = svds(counts, k=n_eff, v0=v0)
+        return np.ascontiguousarray(U[:, ::-1], dtype=np.float64)
+    total = float(counts.sum())
+    r = np.asarray(counts.sum(axis=1), dtype=np.float64).ravel() / total
+    c = np.asarray(counts.sum(axis=0), dtype=np.float64).ravel() / total
+    inv_sr = np.divide(1.0, np.sqrt(r), out=np.zeros_like(r), where=r > 0.0)
+    inv_sc = np.divide(1.0, np.sqrt(c), out=np.zeros_like(c), where=c > 0.0)
+    A = sparse.diags(inv_sr) @ (counts / total) @ sparse.diags(inv_sc)
+    sr, sc = np.sqrt(r), np.sqrt(c)
+    op = LinearOperator(
+        (n_src, n_oth),
+        matvec=lambda v: A @ np.ravel(v) - sr * float(sc @ np.ravel(v)),
+        rmatvec=lambda u: A.T @ np.ravel(u) - sc * float(sr @ np.ravel(u)),
+        dtype=np.float64,
+    )
+    U, s, _vt = svds(op, k=n_eff, v0=v0)
+    order = np.argsort(s)[::-1]
+    scaled = U[:, order] * s[order]
+    return np.ascontiguousarray(np.divide(scaled, np.sqrt(r)[:, None], out=np.zeros_like(scaled), where=r[:, None] > 0.0), dtype=np.float64)
+
+
 _MAX_DENSE_CELLS = 50_000_000
 
 
@@ -173,8 +211,8 @@ def cat_cooccurrence_svd_fit(
         of Dyakonov's slide-44 form.
 
     max_cells : int, default 50_000_000
-        Upper bound on ``card_src * card_other``: the contingency matrix and its SVD are DENSE float64, so two ID-like columns would otherwise abort
-        with MemoryError (1e5 x 1e5 levels = ~80 GB). Checked before any allocation; raise it only if the memory is really available.
+        Largest ``card_src * card_other`` decomposed DENSE (float64). Above it the contingency matrix stays sparse and a truncated ``svds`` is used
+        (needs ``n_components < min(card_src, card_other)``), so two ID-like columns (1e5 x 1e5 levels = ~80 GB dense) no longer abort with MemoryError.
 
     Returns
     -------
@@ -191,7 +229,7 @@ def cat_cooccurrence_svd_fit(
     Raises
     ------
     ValueError
-        On empty X, missing columns, ``n_components < 1``, bad ``normalize``, or ``card_src * card_other > max_cells``.
+        On empty X, missing columns, ``n_components < 1``, bad ``normalize``, or (sparse path) ``n_components >= min(card_src, card_other)``.
     """
     if len(X) == 0:
         raise ValueError("cat_cooccurrence_svd_fit: X is empty")
@@ -211,16 +249,7 @@ def cat_cooccurrence_svd_fit(
     n_src = src_uniq.shape[0]
     n_oth = oth_uniq.shape[0]
 
-    if n_src * n_oth > max_cells:
-        raise ValueError(
-            f"cat_cooccurrence_svd_fit: contingency matrix {src_col!r} x {other_col!r} would be {n_src} x {n_oth} = {n_src * n_oth:,} dense cells "
-            f"(> max_cells={max_cells:,}); use lower-cardinality columns or raise max_cells."
-        )
-
-    # Contingency matrix via a single flat bincount over the (a, b) cell index.
-    flat = src_inv.astype(np.int64) * n_oth + oth_inv.astype(np.int64)
-    counts = np.bincount(flat, minlength=n_src * n_oth)
-    M = counts.reshape(n_src, n_oth).astype(np.float64)
+    use_sparse = n_src * n_oth > max_cells
 
     max_rank = min(n_src, n_oth)
     n_eff = min(int(n_components), max_rank)
@@ -231,7 +260,13 @@ def cat_cooccurrence_svd_fit(
             n_components, max_rank, n_src, n_oth, n_eff,
         )
 
-    emb = _contingency_svd_row_coords(M, n_eff, normalize)
+    if use_sparse:
+        emb = _sparse_contingency_row_coords(src_inv, oth_inv, n_src, n_oth, n_eff, normalize)
+    else:
+        # Contingency matrix via a single flat bincount over the (a, b) cell index.
+        flat = src_inv.astype(np.int64) * n_oth + oth_inv.astype(np.int64)
+        M = np.bincount(flat, minlength=n_src * n_oth).reshape(n_src, n_oth).astype(np.float64)
+        emb = _contingency_svd_row_coords(M, n_eff, normalize)
 
     # Sign-canonicalise each component: the SVD sign is arbitrary, so pin the
     # largest-magnitude entry positive for run-to-run / platform determinism.

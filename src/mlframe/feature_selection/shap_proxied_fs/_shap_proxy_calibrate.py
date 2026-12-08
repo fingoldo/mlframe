@@ -11,8 +11,9 @@ guessed global scale) and concentrates the honest-retrain budget on the correcto
 
 The corrector is cheap (Ridge over 4 engineered features) and order-guarded: with too few anchors it
 degrades gracefully to "proxy_loss only" (rank-preserving), and even when fit it is KEPT only if its
-predicted ordering on the anchors is non-inverting vs the raw proxy (positive Spearman) - otherwise it
-falls back to identity. So it can never do worse than the raw proxy ordering on the held anchors.
+predicted ordering on the anchors is non-inverting vs the raw proxy (non-negative Spearman) - otherwise it
+falls back to identity. This only rules out an INVERTED ordering on the fit anchors: a weakly positive in-sample rho (e.g. 0.02) is kept and
+may reorder candidates almost arbitrarily, so there is no guarantee of never doing worse than the raw proxy ordering.
 """
 
 from __future__ import annotations
@@ -119,11 +120,11 @@ def fit_proxy_corrector(proxy_losses: ArrayLike, honest_losses: ArrayLike, cards
     Fs = (F - mean) / std
     model = Ridge(alpha=1.0).fit(Fs, honest)
     corr = ProxyCorrector(model=model, mean=mean, std=std, fallback=False)
-    # CA1: the docstring promises the corrector "can never do worse than the raw proxy ordering".
+    # Goal: keep the corrector from inverting the raw proxy ordering (it cannot guarantee "never worse", see the module docstring).
     # An unconstrained Ridge over (proxy, card, redund, proxy*redund) can learn a NEGATIVE net proxy
     # response (the proxy*redund interaction + a negative proxy coeff), which INVERTS the proxy order
-    # vs honest loss and breaks that guarantee. Enforce it empirically: the corrector is only kept if
-    # its predicted ordering on the anchors is positively rank-correlated with the raw proxy ordering;
+    # vs honest loss and breaks that goal. Enforce it empirically: the corrector is only kept if
+    # its predicted ordering on the anchors is non-negatively rank-correlated with the raw proxy ordering;
     # otherwise we fall back to identity (proxy-only, rank-preserving). This is the cheap, robust
     # monotonicity gate - a non-inverting map by construction, with no extra anchors required.
     #

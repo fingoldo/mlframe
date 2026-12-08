@@ -189,3 +189,9 @@ allow_large_frame_copy
 
 # --- MRMR constructor flag fe_offset_product_enable: read only through the estimator's parameter machinery (get_params / setstate defaults / fs_params), never as a name in a function body. ---
 fe_offset_product_enable
+
+# --- RFECV / MBHOptimizer constructor parameters kept for the sklearn get_params / set_params / clone contract and read only through it (signature compatibility), never as a name in the body. ---
+submit_dummy_to_optimizer
+convergence_tol
+init_design_size
+prescreen_top_k

@@ -41,8 +41,8 @@ if _PYDANTIC_AVAILABLE:
         """MBH surrogate + acquisition + convergence + init-design knobs.
 
         Groups Wave-2 (S1-S10) parameters + a few historical search-loop knobs.
-        Field defaults MUST match RFECV.__init__ flat defaults; the validator at
-        the bottom asserts this invariant.
+        Field defaults MUST match RFECV.__init__ flat defaults; the parity test
+        ``tests/feature_selection/wrappers/rfecv/test_rfecv_config_default_parity.py`` asserts this invariant.
         """
 
         # Stopping / budget
@@ -193,8 +193,8 @@ if _PYDANTIC_AVAILABLE:
         """
 
         # Pinned / excluded features
-        must_include: Optional[List[str]] = None
-        must_exclude: Optional[List[str]] = None
+        must_include: Optional[List[Union[str, int]]] = None  # names (DataFrame X) or integer indices (ndarray X)
+        must_exclude: Optional[List[Union[str, int]]] = None
         must_exclude_strict: bool = True
         feature_groups: Optional[Dict[str, List[str]]] = None
 

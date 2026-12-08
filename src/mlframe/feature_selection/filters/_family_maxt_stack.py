@@ -6,6 +6,7 @@ Carved out of ``_family_maxt_gate`` (which re-exports every name here) to keep t
 from __future__ import annotations
 
 import numpy as np
+from numba import config as numba_config
 from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -138,3 +139,11 @@ def _transpose_into(src, dst, at):
             for j in range(j_lo, j_hi):
                 for i in range(i0, i_hi):
                     dst[at + j, i] = src[i, j]
+
+
+if numba_config.DISABLE_JIT:
+    _transpose_into_loop = _transpose_into  # the tile loop, kept for the equivalence test
+
+    def _transpose_into(src, dst, at):
+        """``dst[at + j, i] = src[i, j]`` for the ``(n, w)`` block ``src`` as one array copy."""
+        dst[at : at + src.shape[1], : src.shape[0]] = src.T

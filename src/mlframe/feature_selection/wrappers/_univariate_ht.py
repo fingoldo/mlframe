@@ -476,11 +476,13 @@ def _kendall_tau_z(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
     discordant = 0
     tx = 0
     ty = 0
+    tj = 0  # pairs tied in BOTH variables: they belong to the x-tie and the y-tie counts of the tau-b denominator
     for i in range(n - 1):
         for j in range(i + 1, n):
             dx = x[i] - x[j]
             dy = y[i] - y[j]
             if dx == 0 and dy == 0:
+                tj += 1
                 continue
             if dx == 0:
                 tx += 1
@@ -493,8 +495,8 @@ def _kendall_tau_z(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
             else:
                 discordant += 1
     n_pairs = n * (n - 1) // 2
-    denom_x = math.sqrt(n_pairs - tx)
-    denom_y = math.sqrt(n_pairs - ty)
+    denom_x = math.sqrt(n_pairs - tx - tj)
+    denom_y = math.sqrt(n_pairs - ty - tj)
     if denom_x <= 0 or denom_y <= 0:
         return 0.0, 0.0
     tau = (concordant - discordant) / (denom_x * denom_y)

@@ -32,6 +32,7 @@ from .._helpers import (
     suppress_irritating_3rdparty_warnings,
 )
 from ._cv_setup import _resolve_cv_and_val_cv
+from ._knobs import effective_knob
 from ._mbh_optimizer import _build_mbh_optimizer
 from ._finalize import _finalize_fit_results
 from ._fit_summary import log_rfecv_fit_summary
@@ -50,11 +51,13 @@ from ._fit_outer_loop import (
     run_outer_loop_iteration,
 )
 
+from mlframe.models.optimization import OptimizationProgressPlotting
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
 from ._prescreen import _apply_prescreen, _fold_universe_key, _precompute_prescreen_fold_universes  # noqa: F401
+from ._fit_numpy_view import _NUMPY_VIEW_MAX_BYTES, _numpy_view_of_numeric_X  # noqa: F401  (re-exported; see _fit_numpy_view.py)
 
 
 def _densify_sparse_input(X):
@@ -112,7 +115,7 @@ def fit(self, X: Union[pd.DataFrame, np.ndarray], y: Union[pd.DataFrame, pd.Seri
     X = _densify_sparse_input(X)
 
     # Multi-output (2D y) opt-in: fit one single-target RFECV per output column and aggregate support_ (union/intersect).
-    # Default ``multioutput_strategy=None`` falls through to the historical clear NotImplementedError in _fit_init.
+    # The default ``multioutput_strategy='union'`` takes this path; ``None`` falls through to the historical clear NotImplementedError in _fit_init.
     _mo_strategy = getattr(self, "multioutput_strategy", None)
     if _mo_strategy is not None and _y_is_multioutput(y):
         from ._multioutput import fit_multioutput
@@ -384,7 +387,7 @@ def _prepare_outer_loop(
     use_last_fi_run_only = self.use_last_fi_run_only
     use_one_freshest_fi_run = self.use_one_freshest_fi_run
     use_fi_ranking = self.use_fi_ranking
-    importance_getter = self.importance_getter
+    importance_getter = effective_knob(self, "importance_getter")
     random_state = self.random_state
     _seed_fit_rng(self, random_state, signature)
     leave_progressbars = self.leave_progressbars
@@ -420,7 +423,7 @@ def _prepare_outer_loop(
     # must_include partition: the optimiser only sees the complement; pinned features are glued back into support_ at the end.
     original_features, must_include_resolved = _resolve_must_include(self, X=X, original_features=original_features, verbose=verbose)
 
-    _prescreen = getattr(self, "prescreen", None)
+    _prescreen = effective_knob(self, "prescreen")
     self._prescreen_fold_universes = None
     self._prescreen_full_features = None
     original_features = _stash_prescreen_universe(self, _prescreen, original_features, X, y, verbose)
@@ -510,6 +513,13 @@ def _run_outer_loop_and_finalize(self: Any, state: OuterLoopState, loop_kw: dict
         self._fit_groups_ = None
 
 
+def _render_final_optimizer_plot(state: OuterLoopState) -> None:
+    """Draw the MBH optimizer plot once after the search when ``optimizer_plotting='Final'`` (RFECV drives ask/tell itself)."""
+    optimizer = state.Optimizer
+    if optimizer is not None and getattr(optimizer, "plotting", None) == OptimizationProgressPlotting.Final:
+        optimizer.plot_final()
+
+
 def _drive_outer_loop_and_finalize(self: Any, state: OuterLoopState, loop_kw: dict[str, Any], *, fit_t0: float) -> Any:
     """Body of ``_run_outer_loop_and_finalize``: the elimination loop, output publication, finalisation and provenance."""
     while state.nsteps < len(loop_kw["original_features"]):
@@ -517,6 +527,7 @@ def _drive_outer_loop_and_finalize(self: Any, state: OuterLoopState, loop_kw: di
         if outcome is IterationOutcome.BREAK:
             break
 
+    _render_final_optimizer_plot(state)
     publish_outer_loop_outputs(self, state)
 
     # Truncated SFFS final-pass swap: run K paired swaps on the best subset found - replace each of the K worst-FI kept features with each of the K best-FI dropped features, accept any swap that improves the CV score. Uses sklearn.cross_val_score directly so it does NOT honour fit_params / val_cv / early stopping.
@@ -569,48 +580,13 @@ def _record_fit_provenance(self: Any, X: Any) -> None:
         logger.debug("suppressed: %s", e)
 
 
-_NUMPY_VIEW_MAX_BYTES = 2 * 2**30  # Intentional float64: eager float64 conversion below this size, the pandas path above it
-
-
-def _numpy_view_of_numeric_X(_force_pandas, X, X_estimator, col_pos):
-    """Build the numpy view of an all-numeric pandas X for estimators that prefer it."""
-    if (not _force_pandas) and isinstance(X, pd.DataFrame):
-        try:
-            from pandas.api.types import is_numeric_dtype as _is_num, is_bool_dtype as _is_bool
-            # All columns must be numeric/bool AND have a finite-supporting dtype. NaN is fine (LightGBM /
-            # tree handles it; float64 carries NaN bit-identically); object / category / string disqualify.
-            _all_numeric = bool(len(X.columns)) and all(_is_num(X[c]) or _is_bool(X[c]) for c in X.columns)
-        except Exception as e:
-            logger.warning("all-numeric dtype check failed, assuming not all-numeric: %s", e)
-            _all_numeric = False
-        if _all_numeric and int(X.shape[0]) * int(X.shape[1]) * 8 > _NUMPY_VIEW_MAX_BYTES:
-            # The float64 twin lives next to X for the whole fit; above the gate the pandas path (no second copy) is used instead.
-            log_throttle(
-                logger, "rfecv_numpy_view_too_large", logging.INFO,
-                "RFECV: not building the float64 numpy view of X (%d x %d = %.1f GB, gate %.1f GB); fitting from the pandas frame",  # Intentional float64: the statistic is computed in double
-                int(X.shape[0]), int(X.shape[1]), int(X.shape[0]) * int(X.shape[1]) * 8 / 2**30, _NUMPY_VIEW_MAX_BYTES / 2**30,
-            )
-            _all_numeric = False
-        if _all_numeric:
-            try:
-                # ``to_numpy(dtype=float64)`` materialises pyarrow-backed nullable numerics into a plain C
-                # float64 array too (pd.NA -> nan); the try/except + shape guard below rejects any dtype
-                # that fails to cast cleanly, so those callers transparently keep the pandas path.
-                # Intentional float64: estimator input contract: the wrapped sklearn estimator receives float64 regardless of the FE policy.
-                _np = np.ascontiguousarray(X.to_numpy(dtype=np.float64))
-                # Intentional float64: estimator input contract: the wrapped sklearn estimator receives float64 regardless of the FE policy.
-                if _np.shape == (int(X.shape[0]), int(X.shape[1])) and _np.dtype == np.float64:
-                    X_estimator = _np
-                    col_pos = {name: i for i, name in enumerate(X.columns)}
-            except (TypeError, ValueError):
-                X_estimator = None
-                col_pos = None
-    return X_estimator, col_pos
-
-
 def _apply_auto_tune(self, X, y):
     """Apply the auto-tuned configuration once when auto_tune is on."""
-    if getattr(self, "auto_tune", False) and not getattr(self, "_auto_tune_applied_", False):
+    # The suggestion lives in ``_auto_tuned_`` and never overwrites the constructor knobs, so clone() and get_params() stay the user's values.
+    # Readers go through ``effective_knob``. A refit re-derives the suggestion from the new data, so the previous one is dropped first.
+    self._auto_tuned_ = {}
+    self._auto_tune_applied_ = False
+    if getattr(self, "auto_tune", False):
         try:
             from mlframe.feature_selection.wrappers._auto_tune import DataFingerprint, suggest_configs, explain_suggestion
             _fp = DataFingerprint.from_xy(X, y)
@@ -630,8 +606,8 @@ def _apply_auto_tune(self, X, y):
                     _user_val = getattr(self, _k, None)
                     _baseline_val = getattr(_baseline, _k, None)
                     if _user_val == _baseline_val:
-                        # User didn't override this knob; apply the auto-tune suggestion.
-                        setattr(self, _k, getattr(_cfg, _k))
+                        # User didn't override this knob; record the auto-tune suggestion as its effective value.
+                        self._auto_tuned_[_k] = getattr(_cfg, _k)
                         _applied[_k] = getattr(_cfg, _k)
             _decision["applied"] = _applied
             self.auto_tune_decision_ = _decision
@@ -671,6 +647,11 @@ def _stash_prescreen_universe(self, _prescreen, original_features, X, y, verbose
                     _prescreen, len(original_features), len(_kept), len(_kept),
                 )
             original_features = list(_kept)
+        elif len(_kept) == 0:
+            log_throttle(
+                logger, "rfecv_prescreen_emptied_universe", logging.WARNING,
+                "RFECV prescreen=%s kept no feature out of %d; ignoring it and searching the full feature universe.", _prescreen, len(original_features),
+            )
     return original_features
 
 

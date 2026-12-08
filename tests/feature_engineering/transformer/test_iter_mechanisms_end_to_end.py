@@ -59,7 +59,11 @@ def test_multi_threshold_ordinal_both_modes():
 
     Xb, yb = _make_binary_data(n=180, seed=3)
     out_bin = compute_multi_threshold_ordinal_features(Xb, yb, None, splitter=spl, seed=42, task="binary")
-    _assert_finite_shaped(out_bin, 180, 5)
+    # Binary thresholds are non-nested sub-population indicators, so n_violations is NaN by design (09-F20); every other column is finite.
+    assert out_bin.shape == (180, 5)
+    arr_bin = out_bin.to_numpy()
+    assert np.isnan(arr_bin[:, 3]).all()
+    assert np.isfinite(np.delete(arr_bin, 3, axis=1)).all()
 
 
 def test_target_kmeans_codebook_both_modes():

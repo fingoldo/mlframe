@@ -30,7 +30,7 @@ FOLDS = 5
 RIDGE = 1e-3
 #: Rows used at most: a bigger frame is subsampled once (seeded), the statistics do not need more.
 MAX_ROWS = 20000
-#: A winner is an honest 1-D summary of the pair when its out-of-fold R^2 is within this share of the tensor smooth's (measured: exact winners lose -0.6 to 1.5 percent, a degraded one 86 percent).
+#: A winner is an honest 1-D summary of the pair when its out-of-fold MAE skill is within this share of the tensor smooth's (measured: exact winners lose -0.6 to 1.5 percent, a degraded one 86 percent).
 SUFFICIENCY_LOSS_MAX = 0.05
 #: A pair has an interaction when the tensor smooth beats the additive one by this paired t statistic of the absolute errors (about four standard errors) AND by this much MAE skill (measured on the weak F2, n = 20000:
 #: genuine pairs t 16 to 47 and skill gain 0.03 to 0.12, additive cross pairs and noise t -5 to 0 and skill gain -0.002 to 0; with R^2 the same split, t 15 to 36 against -4.4 to -1.8).
@@ -41,13 +41,14 @@ MIN_MI_RATIO_TO_TEST = 0.5
 
 
 def _rank01(x: np.ndarray) -> np.ndarray:
-    """Average-free rank of every row mapped into (0, 1); non-finite values count as the median."""
+    """Average rank (ties share one position) of every row mapped into (0, 1); non-finite values count as the median."""
     # Intentional float64: R^2 and t statistics of the sufficiency test
     x = np.asarray(x, dtype=np.float64)
     x = np.where(np.isfinite(x), x, np.nanmedian(x) if np.isfinite(x).any() else 0.0)
-    ranks = np.empty(x.size)
-    ranks[np.argsort(x, kind="stable")] = np.arange(x.size)
-    return ((ranks + 0.5) / x.size).astype(np.float32)
+    from scipy.stats import rankdata
+
+    ranks = rankdata(x, method="average") - 1.0
+    return np.asarray((ranks + 0.5) / x.size, dtype=np.float32)
 
 
 def _hats(u: np.ndarray, k: int) -> np.ndarray:

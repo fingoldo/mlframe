@@ -67,14 +67,14 @@ extern "C" __global__ void leg_codes(const {REAL}* __restrict__ z, const long lo
 
 
 _SRC_ACC = _SRC.replace("{ACC}", "double")  # Intentional float64: the leg cell boundaries are compared in double for every row type, matching the host reference
-_MODULES_BY_REAL = {"double": RawModuleCache(_SRC_ACC.replace("{REAL}", "double")), "float": RawModuleCache(_SRC_ACC.replace("{REAL}", "float"))}
+_MODULE_DOUBLE = RawModuleCache(_SRC_ACC.replace("{REAL}", "double"))  # Intentional float64: every caller hands the kernels a float64 axis, so only the double module exists
 
 
 def launch_leg_supports(cp: Any, z: Any, max_scale: int) -> Any:
     """Launch the support-count kernel on the ``[0, 1]`` axis ``z``: the device vector of ``2 * (2^(max_scale+1) - 1)`` counts (rows below zero and above zero of every leg), not read."""
     n = int(z.shape[0])
     n_legs_all = (1 << (int(max_scale) + 1)) - 1
-    mod = _MODULES_BY_REAL["float" if z.dtype.itemsize == 4 else "double"].get(cp)
+    mod = _MODULE_DOUBLE.get(cp)
     counts = cp.zeros(2 * n_legs_all, dtype=cp.int32)
     supports = mod.get_function("leg_supports")
     support_threads = block_size_for(supports, dyn_smem=2 * n_legs_all * 4, work_items=n)
@@ -107,7 +107,7 @@ def leg_code_matrices(cp: Any, z_g: Any, max_scale: int, min_half_rows: int, cou
     n = int(z_g.shape[0])
     z = cp.ascontiguousarray(z_g, dtype=cp.float64)  # Intentional float64: the device comparison runs at double, selected through this dtype
     n_legs_all = (1 << (int(max_scale) + 1)) - 1
-    mod = _MODULES_BY_REAL["float" if z.dtype.itemsize == 4 else "double"].get(cp)  # the kernels read ``z`` at its own dtype and compare in double precision
+    mod = _MODULE_DOUBLE.get(cp)  # ``z`` was cast to double above: the kernels read and compare it in double precision
     if counts_host is not None:
         host = np.asarray(counts_host).reshape(n_legs_all, 2)  # read by the caller together with the other columns of its group
     else:

@@ -777,9 +777,9 @@ _TOKEN_CAPTIONS: Dict[str, str] = {
     "RESID_VS_PRED": ("Residuals against the prediction should be a structureless band: a funnel is heteroscedasticity and a curve is unmodelled shape."),
     "RESID_HIST": ("The residual histogram shows the error distribution's centre and tails; a shifted centre is systematic bias, not noise."),
     "RESID_ACF": (
-        "The residual ACF asks whether an error predicts the next error. Row order is read as time here, and non-finite rows are kept as gaps rather than closed up, so lag k means k steps of that grid."
+        "The residual ACF asks whether an error predicts the next error. Row order is read as time here, and non-finite rows are dropped and the series closed up, so lag k means k steps between consecutive finite rows, not k original row positions."
     ),
-    "ERR_BY_DECILE": ("Error by predicted decile shows WHERE in the range the model is weak, which a single RMSE averages away."),
+    "ERR_BY_DECILE": ("Error by target decile shows WHERE in the range the model is weak, which a single RMSE averages away."),
     "WORM": ("The worm plot is a detrended QQ plot: the closer the worm stays inside its band, the better the residuals match the reference distribution."),
 }
 

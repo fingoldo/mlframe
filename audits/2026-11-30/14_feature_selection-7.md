@@ -46,3 +46,23 @@ Scope: manifest `audits/2026-11-30/manifests/14_feature_selection-7.txt` (74 fil
 - 14-F6: FIXED. _bin_target raises ValueError for float y containing NaN/inf. Tests: test_14_f6
 
 - 14-F7: FIXED. bench_mdlp_robustness splits first and injects duplicates into the train part only. Tests: test_14_f7
+
+- 14-F5: FIXED. _cat_post_refine._bootstrap_ii_cis now seeds default_rng([i, jj, r]); the (jj,r) idx cache was removed because draws now depend on i. Tests: test_cat_fe_bootstrap_and_wy_guard.py
+
+- 14-F8: FIXED. Rewrote bench_nf6 against the live dispatch (set_mi_chao_shen toggle, mi_or_su_from_classes for observed and null draw); the stale header and demo are gone. Tests: none (benchmark script)
+
+- 14-F9: FIXED. Deleted the unused bootstrap_rank_walk kernel (with its bad output) from _bootstrap_rank_mi_gpu.py and rewrote the module docstring to describe the block kernel and MAX_TIE_FRACTION. Tests: none (dead code and doc)
+
+- 14-F10: FIXED. _compute_target_encoding docstring now says the 2nd return is the full-data smoothed lookup (naive means in the naive branch), not an OOF table. Tests: none (doc)
+
+- 14-F11: FIXED. i_x2_p (and fq_x2_perm) hoisted above the permutation loop in _conditional_null_n_failed; value is unchanged because within-strata shuffles keep the X2 multiset and the (X2,Y) joint. Tests: existing suites only (not separately run)
+
+- 14-F12: FIXED. The Westfall-Young guard now goes through the new _wy_buffer_fits helper, which uses np.dtype(dtype).itemsize instead of a fixed 4 bytes. Tests: test_cat_fe_bootstrap_and_wy_guard.py
+
+- 14-F13: FIXED. Section header and both docstrings in _cat_mm_correction.py now describe six plug-in entropies plus one telescoped bias; the mojibake in the Paninski reference is fixed. Tests: none (doc)
+
+- 14-F14: FIXED. The section comment in _cat_post_refine.py now says mean_z, matching the code. Tests: none (doc)
+
+- 14-F15: FIXED. _det_kernels now pins ImportError via a new _DET_UNAVAILABLE flag, like the sibling kernel getters, and logs a warning once. Tests: test_cell_moments_deterministic_unavailable.py
+
+- 14-F16: DOCUMENTED. The header of _binned_numeric_agg_resident.py now names the sibling exceptions (_binned_numeric_agg_cands._release_device_caches and _bootstrap_rank_mi_gpu.distinct_walk_gpu) that do call free_all_blocks. I did not route them through a shared teardown helper. Tests: none (doc)

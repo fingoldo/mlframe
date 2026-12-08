@@ -402,8 +402,11 @@ def get_feature_importances(
     cpi_min_samples_leaf: int = 10,
     n_repeats: int = 5,
     random_state: int = 0,
+    train_target: pd.Series | np.ndarray | None = None,
 ) -> dict:
     """Compute per-feature importance for a fitted model.
+
+    ``train_target`` (labels of ``train_data``) lets ``'drop_column'`` fit on the training rows and score on the held-out ``data``.
 
     importance_getter:
         - 'auto': inspect model's attributes (feature_importances_ -> coef_)
@@ -436,6 +439,7 @@ def get_feature_importances(
             cpi_min_samples_leaf=cpi_min_samples_leaf,
             n_repeats=n_repeats,
             random_state=random_state,
+            train_target=train_target,
         )
     else:
         # Choose the call from the callable's signature. A TypeError raised INSIDE a user callable used to trigger a second

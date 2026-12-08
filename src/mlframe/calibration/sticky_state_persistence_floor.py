@@ -111,8 +111,8 @@ def optimize_persistence_floor(
     Returns
     -------
     dict
-        Same shape as :func:`optimize_decision_threshold`'s return value (``{"threshold": ..., "score": ...}``),
-        with ``"threshold"`` being the optimal floor value.
+        ``{"threshold": ..., "score": ...}`` with ``"threshold"`` the optimal floor value and ``"score"`` its metric. NOTE: the keys differ
+        from :func:`optimize_decision_threshold`, which returns ``best_threshold`` / ``best_score`` (plus the swept ``thresholds`` / ``scores``).
     """
 
     # optimize_decision_threshold's binary-threshold sweep expects a scalar score per row, not a full

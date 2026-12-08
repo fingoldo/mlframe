@@ -523,6 +523,9 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         min_nonzero_confidence: float = 0.99,
         full_npermutations: int = 99,
         baseline_npermutations: int = 2,
+        # Number of target shuffles of the screen's family-wise (maxT) permutation-null gain floor; 0 disables the floor. Each shuffle re-bins the candidate pool under a supervised
+        # binning, so a small value bounds the cost on a frame where only the wiring of a stage is under test.
+        screen_fdr_null_permutations: int = 999,
         # sample-size-aware Fleuret confirmation. With the
         # default ``use_simple_mode=False`` (full Fleuret conditional-MI
         # redundancy) the conditional permutation-confidence gate OVER-REJECTS
@@ -3205,16 +3208,10 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         # (``random_state`` showing ``random_seed``) and re-emit the deprecation warning on every
         # ``clone`` of even a default-constructed estimator. The only thing done at construction time
         # is to WARN when the user actually passed a conflicting / deprecated argument.
-        # ``n_jobs=-1``/``parallel_kwargs=None`` used to be resolved to concrete values HERE, before
-        # ``store_params_in_object`` - the exact bug this comment block already warned against for
-        # ``random_state``/``random_seed``. That meant
-        # ``self.n_jobs``/``self.parallel_kwargs`` never actually held the constructor's sentinel value:
-        # ``get_params()['n_jobs']`` permanently showed a resolved core COUNT (not ``-1``), a pickled/
-        # cloned estimator carried the ORIGINAL machine's core count forever instead of re-resolving on
-        # the machine that unpickles/clones it, and ``set_params(**mrmr.get_params())`` on a fresh
-        # instance reproduced a different effective value on different hardware. Resolution now happens
-        # LAZILY at the point of use via ``_effective_n_jobs()``/``_effective_parallel_kwargs()``,
-        # mirroring ``_effective_random_seed()``.
+        # ``n_jobs=-1``/``parallel_kwargs=None`` are likewise stored as passed, never resolved to a concrete core count here: a resolved count
+        # would make ``get_params()['n_jobs']`` show a core COUNT instead of ``-1``, carry the original machine's count through pickle/clone, and
+        # break ``set_params(**get_params())`` across hardware. Resolution happens LAZILY at the point of use via
+        # ``_effective_n_jobs()``/``_effective_parallel_kwargs()``, mirroring ``_effective_random_seed()``.
         # ``random_state`` (sklearn's name) is canonical; ``random_seed`` is a deprecated alias kept
         # for backward compatibility - see ``_effective_random_seed``.
         _warn_seed_arguments(random_state, random_seed)

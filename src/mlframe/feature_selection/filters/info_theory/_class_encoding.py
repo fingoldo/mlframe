@@ -70,14 +70,15 @@ def merge_vars(
         values: np.ndarray = factors_data[:, var_index].astype(dtype)
         if verbose:
             print(f"var={var_index}, classes from {values.min()} to {values.max()}")
+        # Checked BEFORE the write: numba wraps an out-of-range int8/int32 store silently, while plain numpy
+        # raises OverflowError from the store; a pre-write bound check makes both paths raise the same ValueError.
+        _max_class = np.int64(np.iinfo(final_classes.dtype).max)
         for sample_row in range(n_rows):
             newclass = np.int64(final_classes[sample_row]) + np.int64(factors_data[sample_row, var_index]) * current_nclasses
-            if newclass >= expected_nclasses or newclass < 0:
+            if newclass >= expected_nclasses or newclass < 0 or newclass > _max_class:
                 raise ValueError("merge_vars: class id does not fit the working dtype, use a wider dtype")
             freqs[newclass] += 1
             final_classes[sample_row] = newclass
-            if final_classes[sample_row] != newclass:
-                raise ValueError("merge_vars: class id does not fit the working dtype, use a wider dtype")
 
         nzeros = 0
         # lookup_table holds remap targets up to ``expected_nclasses``

@@ -247,6 +247,14 @@ def _stage_select_survivors(
     return None
 
 
+_WY_BUFFER_BUDGET_BYTES = 500 * 1024 * 1024
+
+
+def _wy_buffer_fits(n_pairs: int, n_samples: int, dtype: Any) -> bool:
+    """Whether the Westfall-Young ``(n_pairs, n_samples)`` pre-merged class buffer of the caller's ``dtype`` stays under the memory budget."""
+    return bool(int(n_pairs) * int(n_samples) * np.dtype(dtype).itemsize < _WY_BUFFER_BUDGET_BYTES)
+
+
 def _stage_confirm_pairs(
     st: Any, cfg: Any, use_weights: bool, data: np.ndarray, pairs_a: np.ndarray, pairs_b: np.ndarray, nbins: np.ndarray, classes_y: np.ndarray,
     freqs_y: np.ndarray, dtype: type, verbose: int, weights: np.ndarray | None, marginal_mi_full: np.ndarray,
@@ -260,8 +268,8 @@ def _stage_confirm_pairs(
     # in the search phase, NOT the top-K count.
     # Full Westfall-Young requires the per-shuffle max-II across ALL search pairs, materially more expensive than per-survivor permutation. To get the full WY
     # behaviour, we substitute the per-pair p-values from the joint-independence test with the WY-corrected versions BEFORE the orchestrator applies the floor.
-    # Memory budget: full WY pre-merges m * n int32 cells; if that exceeds e.g. 500 MB we fall back to Bonferroni-on-survivors via the _apply_fwer_correction path.
-    st.use_full_wy = cfg.fwer_correction == "westfall_young" and cfg.full_npermutations > 0 and len(pairs_a) * st.n_samples * 4 < 500 * 1024 * 1024
+    # Memory budget: full WY pre-merges m * n cells of the caller's dtype; if that exceeds e.g. 500 MB we fall back to Bonferroni-on-survivors via the _apply_fwer_correction path.
+    st.use_full_wy = cfg.fwer_correction == "westfall_young" and cfg.full_npermutations > 0 and _wy_buffer_fits(len(pairs_a), st.n_samples, dtype)
 
     # perm_budget_strategy defaults to "bandit_ucb1" (not
     # "fixed"), and the bandit allocator's bulk-shuffle kernels have no weighted variant - so the DEFAULT

@@ -36,6 +36,7 @@ from .._helpers import (
 
 from mlframe.utils.log_throttle import log_throttle
 from ._fold_scores import add_fold_score
+from ._prescreen import _fold_universe_key
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
@@ -58,7 +59,7 @@ def _apply_fold_prescreen(self, train_index, current_features):
     _pfu = getattr(self, "_prescreen_fold_universes", None)
     if _pfu is None:
         return current_features
-    _fold_set = _pfu.get(hash(np.ascontiguousarray(np.asarray(train_index), dtype=np.int64).tobytes()))
+    _fold_set = _pfu.get(_fold_universe_key(train_index))
     if _fold_set is None:
         _warn_unmatched_prescreen_fold()
         return current_features
@@ -376,7 +377,7 @@ def _fit_score_one_estimator(
     _fi_full = get_feature_importances(
         model=_fitted, current_features=fit_features,
         data=X_test, reference_data=X_val, target=y_test,
-        train_data=X_train,
+        train_data=X_train, train_target=y_train,
         importance_getter=importance_getter,
         multiclass_coef_aggregation=getattr(self, "multiclass_coef_aggregation", "max"),
         coef_scale_source=getattr(self, "coef_scale_source", "train"),

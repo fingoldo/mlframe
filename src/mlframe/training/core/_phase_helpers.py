@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from timeit import default_timer as timer
-from typing import TYPE_CHECKING, Any, Callable, NamedTuple, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import numpy as np
 import pandas as pd
@@ -101,63 +101,6 @@ def _models_need_pandas_cat_prep(
                 return True
     return False
 
-
-# Backward-compatible named-tuple wrappers for the large positional return shapes that used to be
-# bare tuples (H-CORE-19/20/21). NamedTuple stays iterable + indexable so existing
-# ``(a, b, ...) = func()`` and ``func()[i]`` callers keep working; new callers can read ``.field``
-# names for clarity and any future field addition does not silently shift existing positions.
-class TrainValTestSplitResult(NamedTuple):
-    """Return shape for ``_phase_train_val_test_split``."""
-    train_idx: Any
-    val_idx: Any
-    test_idx: Any
-    train_details: Any
-    val_details: Any
-    test_details: Any
-    train_df: Any
-    val_df: Any
-    test_df: Any
-    fairness_subgroups: Any
-    fairness_features: Any
-    train_sequences: Any
-    val_sequences: Any
-    test_sequences: Any
-    baseline_rss_mb: Any
-    calib_idx: Any = None
-    calib_details: Any = None
-    calib_df: Any = None
-
-
-class FitPipelineResult(NamedTuple):
-    """Return shape for ``_phase_fit_pipeline``."""
-    train_df: Any
-    val_df: Any
-    test_df: Any
-    pipeline: Any
-    extensions_pipeline: Any
-    cat_features: Any
-    cat_features_polars: Any
-    was_polars_input: Any
-    all_models_polars_native: Any
-    polars_pipeline_applied: Any
-    train_df_polars_pre: Any
-    val_df_polars_pre: Any
-    test_df_polars_pre: Any
-    pipeline_config: Any
-    preprocessing_extensions: Any
-    train_df_pandas_pre_meta: Any
-
-
-class PolarsCategoricalFixesResult(NamedTuple):
-    """Return shape for ``apply_polars_categorical_fixes`` (H-CORE-20)."""
-    train_df_polars: Any
-    val_df_polars: Any
-    test_df_polars: Any
-    train_df_pd: Any
-    val_df_pd: Any
-    test_df_pd: Any
-    filtered_train_df: Any
-    filtered_val_df: Any
 
 def _apply_plot_style_overrides(
     *,

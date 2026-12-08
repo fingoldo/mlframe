@@ -521,25 +521,16 @@ def save_split_artifacts(
         split_dir = join(data_dir, models_dir, slugify(target_name), slugify(model_name))
         ensure_dir_exists(split_dir)
 
-        # Single listdir instead of per-file exists() — avoids N×17ms os.stat on Windows
-        # where antivirus scanning makes each stat call ~17ms.
-        try:
-            # Artifacts are always rewritten: keeping a same-named file from an earlier run with a different split left stale data (audit 28-F7).
-            _existing: set = set()
-        except OSError:
-            _existing = set()
-
+        # Artifacts are always rewritten: keeping a same-named file from an earlier run with a different split left stale data.
         for idx, idx_name in zip([train_idx, val_idx, test_idx], "train val test".split()):
             if idx is None:
                 continue
             if timestamps is not None and len(timestamps) > 0:
                 ts_fname = f"{idx_name}_timestamps.parquet"
-                if ts_fname not in _existing:
-                    save_series_or_df(_positional_take(timestamps, idx), join(split_dir, ts_fname), compression, name="ts")
+                save_series_or_df(_positional_take(timestamps, idx), join(split_dir, ts_fname), compression, name="ts")
             if group_ids_raw is not None and len(group_ids_raw) > 0:
                 gid_fname = f"{idx_name}_group_ids_raw.parquet"
-                if gid_fname not in _existing:
-                    save_series_or_df(_positional_take(group_ids_raw, idx), join(split_dir, gid_fname), compression)
+                save_series_or_df(_positional_take(group_ids_raw, idx), join(split_dir, gid_fname), compression)
             if artifacts is not None and len(artifacts) > 0:
                 if isinstance(artifacts, dict):
                     # Per-key artifacts: write one parquet file per dict entry.
@@ -547,12 +538,10 @@ def save_split_artifacts(
                         if art_val is None:
                             continue
                         art_fname = f"{idx_name}_artifacts_{slugify(str(art_key))}.parquet"
-                        if art_fname not in _existing:
-                            save_series_or_df(_positional_take(art_val, idx), join(split_dir, art_fname), compression)
+                        save_series_or_df(_positional_take(art_val, idx), join(split_dir, art_fname), compression)
                 else:
                     art_fname = f"{idx_name}_artifacts.parquet"
-                    if art_fname not in _existing:
-                        save_series_or_df(_positional_take(artifacts, idx), join(split_dir, art_fname), compression)
+                    save_series_or_df(_positional_take(artifacts, idx), join(split_dir, art_fname), compression)
 
 
 def create_split_dataframes(

@@ -71,11 +71,11 @@ def _default_pair(model: Any, X: Any, names: Optional[List[str]], n_cols: int) -
         """Resolve column index ``i`` to its name when ``names`` is available and covers it, else return the bare index."""
         return names[i] if names is not None and i < len(names) else i
     try:
-        from mlframe.reporting.charts.shap_interactions import shap_interaction_summary
+        from mlframe.reporting.charts.shap_interactions import interaction_matrix
 
-        res = shap_interaction_summary(model, X, plot_outputs=None, top_pairs=1)
-        if res.skipped is None and res.matrix.size and res.matrix.shape[0] >= 2:
-            mat = np.asarray(res.matrix, dtype=np.float64)
+        res_mat = interaction_matrix(model, X)
+        if res_mat is not None and res_mat.size and res_mat.shape[0] >= 2:
+            mat = np.asarray(res_mat, dtype=np.float64)
             iu = np.triu_indices(mat.shape[0], k=1)
             best = int(np.argmax(mat[iu]))
             return label(int(iu[0][best])), label(int(iu[1][best]))

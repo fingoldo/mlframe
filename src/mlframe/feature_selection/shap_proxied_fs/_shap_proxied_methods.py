@@ -211,6 +211,8 @@ class ShapProxiedMethodsMixin:
         if isinstance(X, pd.DataFrame):
             return X
         arr = np.asarray(X)
+        if arr.ndim != 2:
+            raise ValueError(f"ShapProxiedFS: X must be 2-D (n_samples, n_features); got an array with ndim={arr.ndim} and shape {arr.shape}")
         return pd.DataFrame(arr, columns=[f"f{i}" for i in range(arr.shape[1])])
 
     def _coerce_target(self, y):

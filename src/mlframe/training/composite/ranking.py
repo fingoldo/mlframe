@@ -145,17 +145,15 @@ def _rank01(a: np.ndarray) -> np.ndarray:
     pos = np.empty(n, dtype=np.float64)
     pos[order] = np.arange(n, dtype=np.float64)
     sa = a[order]
-    ranks = pos.copy()
-    i = 0
-    while i < n:
-        j = i + 1
-        while j < n and sa[j] == sa[i]:
-            j += 1
-        if j - i > 1:
-            avg = (i + (j - 1)) / 2.0
-            ranks[order[i:j]] = avg
-        i = j
-    return np.asarray(ranks)
+    if n == 0:
+        return pos
+    # Vectorised run-length average over the sorted tie runs (NaN != NaN, so NaNs stay un-tied as before).
+    starts = np.flatnonzero(np.concatenate(([True], sa[1:] != sa[:-1])))
+    ends = np.concatenate((starts[1:], [n]))
+    avg = (starts + ends - 1) / 2.0
+    ranks = np.empty(n, dtype=np.float64)
+    ranks[order] = np.repeat(avg, ends - starts)
+    return ranks
 
 
 def _residual_to_gains(res: np.ndarray, group: np.ndarray) -> np.ndarray:
@@ -413,6 +411,11 @@ class CompositeRankEstimator(RegressorMixin, BaseEstimator):
                 self.pairwise_b_ = 0.0
             else:
                 inner.fit(P, lab)
+                if not hasattr(inner, "coef_"):
+                    raise ValueError(
+                        f"CompositeRankEstimator: base_estimator {type(inner).__name__} is neither an LGBMRanker nor a linear model "
+                        "exposing ``coef_``; the pairwise path needs a linear classifier (e.g. LogisticRegression)."
+                    )
                 # Linear decision direction => per-item score is ``w . x``.
                 self.pairwise_w_ = np.asarray(inner.coef_, dtype=np.float64).reshape(-1)
                 self.pairwise_b_ = 0.0

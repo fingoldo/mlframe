@@ -195,6 +195,8 @@ def optimize_finite_onedimensional_search_space(
         if stop:
             break
 
+    if plotting == OptimizationProgressPlotting.Final:
+        optimizer.plot_final()
     return (optimizer.best_candidate, optimizer.best_evaluation), optimizer.evaluated_candidates
 
 

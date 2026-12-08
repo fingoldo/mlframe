@@ -116,11 +116,11 @@ def compute_tree_path_boolean_features(
             logger.warning("tree_path_boolean: path extraction failed (%s); path and match-count columns are NaN for this fold.", exc)
             nan_block = np.full((len(Xq_s), n_paths + 1), np.nan, dtype=np.float32)
             return np.column_stack([nan_block, pred_q])
-        # Pad to n_paths if fewer extracted
-        while len(paths) < n_paths:
-            paths.append([])
-        bool_matrix = _evaluate_paths(paths[:n_paths], Xq_s)
-        n_matched = bool_matrix.sum(axis=1).astype(np.float32)
+        # Pad to n_paths with NaN columns when fewer were extracted: a missing path is "no evidence", not "matched".
+        real = _evaluate_paths(paths[:n_paths], Xq_s)
+        bool_matrix = np.full((real.shape[0], n_paths), np.nan, dtype=np.float32)
+        bool_matrix[:, : real.shape[1]] = real
+        n_matched = real.sum(axis=1).astype(np.float32) if real.shape[1] else np.full(real.shape[0], np.nan, dtype=np.float32)
         return np.column_stack([bool_matrix, n_matched, pred_q])
 
     def _make_df(feats):

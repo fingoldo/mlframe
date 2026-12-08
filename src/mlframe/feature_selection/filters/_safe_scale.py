@@ -43,6 +43,16 @@ def unit_interval(values: Any, xp: Any = np) -> Any:
     arr = xp.asarray(values)
     lo = arr.min()
     span = arr.max() - lo
+    if bool(xp.isnan(span)):  # a NaN poisons min/max: scale the finite entries, keep NaN entries NaN, all-NaN stays NaN
+        finite = xp.isfinite(arr)
+        if not bool(finite.any()):
+            return xp.full_like(arr, xp.nan)
+        fin = arr[finite]
+        lo = fin.min()
+        span = fin.max() - lo
+        if not bool(span > _REL_TOL * xp.abs(fin).max()):
+            return xp.where(finite, 0.0, arr)
+        return (arr - lo) / span
     if not bool(span > _REL_TOL * xp.abs(arr).max()):
         return xp.zeros_like(arr)
     return (arr - lo) / span

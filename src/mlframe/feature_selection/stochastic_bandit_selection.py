@@ -145,7 +145,7 @@ def stochastic_bandit_selection(
     n_epochs
         Number of random-subset trials.
     cv
-        sklearn-style CV splitter; defaults to ``KFold(n_splits=3, shuffle=True, random_state=0)``.
+        sklearn-style CV splitter; defaults to ``KFold(n_splits=3, shuffle=True, random_state=random_state)``.
     up_factor, down_factor
         Multiplicative weight adjustment applied to every feature in a subset that beat/missed the running
         moving-average baseline.

@@ -144,7 +144,7 @@ def hill_climb_ensemble(
         ``(n_samples,)`` prediction. ``score`` — the final ensemble's ``metric_fn`` value on the SAME ``y`` the climb optimised: the
         maximum of a search, so it is optimistically biased and is not an honest estimate - score the returned
         weights on held-out rows for that.
-        ``history`` — list of scores after each accepted step (length == number of accepted additions) of the
+        ``history`` — list of scores, one entry per selected model including the seed (length == len(selected_indices)) of the
         representative bag (or the single run when ``n_bags == 1``). ``bag_scores`` — list of each bag's own
         final score (only present when ``n_bags > 1``).
     """

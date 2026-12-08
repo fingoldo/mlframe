@@ -68,7 +68,7 @@ def _finite_std_kernel(v: np.ndarray) -> float:
     count = 0
     total = 0.0
     for i in range(v.shape[0]):
-        x = v[i]
+        x = np.float64(v[i])  # double even for a float32 column: the interpreter would keep a float32 sum
         if np.isfinite(x):
             count += 1
             total += x
@@ -77,7 +77,7 @@ def _finite_std_kernel(v: np.ndarray) -> float:
     mean = total / count
     sq = 0.0
     for i in range(v.shape[0]):
-        x = v[i]
+        x = np.float64(v[i])  # double even for a float32 column: the interpreter would keep a float32 sum
         if np.isfinite(x):
             d = x - mean
             sq += d * d

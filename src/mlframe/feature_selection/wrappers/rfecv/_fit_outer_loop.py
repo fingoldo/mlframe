@@ -24,6 +24,7 @@ from .._helpers import get_next_features_subset, store_averaged_cv_scores
 from ._fold_scores import FoldOrderedScores
 from ._fit_fold import _eval_fold_body
 from ._futility_stop import check_futility_stop, record_evaluation
+from ._knobs import effective_knob
 from ._outer_loop_bookkeeping import runtime_budget_exhausted, update_best_and_noimprove
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
@@ -307,7 +308,7 @@ def _outer_loop_should_stop(
     # and budget is spent grinding the plateau. tol+tol_window break-condition:
     # "stop when max(last K scores) - min(last K) < tol * |best_score|".
     # Default tol=None disables the check (legacy behaviour).
-    _tol = getattr(self, "convergence_tol", None)
+    _tol = effective_knob(self, "convergence_tol")
     if _tol is not None and _tol > 0 and not np.isnan(final_score):
         _tol_window = max(2, int(getattr(self, "convergence_tol_window", 10)))
         state._recent_finals.append(final_score)
@@ -395,7 +396,7 @@ def _select_candidate_features(self, votes_aggregation_method, state, estimators
         # F6: coerce votes_aggregation to Borda when multi-estimator + AM/GM and not allow_unsafe.
         _vam = votes_aggregation_method
         # fi_run_order is consumed by get_next_features_subset only under fi_decay_rate>0 (age-weighted voting); materialising list(...keys()) every outer iter on the growing feature_importances dict is O(steps^2) over the run, so skip it when decay is off.
-        _fi_decay_rate = float(getattr(self, "fi_decay_rate", 0.0))
+        _fi_decay_rate = float(effective_knob(self, "fi_decay_rate", 0.0))
         _fi_run_order = list(state.feature_importances.keys()) if _fi_decay_rate > 0.0 else None
         if estimators_list and len(estimators_list) > 1 and not getattr(self, "allow_unsafe_aggregation", False):
             if _vam in (VotesAggregation.AM, VotesAggregation.GM):
@@ -456,14 +457,11 @@ def _store_dummy_baseline_scores(self, state, verbose, ndigits, top_predictors_s
                 "Baseline with 0 features, score=%s +/- %s ~ %s",
                 f"{scores_mean:.{ndigits}f}", f"{scores_std:.{ndigits}f}", f"{final_score:.{ndigits}f}",
             )
-        # C2: NEW default does NOT submit the N=0 dummy
-        # to the MBH surrogate. On imbalanced accuracy/F1 the prior-strategy
-        # DummyClassifier scores close to the model and the surrogate's
-        # score-vs-N curve gets anchored at the steep (0, dummy) point,
-        # steering the optimizer toward small N. The dummy stays in
-        # cv_results_ for reporting but does NOT influence acquisition.
-        # Opt-in old behaviour via self.submit_dummy_to_optimizer=True.
-        if top_predictors_search_method == OptimumSearch.ModelBasedHeuristic and getattr(self, "submit_dummy_to_optimizer", False):
+        # The N=0 dummy is submitted to the MBH surrogate by default (``submit_dummy_to_optimizer=True``). On imbalanced accuracy/F1 the
+        # prior-strategy DummyClassifier scores close to the model and anchors the surrogate's score-vs-N curve at the steep (0, dummy)
+        # point, steering the optimizer toward small N. Set ``submit_dummy_to_optimizer=False`` to keep the dummy in cv_results_ for
+        # reporting only, without influencing acquisition.
+        if top_predictors_search_method == OptimumSearch.ModelBasedHeuristic and effective_knob(self, "submit_dummy_to_optimizer", False):
             state.Optimizer.submit_evaluations(candidates=[0], evaluations=[final_score], durations=[None])
 
 

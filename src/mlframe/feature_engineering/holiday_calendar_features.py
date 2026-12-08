@@ -185,6 +185,9 @@ def holiday_calendar_features(
         pair per listed country plus the four combined ``{prefix}_any_*`` columns described above.
     """
     dates_dt = pd.to_datetime(dates)
+    if dates_dt.dt.tz is not None:
+        # holiday dates are naive midnights: compare on the local wall-clock date of the tz-aware input
+        dates_dt = dates_dt.dt.tz_localize(None)
     if years is None:
         years = range(int(dates_dt.dt.year.min()) - 1, int(dates_dt.dt.year.max()) + 2)
     # Normalize to midnight before any holiday-array comparison: holiday_dates (built from the

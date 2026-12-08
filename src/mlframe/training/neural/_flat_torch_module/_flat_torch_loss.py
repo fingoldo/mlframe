@@ -39,8 +39,10 @@ class _LossMixin(_LossBase):
     # so mypy can type-check this mixin's reads of them.
     loss_fn: Any
     metrics: Any
-    # Index of the batch currently inside training_step (set there); -1 before the first step.
-    _current_batch_idx: int = -1
+    # Index of the batch currently inside training_step (set there). Defaults to 0 so a loss computed
+    # outside training_step is checked on its first call (the check runs on batch indices divisible by
+    # _ZERO_WEIGHT_CHECK_EVERY; -1 % N != 0 silently skipped the first direct call).
+    _current_batch_idx: int = 0
     task_type: Any
     log: Any
 
@@ -150,7 +152,9 @@ class _LossMixin(_LossBase):
         # fires, after which the flag short-circuits everything. The sync is
         # only paid when sample_weight is not None (opt-in path).
         # Sampled every _ZERO_WEIGHT_CHECK_EVERY batches to cut the per-step sync (audit 39-F68).
-        if not getattr(self, "_warned_zero_weight_batch", False) and _zero_weight_check_due(self._current_batch_idx):
+        # getattr: stand-in objects that reuse this method without the LightningModule base have no batch index.
+        batch_idx = getattr(self, "_current_batch_idx", 0)
+        if not getattr(self, "_warned_zero_weight_batch", False) and _zero_weight_check_due(batch_idx):
             if float(weight_sum.detach().item()) < 1e-12:
                 logger.warning(
                     "All-zero sample_weight batch in MLP training_step "
@@ -159,7 +163,7 @@ class _LossMixin(_LossBase):
                     "subsequent warnings for this LightningModule. If "
                     "the entire fit has zero-weight batches the model "
                     "will not learn -- check the sample_weight pipeline.",
-                    self._current_batch_idx,
+                    batch_idx,
                 )
                 self._warned_zero_weight_batch = True
         return weighted_loss

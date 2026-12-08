@@ -28,8 +28,14 @@ from __future__ import annotations
 
 from typing import Dict, Optional, Sequence
 
+import logging
+
 import numpy as np
 import pandas as pd
+
+from mlframe.utils.log_throttle import log_throttle
+
+logger = logging.getLogger(__name__)
 
 
 class UnseenCategoryImputer:
@@ -98,7 +104,15 @@ class UnseenCategoryImputer:
         for col in self.columns:
             counts = df[col].value_counts()
             reliable = counts[counts >= self.min_count]
-            if len(reliable) == 0:
+            if len(reliable) == 0 and len(counts) > 0:
+                log_throttle(
+                    logger,
+                    f"unseen_cat_imputer_min_count_{col}",
+                    logging.WARNING,
+                    "UnseenCategoryImputer.fit: no category of column %r reaches min_count=%d; treating every train category as reliable.",
+                    col,
+                    self.min_count,
+                )
                 reliable = counts
             if len(reliable) == 0:
                 # value_counts() drops NaN by default, so an all-NaN (or genuinely empty) column leaves

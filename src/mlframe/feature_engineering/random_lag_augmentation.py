@@ -37,6 +37,15 @@ def _lag_to_raw(value: Lag, is_datetime: bool) -> float:
     return float(pd.Timedelta(value).value) if is_datetime else float(value)
 
 
+def _validate_lag_bounds(min_lag: Lag, max_lag: Lag, is_datetime: bool) -> None:
+    """Reject a negative ``min_lag`` (cutoff moved later = future leakage) and ``max_lag < min_lag``."""
+    lo_raw, hi_raw = _lag_to_raw(min_lag, is_datetime), _lag_to_raw(max_lag, is_datetime)
+    if lo_raw < 0:
+        raise ValueError(f"randomize_as_of_lag: min_lag must be >= 0 (a negative lag would look into the future), got {min_lag!r}")
+    if hi_raw < lo_raw:
+        raise ValueError(f"randomize_as_of_lag: max_lag {max_lag!r} must be >= min_lag {min_lag!r}")
+
+
 def randomize_as_of_lag(
     as_of: pd.DataFrame,
     cutoff_col: str,
@@ -102,6 +111,8 @@ def randomize_as_of_lag(
             raise ValueError("randomize_as_of_lag: lag_histogram_counts must be non-negative with a positive sum")
         if np.any(np.diff(edges_arr) <= 0):
             raise ValueError("randomize_as_of_lag: lag_histogram_edges must be strictly increasing")
+        if edges_arr[0] < 0:
+            raise ValueError("randomize_as_of_lag: lag_histogram_edges must be non-negative (a negative lag would look into the future)")
 
         bin_idx = rng.choice(len(counts_arr), size=n, p=counts_arr / counts_arr.sum())
         lo = edges_arr[bin_idx]
@@ -109,10 +120,12 @@ def randomize_as_of_lag(
         within_bin = lo + rng.uniform(0.0, 1.0, size=n) * (hi - lo)
         offsets = pd.to_timedelta(within_bin.astype(np.int64)) if is_datetime else within_bin
     elif is_datetime:
+        _validate_lag_bounds(min_lag, max_lag, is_datetime)
         min_ns = pd.Timedelta(min_lag).value
         max_ns = pd.Timedelta(max_lag).value
         offsets = pd.to_timedelta(rng.uniform(min_ns, max_ns, size=n).astype(np.int64))
     else:
+        _validate_lag_bounds(min_lag, max_lag, is_datetime)
         offsets = rng.uniform(float(min_lag), float(max_lag), size=n)
 
     out[cutoff_col] = out[cutoff_col] - offsets

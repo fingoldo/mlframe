@@ -528,7 +528,7 @@ def rolling_zero_crossings(
             c = 0.0
         s = wins - c
         s_sign = np.sign(s)
-        # Zeros continue the prior sign (no crossing on a flat run) -- the conventional definition.
+        # A zero gives product 0, so it is never a crossing and does not carry the previous sign: +,0,- counts 0 crossings (same as the kernel).
         cross = (s_sign[:, 1:] * s_sign[:, :-1]) < 0
         counts = cross.sum(axis=1).astype(np.float64)
         counts[~np.isfinite(wins).all(axis=1)] = np.nan  # a window with a gap is not computable, not 'zero crossings' (07-F8)

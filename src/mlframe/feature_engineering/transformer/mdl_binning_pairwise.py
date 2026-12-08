@@ -172,6 +172,9 @@ def compute_mdl_binning_pairwise_features(
     applied to ``X_query`` directly (e.g. train->test scoring). Emits 5 columns: max/sum of per-row bin indices, the
     train-frequency of the (feature0, feature1) bin combo each query row falls into, and totals (n_edges, n_unique_combos).
 
+    The co-occurrence feature uses ONLY the first two columns of the frame (not a ranked set of top pairs); ``top_k_pairs`` is a reserved
+    parameter for a future ranked-pair selection and anything but the default 10 raises ``NotImplementedError``.
+
     ``mdl_max_depth`` is the recursion depth of the MDL split search per feature: 1 (default) gives at most one edge per feature, larger values
     recurse into both sides of every accepted split (up to ``max_bins_per_feat - 1`` edges).
     """

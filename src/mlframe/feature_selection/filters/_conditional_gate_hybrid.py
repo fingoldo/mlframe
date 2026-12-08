@@ -27,17 +27,6 @@ from ._conditional_gate_naming import (
     engineered_name_row_argmax,
 )
 
-# Quantile grid for the tau scan: skip the extreme tails (a tau at q<=0.05 / q>=0.95 leaves one branch nearly empty, so the
-# gate degenerates to a single column already on the raw list). 17 interior quantiles is enough to land near a true tau.
-# Margin the engineered column's MI must beat its operand baseline by (mirrors _pairwise_modular_fe._MIN_MARGIN). Below it the
-# selector can already recover the signal from a raw / cheap-op column, so the engineered column adds no genuine structure.
-_MIN_MARGIN = 0.02
-
-# Absolute floor the engineered MI must clear ABOVE the permutation-null band (not just `> null_hi`); mirrors _pairwise_modular_fe._MIN_NULL_MARGIN.
-# Guards the cardinality-inflation false positive on a few-class y (a ~10-bin regression/quantized target), where a select/mask column's
-# plug-in MI can sit ~0.01 nats above a z=3 null on noise; a true regime/argmax hit clears the null by a wide margin.
-_MIN_NULL_MARGIN = 0.05
-
 from ._conditional_gate_fe_helpers import (  # noqa: F401  -- carved helpers
     _TAU_QUANTILES,
     _scan_gate_column,
@@ -120,8 +109,8 @@ def hybrid_row_argmax_fe_with_recipes(
     """Detect responded row-argmax structure and emit it as frozen, replayable ``EngineeredRecipe`` objects.
 
     Column-count BUDGET GUARD (the wide-frame cost is the budgeted C(p,3) triple sweep + the batched MI; see
-    ``_benchmarks/bench_conditional_gate_wideframe``): when the number of eligible columns exceeds ``max_cols`` the whole sweep is
-    SKIPPED (logged, never silent).
+    ``_benchmarks/bench_conditional_gate_wideframe``): when the number of eligible columns exceeds ``max_cols`` the sweep still runs over all
+    of them (ranked by marginal MI, the triple budget spent on the strongest triples) and the overflow is logged, never silent.
 
     Returns ``(appended_names, recipes)`` - the materialised columns are NOT concatenated here (the MRMR caller appends them under
     its own RAM-safe path); each recipe replays the exact argmax column from X alone, leak-free."""

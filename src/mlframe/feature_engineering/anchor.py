@@ -111,14 +111,15 @@ if _NUMBA_AVAILABLE:
                 rmse_out[i] = math.sqrt(ss / cnt)
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
-    def _anchor_quadratic_core(label, is_anchor, K_window, accel_out, quad_out):
+    def _anchor_quadratic_core(label, is_anchor, K_window, accel_out, quad_out, strictly_past=True):
         """Numba core for ``anchor_quadratic_extrapolation_features``: fits a quadratic ``y = a + b*dx + c*dx^2`` (dx centred on the most recent anchor) via the 3x3 normal equations over the last ``K_window`` anchors, solved by closed-form Cramer's rule, and writes the acceleration coefficient ``c`` and the extrapolated prediction at each row. No-ops (leaves NaN) while fewer than 3 anchors are available or the normal-equations matrix is singular."""
         m = label.size
         pos = np.empty(m, dtype=np.float64)
         val = np.empty(m, dtype=np.float64)
         n_anch = 0
         for i in range(m):
-            if is_anchor[i] and np.isfinite(label[i]):
+            # strictly_past: the row's own anchor joins the window only AFTER the row is scored.
+            if (not strictly_past) and is_anchor[i] and np.isfinite(label[i]):
                 pos[n_anch] = i
                 val[n_anch] = label[i]
                 n_anch += 1
@@ -154,6 +155,10 @@ if _NUMBA_AVAILABLE:
                     dx_now = i - last_r
                     accel_out[i] = c
                     quad_out[i] = a + b * dx_now + c * dx_now * dx_now
+            if strictly_past and is_anchor[i] and np.isfinite(label[i]):
+                pos[n_anch] = i
+                val[n_anch] = label[i]
+                n_anch += 1
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
     def _anchor_ewm_core(label, is_anchor, half_life, ewm_val_out, ewm_slope_out):
@@ -419,7 +424,7 @@ def add_anchor_extrapolation_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     K_slope: int = 10,
-    strictly_past: bool = False,
+    strictly_past: bool = True,
 ) -> dict:
     """Compute four leak-safe anchor-based features per row.
 
@@ -441,10 +446,9 @@ def add_anchor_extrapolation_features(
         slope estimate. Default 10. Smaller = more responsive to
         recent anchors; larger = smoother / more biased estimate.
     strictly_past
-        Default ``False``: an anchor row sees ITS OWN label (``last_anchor_value == label`` and
-        ``linear_extrap_pred == label`` on anchor rows), so these features must not be fitted on rows whose
-        ``label`` is the training target. ``True`` hides the current row's own anchor (row ``i`` sees only
-        anchors at rows ``< i``); use it for any row whose label is the target.
+        Default ``True``: row ``i`` sees only anchors at rows ``< i``, so its own label never enters its features.
+        ``False`` lets an anchor row see ITS OWN label (``last_anchor_value == label`` and ``linear_extrap_pred ==
+        label`` on anchor rows); such features must not be fitted on rows whose ``label`` is the training target.
 
     Returns
     -------
@@ -495,6 +499,28 @@ def add_anchor_extrapolation_features(
         out[f"last_anchor_local_slope_K{K_slope}"][idx_seg] = feats["local_slope"]
         out[f"linear_extrap_pred_K{K_slope}"][idx_seg] = feats["linear_extrap_pred"]
     return out
+
+
+def _delay_anchors(label: np.ndarray, is_anchor: np.ndarray, group_ids: Optional[np.ndarray]) -> tuple:
+    """Delay every anchor by one row inside its group: row ``i`` then carries the anchor of the previous row of the same group (NaN / False for a group's first row)."""
+    label = np.ascontiguousarray(label, dtype=np.float64)
+    is_anchor = np.ascontiguousarray(is_anchor, dtype=bool)
+    d_label = np.full(label.size, np.nan, dtype=np.float64)
+    d_anchor = np.zeros(label.size, dtype=bool)
+    if label.size < 2:
+        return d_label, d_anchor
+    if group_ids is None:
+        d_label[1:] = label[:-1]
+        d_anchor[1:] = is_anchor[:-1]
+        return d_label, d_anchor
+    sort_idx, starts, _ends = iter_group_segments(group_ids)
+    not_first = np.ones(label.size, dtype=bool)
+    not_first[np.asarray(starts, dtype=np.intp)] = False
+    dst = sort_idx[1:][not_first[1:]]
+    src = sort_idx[:-1][not_first[1:]]
+    d_label[dst] = label[src]
+    d_anchor[dst] = is_anchor[src]
+    return d_label, d_anchor
 
 
 def _per_group_anchor_loop(
@@ -556,8 +582,12 @@ def anchor_residual_rmse_features(
     *,
     K_slope: int = 10,
     K_rmse: int = 10,
+    strictly_past: bool = True,
 ) -> dict:
     """Leave-one-out residual + rolling RMSE of linear-extrap predictions.
+
+    ``strictly_past=True`` (default) hides the current row's own anchor: row ``i`` reports the residual / RMSE of anchors at rows ``< i`` only.
+    ``False`` lets an anchor row carry the residual of its own label, so do not fit it on rows whose ``label`` is the training target.
 
     For each anchor ``a_j`` (using only anchors with row < j), compute
     the linear-extrap residual ``e_j = y_j - (last_val + slope * dr)``.
@@ -573,6 +603,9 @@ def anchor_residual_rmse_features(
     """
     if K_slope < 2 or K_rmse < 1:
         raise ValueError(f"K_slope >= 2 and K_rmse >= 1; got {K_slope}, {K_rmse}")
+    if strictly_past:
+        # A residual is translation-invariant in the row index, so delaying every anchor one row yields exactly the strictly-past values.
+        label, is_anchor = _delay_anchors(label, is_anchor, group_ids)
 
     def _seg(seg_label: np.ndarray, seg_anchor: np.ndarray, _idx: np.ndarray) -> dict:
         """Pure-Python fallback (used when numba is unavailable) mirroring ``_anchor_rmse_core`` for a single segment."""
@@ -631,15 +664,19 @@ def anchor_quadratic_extrapolation_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     K_window: int = 10,
+    strictly_past: bool = True,
 ) -> dict:
     """Quadratic extrapolation from last K anchors.
+
+    ``strictly_past=True`` (default) scores row ``i`` from anchors at rows ``< i`` only (its own label never enters its features); ``False``
+    includes the current anchor, so do not fit it on rows whose ``label`` is the training target.
 
     Fits ``y = a + b*dx + c*dx^2`` over the last K anchors (using only
     anchors with row <= current). Emits per row:
     * ``anchor_acceleration_K{N}`` — 2nd-order coefficient ``c``
     * ``quadratic_extrap_pred_K{N}`` — predicted ``y`` at current row
 
-    Falls back to linear (c=0) when fewer than 3 anchors are available.
+    Rows with fewer than 3 usable anchors stay NaN (there is no linear fallback).
     Use case: signals with curvature where linear extrap systematically
     lags inflections (vitals deceleration, geosteering layers with
     curvature, deceleration of a process). Leak-safe.
@@ -656,11 +693,12 @@ def anchor_quadratic_extrapolation_features(
         quad_out = np.full(m, np.nan, dtype=np.float64)
         for i in range(m):
             if seg_anchor[i] and np.isfinite(seg_label[i]):
-                anchor_positions.append(i)
-                anchor_values.append(float(seg_label[i]))
-                if len(anchor_positions) > K_window:
-                    anchor_positions.pop(0)
-                    anchor_values.pop(0)
+                if not strictly_past:
+                    anchor_positions.append(i)
+                    anchor_values.append(float(seg_label[i]))
+                    if len(anchor_positions) > K_window:
+                        anchor_positions.pop(0)
+                        anchor_values.pop(0)
             if len(anchor_positions) >= 3:
                 xs = np.asarray(anchor_positions, dtype=np.float64)
                 ys = np.asarray(anchor_values, dtype=np.float64)
@@ -677,6 +715,12 @@ def anchor_quadratic_extrapolation_features(
                     quad_out[i] = pred
                 except np.linalg.LinAlgError:
                     pass
+            if strictly_past and seg_anchor[i] and np.isfinite(seg_label[i]):
+                anchor_positions.append(i)
+                anchor_values.append(float(seg_label[i]))
+                if len(anchor_positions) > K_window:
+                    anchor_positions.pop(0)
+                    anchor_values.pop(0)
         return {
             f"anchor_acceleration_K{K_window}": accel_out,
             f"quadratic_extrap_pred_K{K_window}": quad_out,
@@ -685,7 +729,7 @@ def anchor_quadratic_extrapolation_features(
     if _NUMBA_AVAILABLE:
         return _run_anchor_numba_2out(
             label, is_anchor, group_ids,
-            lambda lab, anc, o1, o2: _anchor_quadratic_core(lab, anc, K_window, o1, o2),
+            lambda lab, anc, o1, o2: _anchor_quadratic_core(lab, anc, K_window, o1, o2, strictly_past),
             f"anchor_acceleration_K{K_window}", f"quadratic_extrap_pred_K{K_window}",
         )
     return _per_group_anchor_loop(label, is_anchor, group_ids, _seg)
@@ -697,8 +741,12 @@ def anchor_ewm_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     half_life_rows: float = 30.0,
+    strictly_past: bool = True,
 ) -> dict:
     """Exponentially-weighted anchor mean + slope (adaptive memory).
+
+    ``strictly_past=True`` (default) scores row ``i`` from anchors at rows ``< i`` only; ``False`` includes the current anchor, so do not fit
+    it on rows whose ``label`` is the training target.
 
     Replaces the fixed-K hyperparameter with a half-life H (in row
     units): older anchors get weight ``0.5^((i - r_j) / H)``. Emits:
@@ -711,6 +759,10 @@ def anchor_ewm_features(
     """
     if half_life_rows <= 0:
         raise ValueError(f"half_life_rows must be > 0, got {half_life_rows}")
+    if strictly_past:
+        # The weighted mean and slope are invariant to a common rescaling of the weights and to translating the rows, so delaying every anchor one row
+        # gives exactly the strictly-past values.
+        label, is_anchor = _delay_anchors(label, is_anchor, group_ids)
 
     def _seg(seg_label: np.ndarray, seg_anchor: np.ndarray, _idx: np.ndarray) -> dict:
         """Pure-Python fallback (used when numba is unavailable) mirroring ``_anchor_ewm_core`` for a single segment, recomputing the weighted mean/slope from scratch each row instead of the O(1) recurrence."""
@@ -741,16 +793,16 @@ def anchor_ewm_features(
                 if den > 1e-12 * (den_scale if den_scale > 0.0 else 1.0):
                     ewm_slope_out[i] = float(num / den)
         return {
-            f"ewm_anchor_value_H{int(half_life_rows)}": ewm_val_out,
-            f"ewm_anchor_slope_H{int(half_life_rows)}": ewm_slope_out,
+            f"ewm_anchor_value_H{half_life_rows:g}": ewm_val_out,
+            f"ewm_anchor_slope_H{half_life_rows:g}": ewm_slope_out,
         }
 
     if _NUMBA_AVAILABLE:
         return _run_anchor_numba_2out(
             label, is_anchor, group_ids,
             lambda lab, anc, o1, o2: _anchor_ewm_core(lab, anc, float(half_life_rows), o1, o2),
-            f"ewm_anchor_value_H{int(half_life_rows)}",
-            f"ewm_anchor_slope_H{int(half_life_rows)}",
+            f"ewm_anchor_value_H{half_life_rows:g}",
+            f"ewm_anchor_slope_H{half_life_rows:g}",
         )
     return _per_group_anchor_loop(label, is_anchor, group_ids, _seg)
 

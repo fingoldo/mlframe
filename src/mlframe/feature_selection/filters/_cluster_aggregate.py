@@ -591,8 +591,9 @@ def run_cluster_aggregate_step(
 ) -> tuple:
     """Discover correlated reflection clusters, build a denoised aggregate per cluster (best gated
     method), append it to (data, cols, nbins, X) and register the recipe. Returns
-    ``(data, cols, nbins, X, n_added, removed_member_names)``. ``removed_member_names`` is non-empty
-    only in ``mode="replace"`` (consumed by ``_fit_impl`` before the cols->original remap)."""
+    ``(data, cols, nbins, X, n_added, removed_member_names, added_indices, summary)``. ``removed_member_names`` is
+    non-empty only in ``mode="replace"`` (consumed by ``_fit_impl`` before the cols->original remap); ``added_indices`` are the cols-space
+    indices of the accepted aggregates and ``summary`` the JSON-serializable per-aggregate records."""
     _valid_methods = tuple(m for m in methods if m in CLUSTER_AGGREGATE_METHODS)
     methods = _valid_methods if _valid_methods else ("mean_z",)
     target = np.asarray(target_indices, dtype=np.int64)

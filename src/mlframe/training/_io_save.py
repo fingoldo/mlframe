@@ -345,6 +345,16 @@ def _lean_retry_if_oversized(
     return None
 
 
+def _default_zstd_kwargs() -> Dict[str, Any]:
+    """Default zstandard parameters for :func:`save_mlframe_model`: level 4 with checksum and content size."""
+    return dict(
+        level=4,
+        write_checksum=True,
+        write_content_size=True,
+        threads=-1,
+    )
+
+
 def save_mlframe_model(
     model: object,
     file: str,
@@ -393,10 +403,11 @@ def save_mlframe_model(
             "re-train" (recoverable), so the default favours speed.
             Pass ``durable=True`` explicitly when writing irreplaceable
             state.
-        auto_lean_retry: When True (default) and ``lean=False``, a first save attempt that fails
-            AND whose payload is a SimpleNamespace is retried once with ``lean=True`` (the retry
-            call passes ``auto_lean_retry=False`` to avoid recursing). Pass ``False`` to fail hard
-            on the first attempt instead.
+        auto_lean_retry: When True (default) and ``lean=False``, a first save that SUCCEEDS but
+            whose dump exceeds the 50 MB size sensor, with a SimpleNamespace payload, is rewritten once with
+            ``lean=True`` (prediction fields dropped; the retry call passes ``auto_lean_retry=False`` to avoid
+            recursing). A save that raises is NOT retried: it logs and returns ``False``. Pass ``False`` to
+            keep the fat dump.
         auto_lean_pre_check_mb: When ``lean=False`` and ``auto_lean_retry=True``, a SimpleNamespace
             payload whose estimated size exceeds this threshold (MB) is proactively flipped to
             ``lean=True`` before the first save attempt, rather than waiting for a failure to
@@ -408,13 +419,8 @@ def save_mlframe_model(
         ``composite_target_specs`` / ``dummy_baselines`` / fitted
         estimators) does NOT affect the saved file.
 
-        Wave-19 P2 audit (2026-05-20) raised a concern that "callers
-        commonly mutate model.composite_target_specs ... between two
-        suite calls; the on-disk dump diverges silently". Re-verified
-        2026-05-20: the audit framing was off. Pickle's snapshot
-        guarantee is enough -- two distinct saves at different points
-        in the caller's mutation timeline correctly produce two
-        distinct snapshots (which is exactly what the operator wants).
+        Callers commonly mutate model.composite_target_specs between two suite calls; two saves at different points in that
+        timeline correctly produce two distinct snapshots, which is exactly what the operator wants.
 
         The genuine cross-suite-call mutation hazard (one suite mutating
         a shared mutable dict that the next suite reads) is a SEPARATE
@@ -431,12 +437,7 @@ def save_mlframe_model(
     from mlframe.training.io import _LEAN_STRIP_FIELDS
 
     if zstd_kwargs is None:
-        zstd_kwargs = dict(
-            level=4,
-            write_checksum=True,
-            write_content_size=True,
-            threads=-1,
-        )
+        zstd_kwargs = _default_zstd_kwargs()
     # Pre-pickle size pre-check via ``pympler.asizeof``.
     # Walking the in-memory object graph is ~300x faster than the fat save
     # itself (bench: asizeof=0.5ms vs save=160ms at N=5M). When the estimate

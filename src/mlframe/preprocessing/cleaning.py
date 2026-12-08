@@ -549,7 +549,6 @@ def is_variable_truly_continuous(
     use_quantile: float = 0.1,
     max_scarceness: float = 10.0,
     max_fract_digits: int = 10,
-    double_scarcenes_after: tuple = (1_000, 2_000, 5_000, 10_000),
     log_scarceness_divisor: int = 500,
     # min_fract_fill_perecent: float = 0.5,
     min_fract_level_increase_perecent: float = 0.15,

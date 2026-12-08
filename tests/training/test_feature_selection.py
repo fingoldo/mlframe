@@ -684,12 +684,14 @@ class TestFeatureSelectionEdgeCases:
         selector.fit(X, y)
         assert selector.n_features_in_ == 1
 
-    def test_rfecv_stops_on_timeout(self, caplog):
+    def test_rfecv_stops_on_timeout(self, monkeypatch):
         """RFECV stops on max_runtime_mins and records the budget as the stop reason."""
         np.random.seed(42)
         n_features = 20
         X = pd.DataFrame(np.random.randn(500, n_features), columns=[f"f{i}" for i in range(n_features)])
-        y = np.random.randn(500)
+        # Real signal in f0, so the first subset beats the dummy baseline and the loop reaches the runtime check
+        # (on pure noise the dummy-baseline rule stops the run first, and the budget is never the stop reason).
+        y = 2.0 * X["f0"].to_numpy() + 0.1 * np.random.randn(500)
 
         estimator = RandomForestRegressor(n_estimators=10, random_state=42)
 
@@ -701,10 +703,21 @@ class TestFeatureSelectionEdgeCases:
             max_refits=100,  # High refits that won't be reached
         )
 
-        with caplog.at_level("INFO"):
-            selector.fit(X, y)
+        # The stop reason is handed to the fit summary; spy on that hand-off rather than the log text.
+        from mlframe.feature_selection.wrappers.rfecv import _fit as _rfecv_fit
 
-        assert "max_runtime_mins=0.0 reached" in caplog.text
+        stop_reasons: list = []
+        real_summary = _rfecv_fit.log_rfecv_fit_summary
+
+        def _spy_summary(self, *, stop_reason, **kwargs):
+            """Record the stop reason, then delegate to the real summary."""
+            stop_reasons.append(stop_reason)
+            return real_summary(self, stop_reason=stop_reason, **kwargs)
+
+        monkeypatch.setattr(_rfecv_fit, "log_rfecv_fit_summary", _spy_summary)
+        selector.fit(X, y)
+
+        assert stop_reasons and "max_runtime_mins=0.0 reached" in stop_reasons[-1]
 
 
 # ================================================================================================

@@ -257,7 +257,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FLEURET_DEVICE_SHUFFLE` | `'1'` | [src/mlframe/feature_selection/filters/_fleuret_confirm_gpu.py](../src/mlframe/feature_selection/filters/_fleuret_confirm_gpu.py#L168) |
 | `MLFRAME_FLEURET_PRANGE` | `'1'` | [src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py](../src/mlframe/feature_selection/filters/_confirm_predictor_helpers.py#L193) |
 | `MLFRAME_FORCED_GC_MIN_DF_MB` | `256.0` | [src/mlframe/training/core/_phase_helpers.py](../src/mlframe/training/core/_phase_helpers.py#L52) |
-| `MLFRAME_FORCE_HELPER_PD_VIEW` | — | [src/mlframe/training/utils.py](../src/mlframe/training/utils.py#L286) |
+| `MLFRAME_FORCE_HELPER_PD_VIEW` | — | [src/mlframe/training/utils.py](../src/mlframe/training/utils.py#L287) |
 | `MLFRAME_FORCE_REPROBE` | — | [src/mlframe/training/mlp_runtime_defaults.py](../src/mlframe/training/mlp_runtime_defaults.py#L371) |
 | `MLFRAME_FOURIER_BLOCK_COLS` | `0` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_fourier_batch_gpu.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_fourier_batch_gpu.py#L42) |
 | `MLFRAME_FOURIER_COARSE_BASIS_EXACT` | `''` | [src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe.py](../src/mlframe/feature_selection/filters/_orthogonal_univariate_fe/_orth_extra_basis_fe.py#L354) |
@@ -350,7 +350,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_MODULAR_DROP_COPIES` | `'0'` | [src/mlframe/feature_selection/filters/_modular_codes_gpu.py](../src/mlframe/feature_selection/filters/_modular_codes_gpu.py#L163) |
 | `MLFRAME_MODULAR_GATE_FIRST` | `'1'` | [src/mlframe/feature_selection/filters/_periodic_fe.py](../src/mlframe/feature_selection/filters/_periodic_fe.py#L475) |
 | `MLFRAME_MODULAR_RANK_KERNEL` | `8` | [src/mlframe/feature_selection/filters/_pairwise_modular_rank_gpu.py](../src/mlframe/feature_selection/filters/_pairwise_modular_rank_gpu.py#L281) |
-| `MLFRAME_MRMR_ADDONE_PVALUE` | `'1'` | [src/mlframe/feature_selection/filters/permutation.py](../src/mlframe/feature_selection/filters/permutation.py#L96) |
+| `MLFRAME_MRMR_ADDONE_PVALUE` | — | [src/mlframe/feature_selection/_benchmarks/bench_perm_pvalue_addone.py](../src/mlframe/feature_selection/_benchmarks/bench_perm_pvalue_addone.py#L57) |
 | `MLFRAME_MRMR_BATCH_PAIR_MI` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py](../src/mlframe/feature_selection/filters/_mrmr_fe_step/_step_pairmi.py#L294) |
 | `MLFRAME_MRMR_COMPACT_CODES` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fit_impl_stages/_binning.py#L93) |
 | `MLFRAME_MRMR_FALLBACK_REDUNDANCY_FRAC` | `0.5` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_finalise.py#L159) |
@@ -401,7 +401,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_PIPELINE_DISK_CACHE_PATH` | — | [src/mlframe/training/core/_setup_helpers_pipeline_cache.py](../src/mlframe/training/core/_setup_helpers_pipeline_cache.py#L125) |
 | `MLFRAME_PLOTLY_JS` | — | [src/mlframe/reporting/renderers/plotly.py](../src/mlframe/reporting/renderers/plotly.py#L141) |
 | `MLFRAME_PLOT_FORMAT_SUBFOLDERS` | — | [src/mlframe/reporting/renderers/save.py](../src/mlframe/reporting/renderers/save.py#L91) |
-| `MLFRAME_PLOT_INLINE_DISPLAY` | — | [src/mlframe/reporting/renderers/save.py](../src/mlframe/reporting/renderers/save.py#L203) |
+| `MLFRAME_PLOT_INLINE_DISPLAY` | — | [src/mlframe/reporting/renderers/save.py](../src/mlframe/reporting/renderers/save.py#L215) |
 | `MLFRAME_POLYEVAL_BACKEND` | `''` | [src/mlframe/feature_selection/filters/hermite_fe/__init__.py](../src/mlframe/feature_selection/filters/hermite_fe/__init__.py#L422) |
 | `MLFRAME_POLYEVAL_CUDA_THRESHOLD` | `500000` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py#L27) |
 | `MLFRAME_POLYEVAL_ORACLE` | `'0'` | [src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py](../src/mlframe/feature_selection/filters/hermite_fe/_hermite_oracle.py#L81) |
@@ -488,7 +488,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `NCOL` | `'100'` | [src/mlframe/feature_selection/_benchmarks/profiling/fourier_batch_ab.py](../src/mlframe/feature_selection/_benchmarks/profiling/fourier_batch_ab.py#L9) |
 | `NUMBA_CACHE_DIR` | `''` | [src/mlframe/utils/numba_cache_guard.py](../src/mlframe/utils/numba_cache_guard.py#L104) |
 | `NUMBA_DISABLE_JIT` | — | [src/mlframe/reporting/charts/_ap_bootstrap.py](../src/mlframe/reporting/charts/_ap_bootstrap.py#L41) |
-| `PATH` | `''` | [src/mlframe/training/_gpu_state_probe.py](../src/mlframe/training/_gpu_state_probe.py#L93) |
+| `PATH` | `''` | [src/mlframe/training/_gpu_state_probe.py](../src/mlframe/training/_gpu_state_probe.py#L95) |
 | `PYTHON_JULIACALL_THREADS` | `'?'` | [src/mlframe/training/_benchmarks/bench_pysr_fe.py](../src/mlframe/training/_benchmarks/bench_pysr_fe.py#L191) |
 | `PYUTILZ_KERNEL_CACHE_DIR` | `''` | [src/mlframe/system/kernel_tuning_cache/_ensure.py](../src/mlframe/system/kernel_tuning_cache/_ensure.py#L104) |
 | `PYUTILZ_KERNEL_DISABLE_SWEEP` | — | [src/mlframe/system/kernel_tuning_cache/_policy.py](../src/mlframe/system/kernel_tuning_cache/_policy.py#L117) |

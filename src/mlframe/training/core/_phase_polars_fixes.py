@@ -227,16 +227,9 @@ def apply_polars_categorical_fixes(
             if test_df_polars is not None:
                 test_df_pd = test_df_polars
 
-    # Merge precomputed unions over runtime-built ones so the returned snapshot reflects exactly the Enum domains the cast lands on (precomputed-OD path > train+val union path).
-    _exported_domains: Dict[str, List[str]] = {}
-    for _k, _v in _enum_domains_built.items():
-        _exported_domains[_k] = list(_v)
-    for _k, _v in (precomputed_category_union or {}).items():
-        try:
-            _exported_domains[_k] = sorted(set(_v), key=str)
-        except Exception as e:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
-            logger.debug("could not sort category domain for %s, keeping insertion order: %s", _k, e)
-            _exported_domains[_k] = list(_v)
+    # The snapshot is the domains the cast actually landed on (runtime-built: precomputed union, val uniques and the __MISSING__ sentinel),
+    # so predict-time casts reproduce training's Enum physical codes.
+    _exported_domains: Dict[str, List[str]] = {_k: list(_v) for _k, _v in _enum_domains_built.items()}
 
     return PolarsCategoricalFixesResult(
         train_df_polars=train_df_polars,

@@ -479,9 +479,9 @@ def _huber_irls_lstsq_svd(B: np.ndarray, y: np.ndarray, *, row_weight: np.ndarra
         beyond = aresid > thr
         if np.any(beyond):
             w[beyond] = thr / aresid[beyond]
-        if rw is not None:
-            w = w * rw
         sw = np.sqrt(np.maximum(w, 0.0))
+        if rw is not None:
+            sw = sw * rw  # row scale rw (not sqrt(rw)): the same convention as the OLS warm start and the OLS fallback
         new = _ols_lstsq(B * sw[:, None], y * sw)
         if new is None:
             return prev  # degenerate re-solve -> keep last good coef

@@ -164,13 +164,6 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
         ``inverse_transform`` obscures it. WARN-log on |T_hat|.max() > 10
         so operators see the scaled-space outlier directly.
         """
-        if self.transformer_ is None:
-            # No transformer configured: skip the scaled-space extrapolation sensor (only
-            # meaningful in transformer-scaled space) but still apply the documented y-space
-            # defensive clip below -- its rationale (bounding y_hat to the observed train
-            # range +/- 3 sigma) doesn't depend on a transformer being configured.
-            pred_trans = super().predict(X, **predict_params)
-            return self._apply_predict_clip(pred_trans)
         # iter191: inline the parent TransformedTargetRegressor.predict
         # path so we predict ONCE (not twice). The previous form called
         # self.regressor_.predict(X) for the sensor probe then super().predict(X)
@@ -181,28 +174,30 @@ class _TTRWithEvalSetScaling(TransformedTargetRegressor):
         # Drop predict_params only when the regressor's predict cannot accept them (sklearn linear models). A TypeError raised inside a
         # regressor that does accept them is a real error and propagates (41-F43); it used to be retried without the kwargs.
         t_hat = self.regressor_.predict(X, **predict_params) if _predict_accepts(self.regressor_.predict, predict_params) else self.regressor_.predict(X)
-        try:
-            t_hat_arr = np.asarray(t_hat, dtype=np.float64).reshape(-1)
-            if t_hat_arr.size:
-                _abs_max = float(np.max(np.abs(t_hat_arr)))
-                if _abs_max > 10.0:
-                    logger.warning(
-                        "[ttr-scaled-extrapolation-sensor] inner regressor "
-                        "%s emitted |T_hat|.max()=%.2f sigma in scaled "
-                        "target space (>10 sigma is unphysical for "
-                        "z-scored y). inverse_transform will faithfully "
-                        "map this to a far-OOD y_hat. Likely cause: "
-                        "unbounded-output downstream model (Identity-MLP, "
-                        "plain LinearRegression) extrapolating on test "
-                        "rows whose feature distribution differs from "
-                        "train (observed in prod).",
-                        type(self.regressor_).__name__, _abs_max,
-                    )
-        except Exception as _sensor_err:
-            logger.debug(
-                "ttr-scaled-extrapolation-sensor probe failed (non-fatal): %s",
-                _sensor_err,
-            )
+        # The sensor reads z-scored T_hat, so it only applies when a transformer (not func/inverse_func) is configured.
+        if self.transformer is not None:
+            try:
+                t_hat_arr = np.asarray(t_hat, dtype=np.float64).reshape(-1)
+                if t_hat_arr.size:
+                    _abs_max = float(np.max(np.abs(t_hat_arr)))
+                    if _abs_max > 10.0:
+                        logger.warning(
+                            "[ttr-scaled-extrapolation-sensor] inner regressor "
+                            "%s emitted |T_hat|.max()=%.2f sigma in scaled "
+                            "target space (>10 sigma is unphysical for "
+                            "z-scored y). inverse_transform will faithfully "
+                            "map this to a far-OOD y_hat. Likely cause: "
+                            "unbounded-output downstream model (Identity-MLP, "
+                            "plain LinearRegression) extrapolating on test "
+                            "rows whose feature distribution differs from "
+                            "train (observed in prod).",
+                            type(self.regressor_).__name__, _abs_max,
+                        )
+            except Exception as _sensor_err:
+                logger.debug(
+                    "ttr-scaled-extrapolation-sensor probe failed (non-fatal): %s",
+                    _sensor_err,
+                )
         # Inline the parent's inverse_transform path so we don't re-predict.
         # Mirrors sklearn.compose.TransformedTargetRegressor.predict bit-for-bit.
         t_hat_np = np.asarray(t_hat)

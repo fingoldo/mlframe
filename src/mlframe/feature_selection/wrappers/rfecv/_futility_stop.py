@@ -37,6 +37,7 @@ from typing import Any, Optional, Sequence
 
 import numpy as np
 
+from ._knobs import effective_knob
 from ._one_se_band import band_half_width, split_rule_band
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
@@ -102,7 +103,7 @@ def futility_armed(self: Any) -> bool:
     """Whether the stop may run for this configuration at all (rule/feature_cost/max_nfeatures/special indices gates)."""
     if not getattr(self, "futility_stop", False):
         return False
-    rule = getattr(self, "n_features_selection_rule", "auto")
+    rule = effective_knob(self, "n_features_selection_rule", "auto")
     if rule not in FUTILITY_RULES:
         return False
     if getattr(self, "feature_cost", 0.0):
@@ -266,7 +267,7 @@ def check_futility_stop(self: Any, state: Any, n_total: int, max_refits: Optiona
         remaining=remaining_iterations(self, state, n_total, max_refits, max_runtime_mins, elapsed_s),
         full_n=n_total,
         anchor=str(self.futility_anchor),
-        rule=str(self.n_features_selection_rule),
+        rule=str(effective_knob(self, "n_features_selection_rule")),
         mean_w=float(self.mean_perf_weight),
         std_w=float(self.std_perf_weight),
     )

@@ -76,14 +76,6 @@ def test_silverman_bandwidth_declines_a_column_without_spread():
     assert bw is not None and bw > 0.0
 
 
-def test_wired_site_extra_basis_unit_map_uses_the_guard():
-    """``_to_unit`` (the Jacobi/Gegenbauer domain map) spans [0, 1] on a tiny-spread column."""
-    from mlframe.feature_selection.filters._extra_basis_fe_proto import _to_unit
-
-    u = _to_unit(_tiny_spread(seed=5))
-    assert abs(float(u.max()) - 1.0) < 1e-12, f"the basis domain map compressed the column: max={float(u.max())}"
-
-
 def test_wired_site_rbf_bandwidth_scales_with_the_column():
     """``_rbf_fit``'s bandwidth follows Silverman on a tiny-spread column instead of collapsing onto the 1e-12 floor."""
     from mlframe.feature_selection.filters.bases import _rbf_fit

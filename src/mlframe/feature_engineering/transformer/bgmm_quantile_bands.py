@@ -30,7 +30,7 @@ import numpy as np
 import polars as pl
 
 from ._intel_patch import try_patch_sklearn
-from ._utils import require_seed, validate_numeric_input, kth_nearest_dists
+from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, FAR_DISTANCE
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ def compute_bgmm_quantile_bands_features(
         all_dists = []
         for b_idx, X_band in enumerate(bands):
             if X_band.shape[0] < 2:
-                all_dists.append(np.full((Xq_s.shape[0], len(_K_SCALES)), 1e6, dtype=np.float32))
+                all_dists.append(np.full((Xq_s.shape[0], len(_K_SCALES)), FAR_DISTANCE, dtype=np.float32))
                 continue
             k_eff = max(2, min(n_components, X_band.shape[0] // 3))
             n_synth = max(50, int(X_band.shape[0] * oversample))

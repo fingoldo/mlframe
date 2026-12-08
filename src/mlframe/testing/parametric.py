@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import os
 import threading
+import warnings
 from typing import Any, Callable, Iterable, Literal, Optional, Sequence, Tuple, Union
 
 try:
@@ -102,11 +103,16 @@ def load_selected_profile() -> str | None:
     """Load the Hypothesis profile named by ``MLFRAME_HYP_PROFILE`` (default ``mlframe-fast``) and return its name.
 
     Importing this module only REGISTERS the profiles; it never changes the importer's active Hypothesis settings (audit 26-F35). A test
-    suite that wants the mlframe default calls this once, from its conftest. Returns ``None`` when the variable names an unknown profile.
+    suite that wants the mlframe default calls this once, from its conftest. Returns ``None`` (after a ``RuntimeWarning``) when the variable names an unknown profile.
     """
     register_profiles()
     chosen = os.environ.get("MLFRAME_HYP_PROFILE", "mlframe-fast")
     if chosen not in ("mlframe-fast", "mlframe-ci", "mlframe-nightly"):
+        warnings.warn(
+            f"MLFRAME_HYP_PROFILE={chosen!r} is not a known profile (valid: mlframe-fast, mlframe-ci, mlframe-nightly); no profile loaded.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
         return None
     settings.load_profile(chosen)
     return chosen

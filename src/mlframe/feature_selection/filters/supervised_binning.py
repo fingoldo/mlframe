@@ -179,45 +179,23 @@ def _mdlp_sorted_splits(
         else:
             _mdlp_recurse(x_sorted, y_sorted, splits, depth=0, min_split_size=int(min_split_size), max_depth=int(max_depth))
     else:
-        # DEFAULT (user decision - accuracy over speed per project convention):
-        # significance-gated splitting (``_mdlp_validated_split.py``). Lazy import to avoid a
-        # module-load-order circular import (that module imports ``_mdlp_best_split_njit`` /
-        # ``_entropy_from_counts_njit`` from HERE at ITS top level; by the time this function
-        # runs, this module has finished loading, so the import is safe - doing it at this
-        # module's own top level would not be).
-        from ._mdlp_validated_split import _dedupe_xy, _mdlp_recurse_validated_bfs
+        # DEFAULT (user decision - accuracy over speed per project convention): significance-gated splitting. Exact duplicate (x, y) pairs are NOT
+        # collapsed: each distinct x is one cell carrying its per-class weighted counts (``_mdlp_weighted_groups``), so tied values keep their true class
+        # proportions and the permutation null shuffles the expanded labels within the same cells (observed and null see the same data). Lazy import
+        # avoids a module-load-order circular import.
+        from ._mdlp_weighted_groups import mdlp_weighted_splits
 
-        # Exact-duplicate (x, y) rows must be collapsed BEFORE the significance-gated recursion -
-        # see ``_dedupe_xy``'s docstring for the measured over-splitting artifact this prevents
-        # (duplicated rows sit x-adjacent with an identical y, which a permutation null built by
-        # shuffling y never reproduces, so the observed gain spuriously clears the test).
-        # A genuinely discrete / tied column (few distinct x) has no spurious adjacent-twin boundary to remove, and collapsing its (x, y) pairs would
-        # delete the class proportions inside each tied x value (an informative integer column then gets no cut), so only continuous-like x is deduplicated.
-        n_distinct_x = int((x_sorted[1:] != x_sorted[:-1]).sum()) + 1 if x_sorted.size else 0
-        if n_distinct_x <= _DISCRETE_X_MAX_DISTINCT:
-            x_dedup, y_dedup = x_sorted, y_sorted
-        else:
-            x_dedup, y_dedup = _dedupe_xy(x_sorted, y_sorted)
-        # Level-order (BFS) recursion, batching every tree level's permutation-null significance
-        # tests into one chunk-parallel njit call instead of one Python dispatch per node -- this
-        # call site was found still on the previous DFS recursion via a fresh 2M-row cProfile
-        # (21.3s tottime / 1212 calls) despite the BFS rewrite already shipping for the OTHER MDLP
-        # entry point (``mdlp_bin_edges_validated``) -- an unwired-elsewhere primitive, now fixed.
-        splits = _mdlp_recurse_validated_bfs(
-            x_dedup,
-            y_dedup,
-            int(min_split_size),
-            int(max_depth),
-            float(alpha),
-            int(n_permutations),
-            int(validated_seed),
-            bool(bonferroni),
-            None,
+        splits = mdlp_weighted_splits(
+            x_sorted,
+            y_sorted,
+            min_split_size=int(min_split_size),
+            max_depth=int(max_depth),
+            alpha=float(alpha),
+            n_permutations=int(n_permutations),
+            seed=int(validated_seed),
+            bonferroni=bool(bonferroni),
         )
     return splits
-
-
-_DISCRETE_X_MAX_DISTINCT = 64  # at or below this many distinct x values the MDLP duplicate-pair collapse is skipped
 
 
 def _sorted_by_x(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":

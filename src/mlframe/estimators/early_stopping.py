@@ -328,13 +328,17 @@ class EarlyStoppingWrapper(BaseEstimator):
             raise ValueError(f"warm_start_step must be at least 1, got {step}")
         i = 0
         n = 0
+        prev_n = 0
         while n < self.max_iter:
             if time.monotonic() > deadline:
                 logger.info("Early stopping (max_runtime) at count %d", n)
                 break
             i += 1
             n = min(self.max_iter, i * step)
-            self.estimator_.set_params(**{n_attr: n})
+            # ``max_iter`` is the iterations of ONE fit call on a warm-started learner, so each refit gets only the increment; ensemble
+            # sizes (``n_estimators``) are totals and get the running count.
+            self.estimator_.set_params(**{n_attr: (n - prev_n) if n_attr == "max_iter" else n})
+            prev_n = n
             self.estimator_.fit(X_train, y_train)
             score = scoring(y_val, self.estimator_.predict(X_val))
             if i >= self.start_iter and self._consider(score, lambda: self.estimator_):

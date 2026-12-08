@@ -59,3 +59,26 @@ Scope: all 44 files of manifest `53_training_utils-1.txt` (targets/*, targets_pe
 - 53-F9: FIXED. install_filter_once checks warnings.filters (_filter_present) before returning False and re-installs the filter if a restore removed it. Tests: tests/test_w1201_p2_batch_15.py
 
 - 53-F10: FIXED. set_random_seed folds the numpy seed with & 0xFFFFFFFF and logs a WARNING when numpy or numba seeding fails, instead of a bare pass. Tests: tests/test_w1201_p2_batch_15.py
+
+- 53-F11: FIXED. _ttr_eval_set_scaling.py predict: removed the dead 'transformer_ is None' branch; the scaled-space sensor now runs only when self.transformer is not None, so func/inverse_func TTRs no longer get false sigma warnings. Tests: tests/training/targets/test_ttr_scaling_sensor_func_transformer.py
+
+- 53-F12: FIXED. Deleted uncalled _sample (and its now unused 'cast' import) from regression_residual_audit.py; the duplicated numpy moments in _residual_audit_moments._residual_moments are factored into one _numpy_moments helper. The numba seq/par kernels remain (separate implementations). Tests: n/a (behaviour-preserving; covered by existing audit tests, not rerun)
+
+- 53-F13: FIXED. nan_safe.py: docstrings of quantile_safe/median_safe corrected: NaN is dropped, +-inf is kept (e.g. [1,2,inf] at q=.99 gives inf), fallback only when no finite value; advises masking with isfinite. Behaviour left unchanged (no src callers, changing it would alter results). Tests: n/a (docstring)
+
+- 53-F14: FIXED. host_block_budget._default_total now catches (ValueError, OverflowError) and falls back to the default for inf/nan/garbage. Tests: tests/utils/test_host_block_budget_env_overflow.py
+
+- 53-F15: FIXED. _param_oracle_fingerprint.py: str/bytes/void arrays map to dtype_kind 'O' (structural path); default_fingerprint prefers the first non-1-D-categorical argument and only falls back to a flat string/object argument when nothing else exists. Tests: tests/utils/test_param_oracle_fingerprint_strings_and_ktc_import.py
+
+- 53-F16: FIXED. _param_oracle.read_ktc_regions now builds one row per region with n_obs set and does a single store.append(rows); regions whose (fn, host, bucket, combo) already exist in the store are skipped so repeated singleton imports do not inflate n_obs. Returns the observation count actually imported (0 on re-import). Tests: tests/utils/test_param_oracle_fingerprint_strings_and_ktc_import.py; existing test_param_oracle_kernel_cache_migration import tests pass; 2 wall-time-crossover tests there (test_oracle_learns_cpu_crossover, test_dispatch_uses_oracle_when_enabled) fail from machine-load timing (njit_par slower at 500k), they do not call read_ktc_regions
+
+- 53-F17: FIXED. load_targets_performance reads with converters={'target_name': str, 'target_type': str} so numeric-looking and NA/null names stay strings while metric NaN handling is unchanged. Tests: tests/training/test_targets_performance_names_and_coerce.py
+
+- 53-F18: FIXED. training/utils.py drop_columns_from_dataframe: log line uses sorted(map(str, ...)), so int labels no longer raise and order is deterministic. Tests: tests/training/test_targets_performance_names_and_coerce.py
+
+
+- 53-F20: FIXED. target_temporal_audit.py docstring step 5 now says the selected change-point method (PELT by default, z-score alternative). Tests: n/a (docstring)
+
+- 53-F21: FIXED. coerce_to_numpy: a Series returns .values only when it is a plain ndarray (documented as a view), else .to_numpy(), so categorical/Int64/string Series yield ndarrays. Tests: tests/training/test_targets_performance_names_and_coerce.py
+
+- 53-F19: FIXED. target_maturity_audit: audit_target_maturity takes extract_time (default: newest row); ages are measured from it and an earlier extract time raises. Docstrings state the newest-row bias. Tests: tests/training/test_target_maturity_and_temporal_scale.py -k extract_time (3 passed).

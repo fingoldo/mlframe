@@ -44,7 +44,6 @@ from joblib import Parallel, delayed
 # ``_mrmr_fingerprints.py``; re-imported here so downstream callers continue to
 # resolve the historical ``mrmr.<name>`` namespace.
 from .._mrmr_fingerprints import (
-    _astropy_histogram,
     histogram,
     _canonicalise_dtype_str,
     _mrmr_compute_y_fingerprint_sample,
@@ -220,7 +219,6 @@ __all__ = [
     "param_constants",
     "fit_with_unlabeled",
     "histogram",
-    "_astropy_histogram",
     "_canonicalise_dtype_str",
     "_mrmr_compute_y_fingerprint_sample",
     "_mrmr_compute_x_fingerprint",

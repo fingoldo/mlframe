@@ -136,8 +136,8 @@ def test_hybrid_selector_completes_and_narrows_wide(p):
     # Replace the shared permutation-FI (its sklearn permutation_importance(n_jobs=-1) spawns loky workers that stall
     # under a contended box) with a cheap single-fit LGBM gain importance. The corr_clusters narrowing guard under test
     # is agnostic to HOW the FI was produced -- it only uses FI>0 to pick the relevance-survivor set to cluster.
-    def _cheap_fi(X_, y_):
-        """Cheap fi."""
+    def _cheap_fi(X_, y_, split=None):
+        """Cheap fi (``split`` is accepted for the ``_shared_perm_fi(X, y, split)`` call signature and ignored)."""
         import lightgbm as lgb
 
         mm = lgb.LGBMClassifier(n_estimators=60, num_leaves=31, n_jobs=1, verbose=-1)

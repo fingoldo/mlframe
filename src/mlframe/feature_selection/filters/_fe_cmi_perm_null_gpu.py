@@ -372,6 +372,54 @@ def _marginal_permutations(cp, rs, dev_seed: int, n: int, nperm: int):
     return perm
 
 
+def _known_level_counts(cp, x, dx, y_h, z_i, codes_trusted: bool) -> tuple:
+    """Level counts of x, y and z plus the host-validated flag, read once so no later step needs a blocking device ``.max()``."""
+    # The level counts of x, y and z are read ONCE, on the host where the codes already are (a host candidate and support: no device read at all; a resident candidate: one read), instead of a blocking
+    # ``.max()`` per use (the flat shuffle, the strata null, the chunked CMI and its range guard each read them again: about seven GPU-queue drains per null, 464 nulls in a 100000 x 100 fit). The permutation
+    # keeps x's value set, so the width of the permuted matrix is the candidate's.
+    kx_known = (int(dx.max()) + 1 if dx.size else 1) if isinstance(x, cp.ndarray) else (int(np.max(x)) + 1 if np.size(x) else 1)
+    ky_known = (int(y_h.max()) + 1) if y_h.size else 1
+    kz_known = 0 if (z_i is None or isinstance(z_i, cp.ndarray)) else (int(np.max(z_i)) + 1 if np.size(z_i) else 1)
+    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait): every width above is then an upper bound of its codes, and the device guard has nothing left to find.
+    host_validated = bool(codes_trusted) or (
+        not isinstance(x, cp.ndarray)
+        and not isinstance(z_i, cp.ndarray)
+        and (np.size(x) == 0 or int(np.min(x)) >= 0)
+        and (y_h.size == 0 or int(y_h.min()) >= 0)
+        and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
+    )
+    return kx_known, ky_known, kz_known, host_validated
+
+
+def _marginal_null_floor_mean(cp, rs, dev_seed: int, dx, y_h: np.ndarray, n: int, nperm: int, quantile: float) -> tuple[float, float]:
+    """MARGINAL (seed-step) null: free within-column shuffles of the device codes, returning the (floor, mean) pair."""
+    from ._fe_batched_mi import batched_cmi_gpu
+
+    # MARGINAL null (seed step): free within-column shuffle -> null MARGINAL MI(x_perm; y). Draw an (n, nperm)
+    # key matrix on device and argsort each column -> nperm independent free permutations, all resident.
+    # INT32 keys (nsys-driven): cub radix-sorts int32 in HALF the passes of f64 (the argsort was
+    # the dominant per-call cost, micro-bench 305ms at n=1M nperm=25). A 32-bit random key ties within a
+    # column with probability ~C(n,2)/2^32; a tie sorts in stable index order - a microscopically
+    # non-uniform but valid permutation (this is a NULL estimate; selection-equivalent, same bar as the
+    # device-RNG stream itself).
+    perm = _marginal_permutations(cp, rs, dev_seed, n, nperm)  # (n, nperm) free permutations
+    Xp_d = dx[perm]  # (n, nperm) shuffled candidate columns
+    nulls_dev = batched_cmi_gpu(Xp_d, y_h, None, return_device=True)  # null CMI vector stays RESIDENT
+    return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
+
+
+def _within_stratum_orders(cp, rs, z_rank_d, n: int, nperm: int, _nrank: int):
+    """Within-stratum uniform shuffle keys (int32 rank-packed when enough random bits remain), argsorted per column."""
+    _rb = max(1, int(np.ceil(np.log2(max(2, _nrank)))))
+    _rand_bits = 31 - _rb
+    if _rand_bits >= 12:
+        _zr32 = (z_rank_d[:, 0].astype(cp.int32) << np.int32(_rand_bits))[:, None]
+        keys = _zr32 | rs.randint(0, 1 << _rand_bits, size=(n, nperm), dtype=cp.int32)
+    else:
+        keys = z_rank_d + rs.random_sample(size=(n, nperm))  # exact f64 fallback (huge stratum counts)
+    return _column_argsort(cp, keys)
+
+
 def _conditional_perm_null_device(
     cp: Any, rs: Any, dx: Any, y_h: np.ndarray, z_i: Any, order: Any, z_rank: Any, n: int, nperm: int, quantile: float, kx_known: int, ky_known: int, kz_known: int, host_validated: bool
 ) -> tuple[float, float]:
@@ -417,14 +465,7 @@ def _conditional_perm_null_device(
             del flat_xp, x_sorted_d, z_rank_d
             nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
             return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
-    _rb = max(1, int(np.ceil(np.log2(max(2, _nrank)))))
-    _rand_bits = 31 - _rb
-    if _rand_bits >= 12:
-        _zr32 = (z_rank_d[:, 0].astype(cp.int32) << np.int32(_rand_bits))[:, None]
-        keys = _zr32 | rs.randint(0, 1 << _rand_bits, size=(n, nperm), dtype=cp.int32)
-    else:
-        keys = z_rank_d + rs.random_sample(size=(n, nperm))  # exact f64 fallback (huge stratum counts)
-    within = _column_argsort(cp, keys)  # (n, nperm) within-stratum orders (no overlap)
+    within = _within_stratum_orders(cp, rs, z_rank_d, n, nperm, _nrank)
 
     # SPARSE sort/run-length CMI (design-agent + nsys): at the raw-redundancy gate the conditioning
     # support is near-continuous (Kz ~ 1e5 -> Kx*Kyz multi-million), so the dense (chunk, Kx*Kyz) joint of the
@@ -442,7 +483,7 @@ def _conditional_perm_null_device(
 
     Xp_d = cp.empty((n, nperm), dtype=cp.int64)
     Xp_d[order_d, :] = x_sorted_d[within]  # xp[order] = x_sorted[within], per perm
-    del keys, within, x_sorted_d, z_rank_d, order_d  # free the (n,nperm) build + per-call order/zrank
+    del within, x_sorted_d, z_rank_d, order_d  # free the (n,nperm) build + per-call order/zrank
     # (dx is resident-cached -> retained by the cache, not freed here)
     nulls_dev = _batched_cmi_resident_chunked(Xp_d, y_h, z_for_cmi, shared_xz=True, kx=kx_known, ky=ky_known, kz=kz_known, host_validated=host_validated)
     return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
@@ -481,8 +522,6 @@ def conditional_perm_null_gpu(
     """
     import cupy as cp
 
-    from ._fe_batched_mi import batched_cmi_gpu
-
     nperm = int(n_permutations)
     if nperm < 1:
         return 0.0, 0.0
@@ -506,20 +545,7 @@ def conditional_perm_null_gpu(
         dx = resident_code_operand(np.asarray(x).ravel(), "permnull_cand_x")
     y_h = np.ascontiguousarray(y_i, dtype=np.int64).ravel()
     n = int(dx.size)
-    # The level counts of x, y and z are read ONCE, on the host where the codes already are (a host candidate and support: no device read at all; a resident candidate: one read), instead of a blocking
-    # ``.max()`` per use (the flat shuffle, the strata null, the chunked CMI and its range guard each read them again: about seven GPU-queue drains per null, 464 nulls in a 100000 x 100 fit). The permutation
-    # keeps x's value set, so the width of the permuted matrix is the candidate's.
-    kx_known = (int(dx.max()) + 1 if dx.size else 1) if isinstance(x, cp.ndarray) else (int(np.max(x)) + 1 if np.size(x) else 1)
-    ky_known = (int(y_h.max()) + 1) if y_h.size else 1
-    kz_known = 0 if (z_i is None or isinstance(z_i, cp.ndarray)) else (int(np.max(z_i)) + 1 if np.size(z_i) else 1)
-    # Codes that were host arrays are range-checked on the host (a microsecond pass, no device wait): every width above is then an upper bound of its codes, and the device guard has nothing left to find.
-    host_validated = bool(codes_trusted) or (
-        not isinstance(x, cp.ndarray)
-        and not isinstance(z_i, cp.ndarray)
-        and (np.size(x) == 0 or int(np.min(x)) >= 0)
-        and (y_h.size == 0 or int(y_h.min()) >= 0)
-        and (z_i is None or np.size(z_i) == 0 or int(np.min(z_i)) >= 0)
-    )
+    kx_known, ky_known, kz_known, host_validated = _known_level_counts(cp, x, dx, y_h, z_i, codes_trusted)
 
     # Admission before either O(n * nperm) build: a refusal raises, and the caller's handler runs the host path (a None return would not
     # be read as a fallback there, since the caller expects the (floor, mean) pair).
@@ -528,17 +554,7 @@ def conditional_perm_null_gpu(
     if not fe_gpu_has_vram_cushion(2 * int(n) * int(nperm) * 8):
         raise RuntimeError("the VRAM cushion refused the (n, nperm) permutation build; the caller runs the host path")
     if z_i is None:
-        # MARGINAL null (seed step): free within-column shuffle -> null MARGINAL MI(x_perm; y). Draw an (n, nperm)
-        # key matrix on device and argsort each column -> nperm independent free permutations, all resident.
-        # INT32 keys (nsys-driven): cub radix-sorts int32 in HALF the passes of f64 (the argsort was
-        # the dominant per-call cost, micro-bench 305ms at n=1M nperm=25). A 32-bit random key ties within a
-        # column with probability ~C(n,2)/2^32; a tie sorts in stable index order - a microscopically
-        # non-uniform but valid permutation (this is a NULL estimate; selection-equivalent, same bar as the
-        # device-RNG stream itself).
-        perm = _marginal_permutations(cp, rs, dev_seed, n, nperm)  # (n, nperm) free permutations
-        Xp_d = dx[perm]  # (n, nperm) shuffled candidate columns
-        nulls_dev = batched_cmi_gpu(Xp_d, y_h, None, return_device=True)  # null CMI vector stays RESIDENT
-        return _floor_mean_from_nulls_dev(cp, nulls_dev, quantile)
+        return _marginal_null_floor_mean(cp, rs, dev_seed, dx, y_h, n, nperm, quantile)
 
     return _conditional_perm_null_device(cp, rs, dx, y_h, z_i, order, z_rank, n, nperm, quantile, kx_known, ky_known, kz_known, host_validated)
 

@@ -110,7 +110,8 @@ def sibling_group_cold_start_fill(
         # PRECEDING group's last known value.
         filled_per_group = last_known_per_group.ffill().fillna(global_fallback)
 
-    return df[group_col].map(filled_per_group)
+    # Rows whose group key is NaN are dropped by groupby and map to NaN; give them the global fallback too.
+    return df[group_col].map(filled_per_group).fillna(global_fallback)
 
 
 __all__ = ["sibling_group_cold_start_fill"]

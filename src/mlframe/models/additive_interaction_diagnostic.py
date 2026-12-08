@@ -81,10 +81,12 @@ def additive_interaction_diagnostic(
     -------
     dict
         ``full_model_cv_score``, ``additive_model_cv_score`` (mean CV score per model type),
-        ``additive_signal_ratio`` (``additive_score / full_score`` when both are positive; the fraction of
-        the full model's score an additive-only model already captures -- close to 1.0 means the dataset's
+        ``additive_signal_ratio`` (``additive_score / full_score`` whenever ``full_score != 0``, else NaN; the
+        fraction of the full model's score an additive-only model already captures -- close to 1.0 means the dataset's
         signal is mostly additive and interaction engineering has low expected payoff; well below 1.0 means
-        real interaction signal exists), ``recommend_interaction_engineering`` (bool: ratio < 0.9). When
+        real interaction signal exists; for negative scores such as -RMSE the ratio inverts, so it is informational only),
+        ``recommend_interaction_engineering`` (bool: the additive model trails the full one by more than 10% of
+        ``abs(full_score)``, see ``_additive_deficit_exceeds``). When
         ``per_feature_report=True``, also ``per_feature_interaction_report``: a list of per-feature dicts
         (``feature``, ``full_model_lofo_delta``, ``additive_model_lofo_delta``, ``interaction_contribution``)
         sorted by ``interaction_contribution`` descending -- an actionable triage table of which features

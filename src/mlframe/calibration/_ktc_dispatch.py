@@ -32,7 +32,7 @@ and falls back to CPU when no device is visible).
 """
 from __future__ import annotations
 
-from mlframe._ktc_dispatch_shared import forced_backend, measure_backend
+from mlframe._ktc_dispatch_shared import forced_backend, get_ktc_cache, measure_backend
 
 import logging
 from typing import Any, Callable
@@ -55,40 +55,8 @@ _REGION_MIN_FRACTION_DENOM = 4
 
 
 def _get_cache() -> Any:
-    """Return the shared ``KernelTuningCache`` singleton, or ``None`` if pyutilz/FS is unavailable."""
-    try:
-        from mlframe.feature_selection.filters import get_kernel_tuning_cache
-    except ImportError as exc:  # the one genuine package-absent case.
-        logger.debug("odds_ratio_combine: kernel_tuning_cache unavailable (%s); using hardcoded fallback.", exc)
-        return None
-    except Exception as exc:
-        # Narrowed to ImportError above and WARNED here, mirroring the `_select_mi_backend` fix. That module
-        # imports the FS package, which probes CUDA at import time, so a transient device fault surfaces here as
-        # something other than an ImportError -- and a bare `except Exception` at debug level then downgraded the
-        # backend choice from the measured per-host winner to a hardcoded size threshold for the rest of the
-        # process, invisibly. The measured spread between backends on this host is up to 9x.
-        log_throttle(
-            logger,
-            "odds_combine_ktc_import_failed",
-            logging.WARNING,
-            "odds_ratio_combine: importing the kernel-tuning cache raised %s (%s), which is not the package-absent "
-            "case; falling back to the hardcoded size threshold for the rest of this process.",
-            type(exc).__name__,
-            exc,
-        )
-        return None
-    try:
-        return get_kernel_tuning_cache()
-    except Exception as exc:  # pragma: no cover - defensive; singleton already guards.
-        log_throttle(
-            logger,
-            "odds_combine_ktc_singleton_failed",
-            logging.WARNING,
-            "odds_ratio_combine: get_kernel_tuning_cache() failed (%s: %s); using the hardcoded fallback.",
-            type(exc).__name__,
-            exc,
-        )
-        return None
+    """Return the shared ``KernelTuningCache`` singleton, or ``None`` if pyutilz/FS is unavailable (delegates to the shared helper)."""
+    return get_ktc_cache()
 
 
 def _make_tuner(n: int, k: int) -> Callable[[], list[dict]]:

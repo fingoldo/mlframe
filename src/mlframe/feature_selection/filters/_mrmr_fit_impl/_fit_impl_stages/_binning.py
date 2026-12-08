@@ -228,9 +228,7 @@ def _discretize_inputs(self, _is_polars_input, X, target_names):
         _strategy_for_categorize = self.nan_strategy
     # Hand the binning spec (``binning_scheme`` x ``nbins_rule`` x ``nbins_cap``) to categorize_dataset so the per-column bin counts of the rule (rice_capped, Sturges, Freedman-Diaconis, ...) or the
     # scheme (MDLP, optimal_joint, ...) take effect inside fit(); with ``nbins_rule='fixed'`` the fixed ``quantization_nbins`` discretiser runs.
-    _ret_discretize_inputs_part1 = _discretize_inputs_part1(self, spec_from_estimator(self), target_names, _x_for_cat, categorize_dataset, _strategy_for_categorize)
-    if _ret_discretize_inputs_part1[0]:
-        return _ret_discretize_inputs_part1[1]
+    return _discretize_inputs_part1(self, spec_from_estimator(self), target_names, _x_for_cat, categorize_dataset, _strategy_for_categorize)
 
 
 def _null_strategy_kwargs_with_plan_cache(binning: BinningSpec, kwargs: Any) -> Any:
@@ -468,7 +466,7 @@ def _plan_code_storage_for_fit(self: Any, binning: BinningSpec, binning_kwargs: 
 def _discretize_inputs_part1(
     self: Any, _binning: BinningSpec, target_names: Any, _x_for_cat: Any, categorize_dataset: Any, _strategy_for_categorize: Any,
 ) -> tuple[Any, ...]:
-    """Extracted block of ``_discretize_inputs`` (part 1); returns the names the caller still uses."""
+    """Extracted block of ``_discretize_inputs`` (part 1); returns ``(binning, x_for_cat, cols, data, nbins)``."""
     _binning_kwargs = _strategy_kwargs(self, _binning)
     _plan_code_storage_for_fit(self, _binning, _binning_kwargs, _x_for_cat)
     # The supervised strategies (mdlp / optimal_joint) need y. Pull the raw
@@ -522,4 +520,4 @@ def _discretize_inputs_part1(
         )
     else:
         self._honest_null_codes_fn = None
-    return True, (None if _binning.is_fixed else _binning, _x_for_cat, cols, data, nbins)
+    return None if _binning.is_fixed else _binning, _x_for_cat, cols, data, nbins

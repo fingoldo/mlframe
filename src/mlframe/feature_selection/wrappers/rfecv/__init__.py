@@ -146,20 +146,20 @@ class RFECV(RFECVStateCompatMixin, TransformerMixin, BaseEstimator):
     Attributes
     ----------
 
-    estimator_ : ``Estimator`` instance
-        The fitted estimator used to select features.
-
-    cv_results_ : dict of ndarrays
+    cv_results_ : dict
         A dict with keys:
 
-        split(k)_test_score : ndarray of shape (n_subsets_of_features,)
-            The cross-validation scores across (k)th fold.
+        nfeatures : list of int
+            The evaluated subset sizes.
 
-        mean_test_score : ndarray of shape (n_subsets_of_features,)
-            Mean of scores over the folds.
+        cv_mean_perf : list of float
+            Mean CV score (over folds) at each evaluated size.
 
-        std_test_score : ndarray of shape (n_subsets_of_features,)
-            Standard deviation of scores over the folds.
+        cv_std_perf : list of float
+            Standard deviation of the CV score over folds at each evaluated size.
+
+        split(k)_test_score : list of float
+            The cross-validation score of the (k)th fold at each evaluated size (NaN when the fold did not score that size).
 
 
     n_features_ : int

@@ -100,7 +100,7 @@ def compute_quantile_neighbours(
 ) -> pl.DataFrame:
     """Quantile-regression neighbours features.
 
-    Output: ``len(quantile_grid)`` columns, named ``{column_prefix}_q{int(q*100)}``.
+    Output: ``len(quantile_grid)`` columns, named ``{column_prefix}_q{q*100:g}`` (a '.' becomes 'p', so 0.125 -> ``q12p5``); duplicate names raise ValueError.
 
     Mode A: kNN refit per fold; weighted quantile from y_train[train_idx].
     Mode B: kNN fit once on full X_train.
@@ -115,6 +115,9 @@ def compute_quantile_neighbours(
         raise ValueError(f"k must be >= 4 for sensible quantile estimation; got {k}.")
 
     qs = np.asarray(quantile_grid, dtype=np.float32)
+    q_names = [f"{column_prefix}_q{float(q) * 100:g}".replace(".", "p") for q in quantile_grid]
+    if len(set(q_names)) != len(q_names):
+        raise ValueError(f"quantile_grid yields duplicate column names {q_names}")
     X_train_f = np.asarray(X_train, dtype=np.float32)
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
 
@@ -143,7 +146,7 @@ def compute_quantile_neighbours(
     if X_query is not None:
         Xq = np.asarray(X_query, dtype=np.float32)
         quantiles = _process(X_train_f, Xq, y_train_f)
-        cols: dict = {f"{column_prefix}_q{round(qs[j] * 100)}": quantiles[:, j].astype(dtype, copy=False) for j in range(qs.shape[0])}
+        cols: dict = {q_names[j]: quantiles[:, j].astype(dtype, copy=False) for j in range(qs.shape[0])}
         return pl.DataFrame(cols)
 
     if splitter is None:
@@ -160,5 +163,5 @@ def compute_quantile_neighbours(
         out[val_idx] = quantiles.astype(dtype, copy=False)
         logger.info("quantile_neighbours: fold %d/%d done (n_train=%d, n_val=%d, k=%d, n_quantiles=%d)", fold_idx + 1, len(splits), len(train_idx), len(val_idx), k, n_qs)
 
-    cols = {f"{column_prefix}_q{round(qs[j] * 100)}": out[:, j] for j in range(n_qs)}
+    cols = {q_names[j]: out[:, j] for j in range(n_qs)}
     return pl.DataFrame(cols)

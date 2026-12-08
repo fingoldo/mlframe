@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 import numpy.typing as npt
+import pandas as pd
 
 LARGE_N_FEATURES_THRESHOLD = 300
 
@@ -77,7 +78,9 @@ def _estimate_feature_redundancy(X: npt.ArrayLike, max_features: int = DART_REDU
         col_idx = rng.choice(n_features, size=max_features, replace=False)
         X = X[:, col_idx]
         n_features = max_features
-    corr = np.corrcoef(X, rowvar=False)
+    # Pairwise-complete correlation: NaN in one column only removes the rows involving that pair, not the whole column
+    # (np.corrcoef turned every pair of a NaN-bearing column into NaN, and object dtype raised).
+    corr = pd.DataFrame(X).apply(pd.to_numeric, errors="coerce").corr().to_numpy()
     upper_idx = np.triu_indices(n_features, k=1)
     abs_corr = np.abs(corr[upper_idx])
     abs_corr = abs_corr[np.isfinite(abs_corr)]

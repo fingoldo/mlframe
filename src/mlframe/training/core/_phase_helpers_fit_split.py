@@ -805,8 +805,7 @@ def _log_string_column_unions(_str_cols, train_df, val_df, _enum_domains, _val_o
             if _val_only:
                 _val_only_diag[_c] = (len(_val_only), _val_only[:5])
         except Exception as e:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
-            logger.debug("swallowed exception in _phase_helpers_fit_split.py: %s", e)
-            pass
+            log_throttle(logger, "_phase_helpers_fit_split:unions", logging.WARNING, "computing the category union of string column %r failed (column left uncast): %s", _c, e)
 
 
 # Sibling-module re-export. The 517-LOC ``_phase_fit_pipeline`` body

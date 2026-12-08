@@ -152,25 +152,36 @@ def _restart_kaleido_server() -> bool:
     """
     global _KALEIDO_SERVER_STARTED
     global _KALEIDO_PERSISTENT_FAIL_COUNT, _KALEIDO_PERSISTENT_BURNED
+    try:
+        import kaleido
+    except ImportError as _exc:
+        logger.warning("_restart_kaleido_server fell back to its default after %s", type(_exc).__name__)
+        return False
     with _KALEIDO_STATE_LOCK:
-        try:
-            import kaleido
-        except ImportError as _exc:
-            logger.warning("_restart_kaleido_server fell back to its default after %s", type(_exc).__name__)
-            return False
-        if _KALEIDO_SERVER_STARTED:
+        was_started = _KALEIDO_SERVER_STARTED
+        _KALEIDO_SERVER_STARTED = False
+    if was_started:
+        # The stop runs OUTSIDE the state lock on a daemon thread with a bounded join: a poisoned server can block its own stop,
+        # and holding the lock across that would freeze every other render thread reading the counters.
+        def _stop_call() -> None:
+            """Ask kaleido to stop; a failure is logged, the restart proceeds regardless."""
             try:
                 kaleido.stop_sync_server(silence_warnings=True)
-            except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design
-                logger.debug("suppressed: %s", e)
-                pass
-            _KALEIDO_SERVER_STARTED = False
-        started = _ensure_kaleido_server_started()
-        if started:
-            # Successful restart: the persistent path is usable again; clear cumulative-failure state.
+            except Exception as e:
+                logger.warning("kaleido.stop_sync_server() during restart failed: %s: %s", type(e).__name__, e)
+
+        _t = threading.Thread(target=_stop_call, daemon=True)
+        _t.start()
+        _t.join(timeout=_KALEIDO_STOP_TIMEOUT_S)
+        if _t.is_alive():
+            logger.warning("kaleido.stop_sync_server() did not return in %.0fs during restart; continuing.", _KALEIDO_STOP_TIMEOUT_S)
+    started = _ensure_kaleido_server_started()
+    if started:
+        # Successful restart: the persistent path is usable again; clear cumulative-failure state.
+        with _KALEIDO_STATE_LOCK:
             _KALEIDO_PERSISTENT_FAIL_COUNT = 0
             _KALEIDO_PERSISTENT_BURNED = False
-        return started
+    return started
 
 
 def _ensure_kaleido_server_started() -> bool:

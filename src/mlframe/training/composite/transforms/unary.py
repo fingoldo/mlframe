@@ -6,12 +6,13 @@ Production motivator: composite-CB on ``y-linres-lag1`` reported ``excess_kurt=+
 
 This module ships:
 
-- 4 unary y-transforms as pure-numpy ``forward / inverse / fit / domain_check`` tuples, no base argument:
+- 6 unary y-transforms as pure-numpy ``forward / inverse / fit / domain_check`` tuples, no base argument:
 
   - ``cbrt_y`` -- signed cube-root: ``T = sign(y) * |y|^(1/3)``. Inverse: ``y = T^3``. No fitted params. Defined for all real y. Compresses heavy tails without breaking sign.
   - ``log_y`` -- shifted log: ``T = log(y + offset)`` where offset is fitted so ``min(y_train) + offset > 0``. Inverse: ``y = exp(T) - offset``. Caller restricted to ``y > -offset``.
   - ``yeo_johnson_y`` -- Yeo-Johnson power transform: ``lambda`` fitted via MLE on train. Works on all real y (unlike Box-Cox). Inverse uses the closed-form Yeo-Johnson inverse.
-  - ``quantile_normal_y`` -- empirical-CDF -> standard Normal: ``T = Phi^{-1}(rank(y) / (n+1))``. Inverse interpolates the fitted CDF. Robust to any monotone distortion of y but loses absolute scale.
+  - ``signed_power_y`` and ``box_cox_y`` -- signed power and Box-Cox power transforms (see their definitions below).
+  - ``quantile_normal_y`` -- empirical-CDF -> standard Normal: ``T = Phi^{-1}((i + 0.5) / n)`` (Smith plotting positions, ties averaged). Inverse interpolates the fitted CDF. Robust to any monotone distortion of y but loses absolute scale.
 
 - A ``chain_bivariate_then_unary`` composer that:
   - applies a bivariate transform first (``T1 = bivariate.forward(y, base)``),
@@ -54,7 +55,8 @@ _YJ_INV_BASE_FLOOR: float = 1e-12
 
 if _HAS_NUMBA:
 
-    @_numba.njit(cache=True, fastmath=True, parallel=True)
+    # No ``nnan``/``ninf`` in fastmath: the forward path receives NaN rows, which must stay NaN as in the numpy twin.
+    @_numba.njit(cache=True, fastmath={"nsz", "arcp", "contract"}, parallel=True)
     def _yj_forward_numba_kernel(y, lam):
         """Parallel numba kernel computing the Yeo-Johnson forward transform elementwise (branching on sign(y) and the lambda~0 / lambda~2 special cases), used by ``_yj_forward`` for n >= ``_YJ_NUMBA_MIN_N``."""
         n = y.shape[0]

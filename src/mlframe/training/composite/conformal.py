@@ -96,6 +96,8 @@ def _conformal_internal_split(n_cal: int, time_ordering=None, random_state: int 
     ``True`` to take the rows as already time-ordered.
     """
     half = n_cal // 2
+    if isinstance(time_ordering, (bool, np.bool_)):
+        time_ordering = bool(time_ordering)  # np.True_ / np.False_ (e.g. from ``_is_temporal_``) must hit the identity checks below
     if time_ordering is None or time_ordering is False:
         # Caller-controlled random_state (previously hardcoded to 0 -- every call with the same n_cal got
         # the identical fit/calibrate split regardless of caller intent, silently correlating repeated
@@ -241,10 +243,11 @@ def calibrate_conformal(self, X_cal: ArrayLike, y_cal: ArrayLike, alpha: float |
             sig_rows = _sigma_for(edges, sigma, y_pred[cal_idx])
             scores = residuals[cal_idx] / sig_rows
         else:
-            # Too few calibration rows to split; fall back to the pooled fit (the
-            # tiny-n band is uninformative-but-valid via conformal_quantile's inf rank).
-            edges, sigma, sig_rows = _fit_sigma_model(y_pred, np.abs(residuals))
-            scores = residuals / sig_rows
+            # Too few calibration rows to split: fitting sigma_hat on the rows it then normalizes would be anti-conservative, so
+            # fall back to the absolute score with a constant scale of 1 (sigma_hat is not used).
+            edges = np.array([-np.inf, np.inf])
+            sigma = np.array([1.0])
+            scores = residuals
         for a in alphas:
             key = round(float(a), 6)
             self._conformal_q_[key] = conformal_quantile(scores, float(a))

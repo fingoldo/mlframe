@@ -99,6 +99,7 @@ from ._model_factories import (  # noqa: F401
 )
 
 # Split-metrics emitters carved into a sibling to keep this orchestration module under the LOC budget.
+from ._eval_helpers import _train_positive_label
 from ._trainer_train_and_evaluate_helpers import _run_val_split_metrics, _run_test_split_metrics
 
 
@@ -744,6 +745,7 @@ def _tae_common_metrics_params(st: SimpleNamespace, reporting: ReportingConfig, 
     _y_train_envelope_stats = _train_envelope_stats(st.train_target, reporting.mase_seasonality)
 
     return dict(
+        train_positive_label=_train_positive_label(st.train_target),
         # ReportingConfig is forwarded so report_regression_model_perf
         # can read overrides like regression_title_metrics_tokens; before
         # this wiring the function referenced ``reporting_config`` as a

@@ -127,11 +127,10 @@ def find_change_points_pelt(
     Returns
     -------
     list of int
-        Boundary indices in pairs ``[start_0, end_0_excl, start_1,
-        end_1_excl, ...]`` — same convention as
-        ``find_change_points_zscore``. Conversion from ruptures' format
-        (which returns ``[end_0, end_1, ..., n]`` excluding 0) to our
-        anomaly-pair format is handled internally.
+        The inner change points, ascending, each regime transition once
+        (``[c_0, c_1, ...]``; the trivial 0 and n are not included).
+        This is NOT the anomaly-pair format of ``find_change_points_zscore``;
+        ``_segments_from_change_points`` accepts both.
     """
     rates = np.asarray(rates, dtype=np.float64)
     n = len(rates)
@@ -172,35 +171,9 @@ def find_change_points_pelt(
     # for n=33 means segments [0:14], [14:18], [18:33]).
     bkps = algo.predict(pen=float(penalty))
 
-    # Convert to our [start_0, end_0_excl, start_1, end_1_excl, ...]
-    # boundary-pairs format. The "anomaly intervals" are the segments
-    # whose mean differs from the global median by more than
-    # 0.5 × MAD-equivalent. Operators want a flat list of segment
-    # boundaries — convert directly.
-    if not bkps or len(bkps) <= 1:
-        return []
-    # The very first / last "segments" cover [0:end_0] and [end_{-2}:n]
-    # — these are NOT anomaly intervals, they're the regime-segments.
-    # For change-point output we want the *transition points*: the
-    # indices where regime switches. So remove the [0, end_0] and
-    # [last_start, n] outer pairs to get just the inner transitions.
-    # Actually our format expects all segment boundaries; let the
-    # caller (`_segments_from_change_points`) interpret them. Return as
-    # flat list of inner change points (not the trivial 0 / n).
-    inner = [b for b in bkps[:-1]]  # drop the trivial final n
-    if not inner:
-        return []
-    # Build pairs [c0, c1, c1, c2, ...] so segments[0]=[0:c0],
-    # segments[1]=[c0:c1], etc.
-    pairs: list[int] = []
-    for c in inner:
-        pairs.append(int(c))
-        pairs.append(int(c))
-    # Drop the duplicate at the end so we have inner change points
-    # exactly (each appears twice = both end of prev seg and start of
-    # next seg in our pair format). _segments_from_change_points uses
-    # `set([0, n] + boundaries)` to collapse duplicates.
-    return pairs
+    # ruptures returns segment end-indices ending at n; the trailing n is trivial, so the inner change points are every end-index but the last.
+    # Each regime transition is returned exactly once, ascending (_segments_from_change_points adds 0 and n itself).
+    return [int(b) for b in bkps[:-1]]
 
 
 def find_change_points_zscore(
@@ -403,7 +376,8 @@ def _segments_from_change_points(
     """Split [0..n) into intervals by the change-point boundaries.
 
     Boundaries from `find_change_points_zscore` come in pairs
-    (anomaly_start, anomaly_end). We add 0 and n to get all segment
+    (anomaly_start, anomaly_end); those from `find_change_points_pelt` are
+    single inner change points. We add 0 and n to get all segment
     edges, then dedup-sort.
     """
     n = len(rates)

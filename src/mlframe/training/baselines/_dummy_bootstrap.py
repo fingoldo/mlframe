@@ -40,6 +40,9 @@ if _NUMBA_AVAILABLE:
 
 logger = logging.getLogger(__name__)
 
+# One probability clip shared by the bootstrap samples, the point estimates and the numba kernel (matches sklearn's log_loss).
+_LOGLOSS_EPS = 1e-15
+
 
 def _sklearn_loop_bootstrap_deltas(
     primary_metric: str, y_ref: np.ndarray, p1: np.ndarray, p2: np.ndarray, n_resamples: int, seed: int, minimize: bool,
@@ -305,7 +308,7 @@ def _multiclass_logloss_ci(y, p, n_resamples, seed):
     ``y`` holds class indices into the columns of ``p``. The former ``np.where(is_pos, ...)`` broadcast over (n, K) failed and
     the CI was silently dropped.
     """
-    eps = 1e-15
+    eps = _LOGLOSS_EPS
     idx = np.asarray(y).astype(int)
     p_true = np.clip(np.asarray(p, dtype=np.float64)[np.arange(p.shape[0]), idx], eps, 1.0 - eps)
     elem = -np.log(p_true)
@@ -323,7 +326,7 @@ def _vectorized_bootstrap_logloss_samples(
     p: np.ndarray,
     n_resamples: int,
     seed: int,
-    eps: float = 1e-12,
+    eps: float = _LOGLOSS_EPS,
 ) -> np.ndarray | None:
     """Vectorised bootstrap log-loss; handles 1D binary and 2D multilabel-macro.
 
@@ -364,7 +367,7 @@ def _vectorized_bootstrap_logloss_samples(
         p_clip = np.clip(p, eps, 1.0 - eps)
         log_p = np.log(p_clip)
         # log1p(-p) preserves precision near p->1 where 1.0 - p_clip cancels
-        # catastrophically; with eps=1e-12 in float64, 1-(1-eps) keeps ~4 digits.
+        # catastrophically; with eps=1e-15 in float64, 1-(1-eps) loses most digits.
         log_1mp = np.log1p(-p_clip)
         is_pos = y > 0.5
         elem_n = -np.where(is_pos, log_p, log_1mp)
@@ -461,7 +464,7 @@ def _numba_ci(primary_metric: str, y: np.ndarray, p: np.ndarray, n_resamples: in
             )
             # Point estimate via the same eps-clipped formula
             # the kernel uses (matches sklearn's eps=1e-15).
-            eps = 1e-15
+            eps = _LOGLOSS_EPS
             p_clip = np.clip(p_arr, eps, 1.0 - eps)
             point = float(np.mean(-np.where(y_int == 1, np.log(p_clip), np.log1p(-p_clip))))
         else:
@@ -500,7 +503,7 @@ def _vectorized_logloss_ci(primary_metric: str, y: np.ndarray, p: np.ndarray, n_
         return _UNHANDLED
     if samples is None or len(samples) < max(1, n_resamples // 4):
         return _UNHANDLED
-    eps = 1e-15
+    eps = _LOGLOSS_EPS
     p_clip = np.clip(p, eps, 1.0 - eps)
     is_pos = y > 0.5
     elem = -np.where(is_pos, np.log(p_clip), np.log1p(-p_clip))

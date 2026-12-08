@@ -122,7 +122,7 @@ def constrained_weight_blend(
         best_weights[top_idx] = sub_weights
         best_loss = sub_loss
 
-    selected_indices = np.flatnonzero(best_weights > 0.0)
+    selected_indices = np.flatnonzero(best_weights > 1e-8)  # SLSQP leaves pruned models at ~1e-17, not exactly 0
     ensemble_pred = np.tensordot(best_weights, preds, axes=(0, 0))
     return {
         "weights": best_weights,

@@ -25,6 +25,7 @@ materialised, never a frame copy.
 """
 from __future__ import annotations
 
+from ._row_digest import rows_digest as _rows_digest
 from ._spec_shared import spec_base_columns
 
 import logging
@@ -302,7 +303,7 @@ def _rescore_one_spec(spec, *, df, holdout_idx, y_holdout, x_remaining_for, preb
             n_neighbors=n_neighbors, random_state=random_state,
             estimator=estimator, **_mi_kwargs,
         )
-    _memo_key = (tuple(base_columns), hash(valid.tobytes()))
+    _memo_key = (tuple(base_columns), _rows_digest(np.packbits(valid)))
     with mi_y_memo_lock:
         _mi_y_cached = mi_y_memo.get(_memo_key)
     if _mi_y_cached is None:

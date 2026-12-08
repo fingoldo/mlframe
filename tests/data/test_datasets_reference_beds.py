@@ -171,7 +171,7 @@ def test_friedman3_signal_is_the_ratio_and_the_same_four_columns() -> None:
 
     assert sorted({edge.source for edge in spec.edges}) == ["x0", "x1", "x2", "x3"]
     kinds = [term.kind for term in spec.targets[0].link.basis_terms]
-    assert kinds == ["ratio"]
+    assert kinds == ["friedman_phase"]
 
 
 def test_weston_guyon_weights_every_informative_column_equally() -> None:

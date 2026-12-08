@@ -24,7 +24,7 @@ from torch import nn
 
 from ._mlp_predict_shared import mlp_predict
 from sklearn.utils.validation import check_is_fitted
-from ._finite_input import _refuse_nonfinite
+from ._finite_input import _preserve_torch_rng, _refuse_nonfinite, _refuse_nonfinite_y
 
 
 class _TrunkInjectedBlock(nn.Module):
@@ -88,12 +88,13 @@ class TrunkResidualMLPRegressor(RegressorMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "TrunkResidualMLPRegressor":
         """Train the trunk-residual MLP module with full-batch Adam."""
         if np.ndim(X) == 2:
             self.n_features_in_ = int(np.shape(X)[1])
         X_arr = _refuse_nonfinite(X, "TrunkResidualMLPRegressor")
-        y_arr = np.asarray(y, dtype=np.float32).reshape(-1)
+        y_arr = _refuse_nonfinite_y(y, "TrunkResidualMLPRegressor")
 
         torch.manual_seed(self.random_state)
         self.model_ = _TrunkResidualMLPModule(n_features=X_arr.shape[1], trunk_dim=self.trunk_dim, n_blocks=self.n_blocks)

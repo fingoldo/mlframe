@@ -58,3 +58,19 @@ def test_06_f3_onehot_columns_identical_between_modes() -> None:
     a = compute_boosting_leaf_features(X, y, None, **kw)
     b = compute_boosting_leaf_features(X, y, X[:5], **kw)
     assert a.columns == b.columns
+
+
+def test_ordinal_columns_hold_leaf_output_values() -> None:
+    """Ordinal columns carry each row's leaf output value per tree, not the leaf index."""
+    from mlframe.feature_engineering.transformer.boosting_leaf import _leaf_values_for_rows
+
+    X, y = _data(80)
+    kw = dict(seed=2, task="regression", n_estimators=3, max_depth=2, n_splits=3)
+    ordinal = compute_boosting_leaf_features(X, y, X[:5], **kw).to_numpy()
+    onehot = compute_boosting_leaf_features(X, y, X[:5], encoding="onehot", **kw).to_numpy()
+    assert ordinal.shape == (5, 3)
+    leaf_ids = np.stack([np.argmax(onehot[:, t * 4 : (t + 1) * 4], axis=1) for t in range(3)], axis=1)
+    assert not np.allclose(ordinal, leaf_ids)
+    assert np.isfinite(ordinal).all()
+    table = np.arange(12, dtype=np.float64).reshape(3, 4)
+    assert np.array_equal(_leaf_values_for_rows(table, leaf_ids), table[np.arange(3)[None, :], leaf_ids])

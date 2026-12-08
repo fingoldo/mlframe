@@ -78,7 +78,7 @@ class OptimizationProgressPlotting(Enum):
     """How often ``MBHOptimizer`` renders its diagnostic plot during the search loop."""
 
     No = auto()
-    Final = auto()  # Plotting is done once, after the search finishes
+    Final = auto()  # Plotting is done once, after the search finishes (end of optimize_finite_onedimensional_search_space, or MBHOptimizer.plot_final())
     OnScoreImprovement = auto()  # Plotting is done on every improving candidate
     Regular = auto()  # Plotting is done on every candidate
 

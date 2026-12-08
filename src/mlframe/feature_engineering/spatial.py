@@ -42,7 +42,8 @@ from typing import Iterable, Optional, Sequence
 import numpy as np
 
 from ._safe_ratio import safe_div
-from ._spatial_bucket import _bucket_agg, _bucket_pool, _compact_bucket_neighbours  # carved out of this module to keep it under the 1000-LOC budget
+# carved out of this module to keep it under the 1000-LOC budget
+from ._spatial_bucket import _bucket_agg, _bucket_pool, _bucket_self_index, _compact_bucket_neighbours
 
 logger = logging.getLogger(__name__)
 
@@ -384,7 +385,7 @@ def knn_aggregate(
         labels_arr, compact_dist = _self_excluded_neighbours(indices, distances, q_k, k, _query_is_ref, ref_labels, self_index)
 
     # Aggregate. Use nan-aware variants if same-group filter introduced NaN.
-    if q_group_ids is not None:
+    if q_group_ids is not None and ref_group_ids is not None:
         out_aggs = _group_aware_aggregates(labels_arr, agg_fns, distance_weighted, compact_dist, weight_eps)
         # Consistent with the aggregates above. A query row whose own group exhausts the whole q_k window has
         # correctly-NaN aggregates but was still handed `compact_dist[:, 0]` -- a SAME-group distance, i.e. a
@@ -447,6 +448,7 @@ def knn_within_bucket_aggregate(
 
     # Drop non-finite refs
     ref_finite = np.isfinite(ref_coords).all(axis=1) & np.isfinite(ref_labels)
+    self_pos = _self_positions(ref_finite) if query_is_ref else None
     ref_coords = ref_coords[ref_finite]
     ref_labels = ref_labels[ref_finite]
     ref_bucket = ref_bucket[ref_finite]
@@ -482,7 +484,8 @@ def knn_within_bucket_aggregate(
             )
         else:
             if query_is_ref:
-                compact_indices, compact_dist = _drop_self_match(indices, distances, k)
+                assert self_pos is not None  # query_is_ref built self_pos above
+                compact_indices, compact_dist = _drop_self_match(indices, distances, k, _bucket_self_index(self_pos, ref_bucket, b, q_idx))
             else:
                 compact_indices = indices[:, :k]
                 compact_dist = distances[:, :k]

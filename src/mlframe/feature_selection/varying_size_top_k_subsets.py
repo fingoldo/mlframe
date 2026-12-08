@@ -155,7 +155,7 @@ def varying_size_top_k_subsets(
         Feature names ordered best-first (e.g. by permutation-null-importance or MRMR MI-gain).
     sizes
         Subset sizes to generate (e.g. ``[200, 300, 500, 700]``); each size is capped at
-        ``len(ranked_features)``.
+        ``len(ranked_features)``; a negative size raises ``ValueError``.
     data
         Optional ``(n_rows, n_features)`` array or DataFrame used only when ``diversify=True`` to find
         correlated feature clusters. A DataFrame is indexed by column name against ``ranked_features``; a
@@ -177,6 +177,11 @@ def varying_size_top_k_subsets(
         One feature-name list per requested size, in the same order as ``sizes``.
     """
     n = len(ranked_features)
+    negative = [size for size in sizes if size < 0]
+    if negative:
+        raise ValueError(f"varying_size_top_k_subsets: sizes must be >= 0, got {negative}")
+    if n == 0:
+        return [[] for _ in sizes]
     if not diversify:
         return [list(ranked_features[: min(size, n)]) for size in sizes]
 

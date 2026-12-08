@@ -48,7 +48,9 @@ def test_twin_modules_have_no_private_permutation_draw():
 
     for mod, funcs in ((_mdlp_validated_split, ("_permutation_null_gain_njit", "_mdlp_permutation_batch_njit")), (_numba_utils_cross_module, ("_accept_split_serial",))):
         for name in funcs:
-            tree = ast.parse(textwrap.dedent(inspect.getsource(getattr(mod, name).py_func)))
+            fn = getattr(mod, name)
+            # Under NUMBA_DISABLE_JIT the decorator returns the plain function, which has no ``py_func``.
+            tree = ast.parse(textwrap.dedent(inspect.getsource(getattr(fn, "py_func", fn))))
             called = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
             random_attrs = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr == "random"]
             assert "shuffle_labels_into" in called, f"{mod.__name__}.{name} must draw through shuffle_labels_into"

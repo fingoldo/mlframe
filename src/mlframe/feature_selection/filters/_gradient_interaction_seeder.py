@@ -42,7 +42,7 @@ KERNELS (keep-all-kernel-versions rule)
 DISPATCH
 --------
 ``_route_gradient_seeder`` decides ON/OFF + which kernel by (n, p), with thresholds resolved via
-the per-host ``pyutilz`` kernel_tuning_cache (NOT hardcoded; documented measured fallback). The
+``MLFRAME_GRAD_INTERACT_<NAME>`` env overrides (documented measured defaults otherwise). The
 surrogate fit + null are restricted to a ROW SAMPLE (``<= row_cap`` rows) and the proposer is
 gated OFF outside the regime where it pays.
 
@@ -69,7 +69,7 @@ from mlframe.utils.array_shape import length_of
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Measured-fallback dispatch thresholds (overridden per-host by kernel_tuning_cache / env).
+# Measured-fallback dispatch thresholds (overridden by the MLFRAME_GRAD_INTERACT_* env vars).
 # Rationale lives in ``_route_gradient_seeder``.
 _GRAD_DEFAULT_ROW_CAP = 2000  # surrogate + null fit on at most this many rows (idea #21 is the heaviest - keep lean)
 _GRAD_DEFAULT_MIN_P = 8  # below this p, all-pairs is trivial; the seeder adds no value
@@ -88,11 +88,9 @@ _GRAD_DEFAULT_TOPK = 8  # at most this many operand-pairs feed the pool
 
 
 def _resolve_grad_threshold(name: str, default):
-    """env override -> per-host kernel_tuning_cache -> documented measured default.
+    """env override -> documented measured default.
 
-    Mirrors the dispatch-threshold resolution used by the GPU/numba kernels: never hardcode a
-    cutoff that is only right on the dev box. The kernel_tuning_cache read is best-effort and
-    read-only; any failure falls through to the measured default.
+    Never hardcode a cutoff that is only right on the dev box: every threshold can be overridden by ``MLFRAME_GRAD_INTERACT_<NAME>``.
     """
     env = os.environ.get(f"MLFRAME_GRAD_INTERACT_{name.upper()}")
     if env is not None and env != "":
@@ -100,15 +98,6 @@ def _resolve_grad_threshold(name: str, default):
             return type(default)(env)
         except (TypeError, ValueError):
             logger.warning("MLFRAME_GRAD_INTERACT_%s=%r is not a valid %s; using the default %r", name.upper(), env, type(default).__name__, default)
-    try:  # best-effort per-host cache (populated by the tuner on this host)
-        from pyutilz.performance.kernel_tuning.cache import KernelTuningCache  # noqa: F401
-
-        # The cache is keyed by kernel-name + hw fingerprint; a missing entry returns the default.
-        # We deliberately do not WRITE here (the seeder is opt-in / off the hot path); a future
-        # tuner sweep can populate the winning thresholds per host.
-    except Exception as e:  # cache unavailable on this host -> measured default
-        logger.debug("swallowed exception in _gradient_interaction_seeder.py: %s", e)
-        pass
     return default
 
 
@@ -555,7 +544,7 @@ def propose_gradient_interaction_pairs(
     Mirrors ``apply_synergy_bootstrap``'s contract: returns
     ``(numeric_vars_to_consider, gradient_added_idx)``. Opt-in via
     ``self.fe_gradient_interaction_enable`` (default OFF - see the module bench-reject note);
-    routed by ``_route_gradient_seeder`` (thresholds via kernel_tuning_cache). Runs only on the
+    routed by ``_route_gradient_seeder`` (thresholds via env override or the measured defaults). Runs only on the
     FIRST FE step. The seeder carries its OWN permuted-y / additive-residual / permutation-null
     self-gate; it PROPOSES operands, the existing maxT floor + CMI / prevalence gates DECIDE.
 

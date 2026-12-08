@@ -21,3 +21,9 @@ Scope: manifest 30_feature_selection-23 (55 files) at master c7cba51dc. Coverage
 - No salted `hash()` and no unseeded global `np.random` use found in the non-benchmark files by pattern scan.
 
 - 30-F1: FIXED. veto_chance_edges builds the row permutations in chunks under _ORDERS_BUDGET_BYTES=256MB. _score_edges takes edge_ids so the shuffle streams, and the verdicts, do not depend on chunking. Updated the existing identity test call to pass edge_ids. Tests: test_veto_chance_edges_is_independent_of_the_orders_budget
+
+- 30-F2: FIXED. Softened the module docstring and the in-code comment in _shap_proxy_calibrate.py: the gate only rules out an inverted ordering on the fit anchors (rho>=0), no never-worse guarantee. Margin not imposed since that would change fallback behaviour for every caller. Tests: text only
+
+- 30-F3: FIXED. ShapProxiedFS._to_pandas raises ValueError with a clear message for non-2-D input. Tests: tests/feature_selection/shap_proxied/test_shap_proxied_to_pandas_ndim.py
+
+- 30-F4: FIXED. pre_screen polars branch: a var() exception now keeps the column (continue) instead of dropping it as constant; the genuine all-null None result still drops. No test (needs a polars dtype whose var() raises, not constructible portably). Tests: existing test_pre_screen_polars_counts_nan_like_pandas.py passes

@@ -47,33 +47,6 @@ def _candidate_transforms() -> List[str]:
     return ["identity", "log1p_signed", "rankgauss"] + [name for name, _ in make_all_scalers()]
 
 
-def _apply_transform(x: np.ndarray, transform_name: str) -> Optional[np.ndarray]:
-    """Apply the named transform to ``x`` in one shot (fit and transform on the SAME data).
-
-    Only safe for a transform's final replay over the whole column (e.g. after the CV loop has
-    already picked the best transform); never for scoring, where fitting on the same rows the
-    score is read from leaks that fold's own statistics into its "held-out" evaluation. Use
-    :func:`_fit_transform_fold` inside any CV loop instead.
-    """
-    if transform_name == "identity":
-        return x
-    if transform_name == "log1p_signed":
-        return np.asarray(np.sign(x) * np.log1p(np.abs(x)), dtype=np.float64)
-    if transform_name == "rankgauss":
-        from mlframe.feature_selection.filters import generate_rankgauss_features
-
-        enc_df, _ = generate_rankgauss_features(pd.DataFrame({"c": x}), ["c"])
-        return np.asarray(enc_df.iloc[:, 0].to_numpy(), dtype=np.float64)
-    for name, scaler in make_all_scalers():
-        if name == transform_name:
-            try:
-                return np.asarray(scaler.fit_transform(x.reshape(-1, 1)).ravel(), dtype=np.float64)
-            except ValueError as _exc:
-                logger.warning("_apply_transform fell back to its default after %s", type(_exc).__name__)
-                return None
-    raise ValueError(f"_apply_transform: unknown transform_name {transform_name!r}")
-
-
 def _fill_nonfinite_from_train(x: np.ndarray, train_idx: np.ndarray) -> np.ndarray:
     """Return a copy of ``x`` with non-finite cells filled by the median of the TRAIN slice only.
 

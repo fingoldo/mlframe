@@ -50,5 +50,5 @@ def test_logistic_regression_failure_logs_at_info(caplog, module_name, func_name
         with _fail_logistic_regression():
             fn(Xt, y_t, Xq, task="binary", seed=0) if func_name != "_fit_3baselines" else fn(Xt, y_t, task="binary", seed=0)
 
-    info_records = [r for r in caplog.records if r.levelno == logging.INFO and "LogisticRegression" in r.getMessage()]
-    assert info_records, f"{module_name}.{func_name} should log the LogisticRegression fallback at INFO"
+    info_records = [r for r in caplog.records if r.levelno == logging.WARNING and "LogisticRegression" in r.getMessage()]
+    assert info_records, f"{module_name}.{func_name} should log the LogisticRegression fallback at WARNING"

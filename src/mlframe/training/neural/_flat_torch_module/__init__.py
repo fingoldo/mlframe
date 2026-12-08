@@ -571,7 +571,7 @@ class MLPTorchModel(_PredictAccelMixin, _LossMixin, L.LightningModule):
                 base = getattr(opt, "optimizer", opt)  # Lightning may wrap
                 if isinstance(base, Lookahead):
                     base.commit_slow_to_fast()
-        except Exception as _lh_err:
+        except Exception as _lh_err:  # best-effort: predictions use the fast weights when the Lookahead commit fails
             logger.warning("F-B: Lookahead commit_slow_to_fast failed; predictions use the fast weights (%s)", _lh_err, exc_info=True)
 
         # F-D fix: invalidate predict caches before reloading checkpoint

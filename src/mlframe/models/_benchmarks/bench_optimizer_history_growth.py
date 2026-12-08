@@ -1,6 +1,6 @@
 """Bench: concatenate-per-submit history growth vs capacity-doubling buffer.
 
-Models the submit_evaluations storage pattern in models/optimization.py: each submit appends a
+Models the submit_evaluations storage pattern in models/_optimization_search.py: each submit appends a
 small batch to a running (known_candidates, known_evaluations) history. The current code does
 np.concatenate([history, batch]) per submit -> O(n) copy each call -> O(n^2) over the run.
 
@@ -19,7 +19,7 @@ def run_concat(n_submits, batch):
     for _ in range(n_submits):
         nb = np.arange(batch)
         ne = np.random.random(batch)
-        kc = np.concatenate([kc, np.asarray(nb)]).astype(int)
+        kc = np.concatenate([kc, np.asarray(nb)])
         ke = np.concatenate([ke, np.asarray(ne)])
         # simulate per-iter read of the full history (model fit reshape)
         _ = kc.reshape(-1, 1)

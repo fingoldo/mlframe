@@ -75,11 +75,13 @@ def _load(name: str):
 
 
 def pick_one_se_max(curve: dict) -> int:
-    """``one_se_max`` (SE band) pick on ``{N: fold scores}`` -- the largest N whose mean >= best mean - std/sqrt(k) of the best N."""
+    """``one_se_max`` (SE band) pick on ``{N: fold scores}`` -- the largest N whose mean >= best mean - the production band half-width of the best N."""
+    from mlframe.feature_selection.wrappers.rfecv._one_se_band import band_half_width
+
     means = {n: float(np.nanmean(a)) for n, a in curve.items() if n > 0}
     best = max(means, key=lambda n: (means[n], n))
     a = curve[best]
-    thr = means[best] - float(np.nanstd(a)) / np.sqrt(max(int(np.isfinite(a).sum()), 1))
+    thr = means[best] - float(band_half_width(np.array([np.nanstd(a)]), np.array([max(int(np.isfinite(a).sum()), 1)]))[0])
     return int(max(n for n, m in means.items() if m >= thr))
 
 

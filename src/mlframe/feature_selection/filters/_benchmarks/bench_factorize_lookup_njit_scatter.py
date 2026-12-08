@@ -83,6 +83,8 @@ if __name__ == "__main__":
             old = _populate_numpy(fd, 0, 1, nba, nbb, cls)
             new = _populate_njit(fd, 0, 1, nba, nbb, cls)
             ident = np.array_equal(old, new)
+            if not ident:
+                raise AssertionError(f"njit scatter differs from the numpy path at n={n} nb=({nba},{nbb})")
             # warm njit already done above
             # simulate top_k_pairs calls per fit
             t_old = best_of(lambda: [_populate_numpy(fd, 0, 1, nba, nbb, cls) for _ in range(top_k)], 15)

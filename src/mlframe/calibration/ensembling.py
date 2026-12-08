@@ -242,10 +242,10 @@ def odds_ratio_combine(
         threshold sits above that band and only fires on members carrying near-duplicate signal.
     on_correlation_violation
         ``"warn"`` (default when triggered): emit a ``UserWarning`` and still return the ordinary log-odds
-        sum. ``"fallback"``: emit a ``UserWarning`` AND return an equal-weight log opinion pool instead
-        (``sigmoid(mean_i logit(p_i))``, i.e. the geometric mean of the member odds) — bounded amplification
+        sum. ``"fallback"``: emit a ``UserWarning`` AND return a log opinion pool instead: equal weights, or the supplied ``weights``
+        normalised to sum 1 (``sigmoid(mean_i logit(p_i))`` for equal weights, i.e. the geometric mean of the member odds) — bounded amplification
         that does not compound double-counted shared evidence the way an unbounded sum does. Ignored when
-        ``check_independence=False``.
+        ``check_independence=False``. Any other value raises ``ValueError``.
 
     prior
         Base rate P(y=1). Per-feature posteriors each already contain the prior, so the naive-Bayes combination is
@@ -267,6 +267,11 @@ def odds_ratio_combine(
         raise ValueError(f"odds_ratio_combine: member_probs must be 2D (n_samples, n_members); got shape {p.shape}")
     if p.shape[1] == 0:
         raise ValueError(f"odds_ratio_combine: member_probs has 0 members (shape {p.shape}); at least one member is required.")
+
+    if on_correlation_violation not in ("warn", "fallback"):
+        raise ValueError(f"odds_ratio_combine: on_correlation_violation must be 'warn' or 'fallback'; got {on_correlation_violation!r}")
+    if weights is not None and np.shape(weights) != (p.shape[1],):
+        raise ValueError(f"odds_ratio_combine: weights shape {np.shape(weights)} must equal (n_members,) = ({p.shape[1]},)")
 
     if check_independence and p.shape[1] >= 2:
         diag = member_residual_correlation(p, clip=clip)

@@ -69,7 +69,7 @@ def mutual_information_score(y: np.ndarray, y_preds: np.ndarray) -> float:
     from mlframe.feature_selection.filters.shared import ksg_mi_columns
 
     # the repository's own kernels give sklearn's estimate (scaling, Kraskov noise stream, radius); the seed is fixed, so the score is the same on every call
-    return float(ksg_mi_columns(y.reshape(-1, 1), np.asarray(y_preds).ravel(), discrete_target=False, n_neighbors=2, random_state=0)[0])
+    return float(ksg_mi_columns(np.asarray(y).reshape(-1, 1), np.asarray(y_preds).ravel(), discrete_target=False, n_neighbors=2, random_state=0)[0])
 
 
 def hyvarinen_score(y: np.ndarray, y_preds: np.ndarray) -> float:
@@ -231,8 +231,9 @@ def make_custom_calibration_plot(
                 title=title,
                 append=True,
                 nbins=nbins,
+                skip_plotting=skip_plotting,
             )
-    if skip_plotting:
+    if skip_plotting and fig is not None:
         plt.close(fig)
     return fig, metrics
 
@@ -307,6 +308,13 @@ def estimate_calibration_quality_binned(
     # (y_true, y_pred) and must not be cross-compared - compare only within one scheme.
     _metrics_to_show: "dict[str, Any]" = METRICS_TO_SHOW if metrics_to_show is None else metrics_to_show
     if indices is None:
+        # Rows without a finite prediction (or label) carry no reliability information: argsort would park NaN predictions in the top pocket and mix
+        # their labels into the highest-probability bin, so drop them before binning (bins are then equal-mass over the finite rows).
+        y_pred = np.asarray(y_pred)
+        y_true = np.asarray(y_true)
+        finite = np.isfinite(y_pred) & np.isfinite(y_true)
+        if not finite.all():
+            y_pred, y_true = y_pred[finite], y_true[finite]
         indices = np.argsort(y_pred)
     # With n_samples < nbins the equal-mass bin_size = s // nbins is 0, so every non-final pocket is an empty
     # slice and np.nanmean fills the (avg_x, avg_y) pairs with NaN -> silently NaN-laden ECE/CRPS. Cap nbins

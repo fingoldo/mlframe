@@ -18,6 +18,9 @@ from tests.training._fuzz_combo import AXES, _build_combo, build_frame_for_combo
 
 MRMR = pytest.importorskip("mlframe.feature_selection.filters.mrmr").MRMR
 
+_NO_DEADLINE_MINS = 24 * 60
+_SENSOR_NULL_PERMUTATIONS = 16
+
 
 def _combo(kind):
     """Builds a FuzzCombo with MRMR FE enabled and the given ratio/delta/diff engineering kind."""
@@ -56,7 +59,10 @@ def test_mrmr_fe_kind_emits_surviving_engineered_columns(kind, features_attr):
     X = df.drop(columns=[target_col])
     y = df[target_col].to_numpy()
 
-    kwargs = build_mrmr_kwargs(combo)
+    # The suite's default ``max_runtime_mins=1`` is a wall-clock deadline for the optional enrichment stages: on a machine where one fit takes longer (a cold JIT cache, a busy box) the deadline passes
+    # before grouped_delta / lagged_diff run and they emit nothing, whatever their wiring. This sensor asserts the wiring, not the speed, so the budget must not be able to expire.
+    # The honest family-wise null of the screen re-bins the pool under every one of its (default 999) shuffles: the sensor needs its code path, not its resolution.
+    kwargs = {**build_mrmr_kwargs(combo), "max_runtime_mins": _NO_DEADLINE_MINS, "screen_fdr_null_permutations": _SENSOR_NULL_PERMUTATIONS}
     sig = set(inspect.signature(MRMR.__init__).parameters)
     mrmr = MRMR(**{k: v for k, v in kwargs.items() if k in sig})
     mrmr.fit(X, y)

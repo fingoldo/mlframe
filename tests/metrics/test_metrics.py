@@ -1724,10 +1724,11 @@ class TestFastAucsOverallParity:
         """The empty-input early-return is the only branch that does NOT go through
         ``fast_aucs``; lock its contract."""
         from mlframe.metrics.core import fast_ice_only
+        from mlframe.metrics.calibration import ICE_UNCOMPUTABLE
 
         empty_y = np.array([], dtype=np.int8)
         empty_p = np.array([], dtype=np.float64)
-        assert fast_ice_only(y_true=empty_y, y_pred=empty_p) == 1.0
+        assert fast_ice_only(y_true=empty_y, y_pred=empty_p) == ICE_UNCOMPUTABLE
 
 
 try:

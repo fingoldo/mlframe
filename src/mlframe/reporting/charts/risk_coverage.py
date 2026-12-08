@@ -22,9 +22,8 @@ divided by the running count gives accuracy/error at every prefix in O(n). The s
 is O(n log n); the curve is O(n). For huge n the per-row curve is DECIMATED to <=2000
 plotted points (the AURC is still integrated on the full curve).
 
-cProfile (n=1e6, ``_benchmarks/profile_risk_coverage.py``): ~310 ms/call, of which the
-argsort is ~73% and the cumsum ~5%; the curve is argsort-bound as designed -- no
-actionable speedup beyond the sort floor.
+The tie-block means come from run boundaries of the already-sorted confidences (``flatnonzero`` +
+``np.add.reduceat``), so the argsort is the only O(n log n) step and the curve is argsort-bound.
 """
 
 from __future__ import annotations
@@ -180,8 +179,12 @@ def compute_risk_coverage(
     order = np.argsort(conf, kind="stable")[::-1]
     # Rows with the same confidence cannot be ranked against each other: each block takes its mean loss, so the curve does not depend on input row order
     # (binary confidence |p - 0.5| * 2 ties constantly, and misclassified rows placed last made the curve pessimistic or optimistic at will).
-    _, tie_block, tie_counts = np.unique(conf[order], return_inverse=True, return_counts=True)
-    loss_sorted = (np.bincount(tie_block, weights=loss[order]) / tie_counts)[tie_block]
+    # The confidences are already sorted, so tie blocks are the runs between value changes: O(n), no second sort.
+    conf_sorted = conf[order]
+    block_starts = np.concatenate(([0], np.flatnonzero(conf_sorted[1:] != conf_sorted[:-1]) + 1))
+    tie_counts = np.diff(np.append(block_starts, n))
+    block_means = np.add.reduceat(loss[order], block_starts) / tie_counts
+    loss_sorted = np.repeat(block_means, tie_counts)
     counts = np.arange(1, n + 1, dtype=np.float64)
     running_risk = np.cumsum(loss_sorted) / counts
     coverage = counts / n

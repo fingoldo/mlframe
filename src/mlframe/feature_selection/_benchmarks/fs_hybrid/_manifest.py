@@ -188,6 +188,19 @@ def load_manifest(results_path: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _missing_notes(manifest: Dict[str, Any], records: Sequence[Dict[str, Any]]) -> List[str]:
+    """Return notes for declared seeds, arms and scenarios that never appear in ``records`` (a run that stopped early)."""
+    notes: List[str] = []
+    axes = (("SEEDS", "dataset_seeds", "dataset_seed", int), ("ARMS", "arms", "arm", str), ("SCENARIOS", "scenarios", "scenario", str))
+    for label, manifest_key, record_key, cast_fn in axes:
+        declared = {cast_fn(v) for v in manifest.get(manifest_key, [])}
+        present = {cast_fn(r[record_key]) for r in records if record_key in r}
+        missing = sorted(declared - present)
+        if missing:
+            notes.append(f"MISSING {label}: {len(missing)} declared but never run ({missing[:8]}{'...' if len(missing) > 8 else ''})")
+    return notes
+
+
 def check_run_against_manifest(manifest: Optional[Dict[str, Any]], records: Sequence[Dict[str, Any]]) -> List[str]:
     """Return the notes a report must carry about how the run compares with what was declared.
 
@@ -217,6 +230,8 @@ def check_run_against_manifest(manifest: Optional[Dict[str, Any]], records: Sequ
     extra_scenarios = sorted(present_scenarios - declared_scenarios)
     if declared_scenarios and extra_scenarios:
         notes.append(f"UNDECLARED SCENARIOS: {extra_scenarios}")
+
+    notes.extend(_missing_notes(manifest, records))
 
     recorded_hash = manifest.get("preregistration_sha256")
     current_hash = _file_sha256(os.path.join(_repo_root(), _PREREG_RELATIVE))

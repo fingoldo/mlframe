@@ -13,6 +13,7 @@ import pandas as pd
 
 from mlframe.training._preprocessing_configs import PreprocessingExtensionsConfig
 from mlframe.training.pipeline._entity_time_composite_fe import apply_entity_time_composite_fe
+from mlframe.training.pipeline._benchmarks._bench_checks import assert_columns_added
 
 
 def _run(n_rows: int, n_groups: int):
@@ -26,7 +27,9 @@ def _run(n_rows: int, n_groups: int):
         }
     )
     cfg = PreprocessingExtensionsConfig(state_duration_columns=["state_col"], recency_aggregation_columns=["val_col"])
-    apply_entity_time_composite_fe(df, None, None, cfg, group_ids, ts, np.arange(n_rows), None, None, verbose=0)
+    n_cols_before = df.shape[1]
+    result = apply_entity_time_composite_fe(df, None, None, cfg, group_ids, ts, np.arange(n_rows), None, None, verbose=0)
+    assert_columns_added(result, n_cols_before, "entity_time")
 
 
 if __name__ == "__main__":

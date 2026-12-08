@@ -355,8 +355,8 @@ def _pair_su_sotoca_membership(state: DCDState, a: int, b: int, fd: np.ndarray, 
 def pair_su(state: DCDState, a: int, b: int, entropy_cache: Optional[dict] = None, factors_data: Optional[np.ndarray]=None, factors_nbins: Optional[np.ndarray]=None, dtype: type=np.int32) -> float:
     """Cached symmetric-uncertainty between columns ``a`` and ``b``.
 
-    Returns SU(X_a, X_b) in [0, 1] under ``distance='su'`` (default). For ``distance='vi'`` returns ``1 - VI/log(2*n_bins)``
-    to remain bounded; for ``'sotoca_pla'`` the target-aware Sotoca-Pla 2010 distance. ``distance='auto'`` returns
+    Returns SU(X_a, X_b) in [0, 1] under ``distance='su'`` (default). For ``distance='vi'`` returns ``1 - VI/log(K_a * K_b)``
+    (clamped to [0, 1]); for ``'sotoca_pla'`` it deliberately returns the UNSUPERVISED SU (leakage firewall: a target-aware distance must not choose the support). ``distance='auto'`` returns
     ``max(SU, VI_sim)`` per pair - linear-friendly duplicates (SU strong) and non-linear functional equivalences (VI
     tighter), at the cost of one extra MI computation per pair. Cache key: ``(min(a,b), max(a,b))`` (4x cheaper than a
     frozenset). Foreign ``factors_*`` overrides are scored on a scratch copy (``_is_foreign``); no matrix gives NaN.

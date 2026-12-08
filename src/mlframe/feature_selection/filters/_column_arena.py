@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+import weakref
 from typing import Any, Iterable, Iterator, Sequence
 
 import numpy as np
@@ -24,6 +25,14 @@ def _remove_quietly(path: str) -> None:
         os.remove(path)
     except OSError:
         pass
+
+
+def _release_arena(chunks: "list[np.ndarray]", files: "list[str]") -> None:
+    """Drop the chunk mappings, then delete the memmap files; shared by ``close`` and the finalizer of an arena dropped without ``close``."""
+    chunks.clear()
+    for path in files:
+        _remove_quietly(path)
+    files.clear()
 
 
 class ColumnArena:
@@ -41,6 +50,8 @@ class ColumnArena:
         self._pending: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         self._files: list[str] = []
+        # An arena abandoned without ``close()`` (or alive at interpreter exit) still removes its memmap files; the finalizer holds the lists, never ``self``.
+        self._finalizer = weakref.finalize(self, _release_arena, self._chunks, self._files)
 
     def _settle(self, name: "str | None" = None) -> None:
         """Block until the named column (default: every column) is fully written; a slot is published before its data, so readers must not trust ``_slot`` alone."""
@@ -161,11 +172,8 @@ class ColumnArena:
 
     def close(self) -> None:
         """Release the chunks and delete the memmap files."""
-        self._chunks.clear()
         self._slot.clear()
-        for path in self._files:
-            _remove_quietly(path)
-        self._files.clear()
+        self._finalizer()
 
     def __enter__(self) -> "ColumnArena":
         return self

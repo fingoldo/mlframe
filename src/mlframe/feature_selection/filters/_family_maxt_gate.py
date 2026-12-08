@@ -26,6 +26,7 @@ from ._numba_utils_shuffle import bounded, next_state, seed_state
 from mlframe.feature_selection.filters._family_columns_dedupe import unique_columns
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+import numba
 from numba import njit, prange
 
 from ._family_codes_njit import quantile_codes_block
@@ -251,6 +252,29 @@ def _fill_permutations(idx: np.ndarray, base_seed: int) -> None:
             tmp = idx[r, i]
             idx[r, i] = idx[r, j]
             idx[r, j] = tmp
+
+
+def _fill_permutations_numpy(idx: np.ndarray, base_seed: int) -> None:
+    """The NumPy twin of ``_fill_permutations``: the same splitmix64-seeded xorshift Fisher-Yates, with every row stepped at once (row ``r`` is seeded ``base_seed + r``), so the interpreter pays ``n`` vectorised steps instead of ``m * n`` scalar ones. Bit-equal to the loop."""
+    m, n = idx.shape
+    if m == 0 or n == 0:
+        return
+    u = np.uint64
+    z = np.arange(m, dtype=np.uint64) + u(base_seed) + u(0x9E3779B97F4A7C15)
+    z = (z ^ (z >> u(30))) * u(0xBF58476D1CE4E5B9)
+    z = (z ^ (z >> u(27))) * u(0x94D049BB133111EB)
+    x = z ^ (z >> u(31))
+    x[x == 0] = 1
+    idx[:] = np.arange(n, dtype=idx.dtype)
+    rows = np.arange(m)
+    for i in range(n - 1, 0, -1):
+        x ^= x >> u(12)
+        x ^= x << u(25)
+        x ^= x >> u(27)
+        j = ((((x * u(2685821657736338717)) >> u(32)) * u(i + 1)) >> u(32)).astype(np.intp)
+        at_i = idx[:, i].copy()
+        idx[:, i] = idx[rows, j]
+        idx[rows, j] = at_i
 
 
 def _release_perm_block_cache() -> int:
@@ -964,6 +988,11 @@ def family_pass_batches(
     with parallel_kernel_entry():
         observed = mi_all_columns_njit(cols, n_x, y, n_y)
     return _family_flags(cols, n_x, y, n_y, observed, np.cumsum([0, *widths]), alpha, n_perm, seed, decide)
+
+
+if numba.config.DISABLE_JIT:  # the interpreter runs the per-row loop at Python speed (a 20000-row, 1000-permutation block is ~20 million scalar steps): the vectorised twin takes its name
+    _fill_permutations_loop = _fill_permutations
+    _fill_permutations = _fill_permutations_numpy
 
 
 __all__ = [

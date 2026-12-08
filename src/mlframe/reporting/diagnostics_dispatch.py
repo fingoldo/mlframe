@@ -82,6 +82,23 @@ def _png_path(base: str) -> str:
     return resolve_output_path(base, "matplotlib", "png")
 
 
+def _matplotlib_base(base: str) -> str:
+    """``base`` under the active layout WITHOUT an extension, so the shap savers pick the formats the DSL asks for."""
+    return os.path.splitext(_png_path(base))[0]
+
+
+def _wants_matplotlib(plot_outputs: Optional[str]) -> bool:
+    """True when the plot-output DSL has a matplotlib clause (the shap panels are matplotlib-native; plotly-only runs skip them)."""
+    from mlframe.reporting.output import parse_plot_output_dsl
+
+    try:
+        spec = parse_plot_output_dsl(plot_outputs or "")
+    except ValueError as exc:
+        logger.warning("plot_outputs %r is not a valid plot-output DSL (%s); matplotlib shap panels are skipped", plot_outputs, exc)
+        return False
+    return any(str(backend).lower() == "matplotlib" for backend, _ in spec.backends)
+
+
 def _save_figure(fig, plot_outputs: str, base_path: str) -> Optional[bool]:
     """Save a raw matplotlib Figure (builders that emit a Figure, not a FigureSpec) to ``base_path.png`` when png is requested.
 
@@ -276,7 +293,7 @@ def _render_split_error_diagnostics(
 
     yt = np.asarray(y_true).ravel()
     yp = np.asarray(y_pred).ravel()
-    n = min(len(yt), _row_count(df))
+    n = min(len(yt), len(yp), _row_count(df))
     if n == 0:
         return out
     yt, yp = yt[:n], yp[:n]
@@ -291,7 +308,12 @@ def _render_split_error_diagnostics(
     # Shared with the slice-finder diagnostic, which a report runs on the same frame, targets and seed
     # immediately afterwards and which prepared all of this a second time -- including the densify inside
     # its builder, 0.29 s on 100k x 200 all-numeric and 2.55 s with twenty object columns.
-    loss, sample_idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
+    try:
+        loss, sample_idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
+    except Exception:
+        logger.exception("diagnostics_dispatch: error-diagnostic input preparation failed; continuing.")
+        _record(charts, "weak_segments", False)
+        return out
     ts_arg = _timestamps_for_diagnostics(timestamps, n, sample_idx)
     try:
         wk = worst_k_table(
@@ -658,8 +680,8 @@ def render_slice_finder_diagnostic(
 
     # Same prepared inputs the split-error diagnostic used, reused rather than rebuilt -- see
     # ``_prepared_error_inputs``.
-    _, idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
     try:
+        _, idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
         res = find_weak_slices(
             sub_df, yt[idx], yp[idx], task=task, feature_names=names, seed=seed, feature_matrix=dense,
         )
@@ -821,10 +843,12 @@ def render_shap_diagnostic(
         return False
     if not is_tree_model(model) and not allow_kernel:
         return False
+    if not _wants_matplotlib(plot_outputs):
+        return False
     try:
         res = shap_summary_and_dependence(
             model, df, feature_names=list(feature_names) if feature_names else None,
-            max_rows=max_rows, top_k=top_k, plot_file=_png_path(base_path + "_shap"),
+            max_rows=max_rows, top_k=top_k, plot_file=_matplotlib_base(base_path + "_shap"),
             plot_outputs=plot_outputs, allow_kernel=allow_kernel, seed=seed, plot_dpi=plot_dpi,
         )
         ok = bool(res.paths) and res.skipped is None
@@ -861,12 +885,12 @@ def render_shap_interactions_diagnostic(
     except Exception:
         logger.debug("diagnostics_dispatch: shap unavailable; skipping shap interactions.", exc_info=True)
         return False
-    if not is_tree_model(model):
+    if not is_tree_model(model) or not _wants_matplotlib(plot_outputs):
         return False
     try:
         res = shap_interaction_summary(
             model, df, feature_names=list(feature_names) if feature_names else None,
-            max_rows=max_rows, top_pairs=top_pairs, plot_file=_png_path(base_path + "_shap_interactions"),
+            max_rows=max_rows, top_pairs=top_pairs, plot_file=_matplotlib_base(base_path + "_shap_interactions"),
             plot_outputs=plot_outputs, seed=seed,
         )
         ok = bool(res.paths) and res.skipped is None
@@ -905,12 +929,12 @@ def render_shap_per_instance_diagnostic(
     except Exception:
         logger.debug("diagnostics_dispatch: shap unavailable; skipping shap per-instance.", exc_info=True)
         return False
-    if not is_tree_model(model):
+    if not is_tree_model(model) or not _wants_matplotlib(plot_outputs):
         return False
     try:
         res = shap_worst_errors_explanation(
             model, df, y_true, y_score, feature_names=list(feature_names) if feature_names else None,
-            k=k, max_explain_rows=max_explain_rows, plot_file=_png_path(base_path + "_shap_per_instance"),
+            k=k, max_explain_rows=max_explain_rows, plot_file=_matplotlib_base(base_path + "_shap_per_instance"),
             plot_outputs=plot_outputs, seed=seed,
         )
         ok = bool(res.paths) and res.skipped is None

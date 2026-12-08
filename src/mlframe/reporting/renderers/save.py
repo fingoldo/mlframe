@@ -90,11 +90,9 @@ def use_format_subfolders() -> bool:
         return bool(override)
     env = os.environ.get("MLFRAME_PLOT_FORMAT_SUBFOLDERS")
     if env is not None:
-        env_lo = env.strip().lower()
-        if env_lo in ("1", "true", "yes", "on"):
-            return True
-        if env_lo in ("0", "false", "no", "off"):
-            return False
+        parsed = _parse_inline_env(env)
+        if parsed is not None:
+            return parsed
     return _FORMAT_SUBFOLDERS_DEFAULT
 
 
@@ -168,14 +166,28 @@ def reset_render_failure_stats() -> None:
     _RENDER_EXCEPTION_COUNT = 0
 
 
+_RENDER_STATS_LOCK = threading.Lock()
+
+
+def _parse_inline_env(value: str) -> bool | None:
+    """Parse a ``MLFRAME_PLOT_INLINE_DISPLAY`` value: True for 1/true/yes/y/on, False for 0/false/no/n/off, None when unrecognised."""
+    norm = value.strip().lower()
+    if norm in ("1", "true", "yes", "y", "on"):
+        return True
+    if norm in ("0", "false", "no", "n", "off"):
+        return False
+    return None
+
+
 def _record_render_failure(timed_out: bool) -> None:
     """Increment the shared failure counters for one dropped chart, bucketing into the timeout or exception sub-count depending on how the backend thread failed."""
     global _RENDER_FAILURE_COUNT, _RENDER_TIMEOUT_COUNT, _RENDER_EXCEPTION_COUNT
-    _RENDER_FAILURE_COUNT += 1
-    if timed_out:
-        _RENDER_TIMEOUT_COUNT += 1
-    else:
-        _RENDER_EXCEPTION_COUNT += 1
+    with _RENDER_STATS_LOCK:
+        _RENDER_FAILURE_COUNT += 1
+        if timed_out:
+            _RENDER_TIMEOUT_COUNT += 1
+        else:
+            _RENDER_EXCEPTION_COUNT += 1
 
 
 def detect_interactive_session() -> bool:
@@ -183,8 +195,8 @@ def detect_interactive_session() -> bool:
 
     Resolution order:
     1. ``MLFRAME_PLOT_INLINE_DISPLAY`` env var, if set — explicit override.
-       Truthy (``1`` / ``true`` / ``yes`` / ``on``) → True; falsy
-       (``0`` / ``false`` / ``no`` / ``off``) → False. Case-insensitive.
+       Truthy (``1`` / ``true`` / ``yes`` / ``y`` / ``on``) → True; falsy
+       (``0`` / ``false`` / ``no`` / ``n`` / ``off``) → False. Case-insensitive.
        Useful for batch jupyter runs (papermill, nbconvert, scheduled
        notebooks) that want save-only despite ``__IPYTHON__`` being set,
        or for non-standard runtimes where auto-detection misfires.
@@ -202,11 +214,9 @@ def detect_interactive_session() -> bool:
         return bool(_override)
     env = os.environ.get("MLFRAME_PLOT_INLINE_DISPLAY")
     if env is not None:
-        env_lo = env.strip().lower()
-        if env_lo in ("1", "true", "yes", "on"):
-            return True
-        if env_lo in ("0", "false", "no", "off"):
-            return False
+        parsed = _parse_inline_env(env)
+        if parsed is not None:
+            return parsed
         # Unrecognized value falls through to auto-detect rather than
         # silently treating as True — operator typo shouldn't accidentally
         # force inline display.
@@ -256,13 +266,8 @@ def get_inline_display_mode() -> bool | None:
     _val = os.environ.get("MLFRAME_PLOT_INLINE_DISPLAY")
     if _val is None:
         return None
-    _norm = _val.strip().lower()
-    if _norm in ("1", "true", "yes", "y", "on"):
-        return True
-    if _norm in ("0", "false", "no", "n", "off"):
-        return False
-    # Unrecognised env value -> treat as unset.
-    return None
+    # Unrecognised env value -> None (treated as unset).
+    return _parse_inline_env(_val)
 
 
 # Per-backend wait in ``render_and_save``'s multi-backend path; past it the render thread is abandoned.

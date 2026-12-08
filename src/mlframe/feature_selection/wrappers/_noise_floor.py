@@ -72,12 +72,13 @@ def noise_floor_plateau(n_grid: Sequence[int], real_curve: np.ndarray, perm_curv
         # dispatches per i with a single call. Bit-identical (same draws, same pct, same default linear interpolation).
         rg_all = real_curve[i + 1 :] - real_curve[i]
         env_all = np.percentile(perm_curves[:, i + 1 :] - perm_curves[:, i : i + 1], pct, axis=0)
-        excess = rg_all - env_all
+        # A NaN excess (failed CV fold) must not win the argmax nor read as "no remaining gain": rank it last.
+        excess = np.nan_to_num(rg_all - env_all, nan=-np.inf)
         k = int(np.argmax(excess))
         best_excess = float(excess[k])
         remaining_gain[i] = float(rg_all[k])
         remaining_env[i] = float(env_all[k])
-        if best_excess <= 0 and not found:
+        if best_excess <= 0 and not found and np.isfinite(real_curve[i]):
             star_idx = i
             found = True
     return n_grid[star_idx], star_idx, remaining_gain, remaining_env
@@ -97,9 +98,11 @@ def noise_floor_band(n_grid: Sequence[int], real_curve: np.ndarray, perm_curves:
     n_grid = list(n_grid)
     real_curve = np.asarray(real_curve, dtype=float)
     perm_curves = np.atleast_2d(np.asarray(perm_curves, dtype=float))
-    k = int(np.argmax(real_curve))
-    gap = perm_curves.max(axis=1) - perm_curves[:, k]
-    tol = float(np.percentile(gap, pct))
+    if not np.isfinite(real_curve).any():
+        raise ValueError("noise_floor_band: real_curve has no finite score (every CV fold failed)")
+    k = int(np.nanargmax(real_curve))
+    gap = np.nanmax(perm_curves, axis=1) - perm_curves[:, k]
+    tol = float(np.nanpercentile(gap, pct))
     for i, n in enumerate(n_grid):
         if real_curve[i] >= real_curve[k] - tol:
             return int(n)
@@ -239,6 +242,8 @@ def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | n
         n_grid = _default_grid(len(ranking))
     else:
         n_grid = sorted({int(n) for n in n_grid if 1 <= int(n) <= len(ranking)})
+        if not n_grid:
+            raise ValueError(f"select_features_noise_floor: n_grid has no entry within [1, {len(ranking)}] (the ranking length)")
     y_arr = y.values if hasattr(y, "values") else np.asarray(y)
     task, scoring = _infer_task_scoring(y_arr)
     if isinstance(cv, int):
@@ -253,15 +258,6 @@ def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | n
         raise ValueError(f"select_features_noise_floor: stop_rule must be 'band' or 'plateau', got {stop_rule!r}")
     if rerank not in ("permutation", "none"):
         raise ValueError(f"select_features_noise_floor: rerank must be 'permutation' or 'none', got {rerank!r}")
-    do_rerank = rerank == "permutation"
-    real_curve = cv_curve(estimator_factory, X, y, ranking, n_grid, splitter, permute=False, scoring=scoring)
-    perm_mean, perm_curves = cv_curve(estimator_factory, X, y, ranking, n_grid, splitter,
-                                      permute=True, n_perm=n_perm, base_seed=100 + random_state, scoring=scoring,
-                                      rerank_rows=_RERANK_MAX_ROWS if do_rerank else None)
-    if stop_rule == "band":
-        n_star = noise_floor_band(n_grid, real_curve, perm_curves, pct=pct)
-    else:
-        n_star, _, _, _ = noise_floor_plateau(n_grid, real_curve, perm_curves, pct=pct)
     # The envelope at each grid point is the ``pct`` percentile of ``n_perm`` permuted incremental gains. With a tiny
     # n_perm the percentile is a high-variance extreme order statistic (n_perm=3 makes the 95th pct literally the MAX of
     # 3 draws), so the floor jumps around with the seed and is anti-conservative. n_perm must be large enough that the
@@ -274,4 +270,13 @@ def select_features_noise_floor(estimator_factory: Callable, X: pd.DataFrame | n
             "degenerates to an extreme order statistic); use >=%d (>=50 recommended) for a low-variance envelope.",
             n_perm, pct, max(min_perm, 50),
         )
+    do_rerank = rerank == "permutation"
+    real_curve = cv_curve(estimator_factory, X, y, ranking, n_grid, splitter, permute=False, scoring=scoring)
+    perm_mean, perm_curves = cv_curve(estimator_factory, X, y, ranking, n_grid, splitter,
+                                      permute=True, n_perm=n_perm, base_seed=100 + random_state, scoring=scoring,
+                                      rerank_rows=_RERANK_MAX_ROWS if do_rerank else None)
+    if stop_rule == "band":
+        n_star = noise_floor_band(n_grid, real_curve, perm_curves, pct=pct)
+    else:
+        n_star, _, _, _ = noise_floor_plateau(n_grid, real_curve, perm_curves, pct=pct)
     return dict(selected=ranking[:n_star], n_star=int(n_star), n_grid=n_grid, real_curve=real_curve, perm_mean=perm_mean)

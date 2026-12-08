@@ -13,6 +13,7 @@ import math
 import os
 
 import numpy as np
+from numba import config as numba_config
 from numba import njit, prange
 
 
@@ -34,28 +35,38 @@ def _radix_pass_8bit(src: np.ndarray, dst: np.ndarray, cnt: np.ndarray, shift: i
         cnt[b] += 1
 
 
-@njit(nogil=True, cache=True)
-def _radix_sort_f32(col: np.ndarray, keys: np.ndarray, tmp: np.ndarray, cnt: np.ndarray) -> None:
-    """Sort the NaN-free float32 vector ``col`` in place (ascending). ``keys``/``tmp`` are uint32 scratch of ``col``'s length, ``cnt`` an
-    int64 scratch of 256. The float bits are mapped to order-preserving unsigned keys (flip all bits for negatives, set the sign bit for
-    non-negatives), sorted by four LSD passes of 8 bits (an even count, so the result is back in ``keys``), and mapped back."""
-    n = col.shape[0]
-    u = col.view(np.uint32)
-    for i in range(n):
-        x = u[i]
-        if x & 0x80000000:
-            keys[i] = ~x
-        else:
-            keys[i] = x | 0x80000000
-    for shift in range(0, 32, 16):
-        _radix_pass_8bit(keys, tmp, cnt, shift, n)
-        _radix_pass_8bit(tmp, keys, cnt, shift + 8, n)
-    for i in range(n):
-        x = keys[i]
-        if x & 0x80000000:
-            u[i] = x & 0x7FFFFFFF
-        else:
-            u[i] = ~x
+def _radix_sort_f32_numpy(col: np.ndarray, keys: np.ndarray, tmp: np.ndarray, cnt: np.ndarray) -> None:
+    """:func:`_radix_sort_f32` for ``NUMBA_DISABLE_JIT=1``: the same ascending in-place sort, via numpy's sort (the element loops would run in Python).
+    Values are identical; only the sign of an exact zero may differ, which compares equal (see the module docstring)."""
+    col.sort(kind="stable")
+
+
+if numba_config.DISABLE_JIT:
+    _radix_sort_f32 = _radix_sort_f32_numpy
+else:
+
+    @njit(nogil=True, cache=True)
+    def _radix_sort_f32(col: np.ndarray, keys: np.ndarray, tmp: np.ndarray, cnt: np.ndarray) -> None:
+        """Sort the NaN-free float32 vector ``col`` in place (ascending). ``keys``/``tmp`` are uint32 scratch of ``col``'s length, ``cnt`` an
+        int64 scratch of 256. The float bits are mapped to order-preserving unsigned keys (flip all bits for negatives, set the sign bit for
+        non-negatives), sorted by four LSD passes of 8 bits (an even count, so the result is back in ``keys``), and mapped back."""
+        n = col.shape[0]
+        u = col.view(np.uint32)
+        for i in range(n):
+            x = u[i]
+            if x & 0x80000000:
+                keys[i] = ~x
+            else:
+                keys[i] = x | 0x80000000
+        for shift in range(0, 32, 16):
+            _radix_pass_8bit(keys, tmp, cnt, shift, n)
+            _radix_pass_8bit(tmp, keys, cnt, shift + 8, n)
+        for i in range(n):
+            x = keys[i]
+            if x & 0x80000000:
+                u[i] = x & 0x7FFFFFFF
+            else:
+                u[i] = ~x
 
 
 @njit(nogil=True, cache=True)
@@ -228,10 +239,14 @@ def unique_with_counts(values: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
     if values.dtype == np.float32 and values.ndim == 1 and values.size >= _UNIQUE_COUNTS_MIN_SIZE:
         radix: "tuple[np.ndarray, np.ndarray]" = _unique_counts_f32_njit(np.ascontiguousarray(values))
         return radix
-    if values.dtype == np.float64 and values.ndim == 1 and values.size >= _UNIQUE_COUNTS_MIN_SIZE and not np.isnan(values).any():  # Intentional float64: the engineered-column dtype
+    if (
+        values.dtype == np.float64 and values.ndim == 1 and values.size >= _UNIQUE_COUNTS_MIN_SIZE and not np.isnan(values).any()
+    ):  # Intentional float64: the engineered-column dtype
         x64 = np.ascontiguousarray(values)
         if x64.size >= _NARROW_UNIQUE_MIN_SIZE:
-            exact, narrow = _f64_as_f32_njit(x64)  # a float32 column held in double precision sorts on 4-byte keys: half the radix passes, the same values, counts and zero signs
+            exact, narrow = _f64_as_f32_njit(
+                x64
+            )  # a float32 column held in double precision sorts on 4-byte keys: half the radix passes, the same values, counts and zero signs
             if exact:
                 vals32, counts32 = _unique_counts_f32_njit(narrow)
                 return vals32.astype(np.float64), counts32  # Intentional float64: the distinct values in the dtype of the input
@@ -252,7 +267,9 @@ def _sorted_quantiles_f32_njit(x: np.ndarray, quantiles: np.ndarray) -> np.ndarr
     tmp = np.empty(n, dtype=np.uint32)
     cnt = np.empty(256, dtype=np.int64)
     _radix_sort_f32(col, keys, tmp, cnt)
-    out = np.empty(quantiles.shape[0], dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
+    out = np.empty(
+        quantiles.shape[0], dtype=np.float64
+    )  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for qi in range(quantiles.shape[0]):
         v = quantiles[qi] * (n - 1)
         lo = math.floor(v)
@@ -274,7 +291,9 @@ def _sorted_quantiles_f32_njit(x: np.ndarray, quantiles: np.ndarray) -> np.ndarr
 def _quantiles_of_sorted_njit(xs: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
     """:func:`_sorted_quantiles_f32_njit` for a vector that is already sorted ascending (any float width): numpy's linear quantile with its double precision ``_lerp``, no sort."""
     n = xs.shape[0]
-    out = np.empty(quantiles.shape[0], dtype=np.float64)  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
+    out = np.empty(
+        quantiles.shape[0], dtype=np.float64
+    )  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for qi in range(quantiles.shape[0]):
         v = quantiles[qi] * (n - 1)
         lo = math.floor(v)
@@ -311,7 +330,9 @@ def radix_sorted_f32(values: np.ndarray) -> np.ndarray:
 
 def quantiles_of_sorted(xs: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
     """Float64 quantiles (fractions in ``[0, 1]``) of a NaN-free vector already sorted ascending, as ``np.quantile`` gives them (method ``linear``)."""
-    found: np.ndarray = _quantiles_of_sorted_njit(np.ascontiguousarray(xs), np.ascontiguousarray(quantiles, dtype=np.float64))  # Intentional float64: statistic / reference vector in double precision
+    found: np.ndarray = _quantiles_of_sorted_njit(
+        np.ascontiguousarray(xs), np.ascontiguousarray(quantiles, dtype=np.float64)
+    )  # Intentional float64: statistic / reference vector in double precision
     return found
 
 
@@ -319,10 +340,13 @@ def sorted_quantiles(values: np.ndarray, quantiles: np.ndarray) -> "np.ndarray |
     """Float64 quantiles (fractions in ``[0, 1]``) of a large NaN-free float32 vector by the radix route, or ``None`` when it does not apply (another dtype, a small vector): the caller then uses numpy.
 
     A double-precision vector whose values are all exactly float32 (a float32 column widened, the form the edge search reads its columns in) takes the same route on its narrowed copy: the order statistics
-    and their interpolation are those of the widened values, so the edges are the ones ``np.percentile`` gives (about 15 ms of partition for 300000 values against 3 ms of radix sort)."""
+    and their interpolation are those of the widened values, so the edges are the ones ``np.percentile`` gives (about 15 ms of partition for 300000 values against 3 ms of radix sort).
+    """
     if values.ndim != 1 or values.size < _UNIQUE_COUNTS_MIN_SIZE:
         return None
-    q64 = np.ascontiguousarray(quantiles, dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
+    q64 = np.ascontiguousarray(
+        quantiles, dtype=np.float64
+    )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     if values.dtype == np.float32:
         found: np.ndarray = _sorted_quantiles_f32_njit(np.ascontiguousarray(values), q64)
         return found
@@ -378,7 +402,8 @@ def _quantiles_from_runs_njit(uniq: np.ndarray, counts: np.ndarray, quantiles: n
 
 def quantiles_from_runs(uniq: np.ndarray, counts: np.ndarray, quantiles: np.ndarray) -> "np.ndarray | None":
     """Double-precision quantiles (fractions in ``[0, 1]``) of the NaN-free vector whose ascending distinct values are ``uniq`` with ``counts``: the order statistics come off the cumulative counts, so a column whose
-    distinct values and counts are known (the edge search computes them for every column) is not sorted a second time. ``None`` when there is nothing to read (no runs, or counts that do not add up)."""
+    distinct values and counts are known (the edge search computes them for every column) is not sorted a second time. ``None`` when there is nothing to read (no runs, or counts that do not add up).
+    """
     if uniq.ndim != 1 or uniq.shape[0] == 0 or uniq.shape[0] != counts.shape[0] or uniq.dtype.kind != "f":
         return None
     q64 = np.ascontiguousarray(quantiles, dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision
@@ -597,7 +622,9 @@ def sort_xy(x: np.ndarray, y: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | No
     if x.dtype == np.float64 and x.ndim == 1 and x.size >= _UNIQUE_COUNTS_MIN_SIZE and y.ndim == 1 and y.shape[0] == x.shape[0] and y.dtype.kind in "iu" and not np.isnan(x).any():  # Intentional float64: the engineered-column dtype
         x64 = _unsigned_zeros(x)
         if _pairs_route_enabled():
-            exact, x32 = _f64_as_f32_njit(x64)  # a float32 column held in double precision (the usual FE frame) sorts on 4-byte keys: the same order and the same widened values
+            exact, x32 = _f64_as_f32_njit(
+                x64
+            )  # a float32 column held in double precision (the usual FE frame) sorts on 4-byte keys: the same order and the same widened values
             if exact:
                 narrow: "tuple[np.ndarray, np.ndarray]" = _sort_xy_pairs_f32_njit(x32, np.ascontiguousarray(y))
                 return narrow
@@ -656,7 +683,8 @@ def _quantile_edges_2d_radix_tiled_njit(arr2d: np.ndarray, quantiles: np.ndarray
     with row-contiguous reads (``arr2d[r, j0:j1]`` is one cache line run), then radix-sorts each column of the tile in place. The
     per-column gather from the C-ordered buffer otherwise costs one cache miss per element.
 
-    ``tile_cols`` is the tile width (columns are independent, so it changes the schedule and never an edge): see :func:`tile_cols_for`, which narrows it so that every thread gets a tile."""
+    ``tile_cols`` is the tile width (columns are independent, so it changes the schedule and never an edge): see :func:`tile_cols_for`, which narrows it so that every thread gets a tile.
+    """
     n_rows = arr2d.shape[0]
     n_cols = arr2d.shape[1]
     n_q = quantiles.shape[0]

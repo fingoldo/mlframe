@@ -114,6 +114,33 @@ def _rank_pairs(mat: np.ndarray, names: Sequence[str], top_pairs: int) -> Tuple[
     return pairs, pnames, strengths[order]
 
 
+def _sampled_interaction_matrix(model: Any, carrier: Any, n: int, max_rows: int, seed: int) -> np.ndarray:
+    """Mean |SHAP interaction| matrix over a bounded, tail-preserving row sample of ``carrier`` (no figure is built)."""
+    cap = min(int(max_rows), n)
+    # Score a bounded random pool, not all n rows, to find the tail rows worth keeping (audit 38-F9).
+    pool_idx, proxy = _pooled_score_proxy(model, carrier, n, cap, seed)
+    idx = pool_idx[subsample_preserving_extremes(
+        np.arange(pool_idx.size), sample_size=min(cap, pool_idx.size), extreme_values=proxy, k_extremes=_K_EXTREMES, rng=seed,
+    )]
+    return _mean_abs_interaction(model, _row_subset(carrier, idx))
+
+
+def interaction_matrix(model: Any, X: Any, *, max_rows: int = DEFAULT_MAX_ROWS, seed: int = 0) -> Optional[np.ndarray]:
+    """Compute-only twin of :func:`shap_interaction_summary`: the (F, F) mean |interaction| matrix, no figures rendered.
+
+    Returns ``None`` where the summary would be skipped (fewer than 2 features or no rows, non-tree model,
+    multi-output CatBoost, CatBoost embedding features).
+    """
+    import shap  # noqa: F401  required dep; let ImportError surface to the caller
+
+    carrier, _names = _carrier_and_names(X, None)
+    _shape = shape_of(carrier)
+    n, f = (int(_shape[0]), int(_shape[1]) if len(_shape) > 1 else 1)
+    if n == 0 or f < 2 or not is_tree_model(model) or _is_multi_output_catboost(model) or _model_has_catboost_embedding_features(model):
+        return None
+    return _sampled_interaction_matrix(model, carrier, n, max_rows, seed)
+
+
 def shap_interaction_summary(
     model: Any,
     X: Any,
@@ -156,15 +183,7 @@ def shap_interaction_summary(
         # tree_shap.shap_interaction_values rebuilds a Pool with cat_features only; embedding features reach CatBoost as numeric (native-crash class, 38-F11).
         return _skipped_interactions("CatBoost model has embedding_features: the interaction Pool rebuild drops them and can crash the process", plot_file, plot_outputs)
 
-    cap = min(int(max_rows), n)
-    # Score a bounded random pool, not all n rows, to find the tail rows worth keeping (audit 38-F9).
-    pool_idx, proxy = _pooled_score_proxy(model, carrier, n, cap, seed)
-    idx = pool_idx[subsample_preserving_extremes(
-        np.arange(pool_idx.size), sample_size=min(cap, pool_idx.size), extreme_values=proxy, k_extremes=_K_EXTREMES, rng=seed,
-    )]
-    X_sample = _row_subset(carrier, idx)
-
-    mat = _mean_abs_interaction(model, X_sample)
+    mat = _sampled_interaction_matrix(model, carrier, n, max_rows, seed)
     _pairs, pair_names, pair_strength = _rank_pairs(mat, names, top_pairs)
 
     if plt is None:
@@ -240,5 +259,6 @@ __all__ = [
     "DEFAULT_MAX_ROWS",
     "DEFAULT_TOP_PAIRS",
     "ShapInteractionResult",
+    "interaction_matrix",
     "shap_interaction_summary",
 ]

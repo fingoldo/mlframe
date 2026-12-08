@@ -375,6 +375,8 @@ def fast_mase(
     NaN when the training series has no signal to scale by
     (``y_train`` shorter than seasonality, or constant).
     """
+    if int(seasonality) < 1:
+        raise ValueError(f"fast_mase: seasonality must be >= 1, got {seasonality}.")
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)

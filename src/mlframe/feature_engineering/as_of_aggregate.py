@@ -9,7 +9,7 @@ itself a column (each entity/row can have its own cutoff) or globally when it's 
 """
 from __future__ import annotations
 
-from typing import Dict, Sequence, Union, Optional
+from typing import Dict, Sequence, Optional
 
 import numpy as np
 import pandas as pd
@@ -54,7 +54,7 @@ def leakage_safe_aggregate(
     history_df: pd.DataFrame,
     entity_col: str,
     time_col: str,
-    as_of: Union[str, pd.DataFrame],
+    as_of: pd.DataFrame,
     agg_funcs: Dict[str, Sequence[str]],
     query_entity_col: Optional[str] = None,
 ) -> pd.DataFrame:

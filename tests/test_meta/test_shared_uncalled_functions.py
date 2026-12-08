@@ -79,6 +79,9 @@ _PUBLIC_API = {
     # public DTW backend chooser; mlframe.signal re-exports only stdlib signal (name-shadow guard), so the surface is mlframe.signal.dtw, covered by
     # tests/signal_tests/test_dtw.py
     "dtw_dispatch",
+    # exported through the decision_curve module __all__ and the charts package re-export: the net-benefit curve and the row count it scores, covered by test_charts_decision_curve.py
+    "compute_net_benefit",
+    "effective_binary_n",
 }
 
 #: Re-exported from a package ``__init__`` (``from x import f`` or ``__all__``): the package's public surface for library
@@ -432,7 +435,6 @@ _REEXPORTED_PUBLIC_API = {
     "apply_sir_direction",
     "audit_target_maturity",
     "batch_mi_with_noise_gate_cupy_v1",
-    "bernstein_design",
     "best_on_calibration_mi",
     "bin_smooth",
     "braun_blanquet",
@@ -466,11 +468,9 @@ _REEXPORTED_PUBLIC_API = {
     "ensure_composite_collinear_tuning",
     "ensure_composite_corr_tuning",
     "ensure_per_member_tuning",
-    "fit_basis_mi",
     "fit_composite_similarity",
     "flatten_masked_multilabel_class_weights",
     "gap_fraction",
-    "gegenbauer_design",
     "generate_cat_pair_crosses",
     "generate_cat_triple_crosses",
     "generate_market_price",
@@ -485,7 +485,6 @@ _REEXPORTED_PUBLIC_API = {
     "hybrid_orth_mi_lasso_fe_with_recipes",
     "hybrid_orth_mi_meta_fe",
     "inf_heavy_float_series",
-    "jacobi_design",
     "jmim_score",
     "joint_synergy_mi",
     "ksg_mi_dispatch",
@@ -752,6 +751,8 @@ _KEPT_OPTIN_VARIANTS = {
 
 #: Entry points of components that are built and tested but not yet called by the fit. Each one has a named consumer outside the fit and a stated next step; delete the entry when the fit calls it.
 _NOT_YET_WIRED = {
+    "draw_classes",  # the class-label draw of the unary-credit logit null, used only by _benchmarks/profiling/nvprof_unary_credit_null.py; wiring it into production would change the null's RNG draws (kept, not deleted)
+    "unit_interval",  # the [0, 1] rescale helper; pinned by tests/feature_selection/filters/test_safe_scale_guards_degenerate_denominators.py and test_safe_scale_unit_interval_nan.py; the min-max replay in hermite_fe does not use it yet
     "plan",  # the scheduling-problem solver of filters/_fe_plan (list scheduling + CP-SAT, bounds, validity check); consumed by _benchmarks/profiling/plan_from_ledger.py and test_fe_plan; the fit's stage scheduler adopts it in the next step of section 2a of the speed plan
 }
 

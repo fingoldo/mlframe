@@ -87,6 +87,7 @@ def _baseline_cv_key(X_base: np.ndarray, y: np.ndarray, *, classification: bool,
         # blake2b rather than `hash(bytes)` because a 64-bit truncation that collides returns the WRONG cached
         # baseline silently; the dtype is part of the key because same-shape float32 and int32 buffers are the same
         # bytes and would otherwise share an entry.
+        # (``_fe_resident_operands._content_hash`` deliberately accepts a 64-bit key: a collision there costs one stale operand upload at ~2**-64, not a cached score.)
         h = new_content_hasher()
         h.update(array_buffer(X_base))
         h.update(b"|y|")

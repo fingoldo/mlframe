@@ -9,10 +9,8 @@ as-of that row (leakage-safe: only observations up to and including the current 
 is that missing combination, reusing the existing ``mlframe.core.recency_weights`` weight-vector math rather
 than reimplementing the decay schemes.
 
-NaN handling: neither ``values`` nor the weighted-mean/std computation checks for NaN anywhere. A NaN inside a
-row's trailing window silently poisons that row's weighted ``num``/``den`` accumulation to NaN (an honest
-failure -- the output is NaN, not silently wrong -- but undocumented until this note. Impute/drop NaNs in ``values`` before calling if that propagation
-isn't wanted.
+NaN handling: NaN observations are skipped in both the numerator and the denominator of the weighted
+mean/std accumulation, so they do not poison the row. A row whose whole trailing window is NaN yields NaN.
 """
 from __future__ import annotations
 

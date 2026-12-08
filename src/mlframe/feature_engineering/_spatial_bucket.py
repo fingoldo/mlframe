@@ -24,6 +24,16 @@ def _bucket_pool(tree_cls, ref_coords, ref_labels, ref_bucket, ref_group_ids, k)
     return bucket_to_tree, bucket_to_labels, bucket_to_groups
 
 
+def _bucket_self_index(self_pos: np.ndarray, ref_bucket: np.ndarray, bucket, q_idx: np.ndarray) -> np.ndarray:
+    """Bucket-local tree position of each query row's own reference entry (-1 when the row has none in this bucket's tree)."""
+    members = np.flatnonzero(ref_bucket == bucket)
+    own = np.asarray(self_pos)[q_idx]
+    local = np.searchsorted(members, own)
+    clipped = np.minimum(local, max(members.size - 1, 0))
+    valid = (own >= 0) & (local < members.size) & (members[clipped] == own) if members.size else np.zeros(own.shape, dtype=bool)
+    return np.where(valid, local, -1)
+
+
 def _compact_bucket_neighbours(indices, distances, labels_b, ref_g_b, q_g_b, k):
     """Keep the first ``k`` neighbours per query that are not in the query's group; returns (labels, distances, use_nan)."""
     q_k = indices.shape[1]

@@ -29,7 +29,6 @@ class _NotAPipeline:
 def test_bare_catboost_fold_has_no_eval_set():
     """A CatBoost-named estimator is fitted without the test fold as eval_set."""
     model = CatBoostFake()
-    X_train, X_test = np.zeros((4, 2)), np.zeros((2, 2))
-    y_train, y_test = np.zeros(4), np.zeros(2)
-    _fit_fold_model(model, _NotAPipeline, X_train, X_test, y_train, y_test, generated_params={}, plot=False)
+    X_train, y_train = np.zeros((4, 2)), np.zeros(4)
+    _fit_fold_model(model, _NotAPipeline, X_train, y_train, plot=False)
     assert "eval_set" not in model.kwargs

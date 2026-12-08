@@ -206,7 +206,7 @@ def test_row_attention_free_device_wrapped(monkeypatch, caplog) -> None:
 def test_logging_transformers_psutil_wrapped() -> None:
     """``log_resources``'s post-call RSS re-measurement is wrapped in try/except defaulting to 0.0
     (P2 fix #5 above): a ``psutil.NoSuchProcess`` on a zombie pool worker must not mask the wrapped
-    call's own exception, and the emitted log record must still carry a usable (zeroed) ``rss_mb`` /
+    call's own exception, and the emitted log record must still carry an unknown (``None``) ``rss_mb`` /
     ``d_rss_mb`` rather than propagating. Behavioural sensor (not a source-text pin): patches
     ``psutil.Process.memory_info`` to raise only on its SECOND call (the post-call re-measurement;
     the pre-call baseline read must still succeed) and asserts the decorated function's own exception
@@ -263,13 +263,12 @@ def test_logging_transformers_psutil_wrapped() -> None:
     assert records, "log_resources must still emit a record when post-call RSS read fails"
     # The failed re-measurement first emits a throttled WARNING on the same logger, which carries no
     # rss fields; the stage record that does is the INFO one, so select it by its stage label.
-    # rss1 (the post-call re-measurement) defaults to 0.0 on failure; rss0 (the pre-call baseline)
-    # still succeeded (a real, positive process RSS), so d_rss_mb = rss1 - rss0 = -rss0 is negative,
-    # not necessarily 0.0 -- only rss1 itself is pinned to the 0.0 default.
+    # A failed post-call re-measurement is UNKNOWN, not zero (audit 28-F39): a 0 made the delta a large negative number.
+    # Both rss_mb and d_rss_mb are therefore None on the record.
     stage_records = [r for r in records if getattr(r, "stage", None) == "probe"]
     assert stage_records, "the stage record carrying rss_mb must still be emitted"
-    assert stage_records[0].rss_mb == 0.0
-    assert stage_records[0].d_rss_mb < 0.0
+    assert stage_records[0].rss_mb is None
+    assert stage_records[0].d_rss_mb is None
 
 
 def test_pipeline_temp_target_drop_wrapped(monkeypatch, caplog) -> None:

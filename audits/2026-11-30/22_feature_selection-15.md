@@ -35,6 +35,26 @@ Scope: all 55 files of manifest `22_feature_selection-15.txt` under `src/mlframe
 
 - 22-F2: FIXED. _run_fe_stage_cascades calls seed_empty_fe_rosters(self) up front, so the dominant-candidate early return and refits have empty rosters. Per-stage duplicate seeds left in place (harmless). Tests: test_dominant_candidate_early_return_seeds_rosters
 
-- 22-F3: PARTIAL. New shared heldout_third_mask(n, seed, cv_policy) in _heldout_gate.py (also used by build_heldout_incr_probe); _composite_subsumption_readd_pass (group2) and the cat-FE gate (group3) now use it with get_cv_policy(self). Test covers the helper only, not the two passes end to end. Tests: test_heldout_third_follows_the_cv_policy
 
 - 22-F4: FIXED. _densify_dtype keeps float64 for nullable Float64 columns (narrows only Float32 sources); comment corrected. Tests: test_densify_keeps_float64_width
+
+- 22-F5: FIXED. Replaced the intransitive cmp_to_key sort with _strongest_first_order: stable sort by net preference count, giving an order independent of emission order. Tests: tests/feature_selection/filters/test_eng_dedup_scan_order_is_total.py; existing test_eng_dedup_survivor_set_is_order_invariant.py and test_eng_dedup_precomputed_ranks.py pass
+
+- 22-F6: FIXED. _commit_fallback_support takes top_mi of the kept column (looked up in _raw_mi or cached_MIs by the caller); default keeps old behaviour. Tests: tests/feature_selection/mrmr/test_fallback_rescue_kept_column_metadata.py
+
+- 22-F7: FIXED. _stage_binned_numeric_agg now takes _y_np (joint class code for 2-D targets) instead of raw y. Tests: tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py
+
+
+- 22-F9: FIXED. Removed the always-True flag tuples: _finalise_fs_results_part1, _hybrid_orth group2/group3 parts, and _discretize_inputs_part1 return their value directly. Tests: tests/feature_selection/mrmr/test_fallback_uninformative_significance.py (existing, passes)
+
+- 22-F10: FIXED. Added _rescue_seed(self); rescue gates and _top_column_pvalue pass seed=random_seed (confirm pass seed+1). Tests: tests/feature_selection/mrmr/test_fallback_rescue_kept_column_metadata.py
+
+- 22-F11: FIXED. Hinge and extra-basis handlers now call record_family_failure. Tests: tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py (extra-basis; hinge handler is in a large stage and is the same one-line change)
+
+- 22-F12: FIXED. hybrid_rare_category_fe and hybrid_conditional_residual_fe gained raw_floor_columns forwarded to local_mi_gate raw_columns; both stages pass column names instead of copying X[[...]]. Tests: tests/feature_selection/filters/test_raw_floor_columns_and_alloc_trace.py
+
+- 22-F13: FIXED. _encoded_feature_gate_pass reuses _probe_target, so string/object labels become class codes and the protection stays on. Tests: tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py
+
+- 22-F3: DOCUMENTED. No code changed. The shared heldout_third_mask helper is wired into both passes. An end-to-end test of _composite_subsumption_readd_pass and the cat-FE gate needs a full MRMR fit fixture, which is too heavy for the fast-test rules. Owner decision: accept helper-level coverage, or fund a slow integration fixture.
+
+- 22-F8: DOCUMENTED. Corrected the contradicting comments (early_b, mid_a, mid_b x2, early_a hinge dtype, group_demotion roster comment). The _engineered_seen_* exclusion sets are kept as documented defence in depth, not deleted. Tests: text only Owner decision needed: delete the _engineered_seen_* exclusion sets or keep them as documented defence in depth.

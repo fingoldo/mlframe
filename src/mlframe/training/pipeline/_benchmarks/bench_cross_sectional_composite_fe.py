@@ -13,6 +13,7 @@ import pandas as pd
 
 from mlframe.training._preprocessing_configs import PreprocessingExtensionsConfig
 from mlframe.training.pipeline._cross_sectional_composite_fe import apply_cross_sectional_composite_fe
+from mlframe.training.pipeline._benchmarks._bench_checks import assert_columns_added
 
 
 def _run(n_rows: int, n_snapshots: int, n_feature_cols: int, k: int):
@@ -27,7 +28,9 @@ def _run(n_rows: int, n_snapshots: int, n_feature_cols: int, k: int):
         cross_sectional_neighbors_feature_cols=[f"f{i}" for i in range(n_feature_cols)],
         cross_sectional_neighbors_k=k,
     )
-    apply_cross_sectional_composite_fe(df, None, None, cfg, {}, verbose=0)
+    n_cols_before = df.shape[1]
+    result = apply_cross_sectional_composite_fe(df, None, None, cfg, {}, verbose=0)
+    assert_columns_added(result, n_cols_before, "cross_sectional")
 
 
 if __name__ == "__main__":

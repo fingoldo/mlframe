@@ -52,6 +52,8 @@ def main() -> None:
 
         total = n_pairs * len(ALL_FORM_IDS)
         match = np.allclose(cpu_result, cuda_result, atol=1e-8)
+        if not match:
+            raise AssertionError(f"CUDA result differs from the CPU result at n_pairs={n_pairs}")
         print(f"{n_pairs:>8} {total:>18} {t_cpu:>10.4f} {t_cuda:>10.4f} {t_cpu / t_cuda:>8.2f}x {match!s:>7}")
 
 

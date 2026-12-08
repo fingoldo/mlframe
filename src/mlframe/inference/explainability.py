@@ -69,26 +69,21 @@ def init_model_instance(model_class: Any, params: dict) -> Any:
         return model_class(**params)
 
 
-def _fit_fold_model(model_instance: Any, pipeline_cls: Any, X_train: Any, X_test: Any, y_train: Any, y_test: Any, generated_params: dict, plot: bool) -> None:
-    """Fit one fold's model, passing CatBoost its eval set / plot flag and concatenating train+test when ``eval_fraction`` is set."""
+def _fit_fold_model(model_instance: Any, pipeline_cls: Any, X_train: Any, y_train: Any, plot: bool) -> None:
+    """Fit one fold's model on the TRAIN rows only, passing CatBoost its plot flag.
+
+    The test fold is never the eval_set (CatBoost would pick its best iteration on the rows the OOS score is measured on); an
+    ``eval_fraction`` early-stopping split is taken WITHIN train by the estimator itself.
+    """
     if isinstance(model_instance, pipeline_cls):
         if "CatBoost" in type(model_instance.named_steps["est"]).__name__:
-            if "eval_fraction" in generated_params:
-                model_instance.fit(X_train, y_train, est__plot=plot)  # eval_fraction splits WITHIN train; the test fold stays out (audit 25-F15)
-            else:
-                # Never the scored fold as eval_set: CatBoost would pick its best iteration on the rows the OOS score is measured on (audit 25-F30).
-                model_instance.fit(X_train, y_train, est__plot=plot)
-        else:
-            if "eval_fraction" in generated_params:
-                model_instance.fit(X_train, y_train)  # eval_fraction splits WITHIN train; the test fold stays out (audit 25-F15)
-            else:
-                model_instance.fit(X_train, y_train)
-    else:
-        if "CatBoost" in type(model_instance).__name__:
-            # Fit on the training rows only, so the test fold is not used to choose the best iteration (audit 25-F30).
-            model_instance.fit(X_train, y_train, plot=plot)
+            model_instance.fit(X_train, y_train, est__plot=plot)
         else:
             model_instance.fit(X_train, y_train)
+    elif "CatBoost" in type(model_instance).__name__:
+        model_instance.fit(X_train, y_train, plot=plot)
+    else:
+        model_instance.fit(X_train, y_train)
 
 
 def _ts_oos_predict(model_instance: Any, X: Any, y: Any, test_ind: Any, L: int, oos_ts_max_size: Optional[int], all_probs: list, all_true_values: list) -> None:
@@ -209,10 +204,8 @@ def compute_shap_on_cv(
             do_ts_oos = True
             L = len(X)
     for train_ind, test_ind in tqdmu(cv.split(X, groups=groups)):
-        X_train, X_test = X.iloc[train_ind, :], X.iloc[test_ind, :]
-        y_train, y_test = y.iloc[train_ind], y.iloc[test_ind]
+        X_train, y_train = X.iloc[train_ind, :], y.iloc[train_ind]
 
-        # test is used purely for early stopping
         if gen_params:
             generated_params = gen_params()
             generated_params.update(model_params)
@@ -224,7 +217,7 @@ def compute_shap_on_cv(
 
         logger.info("Fitting...")
 
-        _fit_fold_model(model_instance, Pipeline, X_train, X_test, y_train, y_test, generated_params, plot)
+        _fit_fold_model(model_instance, Pipeline, X_train, y_train, plot)
         logger.info("Fitted. Explaining...")
 
         # make oos predictions

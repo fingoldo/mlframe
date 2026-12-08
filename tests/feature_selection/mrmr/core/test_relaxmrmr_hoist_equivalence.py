@@ -113,7 +113,6 @@ def test_evaluate_candidates_inner_hoists_materialize_var_once_per_round():
                 drv_mod._evaluate_candidates_inner(
                     workload=workload,
                     y=y,
-                    best_gain=-1e18,
                     factors_data=factors_data,
                     factors_nbins=factors_nbins,
                     factors_names=factors_names,

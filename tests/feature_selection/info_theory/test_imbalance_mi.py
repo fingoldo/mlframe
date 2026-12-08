@@ -301,4 +301,6 @@ def test_class_balanced_kernel_keeps_nan_ties_under_fastmath():
     y = (rng.random(n) < 0.3).astype(np.int64)
     class_w = np.array([1.0, 2.0])
     Xc = np.asfortranarray(X)
-    np.testing.assert_allclose(kernel(Xc, y, class_w, 20), kernel.py_func(Xc, y, class_w, 20), rtol=0, atol=1e-12)
+    # Under NUMBA_DISABLE_JIT the decorator returns the plain function, which has no ``py_func`` attribute.
+    py_kernel = getattr(kernel, "py_func", kernel)
+    np.testing.assert_allclose(kernel(Xc, y, class_w, 20), py_kernel(Xc, y, class_w, 20), rtol=0, atol=1e-12)

@@ -40,3 +40,15 @@ Scope: the manifest `47_training-8.txt` lists 57 files. I read about 25 of them 
 - 47-F4: FIXED. _inject_lag_predict failure now logs via log_throttle at WARNING with the exception type and message, instead of DEBUG. Tests: test_47_f4
 
 - 47-F5: FIXED. _ensemble_chooser.py: pass 1 ranks only on a probe every candidate exposes (falls through oof -> val -> test otherwise). Pass 2, used only when no probe covers all candidates, keeps the old partial ranking but logs a throttled WARNING naming the excluded flavours. Tests: test_47_f5 x2
+
+- 47-F6: FIXED. Deleted the duplicate logger and _DEFAULT_OOF_RANDOM_STATE definitions in _xt_ensemble_helpers.py. Tests: none needed
+
+- 47-F7: FIXED. unary.py module docstring now says 6 transforms and describes the Smith plotting-position quantile_normal. Tests: none needed
+
+- 47-F8: FIXED. _yj_forward_numba_kernel now uses fastmath={'nsz','arcp','contract'}, without nnan/ninf, so NaN rows stay NaN. The new test may also pass on the old code, since the fastmath behaviour is not deterministic. Tests: tests/training/composite/transforms/test_yeo_johnson_nan_large_n.py
+
+- 47-F9: FIXED. MTRPerColumnEqualMeanEnsemble.fit now drops non-finite rows per column and solves through _nnls_one_column. A non-convergent column gets zero weights, so the equal-mean fallback applies to that column only. Tests: tests/training/core/test_mtr_ensemble_nnls_nonfinite.py
+
+- 47-F10: FIXED. _common_prefix in _leakage_by_name.py returns "" when the common prefix has no separator. Tests: tests/training/core/test_leakage_prefix_without_separator.py
+
+- 47-F11: FIXED. discovery_inputs_digest now also hashes a strided sample of val rows across the whole frame, in addition to the first 2000. Tests: none new

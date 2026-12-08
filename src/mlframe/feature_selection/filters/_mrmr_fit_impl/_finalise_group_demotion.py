@@ -100,4 +100,4 @@ def _demote_group_leaks_final(self, cols, classes_y, data, nbins, X, verbose):
                 type(_group_final_exc).__name__, _group_final_exc,
             )
 
-    # The demotion also removed names from ``_engineered_features_``; re-reconcile the public rosters so none still lists a demoted column.
+    # The demotion also removed names from ``_engineered_features_``; the caller (``_finalise_fs_results_part1``) re-reconciles the public rosters afterwards.

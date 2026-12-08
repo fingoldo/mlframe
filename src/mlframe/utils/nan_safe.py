@@ -136,9 +136,11 @@ def quantile_safe(
 ) -> np.ndarray | float:
     """``np.nanquantile`` with an explicit all-NaN guard.
 
-    Returns the quantile (or array of quantiles) computed over finite
-    values. Returns ``fallback`` (default NaN) + WARN log if the entire
-    input is non-finite.
+    Returns the quantile (or array of quantiles) computed over the
+    non-NaN values: +-inf entries are KEPT (as ``np.nanquantile`` does), so
+    ``[1, 2, inf]`` at q=0.99 gives ``inf``; mask with ``np.isfinite`` first
+    when an infinite result is unacceptable. Returns ``fallback`` (default
+    NaN) + WARN log if no value is finite (all NaN / +-inf / empty).
 
     Mirrors ``np.nanquantile`` semantics for ``q`` (scalar or sequence).
     Extra kwargs forwarded to ``np.nanquantile``.
@@ -168,9 +170,10 @@ def median_safe(
 ) -> float:
     """``np.nanmedian`` with an all-NaN guard.
 
-    Returns the median over finite values, or ``fallback`` if the input
-    has no finite values (with a WARN). Use over raw ``np.median`` when
-    the array can carry NaN.
+    Returns the median over the non-NaN values (+-inf entries are kept, as
+    in ``np.nanmedian``), or ``fallback`` if the input has no finite values
+    at all (with a WARN). Use over raw ``np.median`` when the array can carry
+    NaN; mask with ``np.isfinite`` first when infinities must be ignored.
     """
     log = _DEFAULT_LOGGER if logger is None else logger
     arr_np = np.asarray(arr)

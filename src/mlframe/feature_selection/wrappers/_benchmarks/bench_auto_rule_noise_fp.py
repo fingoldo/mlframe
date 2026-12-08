@@ -168,10 +168,11 @@ def _report(tag, rule):
 
 def main() -> Any:
     print("=== RFECV auto-rule noise-FP biz_value harness (seeds=[0,1,2], majority=median) ===\n")
-    # 'one_se_max' is what pre-fix 'auto' resolved to uniformly; running it gives the pre-fix baseline.
-    _report("PRE-FIX baseline", "one_se_max")
+    # The prod fix was reverted, so 'auto' resolves to 'one_se_max': the two runs below are an identity check
+    # (they may differ only by run-to-run noise), not a before/after comparison.
+    _report("IDENTITY CHECK reference", "one_se_max")
     print()
-    return _report("POST-FIX", "auto")
+    return _report("IDENTITY CHECK auto == one_se_max", "auto")
 
 
 if __name__ == "__main__":

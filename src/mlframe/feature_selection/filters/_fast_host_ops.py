@@ -42,7 +42,8 @@ def _searchsorted_right_par(edges: np.ndarray, x: np.ndarray, out: np.ndarray) -
 def searchsorted_right(edges: np.ndarray, x: np.ndarray) -> np.ndarray:
     """``np.searchsorted(edges, x, side="right")`` for ascending 1-D ``edges`` and a 1-D float column, multi-core for large columns."""
     x = np.asarray(x)
-    if x.ndim != 1 or x.size < _PARALLEL_MIN_N or x.dtype.kind != "f":
+    # Intentional float64: the accepted input dtypes are the two float widths numpy's searchsorted compares in; the common dtype is taken below
+    if x.ndim != 1 or x.size < _PARALLEL_MIN_N or x.dtype not in (np.float32, np.float64):
         return np.searchsorted(edges, x, side="right")
     # compare in the common dtype, as np.searchsorted does: float64 edges against a float32 column must not be rounded to float32, or a value lying on an edge changes bin
     common = np.result_type(np.asarray(edges).dtype, x.dtype)
@@ -94,7 +95,7 @@ class ContentMemo:
         from collections import OrderedDict
 
         self._data: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._max = int(max_entries)
 
     def __getstate__(self) -> dict:
@@ -111,6 +112,8 @@ class ContentMemo:
 
         a = np.ascontiguousarray(np.asarray(arr))
         key = (tag, a.dtype.str, a.shape, int(_content_hash(a)))
+        # one re-entrant lock across the lookup, the compute and the store: the test and the write must sit under the same lock, or another thread can
+        # insert or evict the key in between. A compute that re-enters this memo on the same thread does not deadlock (RLock).
         with self._lock:
             hit = self._data.get(key)
             if hit is not None:
@@ -118,6 +121,7 @@ class ContentMemo:
                 return cast(np.ndarray, hit.copy())
             out = np.asarray(compute(a))
             self._data[key] = out.copy()
+            self._data.move_to_end(key)
             while len(self._data) > self._max:
                 self._data.popitem(last=False)  # evict-ok: memo; a miss recomputes the value
         return out

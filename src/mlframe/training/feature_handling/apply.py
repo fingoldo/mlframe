@@ -672,7 +672,7 @@ def _text_column_content_token(train_df: Any, column: str) -> int:
             import pandas as pd
 
             if not isinstance(train_df, pd.DataFrame):
-                return 0
+                return id(train_df) & ((1 << 63) - 1)
             row_hashes = pd.util.hash_pandas_object(train_df[column], index=False).to_numpy()
         buf = row_hashes.tobytes() + f"|{len(row_hashes)}|{column}".encode("utf-8", errors="replace")
         digest = hashlib.blake2b(buf, digest_size=8).digest()

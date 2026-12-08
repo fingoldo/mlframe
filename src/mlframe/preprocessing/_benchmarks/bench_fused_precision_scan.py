@@ -2,8 +2,8 @@
 
 Idea: instead of calling the per-precision distinct-count njit kernel once per precision (max_fract_digits sweeps over the sorted fractional
 array), walk the array a single time keeping a running (prev, count, have_prev) per precision. Verdict: SLOWER at every max_fract_digits tested
-(-6% .. -14% at n=100k continuous). The per-precision kernel wins via its simpler inner loop + the caller's early break on distinct-saturation;
-the fused pass recomputes np.rint for ALL precisions per element even after a precision saturates. Not shipped; note left at cleaning.py call site.
+(-6% .. -14% at n=100k continuous). The per-precision kernel wins via its simpler inner loop (the bench compares a plain k-pass sweep against one fused pass
+and does not model the caller's early-break conditions); the fused pass recomputes np.rint for ALL precisions per element even after a precision saturates. Not shipped; note left at cleaning.py call site.
 
 Run: python -m mlframe.preprocessing._benchmarks.bench_fused_precision_scan
 """

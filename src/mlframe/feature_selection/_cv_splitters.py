@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import cast
 import logging
-from typing import Any, Iterator, Optional, Tuple
+from typing import Any, Iterator, List, Optional, Tuple
 
 import warnings
 
@@ -78,8 +78,23 @@ class GroupTimeSeriesSplit:
         self.gap = int(gap)
 
     def get_n_splits(self, X=None, y=None, groups=None) -> int:
-        """Number of folds this splitter yields (sklearn CV-splitter protocol); ``X``/``y``/``groups`` are accepted but unused."""
-        return self.n_splits
+        """Number of folds this splitter yields (sklearn CV-splitter protocol).
+
+        Without ``groups`` this is the requested ``n_splits``. With ``groups`` it is the number of folds ``split`` will really yield, which is smaller when
+        ``gap`` consumes the train block of the earliest folds; ``X``/``y`` are accepted but unused.
+        """
+        if groups is None:
+            return self.n_splits
+        n_groups = int(self._ordered_unique(groups).shape[0])
+        if n_groups < self.n_splits + 1:
+            return self.n_splits
+        return len(self._test_starts(n_groups)[0])
+
+    def _test_starts(self, n_groups: int) -> Tuple[List[int], int]:
+        """Return ``(test_starts, test_size)`` of the folds that have a non-empty train block, in the group axis (sklearn ``TimeSeriesSplit`` arithmetic)."""
+        test_size = n_groups // (self.n_splits + 1)
+        starts = range(n_groups - self.n_splits * test_size, n_groups, test_size)
+        return [t for t in starts if t - self.gap > 0], test_size
 
     @staticmethod
     def _ordered_unique(groups: np.ndarray) -> np.ndarray:
@@ -115,15 +130,11 @@ class GroupTimeSeriesSplit:
         # Position of each group in the temporal order (0 = earliest); vectorised row -> group-order lookup.
         group_pos = _temporal_positions(ordered, groups)
 
-        # Same block arithmetic as sklearn TimeSeriesSplit, applied to the GROUP axis.
-        test_size = n_groups // n_folds
-        test_starts = range(n_groups - self.n_splits * test_size, n_groups, test_size)
+        # Same block arithmetic as sklearn TimeSeriesSplit, applied to the GROUP axis; folds whose train block the gap consumed are skipped.
+        test_starts, test_size = self._test_starts(n_groups)
         all_rows = np.arange(n_samples)
         for test_start in test_starts:
             train_end = test_start - self.gap
-            if train_end <= 0:
-                # gap consumed the entire train block for this early fold; skip it rather than yield an empty train.
-                continue
             train_lo = 0 if self.max_train_groups is None else max(0, train_end - self.max_train_groups)
             train_mask = (group_pos >= train_lo) & (group_pos < train_end)
             test_mask = (group_pos >= test_start) & (group_pos < test_start + test_size)
@@ -215,7 +226,11 @@ class TimestampOrderedSplit:
         return self.n_splits
 
     def early_stopping_val_cv(self, n_splits: int) -> "TimestampOrderedSplit":
-        """Splitter for the early-stopping hold-out inside one fold's train rows, which ``split`` already returns in time order."""
+        """Splitter for the early-stopping hold-out inside one fold's train rows, which ``split`` already returns in time order.
+
+        The returned splitter is plain time-ordered: it carries neither ``groups`` nor ``max_train_size``, so inside a group-isolated fold a group can straddle
+        the early-stopping train and validation parts. That only makes the early-stopping score optimistic; it never reaches the outer test fold.
+        """
         return TimestampOrderedSplit(n_splits=n_splits, gap=self.gap)
 
     def _order(self, n: int) -> np.ndarray:
@@ -267,6 +282,8 @@ class TimestampOrderedSplit:
                 "so folds isolate groups but are not ordered in time.",
                 n_groups, self.n_splits, self.n_splits + 1,
             )
+            if n_groups < 2:
+                raise ValueError(f"TimestampOrderedSplit: groups hold {n_groups} distinct label(s); group-isolated folds need at least 2 distinct groups.")
             yield from GroupKFold(n_splits=min(self.n_splits, n_groups)).split(order, groups=np.asarray(groups))
             return
         for tr, te in GroupTimeSeriesSplit(n_splits=self.n_splits, gap=self.gap).split(groups=groups_in_time_order):

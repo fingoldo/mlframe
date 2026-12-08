@@ -37,3 +37,25 @@ Scope: all 39 files of manifest 54 (version.py, votenrank package incl. leaderbo
 - 54-F1: FIXED. The parsers in votenrank/utils.py (2 sites) and stability_exp.py (2 sites) now use x.partition(':')[2].strip(), so a model name containing ':' is kept whole. Tests: tests/test_w1201_p2_batch_15.py
 
 - 54-F2: FIXED. shapley_model_values decides binary vs continuous once and binds it with functools.partial(_default_score_fn, binary=...). _default_score_fn takes an optional binary argument. The separate default at shapley_blend.py:236 (kwargs.get('score_fn') or _default_score_fn) was left on the old per-call check. Tests: tests/test_w1201_p2_batch_15.py
+
+- 54-F3: FIXED. utils.py: list(set()) replaced by list(dict.fromkeys()) for deterministic column order.
+
+- 54-F4: FIXED. stability_exp.py: NaNs drawn only from non-NaN cell positions (fraction of non-NaN cells); clean_ranks hoisted out of the repeat loop.
+
+- 54-F5: FIXED. stability_exp.py create_exp_pic: xticks derived from exp_range via linspace; ci=100 replaced by errorbar=('ci',100). Existing stability tests pass.
+
+- 54-F6: FIXED. hill_climb.py docstring: history has one entry per selected model including the seed.
+
+- 54-F7: FIXED. adversarial_stochastic_blend.py: cross_val_predict now uses StratifiedKFold(cv, shuffle=True, random_state). Existing adversarial tests pass.
+
+- 54-F8: FIXED. leaderboard/_rules.py: zero-weight columns dropped before geometric domain checks and gmean. Tests: tests/votenrank/test_votenrank_small_fixes.py
+
+- 54-F9: FIXED. constrained_weight_blend.py: selected_indices/n_nonzero threshold 1e-8 (weights themselves unchanged). Tests: tests/votenrank/test_votenrank_small_fixes.py
+
+- 54-F10: FIXED. profile_shapley_blend.py: bench_cprofile passes score_subsample=None; small grid cell uses subsample 2000 < 4000 rows.
+
+- 54-F11: FIXED. bench_rank_splice.py comment updated to argsort + scatter pass.
+
+- 54-F12: FIXED. bench_adversarial_stochastic_blend.py: _run_with_diagnostics takes discriminator_auc; added a 0.52 fallback workload.
+
+- 54-F13: FIXED. confidence_gated_blend.py: ValueError on unknown force_backend, validated at function top (before small-n early return). Tests: tests/votenrank/test_votenrank_small_fixes.py
