@@ -175,8 +175,9 @@ def generate_extra_basis_features(
     _chirp_f_grid = tuple(0.5 * k for k in range(1, 49))  # 0.5 .. 24.0
     from .._fe_deadline import fe_deadline_passed
     _adaptive_allowed = _adaptive_cols_by_relevance(X, cols, _y_adapt, max_adaptive_cols)
+    _axis_fits = _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers)
     _gate_cache, _pre_freqs = _prefetch_adaptive_fourier(
-        X, cols, extra_bases, fourier_powers, _y_adapt, _y_adapt_prep, fourier_adaptive, fourier_chirp, _adaptive_allowed, _adaptive_f_grid, fourier_adaptive_min_val_corr
+        X, cols, extra_bases, fourier_powers, _y_adapt, _y_adapt_prep, fourier_adaptive, fourier_chirp, _adaptive_allowed, _adaptive_f_grid, fourier_adaptive_min_val_corr, _axis_fits
     )
     _pre_chirp = _prefetch_chirp_fourier(X, cols, extra_bases, _y_adapt, _gate_cache, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr)
 
@@ -215,7 +216,7 @@ def generate_extra_basis_features(
             _emit_spline_legs(x, col, spline_knots, out_cols, meta)
         # Skip Fourier on integer-valued low-cardinality categorical group keys: sin/cos of an arbitrary label code (region 0..9)
         # is spurious periodicity that floods the support and displaces the genuinely useful grouped aggregates of that key.
-        _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, _pre_freqs.get(col), _pre_chirp.get(col), leg_sink=leg_names)
+        _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, _pre_freqs.get(col), _pre_chirp.get(col), leg_sink=leg_names, axis_fits=_axis_fits)
         if "fourier" in extra_bases:
             leg_x[col] = x
         # Backlog #13: Haar wavelet / localized multiresolution
@@ -239,7 +240,28 @@ def generate_extra_basis_features(
         fill_fourier_legs(out_cols, meta, leg_names, leg_x)
     return fe_frame_from_columns(out_cols, X.index), meta
 
-def _prefetch_adaptive_fourier(X, cols, extra_bases, fourier_powers, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, f_grid, min_val_corr) -> "tuple[dict, dict]":
+def _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers) -> dict:
+    """``{(column, power): (lo, span)}`` of the Fourier axes of the all-finite numeric scanned columns, fitted together on the device when the swept verdict says so; ``{}`` otherwise."""
+    if "fourier" not in extra_bases or len(cols) < 2:
+        return {}
+    from ._fourier_axis_fit_ktc import use_device_axis_fit
+
+    n = len(X)
+    if not use_device_axis_fit(n, len(cols) * max(1, len(fourier_powers))):
+        return {}
+    from ._fourier_axis_fit_gpu import prefetch_axis_fits
+
+    columns = {}
+    for col in cols:
+        if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
+            x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
+            if np.isfinite(x).all():
+                columns[col] = x
+    return prefetch_axis_fits(columns, tuple(int(p) for p in fourier_powers), _fit_fourier_for_col)
+
+
+
+def _prefetch_adaptive_fourier(X, cols, extra_bases, fourier_powers, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, f_grid, min_val_corr, axis_fits=None) -> "tuple[dict, dict]":
     """``(gate, freqs)``: the adaptive-Fourier gate of every scanned column and, when the batched device detector applies, the frequencies of all gated columns detected in one resident batch.
 
     The per-column device detector is a chain of about 100 launches and ten blocking reads per column; the columns are independent and share their row split, so the batch detector
@@ -260,7 +282,7 @@ def _prefetch_adaptive_fourier(X, cols, extra_bases, fourier_powers, y_adapt, y_
         gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed)
         if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or _std_vs(x, 1e-12) <= 1e-12:
             return col, gate, None
-        lo_f, span_f = _fit_fourier_for_col(x)
+        lo_f, span_f = (axis_fits or {}).get((col, 1)) or _fit_fourier_for_col(x)
         return col, gate, (x - lo_f) / max(span_f, 1e-12)
 
     prepared = map_on_edge_pool(prepare, list(cols))
@@ -395,7 +417,7 @@ def adaptive_fourier_grid(n_rows: int) -> tuple:
     return tuple(0.5 * k for k in range(1, 33)) + tuple(float(f) for f in range(17, top + 1))
 
 
-def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, pre_freqs=None, pre_chirp_freqs=None, leg_sink=None):
+def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_ok, _adaptive_f_grid, fourier_adaptive_min_val_corr, fourier_freqs, col, out_cols, meta, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr, pre_freqs=None, pre_chirp_freqs=None, leg_sink=None, axis_fits=None):
     """Build the Fourier extra-basis candidates of one column; with ``leg_sink`` (a list) the fixed-grid legs are registered as ``None`` placeholders and their names appended to it,
     to be built for all columns together by ``fill_fourier_legs``."""
     if "fourier" in extra_bases and not _is_int_as_cat_axis(x):
@@ -411,7 +433,7 @@ def _fourier_extra_basis(extra_bases, x, fourier_powers, _y_adapt, _adaptive_fe_
                 _xp = x if _p == 1 else np.power(x, _p)
                 if not np.all(np.isfinite(_xp)) or _std_vs(_xp, 1e-12) <= 1e-12:
                     continue
-                lo_f, span_f = _fit_fourier_for_col(_xp)
+                lo_f, span_f = (axis_fits or {}).get((col, _p)) or _fit_fourier_for_col(_xp)
                 z = (_xp - lo_f) / max(span_f, 1e-12)
                 _pfx = "" if _p == 1 else f"p{_p}"
                 # ADAPTIVE-FREQUENCY: for the linear argument
