@@ -73,6 +73,15 @@ def quantile_bin_batched(arr: np.ndarray, nbins: int, dtype: "np.dtype | type" =
         return out
     cols = np.flatnonzero(~done)
     arr = np.asarray(arr[:, cols], dtype=np.float64)  # Intentional float64: the numpy edges of the tied columns are interpolated in double whatever the input precision
+    from ._quantile_codes_gpu import _device_wanted
+    from ._quantile_tied_codes_gpu import tied_quantile_codes_device
+
+    # the tied columns' edges and codes on the device when the swept quantile-codes verdict is the device for this many elements (the caller reads the codes on the host)
+    if _device_wanted(np.float32, int(arr.shape[0]) * int(arr.shape[1]), host_consumer=True):
+        tied = tied_quantile_codes_device(arr, int(nbins), dtype)
+        if tied is not None:
+            out[:, cols] = tied
+            return out
     out_all = out
     out = np.zeros((n, cols.size), dtype=dtype)
     k = cols.size
