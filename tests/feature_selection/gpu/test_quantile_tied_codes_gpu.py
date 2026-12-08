@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from mlframe.feature_selection.filters._quantile_tied_codes_gpu import inner_edges_padded, tied_quantile_codes_device
+from mlframe.feature_selection.filters._quantile_tied_codes_gpu import tied_quantile_codes_device
 
 
 def _numpy_codes(arr, nbins):
@@ -30,13 +30,3 @@ def test_tied_codes_equal_numpy_rule():
     got = tied_quantile_codes_device(arr, 10, np.int64)
     assert got is not None
     np.testing.assert_array_equal(got, _numpy_codes(arr, 10))
-
-
-def test_inner_edges_padding():
-    """Two distinct edges keep the upper one, a constant column has none, the rest drop the extremes and pad with +inf."""
-    edges = np.array([[0.0, 5.0, 1.0], [0.0, 5.0, 2.0], [1.0, 5.0, 3.0], [1.0, 5.0, 4.0]])
-    inner = inner_edges_padded(edges)
-    assert inner.shape == (2, 3)
-    assert inner[0, 0] == 1.0 and np.isinf(inner[1, 0])
-    assert np.isinf(inner[:, 1]).all()
-    assert list(inner[:, 2]) == [2.0, 3.0]

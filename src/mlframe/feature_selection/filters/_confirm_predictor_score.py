@@ -78,6 +78,10 @@ def score_candidates_serial(
         max_veteranes_interactions_order=max_veteranes_interactions_order,
     )
 
+    from ._relevance_prefill_gpu import prefill_relevance_mis
+
+    prefill_relevance_mis(feasible_candidates, factors_data, factors_nbins, classes_y, freqs_y, cached_MIs, cached_confident_MIs, use_gpu)
+
     for cand_idx, X, nexisting in feasible_candidates:
 
         current_gain, _sink_reasons = evaluate_candidate(
