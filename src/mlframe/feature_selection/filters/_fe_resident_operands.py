@@ -198,8 +198,11 @@ def clear_hash_memo() -> None:
 # content signature (shape + dtype-str + content hash)  ->  device_array. OrderedDict gives O(1) LRU: hits
 # move-to-end (hot), overflow pops the front (coldest).
 _FE_RESIDENT_OPERANDS: "OrderedDict" = OrderedDict()
-_RESIDENT_BYTES = [0]  # bytes held by _FE_RESIDENT_OPERANDS, kept under its lock at every insert / pop / clear (the eviction check summed all entries on every upload: 245 us at 190 entries)
+_RESIDENT_BYTES = [
+    0
+]  # bytes held by _FE_RESIDENT_OPERANDS, kept under its lock at every insert / pop / clear (the eviction check summed all entries on every upload: 245 us at 190 entries)
 _BIGGEST_SEEN = [0]  # the largest operand uploaded so far (an upper bound of any entry's size; only grows)
+
 
 # Bound: content-keyed, so entries == DISTINCT fit-constant operands live this fit. A 1M strict-resident fit
 # touched 118 distinct contents (~330 MB) over its lifetime; 192 holds that whole working set with headroom so
@@ -227,7 +230,9 @@ def _resident_bytes_budget(cp: Any) -> int:
     return cache_budget(cp, _RESIDENT_BYTES[0])
 
 
-_read_resident_operands_switch = env_reader("MLFRAME_FE_RESIDENT_OPERANDS")  # read on every resident_operand call (about 10 000 per fit): the live reader, not os.environ.get
+_read_resident_operands_switch = env_reader(
+    "MLFRAME_FE_RESIDENT_OPERANDS"
+)  # read on every resident_operand call (about 10 000 per fit): the live reader, not os.environ.get
 
 
 def _disabled() -> bool:
@@ -334,7 +339,8 @@ _LOW_VALUE_SIGS: set = set()
 def _headroom_bytes(nbytes: int) -> int:
     """The room the cache leaves free above the cushion when it keeps ``nbytes`` more: what the next stage is likely to ask, measured on this fit and not a share of the card. It is the larger of the biggest request a
     dispatch has made so far (``peak_request_bytes``) and room for two more operands of the biggest size the cache has seen. A card of any size reads the same rule: 100 MB matrices leave 200 MB or a stage's own peak, not
-    a quarter of 180 GB. What the headroom misses is covered by the pressure valve (the cushion check evicts cache entries, low-value ones first, before it declines a dispatch)."""
+    a quarter of 180 GB. What the headroom misses is covered by the pressure valve (the cushion check evicts cache entries, low-value ones first, before it declines a dispatch).
+    """
     from ._fe_gpu_vram import peak_request_bytes
 
     return max(int(peak_request_bytes()), 2 * max(int(_BIGGEST_SEEN[0]), int(nbytes)))
@@ -379,7 +385,8 @@ def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = N
     ``low_value`` marks a repeat that saves little (one more reader of a small block): it is the first entry evicted when a larger shared matrix or another dispatch needs the room, and a refusal for lack of room is not
     a warning (the ledger counts a ``skipped_low_value``). A matrix that is not ``low_value`` evicts the low-value entries before it is refused.
 
-    Without the room (``arr`` plus the headroom free above the cushion, after the low-value entries went) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
+    Without the room (``arr`` plus the headroom free above the cushion, after the low-value entries went) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal.
+    """
     import cupy as cp
 
     src = _np.asarray(arr)
@@ -414,7 +421,8 @@ def _mark_low_value(sig: tuple, low_value: bool) -> None:
 
 def can_keep_resident(arr: Any, *, evict_low_value: bool = True, quiet: bool = False) -> bool:
     """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus the headroom free above the cushion; with ``evict_low_value`` the low-value entries are evicted first
-    when that makes the room (a refusal is logged by the placement ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room)."""
+    when that makes the room (a refusal is logged by the placement ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room).
+    """
     import cupy as cp
 
     src = _np.asarray(arr)
@@ -521,7 +529,9 @@ def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list
             return None
         token = frame.attrs.get(ROWS_ATTR)
         got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
-    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+    except (
+        Exception
+    ) as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store columns not used for the operands (%s: %s)", type(exc).__name__, exc)
         return None
     return got
@@ -591,8 +601,14 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
             continue
         with _cache_allocator(cp):
             first = srcs[group[0]]
-            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= widen_limit:
-                block = cp.asarray(np.stack([srcs[j] for j in group])).astype(targets[group[0]])  # one host-to-device copy of the narrow bytes, widened here (exact)
+            if (
+                all(srcs[j].dtype == first.dtype for j in group)
+                and _widens_on_device(first, targets[group[0]])
+                and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= widen_limit
+            ):
+                block = cp.asarray(np.stack([srcs[j] for j in group])).astype(
+                    targets[group[0]]
+                )  # one host-to-device copy of the narrow bytes, widened here (exact)
             else:
                 block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
             copies = [block[r].copy() for r in range(len(group))]
@@ -610,7 +626,8 @@ def raised_capacity(entries: int) -> "Any":
     """Allow ``entries`` resident operands for the duration of the block, then trim back to the usual cap (the coldest go first).
 
     The pair emission of the FE step draws its external factors from all raw columns and the usual 192-entry LRU cycled through them (13 s of host-to-device copies at 1000 columns); the same
-    capacity held for the whole fit, while the concurrent cascades run, took the memory of their slot pools and cost more than it saved. The byte budget still applies inside the block."""
+    capacity held for the whole fit, while the concurrent cascades run, took the memory of their slot pools and cost more than it saved. The byte budget still applies inside the block.
+    """
     global _MAX_ENTRIES
     with _FE_RESIDENT_OPERANDS_LOCK:
         previous = _MAX_ENTRIES
@@ -641,7 +658,15 @@ def with_raised_capacity(entries: int) -> "Any":
     return decorate
 
 
-def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | None, fallback_key: Any, *, dtype: type | None = None, columns: "Sequence[_np.ndarray] | None" = None, frame: Any = None) -> Any:
+def assemble_resident_matrix(
+    host: "_np.ndarray | None",
+    names: Sequence[str] | None,
+    fallback_key: Any,
+    *,
+    dtype: type | None = None,
+    columns: "Sequence[_np.ndarray] | None" = None,
+    frame: Any = None,
+) -> Any:
     """Return a resident ``(n, k)`` device matrix DEVICE-ASSEMBLED from its per-column resident operands.
 
     Several FE scorers upload a fit-constant raw baseline matrix WHOLE via a single ``resident_operand`` keyed
@@ -661,14 +686,20 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
     ``columns``: the columns as separate 1-D host arrays, when the caller has them (``host`` may then be ``None``). They are handed to the operand cache as they are, so the host
     matrix is neither stacked by the caller nor sliced back into contiguous columns here (1486 strided column copies in a 100000 x 100 fit); it is built only for the fallback.
 
-    ``frame``: the pandas frame whose columns ``names`` are, when they are: a column the operand cache misses is then taken from the frame store (see :func:`resident_operands`)."""
+    ``frame``: the pandas frame whose columns ``names`` are, when they are: a column the operand cache misses is then taken from the frame store (see :func:`resident_operands`).
+    """
     import cupy as cp
     import numpy as np
 
     if columns is not None and (not _disabled()) and names is not None and len(names) == len(columns) and len(columns) >= 1:
         try:
             # contiguous, in the requested dtype: the form the matrix route hands over, so a column hits the operand another consumer uploaded (a strided view hashes in another domain)
-            cols = resident_operands([np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns], dtype=dtype, frame=frame, names=names)
+            cols = resident_operands(
+                [np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns],
+                dtype=dtype,
+                frame=frame,
+                names=names,
+            )
             return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             logger.debug("per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
@@ -689,9 +720,29 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
             cols = resident_operands([np.ascontiguousarray(host[:, j]) for j in range(_k)], dtype=dtype, frame=frame, names=names)
             return cp.stack(cols, axis=1) if _k > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
-            log_throttle(logger, "_fe_resident_operands.assemble", logging.WARNING, "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
+            log_throttle(
+                logger,
+                "_fe_resident_operands.assemble",
+                logging.WARNING,
+                "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s",
+                e,
+            )
     g = resident_operand(host, fallback_key, dtype=dtype)
     return g[:, None] if g.ndim == 1 else g
+
+
+#: ``(role, id(array))`` -> ``(array, probe, narrow resident codes)`` of the arrays :func:`resident_code_operand` met last; a few entries (the label codes of the fit and the anchors of a pass).
+_CODE_OPERAND_MEMO: "dict" = {}
+_CODE_OPERAND_MEMO_MAX = 8
+
+
+def _code_probe(codes: Any) -> tuple:
+    """Shape, dtype and 16 sampled values of ``codes``: what has to agree for a remembered array to stand for the same codes (an array changed in place between two calls would differ here with overwhelming likelihood)."""
+    a = _np.asarray(codes)
+    n = int(a.size)
+    flat = a.reshape(-1) if a.flags.c_contiguous else a.ravel()
+    step = max(1, n // 16)
+    return (a.shape, a.dtype.str, tuple(flat[::step][:16].tolist()))
 
 
 def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
@@ -714,11 +765,22 @@ def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
     import cupy as cp
     import numpy as np
 
+    memo_key = (role, id(codes))
+    probe = _code_probe(codes)
+    hit = _CODE_OPERAND_MEMO.get(memo_key)
+    if (
+        hit is not None and hit[0] is codes and hit[1] == probe
+    ):  # the same array again (the fit-constant label codes, read thousands of times): no range scan, no content hash
+        dev = hit[2]
+        return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
     host = np.ascontiguousarray(np.asarray(codes).ravel())
     _m = int(host.max()) if host.size else 0
     _mn = int(host.min()) if host.size else 0
     _dt = np.int16 if (0 <= _mn and _m < 32768) else np.int64
     dev = resident_operand(host, role, dtype=_dt)
+    if len(_CODE_OPERAND_MEMO) >= _CODE_OPERAND_MEMO_MAX:
+        _CODE_OPERAND_MEMO.pop(next(iter(_CODE_OPERAND_MEMO)))
+    _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev)  # the entry holds the host array, so its id cannot be reused while the entry lives
     return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
 
 
@@ -785,7 +847,8 @@ def resident_qbin_codes_host(a: Any, nbins: int, dtype: Any, compute_fn: Any) ->
     """Host int64 equi-frequency bin codes of host column ``a``: :func:`resident_qbin_codes` brought back to the host, narrow.
 
     The codes are ``0..nbins-1``, so they cross the bus as int16 (a quarter of the bytes of the int64 the kernels index) and are widened on the host; the narrow host copy is cached
-    by the same content signature, so a repeat bin of identical content moves nothing at all. Values are identical to ``cp.asnumpy(resident_qbin_codes(...))``."""
+    by the same content signature, so a repeat bin of identical content moves nothing at all. Values are identical to ``cp.asnumpy(resident_qbin_codes(...))``.
+    """
     import cupy as cp
     import numpy as np
 
@@ -896,6 +959,7 @@ def clear_fe_resident_operands() -> None:
         _LOW_VALUE_SIGS.clear()
         _RESIDENT_BYTES[0] = 0
         _FE_RESIDENT_QBIN_CODES.clear()
+        _CODE_OPERAND_MEMO.clear()
         _QBIN_HOST_CODES.clear()
         _SHARED_LEGS.clear()
         _COLUMN_MAJOR_VIEWS.clear()

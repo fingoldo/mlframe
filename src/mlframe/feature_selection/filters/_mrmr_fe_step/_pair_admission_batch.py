@@ -277,7 +277,7 @@ def batched_asymmetric_relax_verdicts(self: Any, pairs: list, synergy_added_idx:
                 block = members[b0_ : b0_ + _BLOCK_COLUMNS]
                 blocks.append((int(partner), [b for _, b in block], [seed0 + 6271 * boot + partner for _, boot in block]))
                 meta.append(block)
-        for block, (cmi, floor, mean) in zip(meta, _verdicts_for_blocks(data_dev, data_host, y, blocks)):
+        for block, (cmi, floor, mean) in zip(meta, _verdicts_in_chunks(data_dev, data_host, y, blocks)):
             for j, (pair, _boot) in enumerate(block):
                 obs = float(cmi[j])
                 out[pair] = bool(obs > floor[j] and (obs - mean[j]) >= floor[j])
