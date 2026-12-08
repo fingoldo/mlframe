@@ -341,6 +341,18 @@ def ledger_rows(records: Any) -> list:
     return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
 
 
+def last_gate_by_candidate(records: Any) -> "dict[str, str]":
+    """``{candidate: last gate that rejected it}`` over ``records``; a :class:`PairRejection` contributes its candidate and gate without writing out the rest of its row."""
+    last: "dict[str, str]" = {}
+    for r in records or ():
+        if type(r) is PairRejection:
+            if r.gate:
+                last[str(r.pair)] = str(r.gate)
+        elif isinstance(r, dict) and r.get("gate") and r.get("candidate") is not None:
+            last[str(r["candidate"])] = str(r["gate"])
+    return last
+
+
 def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
     """:func:`_ledger_frame` for a ledger of :class:`PairRejection` rows (plus any plain row dicts, e.g. the cap marker) over plain non-negative integer positions and one shared column-name
     list, built from whole columns (one comprehension per column, each distinct text formatted from the integers directly) instead of one Python pass per record: the operand names are

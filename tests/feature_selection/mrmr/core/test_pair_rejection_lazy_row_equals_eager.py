@@ -94,3 +94,23 @@ def test_a_ledger_without_a_pair_row_takes_the_per_record_builder():
     """No pair row in the ledger: the whole-column builder declines."""
     est = SimpleNamespace(_fe_rejection_records_=[{"candidate": "x"}], feature_names_in_=None)
     assert L._pair_ledger_frame(est, est._fe_rejection_records_, list(L._LEDGER_COLUMNS)) is None
+
+
+def test_last_gate_by_candidate_equals_the_written_out_rows():
+    """The last gate per candidate read from the records equals the one read from the written-out rows."""
+    from mlframe.feature_selection.filters._fe_rejection_ledger import PairRejection, last_gate_by_candidate, ledger_rows
+
+    cols = ["a", "b", "c", "d"]
+    records = [
+        PairRejection((0, 1), "g1", 0.1, 0.2, "r", 1, cols),
+        {"gate": "cap", "candidate": "marker"},
+        PairRejection((0, 1), "g2", 0.1, 0.2, "r", 2, cols),
+        PairRejection((2, 3), "", 0.1, 0.2, "r", 2, cols),
+        PairRejection((1, 3), "g3", 0.1, 0.2, "r", 3, cols),
+    ]
+    want = {}
+    for rec in ledger_rows(records):
+        if isinstance(rec, dict) and rec.get("gate") and rec.get("candidate") is not None:
+            want[str(rec["candidate"])] = str(rec["gate"])
+    assert last_gate_by_candidate(records) == want
+    assert last_gate_by_candidate(None) == {}

@@ -457,13 +457,9 @@ def _output_membership(mrmr_self: Any) -> "tuple[set | None, dict]":
     except Exception as exc:
         log_throttle(logging.getLogger(__name__), "_mrmr_fe_provenance.output_names", logging.WARNING, "fe_provenance_: output names unavailable (%s); in_output stays empty.", exc)
         return None, {}
-    last_gate: dict = {}
-    from ._fe_rejection_ledger import ledger_rows
+    from ._fe_rejection_ledger import last_gate_by_candidate
 
-    for rec in ledger_rows(getattr(mrmr_self, "_fe_rejection_records_", None)):
-        if isinstance(rec, dict) and rec.get("gate") and rec.get("candidate") is not None:
-            last_gate[str(rec["candidate"])] = str(rec["gate"])
-    return names, last_gate
+    return names, last_gate_by_candidate(getattr(mrmr_self, "_fe_rejection_records_", None))
 
 
 def compute_fe_provenance(mrmr_self: Any) -> pd.DataFrame:
