@@ -317,6 +317,17 @@ def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) 
         return None
 
 
+def _host_block_of_device(dev: Any) -> "np.ndarray | None":
+    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (one device transpose and one read-back, instead of a host gather of every column and a stack); ``None`` on a fault."""
+    try:
+        import cupy as cp
+
+        return np.asarray(cp.asnumpy(cp.ascontiguousarray(dev.T)))
+    except Exception as exc:
+        log_throttle(logger, "orth_auto_scorer.host_block_of_device", logging.WARNING, "reading the resample block back failed (%s: %s); the host block is gathered", type(exc).__name__, exc)
+        return None
+
+
 def _plug_in_operand(block: np.ndarray, dev: "object | None") -> Any:
     """The matrix the plug-in MI of a resample reads: the ``(n, k)`` copy of the resident ``(k, n)`` block ``dev`` when the strict-resident MI takes this shape (the host block is not uploaded a second time), else the host ``block``."""
     if dev is None:
@@ -377,12 +388,13 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
     def _one_resample_body(b: int) -> None:
         """The scorers of resample ``b`` (see ``one_resample``)."""
         idx = boot_idx[b]
-        block = stack_columns([np.asarray(c[idx], dtype=dt) for c in columns])
         yb = y_arr[idx]
         seed = int(random_state) + b
         dev = _gathered_device_block(columns, tags, idx)
-        if dev is None:
-            dev = _device_block(block)
+        block = _host_block_of_device(dev) if dev is not None else None
+        if block is None:
+            block = stack_columns([np.asarray(c[idx], dtype=dt) for c in columns])
+            dev = _device_block(block) if dev is None else dev
         # Only the plug-in and KSG batches reach numba ``parallel=True`` kernels, which must be entered by one thread at a time (see ``mlframe._numba_parallel_guard``); the copula, xi, dCor and HSIC
         # batches are numpy / scipy / serial njit and overlap across the pool threads.
         if labels_are_integer:
