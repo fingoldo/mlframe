@@ -12,3 +12,10 @@ nvprof, 64 columns x 100000 rows, one block fit:
 Kernel launches per call: 2 `median_pair` + about 25 elementwise / reduction launches per power and block.
 Whole-GPU utilization at the fit level, 100000 x 500: 37.8 / 38.0 % with the cupy-median version (TOTAL_WALL 124.0 / 125.6 s against about 128-130 s before).
 Equivalence: tests/feature_selection/gpu/test_fourier_axis_fit_gpu.py (clean, spiked, lognormal, uniform, tied, collapsed-MAD columns; medians exactly equal to `cupy.median`).
+
+## Finite / spread tests from the device (2026-12-08)
+The scan tested every column on the host: `np.isfinite(x).all()` and `_std_vs` (a max / min pass) down the STRIDED host column (a column of a row-major frame block is 2000 B apart row to row: about 1 ms per pass at 100000 rows,
+1300 `_std_vs` calls = 1.45 s of thread time), and built `z = (x**p - lo) / span` for every column and power although the sink path only reads it where a detector runs. `fit_axes_block` already reduces min / max / finiteness of the
+whole block on the device, so `prefetch_axis_fits(..., ranges)` returns `max - min` per (column, power) and the scan takes finiteness and the spread test from it (`_spread_ok`: range / sqrt(2 n) > 2e-12 settles it, else the host test),
+builds the powered column and `z` only where read (`_xp`, `_z` lazily). `_fourier_extra_basis`: 1000 calls 6.9 s -> 2.1 s thread time (5.9 -> 2.1 in the previous pair), `_std_vs` calls 1300 -> 400. Wall at 100000 x 500 was not separable from
+box noise in this pair (GPU at 78 C, SM clock 1721 MHz, throttle reasons 0x24 = software thermal + power cap: 137 / 140 / 145 s for the same code state that gave 116 - 125 s earlier).

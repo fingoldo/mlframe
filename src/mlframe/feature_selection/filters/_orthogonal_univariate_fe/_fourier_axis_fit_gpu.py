@@ -89,8 +89,8 @@ def _medians(cp: Any, xs: Any) -> Any:
     return ((out[:, 0] + out[:, 1]) * cp.float32(0.5)).astype(cp.float32)
 
 
-def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
-    """``(lo, span, host_mask)`` of the rows of the finite ``(k, n)`` device block ``xs``; ``host_mask`` marks the rows (MAD collapsed, or under 8 values) the host function must fit."""
+def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
+    """``(lo, span, host_mask, value_range)`` of the rows of the finite ``(k, n)`` device block ``xs``; ``host_mask`` marks the rows (MAD collapsed, or under 8 values) the host function must fit; ``value_range`` is ``max - min`` of each row in double."""
     from mlframe.feature_selection.filters.hermite_fe._hermite_robust import (
         _ROBUST_AXIS_GAP,
         _ROBUST_AXIS_K,
@@ -103,7 +103,8 @@ def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarra
     mn = xs.min(axis=1).astype(cp.float64)  # Intentional float64: (lo, span) are baked into recipes and replayed in double
     mx = xs.max(axis=1).astype(cp.float64)
     lo = mn
-    span = cp.maximum(mx - mn, 1e-12)
+    value_range = mx - mn
+    span = cp.maximum(value_range, 1e-12)
     host = cp.zeros(k, dtype=bool)
     if _robust_axis_enabled() and n >= 8:
         med = _medians(cp, xs)
@@ -123,13 +124,16 @@ def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarra
         lo = cp.where(heavy, rlo, lo)
         span = cp.where(heavy, cp.maximum(rhi - rlo, 1e-12), span)
         host = degenerate
-    return cp.asnumpy(lo), cp.asnumpy(span), cp.asnumpy(host)
+    return cp.asnumpy(lo), cp.asnumpy(span), cp.asnumpy(host), cp.asnumpy(value_range)
 
 
-def prefetch_axis_fits(columns: "dict[str, np.ndarray]", powers: "tuple[int, ...]", fit_host: Any) -> "dict[tuple[str, int], tuple[float, float]]":
+def prefetch_axis_fits(
+    columns: "dict[str, np.ndarray]", powers: "tuple[int, ...]", fit_host: Any, ranges: "dict | None" = None
+) -> "dict[tuple[str, int], tuple[float, float]]":
     """``{(column, power): (lo, span)}`` for the all-finite ``columns`` (``{name: values}``, one dtype) and the integer ``powers``; ``{}`` when the device is not usable.
 
-    A row the device leaves to the host (collapsed MAD) is fitted by ``fit_host`` on the powered values."""
+    A row the device leaves to the host (collapsed MAD) is fitted by ``fit_host`` on the powered values. A column with a non-finite value (or whose power overflows) gets no entry; when ``ranges`` is a dict it
+    receives ``{(column, power): max - min}`` of every fitted column, so a caller can skip its own finite and spread passes over the strided host column."""
     if not columns:
         return {}
     try:
@@ -150,10 +154,12 @@ def prefetch_axis_fits(columns: "dict[str, np.ndarray]", powers: "tuple[int, ...
                     ok = cp.asnumpy(cp.isfinite(dev).all(axis=1))
                 else:
                     ok = np.ones(len(part), dtype=bool)
-                lo, span, host = fit_axes_block(cp, dev)
+                lo, span, host, rng_v = fit_axes_block(cp, dev)
                 for j, c in enumerate(part):
                     if not ok[j]:
                         continue
+                    if ranges is not None:
+                        ranges[(c, int(p))] = float(rng_v[j])
                     if host[j]:
                         xp = columns[c] if int(p) == 1 else np.power(columns[c], int(p))
                         out[(c, int(p))] = tuple(float(v) for v in fit_host(xp))  # type: ignore[assignment]

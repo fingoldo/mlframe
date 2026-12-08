@@ -188,7 +188,7 @@ def generate_extra_basis_features(
     from .._fe_deadline import fe_deadline_passed
 
     _adaptive_allowed = _adaptive_cols_by_relevance(X, cols, _y_adapt, max_adaptive_cols)
-    _axis_fits = _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers)
+    _axis_fits, _axis_rng = _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers)
     _gate_cache, _pre_freqs = _prefetch_adaptive_fourier(
         X,
         cols,
@@ -202,6 +202,7 @@ def generate_extra_basis_features(
         _adaptive_f_grid,
         fourier_adaptive_min_val_corr,
         _axis_fits,
+        _axis_rng,
     )
     _pre_chirp = _prefetch_chirp_fourier(X, cols, extra_bases, _y_adapt, _gate_cache, fourier_chirp, _chirp_f_grid, fourier_chirp_min_val_corr)
 
@@ -263,6 +264,7 @@ def generate_extra_basis_features(
             _pre_chirp.get(col),
             leg_sink=leg_names,
             axis_fits=_axis_fits,
+            axis_rng=_axis_rng,
         )
         if "fourier" in extra_bases:
             leg_x[col] = x
@@ -288,24 +290,34 @@ def generate_extra_basis_features(
     return fe_frame_from_columns(out_cols, X.index), meta
 
 
-def _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers) -> dict:
-    """``{(column, power): (lo, span)}`` of the Fourier axes of the all-finite numeric scanned columns, fitted together on the device when the swept verdict says so; ``{}`` otherwise."""
+def _prefetch_axis_fits_for(X, cols, extra_bases, fourier_powers) -> "tuple[dict, dict]":
+    """``({(column, power): (lo, span)}, {(column, power): max - min})`` of the Fourier axes of the all-finite numeric scanned columns, fitted together on the device when the swept verdict says so; two empty dicts otherwise.
+
+    The finite test of a column is the device's (a column with a non-finite value gets no entry), not a host pass down the strided column; the range stands in for the host spread test of the scan.
+    """
     if "fourier" not in extra_bases or len(cols) < 2:
-        return {}
+        return {}, {}
     from ._fourier_axis_fit_gpu import use_device_axis_fit
 
     n = len(X)
     if not use_device_axis_fit(n, len(cols) * max(1, len(fourier_powers))):
-        return {}
+        return {}, {}
     from ._fourier_axis_fit_gpu import prefetch_axis_fits
 
     columns = {}
     for col in cols:
         if col in X.columns and pd.api.types.is_numeric_dtype(X[col]):
-            x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
-            if np.isfinite(x).all():
-                columns[col] = x
-    return prefetch_axis_fits(columns, tuple(int(p) for p in fourier_powers), _fit_fourier_for_col)
+            columns[col] = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
+    ranges: dict = {}
+    fits = prefetch_axis_fits(columns, tuple(int(p) for p in fourier_powers), _fit_fourier_for_col, ranges)
+    return fits, ranges
+
+
+def _spread_ok(v, rng, thr: float = 1e-12) -> bool:
+    """``_std_vs(v, thr) > thr`` with the device's ``max - min`` ``rng`` (``None`` when unknown) settling the common case without a pass down the host column."""
+    if rng is not None and rng / np.sqrt(2.0 * v.size) > 2.0 * thr:
+        return True
+    return _std_vs(v, thr) > thr
 
 
 def _prefetch_heldout_r2_for(X, cols, y_adapt_prep) -> dict:
@@ -329,7 +341,19 @@ def _prefetch_heldout_r2_for(X, cols, y_adapt_prep) -> dict:
 
 
 def _prefetch_adaptive_fourier(
-    X, cols, extra_bases, fourier_powers, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, f_grid, min_val_corr, axis_fits=None
+    X,
+    cols,
+    extra_bases,
+    fourier_powers,
+    y_adapt,
+    y_adapt_prep,
+    fourier_adaptive,
+    fourier_chirp,
+    adaptive_allowed,
+    f_grid,
+    min_val_corr,
+    axis_fits=None,
+    axis_rng=None,
 ) -> "tuple[dict, dict]":
     """``(gate, freqs)``: the adaptive-Fourier gate of every scanned column and, when the batched device detector applies, the frequencies of all gated columns detected in one resident batch.
 
@@ -346,10 +370,11 @@ def _prefetch_adaptive_fourier(
         if col not in X.columns or not pd.api.types.is_numeric_dtype(X[col]):
             return col, None, None
         x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())
-        if not np.isfinite(x).all():
+        rng = (axis_rng or {}).get((col, 1))  # known: the device found the column finite
+        if rng is None and not np.isfinite(x).all():
             return col, None, None
         gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, r2s.get(col))
-        if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or _std_vs(x, 1e-12) <= 1e-12:
+        if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or not _spread_ok(x, rng):
             return col, gate, None
         lo_f, span_f = (axis_fits or {}).get((col, 1)) or _fit_fourier_for_col(x)
         return col, gate, (x - lo_f) / max(span_f, 1e-12)
@@ -549,6 +574,7 @@ def _fourier_extra_basis(
     pre_chirp_freqs=None,
     leg_sink=None,
     axis_fits=None,
+    axis_rng=None,
 ):
     """Build the Fourier extra-basis candidates of one column; with ``leg_sink`` (a list) the fixed-grid legs are registered as ``None`` placeholders and their names appended to it,
     to be built for all columns together by ``fill_fourier_legs``."""
@@ -562,11 +588,27 @@ def _fourier_extra_basis(
             # original ``{col}__sin{freq}`` name (back-compat with prior recipes).
             for pwr in fourier_powers:
                 _p = int(pwr)
-                _xp = x if _p == 1 else np.power(x, _p)
-                if not np.all(np.isfinite(_xp)) or _std_vs(_xp, 1e-12) <= 1e-12:
+                _rng = (axis_rng or {}).get((col, _p))  # known: the device found the powered column finite, with this spread
+                _fit = (axis_fits or {}).get((col, _p))
+                _held: dict = {}
+
+                def _xp(_held=_held, _p=_p):
+                    """The powered column, built once and only where its values are read (a known column of the sink path never needs it)."""
+                    if "v" not in _held:
+                        _held["v"] = x if _p == 1 else np.power(x, _p)
+                    return _held["v"]
+
+                if _rng is None:
+                    if not np.all(np.isfinite(_xp())) or _std_vs(_xp(), 1e-12) <= 1e-12:
+                        continue
+                elif _rng / np.sqrt(2.0 * x.size) <= 2e-12 and _std_vs(_xp(), 1e-12) <= 1e-12:
                     continue
-                lo_f, span_f = (axis_fits or {}).get((col, _p)) or _fit_fourier_for_col(_xp)
-                z = (_xp - lo_f) / max(span_f, 1e-12)
+                lo_f, span_f = _fit or _fit_fourier_for_col(_xp())
+
+                def _z(_xp=_xp, lo=lo_f, span=span_f):
+                    """The unit axis of the powered column (built where a detector or the host legs read it)."""
+                    return (_xp() - lo) / max(span, 1e-12)
+
                 _pfx = "" if _p == 1 else f"p{_p}"
                 # ADAPTIVE-FREQUENCY: for the linear argument
                 # (power==1) detect the column's dominant z-space frequency
@@ -592,7 +634,7 @@ def _fourier_extra_basis(
                     # passes the held-out 0.30 floor, so noise never inflates
                     # the count (a pure-noise column stops at the first peak).
                     _adaptive_freqs = _detect_fourier_freqs_for_col(
-                        z,
+                        _z(),
                         _y_adapt,
                         f_grid=_adaptive_f_grid,
                         min_val_corr=float(fourier_adaptive_min_val_corr),
@@ -623,7 +665,7 @@ def _fourier_extra_basis(
                             }
                             leg_sink.append(name_k)
                         continue
-                    s_vals, c_vals = sincos_legs(z, freq)
+                    s_vals, c_vals = sincos_legs(_z(), freq)
                     if _std_vs(s_vals, 1e-12) > 1e-12:
                         name_s = f"{col}__{_pfx}sin{freq:g}"
                         out_cols[name_s] = s_vals
