@@ -317,6 +317,24 @@ def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) 
         return None
 
 
+def _device_resample_slots(k: int, rows: int) -> Any:
+    """A semaphore that lets as many resamples hold their device block at once as the calling pool's room carries (the block, its row-sorted copy and the scorers' temporaries: six blocks a resample); a null context when the device is not wanted."""
+    import contextlib
+    import threading
+
+    if k <= 0 or rows <= 0 or not _device_block_wanted(rows):
+        return contextlib.nullcontext()
+    try:
+        import cupy as cp
+
+        from ._device_sort_safe import device_room
+
+        return threading.Semaphore(max(1, int(device_room(cp)) // max(1, 6 * k * rows * 4)))
+    except Exception as exc:
+        logger.debug("device resample slots not bounded (%s: %s)", type(exc).__name__, exc)
+        return contextlib.nullcontext()
+
+
 def _upload_columns_once(columns: list) -> "object | None":
     """The ``(k, n)`` device matrix of whole ``columns`` (criterion float32), or ``None`` when the device is not wanted, the dtype is not float32 or the upload fails (the resamples are then gathered on the host)."""
     if not columns or not _device_block_wanted(len(columns[0])) or np.dtype(_crit_np_dtype()) != np.float32:
@@ -324,6 +342,10 @@ def _upload_columns_once(columns: list) -> "object | None":
     try:
         import cupy as cp
 
+        from ._device_budget import fits
+
+        if not fits(cp, 6 * len(columns) * len(columns[0]) * 4):  # the upload stays beside the resample blocks, scorer temporaries and sibling stages of the calling pool: a sixth of its room at most
+            return None
         out = cp.empty((len(columns), len(columns[0])), dtype=cp.float32)
         for j, c in enumerate(columns):
             out[j] = cp.asarray(np.ascontiguousarray(c, dtype=np.float32))
@@ -345,11 +367,16 @@ def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
 
 
 def _host_block_of_device(dev: Any) -> "np.ndarray | None":
-    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (one device transpose and one read-back, instead of a host gather of every column and a stack); ``None`` on a fault."""
+    """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (read back in row slices of the device block and transposed on the host, instead of a host gather of every column and a stack); ``None`` on a fault."""
     try:
         import cupy as cp
 
-        return np.asarray(cp.asnumpy(cp.ascontiguousarray(dev.T)))
+        k, n = int(dev.shape[0]), int(dev.shape[1])
+        host = np.empty((n, k), dtype=np.dtype(dev.dtype.name))
+        step = 64  # row slices of the contiguous (k, n) block are read as they are: no second device copy of the block beside the concurrent resamples
+        for a in range(0, k, step):
+            host[:, a : a + step] = cp.asnumpy(dev[a : a + step]).T
+        return host
     except Exception as exc:
         log_throttle(logger, "orth_auto_scorer.host_block_of_device", logging.WARNING, "reading the resample block back failed (%s: %s); the host block is gathered", type(exc).__name__, exc)
         return None
@@ -407,11 +434,13 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
     out = {s: np.empty((len(columns), len(boot_idx)), dtype=np.float64) for s in _BATCHED_BOOTSTRAP_SCORERS if (s != "ksg" or ksg_ok or ksg_continuous) and (s != "plug_in" or labels_are_integer)}
     uploaded = _upload_columns_once(columns) if tags is None else None  # columns the store does not hold (engineered ones): uploaded once, every resample is cut from them on the device
 
+    device_slots = _device_resample_slots(len(columns), len(boot_idx[0]) if len(boot_idx) else 0)
+
     def one_resample(b: int) -> None:
         """All batched scorers of resample ``b`` for every column, written into column ``b`` of the result; the resamples that run together share the host block budget (``utils.host_block_budget``)."""
         # the block and the float64 working copies of the scorers (KSG, copula, xi, dCor, HSIC) are about four blocks; 8 workers at 3000 columns x 30000 rows held 8 x 1.4 GB at once
         est = len(columns) * len(boot_idx[b]) * int(np.dtype(dt).itemsize) * 4
-        with host_block_budget().reserve(est):
+        with host_block_budget().reserve(est), device_slots:
             _one_resample_body(b)
 
     def _one_resample_body(b: int) -> None:
