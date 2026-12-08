@@ -221,8 +221,6 @@ def ensure_sort_headroom(a: Any) -> None:
 #: at 300000 rows (32 columns: 103 ms against 19 ms, 1.6 times at 100000 rows) and faster than them below ~50000 rows, where a launch per column costs more than it saves; results are identical,
 #: ties included.
 _PER_VECTOR_SORT_MIN_LEN = 80_000
-#: Fewest vectors of a short (below ``_PER_VECTOR_SORT_MIN_LEN``) 2-D sort for which the packed route is taken.
-_PACKED_MIN_VECTORS = 4
 #: Longest vector the packed single-sort route takes: at 300000 rows it is level with the per-vector sorts (21.3 ms against 23.0 for 32 columns) and costs 24 bytes per element, so the loop keeps it.
 _PACKED_MAX_LEN = 200_000
 
@@ -266,11 +264,11 @@ def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
 def _packed_route(cp: Any, a: Any, axis: int) -> Any:
     """The order of the rows of the C-contiguous float32 matrix ``a`` from one packed radix sort (``packed_f32_argsort``) when ``a`` is sorted along its last axis, the sort is not longer than ``_PACKED_MAX_LEN`` (above it
     the per-vector sorts win) and the card holds the keys (24 bytes per element beside the sort's own temporaries); ``None`` otherwise (the per-vector sorts run). ``MLFRAME_PACKED_SORT_ROUTE=0`` turns the route off (an A/B override)."""
-    if os.environ.get("MLFRAME_PACKED_SORT_ROUTE", "1").strip() == "0" or getattr(a, "ndim", 0) != 2 or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
+    if getattr(a, "ndim", 0) != 2 or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
         return None
-    # one packed sort beats the library's 2-D sort from a handful of vectors at every length measured (64 x 50000: 7 ms against 31, 256 x 20000: 11 against 54, 1000 x 4000: 9 against 37); two or three vectors
-    # of a short length tie, so they stay with the library, while the long vectors keep the two-vector minimum of the per-vector routes
-    if int(a.shape[0]) < (2 if int(a.shape[1]) >= _PER_VECTOR_SORT_MIN_LEN else _PACKED_MIN_VECTORS):
+    from ._packed_sort_ktc import use_packed_sort
+
+    if not use_packed_sort(int(a.shape[1]), int(a.shape[0])):  # the swept per-host verdict over (length, vectors); the fixed rule before the first sweep
         return None
     if 24 * int(a.size) > device_room(cp) // 2:
         return None

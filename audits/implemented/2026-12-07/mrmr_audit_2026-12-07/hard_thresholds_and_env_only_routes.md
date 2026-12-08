@@ -13,7 +13,7 @@ A site is listed when its decision does not consult a KTC entry. Status of each:
 | `_mrmr_fe_step/_conditional_maxt` | `cells >= 1_000_000` | |
 | `_mi_greedy_cmi_fe_binning` | `_GPU_QBIN_MIN_ROWS = 50_000`, `_HOST_ONLY_DEVICE_MIN_N = 200_000` | `quantile_bin_backend` / `fe_quantile_codes_device` exist but are not what these two read |
 | `_fe_subsample` | `_DEVICE_STRATIFY_MIN_N = 200_000` | |
-| `_device_sort_safe` | `_PER_VECTOR_SORT_MIN_LEN = 80_000`, `_PACKED_MAX_LEN = 200_000`, `_PACKED_MIN_VECTORS = 4` | `fe_device_sort_backend` exists (cupy against torch) and `use_torch_sort` ignores its verdict. The packed route is not in it: it was 4 to 5 times the library argsort at 20000 to 50000 rows and was shut out by the 80000 floor |
+| `_device_sort_safe` | `_PER_VECTOR_SORT_MIN_LEN = 80_000`, `_PACKED_MAX_LEN = 200_000` | packed route DONE: `fe_packed_sort_backend` (cupy against packed, swept over length x vectors); the sweep moved the crossover from the fixed four-vector rule (cupy won 4 vectors at 1000 and 15000 elements, packed won 2 vectors at 50000). `use_torch_sort` still ignores `fe_device_sort_backend` (below) |
 | `_orthogonal_univariate_fe/_fourier_block_host` | `_SINCOS_MIN_ROWS = 20_000` | host algorithm choice (fused parallel pass or numpy), measured once at 100000 rows |
 | `_dynamic_cluster_discovery/_dcd_swap_null` | `GROUPED_MIN_CELLS = 1 << 20` | algorithm variant |
 | `_dcd_pair_su_batch` | `_CONTIGUOUS_MIN_PAIRS_ANY = 150`, `_BATCH_MARGINALS_MIN_COLUMNS = 8` | algorithm variant |

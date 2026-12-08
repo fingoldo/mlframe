@@ -37,14 +37,36 @@ def test_short_vector_argsort_and_sort_equal_the_library_sort(monkeypatch, vecto
     assert bool(cp.array_equal(values, cp.sort(a, axis=1), equal_nan=True))
 
 
-@pytest.mark.parametrize("vectors", [1, 2, 3])
-def test_few_short_vectors_stay_with_the_library(monkeypatch, vectors):
-    """Two or three short vectors tie with the library sort, so the packed route is not taken for them."""
+def test_the_cache_verdict_decides_whether_the_packed_route_is_taken(monkeypatch):
+    """The route follows ``use_packed_sort`` (the swept verdict), whatever the shape: a cupy verdict keeps the library sort, a packed one takes the packed sort."""
     cp = require_device()
-    a = _matrix(cp, vectors, 20000)
+    from mlframe.feature_selection.filters import _packed_sort_ktc as ktc
+
+    a = _matrix(cp, 8, 20000)
     calls = []
     real = ds.packed_f32_argsort
     monkeypatch.setattr(ds, "packed_f32_argsort", lambda c, x: calls.append(1) or real(c, x))
+    monkeypatch.setattr(ktc, "use_packed_sort", lambda length, vectors: False)
     ds.device_argsort(a, axis=1)
     ds.device_sort(a, axis=1)
     assert calls == []
+    monkeypatch.setattr(ktc, "use_packed_sort", lambda length, vectors: True)
+    ds.device_argsort(a, axis=1)
+    assert calls == [1]
+
+
+@pytest.mark.parametrize("length,vectors,want", [(20000, 3, "cupy"), (20000, 4, "packed"), (100000, 1, "cupy"), (100000, 2, "packed")])
+def test_the_fixed_rule_before_the_first_sweep(length, vectors, want):
+    """Before a sweep: four vectors of a short length, two of a long one."""
+    from mlframe.feature_selection.filters import _packed_sort_ktc as ktc
+
+    assert ktc.packed_sort_fallback(length, vectors) == want
+
+
+@pytest.mark.parametrize("value,want", [("0", False), ("1", True)])
+def test_the_environment_overrides_the_verdict(monkeypatch, value, want):
+    """``MLFRAME_PACKED_SORT_ROUTE`` forces a side whatever the cache says."""
+    from mlframe.feature_selection.filters import _packed_sort_ktc as ktc
+
+    monkeypatch.setenv("MLFRAME_PACKED_SORT_ROUTE", value)
+    assert ktc.use_packed_sort(20000, 2) is want
