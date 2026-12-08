@@ -317,6 +317,33 @@ def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) 
         return None
 
 
+def _upload_columns_once(columns: list) -> "object | None":
+    """The ``(k, n)`` device matrix of whole ``columns`` (criterion float32), or ``None`` when the device is not wanted, the dtype is not float32 or the upload fails (the resamples are then gathered on the host)."""
+    if not columns or not _device_block_wanted(len(columns[0])) or np.dtype(_crit_np_dtype()) != np.float32:
+        return None
+    try:
+        import cupy as cp
+
+        out = cp.empty((len(columns), len(columns[0])), dtype=cp.float32)
+        for j, c in enumerate(columns):
+            out[j] = cp.asarray(np.ascontiguousarray(c, dtype=np.float32))
+        return out
+    except Exception as exc:
+        log_throttle(logger, "orth_auto_scorer.upload_once", logging.WARNING, "uploading the candidate columns failed (%s: %s); the resamples are gathered on the host", type(exc).__name__, exc)
+        return None
+
+
+def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
+    """The ``(k, len(idx))`` resample cut from the uploaded ``(k, n)`` columns on the device, or ``None`` on a fault."""
+    try:
+        import cupy as cp
+
+        return cp.take(uploaded, cp.asarray(np.ascontiguousarray(idx, dtype=np.int64)), axis=1)
+    except Exception as exc:
+        log_throttle(logger, "orth_auto_scorer.cut_uploaded", logging.WARNING, "cutting the resample on the device failed (%s: %s); it is gathered on the host", type(exc).__name__, exc)
+        return None
+
+
 def _host_block_of_device(dev: Any) -> "np.ndarray | None":
     """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (one device transpose and one read-back, instead of a host gather of every column and a stack); ``None`` on a fault."""
     try:
@@ -378,6 +405,8 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
     ksg_continuous = (not labels_are_integer) and not _is_discrete_target(y_arr)  # a float target with many values: the Kraskov kernel for a continuous target
     # Intentional float64: the scorer values are kept as double precision vectors (ranking ties)
     out = {s: np.empty((len(columns), len(boot_idx)), dtype=np.float64) for s in _BATCHED_BOOTSTRAP_SCORERS if (s != "ksg" or ksg_ok or ksg_continuous) and (s != "plug_in" or labels_are_integer)}
+    uploaded = _upload_columns_once(columns) if tags is None else None  # columns the store does not hold (engineered ones): uploaded once, every resample is cut from them on the device
+
     def one_resample(b: int) -> None:
         """All batched scorers of resample ``b`` for every column, written into column ``b`` of the result; the resamples that run together share the host block budget (``utils.host_block_budget``)."""
         # the block and the float64 working copies of the scorers (KSG, copula, xi, dCor, HSIC) are about four blocks; 8 workers at 3000 columns x 30000 rows held 8 x 1.4 GB at once
@@ -391,6 +420,8 @@ def _batched_bootstrap_values(columns: list, y_arr: np.ndarray, boot_idx: list, 
         yb = y_arr[idx]
         seed = int(random_state) + b
         dev = _gathered_device_block(columns, tags, idx)
+        if dev is None and uploaded is not None:
+            dev = _cut_uploaded(uploaded, idx)
         block = _host_block_of_device(dev) if dev is not None else None
         if block is None:
             block = stack_columns([np.asarray(c[idx], dtype=dt) for c in columns])
