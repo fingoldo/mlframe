@@ -100,9 +100,10 @@ extern "C" __global__ void radix_hist2(const float* __restrict__ V, const long l
 extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long long n, const int* __restrict__ BIN1, const int* __restrict__ BIN2, const int T, unsigned int* __restrict__ H3) {
     __shared__ short first[2048];
     __shared__ short nxt[512];
+    __shared__ int mid_of[512];
     const int col = blockIdx.y;
     const float* v = V + (long long)col * n;
-    const int* b2 = BIN2 + (long long)col * T;
+    for (int t = threadIdx.x; t < T; t += blockDim.x) mid_of[t] = BIN2[(long long)col * T + t];
     build_chains(first, nxt, BIN1 + (long long)col * T, T);
     for (long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (long long)gridDim.x * blockDim.x) {
         const unsigned int key = to_key(v[i]);
@@ -110,7 +111,7 @@ extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long l
         if (t < 0) continue;
         const int mid = (int)((key >> 10) & 2047u);
         for (; t >= 0; t = nxt[t])
-            if (mid == b2[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
+            if (mid == mid_of[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
     }
 }
 extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB, const int per_column_row) {
