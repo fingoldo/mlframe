@@ -559,7 +559,10 @@ def honest_null_columns_device(
     tie = np.zeros((0, n), dtype=np.uint8)
     accepted_c = np.zeros((n_perm, 0), dtype=np.bool_)
     try:
+        from functools import partial
+
         from mlframe.feature_selection.filters._honest_null_accept import _continuous_accept_block
+        from mlframe.feature_selection.filters._oom_retry import retry_after_oom
         _t0 = perf_counter()
         accepted_c, order, tie = _continuous_accept_block(kc, raw_cont, y_raw_perm, n_classes_total, n, xlogx_table, cp, n_perm, min_split_size, alpha, accepted_c, order, tie, overlap_host_work=host_prep)
         record_fe_family_wall("stage:honest_accept_block", perf_counter() - _t0)
@@ -574,7 +577,7 @@ def honest_null_columns_device(
         const_b = tab_m[m] - tab_m[counts_b].sum(axis=1)
         record_fe_family_wall("stage:honest_host_prep", perf_counter() - _t0)
         _t0 = perf_counter()
-        mi = mi_matrix_bits_device(DeviceBitsets(cp, prep, nx, m), cls, const_b)
+        mi = retry_after_oom(cp, partial(mi_matrix_bits_device, DeviceBitsets(cp, prep, nx, m), cls, const_b))
         record_fe_family_wall("stage:honest_mi_device", perf_counter() - _t0)
     except Exception as exc:
         logger.warning("device honest-null failed (%s: %s); falling back to the host path", type(exc).__name__, exc)
