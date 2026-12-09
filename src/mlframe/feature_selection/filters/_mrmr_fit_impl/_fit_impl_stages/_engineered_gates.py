@@ -180,7 +180,7 @@ def _gate_base_columns(X, gate_cols, y, seed):
             """``(rows of the draw, share of non-finite entries over all rows)`` of one column, memoised by name (a source feeds many candidates)."""
             if name not in _cut:
                 _full = _gate_col_arr(X, name)
-                _cut[name] = (_full if _draw is None else _full[_draw], float(np.mean(~np.isfinite(_full))))
+                _cut[name] = (_full if _draw is None else _full[_draw], float((_full.size - np.count_nonzero(np.isfinite(_full))) / max(1, _full.size)))
             return _cut[name]
 
         from concurrent.futures import ThreadPoolExecutor
