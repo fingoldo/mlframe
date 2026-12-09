@@ -262,6 +262,9 @@ def modular_family_codes_gpu(
     try:
         import cupy as cp
 
+        from functools import partial
+
+        from ._oom_retry import retry_after_oom
         from ._quantile_codes_gpu import quantile_codes_resident_f32
 
         codes = np.empty((len(cols) * per_source, n), dtype=np.int16)
@@ -269,7 +272,7 @@ def modular_family_codes_gpu(
         for r0, holder in _candidate_blocks(X, cols, periods):
             out = holder.pop()
             with parallel_kernel_entry():
-                quantile_codes_resident_f32(cp, out, int(n_bins), codes[r0 : r0 + out.shape[0]], nx[r0 : r0 + out.shape[0]])
+                retry_after_oom(cp, partial(quantile_codes_resident_f32, cp, out, int(n_bins), codes[r0 : r0 + out.shape[0]], nx[r0 : r0 + out.shape[0]]))
             del out
     except Exception as exc:
         logger.warning("device modular candidate codes failed (%s: %s); building the pool on the host", type(exc).__name__, exc)
