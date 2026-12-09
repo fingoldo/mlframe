@@ -524,6 +524,20 @@ def _col_meanstd_tiled_kernel(cp, real_t):
     return kern
 
 
+_CENTRE_KERNELS: dict = {}
+
+
+def _centred_block(cp, M, out_dtype):
+    """``(M - column mean)`` of the ``(n, g)`` block ``M`` with the mean taken and subtracted in double and the result written as ``out_dtype``: one reduction and one elementwise launch, and no
+    double-precision copy of the block (the earlier form made one, centred it and narrowed it in four launches)."""
+    key = (str(M.dtype), str(np.dtype(out_dtype)))
+    kern = _CENTRE_KERNELS.get(key)
+    if kern is None:
+        kern = _CENTRE_KERNELS.setdefault(key, cp.ElementwiseKernel("T x, float64 m", "O y", "y = (O)((double)x - m)", "basis_centre_block"))
+    mean = M.mean(axis=0, dtype=cp.float64)
+    return kern(M, mean[None, :], cp.empty(M.shape, dtype=out_dtype))
+
+
 def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     """Non-robust preprocess for a (n, g) M sharing one basis, FUSED into a single kernel (the per-column
     mean/std or min/max reductions + the per-element transform) - bit-identical to the cupy chain."""
@@ -531,9 +545,8 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     n, g = int(M.shape[0]), int(M.shape[1])
     # Centre in float64 BEFORE narrowing: a large offset (1e10 + unit spread) has a float32 step of about 1e3, so narrowing first erased
     # the spread. The transforms are affine in the data, so the statistics of the centred block give the same output.
-    M64 = cp.asarray(M, dtype=cp.float64)  # Intentional float64: the basis moments and the median shift are computed in double
-    Mc = cp.ascontiguousarray((M64 - M64.mean(axis=0)).astype(crit_float_dtype(), copy=False))
-    del M64
+    # Intentional float64: the column means are accumulated and subtracted in double, the centred block is written in the criterion dtype in the same launch (no double copy of the block)
+    Mc = _centred_block(cp, M, crit_float_dtype())
     if code == 0:                                  # hermite: (M-mean)/std
         _mean, _std = _col_meanstd(cp, Mc)         # mean + std in ONE launch
         p0 = _mean; p1 = guarded_scale(_std, cp.abs(Mc).max(axis=0), xp=cp)
