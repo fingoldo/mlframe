@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 
 from ._fe_usability_signal import _crit_np_dtype
 
@@ -96,7 +97,7 @@ def cpu_fe_batch_mi(
     partial = np.where(~finite_all)[0]
 
     if dense.size:
-        Xd = X if dense.size == k else np.ascontiguousarray(X[:, dense])
+        Xd = X if dense.size == k else take_columns(X, dense)
         chunk = int(max_cols_per_chunk) if max_cols_per_chunk is not None and max_cols_per_chunk > 0 else _cpu_col_chunk(n, dense.size, n_workers=n_workers)
         if chunk >= dense.size:
             out[dense] = plugin_mi_classif_batch_edge_njit(Xd, y, nbins)

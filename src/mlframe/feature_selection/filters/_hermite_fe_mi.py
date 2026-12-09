@@ -23,6 +23,7 @@ import threading
 import weakref
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 from types import ModuleType
@@ -610,7 +611,7 @@ def plugin_mi_classif_batch_dispatch(X_cols: np.ndarray, y: np.ndarray, n_bins: 
                 else:
                     out[j] = hit
         if missing:
-            sub = X_cols if len(missing) == len(keys) else np.ascontiguousarray(X_cols[:, missing])
+            sub = X_cols if len(missing) == len(keys) else take_columns(X_cols, missing)
             # Intentional float64: MI statistic vector, output contract kept f64
             fresh = np.asarray(_plugin_mi_classif_batch_dispatch_uncached(sub, y, n_bins), dtype=np.float64)
             out[missing] = fresh

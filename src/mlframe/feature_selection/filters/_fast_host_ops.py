@@ -325,3 +325,12 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
             pieces.append(X[c].to_frame())
     flush()
     return pd.concat(pieces, axis=1, copy=False)
+
+
+def take_columns(arr: np.ndarray, idx: Any) -> np.ndarray:
+    """``np.ascontiguousarray(arr[:, idx])`` for a 2-D ``arr``: an integer index takes along the column axis (several times faster than the strided fancy index, the same bytes); a mask, slice or other index
+    keeps the fancy index."""
+    index = np.asarray(idx) if not isinstance(idx, slice) else None
+    if arr.ndim == 2 and index is not None and index.ndim == 1 and index.dtype.kind in "iu":
+        return np.take(arr, index, axis=1)
+    return np.ascontiguousarray(arr[:, idx])

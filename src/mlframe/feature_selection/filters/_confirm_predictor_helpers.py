@@ -6,6 +6,7 @@ from timeit import default_timer as timer
 from typing import Any, Callable
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 
 from ._confirm_predictor_engineered import _conditioning_rows_per_cell
 from ._numba_utils_typed_containers import new_unicode_f64_dict, set_unicode_f64, typed_get
@@ -215,7 +216,7 @@ def _compact_confidence_inputs(data_copy: np.ndarray, factors_nbins: np.ndarray,
     pos = {c: i for i, c in enumerate(cols)}
     # the codes keep their dtype: widening int8 to int32 here cost 1.0 s of copying in a warm 100k fit, and both code dtypes are disk-cached signatures
     # (a compile once per machine, not per fit, unlike the per-arity tuple X below)
-    data = np.ascontiguousarray(data_copy[:, cols])
+    data = take_columns(data_copy, cols)
     nb = np.ascontiguousarray(np.asarray(factors_nbins)[cols])
     ent = new_unicode_f64_dict()
     cond = new_unicode_f64_dict()
