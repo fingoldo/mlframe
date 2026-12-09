@@ -249,11 +249,24 @@ def _numeric_rows(raw_X: Any, num_cols: Sequence[str]) -> np.ndarray:
     return rows
 
 
+def _row_sample_of_columns(raw_X: Any, num_cols: list, step: int, dtype: Any) -> np.ndarray:
+    """``(k, rows)``: every ``step``-th row of each column of ``num_cols`` at ``dtype``. Columns that are views of one C-ordered ``(n, p)`` matrix (a frame built from an array) are read as one strided row
+    slice of that matrix, where a strided slice of each column touched a cache line an element (0.27 s for 1000 columns of 100000 rows, seven times a fit); the values are those of the per-column slices."""
+    from ._fast_host_ops import _column_in_matrix
+
+    raws = [np.asarray(fe_column_values(raw_X, c)) for c in num_cols]
+    homes = [_column_in_matrix(r) for r in raws]
+    if homes and all(h is not None for h in homes) and all(h[0] is homes[0][0] for h in homes):
+        sub = homes[0][0][::step]
+        return np.ascontiguousarray(sub[:, [h[1] for h in homes]].T, dtype=dtype)
+    return np.stack([r[::step] for r in raws]).astype(dtype, copy=False)
+
+
 def _blocked_floor_key(raw_X: Any, num_cols: list, y_bin: np.ndarray, nbins: int, mad_mult: float) -> "tuple | None":
     """Memo key of the blocked raw-MI floor: a hash of an even sample of the rows of every column (the whole matrix is never held), ``None`` when it cannot be computed."""
     try:
         _step = max(1, len(raw_X) // 2048)
-        _sample = np.stack([np.asarray(_column_values(raw_X, c, _crit_np_dtype()))[::_step] for c in num_cols])
+        _sample = _row_sample_of_columns(raw_X, num_cols, _step, _crit_np_dtype())
         return ("blocked", tuple(num_cols), len(raw_X), _buffer_hash(np.ascontiguousarray(_sample)), _buffer_hash(y_bin), int(nbins), float(mad_mult))
     except Exception as e:
         logger.warning("blocked raw-MI-floor memo key computation failed, skipping the memo: %s", e)

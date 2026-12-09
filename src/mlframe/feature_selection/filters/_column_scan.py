@@ -202,10 +202,15 @@ def _scan_device(columns, tags=None):
     lo = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
     hi = np.empty(k, dtype=np.float64)  # Intentional float64: exact comparison of the ends
 
-    def run(block_host, positions):
-        """Upload one ``(n, b)`` block (or take the frame store's device columns) and store the scan of its columns at ``positions``."""
+    def run(block_host, positions, rows_are_columns=False):
+        """Upload one ``(n, b)`` block (or take the frame store's device columns) and store the scan of its columns at ``positions``; ``rows_are_columns`` marks a ``(b, n)`` block, turned over on the device."""
         stored = frame_columns([columns[p] for p in positions], dt, None if tags is None else [tags[p] for p in positions], lookup_only=True)
-        md = cp.stack(stored, axis=1) if stored is not None else cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
+        if stored is not None:
+            md = cp.stack(stored, axis=1)
+        elif rows_are_columns:
+            md = cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(block_host, dtype=dt)).T)  # the stack of loose columns as rows is a row-wise copy; an (n, b) host stack wrote with the row width as the stride
+        else:
+            md = cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
         f, a, z = scan_matrix_device(md)
         finite[positions], lo[positions], hi[positions] = f, a, z
 
@@ -218,7 +223,7 @@ def _scan_device(columns, tags=None):
             run(part, positions[j0 : j0 + col_block])
     for j0 in range(0, len(other), col_block):
         pos = other[j0 : j0 + col_block]
-        run(np.stack([np.asarray(columns[p]) for p in pos], axis=1), pos)
+        run(np.stack([np.asarray(columns[p]) for p in pos], axis=0), pos, rows_are_columns=True)
     return finite, lo, hi
 
 

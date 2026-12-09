@@ -19,3 +19,17 @@ def test_rows_kernel_equals_matrix_kernel_and_numpy():
     ok = np.arange(k) != 7
     np.testing.assert_array_equal(got[ok], ref[ok])
     np.testing.assert_allclose(got[ok], [np.var(np.asarray(cols[j], dtype=np.float64)) for j in np.flatnonzero(ok)], rtol=1e-9)
+
+
+def test_device_scan_of_loose_columns_matches_the_host_scan():
+    """Finite flags, minima and maxima of loose float32 columns are the same from the device scan (rows uploaded, turned over on the card) and the host scan."""
+    import pytest
+
+    pytest.importorskip("cupy")
+    rng = np.random.default_rng(6)
+    cols = [rng.standard_normal(5000).astype(np.float32) for _ in range(37)]
+    cols[4][10] = np.inf
+    dev = cs._scan_device(cols, None)
+    host = cs._scan_host(cols)
+    for d, h in zip(dev, host):
+        np.testing.assert_array_equal(d, h)
