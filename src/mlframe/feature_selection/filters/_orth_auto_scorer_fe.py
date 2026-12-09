@@ -352,8 +352,13 @@ def _upload_columns_once(columns: list) -> "object | None":
         if not fits(cp, 3 * len(columns) * len(columns[0]) * 4):  # the upload stays beside the resample blocks (their number is bounded by the slots) and the scorer temporaries: a third of the room at most
             return None
         out = cp.empty((len(columns), len(columns[0])), dtype=cp.float32)
-        for j, c in enumerate(columns):
-            out[j] = cp.asarray(np.ascontiguousarray(c, dtype=np.float32))
+        step = max(1, (64 << 20) // max(1, len(columns[0]) * 4))  # columns a host staging block carries: one upload per block instead of one per column
+        for j0 in range(0, len(columns), step):
+            block = columns[j0 : j0 + step]
+            stage = np.empty((len(block), len(columns[0])), dtype=np.float32)
+            for j, c in enumerate(block):
+                stage[j] = c
+            out[j0 : j0 + len(block)] = cp.asarray(stage)
         uploaded: object = out
         return uploaded
     except Exception as exc:
