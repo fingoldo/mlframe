@@ -78,6 +78,21 @@ def _narrow_codes(codes: Any, cap: int) -> Any:
     return codes
 
 
+_MI_MAX_KERNEL: Any = None
+
+
+def _mi_max_over_candidates() -> Any:
+    """The reduction kernel ``max over candidates of ((H(x) + H(y)) - H(x, y_perm)) - bias``: it replaces the three elementwise launches and the max of the corrected-MI chain."""
+    global _MI_MAX_KERNEL
+    if _MI_MAX_KERNEL is None:
+        import cupy as cp
+
+        _MI_MAX_KERNEL = cp.ReductionKernel(
+            "float64 hxy, float64 hx, float64 mm, float64 hy", "float64 out", "((hx + hy) - hxy) - mm", "fmax(a, b)", "out = a", "-1.7976931348623157e308", "perm_null_mi_max"
+        )
+    return _MI_MAX_KERNEL
+
+
 def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, joint_card: np.ndarray, h_x: np.ndarray, mm_bias: np.ndarray, h_y: float, y_perms: Any, inv_n: float) -> np.ndarray:
     """Resident cupy twin of :func:`_permutation_null._pooled_gain_floor_perms_njit`. Same signature; returns
     a host ``(nperm,)`` double array of the per-shuffle MAX corrected marginal MI over the candidate pool.
@@ -164,9 +179,9 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
 
             h_xy_flat, _ = _rows_entropy_and_k(counts_2d, inv_n)  # (cc*pb,)
             h_xy = h_xy_flat.reshape(cc, pb)  # (cc, pb)
-            mi = (d_hx_c + h_y) - h_xy - d_mm_c  # (cc, pb)
-            d_best[p0:p1] = cp.maximum(d_best[p0:p1], cp.max(mi, axis=0))
-            del counts_2d, h_xy_flat, h_xy, mi
+            # the corrected MI of every (candidate, shuffle) and its maximum over the candidates in ONE reduction launch (the same operation order as ``((hx + hy) - hxy) - mm``), then the running max
+            cp.maximum(d_best[p0:p1], _mi_max_over_candidates()(h_xy, d_hx_c, d_mm_c, h_y, axis=0), out=d_best[p0:p1])
+            del counts_2d, h_xy_flat, h_xy
 
     return np.asarray(cp.asnumpy(d_best))
 
