@@ -83,7 +83,7 @@ def test_polars_fixes_union_sort_uses_str_key() -> None:
     assert result.train_df_polars.schema["c"] == pl.Enum(expected)
     assert result.val_df_polars.schema["c"] == pl.Enum(expected)
     assert result.train_df_polars["c"].to_list() == ["b", "a", "__MISSING__", "b"]
-    assert result.enum_domains["c"] == ["a", "b", "z"]
+    assert result.enum_domains["c"] == expected  # the exported snapshot is the domain the cast landed on, sentinel included
 
 
 def test_neural_base_classes_sort_dtype_aware() -> None:
