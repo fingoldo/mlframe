@@ -668,7 +668,7 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
             heavy_host = np.zeros(K, dtype=bool)
     groups: dict = {}
     for ci in range(K):
-        groups.setdefault((bases[ci], bool(heavy_host[ci])), []).append(ci)
+        groups.setdefault((bases[ci], False if bases[ci] in NONPOLY_BASES else bool(heavy_host[ci])), []).append(ci)  # the non-polynomial fits ignore the robust axis: one group per basis, not one more for its heavy-tailed columns
     cand_blocks: list = []
     meta: list = []
     for (basis, robust), idx in groups.items():
