@@ -15,6 +15,7 @@ The kernel-tuning cache decides by row count (fallback ``DEVICE_FALLBACK_ROWS``)
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Optional
 
 import numpy as np
@@ -277,12 +278,21 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
 
     from ._device_sort_safe import _current_pool
 
-    try:
-        return _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm, raise_oom=True)
-    except cp.cuda.memory.OutOfMemoryError:
-        for pool in (_current_pool(cp), cp.get_default_memory_pool()):
-            if pool is not None:
-                pool.free_all_blocks()
+    def attempt() -> "tuple[bool, Optional[np.ndarray]]":
+        """``(done, result)``: ``done`` is False when the set-up ran out of device memory, after the pools' idle blocks are released."""
+        try:
+            return True, _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm, raise_oom=True)
+        except cp.cuda.memory.OutOfMemoryError:
+            for pool in (_current_pool(cp), cp.get_default_memory_pool()):
+                if pool is not None:
+                    pool.free_all_blocks()
+            return False, None
+
+    for wait in (0.0, 0.2, 0.8):
+        done, res = attempt()
+        if done:
+            return res
+        time.sleep(wait)  # a concurrent stage that holds the pool may release it within this time
     return _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm)
 
 
