@@ -309,6 +309,7 @@ def columns_of(block: np.ndarray) -> "tuple[Any, tuple, Any] | None":
 
 def select_columns(host: np.ndarray, idx: Any) -> np.ndarray:
     """``np.ascontiguousarray(host[:, idx])`` that stays registered: the copy is recorded under the names of the columns it holds."""
+    sub: np.ndarray
     index = np.asarray(idx)
     if host.ndim == 2 and index.ndim == 1 and index.dtype.kind in "iu":
         sub = np.take(host, index, axis=1)  # a take along the column axis is several times faster than the strided fancy index and gives the same C-contiguous copy

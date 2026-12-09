@@ -262,7 +262,8 @@ def _scores_device_halves(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray]
         if part is None:
             return None
         parts.append(part)
-    return np.concatenate(parts)
+    out: np.ndarray = np.concatenate(parts)
+    return out
 
 
 DEVICE_FALLBACK_ROWS = 20_000

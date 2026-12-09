@@ -349,7 +349,8 @@ def _upload_columns_once(columns: list) -> "object | None":
         out = cp.empty((len(columns), len(columns[0])), dtype=cp.float32)
         for j, c in enumerate(columns):
             out[j] = cp.asarray(np.ascontiguousarray(c, dtype=np.float32))
-        return out
+        uploaded: object = out
+        return uploaded
     except Exception as exc:
         log_throttle(logger, "orth_auto_scorer.upload_once", logging.WARNING, "uploading the candidate columns failed (%s: %s); the resamples are gathered on the host", type(exc).__name__, exc)
         return None
@@ -360,7 +361,8 @@ def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
     try:
         import cupy as cp
 
-        return cp.take(uploaded, cp.asarray(np.ascontiguousarray(idx, dtype=np.int64)), axis=1)
+        cut: object = cp.take(uploaded, cp.asarray(np.ascontiguousarray(idx, dtype=np.int64)), axis=1)
+        return cut
     except Exception as exc:
         log_throttle(logger, "orth_auto_scorer.cut_uploaded", logging.WARNING, "cutting the resample on the device failed (%s: %s); it is gathered on the host", type(exc).__name__, exc)
         return None
