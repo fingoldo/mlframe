@@ -705,6 +705,28 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
 
 
 from ._gpu_resident_basis_factories import _ABS_CORR_KERNELS, _ABS_CORR_SRC, _get_abs_corr_kernel  # noqa: F401 -- carved with its compile point
+_TARGET_MOMENTS: "dict[tuple, tuple]" = {}
+_TARGET_MOMENTS_LOCK = threading.Lock()
+
+
+def _centred_target(cp, y_cont, work_dtype):
+    """``(centred target, its sum of squares)`` of ``y_cont`` in ``work_dtype``, kept for the last few targets: every candidate block of a fit scores against the same continuous target, and the mean, the
+    subtraction and the square-sum were five launches per block. The entry holds the target array itself, so its device pointer cannot be reused by another array while the entry lives."""
+    key = (int(y_cont.data.ptr), tuple(y_cont.shape), str(y_cont.dtype), str(work_dtype))
+    with _TARGET_MOMENTS_LOCK:
+        hit = _TARGET_MOMENTS.get(key)
+    if hit is not None and hit[0] is y_cont:
+        return hit[1], hit[2]
+    yv = y_cont.astype(work_dtype, copy=False).ravel()
+    yc = cp.ascontiguousarray(yv - yv.mean())
+    syy = (yc * yc).sum()
+    with _TARGET_MOMENTS_LOCK:
+        if len(_TARGET_MOMENTS) >= 4:
+            _TARGET_MOMENTS.pop(next(iter(_TARGET_MOMENTS)))
+        _TARGET_MOMENTS[key] = (y_cont, yc, syy)
+    return yc, syy
+
+
 def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
     """|Pearson corr| of every column of ``cand`` (n, m) with the (n,) continuous ``y_cont``, on device.
     Degenerate columns (std <= 1e-12) or non-finite results -> -1.0 (so the host argmax skips them, mirroring
@@ -723,10 +745,8 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         # Intentional float64: a float32 column with a large offset loses its signal before centring (1e10 offset = 1024 float32 spacing).
         work_dtype = cand2.dtype if cand2.dtype in (cp.float32, cp.float64) else cp.dtype(cp.float64)
         cand2 = cp.ascontiguousarray(cand2.astype(work_dtype, copy=False))
-        yv = y_cont.astype(work_dtype, copy=False).ravel()
-        yc = cp.ascontiguousarray(yv - yv.mean())
+        yc, syy_dev = _centred_target(cp, y_cont, work_dtype)
         mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))  # ``mu``: the column means when the caller already has them (the fused validity pass)
-        syy_dev = (yc * yc).sum()
         if m >= MIN_COLUMNS:
             return abs_corr_tiled(cp, cand2, yc, mu, syy_dev)  # version 2: a warp reads consecutive columns of one row; the result stays on the device
         Syy = float(syy_dev)
