@@ -114,3 +114,29 @@ def test_last_gate_by_candidate_equals_the_written_out_rows():
             want[str(rec["candidate"])] = str(rec["gate"])
     assert last_gate_by_candidate(records) == want
     assert last_gate_by_candidate(None) == {}
+
+
+def test_pair_frame_matches_the_per_record_builder_on_odd_values():
+    """The column-wise pair frame equals the per-record frame (operand names aside) for NaN, inf, None and text values and for operands past the named columns."""
+    import numpy as np
+    import pandas as pd
+
+    from mlframe.feature_selection.filters import _fe_rejection_ledger as L
+
+    cols = [f"c{i}" for i in range(50)]
+
+    class _Est:
+        """An estimator stand-in carrying only the fitted column names."""
+
+        feature_names_in_ = cols
+
+    vals = [0.1, float("nan"), float("inf"), None, "x", 2.5, -1.0]
+    rng = np.random.default_rng(0)
+    recs = [L.PairRejection((int(a), int(b)), "g%d" % (a % 3), vals[a % 7], vals[b % 7], "r", int(a % 4), cols) for a, b in rng.integers(0, 60, (400, 2))]
+    names = ["candidate", "operands", "operator", "gate", "observed", "threshold", "margin", "reason", "step", "operand_names"]
+    fast = L._pair_ledger_frame(_Est(), recs, names)
+    ref = L._ledger_frame(_Est(), recs, names)
+    assert fast is not None and len(fast) == len(recs)
+    keep = [c for c in names if c != "operand_names"]
+    pd.testing.assert_frame_equal(fast[keep].reset_index(drop=True), ref[keep].reset_index(drop=True), check_dtype=False)
+    assert fast["operand_names"].iloc[0].startswith("(") and "<engineered#" in "".join(fast["operand_names"])

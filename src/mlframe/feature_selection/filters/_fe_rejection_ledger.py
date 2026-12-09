@@ -56,6 +56,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import itertools
 import logging
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 from mlframe.utils.log_throttle import log_throttle
@@ -369,7 +370,7 @@ def last_gate_by_candidate(records: Any) -> "dict[str, str]":
     return last
 
 
-def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
+def _pair_ledger_frame_build(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
     """:func:`_ledger_frame` for a ledger of :class:`PairRejection` rows (plus any plain row dicts, e.g. the cap marker) over plain non-negative integer positions and one shared column-name
     list, built from whole columns (one comprehension per column, each distinct text formatted from the integers directly) instead of one Python pass per record: the operand names are
     resolved here too, so the caller's :func:`_resolve_index_columns` pass is not needed. ``None`` when the records do not fit that shape (the per-record builder runs)."""
@@ -382,11 +383,17 @@ def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "p
     if any(type(records[i]) is not dict for i in d_idx):
         return None
     prs = [records[i] for i in pr_idx]
-    cols0 = prs[0].cols
-    pairs = [r.pair for r in prs]
-    if not all(r.cols is cols0 for r in prs):
+    pairs, gates, obs_v, thr_v, reasons, steps, cols_v = zip(*prs)  # one C pass transposes the records into field columns
+    cols0 = cols_v[0]
+    if cols_v.count(cols0) != len(cols_v):  # identity first, so the shared list costs a pointer compare each
         return None
-    if not all(type(p) is tuple and len(p) == 2 and type(p[0]) is int and type(p[1]) is int and p[0] >= 0 and p[1] >= 0 for p in pairs):
+    if set(map(type, pairs)) != {tuple} or set(map(len, pairs)) != {2}:
+        return None
+    try:
+        ab = np.fromiter(itertools.chain.from_iterable(pairs), dtype=np.int64, count=2 * len(pairs)).reshape(-1, 2)  # a non-integer entry raises: the per-record builder runs
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if int(ab.min()) < 0 or any(type(v) is not int for v in pairs[0]):
         return None
     fni = getattr(mrmr_self, "feature_names_in_", None)
     have_names = fni is not None
@@ -394,26 +401,32 @@ def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "p
     if have_names and not names:
         return None
     raw_names = [str(c) for c in cols0] if not have_names else []
-    if not have_names and max(max(p) for p in pairs) >= len(raw_names):
+    if not have_names and int(ab.max()) >= len(raw_names):
         return None  # the per-record builder raises the same IndexError and the caller returns the empty frame
-    texts = [f"({a}, {b})" for a, b in pairs]
-    obs = [_safe_float(r.observed) for r in prs]
-    thr = [_safe_float(r.threshold) for r in prs]
-    inf = float("inf")
-    mrg = [o - t if (o == o and t == t and abs(o) != inf and abs(t) != inf) else float("nan") for o, t in zip(obs, thr)]
+    # the strings below are built by whole-array concatenation of the per-index texts, not one f-string per record
+    ia, ib = ab[:, 0], ab[:, 1]
+    top = int(ab.max()) + 1
+    idx_txt = np.asarray([str(i) for i in range(top)], dtype=object)
+    texts = ["(%s, %s)" % ab_ for ab_ in zip(idx_txt[ia].tolist(), idx_txt[ib].tolist())]
+    try:
+        obs_a = np.asarray(obs_v, dtype=np.float64)
+        thr_a = np.asarray(thr_v, dtype=np.float64)
+    except (TypeError, ValueError):
+        obs_a = np.asarray([_safe_float(v) for v in obs_v], dtype=np.float64)
+        thr_a = np.asarray([_safe_float(v) for v in thr_v], dtype=np.float64)
+    ok = np.isfinite(obs_a) & np.isfinite(thr_a)
+    with np.errstate(invalid="ignore"):
+        mrg = np.where(ok, obs_a - thr_a, np.nan).tolist()
+    obs, thr = obs_a.tolist(), thr_a.tolist()
     if have_names:
         n_names = len(names)
-
-        def _nm(i: int) -> str:
-            """The name at raw position ``i``, or the engineered marker past the raw columns."""
-            return names[i] if i < n_names else f"<engineered#{i}>"
-
-        onames = [f"({_nm(a)}, {_nm(b)})" for a, b in pairs]
+        nm_txt = np.asarray([names[i] if i < n_names else f"<engineered#{i}>" for i in range(top)], dtype=object)
     else:
-        onames = [f"({raw_names[a]}, {raw_names[b]})" for a, b in pairs]
+        nm_txt = np.asarray([raw_names[i] for i in range(top)], dtype=object)
+    onames = ["(%s, %s)" % ab_ for ab_ in zip(nm_txt[ia].tolist(), nm_txt[ib].tolist())]
     fast: "dict[str, list]" = {
-        "candidate": texts, "operands": texts, "operator": ["pair"] * len(prs), "gate": [str(r.gate) for r in prs], "observed": obs, "threshold": thr, "margin": mrg,
-        "reason": [str(r.reason) for r in prs], "step": [int(r.step) for r in prs], "operand_names": onames,
+        "candidate": texts, "operands": texts, "operator": ["pair"] * len(prs), "gate": [str(g) for g in gates], "observed": obs, "threshold": thr, "margin": mrg,
+        "reason": [str(g) for g in reasons], "step": [int(g) for g in steps], "operand_names": onames,
     }
     if not d_idx:
         return pd.DataFrame(fast, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
@@ -429,6 +442,19 @@ def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "p
             col[d_idx] = [r.get(c) for r in rows]
         merged[c] = col.tolist()
     return pd.DataFrame(merged, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
+
+
+def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
+    """:func:`_pair_ledger_frame_build` with the cyclic collector paused: it builds half a million tuples and strings that hold no cycles, and the collections they trigger were a quarter of the time."""
+    import gc
+
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        return _pair_ledger_frame_build(mrmr_self, records, columns)
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.DataFrame:
