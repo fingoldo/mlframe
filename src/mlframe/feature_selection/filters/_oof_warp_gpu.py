@@ -124,6 +124,25 @@ def _row_quantiles(cp: Any, sorted_rows: Any, counts: Any, probs: np.ndarray) ->
     return cp.where(gamma >= 0.5, b - diff * (1.0 - gamma), a + diff * gamma)
 
 
+_POINTWISE_TABLE: Any = None
+
+
+def _pointwise_table_kernel(cp: Any) -> Any:
+    """``log(joint * n / (px * py))`` where the joint count is positive and the margins product is, else 0: the chain of six elementwise launches of :func:`_pointwise` as one kernel (the same double operations)."""
+    global _POINTWISE_TABLE
+    if _POINTWISE_TABLE is None:
+        _POINTWISE_TABLE = cp.ElementwiseKernel(
+            "float64 joint, float64 px, float64 py, float64 n",
+            "float64 table",
+            """
+            const double den = px * py;
+            table = joint > 0.0 ? log((joint * n) / (den > 0.0 ? den : 1.0)) : 0.0;
+            """,
+            "oof_warp_pointwise_table",
+        )
+    return _POINTWISE_TABLE
+
+
 def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = None) -> Any:
     """Per-row pointwise MI of every row of ``codes`` (``(columns, rows)``, in ``[0, n_codes)``) with ``y`` (``(rows,)``); with ``mask`` the counts are those of the masked rows and the other
     rows get 0."""
@@ -136,8 +155,7 @@ def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = N
     px = joint.sum(axis=2, keepdims=True)
     py = joint.sum(axis=1, keepdims=True)
     n = joint.sum(axis=(1, 2), keepdims=True)
-    den = px * py
-    table = cp.where(joint > 0, cp.log(cp.where(joint > 0, joint * n, 1.0) / cp.where(den > 0, den, 1.0)), 0.0)
+    table = _pointwise_table_kernel(cp)(joint, px, py, n)
     return cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[key]  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
 
 

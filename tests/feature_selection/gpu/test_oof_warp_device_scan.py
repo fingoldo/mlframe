@@ -137,3 +137,27 @@ def test_device_scan_through_the_frame_store_equals_the_upload_and_sends_less(mo
     _assert_same(plain, again)
     assert sent[0] == 0, "the frame's columns were uploaded again"
     store.clear_frame_store()
+
+
+def test_pointwise_table_kernel_equals_the_elementwise_chain():
+    """The one-kernel pointwise MI table equals the where/log/divide chain it replaced, bit for bit, with a mask and empty cells."""
+    import cupy as cp
+    import numpy as np
+
+    from mlframe.feature_selection.filters import _oof_warp_gpu as W
+
+    rng = np.random.default_rng(0)
+    codes = cp.asarray(rng.integers(0, 6, (5, 4000)).astype(np.int32))
+    y = cp.asarray(rng.integers(0, 3, 4000).astype(np.int32))
+    mask = cp.asarray(rng.random(4000) > 0.3)
+    n_cols, n_codes, ky = 5, 6, 3
+    dump = n_cols * n_codes * ky
+    key = (cp.arange(n_cols, dtype=cp.int32)[:, None] * n_codes + codes) * ky + y[None, :]
+    key = cp.where(mask, key, dump)
+    joint = cp.bincount(key.ravel(), minlength=dump + 1)[:dump].reshape(n_cols, n_codes, ky).astype(cp.float64)
+    px, py = joint.sum(axis=2, keepdims=True), joint.sum(axis=1, keepdims=True)
+    n = joint.sum(axis=(1, 2), keepdims=True)
+    den = px * py
+    table = cp.where(joint > 0, cp.log(cp.where(joint > 0, joint * n, 1.0) / cp.where(den > 0, den, 1.0)), 0.0)
+    want = cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[key]
+    assert bool((W._pointwise(cp, codes, y, n_codes, ky, mask) == want).all())
