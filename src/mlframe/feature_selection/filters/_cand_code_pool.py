@@ -60,6 +60,8 @@ class CandidateCodePool(dict):
         """The ``(n, len(names))`` int64 device matrix of the candidates ``names``: the columns kept on the host go up as ONE ``(k, n)`` narrow block (one upload instead of one per column), the device-resident ones are widened in place."""
         cp = self._cp
         stored = [super(CandidateCodePool, self).__getitem__(nm) for nm in names]
+        if stored and all(isinstance(st, cp.ndarray) for st in stored):
+            return cp.stack(stored, axis=1).astype(cp.int64)  # one stack pass and one widening (a column-by-column copy took 101 ms against 21 ms at 100000 x 753)
         n = int(stored[0].shape[0]) if stored else 0
         out = cp.empty((n, len(stored)), dtype=cp.int64)
         host = [i for i, st in enumerate(stored) if not isinstance(st, cp.ndarray)]

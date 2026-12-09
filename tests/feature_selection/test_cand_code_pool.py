@@ -79,3 +79,16 @@ def test_host_spill_of_a_block_is_one_read_back(monkeypatch):
         single.put(nm, c, np.uint8)
     for nm in names:
         np.testing.assert_array_equal(cp.asnumpy(block[nm]), cp.asnumpy(single[nm]))
+
+
+def test_stack_of_device_columns_equals_the_per_column_widening():
+    """With every column on the device the stack is one pass; it holds the same ``(n, k)`` int64 matrix as the widened columns side by side, in the given order."""
+    rng = np.random.default_rng(3)
+    pool = P.CandidateCodePool(cp, 10**9)
+    raw = {f"c{i}": rng.integers(0, 12, 4000).astype(np.uint8) for i in range(9)}
+    for nm, v in raw.items():
+        pool[nm] = cp.asarray(v)
+    order = ["c5", "c0", "c8", "c1"]
+    got = pool.stack(order)
+    assert got.dtype == cp.int64 and got.shape == (4000, 4) and got.flags.c_contiguous
+    assert np.array_equal(cp.asnumpy(got), np.stack([raw[nm].astype(np.int64) for nm in order], axis=1))
