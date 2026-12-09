@@ -34,6 +34,7 @@ from ._mdlp_honest_njit import _analytic_p_value, _mdlp_cuts_presorted, _mi_code
 from ._kernel_types import render
 from ._fe_family_timing import record_fe_family_wall
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -492,6 +493,7 @@ def _class_counts_rows(ys: np.ndarray, ny: int) -> np.ndarray:
     return out
 
 
+@oom_resilient
 def honest_null_columns_device(
     raw_cont: np.ndarray,
     is_cont: np.ndarray,
@@ -522,6 +524,7 @@ def honest_null_columns_device(
         from ._family_maxt_cuda_bits import DeviceBitsets, mi_matrix_bits_device
         from ._family_maxt_null_v2_njit import bitset_groups, label_bitsets_batch, xlogx_table
     except Exception as e:
+        reraise_oom(e)
         logger.warning("Device honest-null imports failed (%s: %s); using the CPU null path", type(e).__name__, e)
         return None
     n_perm, n = y_raw_perm.shape
@@ -580,6 +583,7 @@ def honest_null_columns_device(
         mi = retry_after_oom(cp, partial(mi_matrix_bits_device, DeviceBitsets(cp, prep, nx, m), cls, const_b))
         record_fe_family_wall("stage:honest_mi_device", perf_counter() - _t0)
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device honest-null failed (%s: %s); falling back to the host path", type(exc).__name__, exc)
         return None
     ky = (counts_b > 0).sum(axis=1).astype(np.float64)  # Intentional float64: effective class counts of the Miller-Madow correction

@@ -48,8 +48,10 @@ from ._step_score_parts import (  # noqa: F401  -- carved helpers
     _materialise_and_fina_step5_byte_reproduces_pre,
 )
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from .._oom_retry import oom_resilient, reraise_oom
 
 
+@oom_resilient
 def _batched_resident_codes(self, tvals, n_cols: int, gate_stride: int):
     """Resident int64 codes ``(rows, n_cols)`` of the admitted columns ``tvals[:, :n_cols]`` (subsampled by ``gate_stride``), or ``None``.
 
@@ -70,6 +72,7 @@ def _batched_resident_codes(self, tvals, n_cols: int, gate_stride: int):
             return None
         return _sync_free_qbin_codes_matrix(cp, cp.asarray(mat), int(self.quantization_nbins))
     except Exception as e:  # best-effort: the per-column path yields the same codes
+        reraise_oom(e)
         logger.debug("batched resident binning failed, per-column fallback: %s", e)
         return None
 

@@ -30,6 +30,7 @@ from mlframe.utils.log_throttle import log_throttle
 from ._fe_usability_signal import _crit_np_dtype
 from ._unary_credit_logit_cuda import backend_choice
 from ._unary_credit_stats import ALPHA, BATCH, CANDIDATES, MAX_DRAWS, MAX_ROWS, ColumnVerdict, UnaryForm, _split, apply_form, candidate_forms, gate_mask, simplest_tied
+from ._oom_retry import oom_resilient, reraise_oom
 
 #: Newton iterations of the one-feature logits (the problem is two-dimensional and well conditioned after standardising the candidate).
 NEWTON_STEPS = 8
@@ -40,6 +41,7 @@ BATCH_ELEMENTS = 8_000_000
 logger = logging.getLogger(__name__)
 
 
+@oom_resilient
 def _device_module() -> Optional[Any]:
     """The cupy module when a CUDA device is usable and the device null is not switched off (``MLFRAME_FE_CREDIT_GPU=0``), else ``None``. Whether a call uses it is the kernel-tuning entry's decision
     (``_unary_credit_logit_cuda.backend_choice``)."""
@@ -50,6 +52,7 @@ def _device_module() -> Optional[Any]:
 
         return cupy() if cuda_available() else None
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "unary_credit_logit.device_module", logging.WARNING, "logit credit: the CUDA device probe failed (%r); the host null runs", exc)
         return None
 

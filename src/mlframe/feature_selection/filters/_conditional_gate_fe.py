@@ -139,6 +139,7 @@ from ._conditional_gate_fe_helpers import (  # noqa: F401  -- carved helpers
 from ._conditional_gate_resident import _argmax_host, _argmax_resident, _gate_cands_resident, _resident_cand  # noqa: F401  -- carved resident / argmax helpers
 from typing import TYPE_CHECKING
 from typing import Any
+from ._oom_retry import oom_resilient, reraise_oom
 if TYPE_CHECKING:
     import pandas as pd
     import polars as pl
@@ -760,6 +761,7 @@ def _gate_auto_edge_enabled(n_rows: int) -> bool:
 # is never materialised + uploaded (collapses the dominant :311 H2D). Threads the SAME rank_binning the host
 # path uses so the binning estimator never switches. Per-column bit-identical; on any cupy failure / non-strict
 # default the host ``_gate_grid_mi`` of the materialised blocks runs (byte-identical).
+@oom_resilient
 def _gate_device_born_all_mi(_pending, yi, nbins):
     """Score all pending tau-grid specs on the device without materialising/uploading the host gate-grid matrix; returns ``None`` (triggering the host fallback) on missing strict-residency support, disabled config, or any cupy failure."""
     try:
@@ -785,6 +787,7 @@ def _gate_device_born_all_mi(_pending, yi, nbins):
         # the host's by up to 0.49 on the F2 two-pair frame at n=1000, which moved the chosen tau and lost a planted pair. The rank binner matches the host to 1e-15.
         return gate_grid_mi_resident(specs, yi, nbins, rank_binning=(True if _gate_rank_binning() else (not strict and not edge_auto)), y_min=_ym, n_classes=_nc)
     except Exception as _resident_exc:
+        reraise_oom(_resident_exc)
         log_throttle(logger, "gate_grid_resident_fallback", logging.WARNING, "gate tau-grid: device scoring failed (%s: %s); host grid scoring runs instead", type(_resident_exc).__name__, _resident_exc)
         return None
 

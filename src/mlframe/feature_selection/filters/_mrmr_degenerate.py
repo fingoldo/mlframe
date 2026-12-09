@@ -41,6 +41,7 @@ from numba import njit, prange
 from ._xxh3_hash import resolve_xxh3_64
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,7 @@ def _standardise_rows(M: np.ndarray) -> np.ndarray:
     return stds
 
 
+@oom_resilient
 def _gram_matrix(M: np.ndarray) -> np.ndarray:
     """``M @ M.T`` for the row-standardised candidate block, dispatched to cupy under GPU-strict.
 
@@ -240,10 +242,12 @@ def _gram_matrix(M: np.ndarray) -> np.ndarray:
         Md = cp.asarray(M)
         return np.asarray(cp.asnumpy(Md @ Md.T))
     except Exception as exc:  # cupy missing / OOM / driver error -> safe CPU fallback
+        reraise_oom(exc)
         logger.warning("[degenerate-audit] cupy Gram-matrix backend failed (%s); falling back to numpy.", type(exc).__name__)
         return np.asarray(M @ M.T)
 
 
+@oom_resilient
 def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(corr, good)`` of the columns ``names`` of the pandas frame ``X`` computed on the device from the frame store's columns: the standardisation of ``_standardise_rows`` (a non-finite value takes the
     row's finite mean, the row is centred and divided by the root of its sum of squares, a row with no spread is zeroed, sums in double precision) and the GEMM of ``_gram_matrix``, so the ``(K, n)``
@@ -283,6 +287,7 @@ def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.n
         del dev
         return np.asarray(cp.asnumpy(std @ std.T)), cp.asnumpy(good)
     except Exception as exc:  # cupy missing / OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
         logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
         return None
 

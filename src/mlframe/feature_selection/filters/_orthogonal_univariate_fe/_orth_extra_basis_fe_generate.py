@@ -54,6 +54,7 @@ from ._orth_extra_basis_fe import (
 )
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from .._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     from ..engineered_recipes import EngineeredRecipe
@@ -441,6 +442,7 @@ def _device_relevance_scores(X, cols, rows, yy) -> "list | None":
     return out
 
 
+@oom_resilient
 def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
     """:func:`_device_relevance_scores` for a frame whose columns the device store holds (a tagged copy of the fit's subsample): the rows are cut and the finiteness is read on the device, so no column is
     gathered or tested on the host; ``None`` when the store does not hold them (the host gather runs)."""
@@ -464,6 +466,7 @@ def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
         by_name = dict(zip(names, got))
         return [by_name.get(c) for c in cols]
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("resident relevance scoring failed (%s: %s); the columns are gathered on the host", type(exc).__name__, exc)
         return None
 

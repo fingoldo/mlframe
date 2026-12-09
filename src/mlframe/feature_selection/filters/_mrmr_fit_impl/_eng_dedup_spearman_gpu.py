@@ -26,6 +26,7 @@ import numpy as np
 from .._ktc_fallback import host_device_sweep, rows_fallback
 from .._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -264,6 +265,7 @@ def _pointer_table_and_nfs(cp: Any, part: "list[_DeviceColumn]") -> "tuple[Any, 
     return ptr, nfs
 
 
+@oom_resilient
 def masked_abs_spearman_device(a: np.ndarray, order_a: np.ndarray, others: "list[np.ndarray]", orders: "list[np.ndarray]", rel_tol: float, out: np.ndarray) -> bool:
     """Fill ``out[k]`` with |rho| of ``a`` (its finite rows are the candidate mask) and ``others[k]`` on the device (``-1`` for a skipped pair); ``False`` (``out`` untouched) when the device cannot take the pairs."""
     n = int(a.shape[0])
@@ -297,6 +299,7 @@ def masked_abs_spearman_device(a: np.ndarray, order_a: np.ndarray, others: "list
             out[k0 : k0 + len(part)] = cp.asnumpy(res[: len(part)])
         return True
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "eng_dedup_spearman_gpu.failed", logging.WARNING, "device masked Spearman failed (%s: %s); the host kernel scores the pairs", type(exc).__name__, exc)
         return False
 

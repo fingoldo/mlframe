@@ -25,6 +25,7 @@ from typing import Any, Optional
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ def _build_kernel(cp: Any, name: str) -> Any:
     return ker
 
 
+@oom_resilient
 def standardized_gram(X: np.ndarray, Y: np.ndarray, *, standardize: bool) -> Optional["tuple[np.ndarray, np.ndarray, float]"]:
     """``(G, Q, n)``: the centred Gram ``Z_c^T Z_c`` ``(p, p)`` and ``Z_c^T Y_c`` ``(p, k)`` as host double arrays of the scrubbed (and, with ``standardize``, z-scored) design ``Z`` and the targets ``Y`` ``(n, k)``.
 
@@ -122,5 +124,6 @@ def standardized_gram(X: np.ndarray, Y: np.ndarray, *, standardize: bool) -> Opt
             zq *= scale[:, None]
         return cp.asnumpy(gram), cp.asnumpy(zq), float(n)
     except Exception as exc:  # a device fault or an out-of-memory hands the design back to the host path
+        reraise_oom(exc)
         log_throttle(logger, "elastic_net_gram_failed", logging.WARNING, "elastic-net Gram on the device failed (%s: %s); the host path serves", type(exc).__name__, exc)
         return None

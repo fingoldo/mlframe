@@ -17,6 +17,7 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 from ._fe_gpu_vram import pool_column_block
 from mlframe.utils.log_throttle import log_throttle
 from ._gpu_resident_select_kernels import _transpose_to_cm
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -203,6 +204,7 @@ def _presort_column_block_bytes(cp, n_rows: int, bytes_per_column_row: int) -> i
     return pool_column_block(cp, n_rows, bytes_per_column_row=bytes_per_column_row, min_block=4, fallback=8, what="device presort", slack=4.0)
 
 
+@oom_resilient
 def presort_and_ties_gpu(raw_cont: np.ndarray) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(order (columns, n) int32, tie (columns, n) uint8)`` of the columns of ``raw_cont`` ``(n, columns)`` as ``_presort_columns`` and ``_tie_flags`` give them, or ``None`` when the device path does not apply or fails."""
     n, k = int(raw_cont.shape[0]), int(raw_cont.shape[1])
@@ -214,6 +216,7 @@ def presort_and_ties_gpu(raw_cont: np.ndarray) -> "tuple[np.ndarray, np.ndarray]
     try:
         import cupy as cp
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "_honest_null_presort_gpu.cupy_unavailable", logging.WARNING, "device presort unavailable (%s: %s); sorting on the host", type(exc).__name__, exc)
         return None
     try:
@@ -255,6 +258,7 @@ def presort_and_ties_gpu(raw_cont: np.ndarray) -> "tuple[np.ndarray, np.ndarray]
             c0 = c1
         cp.get_default_memory_pool().free_all_blocks()
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device presort of the honest-null columns failed (%s: %s); sorting on the host", type(exc).__name__, exc)
         try:
             import cupy as _cp

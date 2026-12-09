@@ -49,6 +49,7 @@ from ._usability_greedy_steps import (  # noqa: F401  -- carved sibling, re-expo
     _usability_greedy_step4_consistency_across_folds,
 )
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
+from ._oom_retry import oom_resilient, reraise_oom
 
 # bench-attempt-rejected (2026-06-18): per-operand near-duplicate unary dedup (|corr|>0.999) to shrink
 # the retention pool's unary^2*binary enumeration. Measured on a structured n=10000 fit: retention
@@ -87,6 +88,7 @@ class UsableCandidate:
     ops: tuple = ()  # (unary_a, unary_b, binary) names, for the recipe builder
 
 
+@oom_resilient
 def _replay_matches_on_device(recipe: Any, X_df: Any, values: np.ndarray, feature_dtype: Any) -> "bool | None":
     """Replay verification for a ``unary_binary`` recipe done ON the device (the replayed column is compared there, so it is never copied back): ``True`` /
     ``False`` for the verdict, ``None`` when the device path does not apply (residency off, recipe not GPU-eligible, cupy fault) and the host replay runs."""
@@ -107,6 +109,7 @@ def _replay_matches_on_device(recipe: Any, X_df: Any, values: np.ndarray, featur
         want = cp.asarray(np.asarray(values), dtype=cp.float64)  # Intentional float64: GPU usability operand; kernel contract is float64
         return bool(rep.shape == want.shape and bool(cp.allclose(rep, want, atol=1e-4, equal_nan=True)))
     except Exception as e:
+        reraise_oom(e)
         logger.warning("device replay verification failed, using the host replay: %s", e)
         return None
 

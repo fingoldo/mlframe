@@ -26,6 +26,7 @@ from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ def _block_width(cp: Any, n: int, k: int, itemsize: int) -> int:
     return min(int(k), pool_column_block(cp, n, bytes_per_column_row=3 * itemsize + 6, min_block=1, fallback=16, what="device gain-stats codes", slack=4.0))
 
 
+@oom_resilient
 def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Optional[list]:
     """One ``(k, n)`` int64 code matrix per bin count in ``bins`` (an int or a sequence), coded on the device, or ``None`` when the device path does not apply (no card, a one-bin or wide-bin
     request) or faulted.
@@ -168,6 +170,7 @@ def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Opti
             run_column_blocks(cp, int(idx.size), width, block_work)
         return outs
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "gain_stats_codes_gpu_device_quantile_codes_failed", logging.WARNING, "device quantile codes failed (%s: %s); host form", type(exc).__name__, exc)
         return None
 
@@ -188,6 +191,7 @@ def _main_effect_z(cp: Any, codes: Any, t_dev: Any, even_idx: Any, odd_idx: Any,
     return cp.where(sd > 0.0, d.mean(axis=1) / cp.maximum(sd / np.sqrt(float(d.shape[1])), 1e-300), 0.0)
 
 
+@oom_resilient
 def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, even: np.ndarray, base: float) -> Optional[np.ndarray]:
     """``(k,)`` held-out-gain t statistics of the columns ``cols`` on the device (codes never leave the card), or ``None`` when the device path does not apply (no card, a bin count outside
     2 to 255, a column with a non-finite value, fewer than two rows of either parity) or faulted; the caller then codes on the host and runs its own loop."""
@@ -220,6 +224,7 @@ def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, e
         run_column_blocks(cp, k, width, block_work)
         return out
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "gain_stats_codes_gpu_device_main_effect_statistics_failed", logging.WARNING, "device main-effect statistics failed (%s: %s); host form", type(exc).__name__, exc)
         return None
 
@@ -243,6 +248,7 @@ def _plugin_mi_of_device_codes(cp: Any, codes: Any, bins: int, y_dev: Any, ky: i
     return term.sum(axis=(1, 2)) / float(n)
 
 
+@oom_resilient
 def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.ndarray, ky: int) -> Optional[np.ndarray]:
     """``(k,)`` plug-in MI of the ``bins``-level quantile codes of each column with the integer labels ``y_codes`` (in ``[0, ky)``), the codes never leaving the card; ``None`` when the device path
     does not apply (no card, a bin count outside 2 to 255, a non-finite value) or faulted, and the caller codes on the host."""
@@ -273,6 +279,7 @@ def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.
         run_column_blocks(cp, k, width, block_work)
         return out
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "gain_stats_codes_gpu_device_plugin_mi_failed", logging.WARNING, "device plug-in MI of quantile codes failed (%s: %s); host form", type(exc).__name__, exc)
         return None
 

@@ -21,6 +21,7 @@ from .._fe_frame_device_store import device_block
 
 from ._partition_codes_gpu import edge_codes_block_device
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ def _block_rows(cp: Any, arr: np.ndarray, rows_in: "np.ndarray | None", j0: int,
 
 
 @releases_cached_blocks
+@oom_resilient
 def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[dict]" = None, low_card_cap: int = 32) -> "Optional[tuple[np.ndarray, np.ndarray]]":
     """``(full edges (k, n_bins + 1), distinct finite value counts (k,))`` of every column of the finite float32 matrix ``arr`` (``n_bins + 1`` linear quantiles at ``linspace(0, 100, n_bins + 1)``, as
     numpy gives them), or ``None`` when the device cannot take the matrix (not float32, a non-finite value, no device, no room).
@@ -114,6 +116,7 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
                     del rows_d, codes_d
         return full, distinct
     except Exception as exc:  # no device / out of memory: the host builder answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "partition_edges_gpu_unavailable", logging.WARNING, "device partition edges unavailable (%s: %s); the host builder runs", type(exc).__name__, exc)

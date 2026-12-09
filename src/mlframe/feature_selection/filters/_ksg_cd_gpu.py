@@ -35,6 +35,7 @@ from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._kernel_types import render
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -199,6 +200,7 @@ class _ClassTables:
 
 
 @device_exclusive
+@oom_resilient
 def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int) -> Optional[np.ndarray]:
     """Ross MI (nats) per column of the noised, scaled ``X`` (rows, columns) with integer labels ``d``; ``None`` when the device cannot take it (the caller runs the host kernel)."""
     n, n_cols = X.shape
@@ -254,6 +256,7 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
                 at += idx.size
         return t.mi(sum_m)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "ksg_cd_gpu.failed", logging.WARNING, "device KSG MI failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 

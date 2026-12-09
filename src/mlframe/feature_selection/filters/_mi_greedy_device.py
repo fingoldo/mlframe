@@ -27,6 +27,7 @@ from ._device_sort_safe import device_room
 from ._fe_usability_signal import _crit_np_dtype
 from ._ktc_fallback import rows_fallback, selection_view
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ def _named_transform(src: tuple, tname: str, unary: dict, binary: dict) -> "Opti
     return None
 
 
+@oom_resilient
 def score_candidates_device(
     X: pd.DataFrame, candidates: Sequence[tuple], y_codes: np.ndarray, nbins: int
 ) -> "Optional[tuple[list[str], list[tuple], np.ndarray]]":
@@ -155,6 +157,7 @@ def score_candidates_device(
             return None
         return names, parsed, np.asarray(mi, dtype=np.float64)  # Intentional float64: MI statistic
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "mi_greedy_device.failed", logging.WARNING, "device MI-greedy scoring failed (%s: %s); the host path scores the candidates", type(exc).__name__, exc)
         return None
 

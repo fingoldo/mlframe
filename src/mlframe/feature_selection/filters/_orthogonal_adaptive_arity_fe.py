@@ -83,6 +83,7 @@ from ._orthogonal_univariate_fe import (
     cached_raw_mi_baseline,
 )
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -432,6 +433,7 @@ def _adaptive_device_col_specs(eng_columns, raw_cols):
         specs.append({"legs": [(legs[i], degs[i]) for i in range(len(legs))]})
     return specs
 
+@oom_resilient
 def _adaptive_arity_mi_resident_block(X, y_arr, eval_results_k, *, basis: str, nbins: int):
     """DEVICE-BORN MI of one arity's candidate product matrix for ``generate_adaptive_arity_cross_basis``.
 
@@ -453,6 +455,7 @@ def _adaptive_arity_mi_resident_block(X, y_arr, eval_results_k, *, basis: str, n
         specs = [{"legs": [(tup[i], int(degs[i])) for i in range(len(tup))]} for (tup, degs, _name, _prod) in eval_results_k]
         return _product_mi_blocked(cp, X, specs, y_arr, nbins, basis)
     except Exception as _gpu_exc:
+        reraise_oom(_gpu_exc)
         log_throttle(logger, "adaptive_arity_resident_block_failed", logging.WARNING, "adaptive-arity GPU-resident MI failed (%s: %s); the host _mi_classif_batch scores the cells", type(_gpu_exc).__name__, _gpu_exc)
         return None
 

@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 import numpy as np
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ def _stored_block(cp: Any, piece: np.ndarray) -> Any:
         return None
 
 
+@oom_resilient
 def tied_quantile_codes_device(arr: np.ndarray, nbins: int, dtype: Any) -> "np.ndarray | None":
     """The ``(n, k)`` codes of the float32 or double-precision columns ``arr`` (a float32 block is uploaded as it is, its order statistics are selected by the radix kernels and its edges interpolated in double) by the numpy path's rule, computed on the device in column blocks; ``None`` when the device is not usable.
 
@@ -57,5 +59,6 @@ def tied_quantile_codes_device(arr: np.ndarray, nbins: int, dtype: Any) -> "np.n
         run_column_blocks(cp, k, first_block(cp, n, k, 8, 4), block_work)
         return out
     except Exception as exc:  # the numpy path answers
+        reraise_oom(exc)
         logger.warning("tied quantile codes: device build failed (%s: %s); numpy builds them", type(exc).__name__, exc)
         return None

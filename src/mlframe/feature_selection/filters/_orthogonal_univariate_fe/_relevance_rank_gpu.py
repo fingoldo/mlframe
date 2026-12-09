@@ -17,6 +17,7 @@ import numpy as np
 
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,7 @@ def relevance_scores_resident(columns: list, yy: np.ndarray) -> "list | None":
     return out
 
 
+@oom_resilient
 def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndarray | None":
     """Scores of ``count`` columns of ``n`` rows, ``block_of(s, e)`` giving the device block of columns ``s:e``; ``None`` when the device cannot score them."""
     try:
@@ -150,6 +152,7 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
             s = e
         return out
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("relevance ranking: device scoring failed (%s: %s); the columns score on the host", type(exc).__name__, exc)
         return None
 

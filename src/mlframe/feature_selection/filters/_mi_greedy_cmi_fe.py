@@ -137,6 +137,7 @@ from ._mi_greedy_cmi_fe_steps import (  # noqa: F401  -- carved helpers
     _greedy_cmi_fe_constr_step3_while_st_remaining,
 )
 from typing import TYPE_CHECKING
+from ._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -349,6 +350,7 @@ def _qbin_device_wanted(dtype: Any, cells: int) -> bool:
     return forced == "1" or (forced != "0" and dtype == np.float32 and cells >= _QBIN_DEVICE_MIN_CELLS)
 
 
+@oom_resilient
 def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
     """Fill ``codes`` ``(k, n)`` int16 with the codes of the all-finite host block ``v`` ``(k, n)`` from the device twin of ``quantile_bin_block`` (``_qbin_block_gpu.sync_free_qbin_codes_block``, equal to the
     host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
@@ -368,10 +370,12 @@ def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
         run_column_blocks(cp, int(v.shape[0]), first_block(cp, int(v.shape[1]), int(v.shape[0]), int(v.dtype.itemsize), 8), _block)
         return True
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "mi_greedy_cmi_fe_device_quantile_binning_failed", logging.WARNING, "device quantile binning failed (%s: %s); host binner", type(exc).__name__, exc)
         return False
 
 
+@oom_resilient
 def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.ndarray | None":
     """The ``(j1 - j0, n)`` int16 codes of the columns ``j0:j1`` of ``X`` when ``X`` is a matrix the frame store or the cell registry can rebuild on the device and every one of those values is finite: the columns
     come from the stored device copies (not uploaded from the host) and are binned there. ``None`` when ``X`` is not registered, the block is below the device bound, or the device cannot serve it: the caller
@@ -406,6 +410,7 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
     except _NotStoredError:  # best-effort: the columns are not in the frame store, the caller bins them from the host block
         return None
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "mi_greedy_cmi_fe_stored_quantile_binning_failed", logging.WARNING, "device quantile binning of stored columns failed (%s: %s); host binner", type(exc).__name__, exc)
         return None
 

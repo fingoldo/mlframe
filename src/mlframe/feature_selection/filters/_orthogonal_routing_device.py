@@ -19,6 +19,7 @@ import numpy as np
 from ._finite_or_zero_gpu import finite_or_zero
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], tr
     return block, entries
 
 
+@oom_resilient
 def routing_scores_on_device(
     X: Any,
     cols: Sequence[str],
@@ -209,5 +211,6 @@ def routing_scores_on_device(
         route_score = np.array([r[8] for r in records], dtype=np.float64)  # Intentional float64: routing score vector
         return cand_cols, cand_meta, eng_mi, route_score
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "routing_device_failed", logging.WARNING, "device routing cells failed (%s: %s); using the host path", type(exc).__name__, exc)
         return None

@@ -31,6 +31,7 @@ from typing import Optional, Sequence
 import numpy as np
 from mlframe._numerical_floors import VARIANCE_FLOOR
 from mlframe.feature_selection.filters._device_sort_safe import device_quantile  # thrust aborts the process on a short pool
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +228,7 @@ def _hinge_full_scan(cp, xg, yg, ones, n, proj, r_y, sse_lin, cand_q_lo, cand_q_
     return found
 
 
+@oom_resilient
 def detect_hinge_breakpoints_gpu(
     x: np.ndarray,
     y: np.ndarray,
@@ -318,6 +320,7 @@ def detect_hinge_breakpoints_gpu(
 
         return _hinge_full_scan(cp, xg, yg, ones, n, proj, r_y, sse_lin, cand_q_lo, cand_q_hi, n_candidates, min_seg_rows, max_breakpoints, min_heldout_r2_uplift, min_rows, scan_on_train_rows)
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(
             logger, "hinge_gpu_detector_fault", logging.WARNING,
             "detect_hinge_breakpoints_gpu failed (%s: %s); the host detector runs", type(_exc).__name__, _exc,

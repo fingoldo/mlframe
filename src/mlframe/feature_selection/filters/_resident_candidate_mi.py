@@ -41,6 +41,7 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
 
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import assert_kernel_buffers, crit_float_dtype
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +282,8 @@ def _get_build_opcands_kernel(cp, real_t: str = "double"):
     return ker
 
 
+@oom_resilient
+@oom_resilient
 def _build_best_existing_op_candidates_gpu(cols_arr_gpu: list, cp):
     """Build the ``best_existing_op_mi`` candidate columns ON THE DEVICE from resident operand columns.
 
@@ -317,6 +320,8 @@ def _build_best_existing_op_candidates_gpu(cols_arr_gpu: list, cp):
         build_rm(((total + threads - 1) // threads,), (threads,), (M, pi, pj, np.int64(n), np.int32(m), np.int32(npairs), np.int32(has_sum), np.int32(k), out))
         return out
     except Exception as e:
+        reraise_oom(e)
+        reraise_oom(e)
         logger.warning("batched-fill kernel failed, falling back to the per-candidate loop: %s", e)
         cands = list(cols_arr_gpu)
         for i in range(m):
@@ -330,6 +335,7 @@ def _build_best_existing_op_candidates_gpu(cols_arr_gpu: list, cp):
         return cp.stack(cands, axis=1)
 
 
+@oom_resilient
 def best_existing_op_mi_resident(
     arrs: dict, names: Sequence[str], yi: np.ndarray, nbins: int,
     *, y_gpu: object = None, y_min: int | None = None, n_classes: int | None = None,
@@ -397,6 +403,7 @@ def best_existing_op_mi_resident(
             )
         return float(np.max(mis))
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "_resident_candidate_mi.best_existing_op_mi_resident", logging.WARNING, "best_existing_op_mi_resident: GPU path failed (%s); host fallback", _exc)
         try:
             import cupy as _cp
@@ -532,6 +539,7 @@ def _note_oom(exc: BaseException) -> None:  # audit-exempt: duplicate_function_b
         logger.debug("GPU out-of-memory cooldown note failed", exc_info=True)
 
 
+@oom_resilient
 def gate_grid_mi_resident(
     specs: Sequence[tuple], yi: np.ndarray, nbins: int,
     *, rank_binning: bool = False, y_gpu: object = None, y_min: int | None = None, n_classes: int | None = None,
@@ -620,6 +628,7 @@ def gate_grid_mi_resident(
             )
         return np.asarray(mis, dtype=np.float64)  # Intentional float64: MI statistic output contract
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "_resident_candidate_mi.gate_grid_mi_resident", logging.WARNING, "gate_grid_mi_resident: GPU path failed (%s); host fallback", _exc)
         _note_oom(_exc)
         return None

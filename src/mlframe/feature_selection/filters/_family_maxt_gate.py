@@ -43,6 +43,7 @@ from ._family_maxt_null_v2_njit import (
     null_max_bitsets_from_classes,
 )
 from mlframe.utils.array_shape import length_of
+from ._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -593,6 +594,7 @@ def family_null_max(
     return out
 
 
+@oom_resilient
 def _device_bitsets(prep, n_x: np.ndarray, n: int):
     """The family's column bit sets on the device, or ``None`` when there is no usable device (the host bit sets then count)."""
     try:
@@ -602,6 +604,7 @@ def _device_bitsets(prep, n_x: np.ndarray, n: int):
 
         return DeviceBitsets(cp, prep, n_x, n)
     except Exception as exc:  # no cupy / no device / out of memory: the host kernel gives the same maxima
+        reraise_oom(exc)
         log_throttle(
             logging.getLogger("mlframe.feature_selection.filters.mrmr"),
             "_family_maxt_gate.device_bitsets_unavailable",

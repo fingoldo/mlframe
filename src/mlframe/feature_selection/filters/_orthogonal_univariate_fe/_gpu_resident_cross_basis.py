@@ -54,6 +54,7 @@ from .._ktc_fallback import selection_view
 import pandas as pd
 
 from mlframe.utils.log_throttle import log_throttle
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -472,6 +473,7 @@ def _product_mi_blocked(cp: Any, raw_X: pd.DataFrame, specs: Sequence[dict], y: 
     return row
 
 
+@oom_resilient
 def product_mi_many_targets_resident(
     raw_X: pd.DataFrame, engineered_X: pd.DataFrame, ys: Sequence[Any], col_specs: Sequence[dict], *, nbins: int, basis: str = "auto"
 ) -> Optional[np.ndarray]:
@@ -491,10 +493,12 @@ def product_mi_many_targets_resident(
             return None
         return _product_mi_blocked_many(cp, raw_X, list(col_specs), list(ys), nbins, basis)
     except Exception as _exc:
+        reraise_oom(_exc)
         logger.debug("product_mi_many_targets_resident: GPU path failed (%s); host fallback", _exc)
         return None
 
 
+@oom_resilient
 def raw_and_product_mi_resident(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -546,5 +550,6 @@ def raw_and_product_mi_resident(
         raw_mi_map = _raw_baseline_mi(cp, raw_np, raw_cols, y, nbins, _dt)
         return raw_mi_map, eng_mi
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "_gpu_resident_cross_basis.raw_and_product_mi_resident", logging.WARNING, "raw_and_product_mi_resident: GPU path failed (%s); host fallback", _exc)
         return None

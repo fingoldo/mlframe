@@ -31,6 +31,7 @@ import numpy as np
 
 from . import _fe_placement_ledger as _ledger
 from ._fe_gpu_vram import staging_block_bytes
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ def _enabled() -> bool:
     return _mode() != "off"
 
 
+@oom_resilient
 def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
     """Whether a frame of ``n_rows`` x ``n_cols`` cells is served by the store: always with ``MLFRAME_FE_FRAME_STORE=1``, never with ``0``, and by default when the frame fits the store's budget
     (with its margin, in the memory the card has free beyond the cushion and the next dispatch's headroom), so that the stored columns do not push each other out and the stage pools keep their room."""
@@ -74,6 +76,7 @@ def frame_fits(n_rows: int, n_cols: int, itemsize: int = 4) -> bool:
 
         return with_margin(int(n_rows) * int(n_cols) * int(itemsize)) <= _budget(cp)
     except Exception as exc:  # no device: nothing to store  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
         logger.debug("frame store size gate: no device (%s: %s)", type(exc).__name__, exc)
         return False
 

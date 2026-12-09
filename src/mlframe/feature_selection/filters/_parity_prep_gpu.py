@@ -18,6 +18,7 @@ import numpy as np
 
 from ._kernel_types import render
 from ._raw_module_cache import RawModuleCache
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -270,6 +271,7 @@ def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.n
     return res
 
 
+@oom_resilient
 def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None":
     """``(lo, hi, raw_mi, finite)`` per float32 column (``lo`` / ``hi`` the 1 % / 99 % quantiles); the other entries of a non-finite column are unset. ``None`` when the device cannot take the block."""
     k = len(columns)
@@ -327,6 +329,7 @@ def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tupl
             s += kp
         return lo, hi, mi, fin
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("parity prep: device pass failed (%s: %s); the columns prepare on the host", type(exc).__name__, exc)
         return None
 

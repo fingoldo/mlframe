@@ -14,6 +14,7 @@ from typing import Any, Sequence
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,7 @@ def _fused_cells(cp: Any, dev: Any, names: "list[str]", chosen: list, degs: "lis
     sink.update({c: cells for c, cells in built.items() if len(cells) == len(degs)})
 
 
+@oom_resilient
 def route_columns_on_device(
     X: Any, cols: Sequence[str], y: Any, degrees: Sequence[int], cols_auto: bool, aux_pool: Any, cells_sink: "dict[str, dict[str, np.ndarray]] | None" = None, code: "dict[str, str] | None" = None
 ) -> "dict[str, str]":
@@ -150,11 +152,13 @@ def route_columns_on_device(
         multiple = (len(bases) * max(1, len(degs))) + 4
         chosen = [b for piece in run_column_blocks(cp, len(columns), first_block(cp, n, len(columns), np.dtype(dt).itemsize, multiple), route) for b in piece]
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "univariate_route_device_failed", logging.WARNING, "device routing of the univariate columns failed (%s: %s); the host router decides", type(exc).__name__, exc)
         return {}
     return {c: b for c, b in zip(eligible, chosen) if b is not None}
 
 
+@oom_resilient
 def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[int], code: "dict[str, str]") -> "dict[str, dict[str, np.ndarray]]":
     """``{column: {cell name: values}}`` of the columns routed on the device, with the cells of every (column, degree) built there too and returned as host columns of the criterion dtype.
 
@@ -195,5 +199,6 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
             merged.update(piece)
         return {c: cells for c, cells in merged.items() if len(cells) == len(degs)}  # a column missing a cell is left to the host path
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "univariate_cells_device_failed", logging.WARNING, "device build of the univariate cells failed (%s: %s); the host builds them", type(exc).__name__, exc)
         return {}

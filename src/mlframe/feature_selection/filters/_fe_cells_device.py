@@ -16,6 +16,7 @@ import weakref
 from typing import Any, Callable, Sequence
 
 import numpy as np
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +187,7 @@ def _agrees(built: np.ndarray, host: np.ndarray) -> bool:
     return bool(same_nan and np.all(np.nan_to_num(np.abs(built - host)) <= tol[None, :]))
 
 
+@oom_resilient
 def cells_block(block: np.ndarray) -> Any:
     """The ``(n, w)`` device matrix of ``block``, a whole-height column slice of a registered engineered matrix, built from the stored raw columns; ``None`` (the caller uploads ``block``) when it is not such a
     slice, a raw column is not stored, or the built cells differ from the host ones on the sample of rows."""
@@ -208,6 +210,7 @@ def cells_block(block: np.ndarray) -> Any:
             return None
         return dev
     except Exception as exc:  # no device, out of memory, an evaluator fault: the block is uploaded  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
         logger.debug("device cells not used (%s: %s)", type(exc).__name__, exc)
         return None
 

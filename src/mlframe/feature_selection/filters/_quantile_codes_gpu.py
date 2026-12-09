@@ -30,6 +30,7 @@ from ._raw_module_cache import RawModuleCache
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
 from ._fe_gpu_vram import pool_column_block
 from typing import Any
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -418,6 +419,7 @@ def _device_wanted(dtype: Any, elements: int, host_consumer: bool = False) -> bo
     return bool(use_device_quantile_codes(int(elements)))
 
 
+@oom_resilient
 def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> bool:
     """Fill ``codes`` ``(columns, n)`` int16 and ``nx`` for the columns of ``arr`` ``(n, columns)`` float32 when ``arr`` is a matrix the frame store or the cell registry can rebuild on the device: each block of at
     most 256 columns is taken from the store (or built from the stored raw columns) instead of uploaded, and coded by the resident radix coder. ``False`` (nothing to do, the caller codes ``arr``) when ``arr`` is not
@@ -443,6 +445,7 @@ def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarra
             del v_dev
         return True
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device quantile codes of stored columns failed (%s: %s); using the host path", type(exc).__name__, exc)
         _note_oom(exc)
         return False

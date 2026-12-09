@@ -16,6 +16,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ def _stored_finite_block(cp: Any, X: Any, names: list, dt: Any) -> Any:
     return M if M is not None and bool(cp.isfinite(M).all()) else None
 
 
+@oom_resilient
 def adaptive_degree_cells_on_device(
     X: Any, cols: Sequence[str], y_arr: np.ndarray, degree_range: tuple, basis: str, nbins: int
 ) -> "tuple[list, list, np.ndarray] | None":
@@ -139,6 +141,7 @@ def adaptive_degree_cells_on_device(
         if not found:
             return [], [], np.empty(0, dtype=np.float64)  # Intentional float64: MI statistic vector
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "adaptive_degree_device_failed", logging.WARNING, "device adaptive-degree cells failed (%s: %s); using the host path", type(exc).__name__, exc)
         return None
     degree_pos = {int(d): i for i, d in enumerate(degree_range)}

@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - numba is a hard dep in practice
 
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ def _sync_free_qbin_codes(cp, xd, nbins: int):
     return cp.searchsorted(e2, xd.astype(e2.dtype, copy=False), side="right").astype(cp.int64, copy=False)
 
 
+@oom_resilient
 def _quantile_bin_gpu(a: np.ndarray, nbins: int):
     """Device equi-frequency bin of an all-finite 1-D float column -> host int64 codes, selection-equivalent
     to the numpy ``_quantile_bin`` fast path.
@@ -128,10 +130,12 @@ def _quantile_bin_gpu(a: np.ndarray, nbins: int):
         # sync-free device dedup (was cp.unique + size check, two D2H syncs); only the bulk (n,) result copies.
         return resident_qbin_codes_host(a, nbins, _qbin_float_dtype(), _sync_free_qbin_codes)  # int16 over the bus, host-cached by content
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "cmi_fe_binning.qbin_gpu_failed", logging.WARNING, "GPU _quantile_bin failed (%s: %s); binning this column on the host", type(exc).__name__, exc)
         return None
 
 
+@oom_resilient
 def _quantile_bin_gpu_resident(a: np.ndarray, nbins: int):
     """DEVICE-RESIDENT equi-frequency bin of an all-finite 1-D float column -> RESIDENT cupy int64 codes.
 
@@ -151,6 +155,7 @@ def _quantile_bin_gpu_resident(a: np.ndarray, nbins: int):
         # resident_qbin_codes content-caches the codes so a repeat bin skips the sort entirely (bit-identical).
         return resident_qbin_codes(a, nbins, _qbin_float_dtype(), _sync_free_qbin_codes)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "cmi_fe_binning.qbin_gpu_resident_failed", logging.WARNING, "GPU-resident _quantile_bin failed (%s: %s); binning this column on the host", type(exc).__name__, exc)
         return None
 

@@ -25,6 +25,7 @@ from ._device_sort_safe import device_argsort, device_room, device_exclusive, pa
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,7 @@ def column_block(kk: int, free: int, per_col: int) -> int:
 
 
 @device_exclusive
+@oom_resilient
 def copula_columns_device(cols_rows: np.ndarray, vi: np.ndarray, nb: int) -> Optional[np.ndarray]:
     """Copula MI of each row of the all-finite ``cols_rows`` (columns, n; numpy, or a resident cupy array that is used as is) against the target bin codes ``vi``; ``None`` when the device cannot take it (the caller runs the host kernel)."""
     kk, n = cols_rows.shape
@@ -156,6 +158,7 @@ def copula_columns_device(cols_rows: np.ndarray, vi: np.ndarray, nb: int) -> Opt
             del xs, order, joint
         return _mi_from_tables(cp.asnumpy(tables_dev), float(n))
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "copula_gpu.failed", logging.WARNING, "device copula MI failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 

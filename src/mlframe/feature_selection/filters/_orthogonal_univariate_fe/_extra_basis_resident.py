@@ -42,6 +42,7 @@ import pandas as pd
 from mlframe.utils.log_throttle import log_throttle
 
 from .._kernel_types import render
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -405,6 +406,7 @@ def extra_basis_device_chosen(n_rows: int, *, operands: object = None) -> bool:
         return int(n_rows) >= DEVICE_FALLBACK_ROWS
 
 
+@oom_resilient
 def extra_basis_eng_mi_resident(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -426,6 +428,7 @@ def extra_basis_eng_mi_resident(
             return None
     except Exception as e:
         # fallback: a failing flag check keeps the whole matrix on the exact host scorer, the path that is always correct.
+        reraise_oom(e)
         logger.debug("extra_basis_eng_mi_resident: fe_gpu_device_born_extra_basis_enabled() check failed, caller keeps the whole matrix on the exact host scorer: %s", e)
         return None
     if engineered_X is None or engineered_X.shape[1] == 0 or not meta:
@@ -438,6 +441,7 @@ def extra_basis_eng_mi_resident(
             return None  # the kernel-tuning entry says the host scorer is faster at this row count: the caller runs it
         return _mi_by_name_blocks(cp, raw_X, names, meta, y, int(nbins))
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(
             logger, "extra_basis_eng_mi_resident_gpu_failed", logging.WARNING,
             "extra_basis_eng_mi_resident: GPU path failed (%s: %s) for %d columns x %d rows; scoring on the host", type(_exc).__name__, _exc, len(names), len(raw_X),

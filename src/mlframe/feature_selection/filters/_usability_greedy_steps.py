@@ -15,6 +15,7 @@ import numba
 import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 from ._fe_usability_signal import _crit_np_dtype
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters._usability_aware_selection")
 
@@ -94,6 +95,7 @@ def _abscorr_njit(u, v):
     return abs(r) if math.isfinite(r) else 0.0
 
 
+@oom_resilient
 def _GPU_USABILITY() -> bool:
     """Whether the gated cupy usability-scoring path is active (``MLFRAME_FE_GPU_USABILITY`` + live
     cupy + global GPU not disabled). Default OFF; the CPU path is the proven, selection-exact default.
@@ -103,6 +105,7 @@ def _GPU_USABILITY() -> bool:
         return fe_gpu_usability_enabled()
     except Exception as e:
         # fallback: the usability GPU gate is an optional probe; any failure keeps the CPU path.
+        reraise_oom(e)
         logger.debug("_GPU_USABILITY: fe_gpu_usability_enabled() check failed, staying on the CPU path: %s", e)
         return False
 

@@ -25,6 +25,7 @@ import numpy as np
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 _logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -187,6 +188,7 @@ def _derive_seed(rng) -> int:
 _DEVICE_STRATIFY_MIN_N = 200_000
 
 
+@oom_resilient
 def _device_regression_bins(y_arr: np.ndarray, finite: np.ndarray) -> "tuple[np.ndarray, int] | None":
     """Contiguous stratum codes ``[0, n_bins)`` of a continuous target (quantile bins over its finite values, one extra stratum for non-finite rows), computed
     on the device and returned as ``(host int64 codes, n_bins)`` - the same partition the host branch builds (bit-identical quantile edges, ``digitize`` ==
@@ -215,6 +217,7 @@ def _device_regression_bins(y_arr: np.ndarray, finite: np.ndarray) -> "tuple[np.
         n_bins = int(present.sum())
         return np.ascontiguousarray(cp.asnumpy(remap[ids]), dtype=np.int64), n_bins
     except Exception as e:
+        reraise_oom(e)
         _logger.warning("device stratification bins failed, using the host path: %s", e)
         return None
 

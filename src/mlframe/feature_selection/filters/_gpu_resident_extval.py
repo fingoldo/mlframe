@@ -31,6 +31,7 @@ import numpy as np
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.utils.env_flags import env_flag
+from ._oom_retry import oom_resilient, reraise_oom
 
 
 def _extval_op_gpu(cp, op: int, a, b):
@@ -122,6 +123,7 @@ def _candidate_matrix(cp, pa, param_b_list, ops, n, n_ops, resident_operand):
     return out_dev
 
 
+@oom_resilient
 def gpu_materialise_extval_codes_host(
     param_a: np.ndarray, param_b_list: Sequence[np.ndarray], op_codes: np.ndarray, nbins: int,
     *, dtype: Any = np.int8, defer_host_fill: bool = False, param_a_dev: Any = None,
@@ -200,6 +202,7 @@ def gpu_materialise_extval_codes_host(
             return out
         return np.asarray(cp.asnumpy(codes_dev))
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "extval_device_failed", logging.WARNING, "device-resident extval materialise+discretize failed, the host njit + upload path is used: %s", e)
         try:
             import cupy as _cp

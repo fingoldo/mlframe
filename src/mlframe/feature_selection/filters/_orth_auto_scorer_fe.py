@@ -33,6 +33,7 @@ from ._orthogonal_univariate_fe import generate_univariate_basis_features
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from ._oom_retry import oom_resilient, reraise_oom
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
@@ -260,6 +261,7 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
     return per_scorer
 
 
+@oom_resilient
 def _device_block(block: np.ndarray) -> "object | None":
     """The resample's columns as one ``(k, n)`` block on the device, built once for every scorer that takes a resident block (xi, copula MI, tail dependence), or ``None`` when none of them is routed to the device for this row count.
 
@@ -276,6 +278,7 @@ def _device_block(block: np.ndarray) -> "object | None":
         device_block: object = _transpose_to_cm(cp.asarray(np.ascontiguousarray(block)))
         return device_block
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "orth_auto_scorer.device_block", logging.WARNING, "resample upload failed (%s: %s); the scorers use the host", type(exc).__name__, exc)
         return None
 
@@ -290,6 +293,7 @@ def _device_block_wanted(n_rows: int) -> bool:
     return bool(xi_on(n_rows) or copula_on(n_rows) or tail_on(n_rows) or ksg_on(n_rows))
 
 
+@oom_resilient
 def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) -> "object | None":
     """The ``(k, len(idx))`` block of the resample ``idx`` of ``columns`` cut on the device from the columns the frame store already holds (looked up by ``tags``; nothing is uploaded and nothing is stored), or ``None``
     when ``tags`` is missing, the store lacks a column or the device is not wanted: the caller then uploads the host block."""
@@ -313,6 +317,7 @@ def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) 
         gathered: object = out
         return gathered
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "orth_auto_scorer.gathered_block", logging.WARNING, "device cut of the resample failed (%s: %s); the host block is uploaded", type(exc).__name__, exc)
         return None
 
@@ -356,6 +361,7 @@ def _upload_columns_once(columns: list) -> "object | None":
         return None
 
 
+@oom_resilient
 def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
     """The ``(k, len(idx))`` resample cut from the uploaded ``(k, n)`` columns on the device, or ``None`` on a fault."""
     try:
@@ -364,10 +370,12 @@ def _cut_uploaded(uploaded: Any, idx: np.ndarray) -> "object | None":
         cut: object = cp.take(uploaded, cp.asarray(np.ascontiguousarray(idx, dtype=np.int64)), axis=1)
         return cut
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "orth_auto_scorer.cut_uploaded", logging.WARNING, "cutting the resample on the device failed (%s: %s); it is gathered on the host", type(exc).__name__, exc)
         return None
 
 
+@oom_resilient
 def _host_block_of_device(dev: Any) -> "np.ndarray | None":
     """The ``(n, k)`` C-order host copy of the ``(k, n)`` resident resample block (read back in row slices of the device block and transposed on the host, instead of a host gather of every column and a stack); ``None`` on a fault."""
     try:
@@ -380,10 +388,12 @@ def _host_block_of_device(dev: Any) -> "np.ndarray | None":
             host[:, a : a + step] = cp.asnumpy(dev[a : a + step]).T
         return host
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "orth_auto_scorer.host_block_of_device", logging.WARNING, "reading the resample block back failed (%s: %s); the host block is gathered", type(exc).__name__, exc)
         return None
 
 
+@oom_resilient
 def _plug_in_operand(block: np.ndarray, dev: "object | None") -> Any:
     """The matrix the plug-in MI of a resample reads: the ``(n, k)`` copy of the resident ``(k, n)`` block ``dev`` when the strict-resident MI takes this shape (the host block is not uploaded a second time), else the host ``block``."""
     if dev is None:
@@ -397,6 +407,7 @@ def _plug_in_operand(block: np.ndarray, dev: "object | None") -> Any:
             return block
         return cp.ascontiguousarray(dev.T)  # type: ignore[attr-defined]
     except Exception as exc:  # no device or a fault: the host block is scored as before
+        reraise_oom(exc)
         log_throttle(logger, "orth_auto_scorer.plug_in_operand", logging.WARNING, "resident plug-in operand unavailable (%s: %s); the host block is scored", type(exc).__name__, exc)
         return block
 
