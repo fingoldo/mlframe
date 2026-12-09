@@ -75,8 +75,12 @@ __all__ = [
     "hybrid_orth_mi_adaptive_degree_fe_with_recipes",
 ]
 
-def _gate_best_degree_per_source(cand_to_source: list, cand_cols: list, cand_values: list, eng_mi: np.ndarray, raw_mi_map: dict, min_uplift: float) -> tuple[dict, dict]:
-    """Pick the MI-argmax degree per source and apply the uplift / absolute-floor gate; returns ``(out_cols, meta)``."""
+def _gate_best_degree_per_source(
+    cand_to_source: list, cand_cols: list, cand_values: list, eng_mi: np.ndarray, raw_mi_map: dict, min_uplift: float, *, build_values: bool = True
+) -> tuple[dict, dict]:
+    """Pick the MI-argmax degree per source and apply the uplift / absolute-floor gate; returns ``(out_cols, meta)``.
+
+    ``build_values=False`` leaves the value of every surviving column ``None``: a caller that rebuilds the emitted values itself (on the float64 axis a recipe freezes) does not pay for a host build of each winner that it then discards."""
     # ---- Step 4: per-source argmax + uplift gate
     # Group candidates by source, pick the MI argmax per source, then
     # gate by ``engineered_mi / baseline_mi >= min_uplift``.
@@ -115,7 +119,7 @@ def _gate_best_degree_per_source(cand_to_source: list, cand_cols: list, cand_val
             if uplift < min_uplift_f:
                 continue
         name = str(info["engineered_col"])
-        vals = cand_values[int(info["values_idx"])]
+        vals = cand_values[int(info["values_idx"])] if build_values else None
         out_cols[name] = vals
         meta[name] = {
             "src": src,
@@ -327,7 +331,7 @@ def generate_adaptive_degree_basis_features(
         eng_mi = _mi_classif_batch(cand_mat, y_arr, nbins=nbins)
         del cand_mat
 
-    out_cols, meta = _gate_best_degree_per_source(cand_to_source, cand_cols, cand_values, eng_mi, raw_mi_map, min_uplift)
+    out_cols, meta = _gate_best_degree_per_source(cand_to_source, cand_cols, cand_values, eng_mi, raw_mi_map, min_uplift, build_values=False)  # the loop below builds every emitted value
     # the scoring ran on the criterion dtype; the emitted values are rebuilt on the float64 axis the recipe freezes, so fit and replay agree
     for name, info in meta.items():
         out_cols[name] = _evaluate_basis_column(_fit_axis_column(X, info["src"]), info["basis"], info["degree"])
