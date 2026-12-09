@@ -293,6 +293,9 @@ def _device_block_wanted(n_rows: int) -> bool:
     return bool(xi_on(n_rows) or copula_on(n_rows) or tail_on(n_rows) or ksg_on(n_rows))
 
 
+_GATHER_COLUMNS = 64  # columns stacked per gather launch (a (64, n) float32 stack is 25 MB at 100000 rows)
+
+
 @oom_resilient
 def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) -> "object | None":
     """The ``(k, len(idx))`` block of the resample ``idx`` of ``columns`` cut on the device from the columns the frame store already holds (looked up by ``tags``; nothing is uploaded and nothing is stored), or ``None``
@@ -312,8 +315,9 @@ def _gathered_device_block(columns: list, tags: "list | None", idx: np.ndarray) 
             return None
         idx_d = cp.asarray(np.ascontiguousarray(idx, dtype=np.int64))
         out = cp.empty((len(stored), len(idx)), dtype=cp.float32)
-        for j, col in enumerate(stored):
-            cp.take(col, idx_d, out=out[j])
+        for j0 in range(0, len(stored), _GATHER_COLUMNS):  # a stack and one take per group of columns instead of one take per column
+            part = stored[j0 : j0 + _GATHER_COLUMNS]
+            cp.take(cp.stack(part), idx_d, axis=1, out=out[j0 : j0 + len(part)])
         gathered: object = out
         return gathered
     except Exception as exc:
