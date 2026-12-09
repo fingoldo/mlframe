@@ -93,6 +93,19 @@ def _mi_max_over_candidates() -> Any:
     return _MI_MAX_KERNEL
 
 
+_RUNNING_MAX: Any = None
+
+
+def _running_max() -> Any:
+    """``best = max(best, x)`` in place in one launch (``cp.maximum(best, x, out=best)`` copies ``best`` first because the output overlaps an input)."""
+    global _RUNNING_MAX
+    if _RUNNING_MAX is None:
+        import cupy as cp
+
+        _RUNNING_MAX = cp.ElementwiseKernel("float64 x", "float64 best", "best = fmax(best, x)", "perm_null_running_max")
+    return _RUNNING_MAX
+
+
 def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, joint_card: np.ndarray, h_x: np.ndarray, mm_bias: np.ndarray, h_y: float, y_perms: Any, inv_n: float) -> np.ndarray:
     """Resident cupy twin of :func:`_permutation_null._pooled_gain_floor_perms_njit`. Same signature; returns
     a host ``(nperm,)`` double array of the per-shuffle MAX corrected marginal MI over the candidate pool.
@@ -180,7 +193,7 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
             h_xy_flat, _ = _rows_entropy_and_k(counts_2d, inv_n)  # (cc*pb,)
             h_xy = h_xy_flat.reshape(cc, pb)  # (cc, pb)
             # the corrected MI of every (candidate, shuffle) and its maximum over the candidates in ONE reduction launch (the same operation order as ``((hx + hy) - hxy) - mm``), then the running max
-            cp.maximum(d_best[p0:p1], _mi_max_over_candidates()(h_xy, d_hx_c, d_mm_c, h_y, axis=0), out=d_best[p0:p1])
+            _running_max()(_mi_max_over_candidates()(h_xy, d_hx_c, d_mm_c, h_y, axis=0), d_best[p0:p1])  # in place: cupy copies an input that its output overlaps
             del counts_2d, h_xy_flat, h_xy
 
     return np.asarray(cp.asnumpy(d_best))
