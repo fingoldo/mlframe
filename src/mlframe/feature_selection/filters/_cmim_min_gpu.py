@@ -240,8 +240,29 @@ def _scores_device(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], allow
         )
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     except Exception as exc:
+        if type(exc).__name__ == "OutOfMemoryError" and x.shape[0] > 1:
+            return _scores_device_halves(x, y, zs, allowed, n_bins)
         log_throttle(logger, "cmim_min_gpu_cmim_min_the_device_form_is_unavailable", logging.WARNING, "cmim min: the device form is unavailable (%s: %s)", type(exc).__name__, exc)
         return None
+
+
+def _scores_device_halves(x: np.ndarray, y: np.ndarray, zs: Sequence[np.ndarray], allowed: np.ndarray, n_bins: int) -> Optional[np.ndarray]:
+    """The candidates scored as two half blocks, each a device launch of its own: a block that ran out of device memory needs half the upload and the pools' idle blocks released first; ``None`` if a half fails too."""
+    import cupy as cp
+
+    from ._device_sort_safe import _current_pool
+
+    for pool in (_current_pool(cp), cp.get_default_memory_pool()):
+        if pool is not None:
+            pool.free_all_blocks()
+    h = x.shape[0] // 2
+    parts = []
+    for sl in (slice(0, h), slice(h, None)):
+        part = _scores_device(x[sl], y, zs, np.asarray(allowed)[:, sl], n_bins)
+        if part is None:
+            return None
+        parts.append(part)
+    return np.concatenate(parts)
 
 
 DEVICE_FALLBACK_ROWS = 20_000
