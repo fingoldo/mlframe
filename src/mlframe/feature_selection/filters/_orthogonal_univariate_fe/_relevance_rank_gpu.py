@@ -107,7 +107,9 @@ def relevance_scores_resident(columns: list, yy: np.ndarray) -> "list | None":
     import cupy as cp
 
     n = int(columns[0].shape[0])
-    finite = [bool(f) for f in cp.asnumpy(cp.stack([cp.isfinite(c).all() for c in columns]))]
+    # one stack, one isfinite and one reduction per group of columns instead of two launches per column
+    flags = [cp.isfinite(cp.stack(list(columns[j0 : j0 + 64]))).all(axis=1) for j0 in range(0, len(columns), 64)]
+    finite = [bool(f) for f in cp.asnumpy(cp.concatenate(flags))]
     live = [i for i, f in enumerate(finite) if f]
     out: list = [None] * len(columns)
     if not live:

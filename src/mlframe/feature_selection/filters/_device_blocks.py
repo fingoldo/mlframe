@@ -144,3 +144,18 @@ def upload_codes_widened(cp: Any, rows: Any, dtype: Any) -> Any:
     host = np.ascontiguousarray(rows if isinstance(rows, np.ndarray) else np.stack(arrays), dtype=narrow)
     dev = cp.asarray(host)
     return dev if narrow == target else dev.astype(target)
+
+
+GATHER_GROUP = 64  # equal-length columns stacked per launch (a (64, n) float32 stack is 25 MB at 100000 rows)
+
+
+def gather_rows(cp: Any, columns: Sequence[Any], rows_d: Any, out: Any = None) -> Any:
+    """The ``(k, len(rows_d))`` array whose row ``j`` is ``columns[j][rows_d]`` for equal-length device ``columns``: one stack and one take per group of :data:`GATHER_GROUP` columns instead of one take per column.
+    ``out`` is an optional ``(k, len(rows_d))`` array of the columns' dtype to fill."""
+    k = len(columns)
+    if out is None:
+        out = cp.empty((k, int(rows_d.shape[0])), dtype=columns[0].dtype)
+    for j0 in range(0, k, GATHER_GROUP):
+        part = columns[j0 : j0 + GATHER_GROUP]
+        cp.take(cp.stack(list(part)), rows_d, axis=1, out=out[j0 : j0 + len(part)])
+    return out

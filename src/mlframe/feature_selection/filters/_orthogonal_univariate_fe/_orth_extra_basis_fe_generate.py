@@ -460,7 +460,10 @@ def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
         if stored is None:
             return None
         rows_d = cp.asarray(np.ascontiguousarray(rows, dtype=np.int64))
-        got = relevance_scores_resident([cp.take(g, rows_d) for g in stored], yy)
+        from .._device_blocks import gather_rows
+
+        cut = gather_rows(cp, stored, rows_d)
+        got = relevance_scores_resident(list(cut), yy)
         if got is None:
             return None
         by_name = dict(zip(names, got))

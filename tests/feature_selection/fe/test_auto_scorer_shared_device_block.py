@@ -60,3 +60,19 @@ def test_gathered_block_equals_the_per_column_take_over_several_groups(monkeypat
     assert got is not None and tuple(got.shape) == (150, 500)
     want = np.stack([cp.asnumpy(c)[idx] for c in cols])
     np.testing.assert_array_equal(cp.asnumpy(got), want)
+
+
+def test_gather_rows_helper_matches_per_column_indexing_with_and_without_out():
+    """``gather_rows`` over 130 columns (three groups) equals indexing each column, into its own array and into a given one."""
+    import cupy as cp
+
+    from mlframe.feature_selection.filters._device_blocks import gather_rows
+
+    rng = np.random.default_rng(1)
+    cols = [cp.asarray(rng.standard_normal(900).astype(np.float32)) for _ in range(130)]
+    idx = rng.integers(0, 900, 200)
+    want = np.stack([cp.asnumpy(c)[idx] for c in cols])
+    np.testing.assert_array_equal(cp.asnumpy(gather_rows(cp, cols, cp.asarray(idx))), want)
+    out = cp.zeros((130, 200), dtype=cp.float32)
+    assert gather_rows(cp, cols, cp.asarray(idx), out) is out
+    np.testing.assert_array_equal(cp.asnumpy(out), want)
