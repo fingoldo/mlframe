@@ -247,6 +247,28 @@ def _variance_matrix_njit(m, shift, var_out):
         var_out[j] = v if np.isfinite(v) else np.nan
 
 
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _variance_rows_njit(mt, shift, var_out):
+    """:func:`_variance_matrix_njit` for the TRANSPOSED ``(k, n)`` matrix ``mt`` (one contiguous row per column): the same row blocks, the same order of the sums, so the same values; the columns run in parallel."""
+    k, n = mt.shape
+    nb = (n + _ROW_BLOCK - 1) // _ROW_BLOCK
+    for j in prange(k):
+        a = 0.0
+        c = 0.0
+        for b in range(nb):
+            s1 = 0.0
+            s2 = 0.0
+            for i in range(b * _ROW_BLOCK, min(n, b * _ROW_BLOCK + _ROW_BLOCK)):
+                # Intentional float64: the shifted double sums of the variance reference
+                d = np.float64(mt[j, i]) - shift[j]
+                s1 += d
+                s2 += d * d
+            a += s1
+            c += s2
+        v = (c - a * a / n) / n
+        var_out[j] = v if np.isfinite(v) else np.nan
+
+
 _VAR_KERNEL_SRC = r"""
 extern "C" __global__ void column_moments(const {T}* __restrict__ m, const long long n, const int b, const int rows_per_chunk, const double* __restrict__ shift, double* __restrict__ p1,  // dtype-ok: shift and the partial sums are allocated double by the caller (shifted double sums)
                                           double* __restrict__ p2) {
@@ -319,9 +341,9 @@ def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None
                 _variance_matrix_njit(m, m[0].astype(np.float64), v)
                 out[positions] = v[idx]
         else:
-            mat = np.stack([np.ascontiguousarray(columns[p]) for p in positions], axis=1)
-            v = np.empty(mat.shape[1], dtype=np.float64)  # Intentional float64: variances
-            _variance_matrix_njit(mat, mat[0].astype(np.float64), v)
+            mat_t = np.stack([np.ascontiguousarray(columns[p]) for p in positions], axis=0)  # one contiguous row per column: a row-wise copy, where the (n, k) stack wrote with the row width as the stride (1.2 s for 1000 x 100000)
+            v = np.empty(mat_t.shape[0], dtype=np.float64)  # Intentional float64: variances
+            _variance_rows_njit(mat_t, mat_t[:, 0].astype(np.float64), v)
             out[positions] = v
     return out
 
