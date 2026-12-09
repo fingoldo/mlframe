@@ -114,16 +114,18 @@ extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long l
             if (mid == mid_of[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
     }
 }
-// coalescing-ok: a thread reads a contiguous run of `per` bins of one small histogram (NB bins, read once per rank): the run order is what the running-count scan below needs; 2.6 ms for 64 x 100000 in the whole selection (nvprof)
 extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB, const int per_column_row) {
     // one block per (column, rank): the first bin whose running count passes the rank, and what is left of the rank before it (128 threads, NB a multiple of 128)
     __shared__ long long part[128];
+    __shared__ unsigned int sh[2048];
     const int t = blockIdx.x, col = blockIdx.y;
     const unsigned int* h = H + (per_column_row ? (long long)col : (long long)col * T + t) * NB;
     const long long r = R[(long long)col * T + t];
     const int per = NB / 128;
+    for (int i = threadIdx.x; i < NB; i += 128) sh[i] = h[i];  // the block reads its histogram coalesced, the ordered scan then runs on shared memory
+    __syncthreads();
     long long s = 0;
-    for (int k = 0; k < per; ++k) s += h[threadIdx.x * per + k];
+    for (int k = 0; k < per; ++k) s += sh[threadIdx.x * per + (k + threadIdx.x) % per];  // the sum is order free: the rotation spreads the banks
     part[threadIdx.x] = s;
     __syncthreads();
     if (threadIdx.x == 0) {
@@ -136,7 +138,7 @@ extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const 
         int bin = NB;
         if (owner < 128) {
             for (int k = 0; k < per; ++k) {
-                const long long c = h[owner * per + k];
+                const long long c = sh[owner * per + k];
                 if (acc + c > r) { bin = owner * per + k; break; }
                 acc += c;
             }
