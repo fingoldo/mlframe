@@ -143,3 +143,12 @@ def test_an_assumed_free_memory_shrinks_with_the_growth_of_the_process(monkeypat
     monkeypatch.setattr(governor.time, "monotonic", lambda: next(times))
     assert governor._available_bytes() == 3000 * 2**20
     assert governor._available_bytes() == 2500 * 2**20
+
+
+def test_a_simulated_small_host_caps_the_code_audit_pool_and_a_real_host_does_not(monkeypatch):
+    """The audit pool is sized by py_ci_shared from the real free memory, so a simulation has to cap it itself: 2 GiB free leaves room for one worker."""
+    assert governor.audit_workers_cap() is None
+    monkeypatch.setenv("MLFRAME_META_ASSUME_FREE_MB", "2048")
+    assert governor.audit_workers_cap() == 1
+    monkeypatch.setenv("MLFRAME_META_ASSUME_FREE_MB", "9216")
+    assert governor.audit_workers_cap() == 4

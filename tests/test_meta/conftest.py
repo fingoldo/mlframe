@@ -88,6 +88,9 @@ def _clear_shared_trees() -> None:
 governor.register(_clear_shared_trees)
 # py_ci_shared keeps its own parse cache, sized from the TOTAL memory of the host (half, at most 8 GiB). Bound it by the share of what is free now, so the two caches together stay in budget.
 os.environ.setdefault("PY_CI_SHARED_PARSE_CACHE_MB", str(governor.parse_cache_share_mb()))
+_audit_cap = governor.audit_workers_cap()
+if _audit_cap is not None:
+    os.environ.setdefault("PY_CI_SHARED_AUDIT_MAX_WORKERS", str(_audit_cap))
 
 ast.parse = _shared_parse
 ast.walk = _shared_walk

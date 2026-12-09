@@ -75,6 +75,17 @@ def _assumed_free_bytes() -> Optional[int]:
     return int(raw) * 2**20 if raw.isdigit() else None
 
 
+def audit_workers_cap() -> Optional[int]:
+    """``PY_CI_SHARED_AUDIT_MAX_WORKERS`` for the pool the code audit starts, only on a simulated small host (None otherwise).
+
+    py_ci_shared sizes that pool from the real free memory, which a simulation does not change; each worker holds about 2 GiB once it has scanned the corpus.
+    """
+    assumed = _assumed_free_bytes()
+    if assumed is None:
+        return None
+    return max(1, (assumed - RESERVE_BYTES) // (2 * 2**30))
+
+
 def _start_rss() -> int:
     """Resident size of this process the first time it was asked."""
     global _first_rss
