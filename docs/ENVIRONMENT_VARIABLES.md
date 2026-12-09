@@ -235,7 +235,7 @@ Every environment variable read anywhere in `src/mlframe/`, generated from the s
 | `MLFRAME_FE_RECURSION_BACKEND` | `''` | [src/mlframe/feature_engineering/_recursion_dispatch.py](../src/mlframe/feature_engineering/_recursion_dispatch.py#L53) |
 | `MLFRAME_FE_REPLAY_KEEP_F64` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_helpers.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_helpers.py#L707) |
 | `MLFRAME_FE_RESIDENT_MAX_ENTRIES` | `''` | [src/mlframe/feature_selection/filters/_fe_resident_operands.py](../src/mlframe/feature_selection/filters/_fe_resident_operands.py#L208) |
-| `MLFRAME_FE_RESIDENT_OWN_POOL` | `'0'` | [src/mlframe/feature_selection/filters/_fe_resident_operands.py](../src/mlframe/feature_selection/filters/_fe_resident_operands.py#L244) |
+| `MLFRAME_FE_RESIDENT_OWN_POOL` | `'1'` | [src/mlframe/feature_selection/filters/_fe_resident_operands.py](../src/mlframe/feature_selection/filters/_fe_resident_operands.py#L244) |
 | `MLFRAME_FE_RUNG_KEEP_FRAC` | `''` | [src/mlframe/feature_selection/filters/_fe_rung_schedule.py](../src/mlframe/feature_selection/filters/_fe_rung_schedule.py#L132) |
 | `MLFRAME_FE_STAGE_CONCURRENCY` | `'1'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_concurrency.py#L53) |
 | `MLFRAME_FE_STAGE_CONCURRENCY_EARLY_A` | `'0'` | [src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py](../src/mlframe/feature_selection/filters/_mrmr_fit_impl/_fe_stage_cascade_run.py#L173) |

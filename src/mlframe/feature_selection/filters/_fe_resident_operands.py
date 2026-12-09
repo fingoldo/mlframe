@@ -247,11 +247,11 @@ _CACHE_POOL: dict = {}
 
 
 def _cache_allocator(cp: Any) -> Any:
-    """Context in which the cache's device arrays are allocated: a pool of their own, outside the memory limit of the stage pool the calling thread works in, so a resident column neither takes its share nor trips its limit (opt-in with ``MLFRAME_FE_RESIDENT_OWN_POOL=1``; off by default because it is only measured at 100000 x 1000)."""
+    """Context in which the cache's device arrays are allocated: a pool of their own, outside the memory limit of the stage pool the calling thread works in, so a resident column neither takes its share nor trips its limit (``MLFRAME_FE_RESIDENT_OWN_POOL=0`` turns it off). Inside the limit the cache took the room of the ensemble scorers at 1000 columns and sent copula, KSG, dCor and HSIC to the host: 2000 columns took 16, 36, 8 and 6 s there, 4.4, 4.1, 2.3 and 0.5 s on the device."""
     import contextlib
     import os
 
-    if os.environ.get("MLFRAME_FE_RESIDENT_OWN_POOL", "0").strip().lower() not in ("1", "true", "on", "yes"):
+    if os.environ.get("MLFRAME_FE_RESIDENT_OWN_POOL", "1").strip().lower() in ("0", "false", "off", "no"):
         return contextlib.nullcontext()
     with _FE_RESIDENT_OPERANDS_LOCK:
         pool = _CACHE_POOL.get("pool")
