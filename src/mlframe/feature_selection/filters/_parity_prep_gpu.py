@@ -146,16 +146,21 @@ extern "C" __global__ void parity_codes(const unsigned long long* __restrict__ k
 }
 
 // pass 3, one thread per column: the plug-in MI of the (code, class) table in the host's term order
-// coalescing-ok: one thread a column over that column's small (code, class) table in the host's term order; the tables are a few hundred bytes and the pass is a small share of the three (nvprof)
 extern "C" __global__ void parity_mi(const int* __restrict__ joint, const int* __restrict__ starts, const int* __restrict__ out_m, const int* __restrict__ out_ok, {ACC}* __restrict__ out_mi,
                                      const int ncols, const int nblk, const int n, const int ny) {
-    const int col = blockIdx.x * blockDim.x + threadIdx.x;
+    // one warp per column: the lanes read the column's table and level starts coalesced, lane 0 then sums the terms in the host's order
+    __shared__ int jt[BINS * NC];
+    const int col = blockIdx.x;
     if (col >= ncols || !out_ok[col]) return;
+    for (int t = threadIdx.x; t < BINS * NC; t += 32) jt[t] = joint[col * BINS * NC + t];
     int lv = 0;
-    for (int b = 0; b < nblk; ++b) lv += starts[col * nblk + b];
+    for (int b = threadIdx.x; b < nblk; b += 32) lv += starts[col * nblk + b];
+    #pragma unroll
+    for (int d = 16; d > 0; d >>= 1) lv += __shfl_xor_sync(0xffffffffu, lv, d);
+    __syncwarp();
+    if (threadIdx.x != 0) return;
     const int m = out_m[col];
     const int nx = lv <= BINS ? (lv > 0 ? lv : 1) : (m - 1 > 0 ? m - 1 : 1);
-    const int* jt = joint + col * BINS * NC;
     int px[BINS], py[NC];
     for (int a = 0; a < BINS; ++a) px[a] = 0;
     for (int b = 0; b < NC; ++b) py[b] = 0;
@@ -307,7 +312,7 @@ def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tupl
                 grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n))
             )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
             k_mi(
-                ((kp + 63) // 64,), (64,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
+                (kp,), (32,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
             )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
             lo[s : s + len(part)], hi[s : s + len(part)], mi[s : s + len(part)] = cp.asnumpy(o_lo), cp.asnumpy(o_hi), cp.asnumpy(o_mi)
             fin[s : s + len(part)] = cp.asnumpy(o_ok) != 0
