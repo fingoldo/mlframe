@@ -146,6 +146,7 @@ extern "C" __global__ void parity_codes(const unsigned long long* __restrict__ k
 }
 
 // pass 3, one thread per column: the plug-in MI of the (code, class) table in the host's term order
+// coalescing-ok: one thread a column over that column's small (code, class) table in the host's term order; the tables are a few hundred bytes and the pass is a small share of the three (nvprof)
 extern "C" __global__ void parity_mi(const int* __restrict__ joint, const int* __restrict__ starts, const int* __restrict__ out_m, const int* __restrict__ out_ok, {ACC}* __restrict__ out_mi,
                                      const int ncols, const int nblk, const int n, const int ny) {
     const int col = blockIdx.x * blockDim.x + threadIdx.x;

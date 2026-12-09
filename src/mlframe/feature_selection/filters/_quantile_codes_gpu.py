@@ -114,6 +114,7 @@ extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long l
             if (mid == mid_of[t]) atomicAdd(&H3[((long long)col * T + t) * 1024 + (key & 1023u)], 1u);
     }
 }
+// coalescing-ok: a thread reads a contiguous run of `per` bins of one small histogram (NB bins, read once per rank): the run order is what the running-count scan below needs; 2.6 ms for 64 x 100000 in the whole selection (nvprof)
 extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB, const int per_column_row) {
     // one block per (column, rank): the first bin whose running count passes the rank, and what is left of the rank before it (128 threads, NB a multiple of 128)
     __shared__ long long part[128];
