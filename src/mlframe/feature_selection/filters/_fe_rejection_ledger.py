@@ -302,14 +302,26 @@ def record_fe_rejection(
         log_throttle(logger, "_fe_rejection_ledger.rejection_failed", logging.WARNING, "MRMR FE rejection ledger record failed (%s); skipping.", exc)
 
 
-class PairRejection:
+class PairRejection(tuple):
     """A pair-screen rejection kept as raw values and written out as a ledger row only when the ledger is read. The screen of a wide pool rejects hundreds of thousands of pairs; formatting
-    the candidate, operand and name strings of each as it happens took seconds of Python (about 25 us a record at 500000 x 1000) for rows nobody reads in most fits."""
+    the candidate, operand and name strings of each as it happens took seconds of Python (about 25 us a record at 500000 x 1000) for rows nobody reads in most fits. A tuple subclass: building one
+    is a single C call (an ``__init__`` assigning seven slots cost 2.6 us a record)."""
 
-    __slots__ = ("cols", "gate", "observed", "pair", "reason", "step", "threshold")
+    __slots__ = ()
 
-    def __init__(self, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> None:
-        self.pair, self.gate, self.observed, self.threshold, self.reason, self.step, self.cols = pair, gate, observed, threshold, reason, step, cols
+    def __new__(cls, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> "PairRejection":
+        return tuple.__new__(cls, (pair, gate, observed, threshold, reason, step, cols))
+
+    def __getnewargs__(self) -> tuple:
+        return tuple(self)
+
+    pair = property(lambda self: self[0])
+    gate = property(lambda self: self[1])
+    observed = property(lambda self: self[2])
+    threshold = property(lambda self: self[3])
+    reason = property(lambda self: self[4])
+    step = property(lambda self: self[5])
+    cols = property(lambda self: self[6])
 
     def as_row(self) -> dict:
         """The full ledger row (the dict ``record_fe_rejection`` would have appended for the same arguments)."""
@@ -327,9 +339,13 @@ def record_pair_rejection(mrmr_self: Any, pair: Any, gate: str, observed: Any, t
     records = getattr(mrmr_self, "_fe_rejection_records_", None)
     if records is not None:
         _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
-        if len(records) < int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg):
-            records.append(PairRejection(pair, gate, observed, threshold, reason, step, cols))
+        _cap = int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg)
+        _len = len(records)
+        if _len < _cap:
+            records.append(tuple.__new__(PairRejection, (pair, gate, observed, threshold, reason, step, cols)))
             return
+        if _len > _cap:
+            return  # past the cap marker: nothing more is recorded (what :func:`fe_rejection_ledger_saturated` reports)
     record_fe_rejection(
         mrmr_self, gate=gate, candidate=str(pair), operands=pair, operator="pair", operand_names="(" + ", ".join(str(cols[i]) for i in pair) + ")",
         observed=observed, threshold=threshold, reason=reason, step=step,
