@@ -72,7 +72,7 @@ def test_the_univariate_generator_fills_the_batch_flags_and_keeps_its_output(mon
     assert not R._HEAVY_TAIL_FLAGS
     import mlframe.feature_selection.filters._orthogonal_univariate_fe._heavy_tail_prefill as H
 
-    monkeypatch.setattr(H, "_prefill_heavy_tail_flags", lambda X_, cols_: None)
+    monkeypatch.setattr(H, "_prefill_heavy_tail_flags", lambda X_, _cols: None)
     without = U._generate_univariate_basis_features_impl(X, y=y, degrees=(2, 3))
     pd.testing.assert_frame_equal(with_batch, without)
 
