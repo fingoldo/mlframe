@@ -19,6 +19,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from ._finite_or_zero_gpu import finite_or_zero
 from ._device_budget import fit_items
 import pandas as pd
 
@@ -123,7 +124,7 @@ def score_candidates_device(
             """Score the pending columns as one resident ``(k, n)`` block."""
             if not pending:
                 return
-            blk = cp.nan_to_num(cp.stack(pending), nan=0.0, posinf=0.0, neginf=0.0)  # the host's scrub, once for the block
+            blk = finite_or_zero(cp, cp.stack(pending))  # the host's scrub, once for the block
             live = np.flatnonzero(cp.asnumpy(blk.std(axis=1) > 1e-12))  # one reduction and one transfer for the whole block: the constant candidates the host drops
             if live.size == 0:
                 pending.clear()

@@ -16,6 +16,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from ._finite_or_zero_gpu import finite_or_zero
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
 
@@ -193,7 +194,7 @@ def routing_scores_on_device(
                 # every cell of the block is scored on the device and read with the other blocks below; an unusable cell (non-finite or constant) has its values replaced first so that it cannot disturb the
                 # kernels, and its scores are dropped by the validity flags on the host
                 usable_d, col_mean = cell_validity_device(cp, cand)
-                sel = cp.nan_to_num(cand, nan=0.0, posinf=0.0, neginf=0.0)
+                sel = finite_or_zero(cp, cand)
                 mi_d = _plugin_mi_classif_batch_cuda_resident(sel, y_gpu, int(nbins), y_min=y_min, n_classes=n_classes, relax_binning=True, return_device=True)
                 ac_d = _gpu_batched_abs_corr(cp, sel, y_f_gpu, mu=col_mean) if use_corr else None
                 pending.append((entry_no, bi, meta, entries, usable_d, mi_d, ac_d))
