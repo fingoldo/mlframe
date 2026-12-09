@@ -5,6 +5,7 @@ Carved out of ``_step_pairs_rank`` (which re-exports every name here) to keep th
 
 from __future__ import annotations
 
+import itertools
 import logging
 from typing import Any, Optional, cast
 
@@ -145,15 +146,20 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
 @fe_timed("stage:pair_scan_best_corrs")
 def _pair_groups_by_chunk(scan_pks, chunk: int) -> dict:
     """The positions of ``scan_pks`` grouped by the pair of operand chunks they touch: operands are numbered in order of first appearance and ``chunk`` consecutive numbers make one chunk, so a group's operands fit one upload."""
-    order: dict = {}
-    for pk in scan_pks:
-        for idx in pk:
-            order.setdefault(idx, len(order))
-    groups: dict = {}
-    for pos, pk in enumerate(scan_pks):
-        ca, cb = order[pk[0]] // chunk, order[pk[1]] // chunk
-        groups.setdefault((min(ca, cb), max(ca, cb)), []).append(pos)
-    return groups
+    if not len(scan_pks):
+        return {}
+    flat = np.fromiter(itertools.chain.from_iterable(scan_pks), dtype=np.int64, count=2 * len(scan_pks))
+    uniq, first = np.unique(flat, return_index=True)
+    rank = np.empty(uniq.size, dtype=np.int64)
+    rank[np.argsort(first, kind="stable")] = np.arange(uniq.size)  # the number of an operand: the order of its first appearance in the scan
+    num = rank[np.searchsorted(uniq, flat)].reshape(-1, 2) // chunk
+    lo, hi = num.min(axis=1), num.max(axis=1)
+    key = lo * (int(hi.max()) + 1) + hi
+    by_key = np.argsort(key, kind="stable")  # the positions of one group stay in scan order
+    cuts = np.flatnonzero(np.diff(key[by_key])) + 1
+    pieces = np.split(by_key, cuts)
+    heads = sorted(range(len(pieces)), key=lambda j: int(pieces[j][0]))  # the groups in the order their first pair appears
+    return {(int(lo[pieces[j][0]]), int(hi[pieces[j][0]])): pieces[j].tolist() for j in heads}
 
 
 def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
