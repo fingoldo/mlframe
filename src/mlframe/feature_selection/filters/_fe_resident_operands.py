@@ -719,7 +719,7 @@ def assemble_resident_matrix(
     _n, _k = host.shape
     if columns is None and (not _disabled()) and names is not None and len(names) == _k and _k >= 1:
         try:
-            cols = resident_operands([np.ascontiguousarray(host[:, j]) for j in range(_k)], dtype=dtype, frame=frame, names=names)
+            cols = resident_operands(list(c_contiguous(host.T)), dtype=dtype, frame=frame, names=names)  # one tiled transpose; each row of it is a contiguous column (a strided copy per column took 1.8 s at 100000 x 1000)
             return cp.stack(cols, axis=1) if _k > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             log_throttle(
