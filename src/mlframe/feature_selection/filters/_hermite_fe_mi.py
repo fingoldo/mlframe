@@ -229,6 +229,25 @@ def _binning_dtype(X_cols: np.ndarray):
     return crit_float_dtype()
 
 
+_SSQ_KERNEL: dict = {}
+
+
+def _centred_ssq_kernel(cp: Any) -> Any:
+    """Per-column sum of squared deviations from a given double mean, accumulated in double (one reduction launch over the resident block)."""
+    kern = _SSQ_KERNEL.get("k")
+    if kern is None:
+        kern = _SSQ_KERNEL["k"] = cp.ReductionKernel("T x, float64 m", "float64 y", "((double)x - m) * ((double)x - m)", "a + b", "y = a", "0", "fe_centred_ssq")
+    return kern
+
+
+def _offset_dwarfs_spread_device(cp: Any, x_gpu: Any) -> bool:
+    """:func:`_binning_dtype`'s offset-to-spread test on the resident (n, K) block: a column whose mean is more than 1000 spreads from zero asks for double precision. The two passes accumulate in double."""
+    n = int(x_gpu.shape[0])
+    mean = x_gpu.sum(axis=0, dtype=cp.float64) / n
+    std = cp.sqrt(_centred_ssq_kernel(cp)(x_gpu, mean, axis=0) / n)
+    return bool((cp.abs(mean) > 1000.0 * cp.maximum(std, float(np.finfo(np.float64).tiny))).any())
+
+
 def _plugin_mi_classif_batch_cuda(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
     """Cupy batch plug-in MI. Quantile-bins each column on GPU via
     ``cp.argsort`` -> rank-to-bin lookup, then computes joint histograms
@@ -249,7 +268,11 @@ def _plugin_mi_classif_batch_cuda(X_cols: np.ndarray, y: np.ndarray, n_bins: int
         from .hermite_fe.shared import plugin_mi_classif_batch_njit as _plugin_mi_classif_batch_njit  # lazy: hermite_fe re-imports this module
 
         return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
-    X_gpu = cp.asarray(X_cols, dtype=_binning_dtype(X_cols))
+    if isinstance(X_cols, np.ndarray) and X_cols.ndim == 2 and X_cols.size and X_cols.dtype == np.float32:
+        X_gpu = cp.asarray(X_cols)  # the narrow bytes cross the bus; the offset test and a widening to double (exact) run on the card instead of a host pass over the block
+        X_gpu = X_gpu.astype(cp.float64) if _offset_dwarfs_spread_device(cp, X_gpu) else X_gpu.astype(crit_float_dtype(), copy=False)
+    else:
+        X_gpu = cp.asarray(X_cols, dtype=_binning_dtype(X_cols))
     # y is the fit-constant target: resident-cache it (same role string as the already-fixed
     # ``_orth_mi_backends.py`` / ``_binned_numeric_agg_fe.py`` sites) so it uploads ONCE per fit instead of
     # once per call, AND so the SAME device object comes back across calls - which lets the downstream
