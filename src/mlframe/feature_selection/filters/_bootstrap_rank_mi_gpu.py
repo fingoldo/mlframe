@@ -18,6 +18,7 @@ from typing import cast
 import numpy as np
 
 from ._ktc_fallback import device_from_rows
+from ._oom_retry import oom_resilient, reraise_oom
 
 
 from ._raw_module_cache import RawModuleCache
@@ -163,6 +164,7 @@ def _sorted_block_packed(cp, mono, width: int, n: int):
     return ord32, tie.reshape(width, n)
 
 
+@oom_resilient
 def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(mi (B, k), done (k,) bool)``: the MI of every fully distinct finite column of ``arr`` ``(n, k)`` for the resamples of ``prep`` (from ``_resample_tables`` with the walk tables), the other columns left to the host.
 
@@ -221,6 +223,7 @@ def distinct_walk_gpu(arr: np.ndarray, prep: dict, n_bins: int) -> "tuple[np.nda
             done[c0 + ok] = True
         return mi, done
     except Exception as exc:  # out of device memory or a driver fault: the host walk scores every column
+        reraise_oom(exc)
         logger.warning("device bootstrap rank walk failed (%s: %s); using the host walk", type(exc).__name__, exc)
         try:
             import cupy as _cp

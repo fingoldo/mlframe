@@ -37,7 +37,9 @@ def fit_items(room: int, per_item: int, n_items: "int | None" = None, fixed: int
 
     ``slack`` multiplies ``per_item`` for the temporaries the per-item figure does not list (a sort's scratch, the expression temporaries of a packing, a sibling stage allocating in the same pool): a site whose
     figure was measured only as the arrays it keeps says so with the factor it needs, which is its own and not a share of the card."""
-    items = (fit_bytes(room) - int(fixed)) // max(1, int(per_item * slack))
+    from ._oom_retry import room_scale
+
+    items = (fit_bytes(int(room * room_scale())) - int(fixed)) // max(1, int(per_item * slack))
     return int(max(1, items if n_items is None else min(int(n_items), items)))
 
 

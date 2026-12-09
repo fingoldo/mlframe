@@ -50,3 +50,29 @@ def test_other_errors_are_not_retried():
     with pytest.raises(ValueError):
         R.retry_after_oom(cp, step)
     assert len(calls) == 1
+
+
+def test_oom_resilient_reruns_an_entry_that_swallows_the_error_into_its_host_fallback(monkeypatch):
+    """The entry's fallback ``except`` calls ``reraise_oom``: the decorated entry is repeated with narrowed room, and only its last attempt falls to the host."""
+    from mlframe.feature_selection.filters import _oom_retry as R
+    from mlframe.feature_selection.filters._device_budget import fit_items
+
+    monkeypatch.setattr(R, "_WAITS", (0.0, 0.0, 0.0))
+    seen = []
+
+    @R.oom_resilient
+    def entry(fail_times):
+        """Device path that blocks by ``fit_items`` and fails ``fail_times`` times; its fallback returns ``None``."""
+        try:
+            seen.append(fit_items(10**9, 10**6))
+            if len(seen) <= fail_times:
+                raise cp.cuda.memory.OutOfMemoryError(1, 1)
+            return "device"
+        except Exception as exc:
+            R.reraise_oom(exc)
+            return None
+
+    assert entry(2) == "device" and seen[0] > seen[1] > seen[2]
+    seen.clear()
+    assert entry(10) is None and len(seen) == 3
+    assert R.room_scale() == 1.0

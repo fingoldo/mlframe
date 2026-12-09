@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import time
+from contextvars import ContextVar
 from typing import Any, Callable, TypeVar
 
 T = TypeVar("T")
@@ -37,3 +39,58 @@ def retry_after_oom(cp: Any, fn: Callable[[], T]) -> T:
             return res  # type: ignore[return-value]
         time.sleep(wait)
     return fn()
+
+
+#: the share of the device room the block sizing may use in the current call: a retried call narrows it, and :func:`~._device_budget.fit_items` reads it
+_ROOM_SCALE: ContextVar[float] = ContextVar("mlframe_oom_room_scale", default=1.0)
+
+
+def room_scale() -> float:
+    """1.0 normally; below 1.0 inside a call that is being retried after an out-of-memory (every block sizing in it takes that share of its room)."""
+    return _ROOM_SCALE.get()
+
+
+#: retries still available to the innermost :func:`oom_resilient` call (0 outside one, and in its last attempt)
+_LEFT: ContextVar[int] = ContextVar("mlframe_oom_retries_left", default=0)
+
+
+def reraise_oom(exc: BaseException) -> None:
+    """First line of a host-fallback ``except``: raises ``exc`` again when it is an out-of-memory and an enclosing :func:`oom_resilient` call still has an attempt left, so the retry sees it; otherwise returns and the
+    fallback goes on to the host."""
+    if type(exc).__name__ == "OutOfMemoryError" and _LEFT.get() > 0:
+        raise exc
+
+
+def _scaled_attempt(cp: Any, fn: Callable[..., T], scale: float, left: int, args: tuple, kwargs: dict) -> "tuple[bool, T | None]":
+    """One call of ``fn`` with the room scale ``scale`` and ``left`` retries after it: ``(True, result)``, or ``(False, None)`` after an out-of-memory (pools released)."""
+    scale_token, left_token = _ROOM_SCALE.set(scale), _LEFT.set(left)
+    try:
+        return True, fn(*args, **kwargs)
+    except cp.cuda.memory.OutOfMemoryError:
+        _release_pools(cp)
+        return False, None
+    finally:
+        _LEFT.reset(left_token)
+        _ROOM_SCALE.reset(scale_token)
+
+
+def oom_resilient(fn: Callable[..., T]) -> Callable[..., T]:
+    """Decorator for a device entry point that otherwise falls to the host on an out-of-memory. Its host-fallback ``except`` calls :func:`reraise_oom` first; the call is then repeated after a release of the pools,
+    a short wait and with every block sizing narrowed to a half, a quarter of its room. The last attempt swallows the error in the entry point's own way (the host fallback)."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> T:
+        """Run ``fn`` with the narrowing retries."""
+        try:
+            import cupy as cp
+        except ImportError:
+            return fn(*args, **kwargs)
+        base, last = room_scale(), len(_WAITS) - 1
+        for k, wait in enumerate(_WAITS):
+            done, res = _scaled_attempt(cp, fn, base / (2**k), last - k, args, kwargs)
+            if done:
+                return res  # type: ignore[return-value]
+            time.sleep(wait)
+        return fn(*args, **kwargs)
+
+    return wrapper
