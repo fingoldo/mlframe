@@ -344,7 +344,7 @@ def _upload_columns_once(columns: list) -> "object | None":
 
         from ._device_budget import fits
 
-        if not fits(cp, 6 * len(columns) * len(columns[0]) * 4):  # the upload stays beside the resample blocks, scorer temporaries and sibling stages of the calling pool: a sixth of its room at most
+        if not fits(cp, 3 * len(columns) * len(columns[0]) * 4):  # the upload stays beside the resample blocks (their number is bounded by the slots) and the scorer temporaries: a third of the room at most
             return None
         out = cp.empty((len(columns), len(columns[0])), dtype=cp.float32)
         for j, c in enumerate(columns):
