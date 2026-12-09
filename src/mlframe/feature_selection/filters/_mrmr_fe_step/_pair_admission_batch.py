@@ -187,7 +187,7 @@ def batched_perm_null_admissions(self: Any, gate_cache: dict, cached_MIs: dict, 
         return {}
 
 
-_CHUNK_CELL_BYTES = 192 << 20  # the gathered candidate codes of one chunk of blocks stay under this many bytes
+_CHUNK_CELL_BYTES = 192 << 20  # the gathered candidate codes of one chunk of blocks stay under this many bytes; bench-attempt-rejected (2026-12-09): 768 MB chunks (11 calls instead of 52) cost 2.8 s against 1.2 s at 100000 x 500
 
 
 def _verdicts_in_chunks(data_dev: Any, data_host: np.ndarray, y: np.ndarray, blocks: list) -> list:
