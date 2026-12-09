@@ -81,22 +81,24 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
         _y_batch_m = np.asarray(_ya_m[::_stride_m] if _stride_m > 1 else _ya_m, dtype=_dtype_m)
 
         _op_row_of_m: dict = {}
-        _op_rows_m: list = []
-        _sc_rows_m: list = []
+        _op_order_m: list = []
         for _pk in need_usability:
             for _idx in (_pk[0], _pk[1]):
                 if _idx not in _op_row_of_m:
-                    _op_row_of_m[_idx] = len(_op_rows_m)
-                    _strided_m = getattr(cached_operand, "strided", None)
-                    _sub = _strided_m(_idx, _stride_m) if (_strided_m is not None and _stride_m > 1) else None  # only the subsample's rows leave the frame (no full-column copy)
-                    if _sub is None:
-                        _full = cached_operand(_idx)
-                        _sub = _full[::_stride_m] if _stride_m > 1 else _full
-                    _op_rows_m.append(np.asarray(_sub, dtype=_dtype_m))
-                    _sc = cached_single_corr(_idx)
-                    _sc_rows_m.append(float(_sc) if _sc is not None else 0.0)
-        _operand_matrix_m = np.vstack(_op_rows_m)
-        _single_corr_m = np.asarray(_sc_rows_m, dtype=_dtype_m)
+                    _op_row_of_m[_idx] = len(_op_order_m)
+                    _op_order_m.append(_idx)
+        # the operand matrix is filled row by row into one block: a list of rows plus the vstack copy held two copies of it at once (the step's largest allocation, out of memory at 375000 x 1000)
+        _operand_matrix_m = np.empty((len(_op_order_m), _y_batch_m.shape[0]), dtype=_dtype_m)
+        _single_corr_m = np.zeros(len(_op_order_m), dtype=_dtype_m)
+        _strided_m = getattr(cached_operand, "strided", None)
+        for _r, _idx in enumerate(_op_order_m):
+            _sub = _strided_m(_idx, _stride_m) if (_strided_m is not None and _stride_m > 1) else None  # only the subsample's rows leave the frame (no full-column copy)
+            if _sub is None:
+                _full = cached_operand(_idx)
+                _sub = _full[::_stride_m] if _stride_m > 1 else _full
+            _operand_matrix_m[_r] = _sub
+            _sc = cached_single_corr(_idx)
+            _single_corr_m[_r] = float(_sc) if _sc is not None else 0.0
         _pair_a_m = np.array([_op_row_of_m[_pk[0]] for _pk in need_usability], dtype=np.int64)
         _pair_b_m = np.array([_op_row_of_m[_pk[1]] for _pk in need_usability], dtype=np.int64)
 

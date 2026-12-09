@@ -397,6 +397,10 @@ try:
             json.dump(_state, _fh, default=lambda o: o.tolist() if hasattr(o, "tolist") else repr(o), indent=1, sort_keys=True)
 except BaseException as exc:  # reported with the peak: a MemoryError at scale is the finding
     status = f"{type(exc).__name__}: {str(exc)[:120]}"
+    if os.environ.get("RSS_TRACE_EXC"):  # RSS_TRACE_EXC=1: the stack of the failing allocation, for the record
+        import traceback as _tb
+
+        _tb.print_exc()
 wall = time.perf_counter() - t
 stop.set()
 if _timeline is not None:
