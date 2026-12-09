@@ -79,7 +79,7 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+from mlframe.feature_selection.filters._fast_host_ops import c_contiguous, stack_columns
 
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
@@ -186,7 +186,7 @@ def _bin_dataframe_batched(
     if arr.ndim == 1:
         arr = arr.reshape(-1, 1)
     try:
-        arr64 = np.ascontiguousarray(arr, dtype=_crit_np_dtype())
+        arr64 = c_contiguous(arr, dtype=_crit_np_dtype())
     except (TypeError, ValueError):
         arr64 = None
     if arr64 is not None and np.isfinite(arr64).all():

@@ -711,7 +711,9 @@ def assemble_resident_matrix(
     host = np.asarray(host)
     if dtype is not None:
         host = host.astype(dtype, copy=False)
-    host = np.ascontiguousarray(host)
+    from ._fast_host_ops import c_contiguous
+
+    host = c_contiguous(host)
     if host.ndim == 1:
         host = host[:, None]
     _n, _k = host.shape

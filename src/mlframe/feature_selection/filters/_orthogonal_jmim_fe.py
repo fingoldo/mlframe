@@ -95,6 +95,8 @@ from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+
+from ._fast_host_ops import c_contiguous
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -171,7 +173,7 @@ def _bin_columns(
         arr = arr.reshape(-1, 1)
     # Convert to the crit float dtype for the batched quantile; downstream casts to int64.
     try:
-        arr64 = np.ascontiguousarray(arr, dtype=_crit_np_dtype())
+        arr64 = c_contiguous(arr, dtype=_crit_np_dtype())
     except (TypeError, ValueError):
         arr64 = None
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype

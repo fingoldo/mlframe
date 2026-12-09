@@ -102,7 +102,7 @@ NOT wired into ``MRMR.fit`` by default - opt-in via
 """
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fast_host_ops import stack_columns
+from mlframe.feature_selection.filters._fast_host_ops import c_contiguous, stack_columns
 
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
 
@@ -344,7 +344,7 @@ def _shared_quantile_codes(arr: np.ndarray, n_bins: int, frame: Any = None, raw:
     ``frame`` (``arr`` holds the frame's own columns) or ``raw`` (``arr`` holds the basis cells of the frame ``raw``) records the matrix with the frame store, so its columns are binned from the device copies."""
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_quantile_codes, quantile_code_dtype
 
-    arr = np.ascontiguousarray(arr)
+    arr = c_contiguous(arr)
     if raw is not None:
         from ._fe_cells_device import register_cells
 

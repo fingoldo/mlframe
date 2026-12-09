@@ -172,7 +172,9 @@ def _shared_column_values(scorer, Xmat, y_arr, params, batch):
     """``batch(Xmat)`` through the fit-scoped per-column memo shared with the scorers' own variant gates (``cached_column_values``); a plain batch outside a fit scope."""
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_column_values
 
-    return cached_column_values(np.ascontiguousarray(Xmat), y_arr, scorer=scorer, params=params, batch=batch)
+    from ._fast_host_ops import c_contiguous
+
+    return cached_column_values(c_contiguous(Xmat), y_arr, scorer=scorer, params=params, batch=batch)
 
 
 def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copula_n_bins, dcor_n_sample, call):

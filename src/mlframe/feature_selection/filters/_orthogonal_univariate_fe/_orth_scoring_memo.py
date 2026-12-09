@@ -177,7 +177,9 @@ def _column_keys(X: np.ndarray, tag: tuple) -> list[tuple]:
     """One key per column of the 2-D ``X``: ``tag`` plus the column's dtype, length and content hash (columns hashed from one transposed copy)."""
     from .._fe_resident_operands import _content_hash
 
-    rows = np.ascontiguousarray(X.T)
+    from .._fast_host_ops import c_contiguous
+
+    rows = c_contiguous(X.T)
     return [(*tag, str(rows.dtype), int(rows.shape[1]), _content_hash(rows[j])) for j in range(rows.shape[0])]
 
 

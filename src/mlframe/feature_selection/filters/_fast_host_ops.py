@@ -139,6 +139,36 @@ def _column_in_matrix(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
     return base, off // item
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _transpose_blocks_njit(src, dst):
+    """``dst[i, j] = src[j, i]`` for ``src`` of shape ``(k, n)`` and ``dst`` of shape ``(n, k)`` (either float width), in 64 x 64 tiles over the row tiles of ``dst`` in parallel."""
+    k, n = src.shape
+    nt = (n + 63) // 64
+    for bt in prange(nt):
+        i0 = bt * 64
+        i1 = min(n, i0 + 64)
+        for j0 in range(0, k, 64):
+            j1 = min(k, j0 + 64)
+            for j in range(j0, j1):
+                for i in range(i0, i1):
+                    dst[i, j] = src[j, i]
+
+
+_FAST_COPY_MIN_ELEMENTS = 1 << 20
+
+
+def c_contiguous(a: Any, dtype: Any = None) -> np.ndarray:
+    """``np.ascontiguousarray(a, dtype=dtype)``; a large column-major float matrix (what ``DataFrame.to_numpy`` and a transposed C matrix give) is copied in tiles in parallel: numpy's strided copy took 1.9 s
+    for 30000 x 4000 single precision, 0.15 s here. Same values."""
+    if isinstance(a, np.ndarray) and a.ndim == 2 and a.size >= _FAST_COPY_MIN_ELEMENTS and a.flags.f_contiguous and not a.flags.c_contiguous and a.dtype in (np.float32, np.float64):
+        out_dt = a.dtype if dtype is None else np.dtype(dtype)
+        if out_dt in (np.float32, np.float64):
+            out = np.empty(a.shape, dtype=out_dt)
+            _transpose_blocks_njit(a.T, out)
+            return out
+    return np.ascontiguousarray(a, dtype=dtype)
+
+
 def stack_columns(columns: "list[np.ndarray]") -> np.ndarray:
     """``np.ascontiguousarray(np.column_stack(columns))`` for equal-length 1-D columns. Runs of neighbouring columns that are views of one C-contiguous ``(n, K)`` matrix (a frame built from a 2-D array: the
     columns are ``K * itemsize`` bytes apart row to row) are copied from the matrix as a block, row by row (a pass down one such column costs a cache line an element: 8 ms for 500000 rows, 3.3 s for 400
