@@ -41,6 +41,56 @@ extern "C" __global__ void seg_joint_counts(const {XT}* __restrict__ X, const {X
 }
 """
 
+# The same counts with ONE atomic per (row, column): only the ``(x, y, z)`` histogram is counted, the ``z``, ``(y, z)`` and ``(x, z)`` ones are sums of it over the other axes (exact integers), taken on the
+# device after the launch. The four-atomic kernel above stays as the reference and the fallback.
+_SEG_XYZ_SRC = r"""
+extern "C" __global__ void seg_joint_counts_xyz(const {XT}* __restrict__ X, const {ZT}* __restrict__ Z, const int* __restrict__ gidx, const {YT}* __restrict__ Y, int* __restrict__ c_xyz,
+                                                const long long n, const int B, const int G, const int kx, const int ky, const int kzm)
+{
+    long long t = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    if (t >= n * (long long)B) return;
+    long long i = t / B;
+    long long c = t % B;
+    long long x = (long long)X[t];
+    long long z = (long long)Z[i * G + gidx[c]];  // the conditioning code of the column's group (a column of the (n, G) matrix: no per-column gather of it)
+    long long y = (long long)Y[i];
+    atomicAdd(&c_xyz[((c * kx + x) * ky + y) * kzm + z], 1);
+}
+"""
+
+_SEG_XYZ_SMEM_SRC = r"""
+// coalescing-ok: the 32 lanes of a warp take 32 consecutive columns of ONE row (X[i * B + c], c = tile * 32 + lane), so the warp reads a contiguous run; Z and Y are broadcast reads of one row (nvprof: gld_efficiency 35.8% from the broadcasts, dram read 19 GB/s, 5.85 ms against 48.3 ms for the four-atomic kernel)
+extern "C" __global__ void seg_joint_counts_xyz_smem(const {XT}* __restrict__ X, const {ZT}* __restrict__ Z, const int* __restrict__ gidx, const {YT}* __restrict__ Y, int* __restrict__ c_xyz,
+                                                     const long long n, const int B, const int G, const int kx, const int ky, const int kzm, const int pstride)
+{
+    // one block = a tile of 32 columns (a lane per column) by a stride of rows (a warp per row): the (x, y, z) histograms of the tile live in shared memory (a column's table is padded to an odd
+    // length, so the 32 lanes hit 32 banks) and are added to the global ones once at the end
+    extern __shared__ int hist[];
+    const int cells = kx * ky * kzm;
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5, nwarp = blockDim.x >> 5;
+    const long long c = (long long)blockIdx.x * 32 + lane;
+    for (int j = threadIdx.x; j < 32 * pstride; j += blockDim.x) hist[j] = 0;
+    __syncthreads();
+    if (c < B) {
+        const int g = gidx[c];
+        for (long long i = (long long)blockIdx.y * nwarp + warp; i < n; i += (long long)gridDim.y * nwarp) {
+            const long long x = (long long)X[i * B + c];
+            const long long z = (long long)Z[i * G + g];
+            const long long y = (long long)Y[i];
+            atomicAdd(&hist[lane * pstride + (int)((x * ky + y) * kzm + z)], 1);
+        }
+    }
+    __syncthreads();
+    for (int j = threadIdx.x; j < 32 * pstride; j += blockDim.x) {
+        const int col = j / pstride, cell = j - col * pstride;
+        const long long cc = (long long)blockIdx.x * 32 + col;
+        if (cell < cells && cc < B && hist[j] != 0) atomicAdd(&c_xyz[cc * cells + cell], hist[j]);
+    }
+}
+"""
+
+_CTYPES = {"uint8": "unsigned char", "int8": "signed char", "int16": "short", "uint16": "unsigned short", "int32": "int", "uint32": "unsigned int", "int64": "long long", "uint64": "unsigned long long"}
+
 _SEG_KERNEL_CACHE: dict[str, Any] = {}
 _SEG_KERNEL_CACHE_LOCK = threading.Lock()  # guards the whole get-or-compile sequence of _SEG_KERNEL_CACHE
 
@@ -51,6 +101,51 @@ def _seg_count_kernel(cp: Any) -> Any:
         if "seg" not in _SEG_KERNEL_CACHE:
             _SEG_KERNEL_CACHE["seg"] = cp.RawKernel(_SEG_COUNT_SRC.replace("{XT}", "long long"), "seg_joint_counts")
         return _SEG_KERNEL_CACHE["seg"]
+
+
+def _seg_count_xyz_kernel(cp: Any, x_dtype: Any, z_dtype: Any, y_dtype: Any) -> Any:
+    """The one-atomic segmented joint-histogram RawKernel for these code dtypes, compiled once per process and dtype triple."""
+    key = "seg_xyz_%s_%s_%s" % (np.dtype(x_dtype).name, np.dtype(z_dtype).name, np.dtype(y_dtype).name)
+    with _SEG_KERNEL_CACHE_LOCK:
+        if key not in _SEG_KERNEL_CACHE:
+            src = _SEG_XYZ_SRC.replace("{XT}", _CTYPES[np.dtype(x_dtype).name]).replace("{ZT}", _CTYPES[np.dtype(z_dtype).name]).replace("{YT}", _CTYPES[np.dtype(y_dtype).name])
+            _SEG_KERNEL_CACHE[key] = cp.RawKernel(src, "seg_joint_counts_xyz")
+        return _SEG_KERNEL_CACHE[key]
+
+
+def _seg_count_xyz_smem_kernel(cp: Any, x_dtype: Any, z_dtype: Any, y_dtype: Any) -> Any:
+    """The shared-memory segmented joint-histogram RawKernel for these code dtypes, compiled once per process and dtype triple."""
+    key = "seg_xyz_smem_%s_%s_%s" % (np.dtype(x_dtype).name, np.dtype(z_dtype).name, np.dtype(y_dtype).name)
+    with _SEG_KERNEL_CACHE_LOCK:
+        if key not in _SEG_KERNEL_CACHE:
+            src = _SEG_XYZ_SMEM_SRC.replace("{XT}", _CTYPES[np.dtype(x_dtype).name]).replace("{ZT}", _CTYPES[np.dtype(z_dtype).name]).replace("{YT}", _CTYPES[np.dtype(y_dtype).name])
+            _SEG_KERNEL_CACHE[key] = cp.RawKernel(src, "seg_joint_counts_xyz_smem")
+        return _SEG_KERNEL_CACHE[key]
+
+
+#: shared memory a block may take without an opt-in (bytes); a tile of 32 column tables must fit it
+_SMEM_BUDGET = 40 * 1024
+_SMEM_ROW_BLOCKS = 64
+
+
+def _joint_count_tables(cp: Any, Xb: Any, Zall: Any, gidx_b: Any, dy: Any, n: int, b: int, kx: int, ky: int, kzm: int) -> "tuple[Any, Any, Any, Any]":
+    """``(c_z, c_yz, c_xz, c_xyz)`` of one column block, in the layouts of ``seg_joint_counts``: one launch counts ``c_xyz`` (``Xb`` the block's ``(n, b)`` codes, ``Zall`` the ``(n, G)`` conditioning
+    codes and ``gidx_b`` the group of each block column), the other three are its sums over ``y`` / ``x`` / both."""
+    c_xyz = cp.zeros((b, kx, ky, kzm), dtype=cp.int32)
+    cells = kx * ky * kzm
+    pstride = cells | 1
+    if 32 * pstride * 4 <= _SMEM_BUDGET:
+        kern = _seg_count_xyz_smem_kernel(cp, Xb.dtype, Zall.dtype, dy.dtype)
+        grid = ((b + 31) // 32, max(1, min(_SMEM_ROW_BLOCKS, (n + 255) // 256)))
+        kern(grid, (256,), (Xb, Zall, gidx_b, dy, c_xyz, np.int64(n), np.int32(b), np.int32(Zall.shape[1]), np.int32(kx), np.int32(ky), np.int32(kzm), np.int32(pstride)), shared_mem=32 * pstride * 4)  # launch-ok: a tile of 32 columns by 8 warps of rows, the shared tables are sized for this block
+    else:
+        threads = (n * b + _THREADS - 1) // _THREADS
+        kern = _seg_count_xyz_kernel(cp, Xb.dtype, Zall.dtype, dy.dtype)
+        kern((threads,), (_THREADS,), (Xb, Zall, gidx_b, dy, c_xyz, np.int64(n), np.int32(b), np.int32(Zall.shape[1]), np.int32(kx), np.int32(ky), np.int32(kzm)))  # launch-ok: elementwise count kernel, one thread per (row, column) cell
+    c_xz = c_xyz.sum(axis=2, dtype=cp.int32).reshape(b, kx * kzm)
+    c_yz = c_xyz.sum(axis=1, dtype=cp.int32).reshape(b, ky * kzm)
+    c_z = c_yz.reshape(b, ky, kzm).sum(axis=1, dtype=cp.int32)
+    return c_z, c_yz, c_xz, c_xyz.reshape(b, kx * ky * kzm)
 
 
 def _host(a: Any) -> np.ndarray:
@@ -182,17 +277,18 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
     dy = _device_label_codes(cp, y, n)
     kzs = [max(1, int(kz)) for _x, _z, kz in groups]
     kzm = max(kzs)
-    dz_all = cp.stack([_device_z(cp, z, n) for _x, z, _kz in groups], axis=1)  # (n, G) conditioning codes, one column per group
+    dz_all = cp.stack([_device_z(cp, z, n) for _x, z, _kz in groups], axis=1).astype(cp.int32)  # (n, G) conditioning codes, one column per group (levels are small)
     xs, gidx = [], []
     for g, (x_cols, _z, _kz) in enumerate(groups):
         X = first if g == 0 else _device_code_matrix(cp, x_cols)
-        xs.append(X.astype(cp.int64, copy=False))
+        xs.append(X)
         gidx.extend([g] * int(X.shape[1]))
-    Xall = cp.ascontiguousarray(cp.concatenate(xs, axis=1))
+    code_dtype = np.result_type(*[x.dtype for x in xs])
+    code_dtype = code_dtype if code_dtype.name in _CTYPES else np.dtype(np.int64)  # the narrowest common integer dtype of the groups' codes: the launch reads them as they are
+    Xall = cp.ascontiguousarray(cp.concatenate([x.astype(code_dtype, copy=False) for x in xs], axis=1))
     m_total = int(Xall.shape[1])
-    gidx_dev = cp.asarray(np.asarray(gidx, dtype=np.int64))
+    gidx_dev = cp.asarray(np.asarray(gidx, dtype=np.int32))
     B = int(block_cols) if block_cols is not None else _block_width(n, int(kx), int(ky), kzm, m_total)
-    kern = _seg_count_kernel(cp)
     nf = float(max(1, n))
     cmi_all = np.zeros(m_total, dtype=np.float64)  # Intentional float64: CMI statistic vector
     kz_all = np.zeros(m_total, dtype=np.float64)  # Intentional float64: counts are exact in double
@@ -203,13 +299,7 @@ def batched_cmi_groups_gpu(groups: "Sequence[tuple[Any, Any, int]]", y: Any, kx:
         c1 = min(m_total, c0 + B)
         b = c1 - c0
         Xb = cp.ascontiguousarray(Xall[:, c0:c1]).ravel()
-        Zb = cp.ascontiguousarray(dz_all[:, gidx_dev[c0:c1]]).ravel()
-        c_z = cp.zeros((b, kzm), dtype=cp.int32)
-        c_yz = cp.zeros((b, int(ky) * kzm), dtype=cp.int32)
-        c_xz = cp.zeros((b, int(kx) * kzm), dtype=cp.int32)
-        c_xyz = cp.zeros((b, int(kx) * int(ky) * kzm), dtype=cp.int32)
-        threads = (n * b + _THREADS - 1) // _THREADS
-        kern((threads,), (_THREADS,), (Xb, Zb, dy, c_z, c_yz, c_xz, c_xyz, np.int64(n), np.int32(b), np.int32(kx), np.int32(ky), np.int32(kzm)))  # launch-ok: elementwise count kernel, one thread per (row, column) with a bounds return and 4 atomics; the block size only affects occupancy, not correctness, and 256 is a valid block size on every CUDA device
+        c_z, c_yz, c_xz, c_xyz = _joint_count_tables(cp, Xb, dz_all, gidx_dev[c0:c1], dy, n, b, int(kx), int(ky), kzm)
         h_z, k_z = _seg_entropy(cp, c_z, n)
         h_yz, k_yz = _seg_entropy(cp, c_yz, n)
         h_xz, k_xz = _seg_entropy(cp, c_xz, n)

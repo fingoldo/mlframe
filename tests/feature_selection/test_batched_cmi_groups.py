@@ -125,3 +125,15 @@ def test_device_path_agrees_with_the_cpu_twin_including_cards():
         assert g_kz == c_kz and g_kyz == c_kyz
         np.testing.assert_array_equal(g_kxz, c_kxz)
         np.testing.assert_array_equal(g_kxyz, c_kxyz)
+
+
+def test_device_smem_and_global_xyz_paths_agree_with_the_cpu_twin():
+    """Small cell counts take the shared-memory tile kernel, large ones the global-atomic kernel; both match the numba twin, for narrow code dtypes too."""
+    if not _cuda_ready():
+        pytest.skip("no CUDA device visible to cupy")
+    rng = np.random.default_rng(7)
+    n = 600
+    for kx, ky, kz in ((4, 3, 3), (40, 12, 12)):  # 40*12*12 cells * 32 columns exceeds the shared-memory budget
+        y = rng.integers(0, ky, n)
+        groups = [(rng.integers(0, kx, (n, m)).astype(dt), rng.integers(0, kz, n).astype(dt), kz) for m, dt in ((5, np.uint8), (3, np.int32))]
+        np.testing.assert_allclose(batched_cmi_groups_gpu(groups, y, kx, ky), batched_cmi_groups_cpu(groups, y, kx, ky), rtol=0, atol=1e-10)
