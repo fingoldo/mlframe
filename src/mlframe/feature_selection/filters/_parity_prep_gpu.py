@@ -293,29 +293,38 @@ def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tupl
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
         mod = _MODULE.get(cp)
         k_levels, k_codes, k_mi = mod.get_function("parity_levels"), mod.get_function("parity_codes"), mod.get_function("parity_mi")
-        for s in range(0, k, per_block):
+        s = 0
+        while s < k:
             part = columns[s : s + per_block]
             kp = len(part)
-            keys = _sorted_keys(cp, cp.asarray(np.stack(part)), ycls)
-            o_lo = cp.zeros(kp, dtype=cp.float64)
-            o_hi = cp.zeros(kp, dtype=cp.float64)
-            o_mi = cp.zeros(kp, dtype=cp.float64)
-            o_ok = cp.zeros(kp, dtype=cp.int32)
-            o_m = cp.zeros(kp, dtype=cp.int32)
-            starts = cp.zeros(kp * _BLOCKS_PER_COLUMN, dtype=cp.int32)
-            joint = cp.zeros(kp * BINS * NC, dtype=cp.int32)
-            grid = (_BLOCKS_PER_COLUMN, kp)
-            k_levels(
-                grid, (_THREADS,), (keys, starts, o_lo, o_hi, o_ok, np.int32(n))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            k_codes(
-                grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            k_mi(
-                (kp,), (32,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            lo[s : s + len(part)], hi[s : s + len(part)], mi[s : s + len(part)] = cp.asnumpy(o_lo), cp.asnumpy(o_hi), cp.asnumpy(o_mi)
-            fin[s : s + len(part)] = cp.asnumpy(o_ok) != 0
+            try:
+                keys = _sorted_keys(cp, cp.asarray(np.stack(part)), ycls)
+                o_lo = cp.zeros(kp, dtype=cp.float64)
+                o_hi = cp.zeros(kp, dtype=cp.float64)
+                o_mi = cp.zeros(kp, dtype=cp.float64)
+                o_ok = cp.zeros(kp, dtype=cp.int32)
+                o_m = cp.zeros(kp, dtype=cp.int32)
+                starts = cp.zeros(kp * _BLOCKS_PER_COLUMN, dtype=cp.int32)
+                joint = cp.zeros(kp * BINS * NC, dtype=cp.int32)
+                grid = (_BLOCKS_PER_COLUMN, kp)
+                k_levels(
+                    grid, (_THREADS,), (keys, starts, o_lo, o_hi, o_ok, np.int32(n))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                k_codes(
+                    grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                k_mi(
+                    (kp,), (32,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                lo[s : s + len(part)], hi[s : s + len(part)], mi[s : s + len(part)] = cp.asnumpy(o_lo), cp.asnumpy(o_hi), cp.asnumpy(o_mi)
+                fin[s : s + len(part)] = cp.asnumpy(o_ok) != 0
+            except cp.cuda.memory.OutOfMemoryError:
+                if per_block == 1:
+                    raise
+                per_block = max(1, per_block // 2)  # a concurrent stage holds the pool: retry the same columns in a narrower block
+                cp.get_default_memory_pool().free_all_blocks()
+                continue
+            s += kp
         return lo, hi, mi, fin
     except Exception as exc:
         logger.warning("parity prep: device pass failed (%s: %s); the columns prepare on the host", type(exc).__name__, exc)
