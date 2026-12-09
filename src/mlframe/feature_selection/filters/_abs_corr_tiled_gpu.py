@@ -68,9 +68,26 @@ def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float) -> Any:
     module = _MODULES_BY_REAL["float" if cand.dtype.itemsize == 4 else "double"].get(cp)
     module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
     # finished on the device (no read, no re-upload): the chunk sums in one reduction, then the same |corr| and degenerate rule as the host form; ``syy`` is a float or a 0-d device scalar
-    total = part.sum(axis=0)
-    scc, scy = total[:, 0], total[:, 1]
-    den = cp.sqrt(scc * syy)
-    corr = cp.where(den > 1e-300, cp.abs(scy / cp.where(den > 1e-300, den, 1.0)), 0.0)
-    ok = cp.isfinite(corr) & (cp.sqrt(scc) > 1e-12)
-    return cp.where(ok, corr, -1.0)
+    return _finish_kernel(cp)(part.sum(axis=0), syy, size=m)
+
+
+_FINISH: Any = None
+
+
+def _finish_kernel(cp: Any) -> Any:
+    """The elementwise kernel of the closing step of :func:`abs_corr_tiled`: ``|scy| / sqrt(scc * syy)`` per column with the degenerate rule (-1.0 for a non-finite value or ``sqrt(scc) <= 1e-12``, 0.0 for a vanishing denominator), one
+    launch in place of the sixteen of the elementwise chain it replaces."""
+    global _FINISH
+    if _FINISH is None:
+        _FINISH = cp.ElementwiseKernel(
+            "raw float64 tot, float64 syy",
+            "float64 out",
+            """
+            const double scc = tot[i * 2], scy = tot[i * 2 + 1];
+            const double den = sqrt(scc * syy);
+            const double corr = den > 1e-300 ? fabs(scy / den) : 0.0;
+            out = (isfinite(corr) && sqrt(scc) > 1e-12) ? corr : -1.0;
+            """,
+            "abs_corr_tiled_finish",
+        )
+    return _FINISH
