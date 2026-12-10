@@ -73,6 +73,9 @@ def test_unrelated_file_edit_does_not_change_the_digest(tmp_path):
     deps.clear_dependency_memos()  # the digest is memoised for the life of a process: an in-place edit in a test needs the memo dropped
     assert deps.dependency_digest(caller) == before
     (pkg / "callee.py").write_text("from numba import njit\n\n\n@njit(cache=True)\ndef f(x):\n    return x + 5\n", encoding="utf-8")
+    _st = os.stat(pkg / "callee.py")
+    # same size as before: a rewrite inside one clock tick keeps the (mtime, size) stamp, so date the edit after the first write as a real later edit is
+    os.utime(pkg / "callee.py", ns=(_st.st_atime_ns, _st.st_mtime_ns + 2_000_000_000))
     deps.clear_dependency_memos()
     assert deps.dependency_digest(caller) != before
     assert deps.dependency_files(caller) == [str(pkg / "callee.py")]
@@ -116,3 +119,15 @@ def test_dependency_digest_is_taken_once_per_process(tmp_path, monkeypatch):
     deps.clear_dependency_memos()
     assert deps.dependency_digest(caller) == first
     assert len(calls) == 2 * taken
+
+
+def test_retracking_a_package_under_a_new_root_resolves_there(tmp_path):
+    """The walk memo keys module paths by dotted name, so re-tracking the package at a new root must resolve dependencies under that root."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first = _make_package(tmp_path / "a", "x + 1")
+    deps.track_package("nbdeps_pkg", str(first))
+    assert deps.dependency_files(str(first / "caller.py")) == [str(first / "callee.py")]
+    second = _make_package(tmp_path / "b", "x + 2")
+    deps.track_package("nbdeps_pkg", str(second))
+    assert deps.dependency_files(str(second / "caller.py")) == [str(second / "callee.py")]

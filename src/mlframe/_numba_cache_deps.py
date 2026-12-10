@@ -225,8 +225,8 @@ def _resolve_jit(module: str, name: str, seen: Set[Tuple[str, str]]) -> Optional
     if (module, name) in seen:
         return None
     seen.add((module, name))
-    path = _module_path(module)
-    facts = _facts(path) if path is not None else None
+    path = _once("module_path", module, _module_path)
+    facts = _once("facts", path, _facts) if path is not None else None
     if path is None or facts is None:
         return None
     if name in facts.jit_names:
@@ -237,6 +237,20 @@ def _resolve_jit(module: str, name: str, seen: Set[Tuple[str, str]]) -> Optional
             if hit is not None:
                 return hit
     return None
+
+
+_WALK_MEMO: dict = {}  # per-process memo of the module paths, facts and stamps the dependency walks read: the walks of different kernel files share most of
+# their files, and each read stat-ed the file again (5190 facts reads and 5546 stats, 1.5 s of a 100000 x 500 fit); sources do not change under a running process
+_WALK_MISSING = object()
+
+
+def _once(kind: str, key: str, fn: Any) -> Any:
+    """``fn(key)`` computed once per process for the dependency walks (``clear_dependency_memos`` forgets it)."""
+    got = _WALK_MEMO.get((kind, key), _WALK_MISSING)
+    if got is _WALK_MISSING:
+        got = fn(key)
+        _WALK_MEMO[(kind, key)] = got
+    return got
 
 
 _DEPENDENCY_FILES: dict = {}  # per-process memo: numba asks for the dependency list on every kernel cache load, and the walk stats every file each time
@@ -258,7 +272,7 @@ def dependency_files(py_file: str) -> List[str]:
             if current in visited:
                 continue
             visited.add(current)
-            facts = _facts(current)
+            facts = _once("facts", current, _facts)
             if facts is None:
                 continue
             for imp in facts.imports:
@@ -280,6 +294,7 @@ def clear_dependency_memos() -> None:
     with _DEPENDENCY_LOCK:
         _DEPENDENCY_FILES.clear()
         _DEPENDENCY_DIGESTS.clear()
+        _WALK_MEMO.clear()
 
 
 def dependency_digest(py_file: str) -> str:
@@ -296,7 +311,7 @@ def dependency_digest(py_file: str) -> str:
             return ""
         h = hashlib.sha1(usedforsecurity=False)
         for dep in deps:
-            h.update(f"{_module_name_for(dep)}|{_stamp(dep)}".encode())
+            h.update(f"{_module_name_for(dep)}|{_once('stamp', dep, _stamp)}".encode())
         _DEPENDENCY_DIGESTS[start] = h.hexdigest()
         return str(_DEPENDENCY_DIGESTS[start])
 
@@ -305,6 +320,8 @@ def track_package(name: str, root: str) -> None:
     """Also give kernels under ``root`` (the directory of top-level package ``name``) the dependency-aware stamp."""
     with _LOCK:
         _PACKAGES[name] = os.path.abspath(root)
+    with _DEPENDENCY_LOCK:
+        _WALK_MEMO.clear()  # module paths are memoised by dotted name, which now resolves under the new root
 
 
 def _make_locator_class() -> type:
