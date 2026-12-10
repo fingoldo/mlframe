@@ -297,9 +297,17 @@ def _gram_and_good(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.nd
     got = _gram_on_device(X, names, n_rows)
     if got is not None:
         return got
-    M = np.empty((len(names), n_rows), dtype=_crit_np_dtype())
-    for k, name in enumerate(names):
-        M[k, :] = _column_values(X, name)  # casts into the row; no separate dtype copy of the column
+    dt = np.dtype(_crit_np_dtype())
+    cols = [np.asarray(_column_values(X, name)) for name in names]
+    if cols and all(c.dtype == dt and c.ndim == 1 for c in cols):
+        from ._fast_host_ops import rows_of_columns
+
+        M = rows_of_columns(cols)  # views of one row-major frame matrix: tiled transpose (100000 x 1000 float32: 1.5 s per-column copy)
+    else:
+        M = np.empty((len(names), n_rows), dtype=dt)
+        for k, c in enumerate(cols):
+            M[k, :] = c  # casts into the row; no separate dtype copy of the column
+    del cols
     # standardised by one parallel pass per row; zero-variance columns (shouldn't reach here - caught as constant) get scale 0 and are zeroed, so they cannot spuriously read |corr|=1
     good = _standardise_rows(M) > 0
     return _gram_matrix(M), good  # unit-norm rows -> Gram matrix == correlation matrix
