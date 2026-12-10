@@ -1,0 +1,96 @@
+"""The array form of the pair screen's admit/reject loop (kept, not the default: slower in the fit) gives exactly what the per-pair loop gives: admissions in order with their usage counts, rejection records in order (below and past
+the ledger cap) and the prevalence-failed rescue entries."""
+
+import copy
+from collections import Counter
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from mlframe.feature_selection.filters._mrmr_fe_step import _step_pairs_rank as R
+
+
+def _case(seed: int, n_vars: int = 40, n_pairs: int = 600):
+    """Random pairs over every branch: zero marginals, missing gate states, each gate outcome, usability verdicts, checked and non-numeric pairs, and a few non-pair keys."""
+    rng = np.random.default_rng(seed)
+    numeric = set(range(n_vars)) - {3, 7}
+    cached = {(v,): float(rng.choice([0.0, rng.uniform(0.001, 0.2)], p=[0.15, 0.85])) for v in range(n_vars)}
+    sorted_pairs: dict = {}
+    while len(sorted_pairs) < n_pairs:
+        a, b = (int(v) for v in rng.integers(0, n_vars, 2))
+        if a != b:
+            sorted_pairs[(a, b)] = float(rng.choice([0.0, rng.uniform(0.0, 0.3)], p=[0.1, 0.9]))
+    for k in range(5):
+        sorted_pairs[(k,)] = 0.1
+        sorted_pairs[(k, k + 1, k + 2)] = 0.2
+    pairs = [p for p in sorted_pairs if len(p) == 2]
+    checked = {pairs[i] for i in rng.choice(len(pairs), 20, replace=False)}
+    gate = {}
+    for p in pairs:
+        if rng.random() < 0.03:
+            continue  # no pre-pass state: skipped with a warning
+        gate[p] = (bool(rng.random() < 0.3), bool(rng.random() < 0.5), bool(rng.random() < 0.4), float(rng.uniform(1.0, 1.5)), float(rng.uniform(-0.05, 0.1)))
+    verdict = {p: bool(rng.random() < 0.2) for p in pairs if rng.random() < 0.5}
+    mm = {tuple(sorted(p)): float(rng.uniform(0, 0.05)) for p in pairs if rng.random() < 0.5}
+    return sorted_pairs, checked, numeric, cached, mm, gate, verdict
+
+
+def _run(fn, case, cap, rescue_all, usability_on):
+    """One run of ``fn`` on a fresh copy of the case; returns everything it wrote."""
+    sorted_pairs, checked, numeric, cached, mm, gate, verdict = copy.deepcopy(case)
+    self = SimpleNamespace(
+        _fe_rejection_records_=[], fe_rejection_ledger_cap=cap, fe_pair_usability_admission_enable=usability_on, fe_pair_perm_null_admission_enable=False,
+        fe_synergy_prevalence_rescue_enable=True, fe_prevalence_rescue_all_pairs=rescue_all,
+    )
+    counter: Counter = Counter()
+    prospective: dict = {}
+    failed: dict = {}
+    fn(self, sorted_pairs, checked, numeric, cached, mm, 0.02, gate, verdict, None, None, None, counter, prospective, [f"c{i}" for i in range(40)], 3, failed)
+    return list(prospective.items()), dict(counter), [tuple(r) for r in self._fe_rejection_records_], list(failed.items()), {k: v for k, v in vars(self).items() if k != "_fe_rejection_records_"}
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+@pytest.mark.parametrize("cap", [10_000, 50])
+@pytest.mark.parametrize("rescue_all,usability_on", [(False, True), (True, False)])
+def test_array_loop_equals_the_per_pair_loop(seed, cap, rescue_all, usability_on):
+    """Same admissions (order, keys, counts), same records (order, values, the cap marker past the cap) and same rescue entries."""
+    case = _case(seed)
+    want = _run(R._score_pairs_main_loop, case, cap, rescue_all, usability_on)
+    got = _run(R._score_pairs_main_loop_arrays, case, cap, rescue_all, usability_on)
+    assert got[0] and got[2], "the case must admit and reject pairs"
+    assert got == want
+
+
+def test_the_step_calls_the_per_pair_loop():
+    """The scoring step runs the per-pair loop: the array form measured slower in the fit (see its docstring)."""
+    import inspect
+
+    src = inspect.getsource(R._score_prospective_pairs_part2)
+    assert "_score_pairs_main_loop(" in src and "_score_pairs_main_loop_arrays(" not in src
+
+
+@pytest.mark.parametrize("seed", [0, 3])
+def test_array_loop_equals_the_per_pair_loop_with_the_permutation_admission(monkeypatch, seed):
+    """With the permutation-null admission on, both loops ask it about the same pairs in the same order and admit the same ones."""
+    case = _case(seed)
+    asked: list = []
+
+    def fake(self, passes_prevalence, passes_maxt, pair, *a):
+        """A deterministic verdict that records the question."""
+        asked.append(pair)
+        return (pair[0] + pair[1]) % 3 == 0
+
+    monkeypatch.setattr(R, "_pair_perm_null_admission", fake)
+    results = []
+    for fn in (R._score_pairs_main_loop, R._score_pairs_main_loop_arrays):
+        asked.clear()
+        sorted_pairs, checked, numeric, cached, mm, gate, verdict = copy.deepcopy(case)
+        self = SimpleNamespace(_fe_rejection_records_=[], fe_rejection_ledger_cap=10_000, fe_pair_perm_null_admission_enable=True)
+        counter: Counter = Counter()
+        prospective: dict = {}
+        failed: dict = {}
+        fn(self, sorted_pairs, checked, numeric, cached, mm, 0.02, gate, verdict, None, None, None, counter, prospective, [f"c{i}" for i in range(40)], 3, failed)
+        results.append((list(asked), list(prospective.items()), dict(counter), [tuple(r) for r in self._fe_rejection_records_], list(failed.items())))
+    assert results[0][0], "the case must ask the permutation admission"
+    assert results[1] == results[0]

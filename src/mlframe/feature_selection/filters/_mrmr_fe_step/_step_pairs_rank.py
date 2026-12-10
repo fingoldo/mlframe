@@ -629,6 +629,107 @@ def _score_pairs_main_loop(
             )
 
 
+def _score_pairs_main_loop_arrays(
+    self: Any, sorted_pairs: dict, checked_pairs: set, numeric_vars: set, cached_MIs: dict, pair_mm_bias: dict, pair_maxt_floor: Any, gate_cache: dict, usability_verdict: dict,
+    data: np.ndarray, classes_y: np.ndarray, pair_resident: Any, vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int, prevalence_failed_synergy: Any,
+) -> None:
+    """:func:`_score_pairs_main_loop` in array form: the eligible pairs are filtered with numpy, the gate states and usability verdicts read with one comprehension each, every pair's branch
+    decided with masks, and only the admitted pairs walked in order (their usage counts depend on the earlier admissions); the rejection records are built in one pass in scan order. The same
+    admissions in the same order with the same counts, the same records in the same order and the same prevalence-failed entries. The permutation-null admission is asked for the same pairs in the same order (its batched verdicts make it a lookup).
+
+    Not the default: in the 100000 x 1000 fit (508000 pairs, the permutation admission on) it took 3.52 s against the loop's 2.42 s. The per-pair work that remains (the gate and verdict
+    lookups, the record tuples) is the same Python in either form, and the array form adds the filter arrays, the position lists and a second pass. Kept, with its equivalence tests, as the
+    starting point of a form that reads the gate states as arrays from the pre-pass."""
+    perm_on = bool(getattr(self, "fe_pair_perm_null_admission_enable", False))
+    from .._fe_rejection_ledger import FE_REJECTION_LEDGER_CAP, PairRejection
+
+    keys = list(sorted_pairs)
+    if not keys:
+        return
+    vals_all = list(sorted_pairs.values())
+    lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
+    pick = np.flatnonzero(lens == 2).tolist()
+    if not pick:
+        return
+    keys2 = [keys[i] for i in pick] if len(pick) != len(keys) else keys
+    vals2 = [vals_all[i] for i in pick] if len(pick) != len(keys) else vals_all
+    nums = sorted(int(v) for v in numeric_vars)
+    if not nums:
+        return
+    arr = np.fromiter(itertools.chain.from_iterable(keys2), dtype=np.int64, count=2 * len(keys2)).reshape(-1, 2)
+    top = max(nums) + 1
+    lut = np.zeros(top, dtype=bool)
+    lut[nums] = True
+    inside = (arr[:, 0] >= 0) & (arr[:, 1] >= 0) & (arr[:, 0] < top) & (arr[:, 1] < top)
+    safe = np.where(inside[:, None], arr, 0)
+    keep = inside & lut[safe[:, 0]] & lut[safe[:, 1]]
+    if checked_pairs:
+        keep &= ~np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
+    idx = np.flatnonzero(keep).tolist()
+    if not idx:
+        return
+    pairs = [keys2[i] for i in idx]
+    pmis = [vals2[i] for i in idx]
+    singles = {v: cached_MIs[(v,)] for v in nums}
+    ind = [singles[a] + singles[b] for a, b in pairs]  # the loop's own sum of the two marginal MIs (same objects, same order of addition)
+
+    step = int(num_fs_steps)
+    usability_on = bool(getattr(self, "fe_pair_usability_admission_enable", True))
+    rescue_on = bool(getattr(self, "fe_synergy_prevalence_rescue_enable", True))
+    rescue_all = bool(getattr(self, "fe_prevalence_rescue_all_pairs", False))
+    mm_get = pair_mm_bias.get
+    gate_get = gate_cache.get
+    verdict_get = usability_verdict.get
+    admitted: list = []  # positions into ``pairs``
+    rejects: list = []  # (pair, gate, observed, threshold, reason) in scan order
+    for pos, (pair, pair_mi, ind_sum) in enumerate(zip(pairs, pmis, ind)):
+        if ind_sum <= 0:
+            floor_cmp = pair_mi - mm_get(tuple(sorted(pair)), 0.0)
+            if pair_mi > 0 and floor_cmp >= pair_maxt_floor:
+                admitted.append(pos)
+            else:
+                rejects.append((pair, "order2_maxt_floor", floor_cmp, pair_maxt_floor, "xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi"))
+            continue
+        gate_state = gate_get(pair)
+        if gate_state is None:
+            log_throttle(
+                logger, "fe_pair_gate_cache_miss", logging.WARNING,
+                "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it", pair,
+            )
+            continue
+        passes_prevalence, passes_maxt, is_synergy, prev_thresh, floor_cmp = gate_state
+        if passes_prevalence and passes_maxt:
+            admitted.append(pos)
+        elif perm_on and (not passes_prevalence) and passes_maxt and _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False):
+            admitted.append(pos)
+        elif pair_mi > 0 and usability_on and verdict_get(pair, False):
+            admitted.append(pos)
+        elif not passes_prevalence:
+            rejects.append((pair, "marginal_pair_mi_prescreen", pair_mi, ind_sum * prev_thresh, "synergy_prevalence" if is_synergy else "prevalence_ratio"))
+            if (True if is_synergy else rescue_all) and passes_maxt and rescue_on:
+                prevalence_failed_synergy[tuple(pair)] = float(pair_mi)
+        else:
+            cleared = bool(floor_cmp >= pair_maxt_floor)
+            rejects.append((pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor"))
+    for pos in admitted:
+        pair = pairs[pos]
+        a, b = pair
+        prospective_pairs[(pair, pmis[pos])] = vars_usage_counter[a] + vars_usage_counter[b]
+        vars_usage_counter[a] += 1
+        vars_usage_counter[b] += 1
+    if not rejects:
+        return
+    records = getattr(self, "_fe_rejection_records_", None)
+    cap_cfg = getattr(self, "fe_rejection_ledger_cap", None)
+    cap = int(FE_REJECTION_LEDGER_CAP if cap_cfg is None else cap_cfg)
+    room = max(0, cap - len(records)) if records is not None else 0
+    if room:
+        new_record = tuple.__new__
+        records.extend([new_record(PairRejection, (p, g, o, t, r, step, cols)) for p, g, o, t, r in rejects[:room]])
+    for p, g, o, t, r in rejects[room:]:  # past the cap (or no list): the ledger call places the cap marker and counts the drops
+        _record_pair_rejection(self, p, g, o, t, r, step, cols)
+
+
 def _score_prospective_pairs_part1(
     _gate_state: Any, self: Any, raw_vars_pair: Any, cached_MIs: dict, data: np.ndarray, classes_y: np.ndarray, _pair_resident: Any, verbose: int,
     pair_mi: Any, _usability_verdict: Any, ind_elems_mi_sum: Any, vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int,
