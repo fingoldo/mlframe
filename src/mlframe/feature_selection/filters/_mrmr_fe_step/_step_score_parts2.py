@@ -17,6 +17,7 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 from .._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
+from .._oom_retry import oom_resilient, reraise_oom
 
 
 def _n_rows_of(X) -> int:
@@ -42,6 +43,7 @@ def _fe_tail_budget_spent(stage: str, verbose: int = 0) -> bool:
     return True
 
 
+@oom_resilient
 def _device_codes_to_host(transformed_vals, nbins, dtype):
     """Quantile codes of a device-backed survivor matrix, binned ON the device (the float values never cross to the host); only the narrow int codes -
     the augmented frame / data matrix the host stages consume - are copied back. ``None`` when the matrix is a host array or the device path faults."""
@@ -71,6 +73,7 @@ def _device_codes_to_host(transformed_vals, nbins, dtype):
             remember(int(nbins), code_dtype, host_codes)
         return host_codes
     except Exception as e:
+        reraise_oom(e)
         logger.warning("device binning of the survivor matrix failed, binning on the host: %s", e)
         return None
 

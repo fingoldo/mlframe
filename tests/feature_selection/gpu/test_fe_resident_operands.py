@@ -148,3 +148,28 @@ def test_content_hash_njit_fallback_deterministic_and_sensitive():
         assert len(hs) == 5000
     finally:
         R._xxh3_64 = orig
+
+
+def test_resident_code_operand_remembers_the_same_array_and_sees_a_changed_one(monkeypatch):
+    """The same codes array is uploaded and range-scanned once; the same array changed in place is uploaded again."""
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters import _fe_resident_operands as mod
+
+    mod.clear_fe_resident_operands()
+    calls = []
+    real = mod.resident_operand
+
+    def counting(host, role, dtype=None):
+        """Count the uploads."""
+        calls.append(role)
+        return real(host, role, dtype=dtype)
+
+    monkeypatch.setattr(mod, "resident_operand", counting)
+    codes = np.arange(4000, dtype=np.int64) % 7
+    a = mod.resident_code_operand(codes, "memo_test")
+    b = mod.resident_code_operand(codes, "memo_test")
+    assert len(calls) == 1 and bool(cp.array_equal(a, b)) and a.dtype == cp.int64
+    codes[:] = (codes + 1) % 7
+    c = mod.resident_code_operand(codes, "memo_test")
+    assert len(calls) == 2 and bool(cp.array_equal(c, cp.asarray(codes)))
+    mod.clear_fe_resident_operands()

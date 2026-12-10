@@ -17,6 +17,7 @@ from typing import Any, Optional
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ def _device_wanted(n_rows: int, n_pairs: int, force: bool = False) -> bool:
     return use_device_rff_gram(int(n_rows), int(n_pairs))
 
 
+@oom_resilient
 def rff_gram_energies_device(rbf: Any, ridge: Any, Xs: np.ndarray, pairs: Any, chunk: int = 1024, force: bool = False) -> Optional[dict]:
     """``{pair: energy}`` as the host Gram kernel returns it, computed on the device; ``None`` when the device route does not apply or fails (the caller runs the host kernel)."""
     pairs = list(pairs)
@@ -66,6 +68,7 @@ def rff_gram_energies_device(rbf: Any, ridge: Any, Xs: np.ndarray, pairs: Any, c
         host = cp.asnumpy(energies)
         return {p: float(host[i]) for i, p in enumerate(pairs)}
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "rff_gram_energy_device.failed", logging.WARNING, "device RFF Gram energies failed (%s: %s); the host kernel runs", type(exc).__name__, exc)
         return None
 
@@ -116,6 +119,7 @@ def rff_gram_null_maxima_device(rbfs: Any, ridges: Any, Xs: np.ndarray, pairs: A
         return None
 
 
+@oom_resilient
 def rff_gram_shared_design_maxima_device(rbf: Any, coefs: np.ndarray, Xs: np.ndarray, pairs: Any, chunk: int = 1024) -> Optional[np.ndarray]:
     """The largest pair energy of each of the ``k`` ridge solutions in the columns of ``coefs`` (``(D, k)``) that share the design ``rbf`` (``(k,)`` host array); ``None`` when the device route does not apply or fails.
 
@@ -149,5 +153,6 @@ def rff_gram_shared_design_maxima_device(rbf: Any, coefs: np.ndarray, Xs: np.nda
             best = top if best is None else cp.maximum(best, top)
         return np.asarray(cp.asnumpy(best), dtype=np.float64)  # Intentional float64: the maxima are compared with a quantile on the host
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "rff_gram_shared_design_maxima_device.failed", logging.WARNING, "device RFF Gram maxima of a shared design failed (%s: %s); the host kernel runs", type(exc).__name__, exc)
         return None

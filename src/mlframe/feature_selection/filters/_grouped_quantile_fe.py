@@ -78,6 +78,7 @@ from ._added_information_gate import passes_added_information
 from typing import TYPE_CHECKING
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from ._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -459,6 +460,7 @@ def _sweep_grouped_quantile() -> list:
     return sweep_scorer(lambda inp: score_grouped_quantile_by_mi_uplift(*inp)["mi"].to_numpy(), synthetic_scorer_frame)
 
 
+@oom_resilient
 def _grouped_quantile_mi_device(eng_X: pd.DataFrame, eng_cols: list, y_bin: np.ndarray, n_bins: int) -> dict:
     """``{column: MI}`` of the candidates the device batch scores exactly as the host binner: finite columns that are not low-cardinality integers. The host
     path cuts at the deduplicated linear quantiles of the column (np.quantile + np.unique) and the device at the same order statistics without the dedup, so a
@@ -511,6 +513,7 @@ def _grouped_quantile_mi_device(eng_X: pd.DataFrame, eng_cols: list, y_bin: np.n
         out = dict(zip(cols, np.concatenate(run_column_blocks(cp, len(cols), block, score_block)).tolist()))
         return out
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(
             logger, "_grouped_quantile_fe.except_646", logging.WARNING, "grouped-quantile device MI not used (%s: %s); host binner", type(exc).__name__, exc
         )

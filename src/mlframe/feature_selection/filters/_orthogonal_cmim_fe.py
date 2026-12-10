@@ -131,6 +131,7 @@ from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from ._oom_retry import oom_resilient, reraise_oom
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
@@ -391,6 +392,7 @@ def _cmim_min_scores(eng_bins, y_bin, sel_bins, support_names, eng_sources, n_bi
         return None
 
 
+@oom_resilient
 def _cmim_scores_device(eng_bins, y_bin, sel_bins, support_names, eng_sources, n_bins: int):
     """``(K,)`` CMIM scores of the binned candidates on the device: for every reference column one ``batched_cmi_gpu`` call scores all candidates (the
     Miller-Madow CMI of ``_cmi_from_binned``, clipped at 0), and each candidate takes the minimum over the references of a different source, as
@@ -447,6 +449,7 @@ def _cmim_scores_device(eng_bins, y_bin, sel_bins, support_names, eng_sources, n
             del Xd, best
         return np.maximum(out, 0.0)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "_orthogonal_cmim_fe.except_387", logging.WARNING, "device CMIM not used (%s: %s); host loop", type(exc).__name__, exc)
         return None
 

@@ -20,6 +20,7 @@ from ._kernel_arch_macros import ARCH_THREADS_HEADER
 
 from ._kernel_types import render
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -322,6 +323,7 @@ def _score_candidate_blocks(
     return cast(np.ndarray, np.concatenate(parts))
 
 
+@oom_resilient
 def residue_rank_scores_gpu(
     cols: np.ndarray, ia: np.ndarray, ib: np.ndarray, ic: Optional[np.ndarray], mods: np.ndarray, ycls: np.ndarray, n_cls: int
 ) -> Optional[np.ndarray]:
@@ -393,6 +395,7 @@ def residue_rank_scores_gpu(
         )
         return cast(np.ndarray, cp.asnumpy(scores))
     except Exception as e:
+        reraise_oom(e)
         logger.warning("modular rank GPU kernel unavailable (%s), using the CPU kernel", e)
         return None
 

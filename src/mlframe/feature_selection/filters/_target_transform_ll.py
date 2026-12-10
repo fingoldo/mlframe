@@ -41,6 +41,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 
 from ._ktc_fallback import ktc_device_chooser
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -443,6 +444,7 @@ def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str
     return Zf, Jf, grids
 
 
+@oom_resilient
 def _grid_tables_batch(names: "Sequence[str]", y: np.ndarray, scale: float) -> "dict[str, Tuple[np.ndarray, np.ndarray]]":
     """The lambda-grid tables of every parametric ``names`` of one build. On the device they are computed by the fused launches and brought back in ONE copy (the tables concatenated on the card, split on the host), instead of two copies per grid; on the host the expressions run per grid."""
     cells = int(y.shape[0]) * sum(len(_GRID[n]) for n in names)
@@ -457,6 +459,7 @@ def _grid_tables_batch(names: "Sequence[str]", y: np.ndarray, scale: float) -> "
         flat = cp.concatenate([t.ravel() for pair in parts for t in pair])
         host = cp.asnumpy(flat)  # the one copy of the build
     except Exception as exc:  # the device is an accelerator, never a failure of the search
+        reraise_oom(exc)
         log_throttle(logger, "target_transform.grid_device", logging.WARNING, "target_transform_search: the device grid failed (%r); the host grid runs", exc)
         return {n: _grid_tables(n, y, scale) for n in names}
     out, at = {}, 0

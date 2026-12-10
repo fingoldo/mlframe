@@ -21,6 +21,7 @@ from mlframe.utils.log_throttle import log_throttle
 from ._ktc_fallback import device_from_rows
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ def kernel(cp: Any, real: Any, k: int = DEFAULT_K, p: int = DEFAULT_P) -> Any:
         return mod.get_function("lof_scores")
 
 
+@oom_resilient
 def lof_transform_gpu(X_new: np.ndarray, X_ref: np.ndarray, lrd_ref: np.ndarray, k_distance_ref: np.ndarray, k_eff: int, rows_per_launch: int = 4_000_000) -> "np.ndarray | None":
     """LOF scores of the rows of ``X_new`` against the frozen reference, or ``None`` when the shape is outside the kernel (the host path then runs)."""
     n, p = int(X_new.shape[0]), int(X_new.shape[1])
@@ -153,6 +155,7 @@ def lof_transform_gpu(X_new: np.ndarray, X_ref: np.ndarray, lrd_ref: np.ndarray,
             out[s : s + block] = cp.asnumpy(res)
         return cast(np.ndarray, out)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "_lof_gpu.device_failed", logging.WARNING, "device LOF failed (%s: %s); the host scorer runs", type(exc).__name__, exc)
         return None
 

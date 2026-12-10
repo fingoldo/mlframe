@@ -30,6 +30,7 @@ from ._raw_module_cache import RawModuleCache
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
 from ._fe_gpu_vram import pool_column_block
 from typing import Any
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -117,12 +118,15 @@ extern "C" __global__ void radix_hist3(const float* __restrict__ V, const long l
 extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const long long* __restrict__ R, int* __restrict__ BIN, long long* __restrict__ REM, const int T, const int NB, const int per_column_row) {
     // one block per (column, rank): the first bin whose running count passes the rank, and what is left of the rank before it (128 threads, NB a multiple of 128)
     __shared__ long long part[128];
+    __shared__ unsigned int sh[2048];
     const int t = blockIdx.x, col = blockIdx.y;
     const unsigned int* h = H + (per_column_row ? (long long)col : (long long)col * T + t) * NB;
     const long long r = R[(long long)col * T + t];
     const int per = NB / 128;
+    for (int i = threadIdx.x; i < NB; i += 128) sh[i] = h[i];  // the block reads its histogram coalesced, the ordered scan then runs on shared memory
+    __syncthreads();
     long long s = 0;
-    for (int k = 0; k < per; ++k) s += h[threadIdx.x * per + k];
+    for (int k = 0; k < per; ++k) s += sh[threadIdx.x * per + (k + threadIdx.x) % per];  // the sum is order free: the rotation spreads the banks
     part[threadIdx.x] = s;
     __syncthreads();
     if (threadIdx.x == 0) {
@@ -135,7 +139,7 @@ extern "C" __global__ void radix_pick(const unsigned int* __restrict__ H, const 
         int bin = NB;
         if (owner < 128) {
             for (int k = 0; k < per; ++k) {
-                const long long c = h[owner * per + k];
+                const long long c = sh[owner * per + k];
                 if (acc + c > r) { bin = owner * per + k; break; }
                 acc += c;
             }
@@ -228,7 +232,7 @@ def _edge_positions(n: int, n_bins: int) -> "tuple[np.ndarray, np.ndarray, np.nd
 
 def _quantile_codes_column_block(cp, n_rows: int) -> int:
     """Columns per launch within what the memory pool can still hand out (at least 4)."""
-    return pool_column_block(cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=4, fallback=16, what="device quantile codes", slack=4.0)
+    return pool_column_block(cp, n_rows, bytes_per_column_row=_BYTES_PER_COLUMN_ROW, min_block=4, fallback=16, what="device quantile codes", slack=1.5)
 
 
 def quantile_codes_block_gpu(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray, method: str = "radix") -> bool:
@@ -415,6 +419,7 @@ def _device_wanted(dtype: Any, elements: int, host_consumer: bool = False) -> bo
     return bool(use_device_quantile_codes(int(elements)))
 
 
+@oom_resilient
 def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.ndarray) -> bool:
     """Fill ``codes`` ``(columns, n)`` int16 and ``nx`` for the columns of ``arr`` ``(n, columns)`` float32 when ``arr`` is a matrix the frame store or the cell registry can rebuild on the device: each block of at
     most 256 columns is taken from the store (or built from the stored raw columns) instead of uploaded, and coded by the resident radix coder. ``False`` (nothing to do, the caller codes ``arr``) when ``arr`` is not
@@ -440,6 +445,7 @@ def quantile_codes_stored_columns(arr: np.ndarray, n_bins: int, codes: np.ndarra
             del v_dev
         return True
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device quantile codes of stored columns failed (%s: %s); using the host path", type(exc).__name__, exc)
         _note_oom(exc)
         return False

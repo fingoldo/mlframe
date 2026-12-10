@@ -16,6 +16,7 @@ import numpy as np
 
 from ._device_sort_safe import releases_cached_blocks
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ def _kernel(cp: Any) -> Any:
 
 
 @releases_cached_blocks
+@oom_resilient
 def occupied_joint_k_device(factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray) -> "Optional[np.ndarray]":
     """The occupied joint-cell count of every pair as an int64 vector (the host kernel's counts), or ``None`` when the device cannot take the call (no cupy, codes above 255, an allocation failure)."""
     try:
@@ -104,6 +106,7 @@ def occupied_joint_k_device(factors_data: np.ndarray, pair_a: np.ndarray, pair_b
             out[rest] = _occupied_joint_k_cm_twophase_njit(cols, slot_a[rest], slot_b[rest], nb[pa][rest], nb[pb][rest])
         return out
     except Exception as exc:  # no device / out of memory: the host kernel answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "occupied_joint_k_gpu_unavailable", logging.WARNING, "device occupied-cell count unavailable (%s: %s); the host kernel runs", type(exc).__name__, exc)

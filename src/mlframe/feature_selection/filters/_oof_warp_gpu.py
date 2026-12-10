@@ -28,6 +28,7 @@ from ._device_budget import fit_items
 
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,7 @@ def _stored_rows(cp: Any, frame: Any, names: "Optional[Sequence[Any]]", columns:
     return None if dev is None else cp.ascontiguousarray(dev.T)
 
 
+@oom_resilient
 def warp_scores_device(
     columns: "Sequence[np.ndarray]",
     names: "Optional[Sequence[Any]]",
@@ -286,6 +288,7 @@ def warp_scores_device(
         pieces = run_column_blocks(cp, len(columns), per_block, block_work)
         return cp.asnumpy(cp.concatenate([u for u, _s in pieces])), cp.asnumpy(cp.concatenate([st for _u, st in pieces], axis=1))
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "oof_warp_gpu.failed", logging.WARNING, "device warp scan failed (%s: %s); the host pool scans the columns", type(exc).__name__, exc)
         return None
 

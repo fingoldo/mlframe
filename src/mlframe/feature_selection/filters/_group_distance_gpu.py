@@ -29,6 +29,7 @@ from ._device_sort_safe import device_argsort, device_room
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +130,7 @@ extern "C" __global__ void gd_w1(const {REAL}* __restrict__ xs_sorted, const {AC
 _MODULE = RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double"))
 
 
+@oom_resilient
 def group_stats_device(
     gid: np.ndarray, n_groups: int, xs: np.ndarray, bins: np.ndarray, global_sorted: Sequence[np.ndarray], n_bins: int
 ) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]":
@@ -201,6 +203,7 @@ def group_stats_device(
             del order, xs_sorted, g_d, out_d
         return cnt, sums, hist, w1
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "group_distance_gpu.failed", logging.WARNING, "device group statistics failed (%s: %s); the host loop computes them", type(exc).__name__, exc)
         return None
 

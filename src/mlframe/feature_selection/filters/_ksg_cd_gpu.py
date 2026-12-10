@@ -15,6 +15,7 @@ The kernel-tuning cache decides by row count (fallback ``DEVICE_FALLBACK_ROWS``)
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Optional
 
 import numpy as np
@@ -34,6 +35,7 @@ from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._kernel_types import render
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +200,7 @@ class _ClassTables:
 
 
 @device_exclusive
+@oom_resilient
 def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int) -> Optional[np.ndarray]:
     """Ross MI (nats) per column of the noised, scaled ``X`` (rows, columns) with integer labels ``d``; ``None`` when the device cannot take it (the caller runs the host kernel)."""
     n, n_cols = X.shape
@@ -253,6 +256,7 @@ def mi_cd_columns_device(X: np.ndarray, d: np.ndarray, n_classes: int, n_neighbo
                 at += idx.size
         return t.mi(sum_m)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "ksg_cd_gpu.failed", logging.WARNING, "device KSG MI failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 
@@ -270,8 +274,33 @@ def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any
     return x if keep_idx is None else x[:, keep_idx]
 
 
-@device_exclusive
 def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int, device_cm: Any = None) -> Optional[np.ndarray]:
+    """:func:`_mi_cd_columns_device_raw_once` retried once after the pools' idle blocks are released when its set-up allocations (the class tables, the noise, the partial-sum buffer) ran out of device memory: that
+    failure is raised before the column blocks start, where ``run_column_blocks`` cannot halve a block, and sent the whole column set to the host kernel."""
+    import cupy as cp
+
+    from ._device_sort_safe import _current_pool
+
+    def attempt() -> "tuple[bool, Optional[np.ndarray]]":
+        """``(done, result)``: ``done`` is False when the set-up ran out of device memory, after the pools' idle blocks are released."""
+        try:
+            return True, _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm, raise_oom=True)
+        except cp.cuda.memory.OutOfMemoryError:
+            for pool in (_current_pool(cp), cp.get_default_memory_pool()):
+                if pool is not None:
+                    pool.free_all_blocks()
+            return False, None
+
+    for wait in (0.0, 0.2, 0.8):
+        done, res = attempt()
+        if done:
+            return res
+        time.sleep(wait)  # a concurrent stage that holds the pool may release it within this time
+    return _mi_cd_columns_device_raw_once(X, draw, d, n_classes, n_neighbors, device_cm)
+
+
+@device_exclusive
+def _mi_cd_columns_device_raw_once(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_classes: int, n_neighbors: int, device_cm: Any = None, raise_oom: bool = False) -> Optional[np.ndarray]:
     """:func:`mi_cd_columns_device` of the columns of ``X`` (rows, columns; single or double precision, finite) after the scaling and noise of ``_prepare_columns``, which run on the device: the columns cross the bus once in
     their own type (no double-precision host copy, none re-uploaded for the columns float32 cannot hold: those are scored from the double block still resident). ``None`` when the device cannot take it.
 
@@ -313,6 +342,8 @@ def mi_cd_columns_device_raw(X: np.ndarray, draw: np.ndarray, d: np.ndarray, n_c
         run_column_blocks(cp, n_cols, block, block_work)
         return t.mi(sum_m)
     except Exception as exc:
+        if raise_oom and type(exc).__name__ == "OutOfMemoryError":
+            raise
         log_throttle(logger, "ksg_cd_gpu.raw_failed", logging.WARNING, "device KSG MI of the raw columns failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 

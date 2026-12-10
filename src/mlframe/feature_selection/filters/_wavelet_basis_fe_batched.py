@@ -31,6 +31,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_env_switch import fused_switch_enabled
 from ._fe_frame_ops import fe_std_below
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +157,7 @@ def _per_leg_matrices(cp, z_g, max_scale: int, tr_mask, va_mask, min_half_rows: 
     return metas, cp.ascontiguousarray(cp.stack(tr_cols, axis=1)), cp.ascontiguousarray(cp.stack(va_cols, axis=1))
 
 
+@oom_resilient
 def _select_wavelet_legs_batched_device(x, y, lo, span, *, max_scale, max_legs, scale_sigma):
     """DEVICE-BORN twin of the host body of :func:`select_wavelet_legs_batched`: builds the dyadic-Haar leg
     code matrices ON the device from the single resident ``z`` column (``z = clip((x-lo)/span, 0, 1)``) and
@@ -248,6 +250,7 @@ def _select_wavelet_legs_batched_device(x, y, lo, span, *, max_scale, max_legs, 
         mi_tr = np.concatenate([pc[1] for pc in pieces])
         mi_va = np.concatenate([pc[2] for pc in pieces])
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "_wavelet_basis_fe_batched.device_path", logging.WARNING, "_select_wavelet_legs_batched_device: device batched-MI path failed, caller falls back to the host leg selection: %s", e)
         return None
 

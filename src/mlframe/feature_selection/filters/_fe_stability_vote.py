@@ -54,6 +54,7 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 from mlframe.utils.frame_rows import take_rows
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._ktc_fallback import ktc_device_chooser
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -234,6 +235,7 @@ def _operand_codes(X: Any, name: Optional[str], idx: np.ndarray, fold_no: int, r
     return _raw_fold_codes(X, name, idx, raw_set, n, nbins, cache)
 
 
+@oom_resilient
 def _replay_codes_on_device(recipe: Any, X_fold: Any, nbins: int) -> Optional[np.ndarray]:
     """Host int64 equi-frequency codes of the replayed ``unary_binary`` recipe on one fold, the column replayed and binned on the device; ``None`` when the device route does not apply
     (strict-resident mode off, a recipe the device replay does not cover, or any device failure), and the caller replays on the host as before.
@@ -257,6 +259,7 @@ def _replay_codes_on_device(recipe: Any, X_fold: Any, nbins: int) -> Optional[np
         codes = _sync_free_qbin_codes(cp, column, int(nbins))
         return np.asarray(cp.asnumpy(codes.astype(cp.int16))).astype(np.int64)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "_fe_stability_vote.except_206", logging.WARNING, "Stability vote: the device replay of a recipe failed (%s: %s); replaying on the host.", type(exc).__name__, exc)
         return None
 

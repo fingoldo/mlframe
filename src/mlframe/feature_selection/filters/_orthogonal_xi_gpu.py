@@ -29,6 +29,7 @@ from ._device_sort_safe import device_argsort, device_room, device_exclusive
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +145,7 @@ def _order_wide(cp: Any, ordk: Any, tk: Any) -> Any:
 
 
 @device_exclusive
+@oom_resilient
 def xi_columns_device(cols: Any, seeds: np.ndarray, r_row: np.ndarray, l_row: np.ndarray, y_side: "YSide | None" = None, *, allow_wide: bool = False) -> Optional[np.ndarray]:
     """Xi of each row of ``cols`` (columns, n; float32, numpy or a resident cupy array) with the column tie seeds ``seeds``; ``None`` when the device cannot take it (the caller runs the host kernel)."""
     kk, n = cols.shape
@@ -200,6 +202,7 @@ def xi_columns_device(cols: Any, seeds: np.ndarray, r_row: np.ndarray, l_row: np
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.where(den > 0.0, 1.0 - float(n) * s[:, 0] / den, 0.0)
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "xi_gpu.failed", logging.WARNING, "device Xi failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 

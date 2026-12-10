@@ -16,8 +16,10 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from ._finite_or_zero_gpu import finite_or_zero
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +126,7 @@ def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], tr
     return block, entries
 
 
+@oom_resilient
 def routing_scores_on_device(
     X: Any,
     cols: Sequence[str],
@@ -193,7 +196,7 @@ def routing_scores_on_device(
                 # every cell of the block is scored on the device and read with the other blocks below; an unusable cell (non-finite or constant) has its values replaced first so that it cannot disturb the
                 # kernels, and its scores are dropped by the validity flags on the host
                 usable_d, col_mean = cell_validity_device(cp, cand)
-                sel = cp.nan_to_num(cand, nan=0.0, posinf=0.0, neginf=0.0)
+                sel = finite_or_zero(cp, cand)
                 mi_d = _plugin_mi_classif_batch_cuda_resident(sel, y_gpu, int(nbins), y_min=y_min, n_classes=n_classes, relax_binning=True, return_device=True)
                 ac_d = _gpu_batched_abs_corr(cp, sel, y_f_gpu, mu=col_mean) if use_corr else None
                 pending.append((entry_no, bi, meta, entries, usable_d, mi_d, ac_d))
@@ -208,5 +211,6 @@ def routing_scores_on_device(
         route_score = np.array([r[8] for r in records], dtype=np.float64)  # Intentional float64: routing score vector
         return cand_cols, cand_meta, eng_mi, route_score
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "routing_device_failed", logging.WARNING, "device routing cells failed (%s: %s); using the host path", type(exc).__name__, exc)
         return None

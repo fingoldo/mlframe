@@ -18,6 +18,7 @@ import numpy as np
 from .._device_budget import fit_items
 
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,7 @@ def _xlogx_sum(cp: Any, sorted_keys: Any) -> Any:
     return cp.bincount(run_col, weights=counts * cp.log(counts))
 
 
+@oom_resilient
 def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarray, target: np.ndarray, z: np.ndarray, factors_nbins: np.ndarray) -> "Optional[np.ndarray]":
     """``(len(cand_indices),)`` plug-in ``I(X_j; Y | Z)`` for the columns ``cand_indices`` of ``factors_data``, ``Y`` the joint of the columns ``target`` and ``Z`` the joint of the columns ``z`` (disjoint sets,
     the caller checks), or ``None`` when the device cannot take it (no cupy, an allocation failure): the host loop then runs."""
@@ -111,12 +113,14 @@ def cmi_columns_shared_z_device(factors_data: np.ndarray, cand_indices: np.ndarr
         finally:
             release_cached_blocks(cp)
     except Exception as exc:  # no device / out of memory: the host loop answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "dcd_cmi_long_z_gpu_unavailable", logging.WARNING, "device shared-Z CMI unavailable (%s: %s); the host loop runs", type(exc).__name__, exc)
         return None
 
 
+@oom_resilient
 def cmi_from_class_codes_device(cand_rows: np.ndarray, z_code: np.ndarray, yz_code: np.ndarray) -> "Optional[np.ndarray]":
     """``(p,)`` plug-in ``I(X_j; Y | Z)`` of the code rows ``cand_rows`` ``(p, n)`` (small non-negative integers) given the dense class codes of ``Z`` and of ``(Y, Z)`` (both ``(n,)``), the same sort-based
     sums as :func:`cmi_columns_shared_z_device`; ``None`` when the device cannot take it. With ``Z`` one class (all zeros) and ``(Y, Z)`` the classes of ``Y`` this is ``I(X_j; Y)``."""
@@ -152,6 +156,7 @@ def cmi_from_class_codes_device(cand_rows: np.ndarray, z_code: np.ndarray, yz_co
         finally:
             release_cached_blocks(cp)
     except Exception as exc:  # no device / out of memory: the host loop answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "dcd_cmi_codes_gpu_unavailable", logging.WARNING, "device CMI of code rows unavailable (%s: %s); the host loop runs", type(exc).__name__, exc)

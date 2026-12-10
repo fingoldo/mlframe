@@ -21,6 +21,7 @@ from typing import Any, Optional, Sequence
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,7 @@ class _Groups:
             yield from self.generate()
 
 
+@oom_resilient
 def family_flags_modular_device(
     X: Any, y: Any, src_cols: Sequence[str], periods: Sequence[float], n_bins: int, seed: int, n_candidates: int, alpha: float = 0.01
 ) -> "Optional[np.ndarray]":
@@ -166,6 +168,7 @@ def family_flags_modular_device(
         log_throttle(logger, "family_modular_device.not_applicable", logging.WARNING, "device modular family gate does not apply (%s); the host stream runs", exc)
         return None
     except Exception as exc:  # any device failure: the host stream gives the decisions
+        reraise_oom(exc)
         log_throttle(logger, "family_modular_device.failed", logging.WARNING, "device modular family gate failed (%s: %s); the host stream runs", type(exc).__name__, exc)
         return None
 

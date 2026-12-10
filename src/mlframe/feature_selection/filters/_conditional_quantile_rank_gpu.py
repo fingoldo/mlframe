@@ -14,6 +14,7 @@ import os
 from typing import Any
 
 import numpy as np
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ def use_device_cqr(n_rows: int) -> bool:
     return int(n_rows) >= DEVICE_MIN_ROWS
 
 
+@oom_resilient
 def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool, out_dtype: Any = np.float64) -> "tuple[np.ndarray, list[np.ndarray]] | None":  # Intentional float64: the default is the double rank of the host twin
     """The within-bin percentile rank of ``x_i`` per ``x_j_bins`` value, double in ``[0, 1]`` (NaN for a non-finite row); ``None`` on a device fault.
 
@@ -93,6 +95,7 @@ def _rank_device(x_i: np.ndarray, x_j_bins: np.ndarray, with_sorted_bins: bool, 
         sorted_bins = [per_bin[c - first] if 0 <= c - first < len(per_bin) else host_sorted[:0] for c in range(top + 1)]
         return ranks, sorted_bins
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device conditional quantile rank failed (%s: %s); host path", type(exc).__name__, exc)
         return None
 

@@ -39,6 +39,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
 import pandas as pd
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,7 @@ def _specs_from_engineered_names(eng_names, raw_cols):
     return specs
 
 
+@oom_resilient
 def uplift_univariate_eng_mi_resident(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -107,6 +109,7 @@ def uplift_univariate_eng_mi_resident(
         if not fe_gpu_device_born_uplift_univariate_enabled():
             return None
     except Exception as e:
+        reraise_oom(e)
         logger.warning("uplift_univariate_eng_mi_resident: fe_gpu_device_born_uplift_univariate_enabled() check failed, caller keeps the host scorer: %s", e)
         return None
     if engineered_X is None or engineered_X.shape[1] == 0:
@@ -125,5 +128,6 @@ def uplift_univariate_eng_mi_resident(
             return None  # the kernel-tuning entry says the host scorer is faster at this row count
         return _product_mi_blocked(cp, raw_X, specs, y, int(nbins), basis)
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "uplift_univariate_resident_failed", logging.WARNING, "uplift_univariate_eng_mi_resident: GPU path failed (%s: %s); the host scorer runs", type(_exc).__name__, _exc)
         return None

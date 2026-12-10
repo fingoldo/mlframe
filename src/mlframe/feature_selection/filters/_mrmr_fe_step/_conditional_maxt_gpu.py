@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +228,7 @@ def _fits(kz: int, max_w: int, ky: int, codes: np.ndarray) -> bool:
     return kz <= 64 and ky <= MAX_CLASSES and kz * max_w * ky <= limit and int(codes.max()) <= 32767
 
 
+@oom_resilient
 def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets: np.ndarray, z: np.ndarray, ky: int, kz: int) -> "np.ndarray | None":
     """``(B, p)`` conditional MI of every column of the ``(p, n)`` code matrix for each of the ``B`` target rows of ``targets`` given ``z``, or ``None`` when the device cannot take it
     (no device, a table beyond ``MAX_CELLS`` or 64 strata / 32 classes, an allocation failure): the caller then runs the host kernel."""
@@ -240,6 +242,7 @@ def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets
         B = int(targets.shape[0])
         return _launch(cp, codes, widths, cp.asarray(np.ascontiguousarray(targets, dtype=np.int32)), np.ascontiguousarray(z, dtype=np.int32), n, p, B, ky, kz, max_w)
     except Exception as exc:  # no device / out of memory / compile failure: the host kernel answers
+        reraise_oom(exc)
         global _FALLBACK_WARNED
         if not _FALLBACK_WARNED:
             _FALLBACK_WARNED = True
@@ -249,6 +252,7 @@ def conditional_mi_targets_device(codes: np.ndarray, widths: np.ndarray, targets
         return None
 
 
+@oom_resilient
 def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndarray, z: np.ndarray, ky: int, kz: int, n_permutations: int, seed: int, dev_cache: "dict | None" = None) -> "np.ndarray | None":
     """``(n_permutations + 1, p)``: row 0 the conditional MI of every column for the observed target ``y``, the other rows for ``y`` shuffled within the strata of ``z``, all drawn and counted on the device.
 
@@ -277,6 +281,7 @@ def conditional_mi_null_device(codes: np.ndarray, widths: np.ndarray, y: np.ndar
         targets[1:, order] = flat
         return _launch(cp, codes, widths, targets, z_d, n, p, int(n_permutations) + 1, ky, kz, int(widths.max()), dev_cache)
     except Exception as exc:  # no device / out of memory / compile failure: the host draws and counts
+        reraise_oom(exc)
         log_throttle(
             logger, "conditional_maxt_gpu_unavailable", logging.WARNING,
             "device conditional null unavailable (%s: %s); the host draws and counts", type(exc).__name__, exc,

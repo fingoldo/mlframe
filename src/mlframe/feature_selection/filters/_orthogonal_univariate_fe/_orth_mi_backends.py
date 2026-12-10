@@ -19,6 +19,7 @@ import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
 from mlframe._numba_parallel_guard import parallel_kernel_entry
+from .._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -728,6 +729,7 @@ def _streamed_block_mi(X_dense, y_i64, nbins, dtype):
         return None
 
 
+@oom_resilient
 def _block_mi_gpu_fn():
     """The cupy batch MI for column blocks on the OOM fallback, or None when CUDA is unavailable or globally disabled.
 
@@ -741,6 +743,7 @@ def _block_mi_gpu_fn():
         from .._hermite_fe_mi import _plugin_mi_classif_batch_cuda
         return _plugin_mi_classif_batch_cuda
     except Exception as _exc:  # fallback: CUDA MI is optional; column blocks run on CPU when it is unavailable
+        reraise_oom(_exc)
         logger.debug("GPU MI block unavailable, falling back: %s", _exc)
         return None
 

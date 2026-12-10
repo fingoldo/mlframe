@@ -15,6 +15,7 @@ import threading
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence, Set, cast
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -169,7 +170,7 @@ def _discretize_2d_array_col_cached(arr, *, n_bins, method, min_ncats, dtype, di
 
     if uncached_cols:
         # Compute the uncached columns OUTSIDE the lock (the whole point of the threading backend).
-        sub = arr if len(uncached_cols) == n_cols else arrT[uncached_cols].T if arr.flags.f_contiguous and not arr.flags.c_contiguous else np.ascontiguousarray(arr[:, uncached_cols])  # the whole frame, or its columns as rows, is not copied again
+        sub = arr if len(uncached_cols) == n_cols else arrT[uncached_cols].T if arr.flags.f_contiguous and not arr.flags.c_contiguous else take_columns(arr, uncached_cols)  # the whole frame, or its columns as rows, is not copied again
         sub_codes = discretize_2d_array(arr=sub, n_bins=n_bins, method=method, min_ncats=min_ncats, min_values=None, max_values=None, dtype=dtype)
         _per_col_bytes = n_rows * np.dtype(dtype).itemsize
         # the codes' columns become contiguous rows by ONE tiled transpose (a strided gather per column cost a cache line per element: 0.75 s of 2.6 s at 200000 x 300), and a frame with no cached column
@@ -355,7 +356,7 @@ def _codes_with_fused(arr: np.ndarray, edges_per_col: list, code_dtype: Any, fus
     # the fused codes are most of the frame: one contiguous (type-converting) copy of the whole matrix, the remaining columns overwritten below, replaces a gather of the kept columns out of a row-major matrix
     out: np.ndarray = np.array(fused["codes"], dtype=code_dtype, order="C", copy=True)
     if rest.size:
-        part = partition_codes_device(np.ascontiguousarray(arr[:, rest]), [edges_per_col[j] for j in rest], code_dtype)
+        part = partition_codes_device(take_columns(arr, rest), [edges_per_col[j] for j in rest], code_dtype)
         if part is None:
             return None
         out[:, rest] = part

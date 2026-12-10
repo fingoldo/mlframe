@@ -37,12 +37,14 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._y_encoding import encode_y_for_classif_mi
 from mlframe.utils.array_shape import length_of
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["perm_null_residue_mis_resident", "residue_grid_mis_resident", "combiner_mi_resident", "combiner_bases_and_grids_resident"]
 
 
+@oom_resilient
 def combiner_mi_resident(
     c: np.ndarray,
     y: Any,
@@ -66,6 +68,7 @@ def combiner_mi_resident(
         if not fe_gpu_device_born_modular_enabled():
             return None
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "modular_resident.enabled_probe", logging.WARNING, "fe_gpu_device_born_modular_enabled() check failed (%s), using the host path", e)
         return None
     if not rank_binning:
@@ -89,6 +92,7 @@ def combiner_mi_resident(
             return None
         return float(np.asarray(mi, dtype=np.float64)[0])  # Intentional float64: MI statistic scalar output
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "modular_resident.combiner", logging.WARNING, "combiner_mi_resident: GPU path failed (%s), using the host path", _exc)
         return None
 
@@ -204,6 +208,7 @@ def combiner_bases_and_grids_resident(
         return None
 
 
+@oom_resilient
 def residue_grid_mis_resident(
     c: np.ndarray,
     y: Any,
@@ -229,6 +234,7 @@ def residue_grid_mis_resident(
         if not fe_gpu_device_born_modular_enabled():
             return None
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "modular_resident.enabled_probe", logging.WARNING, "fe_gpu_device_born_modular_enabled() check failed (%s), using the host path", e)
         return None
     mods = [int(k) for k in mods]
@@ -262,10 +268,12 @@ def residue_grid_mis_resident(
                 out[idx] = float(mis[j])
         return out
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "modular_resident.grid", logging.WARNING, "residue_grid_mis_resident: GPU path failed (%s), using the host path", _exc)
         return None
 
 
+@oom_resilient
 def perm_null_residue_mis_resident(
     r: np.ndarray,
     y: Any,
@@ -289,6 +297,7 @@ def perm_null_residue_mis_resident(
         if not fe_gpu_device_born_modular_enabled():
             return None
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "modular_resident.enabled_probe", logging.WARNING, "fe_gpu_device_born_modular_enabled() check failed (%s), using the host path", e)
         return None
     if not rank_binning:
@@ -359,5 +368,6 @@ def perm_null_residue_mis_resident(
         mis = binned_mi_from_codes_gpu(code_mat, yd, kx_per_col=[nb] * n_perm, ky=int(_ncls), codes_trusted=True)
         return np.asarray(mis, dtype=np.float64)  # Intentional float64: MI statistic output contract
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "modular_resident.perm_null", logging.WARNING, "perm_null_residue_mis_resident: GPU path failed (%s), using the host path", _exc)
         return None

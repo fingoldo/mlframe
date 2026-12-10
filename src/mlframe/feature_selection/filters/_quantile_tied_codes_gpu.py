@@ -11,12 +11,30 @@ import logging
 from typing import Any
 
 import numpy as np
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["tied_quantile_codes_device"]
 
 
+def _stored_block(cp: Any, piece: np.ndarray) -> Any:
+    """The ``(columns, n)`` device block of ``piece`` when the frame store (or the cell registry) holds its columns, so it is not uploaded; ``None`` otherwise (float32 only)."""
+    if piece.dtype != np.float32:
+        return None
+    try:
+        from ._fe_frame_device_store import _enabled, device_block
+
+        if not _enabled():
+            return None
+        dev = device_block(piece)
+        return None if dev is None else cp.ascontiguousarray(dev.T)
+    except Exception as exc:
+        logger.debug("stored block of the tied-edge codes not used (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
+@oom_resilient
 def tied_quantile_codes_device(arr: np.ndarray, nbins: int, dtype: Any) -> "np.ndarray | None":
     """The ``(n, k)`` codes of the float32 or double-precision columns ``arr`` (a float32 block is uploaded as it is, its order statistics are selected by the radix kernels and its edges interpolated in double) by the numpy path's rule, computed on the device in column blocks; ``None`` when the device is not usable.
 
@@ -33,12 +51,14 @@ def tied_quantile_codes_device(arr: np.ndarray, nbins: int, dtype: Any) -> "np.n
 
         def block_work(lo: int, hi: int) -> int:
             """Codes of the columns ``lo:hi`` into ``out``."""
-            dev = cp.asarray(np.ascontiguousarray(arr[:, lo:hi].T))
+            stored = _stored_block(cp, arr[:, lo:hi])
+            dev = stored if stored is not None else cp.asarray(np.ascontiguousarray(arr[:, lo:hi].T))
             out[:, lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, dev, int(nbins), edge_double=dev.dtype == cp.float32)).T.astype(dtype, copy=False)
             return hi - lo
 
         run_column_blocks(cp, k, first_block(cp, n, k, 8, 4), block_work)
         return out
     except Exception as exc:  # the numpy path answers
+        reraise_oom(exc)
         logger.warning("tied quantile codes: device build failed (%s: %s); numpy builds them", type(exc).__name__, exc)
         return None

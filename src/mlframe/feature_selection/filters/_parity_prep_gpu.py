@@ -18,6 +18,7 @@ import numpy as np
 
 from ._kernel_types import render
 from ._raw_module_cache import RawModuleCache
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -148,13 +149,19 @@ extern "C" __global__ void parity_codes(const unsigned long long* __restrict__ k
 // pass 3, one thread per column: the plug-in MI of the (code, class) table in the host's term order
 extern "C" __global__ void parity_mi(const int* __restrict__ joint, const int* __restrict__ starts, const int* __restrict__ out_m, const int* __restrict__ out_ok, {ACC}* __restrict__ out_mi,
                                      const int ncols, const int nblk, const int n, const int ny) {
-    const int col = blockIdx.x * blockDim.x + threadIdx.x;
+    // one warp per column: the lanes read the column's table and level starts coalesced, lane 0 then sums the terms in the host's order
+    __shared__ int jt[BINS * NC];
+    const int col = blockIdx.x;
     if (col >= ncols || !out_ok[col]) return;
+    for (int t = threadIdx.x; t < BINS * NC; t += 32) jt[t] = joint[col * BINS * NC + t];
     int lv = 0;
-    for (int b = 0; b < nblk; ++b) lv += starts[col * nblk + b];
+    for (int b = threadIdx.x; b < nblk; b += 32) lv += starts[col * nblk + b];
+    #pragma unroll
+    for (int d = 16; d > 0; d >>= 1) lv += __shfl_xor_sync(0xffffffffu, lv, d);
+    __syncwarp();
+    if (threadIdx.x != 0) return;
     const int m = out_m[col];
     const int nx = lv <= BINS ? (lv > 0 ? lv : 1) : (m - 1 > 0 ? m - 1 : 1);
-    const int* jt = joint + col * BINS * NC;
     int px[BINS], py[NC];
     for (int a = 0; a < BINS; ++a) px[a] = 0;
     for (int b = 0; b < NC; ++b) py[b] = 0;
@@ -264,6 +271,7 @@ def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.n
     return res
 
 
+@oom_resilient
 def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None":
     """``(lo, hi, raw_mi, finite)`` per float32 column (``lo`` / ``hi`` the 1 % / 99 % quantiles); the other entries of a non-finite column are unset. ``None`` when the device cannot take the block."""
     k = len(columns)
@@ -287,31 +295,41 @@ def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tupl
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
         mod = _MODULE.get(cp)
         k_levels, k_codes, k_mi = mod.get_function("parity_levels"), mod.get_function("parity_codes"), mod.get_function("parity_mi")
-        for s in range(0, k, per_block):
+        s = 0
+        while s < k:
             part = columns[s : s + per_block]
             kp = len(part)
-            keys = _sorted_keys(cp, cp.asarray(np.stack(part)), ycls)
-            o_lo = cp.zeros(kp, dtype=cp.float64)
-            o_hi = cp.zeros(kp, dtype=cp.float64)
-            o_mi = cp.zeros(kp, dtype=cp.float64)
-            o_ok = cp.zeros(kp, dtype=cp.int32)
-            o_m = cp.zeros(kp, dtype=cp.int32)
-            starts = cp.zeros(kp * _BLOCKS_PER_COLUMN, dtype=cp.int32)
-            joint = cp.zeros(kp * BINS * NC, dtype=cp.int32)
-            grid = (_BLOCKS_PER_COLUMN, kp)
-            k_levels(
-                grid, (_THREADS,), (keys, starts, o_lo, o_hi, o_ok, np.int32(n))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            k_codes(
-                grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            k_mi(
-                ((kp + 63) // 64,), (64,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
-            )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
-            lo[s : s + len(part)], hi[s : s + len(part)], mi[s : s + len(part)] = cp.asnumpy(o_lo), cp.asnumpy(o_hi), cp.asnumpy(o_mi)
-            fin[s : s + len(part)] = cp.asnumpy(o_ok) != 0
+            try:
+                keys = _sorted_keys(cp, cp.asarray(np.stack(part)), ycls)
+                o_lo = cp.zeros(kp, dtype=cp.float64)
+                o_hi = cp.zeros(kp, dtype=cp.float64)
+                o_mi = cp.zeros(kp, dtype=cp.float64)
+                o_ok = cp.zeros(kp, dtype=cp.int32)
+                o_m = cp.zeros(kp, dtype=cp.int32)
+                starts = cp.zeros(kp * _BLOCKS_PER_COLUMN, dtype=cp.int32)
+                joint = cp.zeros(kp * BINS * NC, dtype=cp.int32)
+                grid = (_BLOCKS_PER_COLUMN, kp)
+                k_levels(
+                    grid, (_THREADS,), (keys, starts, o_lo, o_hi, o_ok, np.int32(n))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                k_codes(
+                    grid, (_THREADS,), (keys, starts, o_ok, joint, o_m, np.int32(n))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                k_mi(
+                    (kp,), (32,), (joint, starts, o_m, o_ok, o_mi, np.int32(kp), np.int32(_BLOCKS_PER_COLUMN), np.int32(n), np.int32(ny))
+                )  # launch-ok: the kernel keeps per-warp partials in fixed shared arrays sized for this block, so the block is exactly this many threads
+                lo[s : s + len(part)], hi[s : s + len(part)], mi[s : s + len(part)] = cp.asnumpy(o_lo), cp.asnumpy(o_hi), cp.asnumpy(o_mi)
+                fin[s : s + len(part)] = cp.asnumpy(o_ok) != 0
+            except cp.cuda.memory.OutOfMemoryError:
+                if per_block == 1:
+                    raise
+                per_block = max(1, per_block // 2)  # a concurrent stage holds the pool: retry the same columns in a narrower block
+                cp.get_default_memory_pool().free_all_blocks()
+                continue
+            s += kp
         return lo, hi, mi, fin
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("parity prep: device pass failed (%s: %s); the columns prepare on the host", type(exc).__name__, exc)
         return None
 

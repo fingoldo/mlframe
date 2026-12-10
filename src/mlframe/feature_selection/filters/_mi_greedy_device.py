@@ -19,6 +19,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from ._finite_or_zero_gpu import finite_or_zero
 from ._device_budget import fit_items
 import pandas as pd
 
@@ -26,6 +27,7 @@ from ._device_sort_safe import device_room
 from ._fe_usability_signal import _crit_np_dtype
 from ._ktc_fallback import rows_fallback, selection_view
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,7 @@ def _named_transform(src: tuple, tname: str, unary: dict, binary: dict) -> "Opti
     return None
 
 
+@oom_resilient
 def score_candidates_device(
     X: pd.DataFrame, candidates: Sequence[tuple], y_codes: np.ndarray, nbins: int
 ) -> "Optional[tuple[list[str], list[tuple], np.ndarray]]":
@@ -123,7 +126,7 @@ def score_candidates_device(
             """Score the pending columns as one resident ``(k, n)`` block."""
             if not pending:
                 return
-            blk = cp.nan_to_num(cp.stack(pending), nan=0.0, posinf=0.0, neginf=0.0)  # the host's scrub, once for the block
+            blk = finite_or_zero(cp, cp.stack(pending))  # the host's scrub, once for the block
             live = np.flatnonzero(cp.asnumpy(blk.std(axis=1) > 1e-12))  # one reduction and one transfer for the whole block: the constant candidates the host drops
             if live.size == 0:
                 pending.clear()
@@ -154,6 +157,7 @@ def score_candidates_device(
             return None
         return names, parsed, np.asarray(mi, dtype=np.float64)  # Intentional float64: MI statistic
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "mi_greedy_device.failed", logging.WARNING, "device MI-greedy scoring failed (%s: %s); the host path scores the candidates", type(exc).__name__, exc)
         return None
 

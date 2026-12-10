@@ -70,8 +70,10 @@ logger = logging.getLogger(__name__)
 
 
 from ._usability_greedy_gpu_shared import _shrink_shortlist_to_ram_budget
+from ._oom_retry import oom_resilient, reraise_oom
 
 
+@oom_resilient
 def usability_greedy_gpu_resident(
     pool: list,
     y_cont: np.ndarray,
@@ -186,6 +188,7 @@ def usability_greedy_gpu_resident(
         log_throttle(logger, "usability_greedy_gpu_resident.fallback", logging.WARNING, "usability_greedy_gpu_resident: singular border / degenerate device fit, falling back to the exact CPU greedy: %s", e)
         return None
     except Exception as e:
+        reraise_oom(e)
         logger.warning("usability_greedy_gpu_resident: cupy/device error, falling back to the exact CPU greedy: %s", e)
         return None
 
@@ -293,6 +296,7 @@ def _usability_greedy_gpu_step1_known_output_size(Vdev, cp, P):
     return _abscorr_batch_resident
 
 
+@oom_resilient
 def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev, _abscorr_batch_resident, cp, mi_dev, P, w, mi_max, shortlist_diversity_corr, shortlist, nf):
     """Step 2 of usability_greedy_gpu_resident: lines starting at ``def _shortlist(sel_idx) -> list:``."""
     def _shortlist(sel_idx) -> list:
@@ -369,6 +373,7 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
         try:
             beta = cp.linalg.solve(G, b)
         except Exception as e:
+            reraise_oom(e)
             logger.debug("usability_greedy_gpu_resident._fit_selected: centered Gram is singular, caller falls back to the CPU refit: %s", e)
             return None, None, None
         if not bool(cp.all(cp.isfinite(beta))):

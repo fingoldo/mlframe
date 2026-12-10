@@ -96,6 +96,7 @@ from ._pair_operand_blocks import operand_block_limit, pair_chunks_by_operand_bl
 logger = logging.getLogger(__name__)
 
 from ._batch_pair_cuda_probe import _CUDA_AVAIL, _nb_cuda  # the CUDA probe lives in its own module
+from ._oom_retry import oom_resilient, reraise_oom
 
 # Integer dispatch enum for the 9 forms - matches usability_form_corrs's _single_forms + _pair_forms order
 # EXACTLY (single: x0, x1, x0sq, x1sq; pair: x0/x1f, x1/x0f, x0sq/x1f, x1sq/x0f, x0*x1) so a caller can map
@@ -694,6 +695,7 @@ def _retry_blocked_after_memory_error(
     return None
 
 
+@oom_resilient
 def _dispatch_batch_pair_usability_corr_uncached(
     y: np.ndarray,
     operand_matrix: np.ndarray,
@@ -774,6 +776,7 @@ def _dispatch_batch_pair_usability_corr_uncached(
             result = batch_pair_usability_corr_cuda(y, operand_matrix, pair_a, pair_b, form_ids)
             return result, "cuda"
         except Exception as exc:
+            reraise_oom(exc)
             log_throttle(
                 logger, "batch_pair_usability_corr_cuda_failed", logging.WARNING,
                 "batch_pair_usability_corr: CUDA backend failed (%s: %s) -- falling back to CPU.",

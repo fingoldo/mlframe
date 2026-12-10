@@ -37,6 +37,7 @@ from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 from mlframe.feature_selection.filters._fe_frame_device_store import device_block, select_columns
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,7 @@ def _resident_baseline_available() -> bool:
     return True
 
 
+@oom_resilient
 def resident_raw_baseline_mi(
     mat: np.ndarray,
     y: Any,
@@ -167,5 +169,6 @@ def resident_raw_baseline_mi(
             del Xd
         return out
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "_resident_raw_mi.gpu_failed", logging.WARNING, "resident_raw_baseline_mi: GPU path failed (%s); host fallback", _exc)
         return None

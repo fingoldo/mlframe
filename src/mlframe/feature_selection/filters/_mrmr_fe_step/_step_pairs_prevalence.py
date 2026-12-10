@@ -14,6 +14,7 @@ from .._fe_family_timing import fe_timed
 
 from mlframe.utils.env_flags import env_int
 from mlframe.utils.log_throttle import log_throttle
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -58,6 +59,7 @@ def _host_free_bytes_safe() -> int:
         return 0
 
 
+@oom_resilient
 def _resident_cand(codes):
     """Upload an ALREADY-BINNED host int64 candidate column ONCE and return the RESIDENT cupy codes, routed
     through the content-keyed resident cache so the SAME content the gate / earlier scorers already uploaded
@@ -67,6 +69,7 @@ def _resident_cand(codes):
         from .._fe_resident_operands import resident_code_operand
         return resident_code_operand(np.asarray(codes).ravel(), "cmi_cand_x")
     except Exception as e:
+        reraise_oom(e)
         logger.debug("_resident_cand: resident-operand cache upload failed, returning the host codes unchanged: %s", e)
         return codes
 

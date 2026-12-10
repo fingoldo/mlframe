@@ -11,10 +11,12 @@ import os
 import numpy as np
 
 from ._fe_usability_signal import _crit_np_dtype
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters._conditional_gate_fe")
 
 
+@oom_resilient
 def _gate_cands_resident() -> bool:
     """Whether the SCORED gate / row-argmax candidate float is uploaded ONCE and its resident cupy handle threaded
     through the marginal MI + the 12-perm null - so the candidate never re-crosses H2D at the ``_mi_classif_batch``
@@ -30,6 +32,7 @@ def _gate_cands_resident() -> bool:
         return bool(fe_gpu_strict_resident_enabled()) and bool(_cmi_gpu_enabled())
     except Exception as _flag_exc:
         # fallback: the GPU-strict flag probe is False on CPU-only hosts, so resident candidates stay disabled.
+        reraise_oom(_flag_exc)
         logger.debug("gate GPU-strict-resident flag probe failed (%s); resident candidates disabled.", _flag_exc)
         return False
 

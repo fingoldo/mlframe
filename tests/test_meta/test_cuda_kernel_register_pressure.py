@@ -483,6 +483,16 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel_mi_from_classes",
         ("int64",),
     ),
+    "cell_validity_gpu.partials": (
+        "mlframe.feature_selection.filters._cell_validity_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
+    "cell_validity_gpu.finish": (
+        "mlframe.feature_selection.filters._cell_validity_gpu",
+        "kernel_finish",
+        ("float32", "float64"),
+    ),
     "pairs_analytic_gpu.minmax_i8": (
         "mlframe.feature_selection.filters._feature_engineering_pairs._pairs_analytic_gpu",
         "kernel_minmax",

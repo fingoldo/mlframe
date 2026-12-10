@@ -26,6 +26,7 @@ from ._fast_host_ops import count_distinct_int
 from ._lazy_host_codes import LazyHostCodes, host_as, length_of
 from ._fe_raw_redundancy_helpers import _excess_and_floor, _recipe_subexprs, _subexpr_continuous
 from types import SimpleNamespace as _SimpleNamespace
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -40,6 +41,7 @@ _BINS = 10
 _SUPPORT_FRAG_DIVISOR = 5
 
 
+@oom_resilient
 def build_raw_redundancy_anchors(
     *,
     data: np.ndarray,
@@ -80,6 +82,7 @@ def build_raw_redundancy_anchors(
             return resident_code_operand(np.asarray(_codes).ravel(), "cmi_cand_x")
         except Exception as exc:  # fallback: hot per-candidate path, debug-only; the caller re-uploads host codes
             # Hot per-candidate path: debug-only. Caller re-uploads host codes as before.
+            reraise_oom(exc)
             log_throttle(logger, "raw_redundancy.resident_code_upload", logging.WARNING, "resident code-operand upload failed, falling back to host codes: %s", exc)
             return None
 
@@ -169,6 +172,7 @@ def build_raw_redundancy_anchors(
     )
 
 
+@oom_resilient
 def _build_raw_redundancy_step1_def_dev_cont(_gate_resident):
     """Step 1 of build_raw_redundancy_anchors: lines starting at ``def _dev_from_cont(_vals, _eng_card_local: int) -> Any:``."""
     def _dev_from_cont(_vals, _eng_card_local: int) -> Any:
@@ -185,6 +189,7 @@ def _build_raw_redundancy_step1_def_dev_cont(_gate_resident):
             return _quantile_bin_gpu_resident(_v, int(_eng_card_local))
         except Exception as exc:
             # Hot per-candidate path: debug-only. Caller falls back to host _quantile_bin codes.
+            reraise_oom(exc)
             log_throttle(logger, "raw_redundancy.resident_quantile_bin", logging.WARNING, "GPU-resident quantile-bin failed, falling back to host binning: %s", exc)
             return None
 
@@ -203,6 +208,7 @@ def _build_raw_redundancy_step1_def_dev_cont(_gate_resident):
             _dev = apply_unary_binary_gpu_resident(_r, _raw_X)
             return None if _dev is None else _quantile_bin_device(_dev, int(_eng_card_local))
         except Exception as exc:
+            reraise_oom(exc)
             logger.warning("device sub-expression replay + binning failed, falling back to the host replay: %s", exc)
             return None
 
@@ -292,6 +298,7 @@ def _build_raw_redundancy_step3_def_raw_marginal(_raw_marg_cache, cols, _raw_cod
     return _raw_marginal
 
 
+@oom_resilient
 def _build_raw_redundancy_step4_def_join_dev():
     """Step 4 of build_raw_redundancy_anchors: lines starting at ``def _join_dev(*dev_codes):``."""
     def _join_dev(*dev_codes):
@@ -304,6 +311,7 @@ def _build_raw_redundancy_step4_def_join_dev():
             return _renumber_joint_gpu(*dev_codes)[0]
         except Exception as exc:
             # Hot per-candidate path: debug-only. Caller falls back to host-side join.
+            reraise_oom(exc)
             log_throttle(logger, "raw_redundancy.device_join", logging.WARNING, "device-resident conditioning-support join failed, falling back to host join: %s", exc)
             return None
     return _join_dev

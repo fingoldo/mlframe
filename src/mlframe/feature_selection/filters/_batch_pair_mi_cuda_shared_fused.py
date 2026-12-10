@@ -45,6 +45,7 @@ import threading
 from typing import Optional, Any
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from numba import njit, prange
 from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
@@ -458,7 +459,7 @@ def _launch_pairs(
     # neighbouring threads n_features elements apart; 100000 rows, 2000 pairs: 173 ms -> 45 ms end to end). The gather happens on the HOST, so only the referenced columns cross the bus.
     used, inverse = np.unique(np.concatenate([pair_a, pair_b]), return_inverse=True)
     if gather_on_host:
-        d_rows = _widen_on_device(_cp, _host_codes_for_upload(np.ascontiguousarray(factors_data[:, used])))
+        d_rows = _widen_on_device(_cp, _host_codes_for_upload(take_columns(factors_data, used)))
         d_factors = _cp.ascontiguousarray(d_rows.T)
     else:
         d_rows = _widen_on_device(_cp, _host_codes_for_upload(factors_data))

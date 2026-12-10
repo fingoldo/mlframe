@@ -30,6 +30,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
 from mlframe.feature_selection.filters._permutation_null_joint_kernel import perm_joint_counts
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
@@ -170,6 +171,7 @@ def pooled_gain_floor_perms_cupy(scaled_flat: np.ndarray, offsets: np.ndarray, j
     return np.asarray(cp.asnumpy(d_best))
 
 
+@oom_resilient
 def gen_target_shuffles_cupy(y_codes: np.ndarray, nperm: int, dtype: type, random_seed: Optional[int]) -> object:
     """The ``(nperm, n)`` device target shuffles: one launch of the sort-free Feistel generator (``_permutation_shuffle_cuda``), or, with ``MLFRAME_SHUFFLE_GEN=sort``, the argsort of random keys of
     :func:`gen_target_shuffles_cupy_sorted`. The thrust argsort holds the GIL for nine tenths of its 40 to 125 ms and stalls every other lane of the fit; the kernel is asynchronous. ``None`` on a device
@@ -187,10 +189,12 @@ def gen_target_shuffles_cupy(y_codes: np.ndarray, nperm: int, dtype: type, rando
         d_y = cp.asarray(np.ascontiguousarray(y_codes).astype(dtype, copy=False))  # one tiny (n,) upload
         return shuffled_rows(cp, d_y, int(nperm), seed)
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "permnull_resident.shufflegen_failed", logging.WARNING, "device-resident shuffle-gen failed (%s), using the host shuffle-gen", e)
         return None
 
 
+@oom_resilient
 def gen_target_shuffles_cupy_sorted(y_codes: np.ndarray, nperm: int, dtype: type, random_seed: Optional[int]) -> object:
     """Generate the ``(nperm, n)`` target-shuffle matrix ON the device (argsort of random keys) and return it
     as a CUPY array, fed DIRECTLY into :func:`pooled_gain_floor_perms_cupy` (whose ``cp.asarray`` is a no-op on
@@ -225,5 +229,6 @@ def gen_target_shuffles_cupy_sorted(y_codes: np.ndarray, nperm: int, dtype: type
         del order
         return out
     except Exception as e:
+        reraise_oom(e)
         log_throttle(logger, "permnull_resident.shufflegen_failed", logging.WARNING, "device-resident shuffle-gen failed (%s), using the host shuffle-gen", e)
         return None

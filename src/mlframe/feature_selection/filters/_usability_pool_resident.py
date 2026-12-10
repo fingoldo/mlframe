@@ -61,6 +61,7 @@ from typing import Any, Optional, Sequence
 import numpy as np
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,7 @@ def _write_combo_chunk_mi(cand, live_d, col_major, nbins, ky_w, h_y, k_y, d_y, d
         mi_table_d[start:stop] = cp.asarray(np.where(cp.asnumpy(live_d), mi_h, -1.0))
 
 
+@oom_resilient
 def score_pair_combos_table_resident(
     operands: Sequence[tuple],
     y_codes: np.ndarray,
@@ -257,5 +259,6 @@ def score_pair_combos_table_resident(
         out[:] = cp.asnumpy(mi_table_d)
         return out.reshape(npairs, nc)
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(logger, "_usability_pool_resident.table_resident", logging.WARNING, "score_pair_combos_table_resident: GPU path failed (%s); host fallback", _exc)
         return None

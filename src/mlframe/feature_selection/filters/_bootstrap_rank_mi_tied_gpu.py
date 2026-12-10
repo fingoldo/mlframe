@@ -29,6 +29,7 @@ from ._raw_module_cache import RawModuleCache
 from ._bootstrap_rank_mi_gpu import _SWEEP_ROWS
 from typing import Any
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -328,6 +329,7 @@ def _ranks_on_device(cp: Any, rk: Any, local: np.ndarray, on_device: bool) -> An
     return upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
 
 
+@oom_resilient
 def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn: Any, source: "np.ndarray | None" = None) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray]]":
     """``(mi (B, k), done (k,), ok (k,))`` for the float32 matrix given as raw bits ``(n, k)``: the columns with repeated values and at most ``MAX_LEVELS`` levels are
     scored by the device counting sort (``done``), ``ok`` marks the finite columns. ``rank_fn(bits_block) -> (rk, n_levels, ok)`` gives the host dense ranks of a block of
@@ -406,6 +408,7 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
             mi[:, cols] = cp.asnumpy(res)
             done[cols] = True
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device tied replicate MI failed (%s: %s); using the host walk", type(exc).__name__, exc)
         return None
     if not done.any():

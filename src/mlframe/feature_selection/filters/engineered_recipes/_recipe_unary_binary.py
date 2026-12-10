@@ -23,6 +23,7 @@ from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_
 from ._recipe_core import EngineeredRecipe
 from ._recipe_extract import _extract_column
 from mlframe.feature_selection.filters._device_sort_safe import device_percentile  # thrust aborts the process on a short pool
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ def _cached_binary_transformations(preset: str) -> "dict[str, Callable]":
     return cast("dict[str, Callable]", create_binary_transformations(preset=preset))
 
 
+@oom_resilient
 def _device_fit_edges(values: Any, method: str, nbins: int) -> "np.ndarray | None":
     """Fit-time bin edges of ``values`` computed on the device when it is a device-backed lazy column (the continuous values never cross to the host);
     ``None`` for a host array or on any device fault, so the host formulation runs. Same linear-interpolation quantiles / min-max grid as the host."""
@@ -61,6 +63,7 @@ def _device_fit_edges(values: Any, method: str, nbins: int) -> "np.ndarray | Non
         lo, hi = (float(v) for v in cp.stack([finite.min(), finite.max()]).get())
         return np.linspace(lo, hi, nbins + 1)
     except Exception as e:  # fallback: the device edge path needs cupy; host values are used when it is absent or fails
+        reraise_oom(e)
         logger.debug("device fit-edge computation failed, using the host values: %s", e)
         return None
 

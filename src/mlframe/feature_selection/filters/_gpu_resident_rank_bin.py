@@ -48,6 +48,7 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -302,6 +303,7 @@ def plugin_mi_classif_batch_rank_cuda_resident(
     return np.asarray(np.concatenate(parts))
 
 
+@oom_resilient
 def _plugin_mi_classif_batch_rank_block(
     X_gpu: Any, y_gpu: Any, n_bins: int = 20, *, y_min: int | None = None, n_classes: int | None = None,
 ) -> Optional[np.ndarray]:
@@ -351,6 +353,7 @@ def _plugin_mi_classif_batch_rank_block(
         mi = binned_mi_from_codes_gpu(codes, yg, kx_per_col=[int(n_bins)] * k, ky=int(n_classes), codes_trusted=True)
         return np.asarray(mi)
     except Exception as _exc:
+        reraise_oom(_exc)
         log_throttle(
             logger,
             "gpu_rank_bin.plugin_mi_failed",

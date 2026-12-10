@@ -19,7 +19,7 @@ def first_block(cp: Any, n_rows: int, n_cols: int, itemsize: int, multiple: int)
     from ._device_budget import fit_items
     from ._device_sort_safe import device_room
 
-    return fit_items(device_room(cp), int(n_rows) * int(itemsize) * int(multiple), int(n_cols), slack=5.0)
+    return fit_items(device_room(cp), int(n_rows) * int(itemsize) * int(multiple), int(n_cols), slack=2.0)
 
 
 def run_column_blocks(cp: Any, n_cols: int, block: int, work: Callable[[int, int], Any]) -> List[Any]:

@@ -42,3 +42,30 @@ def test_device_block_equals_host_and_twin():
         assert twin[2] == pytest.approx(mi[j], rel=1e-9, abs=1e-12), j
         assert twin[0] == pytest.approx(lo[j], rel=1e-12, abs=1e-12) and twin[1] == pytest.approx(hi[j], rel=1e-12, abs=1e-12)
         assert (grid.size > 0) == (hi[j] > lo[j])
+
+
+def test_oom_retries_a_narrower_block_on_the_device(monkeypatch):
+    """A block that hits the pool limit is retried with half the columns, and the result equals the unconstrained one."""
+    from mlframe.feature_selection.filters import _parity_prep_gpu as mod
+    from mlframe.feature_selection.filters._orthogonal_univariate_fe import _heldout_gate_gpu as gate
+
+    rng = np.random.default_rng(1)
+    n = 5000
+    cols = [rng.standard_normal(n).astype(np.float32) for _ in range(6)]
+    yc = (cols[0] > 0).astype(np.int64)
+    want = mod.parity_prep_block(cols, yc)
+    real = gate._sorted_keys
+    calls = []
+
+    def flaky(cpx, block, ycls):
+        """The real sort, but a block wider than two columns hits the pool limit."""
+        calls.append(int(block.shape[0]))
+        if block.shape[0] > 2:
+            raise cpx.cuda.memory.OutOfMemoryError(1, 1)
+        return real(cpx, block, ycls)
+
+    monkeypatch.setattr(gate, "_sorted_keys", flaky)
+    got = mod.parity_prep_block(cols, yc)
+    assert got is not None and max(calls) > 2 and calls[-1] <= 2
+    for a, b in zip(want, got):
+        assert np.array_equal(a, b)

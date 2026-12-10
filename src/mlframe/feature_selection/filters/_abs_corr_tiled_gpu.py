@@ -29,10 +29,18 @@ extern "C" __global__ void abs_corr_tiled(const {REAL}* __restrict__ cand, const
     {ACC} scc = 0.0, scy = 0.0;
     if (col < m) {
         const {ACC} muc = ({ACC})mu[col];
-        for (long long i = start + ly; i < stop; i += 8) {
-            const {ACC} d = ({ACC})cand[i * (long long)m + col] - muc;
-            scc += d * d;
-            scy += d * ({ACC})yc[i];
+        // the multiply-adds run in the element type over groups of 16 rows of the lane and join the double sums once per group: the card's double-precision rate is a thirtysecond of its single rate, and
+        // the per-element double multiply-adds (not the memory) bounded the kernel at 28 GB/s of 112; the centring is exact in the element type for values near their mean and the group sums are short
+        for (long long i = start + ly; i < stop;) {
+            {REAL} gc = 0, gy = 0;
+            const {REAL} mur = ({REAL})muc;
+            for (int g = 0; g < 16 && i < stop; ++g, i += 8) {
+                const {REAL} d = cand[i * (long long)m + col] - mur;
+                gc += d * d;
+                gy += d * yc[i];
+            }
+            scc += ({ACC})gc;
+            scy += ({ACC})gy;
         }
     }
     sh_cc[ly][threadIdx.x] = scc; sh_cy[ly][threadIdx.x] = scy;
@@ -46,7 +54,7 @@ extern "C" __global__ void abs_corr_tiled(const {REAL}* __restrict__ cand, const
 }
 """)
 
-_MODULES_BY_REAL = {"double": RawModuleCache(_SRC.replace("{REAL}", "double")), "float": RawModuleCache(_SRC.replace("{REAL}", "float"))}
+_MODULES_BY_REAL = {"double": RawModuleCache(_SRC.replace("{REAL}", "double")), "float": RawModuleCache(_SRC.replace("{REAL}", "float"))}  # double input: the group sums are double too, so that form is the exact one
 _ROWS_PER_CHUNK = 8192
 MIN_COLUMNS = 32
 

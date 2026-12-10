@@ -22,6 +22,7 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 from mlframe.utils.log_throttle import log_throttle
 
 from ._device_sort_safe import device_room
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -508,6 +509,7 @@ def _build_family(cp: Any, devs: "list", y: np.ndarray, n_y: int) -> Any:
         return _ChunkedFamily(cp, devs, y, n_y)
 
 
+@oom_resilient
 def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alpha: float, n_perm: int, seed: int, decide: "Optional[Sequence[bool]]" = None) -> "Optional[list]":
     """Family-wise pass flags of resident device batches (see ``family_pass_batches``), or ``None`` when the device path does not apply. ``decide`` limits the exact test to the batches whose flag is read."""
     merged = _merged_device_codes(batches)
@@ -573,5 +575,6 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         log_throttle(logger, "_family_maxt_gate_device.not_applicable", logging.WARNING, "device family gate does not apply (%s); the host gate runs", exc)
         return None
     except Exception as exc:  # any device failure: the host gate gives the decisions
+        reraise_oom(exc)
         logger.warning("device family gate failed (%s: %s); the host gate runs", type(exc).__name__, exc)
         return None

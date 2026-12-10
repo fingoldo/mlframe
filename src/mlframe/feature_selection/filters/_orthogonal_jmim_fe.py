@@ -111,6 +111,7 @@ from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from ._oom_retry import oom_resilient, reraise_oom
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
@@ -204,6 +205,7 @@ def _bin_columns(
         ks.append(max(1, k))
     return bins, ks, names
 
+@oom_resilient
 def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
     """``(K,)`` JMIM scores on the device: for every reference ``z`` the plug-in ``I((x, z); y) = H(x, z) + H(y) - H(x, z, y)`` of all candidates from the
     batched per-column joint entropies, clipped at 0 like ``_joint_mi_3d_njit``, and the minimum over the references (the host loop's early exit at 0 is
@@ -270,6 +272,7 @@ def _jmim_scores_device(eng_bins, eng_ks, y_bin, K_y: int, sel_bins, sel_ks):
         del held_x
         return np.asarray(cp.asnumpy(out), dtype=np.float64)  # Intentional float64: score statistic
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "_orthogonal_jmim_fe.except_230", logging.WARNING, "device JMIM not used (%s: %s); host loop", type(exc).__name__, exc)
         return None
 

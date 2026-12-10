@@ -30,6 +30,7 @@ from ._kernel_types import render
 from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +162,7 @@ def _slice_counts(cols_rows: Any, c0: int, block: int, resident: bool, packed: b
 
 
 @device_exclusive
+@oom_resilient
 def tail_dependence_columns_device(cols_rows: Any, v: np.ndarray, q: float) -> Optional[np.ndarray]:
     """Floored tail dependence of every row of ``cols_rows`` ``(k, n)`` against the rank-uniformised target ``v``, as the host kernel gives it; ``None`` when the device cannot take it.
 
@@ -196,6 +198,7 @@ def tail_dependence_columns_device(cols_rows: Any, v: np.ndarray, q: float) -> O
         best = np.where(up > low, up, low)
         return np.asarray(np.where(best > 0.0, best, 0.0), dtype=np.float64)  # Intentional float64: statistic output kept f64
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "tail_dependence_gpu.failed", logging.WARNING, "device tail dependence failed (%s: %s); the host kernel scores the columns", type(exc).__name__, exc)
         return None
 

@@ -50,6 +50,7 @@ import numpy as np
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._lazy_host_codes import shape_of
 from mlframe.feature_selection.filters._device_sort_safe import device_argsort, device_sort  # noqa: F401  (thrust aborts the process on a short pool)
+from ._oom_retry import oom_resilient, reraise_oom
 
 # Per-shuffle working-set budget: the largest intermediate is the (pb * n_pairs * n) int64 flat-joint-index
 # array. We tile over perms so ``pb * n_pairs * n * 8`` bytes stays well inside a 4GB card. Below ~24M cells
@@ -94,6 +95,7 @@ def _joint_code_entropies(cp: Any, cls_x: Any, max_joint: int, inv_n: float) -> 
     return h_x
 
 
+@oom_resilient
 def pooled_pair_permutation_null_joint_mi_floor_cupy(
     factors_data: np.ndarray,
     pair_a: np.ndarray,
@@ -209,6 +211,7 @@ def pooled_pair_permutation_null_joint_mi_floor_cupy(
         maxes = cp.asnumpy(d_maxes)  # ONLY (nperm,) crosses back to host
         return float(np.quantile(maxes, float(quantile)))
     except Exception as exc:
+        reraise_oom(exc)
         if _is_cupy_out_of_memory(exc):
             # Recoverable: an out-of-memory error leaves the context healthy. Empty the pool and send THIS call to the exact CPU floor; the next call may fit (tripping the breaker sent every later floor of the
             # process to the CPU: measured in a profiled 100000 x 100 fit, 693 MB refused under a 2.58 GB pool limit).

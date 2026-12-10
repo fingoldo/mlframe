@@ -18,6 +18,7 @@ from .._device_budget import fit_items
 from .._device_sort_safe import releases_cached_blocks
 
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ def edge_codes_block_device(cp: Any, xd: Any, edges_padded: np.ndarray, dt: Any)
 
 
 @releases_cached_blocks
+@oom_resilient
 def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any) -> "Optional[np.ndarray]":
     """The ``(n, k)`` codes of the finite float32 matrix ``arr`` against the inner edges of each column (``searchsorted(edges, x, side="right")``: the number of edges not above the value), as the host
     kernel ``_searchsorted_2d_right_njit_parallel`` gives them, computed per column block on the device; ``None`` when the device cannot take it (not float32, no device, no room)."""
@@ -108,6 +110,7 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
             out[:, j0:j1] = cp.ascontiguousarray(codes.T).get()
         return out
     except Exception as exc:  # no device / out of memory: the host kernel answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "partition_codes_gpu_unavailable", logging.WARNING, "device edge codes unavailable (%s: %s); the host kernel runs", type(exc).__name__, exc)
