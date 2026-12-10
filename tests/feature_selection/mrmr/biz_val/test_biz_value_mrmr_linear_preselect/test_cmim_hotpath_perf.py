@@ -70,7 +70,7 @@ SEEDS = (1, 7, 13, 42, 101)
 # Pinned PRE-OPT baseline reference values (n=2500, p_eng=20, seed=0,
 # n_bins=10, raw_X redundancy default). Captured 2026-06-01 before the
 # Layer 84 factorize-pack + cached-yz optimization. See
-# ``profiling/bench_cmim_l84.py`` for the capture script.
+# ``src/mlframe/feature_selection/_benchmarks/bench_cmim_l84.py`` for the capture script.
 PRE_OPT_REFERENCE_SCORES = np.array(
     [
         0.19235580927945716,
@@ -228,7 +228,7 @@ class TestCmimSpeedupVsBaseline:
                 f"CMIM post-opt mean {elapsed_ms:.2f} ms is "
                 f"{speedup:.2f}x vs pre-opt {PRE_OPT_REFERENCE_MS:.1f} ms "
                 f"-- post-opt path actively SLOWER (likely a real "
-                f"regression). Re-run profiling/bench_cmim_l84.py to confirm."
+                f"regression). Re-run src/mlframe/feature_selection/_benchmarks/bench_cmim_l84.py to confirm."
             )
         if speedup < 1.5:
             if running_under_xdist():
@@ -240,7 +240,7 @@ class TestCmimSpeedupVsBaseline:
                 f"{elapsed_ms:.2f} ms vs {PRE_OPT_REFERENCE_MS:.1f} ms = "
                 f"{speedup:.2f}x. Soft sensor: post-opt didn't regress "
                 f"(>= 0.7x) but the dev-box 1.5x ratio doesn't generalise. "
-                f"Re-run profiling/bench_cmim_l84.py on the target host to "
+                f"Re-run src/mlframe/feature_selection/_benchmarks/bench_cmim_l84.py on the target host to "
                 f"investigate before promoting back to hard-fail.",
                 gap_closed=speedup >= 1.5,
             )

@@ -603,7 +603,7 @@ version = {attr = "mlframe.version.__version__"}
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["mlframe*"]
-exclude = ["tests*", "legacy*", "benchmarks*", "profiling*", "docs*", "scripts*", "*._benchmarks", "*._benchmarks.*"]
+exclude = ["tests*", "legacy*", "docs*", "scripts*", "*._benchmarks", "*._benchmarks.*"]
 
 # Static data files shipped with the wheel (if any).
 [tool.setuptools.package-data]
@@ -632,7 +632,7 @@ pythonpath = ["src"]
 # long as this addopts line existed. Confirmed live: CI's own logs show "CovDisabledWarning: Coverage
 # disabled via --no-cov switch!" on every run, and codecov.io showed 0% the entire time regardless of
 # the (separately real, separately fixed) cancelled-run and file/files-typo issues.
-addopts = "-ra -s --strict-markers --strict-config --timeout=900 --instafail --ignore=legacy --ignore=benchmarks --ignore=profiling --dist loadgroup -p no:anyio -p no:asyncio --durations=200 -p no:cacheprovider"
+addopts = "-ra -s --strict-markers --strict-config --timeout=900 --instafail --ignore=legacy --dist loadgroup -p no:anyio -p no:asyncio --durations=200 -p no:cacheprovider"
 xfail_strict = true
 doctest_optionflags = "NORMALIZE_WHITESPACE ELLIPSIS"
 markers = [
@@ -709,7 +709,6 @@ omit = [
     # harnesses saved in-package for manual use (CLAUDE.md convention), never meant to run
     # under the test suite.
     "*/_benchmarks/*",
-    "profiling/*",
     "*/__pycache__/*",
     "*/site-packages/*",
     ".venv/*",
@@ -785,7 +784,7 @@ ignore-words-list = "nd,hist,te,ith,ba,thi,fpr,tre,strat,ser,clen,fo,anc,mis,als
 # relative paths too, not just POSIX ones.
 exclude = [
     "(.*[\\/])?tests[\\/].*", "(.*[\\/])?scripts[\\/].*", "(.*[\\/])?legacy[\\/].*",
-    "(.*[\\/])?benchmarks[\\/].*", "(.*[\\/])?_benchmarks[\\/].*", "(.*[\\/])?profiling[\\/].*",
+    "(.*[\\/])?_benchmarks[\\/].*",
     "(.*[\\/])?\\.venv[\\/].*", "(.*[\\/])?build[\\/].*", "(.*[\\/])?dist[\\/].*", "(.*[\\/])?\\.claude[\\/].*",
     # CI's deptry-install-command (see this repo's ci.yml lint-blocking job) `git clone`s pyutilz
     # into a sibling ./pyutilz directory (it's not yet on PyPI) so it can install-from-local-path
@@ -807,7 +806,7 @@ ignore-init-method = true
 ignore-init-module = true
 ignore-magic = true
 ignore-private = true
-exclude = ["tests", "scripts", "docs", "build", "dist", "**/_benchmarks/**", "**/benchmarks/**"]
+exclude = ["tests", "scripts", "docs", "build", "dist", "**/_benchmarks/**"]
 verbose = 1
 
 # ---------------------------------------------------------------------------
@@ -868,7 +867,7 @@ DEP002 = [
     "codespell", "deptry", "interrogate", "vulture", "yamllint",  # invoked by pre-commit hooks as `python -m ...`, never imported
     "pillow", "setuptools", "tornado", "aiohttp", "cryptography", "starlette", "werkzeug", "virtualenv", "multidict", "urllib3",
     "pycddlib-standalone",  # the non-win32 twin of the win32-only `pycddlib` (same `cdd` module); on Windows it is never installed, so deptry cannot map it to its module
-    "statsmodels",  # the [stats] extra is for users and benchmarks/bench_robust_linres_1M.py; src/ computes ACF with numpy since statsmodels' import broke under pandas 3
+    "statsmodels",  # the [stats] extra is for users and src/mlframe/_benchmarks/bench_robust_linres_1M.py; src/ computes ACF with numpy since statsmodels' import broke under pandas 3
 ]
 
 # DEP001 (import missing from declared deps): genuinely optional third-party libs behind
@@ -993,9 +992,11 @@ exclude = '''
 [tool.ruff]
 extend = "$PY_CI_SHARED_DIR/configs/ruff-base.toml"
 target-version = "py39"
-exclude = ["tests", "scripts", "profiling", ".git", "__pycache__", "build", "dist", "legacy"]
+exclude = ["tests", "scripts", ".git", "__pycache__", "build", "dist", "legacy"]
 
 [tool.ruff.lint]
+# Vulture's `# noqa: V201` markers are not ruff rule codes; declaring the V family external keeps RUF102 quiet.
+external = ["V"]
 extend-select = [
     "PD002",  # pandas inplace=True: real correctness footgun (silently no-ops on a view/copy in some
               # pandas versions/configs). Added 2026-07-18; triaged to 0 findings -- every genuine
@@ -1096,7 +1097,53 @@ max-complexity = 25
 # tuples where only one half is used), G004 (f-string in a plain logger call, not the hot-path
 # %-formatting concern this rule targets in production code): all script-local style, not bugs.
 "src/mlframe/**/_benchmarks/**" = ["T201", "B023", "N811", "N812", "N814", "N999", "PERF401", "PERF402", "PERF403", "PERF203", "PERF102", "DTZ005", "E741", "B008", "RUF059", "G004"]
-"benchmarks/**" = ["T201", "B023", "N811", "N812", "N814", "N999", "PERF401", "PERF402", "PERF403", "PERF203", "PERF102", "DTZ005", "E741", "B008", "RUF059", "G004"]
+# Moved here from the top-level profiling/ and benchmarks/ trees (2026-12-11), where ruff never looked; the findings below existed before the move.
+# Listed per file so the rest of every _benchmarks tree stays under the full rule set; delete an entry when its file is cleaned.
+"src/mlframe/_benchmarks/profiling/aggregate_prof.py" = ["B007", "F401"]
+"src/mlframe/_benchmarks/profiling/bench_helpers.py" = ["B007"]
+"src/mlframe/_benchmarks/profiling/bench_metadata_save.py" = ["F401", "F841"]
+"src/mlframe/_benchmarks/profiling/bench_polars_largestring_cb_xgb.py" = ["F401"]
+"src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py" = ["F401", "RUF100"]
+"src/mlframe/_benchmarks/profiling/fuzz_aggprofile.py" = ["F841"]
+"src/mlframe/_benchmarks/profiling/profile_fuzz_chains.py" = ["B007", "E731", "RUF100"]
+"src/mlframe/_benchmarks/profiling/profile_numaggs_iter73.py" = ["F401"]
+"src/mlframe/_benchmarks/profiling/profile_one_combo.py" = ["RUF100"]
+"src/mlframe/_benchmarks/profiling/repro_catboost_arrow_string.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_batch_mi_scratch_reuse.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_cat_joint_mi.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_cuda_perm_variants.py" = ["F401", "RUF005"]
+"src/mlframe/feature_selection/_benchmarks/bench_cupy_d2h_narrow.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_disc_fcontig.py" = ["RUF046"]
+"src/mlframe/feature_selection/_benchmarks/bench_fe_shortlist_transforms.py" = ["F401", "F841"]
+"src/mlframe/feature_selection/_benchmarks/bench_hinge_fwl_rank1.py" = ["F401", "RUF005"]
+"src/mlframe/feature_selection/_benchmarks/bench_ice_kernel_parallel_vs_serial.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_interaction_information_routing.py" = ["RUF100"]
+"src/mlframe/feature_selection/_benchmarks/bench_iterative_stratification_njit.py" = ["N813"]
+"src/mlframe/feature_selection/_benchmarks/bench_numba_parallel.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_numba_parallel_round2.py" = ["F401", "RUF100"]
+"src/mlframe/feature_selection/_benchmarks/bench_pack_g_watchdog_overhead.py" = ["F841"]
+"src/mlframe/feature_selection/_benchmarks/bench_parallel_discovery_diag.py" = ["F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_polynom_fe_default_flip.py" = ["UP034"]
+"src/mlframe/feature_selection/_benchmarks/bench_polynom_optimizers.py" = ["E731", "F401"]
+"src/mlframe/feature_selection/_benchmarks/bench_refine_peak_batched.py" = ["B007", "RUF046"]
+"src/mlframe/feature_selection/_benchmarks/bench_warmstart_probe.py" = ["B007"]
+"src/mlframe/feature_selection/_benchmarks/mrmr_scene_profile.py" = ["F401", "RUF100"]
+"src/mlframe/feature_selection/_benchmarks/rfecv_scene_profile.py" = ["F401", "RUF100"]
+"src/mlframe/metrics/_benchmarks/bench_grouped_aucs_parallel.py" = ["RUF100"]
+"src/mlframe/metrics/_benchmarks/bench_multiclass_error_parallel.py" = ["RUF100"]
+"src/mlframe/metrics/_benchmarks/bench_regression_metrics.py" = ["F401"]
+"src/mlframe/metrics/_benchmarks/profile_calibration_report.py" = ["F401", "F841"]
+"src/mlframe/metrics/_benchmarks/profile_metrics_blocks.py" = ["DTZ001", "F401"]
+"src/mlframe/reporting/_benchmarks/bench_ranking_summary.py" = ["F401"]
+"src/mlframe/reporting/_benchmarks/profile_report_surface_iter72.py" = ["F401"]
+"src/mlframe/reporting/_benchmarks/render_every_chart.py" = ["RUF100"]
+"src/mlframe/training/neural/_benchmarks/bench_drift_fi_vs_model_harm.py" = ["F401"]
+"src/mlframe/training/neural/_benchmarks/bench_mlp_fi_methods.py" = ["F401", "RUF100"]
+"src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_classification.py" = ["F401"]
+"src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_nonlinear.py" = ["F401"]
+"src/mlframe/training/neural/_benchmarks/bench_torch_dataset_concurrency.py" = ["B007", "F401"]
+"src/mlframe/training/neural/_benchmarks/bench_transformer_row_attention.py" = ["F821"]
+"src/mlframe/training/neural/_benchmarks/profile_training.py" = ["DTZ001", "F401"]
 # Vendored third-party model code -- left at upstream shape.
 "src/mlframe/feature_selection/filters/_vendored/**" = ["T201", "A001", "A002", "N801"]
 # numba @njit kernels: verbose-gated diagnostic prints inside nopython-mode functions cannot use the
@@ -1143,6 +1190,34 @@ ignore_errors = true
 # still compiled, linted and covered by the dead-code scan; annotating a few hundred dict-of-lists accumulators in throwaway scripts is not worth the churn.
 [[tool.mypy.overrides]]
 module = "mlframe.feature_selection._benchmarks.nbins_strategy.*"
+ignore_errors = true
+
+# Developer scripts moved from the top-level profiling/ tree in 2026-12, where mypy never looked: their type errors (untyped result accumulators, loose dict values) predate the move.
+[[tool.mypy.overrides]]
+module = [
+    "mlframe.feature_selection._benchmarks.bench_binned_numeric_agg_fold_gate",
+    "mlframe.feature_selection._benchmarks.bench_dcd_pair_su_scaling",
+    "mlframe.feature_selection._benchmarks.bench_fe_shortlist_transforms",
+    "mlframe.feature_selection._benchmarks.bench_hinge_fwl_rank1",
+    "mlframe.feature_selection._benchmarks.bench_ice_learn_subsample",
+    "mlframe.feature_selection._benchmarks.bench_ice_only",
+    "mlframe.feature_selection._benchmarks.bench_numba_parallel",
+    "mlframe.feature_selection._benchmarks.bench_numba_parallel_round2",
+    "mlframe.feature_selection._benchmarks.bench_pack_g_watchdog_overhead",
+    "mlframe.feature_selection._benchmarks.bench_perm_kernel_gpu",
+    "mlframe.feature_selection._benchmarks.fe_audit_fixes_profile",
+    "mlframe.feature_selection._benchmarks.mrmr_scene_profile",
+    "mlframe.feature_selection._benchmarks.rfecv_scene_profile",
+    "mlframe.training.neural._benchmarks.bench_drift_fi_vs_model_harm_classification",
+    "mlframe.training.neural._benchmarks.bench_mlp_fi_methods",
+    "mlframe.training.neural._benchmarks.bench_mlp_robustness_sweep",
+    "mlframe.training.neural._benchmarks.bench_mlp_robustness_sweep_classification",
+    "mlframe.training.neural._benchmarks.bench_mlp_robustness_sweep_nonlinear",
+    "mlframe.training.neural._benchmarks.bench_permutation_fi_nn",
+    "mlframe.training.neural._benchmarks.bench_torch_dataset_concurrency",
+    "mlframe.training.neural._benchmarks.bench_transformer_row_attention",
+    "mlframe.training.neural._benchmarks.profile_training",
+]
 ignore_errors = true
 
 # Strict-mode beachhead: mlframe.calibration is the smallest subpackage (5 files, ~1.3 kLOC total)

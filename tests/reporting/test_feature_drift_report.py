@@ -280,7 +280,7 @@ class TestFeatureDriftSensor:
 class TestSklearnToMlframeMlpKwargsTranslator:
     """Coverage for the sklearn-MLP-shape -> mlframe-mlp_kwargs-shape translator.
 
-    The bench (``profiling/bench_mlp_robustness_sweep.py``) produces overrides
+    The bench (``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep.py``) produces overrides
     in sklearn naming (alpha / hidden_layer_sizes / activation); the mlframe
     MLP wrapper consumes a nested ``mlp_kwargs`` shape with different field
     names. The translator must produce that nested shape faithfully so the

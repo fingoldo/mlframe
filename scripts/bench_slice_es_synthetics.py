@@ -239,7 +239,7 @@ def main():
         print(f"  {r['name']:30s} gap={r['gap_pct']:+6.2f}%  p={r['p_value']:.4f}  {sig}")
 
     Path("benchmarks").mkdir(exist_ok=True)
-    out_path = Path("benchmarks/slice_es_synthetic_bench.json")
+    out_path = Path("src/mlframe/_benchmarks/slice_es_synthetic_bench.json")
     out_path.write_text(json.dumps(results, indent=2))
     print(f"\nWritten: {out_path}")
 

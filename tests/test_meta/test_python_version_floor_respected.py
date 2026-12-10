@@ -26,7 +26,7 @@ import pytest
 from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCANNED_ROOTS = ("src/mlframe", "tests", "benchmarks")
+SCANNED_ROOTS = ("src/mlframe", "tests")
 
 # (module name, first version that ships it in the stdlib). Reaching these from the floor needs a fallback.
 NEWER_STDLIB = {"tomllib": "3.11", "graphlib": "3.9"}

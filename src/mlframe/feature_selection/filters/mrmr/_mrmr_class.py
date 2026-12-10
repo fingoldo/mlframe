@@ -1020,7 +1020,7 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         fe_max_polynoms: int = 0,
         fe_print_best_mis_only: bool = True,
         # default-flip evaluation result:
-        # ``profiling/bench_polynom_fe_default_flip.py`` measured on three
+        # ``src/mlframe/feature_selection/_benchmarks/bench_polynom_fe_default_flip.py`` measured on three
         # canonical "polynom-FE should help" scenarios (XOR, saddle,
         # symmetric-linear-plus-interaction): 0 / 3 cleared the >= 20%
         # downstream-LightGBM AUC lift bar; 3 / 3 showed no-harm
@@ -1204,7 +1204,7 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         fe_mi_estimator: str = "plugin",
         # cma_batch is the new default (20.58x faster than
         # optuna, within_1%=1.00 vs all other optimizers on a 12-pair bench).
-        # See profiling/bench_polynom_optimizers.py.
+        # See src/mlframe/feature_selection/_benchmarks/bench_polynom_optimizers.py.
         fe_optimizer: str = "cupy_kernel",
         fe_warm_start: bool = True,
         fe_multi_fidelity: bool = True,

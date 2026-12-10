@@ -350,7 +350,7 @@ def test_worst_k_table_list_valued_embedding_column_does_not_raise():
     ``_pull_columns_at_rows`` used to call ``arr.astype(str)`` on every non-numeric column unconditionally, which
     raises ``ValueError: setting an array element with a sequence`` when the object column holds list/array
     elements instead of scalars -- numpy can't broadcast a list into a fixed-width string array. Surfaced by
-    profiling/bug_hunt_fuzz_chains.py via render_split_error_diagnostics -> worst_k_table on a frame with a
+    src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py via render_split_error_diagnostics -> worst_k_table on a frame with a
     materialized ``emb_0`` embedding column.
     """
     rng = np.random.default_rng(3)

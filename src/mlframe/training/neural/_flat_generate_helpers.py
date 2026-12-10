@@ -322,7 +322,7 @@ def _generate_mlp_every_fit_init_probe(model):
     # "non-zero-std but rank-deficient by construction" case (e.g. a
     # custom init that copies one row across the matrix) is a
     # model-design bug that should be caught at design time, not at
-    # every fit. Bench: profiling/bench_mlp_rank_probe_std_vs_svd.py.
+    # every fit. Bench: src/mlframe/training/neural/_benchmarks/bench_mlp_rank_probe_std_vs_svd.py.
     try:
         _worst_std: float = float("inf")
         _worst_layer_name: str = ""

@@ -144,11 +144,11 @@ def test_every_from_import_resolves():
     from py_ci_shared.unresolved_imports import assert_all_from_imports_resolve
 
     assert_all_from_imports_resolve(
-        # scripts/, profiling/ and benchmarks/ are scanned too. They sit outside `testpaths`, so nothing
+        # scripts/ is scanned too (the former top-level profiling/ and benchmarks/ now live under src/**/_benchmarks and are inside src). They sit outside `testpaths`, so nothing
         # collects them and CI stays green while they rot: a package reorganisation left 9 dead module paths
         # across 23 import sites there, and every one of those reproducibility benchmarks was silently
         # unrunnable -- anyone returning to re-measure a perf claim got a ModuleNotFoundError, not a number.
-        scan_roots=[REPO_ROOT / "src", REPO_ROOT / "tests", REPO_ROOT / "scripts", REPO_ROOT / "profiling", REPO_ROOT / "benchmarks"],
+        scan_roots=[REPO_ROOT / "src", REPO_ROOT / "tests", REPO_ROOT / "scripts"],
         package_roots=[REPO_ROOT / "src"],
         resolvable_prefixes=("mlframe",),
         allowlist=(),
@@ -364,7 +364,7 @@ def test_gpu_timings_synchronize_the_device():
     """
     from py_ci_shared.gpu_timing_sync import assert_no_unsynchronized_gpu_timings
 
-    files = sorted(p for d in ("src", "tests", "benchmarks", "profiling") for p in (REPO_ROOT / d).rglob("*.py"))
+    files = sorted(p for d in ("src", "tests") for p in (REPO_ROOT / d).rglob("*.py"))
     assert len(files) > 1000, f"only {len(files)} files scanned -- the walk lost its subject"
     assert_no_unsynchronized_gpu_timings(files, root=REPO_ROOT, allowlist=frozenset(_GPU_TIMING_NOT_GPU_WORK))
 
@@ -800,10 +800,7 @@ def regenerate_fail_open_baseline() -> None:
 
 
 # Synthetic timestamps for generated benchmark data: naive on purpose, like the user frames they stand in for.
-_TIMEZONE_ALLOWED: dict = {
-    ("profiling/profile_metrics_blocks.py", "DTZ001"): "synthetic naive timestamps for a generated benchmark frame",
-    ("profiling/profile_training.py", "DTZ001"): "synthetic naive timestamps for a generated benchmark frame",
-}
+_TIMEZONE_ALLOWED: dict = {}
 
 
 def test_timezone_honest(monkeypatch, tmp_path):
@@ -821,7 +818,7 @@ def test_timezone_honest(monkeypatch, tmp_path):
         (tmp_path / "configs").mkdir()
         (tmp_path / "configs" / "ruff-base.toml").write_text("", encoding="utf-8")
         monkeypatch.setenv("PY_CI_SHARED_DIR", str(tmp_path))
-    assert_timezone_honest(REPO_ROOT, scan_paths=("src", "profiling", "scripts", "benchmarks"), allowed=_TIMEZONE_ALLOWED)
+    assert_timezone_honest(REPO_ROOT, scan_paths=("src", "scripts"), allowed=_TIMEZONE_ALLOWED)
 
 
 _FUNCTION_LENGTH_BASELINE = Path(__file__).resolve().parent / "_function_length_baseline.json"
@@ -1001,7 +998,7 @@ def test_tests_named_by_audits_exist():
     assert_disposition_tests_exist(files, REPO_ROOT, known=_DISPOSITION_TEST_NAMES_KNOWN, min_files=100)
 
 
-_NON_PRODUCT = "tests/scripts/benchmarks/profiling are not the shipped package; tests have their own blocking twin hook"
+_NON_PRODUCT = "tests/scripts/_benchmarks are not the shipped package; tests have their own blocking twin hook"
 # Every place a blocking gate narrows its scope or lowers its bar, with why. A new narrowing fails until it is
 # written down here; a removed one fails until its entry goes.
 _DECLARED_NARROWINGS: dict[str, str] = {
@@ -1014,7 +1011,7 @@ _DECLARED_NARROWINGS: dict[str, str] = {
     r"pre-commit::black-filtered-blocking::exclude=(^|/)(tests|scripts|legacy)/": _NON_PRODUCT,
     r"pre-commit::bandit-blocking::exclude=(^|/)(tests|scripts|legacy)/": _NON_PRODUCT,
     r"pre-commit::interrogate-blocking::--fail-under=100": "100 is the strictest bar, not a lowered one",
-    r"pre-commit::interrogate-blocking::exclude=(^|/)(tests|scripts|legacy|benchmarks|_benchmarks|profiling)/": _NON_PRODUCT,
+    r"pre-commit::interrogate-blocking::exclude=(^|/)(tests|scripts|legacy|_benchmarks)/": _NON_PRODUCT,
     r"pre-commit::vulture-blocking::--min-confidence=80": "the confidence floor CI's lint-blocking vulture run uses too",
     r"pre-commit::black-filtered-tests-blocking::files=^tests/": "the tests twin of the src hook",
     r"pre-commit::bandit-tests-blocking::files=^tests/": "the tests twin of the src hook",
@@ -1053,9 +1050,7 @@ _DECLARED_NARROWINGS: dict[str, str] = {
     "pre-commit::bandit-tests-blocking::-ll=": "tests assert by design; medium and high still block",
     "pre-commit::detect-secrets::exclude=(\\.secrets\\.baseline|tests/test_meta/_discovery_algo_version_baseline\\.json)$": "the secrets baseline lists accepted hashes itself; the algo-version baseline is content hashes that read as secrets",
     "pyproject::[tool.mypy]::ignore_missing_imports": "third-party libraries without type stubs (catboost, lightgbm, numba...) would otherwise fail every import",
-    "pyproject::[tool.pytest.ini_options]::addopts::--ignore=benchmarks": "bench scripts, not tests",
     "pyproject::[tool.pytest.ini_options]::addopts::--ignore=legacy": "frozen legacy code, not tests",
-    "pyproject::[tool.pytest.ini_options]::addopts::--ignore=profiling": "profiling scripts, not tests",
     "pyproject::[tool.pytest.ini_options]::testpaths": "the test suite lives under tests/",
     "sklearn-matrix-ci.yml::test::Composite-target test sweep::run::-m=sklearn_matrix": "a sklearn-version matrix sweep of the marked composite tests; the full suite runs in ci.yml",
 }

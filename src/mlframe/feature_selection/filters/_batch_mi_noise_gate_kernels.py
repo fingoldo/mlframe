@@ -110,7 +110,7 @@ def __getattr__(name: str):
 # wall in the sampler) - NOT the count kernel. ``cupy._statistics.histogram._bincount_kernel``
 # is the SAME ElementwiseKernel ``cupy.bincount`` dispatches into, so calling it
 # directly into a pre-zeroed array of the known size is BYTE-IDENTICAL (verified:
-# profiling/bench_cupy_bincount_sync.py, 3.0-5.4x faster, byte_identical=True on every
+# src/mlframe/feature_selection/_benchmarks/bench_cupy_bincount_sync.py, 3.0-5.4x faster, byte_identical=True on every
 # scene FE-MI shape) while skipping both barriers. Probe the private symbol once at
 # import; if a future cupy renames it we fall back to public ``cupy.bincount``.
 try:

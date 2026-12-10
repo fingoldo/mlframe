@@ -12,7 +12,7 @@ The KFold split shuffles 100k rows once with seed=0; within each fold's training
 we carve a 10% temporal-trailing val for ES. The temporal val ordering (row index) is what
 ``source="temporal"`` shards on. Each fold gives one paired observation per config; paired
 Wilcoxon over 10 folds tests whether the slice configurations differ from baseline on the
-test fold metric. JSON results land in ``benchmarks/slice_es_100k_kfold10.json`` incrementally
+test fold metric. JSON results land in ``src/mlframe/_benchmarks/slice_es_100k_kfold10.json`` incrementally
 so partial results survive crashes.
 """
 from __future__ import annotations
@@ -323,7 +323,7 @@ def main():
     seed = 0
 
     Path("benchmarks").mkdir(exist_ok=True)
-    out_path = Path("benchmarks/slice_es_100k_kfold10.json")
+    out_path = Path("src/mlframe/_benchmarks/slice_es_100k_kfold10.json")
 
     print(f"=== n={n_rows}, KFold({n_folds}), {n_folds} paired folds per (model, task, config) ===")
     print("Generating data once (regression + drift + classification)...")

@@ -235,7 +235,7 @@ def fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> float:
     bench-attempt-rejected (2026-05-26, c0091 iter316): tried folding the
     ``np.argsort(kind="stable")`` into the numba kernel via
     ``np.argsort(kind="mergesort")`` (numba's only stable sort). Bench
-    ``profiling/bench_fast_roc_auc_argsort_inside.py``::
+    ``src/mlframe/metrics/_benchmarks/bench_fast_roc_auc_argsort_inside.py``::
 
         n=2000   current=0.13 ms  proposed=0.12 ms  speedup=1.05x
         n=20000  current=1.79 ms  proposed=1.80 ms  speedup=1.00x

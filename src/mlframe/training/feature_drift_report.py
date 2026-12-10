@@ -95,7 +95,7 @@ ROBUST_MLP_OVERRIDES_UNDER_DRIFT_CLASSIFICATION: dict[str, Any] = {
 }
 """Classification counterpart to ``ROBUST_MLP_OVERRIDES_UNDER_DRIFT``.
 
-Grounded by ``profiling/bench_mlp_robustness_sweep_classification.py``:
+Grounded by ``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_classification.py``:
 4 DGPs (linear_binary / interaction_binary / sinusoidal_binary /
 linear_multiclass_3) x 48 configs x 15 seeds = 2880 trials phase-1
 + 1344 trials phase-2 = 4224 trials. Per-metric cross-DGP min-max:
@@ -128,13 +128,13 @@ drift score exceeds ``WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD``.
 
 Grounded empirically by the 2026-05-22 sweep stack:
 
-A. ``profiling/bench_mlp_robustness_sweep.py`` (1,440 sklearn-MLP trials,
+A. ``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep.py`` (1,440 sklearn-MLP trials,
    LINEAR DGP). Baseline sklearn defaults (alpha=1e-4, hidden=(100,),
    activation=relu) suffered mean MLP_excess_harm = 6.455 R^2 at
    drift_z=10 (catastrophic, matches a prod-log
    collapse). Identity-activation configs reduce harm by ~10000x.
 
-B. ``profiling/bench_mlp_robustness_sweep_nonlinear.py`` (3,520 trials
+B. ``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_nonlinear.py`` (3,520 trials
    across 4 DGPs: linear / quadratic_dominant / interaction (x_dom *
    x_2) / sinusoidal (5*sin(x_dom) + 3*x_dom)). Per-trial metrics: R^2
    gap, RMSE/y_std gap, MAE/y_std gap (mlframe.metrics.core fast_*
@@ -193,7 +193,7 @@ gates (e.g. linear-shape detector for classification)".
 Per-type empirical grounding (2026-05-22):
 
   regression -> 3.0
-    Paired study ``profiling/bench_drift_fi_vs_model_harm.py``
+    Paired study ``src/mlframe/training/neural/_benchmarks/bench_drift_fi_vs_model_harm.py``
     (570 trials, 9 drift_z levels x 3 drift_target modes x 30 seeds).
     Pearson(weighted_drift_score, MLP_excess_R^2_harm) = +0.834 overall.
     At threshold=3.0: precision=1.000, recall=0.883, zero false
@@ -203,7 +203,7 @@ Per-type empirical grounding (2026-05-22):
 
   classification -> 3.0 + linear-shape gate (see
     ``CLASSIFICATION_LINEAR_SHAPE_MAX_DELTA_VS_RAW_PCT``)
-    Paired study ``profiling/bench_drift_fi_vs_model_harm_classification.py``
+    Paired study ``src/mlframe/training/neural/_benchmarks/bench_drift_fi_vs_model_harm_classification.py``
     (810 trials, 3 binary DGPs x 9 drift_z x 30 seeds).
     Pearson(weighted_drift_score, MLP_excess_logloss) overall: r=-0.101
        per-DGP: linear=+0.233  interaction=-0.227  sinusoidal=-0.041

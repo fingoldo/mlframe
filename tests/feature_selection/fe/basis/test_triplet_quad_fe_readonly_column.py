@@ -10,7 +10,7 @@ the WHOLE triplet/quadruplet stage (the surrounding try/except in ``_mrmr_fit_im
 matching the sibling pair-cross (``_orth_pair_cross_fe.py``) and GPU-resident (``_gpu_resident_cross_basis.py``)
 generators, which already used this pattern.
 
-Surfaced by profiling/bug_hunt_fuzz_chains.py on a ``cats=1, input=polars_utf8, mrmr=True`` combo.
+Surfaced by src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py on a ``cats=1, input=polars_utf8, mrmr=True`` combo.
 """
 
 from __future__ import annotations

@@ -439,7 +439,7 @@ class MatplotlibRenderer:
         # centred title overhangs the figure edge and is cropped mid-word ("... support n + P(y=1|le"). The
         # tight crop was what grew the canvas to fit it. Rejected until the title's wrap budget is measured
         # AFTER layout rather than before it (the budget currently reads the pre-layout axes width, so it is
-        # too generous exactly on the panels where this bites); the bench is profiling/render_every_chart.py.
+        # too generous exactly on the panels where this bites); the bench is src/mlframe/reporting/_benchmarks/render_every_chart.py.
         fig.savefig(ensure_parent_dir(path), format=fmt, bbox_inches="tight", pad_inches=0.15)
 
     def show(self, fig: Any) -> None:

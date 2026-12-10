@@ -34,7 +34,7 @@ except ImportError:
 
 
 # Crossover threshold for CPU vs GPU on the permutation kernel.
-# Calibrated empirically via ``profiling/bench_perm_kernel_gpu.py``
+# Calibrated empirically via ``src/mlframe/feature_selection/_benchmarks/bench_perm_kernel_gpu.py``
 # (GTX-class consumer GPU, 6-core numba CPU):
 #   100k x 3       CPU 4 ms  vs GPU 36 ms    -> CPU wins
 #   100k x 50      CPU 49 ms vs GPU 241 ms   -> CPU wins

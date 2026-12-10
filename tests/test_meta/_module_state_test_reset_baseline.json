@@ -2,6 +2,10 @@
  "schema": 1,
  "gate": "module_state_test_reset",
  "entries": {
+  "module-state-no-test-reset::feature_selection/_benchmarks/bench_warmstart_probe.py::module-level `_LAST` is mutated by a function and no test mentions it, so nothing resets it between tests": {
+   "count": 1,
+   "note": "benchmark-only diagnostic capture of the batch CMA evaluation count, written by the probe script itself; moved here from the top-level profiling/ tree"
+  },
   "module-state-no-test-reset::feature_selection/_benchmarks/profiling/rss_scale_fit.py::module-level `_CALL_NONE` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "benchmark-only diagnostic capture, filled only when its RSS_* environment switch is set; no test runs that path"
@@ -53,10 +57,6 @@
   "module-state-no-test-reset::feature_selection/filters/_discretization_edges_twin_gpu.py::module-level `_EDGE_MODULE` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
-  },
-  "module-state-no-test-reset::feature_selection/filters/_family_maxt_cuda_bits.py::module-level `_kernels_v4` is mutated by a function and no test mentions it, so nothing resets it between tests": {
-   "count": 1,
-   "note": "compiled-kernel registry keyed by the tile width and element type; a kernel is a pure function of its key"
   },
   "module-state-no-test-reset::feature_selection/filters/_fast_host_quantile.py::module-level `_SELF_CHECK` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,

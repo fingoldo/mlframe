@@ -82,7 +82,7 @@ def rff_matmul_njit(  # pragma: no cover
     (row, m-coord), then both ``cos`` and ``sin`` are evaluated on it. Halves the cost vs computing the angles, calling cos, then re-computing for sin.
 
     On a 16-core AVX2 box at d=64, m=128, N=1M, this runs in ~200 ms — the cupy alternative is ~10 ms compute + ~12 ms PCIe at this size, only ~2x faster.
-    Crossover where cupy clearly wins is around N * d ~~ 5M (see ``profiling/bench_transformer_rff.py`` calibration).
+    Crossover where cupy clearly wins is around N * d ~~ 5M (see ``src/mlframe/training/neural/_benchmarks/bench_transformer_rff.py`` calibration).
     """
     n, d = X.shape
     m = W.shape[1]

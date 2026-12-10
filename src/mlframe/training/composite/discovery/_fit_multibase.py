@@ -6,7 +6,7 @@ each kept ``linear_residual`` spec and try greedily adding more bases from the
 auto-base candidate pool. When the marginal RMSE reduction clears
 ``multi_base_min_marginal_rmse_gain`` (default 0.02 = 2%), upgrade the spec to
 ``linear_residual_multi`` with the expanded base list. Measure-first benchmark
-in ``benchmarks/composite_multi_base_benchmark.py`` validates: geo-mean gain
+in ``src/mlframe/training/composite/_benchmarks/composite_multi_base_benchmark.py`` validates: geo-mean gain
 83% on positive scenarios, no-harm on negative scenarios -> auto-promote=True.
 Gated by ``self.config.multi_base_enabled``; opt-out via config.
 """

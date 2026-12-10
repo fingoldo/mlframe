@@ -88,7 +88,7 @@ def _fast_log_loss_binary_par(y_true: np.ndarray, y_pred: np.ndarray, eps: float
     accumulation; a non-zero ``bad`` counter post-walk yields ``np.nan``.
     Previously two separate ``prange`` walks (bounds scan, then loss scan);
     the fused form trims one full N-read (~6-9% kernel speedup at N=1M-5M;
-    bench: ``profiling/bench_fast_log_loss_binary_fused.py``).
+    bench: ``src/mlframe/metrics/_benchmarks/bench_fast_log_loss_binary_fused.py``).
     """
     n = len(y_true)
     if n == 0:

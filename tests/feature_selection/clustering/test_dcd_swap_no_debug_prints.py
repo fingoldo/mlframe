@@ -2,7 +2,7 @@
 
 ``evaluate_swap_candidate`` (and ``screen_dcd_discover_and_swap``'s caller path) had leftover
 ``print(f"DEBUG_...")`` statements firing unconditionally on every anchor/pool evaluation -- pure
-debug leftovers, not gated behind ``verbose``. Surfaced by profiling/bug_hunt_fuzz_chains.py: a DCD
+debug leftovers, not gated behind ``verbose``. Surfaced by src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py: a DCD
 swap-eligible combo spammed dozens of ``DEBUG_SCREEN:``/``DEBUG_EVAL_ENTRY:``/``DEBUG_DCD:`` lines to
 stdout, polluting logs and wasting cycles on f-string formatting of large pool/cluster structures.
 """

@@ -34,7 +34,7 @@ def merge_vars(
     15-20% SLOWER at n=50k..1M - numba already compiles the manual
     loop into tight machine code; the bincount path pays an int64->
     dtype cast plus an extra .copy() for the no-prune branch. Bench:
-    profiling/bench_merge_vars_1var_fastpath.py.
+    src/mlframe/feature_selection/_benchmarks/bench_merge_vars_1var_fastpath.py.
 
     bench-attempt-rejected (2026-06-03): parallelising the per-row
     histogram via a chunked per-thread-freqs accumulator + reduction

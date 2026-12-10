@@ -96,7 +96,7 @@ def _ece_score_numba_serial(y: np.ndarray, p: np.ndarray, n_bins: int) -> float:
 
     Streams ``(p[i], y[i])`` once, computing per-bin counts + sums in
     fixed-size float64 accumulators. Parallel variant exists in
-    ``profiling/bench_ece_score_variants.py`` but pays prange overhead
+    ``src/mlframe/metrics/_benchmarks/bench_ece_score_variants.py`` but pays prange overhead
     that the per-iter scalar work cannot amortise on n<1M - the serial
     kernel wins on every size in the bench.
     """
@@ -263,7 +263,7 @@ def _ece_score(y_true: np.ndarray, p_pred: np.ndarray, n_bins: int = DEFAULT_ECE
     A numba single-pass reduction kernel backs this function: ~12-15x faster than an ``np.bincount``-based
     rewrite (itself 3.38x faster than a per-bin Python loop) because the per-i computation collapses to one
     branch + one integer cast + three accumulator updates, all inside a tight numba loop with no temporary
-    arrays. Bench ``profiling/bench_ece_score_variants.py``:
+    arrays. Bench ``src/mlframe/metrics/_benchmarks/bench_ece_score_variants.py``:
       n=2k:    0.115 ms (numpy)   ->  0.008 ms (numba)  14.7x
       n=20k:   0.758 ms           ->  0.064 ms          11.9x
       n=200k:  9.413 ms           ->  0.636 ms          14.8x

@@ -386,7 +386,7 @@ repos:
   # exclusively from a file outside the scan set reads as dead and false-positives. Tried and
   # reverted once already; keep whole-repo. Costs ~100-110s on a ~1300-file src/mlframe tree
   # (no meaningful further speedup found: vulture has no built-in cache/parallelism, and
-  # excluding legacy/benchmarks/profiling the way ruff does would reintroduce the same
+  # excluding legacy/_benchmarks the way ruff does would reintroduce the same
   # cross-file blind spot for symbols used only from those directories).
   - repo: local
     hooks:
@@ -425,7 +425,7 @@ repos:
         # match (bug found 2026-07-17: a tests/-only commit failed here at 52.8% coverage despite
         # CI never checking tests/ docstring coverage at all). tests/ gets its own dedicated lint
         # job/hooks.
-        exclude: (^|/)(tests|scripts|legacy|benchmarks|_benchmarks|profiling)/
+        exclude: (^|/)(tests|scripts|legacy|_benchmarks)/
         stages: [pre-commit, pre-merge-commit]
 
   # Dependency-drift gate: deptry (unused/missing/transitive). Blocking since 2026-07-09,

@@ -405,7 +405,7 @@ def _detect_hinge_breakpoints(
     (the common case on wide data) - ~8x fewer solves on a no-kink column. (2) On a column that trips the probe, the per-cut SSE is scored by the Frisch-Waugh-Lovell
     rank-1 update: the fixed design block ``B = [1, x, *extra_legs]`` is QR-factored ONCE per round, and each candidate cut's SSE is ``SSE_B - (r_relu.r_y)^2/(r_relu.r_relu)``
     where the residuals project out B (O(n*k) per cut, no per-cut SVD). Bit-identical to the full-lstsq SSE / tau precision (~1e-12 FP reduction order) and ~2.4x faster
-    on the n=4000 / 24-cut scan (bench: profiling/bench_hinge_fwl_rank1.py). bench-attempt-rejected (2026-06-09): a normal-equations 3x3 solve (``A.T@A`` / ``np.linalg.solve``)
+    on the n=4000 / 24-cut scan (bench: src/mlframe/feature_selection/_benchmarks/bench_hinge_fwl_rank1.py). bench-attempt-rejected (2026-06-09): a normal-equations 3x3 solve (``A.T@A`` / ``np.linalg.solve``)
     was 2.2x SLOWER than the original lstsq because it rebuilt + re-formed ``A.T@A`` per cut; the FWL update wins precisely by NOT rebuilding the fixed block per cut.
     """
     # Intentional float64: hinge FWL/recipe replay is pinned bit-exact by test_detect_hinge_fwl_rank1_taus_bit_identical_*.
@@ -478,7 +478,7 @@ def _detect_hinge_breakpoints(
         # QR-factor B ONCE and score each cut by the partitioned-regression (Frisch-Waugh-Lovell) identity: the SSE of regressing y on ``[B | relu]`` equals
         # ``SSE_B - (r_relu . r_y)^2 / (r_relu . r_relu)`` where ``r_relu`` / ``r_y`` are the residuals of relu / y after projecting out B (one O(n*k) projection
         # per cut, no per-cut SVD). This is mathematically identical to the full ``lstsq`` SSE (FP reduction order ~1e-12, far below any tau-selection scale) and
-        # ~2.4x faster on the n=4000 / 24-cut scan (the lstsq SVD per cut was the stage hotspot). bench: profiling/bench_hinge_fwl_rank1.py.
+        # ~2.4x faster on the n=4000 / 24-cut scan (the lstsq SVD per cut was the stage hotspot). bench: src/mlframe/feature_selection/_benchmarks/bench_hinge_fwl_rank1.py.
         # Round 0's fixed design IS B=[1,x] (extra_legs still empty) - IDENTICAL to what the precheck above
         # just QR-factored for sse_lin, so reuse (Q, r_y, sse_B) from there instead of re-factoring.
         if _round_idx == 0 and _qr0:

@@ -18,7 +18,7 @@ STRATIFICATION QUALITY (per-fold per-label proportions matching the requested ``
 sample lands in which tied fold -- ties only arise between folds/labels that are, by the algorithm's own
 invariant, equally desirable at that point, so a different tie-break cannot make the split systematically
 worse. Validated via a many-trial sweep comparing per-fold label-count deviation from ``r`` against the
-reference (see profiling/bench_iterative_stratification_njit.py and the regression test)."""
+reference (see src/mlframe/feature_selection/_benchmarks/bench_iterative_stratification_njit.py and the regression test)."""
 from __future__ import annotations
 
 import numpy as np

@@ -361,7 +361,7 @@ def _apply_feature_drift_auto_action(
                 "= False). MLP will train with the user-supplied "
                 "mlp_kwargs unchanged. To enable per-target auto-apply, "
                 "set feature_drift_auto_apply_neural_overrides=True. "
-                "Grounded by profiling/bench_mlp_robustness_sweep_nonlinear.py "
+                "Grounded by src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_nonlinear.py "
                 "(regression, 3520 trials).",
                 cur_target_name,
                 float(_fd_for_target.get("weighted_drift_score") or 0.0),
@@ -411,7 +411,7 @@ def _apply_feature_drift_auto_action(
                 ">= per-type threshold -- applying empirically-grounded MLP "
                 "HPT override (sklearn-shape: %s; mlframe-mlp_kwargs "
                 "deep-merge: %s%s). Grounded by "
-                "profiling/bench_mlp_robustness_sweep_nonlinear.py.",
+                "src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_nonlinear.py.",
                 cur_target_name,
                 float(_fd_for_target.get("weighted_drift_score") or 0.0),
                 _sklearn_override, _mlframe_override,

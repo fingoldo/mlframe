@@ -1,7 +1,7 @@
 """Stacked-discovery no-win warning.
 
 ``use_stacked_discovery`` / ``use_stacked_discovery_residual`` have a measured
-no-win (profiling/bench_stacked_discovery_default_flip.py). The config validator
+no-win (src/mlframe/feature_selection/_benchmarks/bench_stacked_discovery_default_flip.py). The config validator
 warns when either is enabled so callers know the flag does not help on benchmarks.
 """
 

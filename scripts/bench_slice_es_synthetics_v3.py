@@ -313,7 +313,7 @@ def main():
     n_seeds = 30
     results = []
     Path("benchmarks").mkdir(exist_ok=True)
-    out_path = Path("benchmarks/slice_es_wave3_bench.json")
+    out_path = Path("src/mlframe/_benchmarks/slice_es_wave3_bench.json")
 
     def _flush():
         out_path.write_text(json.dumps(results, indent=2))

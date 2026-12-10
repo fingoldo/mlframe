@@ -59,7 +59,7 @@ def _cb_logits_to_probs_multiclass_seq(logits_list: np.ndarray) -> np.ndarray:
     Modern CPU prefetchers handle the stride-N reads well for small K;
     the upfront 24-100 MB transpose memcpy never earns itself back.
     Bit-equivalent output. Bench:
-    profiling/bench_cb_logits_softmax_layout.py.
+    src/mlframe/_benchmarks/profiling/bench_cb_logits_softmax_layout.py.
     """
     n_classes, n_samples = logits_list.shape
     probs = np.empty((n_samples, n_classes), dtype=np.float64)

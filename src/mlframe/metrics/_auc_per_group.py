@@ -170,7 +170,7 @@ def compute_grouped_group_aucs(sorted_group_ids: np.ndarray, sorted_y_true: np.n
     Reason: per-group work (argsort + AUC scan on 5-50 elements) is
     microseconds; numba prange thread-spawn overhead per iteration
     dominates. Bench preserved at
-    ``profiling/bench_grouped_aucs_parallel.py``.
+    ``src/mlframe/metrics/_benchmarks/bench_grouped_aucs_parallel.py``.
     """
     group_aucs: Dict[int, Tuple[float, float]] = {}
     n = len(sorted_group_ids)

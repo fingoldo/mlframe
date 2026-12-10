@@ -40,7 +40,7 @@ def _maybe_bridge_polars_to_pandas(X):
     The default ``lgb.Dataset(data=polars_df)`` path falls through ``__array__`` and materialises X to a numpy object/float matrix, losing the Categorical
     codes that LightGBM needs to dispatch the native categorical split path. ``get_pandas_view_of_polars_df`` is the project's Arrow split-blocks bridge --
     zero-copy for numeric / boolean / string columns and ~32x faster than bare ``.to_pandas()`` on Categorical-heavy frames (benchmarked in
-    ``profiling/bench_polars_to_pandas.py``). Non-polars inputs pass through untouched.
+    ``src/mlframe/_benchmarks/profiling/bench_polars_to_pandas.py``). Non-polars inputs pass through untouched.
     """
     if not _PL_AVAILABLE or not isinstance(X, pl.DataFrame):
         return X

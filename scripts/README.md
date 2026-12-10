@@ -8,7 +8,7 @@ root with the project's interpreter, e.g. `python scripts/<name>.py`.
 - **`bench_slice_es_synthetics.py`** — exploratory benchmark of slice-stable early-stopping across four synthetic constructions (small/noisy val, drift, etc.), paired Wilcoxon vs single-val ES. Prints the leaderboard to stdout and writes JSON results under `benchmarks/`. Run: `python scripts/bench_slice_es_synthetics.py`.
 - **`bench_slice_es_synthetics_v2.py`** — follow-up wave testing aggressive-overfit constructions and minimally-conservative aggregator settings. Stdout + `benchmarks/` JSON. Run: `python scripts/bench_slice_es_synthetics_v2.py`.
 - **`bench_slice_es_synthetics_v3.py`** — third wave covering heavy-tail noise, tiny n_train, rare-positive classification, and non-LGB boosters. Stdout + `benchmarks/` JSON. Run: `python scripts/bench_slice_es_synthetics_v3.py`.
-- **`bench_slice_es_100k_kfold10.py`** — the heavier n=100k, KFold(10) benchmark over CB/XGB/LGB for regression and binary classification. Stdout + `benchmarks/slice_es_100k_kfold10*.json` / log. Run: `python scripts/bench_slice_es_100k_kfold10.py`.
+- **`bench_slice_es_100k_kfold10.py`** — the heavier n=100k, KFold(10) benchmark over CB/XGB/LGB for regression and binary classification. Stdout + `src/mlframe/_benchmarks/slice_es_100k_kfold10*.json` / log. Run: `python scripts/bench_slice_es_100k_kfold10.py`.
 - **`bench_tiny_rerank_parallel.py`** — wall-time benchmark of the parallel `_tiny_model_rerank` path (serial vs `tiny_rerank_n_jobs=N`) on a 200k-row shape. Prints timings to stdout. Run: `python scripts/bench_tiny_rerank_parallel.py`.
 
 ## Coverage / tooling

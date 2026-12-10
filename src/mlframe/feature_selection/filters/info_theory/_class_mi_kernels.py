@@ -84,7 +84,7 @@ def compute_mi_from_classes(
     zip pair unboxing adds per-iteration overhead vs the indexed form).
     On-the-fly freq computation via inv_n also avoids the (K_x, K_y)
     double precision joint_freqs intermediate allocation. Bench:
-    profiling/bench_compute_mi_from_classes_no_zip.py.
+    src/mlframe/feature_selection/_benchmarks/bench_compute_mi_from_classes_no_zip.py.
     """
     n = len(classes_x)
     K_x = len(freqs_x)

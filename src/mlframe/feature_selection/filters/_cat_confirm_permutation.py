@@ -511,7 +511,7 @@ def _bulk_shuffle_and_compute_three_mis(
     (6 arrays touched per iter vs streaming patterns of the 2-pass form)
     blows L1; cache misses dominate the saved pass. Numerically bit-identical
     (max abs diff == 0). Bench:
-    profiling/bench_bulk_shuffle_three_mis_fused.py.
+    src/mlframe/_benchmarks/profiling/bench_bulk_shuffle_three_mis_fused.py.
 
     LCG sequence (state * 6364136223846793005 + 1442695040888963407, take top
     bits via >> 33) matches the one used in ``parallel_mi_besag_clifford`` so

@@ -202,8 +202,8 @@ def main():
         print(f"  {r['name']:30s} gap={r['gap_pct']:+6.2f}%  p={r['p_value']:.4f}  wins={r['wins']}/{n_seeds}  {sig}")
 
     Path("benchmarks").mkdir(exist_ok=True)
-    Path("benchmarks/slice_es_wave2_bench.json").write_text(json.dumps(results, indent=2))
-    print("\nWritten: benchmarks/slice_es_wave2_bench.json")
+    Path("src/mlframe/_benchmarks/slice_es_wave2_bench.json").write_text(json.dumps(results, indent=2))
+    print("\nWritten: src/mlframe/_benchmarks/slice_es_wave2_bench.json")
 
 
 if __name__ == "__main__":

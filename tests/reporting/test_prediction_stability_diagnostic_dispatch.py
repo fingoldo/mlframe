@@ -6,7 +6,7 @@ subsampled to). The old alignment only ever shrank ``y_true`` down to ``member_p
 (``yt[:mp.shape[0]]``), so a y_true SHORTER than member_preds left them mismatched and
 ``compose_prediction_stability_figure``'s ``abs_error = yt - res.ensemble_mean`` raised a raw
 ``ValueError: operands could not be broadcast together with shapes (500,) (1500,)`` instead of degrading cleanly.
-Surfaced by profiling/bug_hunt_fuzz_chains.py.
+Surfaced by src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py.
 """
 
 from __future__ import annotations

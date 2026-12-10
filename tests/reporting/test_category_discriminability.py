@@ -258,7 +258,7 @@ def test_list_valued_embedding_column_does_not_raise():
     ``_iter_categorical_columns``'s explicit-``features`` branch used to skip the ``_is_categorical_like`` dtype
     check entirely (only the auto-detect branch applied it), so an embedding column reached the unconditional
     ``s.astype("category")`` -- pandas factorizes via hashing, and numpy arrays/lists aren't hashable, raising
-    ``TypeError: unhashable type: 'numpy.ndarray'``. Surfaced by profiling/bug_hunt_fuzz_chains.py via
+    ``TypeError: unhashable type: 'numpy.ndarray'``. Surfaced by src/mlframe/_benchmarks/profiling/bug_hunt_fuzz_chains.py via
     render_category_discriminability_diagnostic, which always passes the suite's full ranked feature_names list.
     """
     rng = np.random.default_rng(5)
