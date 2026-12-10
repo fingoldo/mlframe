@@ -333,14 +333,23 @@ def generate_adaptive_degree_basis_features(
 
     out_cols, meta = _gate_best_degree_per_source(cand_to_source, cand_cols, cand_values, eng_mi, raw_mi_map, min_uplift, build_values=False)  # the loop below builds every emitted value
     # the scoring ran on the criterion dtype; the emitted values are rebuilt on the float64 axis the recipe freezes, so fit and replay agree
-    for name, info in meta.items():
-        # the preprocess params come back with the values, so the recipe builder freezes them without evaluating the column a second time (361 columns: 1.6 s of host work)
+    def _build(name):
+        """``(values, preprocess params)`` of one emitted column; the params come back with the values, so the recipe builder freezes them without evaluating the column a second time."""
+        info = meta[name]
         _x = _fit_axis_column(X, info["src"])
         try:
-            out_cols[name], info["preprocess_params"] = _evaluate_basis_column(_x, info["basis"], info["degree"], return_params=True)
+            return _evaluate_basis_column(_x, info["basis"], info["degree"], return_params=True)
         except Exception as exc:  # the column is still emitted; its recipe refits the axis at replay, as when the recipe builder's own freeze fails
             log_throttle(logger, "orthogonal_adaptive_degree_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
-            out_cols[name], info["preprocess_params"] = _evaluate_basis_column(_x, info["basis"], info["degree"]), None
+            return _evaluate_basis_column(_x, info["basis"], info["degree"]), None
+
+    from ._edge_pool import map_on_edge_pool
+
+    # every column reads only its own source, so the columns are built side by side (361 columns of 100000 rows: 1.46 s one by one, 0.67 s on the pool, the same values)
+    names = list(meta)
+    for name, (vals, pp) in zip(names, map_on_edge_pool(_build, names)):
+        out_cols[name] = vals
+        meta[name]["preprocess_params"] = pp
     return fe_frame_from_columns(out_cols, X.index), meta
 
 def hybrid_orth_mi_adaptive_degree_fe(
