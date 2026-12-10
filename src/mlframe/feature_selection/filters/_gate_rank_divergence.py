@@ -265,7 +265,8 @@ def gate_divergence_device(cp: Any, mat: Any, y: Any, probe_idx: "list[int]", nb
         y32 = y_dense.astype(cp.int32).ravel()
         n_classes = int(classes.size)
         width = max(1, _DEVICE_BLOCK_BYTES // max(1, n * _DEVICE_BYTES_PER_CELL))
-        meds = medians if medians is not None else cp.median(mat, axis=0)
+        # the medians are taken per block (a whole-matrix median sorts a copy of the matrix, 120 MB at 100000 x 300, outside the blocks' out-of-memory retry); the probe columns' once
+        probe_meds = medians[list(probe_idx)] if medians is not None else cp.median(mat[:, list(probe_idx)], axis=0)
         from ._device_blocks import run_column_blocks
 
         def block_work(lo: int, hi: int) -> Any:
@@ -274,7 +275,7 @@ def gate_divergence_device(cp: Any, mat: Any, y: Any, probe_idx: "list[int]", nb
             block = mat[:, lo:hi]
             probe_cols = mat[:, list(probe_idx)]
             full = cp.concatenate([probe_cols, block], axis=1)
-            meds_full = cp.concatenate([meds[list(probe_idx)], meds[lo:hi]])
+            meds_full = cp.concatenate([probe_meds, medians[lo:hi] if medians is not None else cp.median(block, axis=0)])
             res = _device_block(cp, full, meds_full, y32, n_classes, list(range(len(probe_idx))), nbins)
             return res[len(probe_idx) :]
 
