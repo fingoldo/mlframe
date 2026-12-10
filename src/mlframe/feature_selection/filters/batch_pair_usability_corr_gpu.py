@@ -492,6 +492,11 @@ def batch_pair_usability_corr_cuda_warp(y: np.ndarray, operand_matrix: np.ndarra
 
     if os.environ.get("MLFRAME_USABILITY_CORR_F32", "1").strip() != "0" and operand_matrix.shape[0] > 0:
         y_unsafe, op_unsafe = _float32_unsafe_columns(y, operand_matrix)
+        if not y_unsafe and not op_unsafe.any():
+            # every input is float32-safe: the default rule's whole-input check (``_float32_unsafe``, a double copy of y and every operand) would only repeat this answer
+            return _batch_pair_usability_corr_cuda_warp_typed(y, operand_matrix, pair_a, pair_b, form_ids, np.float32)
+        if y_unsafe or op_unsafe.all():
+            return _batch_pair_usability_corr_cuda_warp_typed(y, operand_matrix, pair_a, pair_b, form_ids, np.float64)  # Intentional float64: an unsafe target (or every operand unsafe) keeps the double kernel
         if not y_unsafe and op_unsafe.any() and not op_unsafe.all():
             pa = np.asarray(pair_a)
             pb = np.asarray(pair_b)
