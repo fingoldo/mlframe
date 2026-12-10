@@ -488,6 +488,32 @@ def _decompose_block_columns(X: pd.DataFrame, cols, per_source: int) -> "int | N
     return max(1, budget // max(1, per_col))
 
 
+def _decompose_block_on_device(X: pd.DataFrame, sub: Sequence[str], precisions: Sequence[float], digit_positions: Sequence[int], dt: Any) -> "np.ndarray | None":
+    """The column-major host matrix :func:`_decompose_block_frame` fills, built on the device from the source columns the frame store holds (``_fe_cells_device.elementwise_cells_rows``, the same arithmetic as
+    ``apply_rounding`` / ``apply_digit_extract``) in (candidate, row) order and copied back in one transfer as the column-major matrix; ``None`` when the store does not hold every source column (or there is no
+    usable device): the host fill runs. 500 sources x 7 candidates of 30000 rows were 0.4 s of host fill per block."""
+    from ._fe_frame_device_store import _enabled
+
+    if not _enabled():
+        return None
+    try:
+        import cupy as cp
+
+        from ._fe_cells_device import elementwise_cells_rows
+
+        specs = [(c, "round", p) for c in sub for p in precisions] + [(c, "digit", k) for c in sub for k in digit_positions]
+        rows = elementwise_cells_rows(cp, X, specs, dt)
+        if rows is None:
+            return None
+        return cast("np.ndarray", cp.asnumpy(rows).T)  # (candidates, rows) C order on the device is the (rows, candidates) column-major matrix on the host
+    except Exception as exc:  # no device or an allocation failure: the host fill builds the block
+        from ._oom_retry import reraise_oom
+
+        reraise_oom(exc)
+        logger.debug("numeric decompose block not built on the device (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
 def _decompose_block_frame(X: pd.DataFrame, sub: Sequence[str], precisions: Sequence[float], digit_positions: Sequence[int]) -> "pd.DataFrame | None":
     """The rounding then digit columns of the source columns ``sub`` (the columns and order of ``concat([generate_rounding_features, generate_digit_features])``), written into ONE column-major matrix of the
     criterion dtype and wrapped as a frame without a copy; ``None`` when there is no column.
@@ -501,6 +527,9 @@ def _decompose_block_frame(X: pd.DataFrame, sub: Sequence[str], precisions: Sequ
 
     dt = _crit_np_dtype()
     names = [engineered_name_rounding(c, p) for c in sub for p in precisions] + [engineered_name_digit(c, k) for c in sub for k in digit_positions]
+    dev = _decompose_block_on_device(X, sub, precisions, digit_positions, dt)
+    if dev is not None:
+        return pd.DataFrame(dev, index=X.index, columns=names, copy=False)
     mat = np.empty((len(X), len(names)), dtype=dt, order="F")
     n_round = len(sub) * len(precisions)
 

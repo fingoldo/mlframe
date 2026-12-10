@@ -163,6 +163,32 @@ __device__ __forceinline__ void elementwise_cells(const T* __restrict__ M, const
         out[i * w + dst[t]] = r;
     }
 }
+template <typename T>
+__device__ __forceinline__ void elementwise_cells_rows(const T* __restrict__ M, const long long n, const int* __restrict__ src, const int* __restrict__ kind,
+                                                       const double* __restrict__ arg, const int k, T* __restrict__ out)
+{
+    // (sources, rows) in, (cells, rows) out: consecutive threads take consecutive rows of one cell, so the read of the source row and the write of the cell row are both coalesced
+    const long long total = n * (long long)k;
+    for (long long e = blockIdx.x * (long long)blockDim.x + threadIdx.x; e < total; e += (long long)gridDim.x * blockDim.x) {
+        const int t = (int)(e / n);
+        const long long i = e - (long long)t * n;
+        const T x = M[(long long)src[t] * n + i];
+        T r;
+        if (kind[t] == 0) {
+            const T step = (T)arg[t];
+            r = (T)(rint(x / step) * step);
+        } else {
+            const double v = (double)x * arg[t];
+            const double f = floor(v);
+            r = (T)(isfinite(v) ? f - 10.0 * floor(f / 10.0) : 0.0);
+        }
+        out[e] = r;
+    }
+}
+extern "C" __global__ void elementwise_cells_rows_f32(const float* M, const long long n, const int* src, const int* kind, const double* arg, const int k, float* out)
+{ elementwise_cells_rows<float>(M, n, src, kind, arg, k, out); }
+extern "C" __global__ void elementwise_cells_rows_f64(const double* M, const long long n, const int* src, const int* kind, const double* arg, const int k, double* out)
+{ elementwise_cells_rows<double>(M, n, src, kind, arg, k, out); }
 extern "C" __global__ void elementwise_cells_f32(const float* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, float* out, const int w)
 { elementwise_cells<float>(M, n, ns, src, kind, arg, dst, k, out, w); }
 extern "C" __global__ void elementwise_cells_f64(const double* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, double* out, const int w)
@@ -213,6 +239,32 @@ def _build_elementwise_fused(cp: Any, raw_frame: Any, specs: "list[tuple[str, st
         kernel((blocks,), (threads,), (M, np.int64(n), np.int32(M.shape[1]), meta[0], meta[1], cp.asarray(args), meta[2], np.int32(k), out, np.int32(w)))
         del M
     return True
+
+
+def elementwise_cells_rows(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", dtype: Any) -> Any:
+    """The ``(len(specs), n)`` device matrix of rounding and digit cells (every spec of kind ``"round"`` or ``"digit"``), row ``t`` being cell ``specs[t]``: the arithmetic of
+    :func:`_build_elementwise_fused`, read from the stored raw columns as ``(sources, rows)`` and written cell row by cell row, so both sides are coalesced and the result copied to the host is the
+    column-major ``(n, len(specs))`` matrix as it stands. ``None`` when a raw column is not stored, a spec is not elementwise or the dtype is not float32 / float64."""
+    from ._fe_frame_device_store import frame_matrix
+
+    dt = np.dtype(dtype)
+    if dt not in (np.dtype(np.float32), np.dtype(np.float64)) or any(k not in _ELEMENTWISE for _s, k, _a in specs):
+        return None
+    sources = list(dict.fromkeys(s for s, _k, _a in specs))
+    M = frame_matrix(raw_frame, sources, dtype, rows=True)
+    if M is None:
+        return None
+    M = cp.ascontiguousarray(M)
+    where = {s: i for i, s in enumerate(sources)}
+    args = np.array([float(dt.type(a)) if k == "round" else 10.0 ** int(a) for _s, k, a in specs], dtype=np.float64)
+    meta = cp.asarray(np.array([[where[s] for s, _k, _a in specs], [0 if k == "round" else 1 for _s, k, _a in specs]], dtype=np.int32))
+    n, k = int(M.shape[1]), len(specs)
+    out = cp.empty((k, n), dtype=dt)
+    kernel = _elementwise_module().get(cp).get_function("elementwise_cells_rows_f32" if dt == np.float32 else "elementwise_cells_rows_f64")
+    threads = 256
+    blocks = int(min(65535, max(1, (n * k + threads - 1) // threads)))
+    kernel((blocks,), (threads,), (M, np.int64(n), meta[0], meta[1], cp.asarray(args), np.int32(k), out))
+    return out
 
 
 def _build_basis(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", out: Any, dtype: Any) -> bool:

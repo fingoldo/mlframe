@@ -42,3 +42,30 @@ def test_scorer_read_is_the_matrix_itself():
 def test_no_columns_gives_none():
     """No source column: nothing to score."""
     assert nd._decompose_block_frame(_frame(), [], (1,), (0,)) is None
+
+
+def test_device_block_equals_the_host_fill_and_runs_on_the_device(monkeypatch):
+    """With the frame store on, the block is built on the device (the host fill does not run) and equals the host fill bit for bit, NaN and infinities included."""
+    import pytest
+
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters import _fe_frame_device_store as store
+
+    X = _frame(seed=3)
+    sub, prec, digs = ["a", "b", "c"], (1, 0.1, 0.01, 0.001), (0, 1, 2)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
+    host = nd._decompose_block_frame(X, sub, prec, digs)
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
+    store.clear_frame_store()
+    calls = []
+    real = nd.apply_rounding
+    monkeypatch.setattr(nd, "apply_rounding", lambda *a, **k: calls.append(1) or real(*a, **k))
+    dev = nd._decompose_block_frame(X, sub, prec, digs)
+    store.clear_frame_store()
+    assert not calls, "the host fill ran"
+    assert list(dev.columns) == list(host.columns)
+    dt = _crit_np_dtype()
+    got = dev.to_numpy(dtype=dt)
+    assert got.flags.f_contiguous
+    np.testing.assert_array_equal(got, host.to_numpy(dtype=dt))
+    del cp
