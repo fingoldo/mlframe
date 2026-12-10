@@ -256,11 +256,16 @@ def _prepass_gate_and_usability_candidates(
 
         # the pairs whose usability is consulted: failing the normal gates, with a positive pair MI, both operands usable (array form: the per-pair Python loop was 10 s of 25 at 500000 x 1000)
         if _eligible:
-            _pass = np.fromiter((bool(g[0] and g[1]) for g in _gates), dtype=bool, count=len(_gates))
+            _pass = np.fromiter((g[0] and g[1] for g in _gates), dtype=bool, count=len(_gates))
             _cand = np.flatnonzero(~_pass & (np.asarray(_e_pmi) > 0))
-            _ops = {op for i in _cand.tolist() for op in _eligible[i]}
-            _good = {op for op in _ops if _has_usable_value(op)}
-            _need_usability.extend(_eligible[i] for i in _cand.tolist() if _eligible[i][0] in _good and _eligible[i][1] in _good)
+            if _cand.size:
+                # operand arrays of the candidates: the distinct operands are asked once each, and the pairs with both usable are picked with a lookup table (three per-pair Python passes over
+                # 347000 candidates were 0.6 s at 100000 x 1000)
+                _ab = np.fromiter(itertools.chain.from_iterable(_eligible[i] for i in _cand.tolist()), dtype=np.int64, count=2 * _cand.size).reshape(-1, 2)
+                _uniq = np.unique(_ab)
+                _good_ops = np.fromiter((_has_usable_value(int(op)) for op in _uniq.tolist()), dtype=bool, count=_uniq.size)
+                _both = _good_ops[np.searchsorted(_uniq, _ab[:, 0])] & _good_ops[np.searchsorted(_uniq, _ab[:, 1])]
+                _need_usability.extend(_eligible[i] for i in _cand[_both].tolist())
     return _gate_cache, _need_usability
 
 
