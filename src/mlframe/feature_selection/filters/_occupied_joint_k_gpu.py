@@ -27,7 +27,7 @@ _MAX_CELLS = 12288
 DEVICE_FALLBACK_ROWS = 50_000_000
 _SWEEP_ROWS = [5_000_000, 50_000_000, 500_000_000, 5_000_000_000]
 _SWEEP_COLS = 200
-_SALT = 1
+_SALT = 2  # 2: the device path stops a pair once its table is full (occupied_joint_k_early)
 
 _SRC = r"""
 extern "C" __global__ void occupied_joint_k(const unsigned char* __restrict__ cols, const long long n, const long long* __restrict__ slot_a, const long long* __restrict__ slot_b,
@@ -54,17 +54,58 @@ extern "C" __global__ void occupied_joint_k(const unsigned char* __restrict__ co
     }
     if (threadIdx.x == 0) out[p] = partial[0];
 }
+
+// occupied_joint_k with the host kernel's early stop: the rows are marked in chunks (the first max(2048, 6 x cells) rows, then max(2048, cells) at a time) and the table is counted after each
+// chunk, so a pair whose table fills in the first few thousand rows reads those rows only (occupied_joint_k reads every row of every pair).
+extern "C" __global__ void occupied_joint_k_early(const unsigned char* __restrict__ cols, const long long n, const long long* __restrict__ slot_a, const long long* __restrict__ slot_b,
+                                                  const int* __restrict__ nb_b, const int* __restrict__ cells, long long* __restrict__ out, const int n_pairs) {
+    __shared__ unsigned char seen[MAXC];
+    __shared__ int partial[256];
+    const int p = blockIdx.x;
+    if (p >= n_pairs) return;
+    const int nc = cells[p];
+    for (int c = threadIdx.x; c < nc; c += blockDim.x) seen[c] = 0;
+    __syncthreads();
+    const unsigned char* a = cols + slot_a[p] * n;
+    const unsigned char* b = cols + slot_b[p] * n;
+    const int w = nb_b[p];
+    long long i0 = 0;
+    long long i1 = (long long)max(2048, 6 * nc);
+    if (i1 > n) i1 = n;
+    const long long step = (long long)max(2048, nc);
+    int total = 0;
+    while (true) {
+        for (long long i = i0 + threadIdx.x; i < i1; i += blockDim.x) seen[(int)a[i] * w + (int)b[i]] = 1;
+        __syncthreads();
+        int cnt = 0;
+        for (int c = threadIdx.x; c < nc; c += blockDim.x) cnt += seen[c];
+        partial[threadIdx.x] = cnt;
+        __syncthreads();
+        for (int s = blockDim.x >> 1; s > 0; s >>= 1) {
+            if (threadIdx.x < s) partial[threadIdx.x] += partial[threadIdx.x + s];
+            __syncthreads();
+        }
+        total = partial[0];
+        __syncthreads();  // every thread has read the total before partial is written again
+        if (total >= nc || i1 >= n) break;
+        i0 = i1;
+        i1 = i1 + step < n ? i1 + step : n;
+    }
+    if (threadIdx.x == 0) out[p] = total;
+}
 """
 _MODULE: dict = {}
 _MODULE_LOCK = threading.Lock()
 
 
-def _kernel(cp: Any) -> Any:
-    """The compiled kernel (once)."""
+def _kernel(cp: Any, name: str = "occupied_joint_k_early") -> Any:
+    """The compiled kernel ``name`` (once): ``occupied_joint_k_early`` by default, ``occupied_joint_k`` (reads every row) kept as the earlier form."""
     with _MODULE_LOCK:
-        if "k" not in _MODULE:
-            _MODULE["k"] = cp.RawModule(code=_SRC.replace("MAXC", str(_MAX_CELLS))).get_function("occupied_joint_k")
-        return _MODULE["k"]
+        if "m" not in _MODULE:
+            _MODULE["m"] = cp.RawModule(code=_SRC.replace("MAXC", str(_MAX_CELLS)))
+        if name not in _MODULE:
+            _MODULE[name] = _MODULE["m"].get_function(name)
+        return _MODULE[name]
 
 
 @releases_cached_blocks

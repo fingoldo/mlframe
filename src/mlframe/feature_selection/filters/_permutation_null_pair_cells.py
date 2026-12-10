@@ -141,11 +141,12 @@ def _pairwise_occupied_joint_k_host(
 
 
 def _pairwise_occupied_joint_k(factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray) -> np.ndarray:
-    """:func:`_pairwise_occupied_joint_k_host`, from the device when the kernel-tuning entry ``occupied_joint_k_backend`` chooses it for this many rows x pairs and the rows are at most 200000 (the same integer counts; the host kernel stops a pair as soon as its table is full, which the device does not, so 500000-row pairs stay on the host: 0.81 s against 1.54 s for 50000 pairs)."""
+    """:func:`_pairwise_occupied_joint_k_host`, from the device when the kernel-tuning entry ``occupied_joint_k_backend`` chooses it for this many rows x pairs (the same integer counts; both stop a pair as soon as
+    its table is full, so the earlier cap of 200000 rows, set while the device read every row, is gone)."""
     try:
         from ._occupied_joint_k_gpu import occupied_joint_k_device, occupied_joint_k_device_chosen
 
-        if int(np.shape(pair_a)[0]) and int(factors_data.shape[0]) <= 200_000 and occupied_joint_k_device_chosen(int(factors_data.shape[0]) * int(np.shape(pair_a)[0])):
+        if int(np.shape(pair_a)[0]) and occupied_joint_k_device_chosen(int(factors_data.shape[0]) * int(np.shape(pair_a)[0])):
             got = occupied_joint_k_device(factors_data, pair_a, pair_b, nbins)
             if got is not None:
                 return cast(np.ndarray, got)

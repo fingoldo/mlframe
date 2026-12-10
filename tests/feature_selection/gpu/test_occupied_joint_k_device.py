@@ -30,3 +30,28 @@ def test_device_equals_host(nbins):
     ref = P._pairwise_occupied_joint_k_host(data, pa, pb, nb)
     got = G.occupied_joint_k_device(data, pa, pb, nb)
     assert got is not None and np.array_equal(got, ref)
+
+
+def test_early_stop_counts_a_cell_first_seen_in_the_last_row():
+    """A table that is full only at the last row: the early-stop kernel scans every chunk and counts the last cell (the host count)."""
+    n = 50000
+    rng = np.random.default_rng(3)
+    data = np.stack([rng.integers(0, 4, n), rng.integers(0, 4, n)], axis=1).astype(np.int16)
+    data[(data[:, 0] == 3) & (data[:, 1] == 3), 1] = 2  # cell (3, 3) is empty ...
+    data[-1] = [3, 3]  # ... until the last row
+    pa, pb, nb = np.array([0]), np.array([1]), np.array([4, 4])
+    assert int(P._pairwise_occupied_joint_k_host(data, pa, pb, nb)[0]) == 16
+    assert int(G.occupied_joint_k_device(data, pa, pb, nb)[0]) == 16
+
+
+def test_early_kernel_equals_the_full_read_kernel(monkeypatch):
+    """The default early-stop kernel and the earlier full-read kernel give the same integer counts."""
+    nbins = [3, 10, 7, 32, 2, 48, 16, 5, 20, 48]
+    data = _case(30000, nbins, 1)
+    ii, jj = np.triu_indices(len(nbins), 1)
+    args = (data, ii.astype(np.int64), jj.astype(np.int64), np.asarray(nbins, dtype=np.int64))
+    early = G.occupied_joint_k_device(*args)
+    real = G._kernel
+    monkeypatch.setattr(G, "_kernel", lambda cp_, name="occupied_joint_k": real(cp_, "occupied_joint_k"))
+    full = G.occupied_joint_k_device(*args)
+    assert early is not None and np.array_equal(early, full)
