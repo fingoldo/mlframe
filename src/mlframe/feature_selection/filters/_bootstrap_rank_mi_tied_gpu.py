@@ -9,7 +9,7 @@ Every draw of a level takes the bin of the level's first position (``binpos[b, s
 never split across bins, so the draws are histogrammed in parallel whatever their order. (The straddling-level path that ordered the draws of a level crossing a bin end
 is kept in the kernel but no level enters it.) The ``(bin, class)`` table is then the host's, and the MI is summed in the host's order in double precision.
 
-Columns with more levels than the shared-memory table holds stay on the host. ``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
+Columns with more levels than the shared-memory table holds are counted on the device in global memory (``_many_level_hists``, same tie rule; only the count tables cross back).``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
 cache (``fe_bootstrap_rank_tied_device``) picks host or device per row count.
 """
 
@@ -20,7 +20,9 @@ import os
 from typing import Optional
 
 import numpy as np
+from numba import njit
 
+from ._bootstrap_rank_mi_njit import _mi_of_hist
 from ._device_blocks import upload_codes_widened
 from ._ktc_fallback import device_from_rows
 
@@ -329,6 +331,36 @@ def _ranks_on_device(cp: Any, rk: Any, local: np.ndarray, on_device: bool) -> An
     return upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
 
 
+def _many_level_hists(cp: Any, rk: Any, local: np.ndarray, on_device: bool, n_levels: np.ndarray, idx: Any, binpos: Any, y_draws: Any, lens: Any, n_bins: int, n_classes: int) -> np.ndarray:
+    """``(len(local), B, n_bins, n_classes)`` int64 host count tables of the tied columns ``local`` of the block whose level count is above what the kernel's shared table holds,
+    built on the device by counting arrays in global memory under the same tie rule (``_replicate_mis``): every draw of a level takes the bin of that level's first position in
+    the sorted resample, ``binpos[b, start[level]]``, with ``start`` the draws of the resample at lower levels. Only the small tables cross back."""
+    n_rep, m_max = int(idx.shape[0]), int(idx.shape[1])
+    valid = cp.arange(m_max, dtype=cp.int32)[None, :] < lens[:, None]  # the padded tail of a shorter resample is no draw
+    b_off = cp.arange(n_rep, dtype=cp.int64)[:, None]
+    binpos32 = binpos.astype(cp.int32)
+    cells = n_rep * int(n_bins) * int(n_classes)
+    out = cp.empty((local.size, cells), dtype=cp.int64)
+    for j, c in enumerate(local.tolist()):
+        col = rk[c] if on_device else cp.asarray(np.ascontiguousarray(rk[c], dtype=np.int32))
+        nl = int(n_levels[j])
+        lv = col[idx].astype(cp.int64)  # (B, m_max): the level of every draw
+        cnt = cp.bincount(cp.where(valid, lv + b_off * nl, n_rep * nl).ravel(), minlength=n_rep * nl + 1)[: n_rep * nl].reshape(n_rep, nl)
+        start = cp.minimum(cp.cumsum(cnt, axis=1) - cnt, m_max - 1)  # draws at lower levels; a level absent from a resample is never read, so its clipped start is harmless
+        dbin = cp.take_along_axis(cp.take_along_axis(binpos32, start, axis=1), lv, axis=1)  # the bin of every draw: its level's first position
+        key = cp.where(valid, (b_off * int(n_bins) + dbin) * int(n_classes) + y_draws, cells)
+        out[j] = cp.bincount(key.ravel(), minlength=cells + 1)[:cells]
+    return cp.asnumpy(out).reshape(local.size, n_rep, int(n_bins), int(n_classes))
+
+
+@njit(cache=True, nogil=True)
+def _mi_of_hists(hists: np.ndarray, lens: np.ndarray, out: np.ndarray, cols: np.ndarray) -> None:
+    """``out[b, cols[j]]`` = the host walk's MI (``_mi_of_hist``) of the table ``hists[j, b]`` of ``lens[b]`` draws."""
+    for j in range(hists.shape[0]):
+        for b in range(hists.shape[1]):
+            out[b, cols[j]] = _mi_of_hist(hists[j, b], lens[b])
+
+
 @oom_resilient
 def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn: Any, source: "np.ndarray | None" = None) -> "Optional[tuple[np.ndarray, np.ndarray, np.ndarray]]":
     """``(mi (B, k), done (k,), ok (k,))`` for the float32 matrix given as raw bits ``(n, k)``: the columns with repeated values and at most ``MAX_LEVELS`` levels are
@@ -364,6 +396,12 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
                 mi[:, cols] = cp.asnumpy(res)
                 done[cols] = True
                 pending = None
+            many = np.flatnonzero(ok_b & (n_levels < n) & (n_levels > MAX_LEVELS))
+            if many.size:
+                # tied columns with more levels than the shared table holds: global-memory count tables on the device instead of the host walk (1.1 s of host walk at 100000 x 1000)
+                hists = _many_level_hists(cp, rk, many, on_device, n_levels[many], idx, binpos, y_draws, lens, int(n_bins), n_classes)
+                _mi_of_hists(hists, np.asarray(prep["lens"], dtype=np.int64), mi, (c0 + many).astype(np.int64))
+                done[c0 + many] = True
             local = np.flatnonzero(ok_b & (n_levels < n) & (n_levels <= MAX_LEVELS))
             if local.size == 0:
                 continue
