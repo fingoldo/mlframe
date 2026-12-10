@@ -46,6 +46,51 @@ def release_registered_caches() -> int:
     return freed
 
 
+def _cupy_pools() -> list:
+    """Every cupy memory pool of the process this package keeps: the default device and pinned pools, the stage-slot pools, the frame store's pool and the resident-operand pool (none
+    when cupy was never imported: nothing to release, and the release must not import it)."""
+    import sys
+
+    cp = sys.modules.get("cupy")
+    if cp is None:
+        return []
+    pools: list = []
+    try:
+        pools.append(cp.get_default_memory_pool())
+        pools.append(cp.get_default_pinned_memory_pool())
+    except Exception as exc:  # a stubbed or broken cupy: the package pools below may still be there
+        logger.debug("default cupy pools unavailable (%s)", exc)
+    for mod_name, attr in (("_fe_device_scheduler", "_SLOT_POOLS"), ("_fe_frame_device_store", "_POOL"), ("_fe_resident_operands", "_CACHE_POOL")):
+        mod = sys.modules.get(f"{__package__}.{mod_name}")
+        holder = getattr(mod, attr, None) if mod is not None else None
+        if holder:
+            pools.extend(v for v in list(holder.values()) if v is not None)
+    return pools
+
+
+def _release_cached_device_blocks() -> int:
+    """Return the cached FREE blocks of every cupy pool to the driver (blocks in use are untouched); the bytes they held.
+
+    On Windows (WDDM) every device byte a pool holds is also host commit (a 2 GB device allocation took 2.15 GB of the process commit), so the blocks the pools keep for reuse counted
+    against the commit limit, which ran out mid-fit (free commit 0.7 GB) and five FE families were dropped with MemoryError on allocations down to 234 KB. Released before a family
+    starts when free memory is low (``release_if_memory_low``)."""
+    return sum(_release_pool_free_blocks(pool) for pool in _cupy_pools())
+
+
+def _release_pool_free_blocks(pool: object) -> int:
+    """The cached free bytes ``pool`` returned to the driver (0 when it cannot release: one pool must not stop the others; the pinned pool reports block counts only, so it is released but not counted)."""
+    try:
+        n = int(pool.free_bytes()) if hasattr(pool, "free_bytes") else 0  # type: ignore[attr-defined]
+        pool.free_all_blocks()  # type: ignore[attr-defined]
+        return n
+    except Exception as exc:
+        logger.debug("pool %r did not release its free blocks (%s)", pool, exc)
+        return 0
+
+
+register_cache_releaser(_release_cached_device_blocks)
+
+
 #: Free host RAM below which a family gate drops the registered stage caches before the family starts (an absolute floor: a share of the total would demand tens of GB free on a large host).
 _LOW_FREE_BYTES = 4 * 1024**3
 _PROBE_WARNED = False
