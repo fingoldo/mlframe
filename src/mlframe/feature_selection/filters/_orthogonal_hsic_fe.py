@@ -111,6 +111,13 @@ import pandas as pd
 
 from ._orthogonal_univariate_fe import generate_univariate_basis_features
 from ._orthogonal_dcor_fe import _subsample_indices
+import threading
+from collections import OrderedDict
+
+# _hsic_y_side_prep memo: (estimator, n_total, n_sample, random_state, sampled y bytes) -> prep tuple; a few targets per fit
+_Y_SIDE_MEMO: "OrderedDict[tuple, tuple]" = OrderedDict()
+_Y_SIDE_LOCK = threading.Lock()
+_Y_SIDE_MAX = 8
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
@@ -461,6 +468,11 @@ def _hsic_y_side_prep(
     can build it once and thread it into both ``_hsic_batch`` calls via the ``y_side`` param, instead of
     each call rebuilding the identical y-side Gram matrix. Returns ``None`` on the degenerate n<4 case
     (caller falls back to ``_hsic_batch``'s own zero-fill short-circuit).
+
+    The result depends only on the sampled targets, so it is memoised by their bytes (with the estimator and the draw parameters): the
+    fit scores many matrices against one ``y`` (18 builds of the same 500 x 500 Gram matrix, 0.4 s of host work in a 100000 x 1000 fit).
+    The memoised arrays are shared by every caller and must not be modified (they stay writeable: a read-only array is another numba type, so the
+    host kernel would compile a second specialisation).
     """
     y_arr = np.asarray(y, dtype=np.float64).ravel()  # Intentional float64: Gram sums and bandwidths in double, a float32 cast quantises columns with a large offset
     if n_total < 4:
@@ -470,6 +482,22 @@ def _hsic_y_side_prep(
     n = ys.shape[0]
     if n < 4:
         return None
+    key = (str(estimator), int(n_total), int(n_sample), int(random_state), ys.tobytes())
+    with _Y_SIDE_LOCK:
+        hit = _Y_SIDE_MEMO.get(key)
+        if hit is not None:
+            _Y_SIDE_MEMO.move_to_end(key)
+            return hit
+    prep = _hsic_y_side_build(idx, ys, n, estimator)
+    with _Y_SIDE_LOCK:
+        _Y_SIDE_MEMO[key] = prep
+        while len(_Y_SIDE_MEMO) > _Y_SIDE_MAX:
+            _Y_SIDE_MEMO.popitem(last=False)
+    return prep
+
+
+def _hsic_y_side_build(idx: np.ndarray, ys: np.ndarray, n: int, estimator: str) -> tuple:
+    """The y-side terms of :func:`_hsic_y_side_prep` from the sampled targets ``ys`` (not memoised)."""
     sy = median_heuristic_sigma(ys)
     L = _rbf_gram(ys, sy)
     if estimator == "biased":

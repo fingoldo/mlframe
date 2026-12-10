@@ -232,6 +232,24 @@ def _kernels(cp: Any, real: str) -> dict:
         return _MODULES[real]  # type: ignore[no-any-return]
 
 
+_LC_RESIDENT: list = []  # [(host lc, device copy, trace)] of the last few centred Gram matrices: the fit scores many matrices against one memoised y-side Gram
+_LC_RESIDENT_MAX = 4
+
+
+def _resident_lc(cp: Any, lc: Any, L_h: np.ndarray) -> tuple:
+    """The device copy and the trace of the centred Gram ``L_h``, reused while the caller passes the same host array ``lc`` (the memoised ``_hsic_y_side_prep``
+    result, unmodified by contract): the entry holds ``lc`` itself, so its identity is not reused by another array while it is cached."""
+    with _CACHE_LOCK:
+        for host, dev, tr in _LC_RESIDENT:
+            if host is lc:
+                return dev, tr
+    dev, tr = cp.asarray(L_h), float(np.trace(L_h))
+    with _CACHE_LOCK:
+        _LC_RESIDENT.append((lc, dev, tr))
+        del _LC_RESIDENT[:-_LC_RESIDENT_MAX]
+    return dev, tr
+
+
 def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, real: "str | None" = None) -> "np.ndarray | None":
     """Device twin of ``_hsic_biased_columns_njit``: the ``(k,)`` biased HSIC values of the rows of ``xs_rows`` against the centred Gram ``lc``, or ``None``
     without a usable device or for non-finite input.
@@ -259,13 +277,12 @@ def hsic_biased_columns_dev(xs_rows: np.ndarray, lc: np.ndarray, denom: float, r
         real = "float" if crit_float_dtype() == cp.float32 else "double"
     K = _kernels(cp, real)
     dt = cp.float64 if real == "double" else cp.float32  # Intentional float64: the double entry is the float64 criterion type
-    d_lc = cp.asarray(L_h)
-    diag = float(np.trace(L_h))
+    d_lc, diag = _resident_lc(cp, lc, L_h)
     out = np.empty(k, dtype=np.float64)  # Intentional float64: the twin's statistic is compared with the host at double precision
     # column blocks: a column is independent of the others, so the device holds at most _BLOCK_BYTES of the values, their sort and the bandwidths at once
     for c0, c1 in item_blocks(cp, k, 2 * 8 * m, _BLOCK_BYTES):
         w = c1 - c0
-        d_x = cp.ascontiguousarray(cp.asarray(X[c0:c1]).astype(dt))
+        d_x = cp.asarray(np.ascontiguousarray(X[c0:c1], dtype=np.float64 if real == "double" else np.float32))  # Intentional float64: the double entry; the values go up in the kernel type (the host cast rounds as the device one did)
         d_sorted = cp.sort(d_x, axis=1)
         sigma = cp.empty(w, dtype=dt)
         K["bandwidth"]((w,), (_BLOCK,), (d_sorted, cp.int64(w), cp.int32(m), sigma), shared_mem=_BLOCK * (8 + 8))  # launch-ok: the block-wide reductions and shared arrays of the kernel are sized by the compile-time _BLOCK
