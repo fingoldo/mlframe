@@ -171,6 +171,76 @@ def _autoconfigure_cuda_home() -> None:
         pass
 
 
+_CUPY_DIST_RE = None  # compiled on first use: the dist-info / egg-info directory name of a cupy distribution
+
+
+def _cupy_distributions_on_path() -> set:
+    """Normalised project names of the cupy distributions installed on ``sys.path`` (``cupy``, ``cupy-cuda12x``, ``cupy-rocm-5-0``, ...), read from the directory names only."""
+    import os
+    import re
+    import sys
+
+    global _CUPY_DIST_RE
+    if _CUPY_DIST_RE is None:
+        _CUPY_DIST_RE = re.compile(r"^(cupy(?:[-_][a-z0-9_]+?)*)-[0-9][^-]*\.(?:dist|egg)-info$", re.IGNORECASE)
+    names: set = set()
+    for entry in sys.path:
+        if not entry or not os.path.isdir(entry):
+            continue
+        try:
+            with os.scandir(entry) as it:
+                for d in it:
+                    m = _CUPY_DIST_RE.match(d.name) if d.name[:4].lower() == "cupy" else None
+                    if m:
+                        names.add(m.group(1).lower().replace("_", "-"))
+        except OSError:  # an unreadable path entry holds no distribution we can see; cupy's own scan would skip it too
+            continue
+    return names
+
+
+def _preload_cupy_environment() -> None:
+    """Load ``cupy._environment`` before ``cupy`` is imported, with a duplicate-install check that reads directory names instead of every distribution's metadata.
+
+    ``cupy/__init__`` first runs ``_environment._detect_duplicate_installation()``, which parses the metadata of every installed distribution only to warn when two cupy packages
+    are installed: 1.4 s of a 2.3 s cupy import with about a thousand distributions, paid at the start of every fit. ``_environment`` imports only the standard library, so it is
+    loaded here from its file and registered as ``cupy._environment``, which ``from cupy import _environment`` then picks up. When the directory scan sees more than one cupy
+    distribution, cupy's own check runs and warns as before. Any failure leaves cupy to load the module itself."""
+    import importlib.util
+    import sys
+
+    if "cupy" in sys.modules or "cupy._environment" in sys.modules:
+        return
+    try:
+        spec = importlib.util.find_spec("cupy")
+        if spec is None or not spec.submodule_search_locations:
+            return
+        import os
+
+        path = os.path.join(next(iter(spec.submodule_search_locations)), "_environment.py")
+        if not os.path.isfile(path):
+            return
+        env_spec = importlib.util.spec_from_file_location("cupy._environment", path)
+        if env_spec is None or env_spec.loader is None:
+            return
+        env = importlib.util.module_from_spec(env_spec)
+        env_spec.loader.exec_module(env)
+        original = env._detect_duplicate_installation
+
+        def _detect_duplicate_installation() -> None:
+            """cupy's check, run only when the directory scan finds more than one cupy distribution."""
+            if len(_cupy_distributions_on_path()) > 1:
+                original()
+
+        env._detect_duplicate_installation = _detect_duplicate_installation
+        sys.modules["cupy._environment"] = env
+    except Exception as e:  # cupy then loads its own module and runs its own check
+        logging.getLogger(__name__).debug("cupy environment preload skipped (%s: %s)", type(e).__name__, e)
+        sys.modules.pop("cupy._environment", None)
+
+
+_preload_cupy_environment()
+
+
 gpu_disable_errors: list = []
 """Diagnostic collection: reasons ``_disable_broken_cupy`` poisoned ``sys.modules['cupy']``
 (0 or 1 entries -- the guard runs once per process). Empty means cupy is unusable/absent
