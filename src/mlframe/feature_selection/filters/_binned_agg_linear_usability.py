@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
+import logging
 import math
 import zlib
 
@@ -42,6 +43,8 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 from typing import Any
 
 from numba import njit
+
+logger = logging.getLogger(__name__)
 
 _MAX_ROWS = 100_000
 _N_FOLDS = 5
@@ -194,16 +197,19 @@ def _prepare(base: np.ndarray, Y: np.ndarray, folds: np.ndarray) -> dict:
     Y_s = np.ascontiguousarray(Y[order], dtype=np.float64)  # Intentional float64: class indicators of the normal equations
     starts = np.concatenate([[0], np.cumsum(np.bincount(folds))])[:-1]
     gram, rhs_arr, yy_arr, sst = _fold_grams(base_s, Y_s, np.ascontiguousarray(starts, dtype=np.int64))
+    return {"order": order, "base": base_s, "Y": Y_s, "starts": starts, **_prepare_from_grams(gram, rhs_arr, yy_arr, sst)}
+
+
+def _prepare_from_grams(gram: np.ndarray, rhs_arr: np.ndarray, yy_arr: np.ndarray, sst: np.ndarray) -> dict:
+    """The per-fold quantities of :func:`_prepare` that follow from the fold Gram tables alone: the base out-of-fold errors and the inverse training normal matrices
+    (shared by the host pass over the rows and the device pass of ``_binned_agg_linear_usability_pair_gpu``)."""
     beta = _solve_batch(gram.sum(axis=0) - gram, rhs_arr.sum(axis=0) - rhs_arr)
     sse_base = yy_arr - 2.0 * (beta * rhs_arr).sum(axis=(1, 2)) + (beta * (gram @ beta)).sum(axis=(1, 2))
     a_train = gram.sum(axis=0) - gram
     a_train = a_train + _RIDGE * np.trace(a_train, axis1=-2, axis2=-1)[:, None, None] * np.eye(a_train.shape[-1])
     a_inv = np.linalg.inv(a_train)
     b_train = rhs_arr.sum(axis=0) - rhs_arr
-    return {
-        "order": order, "base": base_s, "Y": Y_s, "starts": starts, "gram": gram, "rhs": rhs_arr, "yy": yy_arr, "sst": sst, "sse_base": sse_base,
-        "a_inv": a_inv, "b_train": b_train, "a_inv_b": a_inv @ b_train,
-    }
+    return {"gram": gram, "rhs": rhs_arr, "yy": yy_arr, "sst": sst, "sse_base": sse_base, "a_inv": a_inv, "b_train": b_train, "a_inv_b": a_inv @ b_train}
 
 
 def _gains_from_sums(prep: dict, u: np.ndarray, cc: np.ndarray, cy: np.ndarray) -> np.ndarray:
@@ -322,6 +328,27 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
     the chance that any candidate of a pair is kept under the null is at most ``level``. Rows are subsampled to ``_MAX_ROWS``. A candidate
     whose gain is not above 2 standard errors over the folds, or that is constant, is dropped before the permutations.
     """
+    from ._binned_agg_linear_usability_pair_gpu import observed_gains_dev, pair_device_enabled
+
+    dev = None
+    if pair_device_enabled():  # opt-in: slower than the host form under the fit's pair pool (see the module's note)
+        try:
+            dev = observed_gains_dev(X, srcs, cands, y_cls, cell_ids, pair_key)  # device candidates: the pair state and every observed gain on the device, None otherwise
+        except Exception as exc:  # a device fault keeps the host form
+            logger.warning("binned-agg usability: device pair state failed (%s); host form", exc)
+    if dev is not None:
+        state = dev["state"]
+        if state is None:
+            return set()
+        names, gains, means = [], [], []
+        for name, per_fold, cell_means in zip(dev["names"], dev["per_fold"], dev["means"]):
+            gain = float(per_fold.mean())
+            if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+                continue
+            names.append(name)
+            gains.append(gain)
+            means.append(cell_means)
+        return _permutation_keeps(state, names, gains, means, level, pair_key)
     state = _pair_state(X, srcs, y_cls, cell_ids, pair_key)
     if state is None:
         return set()
@@ -346,8 +373,14 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
         names.append(name)
         gains.append(gain)
         means.append(np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts)
+    return _permutation_keeps(state, names, gains, means, level, pair_key)
+
+
+def _permutation_keeps(state: dict, names: list, gains: list, means: list, level: float, pair_key: str) -> set:
+    """The candidates among ``names`` whose max-T permutation p-value over the cell permutations is at most ``level`` (the second half of :func:`linear_usability_keeps`)."""
     if not names:
         return set()
+    prep, n_cells = state["prep"], state["n_cells"]
     total = int(min(_MAX_DRAWS, max(_MIN_DRAWS, math.ceil(2.0 / level)))) if level > 0 else _MAX_DRAWS
     rng = np.random.default_rng(zlib.crc32(pair_key.encode("utf-8")) + 1)
     hits = np.zeros(len(names), dtype=np.int64)
