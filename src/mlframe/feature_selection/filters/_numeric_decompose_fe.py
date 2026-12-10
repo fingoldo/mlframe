@@ -488,6 +488,34 @@ def _decompose_block_columns(X: pd.DataFrame, cols, per_source: int) -> "int | N
     return max(1, budget // max(1, per_col))
 
 
+def _decompose_block_frame(X: pd.DataFrame, sub: Sequence[str], precisions: Sequence[float], digit_positions: Sequence[int]) -> "pd.DataFrame | None":
+    """The rounding then digit columns of the source columns ``sub`` (the columns and order of ``concat([generate_rounding_features, generate_digit_features])``), written into ONE column-major matrix of the
+    criterion dtype and wrapped as a frame without a copy; ``None`` when there is no column.
+
+    The scorer reads the frame as ``to_numpy(dtype=criterion)``: from the two generator frames (criterion-dtype rounding blocks and double digit blocks) that was an interleave of every column, 0.77 s of 1491
+    columns of 30000 rows on the main thread; from one matrix it is the matrix itself, in the column-major layout the interleave produced. The digits (0 to 9) are exact in either dtype, so the scorer sees the
+    same numbers. Each source column is filled on the edge pool (the kernels release the GIL)."""
+    if not len(sub) or not (len(precisions) or len(digit_positions)):
+        return None
+    from ._edge_pool import map_on_edge_pool
+
+    dt = _crit_np_dtype()
+    names = [engineered_name_rounding(c, p) for c in sub for p in precisions] + [engineered_name_digit(c, k) for c in sub for k in digit_positions]
+    mat = np.empty((len(X), len(names)), dtype=dt, order="F")
+    n_round = len(sub) * len(precisions)
+
+    def _fill(i: int) -> None:
+        """Columns of source ``sub[i]``: its rounding columns at ``i * len(precisions)`` on, its digit columns at ``n_round + i * len(digit_positions)`` on."""
+        x = X[sub[i]].to_numpy()
+        for j, p in enumerate(precisions):
+            mat[:, i * len(precisions) + j] = apply_rounding(x, p)
+        for j, k in enumerate(digit_positions):
+            mat[:, n_round + i * len(digit_positions) + j] = apply_digit_extract(x, k)
+
+    list(map_on_edge_pool(_fill, list(range(len(sub)))))
+    return pd.DataFrame(mat, index=X.index, columns=names, copy=False)
+
+
 def _decompose_scores_in_blocks(X, y, cols, precisions, digit_positions, block_cols: int, *, n_boot, sample_fraction, seed, nbins):
     """``(scores, builders)`` of the rounding + digit candidates scored block by block of source columns: each candidate's bootstrap statistics depend only on it, its
     source, ``y`` and the seeded resamples, so the rows are the one-frame ones; they are put back in the one-frame candidate order and sorted the same way.
@@ -496,13 +524,11 @@ def _decompose_scores_in_blocks(X, y, cols, precisions, digit_positions, block_c
     frames = []
     for i in range(0, len(num), int(block_cols)):
         sub = num[i : i + int(block_cols)]
-        rounding = generate_rounding_features(X, num_cols=sub, precisions=precisions)
-        digits = generate_digit_features(X, num_cols=sub, digit_positions=digit_positions)
-        if rounding.empty and digits.empty:
+        eng = _decompose_block_frame(X, sub, precisions, digit_positions)
+        if eng is None:
             continue
-        eng = pd.concat([rounding, digits], axis=1)
         frames.append(score_decompose_by_bootstrap_mi(X[sub], eng, y, n_boot=n_boot, sample_fraction=sample_fraction, seed=seed, nbins=nbins))
-        del eng, rounding, digits
+        del eng
     builders: dict = {}
     for c in num:
         for p in precisions:
