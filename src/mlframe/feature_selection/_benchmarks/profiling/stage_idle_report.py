@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from typing import Any, Optional
 
@@ -24,8 +25,12 @@ BOTH_IDLE_GPU_PCT = 10.0
 
 
 def load_jsonl(path: str) -> "list[dict[str, Any]]":
-    """The JSON lines of ``path`` (lines that do not parse are skipped: concurrent appends can corrupt one)."""
-    rows = []
+    """The JSON lines of ``path`` (lines that do not parse are skipped: concurrent appends can corrupt one); none when the file was never written (a fit that recorded no
+    stage events), which used to raise after the fit and hide the summary lines printed after the report."""
+    rows: "list[dict[str, Any]]" = []
+    if not os.path.exists(path):
+        print(f"stage_idle_report: {path} was not written (no events recorded)")
+        return rows
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             try:

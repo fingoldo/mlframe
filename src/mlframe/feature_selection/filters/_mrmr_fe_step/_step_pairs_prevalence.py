@@ -97,7 +97,7 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
         _sorted_pairs_local = _sort_dict_by_value_fallback(cached_MIs)
     # array form of the per-pair walk (one pass over 373501 pairs was seconds of Python at 500000 x 1000): the 2-tuples among the numeric operands, in reversed order, the first ``max_prescan`` of
     # them are visited, and of those the ones whose two operands are usable (each operand is looked up once) are kept
-    keys = list(reversed(list(_sorted_pairs_local.keys())))
+    keys = list(reversed(_sorted_pairs_local.keys())) if hasattr(_sorted_pairs_local, "keys") else list(reversed(list(_sorted_pairs_local)))
     if not keys:
         return []
     lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
@@ -105,7 +105,7 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
     if pick.size == 0:
         return []
     keys2 = [keys[i] for i in pick.tolist()] if pick.size != len(keys) else keys
-    arr = np.array(keys2, dtype=np.int64)
+    arr = np.fromiter(itertools.chain.from_iterable(keys2), dtype=np.int64, count=2 * len(keys2)).reshape(-1, 2)  # np.array over 400k tuples was 0.41 s
     nums = sorted(int(v) for v in numeric_vars_to_consider)
     if not nums:
         return []
@@ -140,8 +140,15 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
             with ThreadPoolExecutor(max_workers=_jobs) as _pool:
                 list(_pool.map(_usable, sorted(good)))
     good = {o for o in good if _usable(o)}
-    scan_pks = [keys2[i] for i in visited.tolist() if keys2[i][0] in good and keys2[i][1] in good]
-    return scan_pks
+    if not good:
+        return []
+    good_lut = np.zeros(max(good) + 1, dtype=bool)
+    good_lut[sorted(good)] = True
+    vis = arr[visited]
+    ok = (vis.max(axis=1) < good_lut.size) if vis.size else np.zeros(0, dtype=bool)
+    vis = np.where(ok[:, None], vis, 0)
+    keep = visited[ok & good_lut[vis[:, 0]] & good_lut[vis[:, 1]]]  # a pair is kept when both operands are usable (the per-pair set lookups were 0.34 s)
+    return [keys2[i] for i in keep.tolist()]
 
 
 @njit(cache=True, nogil=True)
