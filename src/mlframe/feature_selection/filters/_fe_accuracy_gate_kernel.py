@@ -259,21 +259,21 @@ void gate_logistic_auc(
         return;
     }
 
-    if (threadIdx.x == 0) {
-        int m = 0;
-        for (long long i = 0; i < n; ++i) {
-            if (fold_of[i] != fold) continue;
-            {ACC} z = w_s[k];
-            for (int j = 0; j < k; ++j) {
-                {ACC} v = (({ACC})col0[(size_t)j * n + i] - mean_s[j]) / sd_s[j];
-                if (round_real) v = ({ACC})({REAL})v;
-                z += v * w_s[j];
-            }
-            va_score[m] = 1.0 / (1.0 + exp(-z));
-            va_label[m] = (({ACC})yv[i] > 0.5) ? 1 : 0;
-            ++m;
+    // every thread scores its own held-out rows and claims slots through a shared counter: the slot order varies from run to run, the AUC does not (it is a sum of 0, 0.5 and 1 over
+    // the positive/negative pairs, exact in double in any order)
+    if (threadIdx.x == 0) va_n = 0;
+    __syncthreads();
+    for (long long i = threadIdx.x; i < n; i += NTHREADS) {
+        if (fold_of[i] != fold) continue;
+        {ACC} z = w_s[k];
+        for (int j = 0; j < k; ++j) {
+            {ACC} v = (({ACC})col0[(size_t)j * n + i] - mean_s[j]) / sd_s[j];
+            if (round_real) v = ({ACC})({REAL})v;
+            z += v * w_s[j];
         }
-        va_n = m;
+        const int slot = atomicAdd(&va_n, 1);
+        va_score[slot] = 1.0 / (1.0 + exp(-z));
+        va_label[slot] = (({ACC})yv[i] > 0.5) ? 1 : 0;
     }
     __syncthreads();
 
