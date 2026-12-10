@@ -420,13 +420,25 @@ except Exception as e:  # best-effort: without a tuner entry the floor decides
 column_scan_device_chosen = ktc_device_chooser(__name__, "column_scan_backend", env="MLFRAME_COLUMN_SCAN_DEVICE", pairs=True)
 
 
+def _all_resident(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None") -> bool:
+    """Whether the frame store already holds every column on the device (then the device scan reads them in place, nothing crosses the bus). The tuning entry times host columns that must be uploaded, so it
+    picks the host for such a call even where the scan of resident columns wins: 500 float32 columns of 30000 rows, 0.39 s on the host against 0.11 s on the device, same verdicts."""
+    try:
+        dt = np.result_type(*[c.dtype for c in columns])
+        if dt not in (np.float32, np.float64):  # Intentional float64: the dtypes the device scan accepts
+            return False
+        return frame_columns(list(columns), dt, None if tags is None else list(tags), lookup_only=True) is not None
+    except Exception:  # a failed lookup leaves the choice to the tuning entry
+        return False
+
+
 def scan_columns(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None" = None) -> "tuple[np.ndarray, np.ndarray, np.ndarray]":
     """``(all finite, minimum, maximum)`` of each column of ``columns`` (equal-length 1-D arrays), on the backend the tuning entry chooses; the device falls back to the host on any failure. ``tags`` (see
     :func:`frame_columns`) let the device read the columns of a subsample copy the frame store already holds."""
     if len(columns) == 0:
         z = np.empty(0)
         return np.empty(0, dtype=bool), z, z
-    if column_scan_device_chosen(int(columns[0].shape[0]), len(columns)):
+    if _all_resident(columns, tags) or column_scan_device_chosen(int(columns[0].shape[0]), len(columns)):
         try:
             return cast("tuple[np.ndarray, np.ndarray, np.ndarray]", _scan_device(columns, tags))
         except Exception as exc:  # no device / out of memory: the host scan answers
