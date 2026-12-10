@@ -32,3 +32,27 @@ def test_the_same_matrix_is_hashed_once(monkeypatch):
     assert len(calls) == n
     M._column_keys(X.copy(), ("a",))
     assert len(calls) == n + 4
+
+
+def test_finite_columns_matches_numpy_for_layouts_and_dtypes():
+    """finite_columns equals np.isfinite(X).all(axis=0) for C, F and strided float arrays and for integers."""
+    from mlframe.feature_selection.filters._fast_host_ops import finite_columns
+
+    rng = np.random.default_rng(2)
+    base = rng.standard_normal((300, 150))
+    base[3, 5], base[299, 149], base[0, 64] = np.nan, np.inf, -np.inf
+    for X in (base.astype(np.float32), np.asfortranarray(base), base[:, ::3], base.astype(np.float32)[::2]):
+        np.testing.assert_array_equal(finite_columns(X), np.isfinite(X).all(axis=0))
+    assert finite_columns(np.arange(12).reshape(3, 4)).all()
+
+
+def test_tail_dependence_blocks_equal_one_call():
+    """The blocked tail-dependence scorer equals one call over the whole transposed matrix."""
+    from mlframe.feature_selection.filters import _orthogonal_scorer_auto_fe as A
+    from mlframe.feature_selection.filters._orthogonal_tail_dependence_fe import tail_dependence_columns
+
+    rng = np.random.default_rng(4)
+    X = rng.standard_normal((800, 2 * A._TAIL_BLOCK_COLS + 9)).astype(np.float32)
+    y = (X[:, 0] + rng.standard_normal(800)).astype(np.float32)
+    got = A._batch_one_scorer("tail_dep", X, y, nbins=10, random_state=0, n_neighbors=3, copula_n_bins=10, dcor_n_sample=100, call=None)
+    np.testing.assert_array_equal(got, tail_dependence_columns(np.ascontiguousarray(X.T), y))

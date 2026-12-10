@@ -16,6 +16,7 @@ import functools
 import logging
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 
 from mlframe.utils.log_throttle import log_throttle
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -191,7 +192,7 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
         # (per-column fallback). In the hybrid_orth_mi_fe production path the
         # source frames are nan-filled upstream so partial_idx is empty and
         # everything goes through the single batch dispatch call.
-        finite_per_col = np.isfinite(X).all(axis=0)
+        finite_per_col = _finite_columns(X)
         dense_cols = np.where(finite_per_col)[0]
         partial_cols = np.where(~finite_per_col)[0]
 
@@ -841,7 +842,7 @@ def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: 
         class_w = np.ascontiguousarray(class_w, dtype=np.float64)
         # Intentional float64: MI output vector accumulated per column and returned f64 (output contract for the ranking).
         mis = np.zeros(p, dtype=np.float64)
-        finite_per_col = np.isfinite(X).all(axis=0)
+        finite_per_col = _finite_columns(X)
         dense_cols = np.where(finite_per_col)[0]
         partial_cols = np.where(~finite_per_col)[0]
         try:

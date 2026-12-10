@@ -55,6 +55,7 @@ from typing import Any, Optional, Sequence
 import math
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -354,7 +355,7 @@ def _copula_mi_batch(
     nb_fast = max(2, int(n_bins))
     if v_full is not None and X_arr.shape[0] >= 2 and X_arr.shape[1] > 0:
         # all-finite columns against a finite y: ranked and scored by one parallel kernel (blocks bound the transposed copy)
-        fast = np.flatnonzero(np.isfinite(X_arr).all(axis=0))
+        fast = np.flatnonzero(_finite_columns(X_arr))
         vi_fast = np.clip(np.floor(np.asarray(v_full, dtype=_crit_np_dtype()) * nb_fast).astype(np.int64), 0, nb_fast - 1)
         if device_block is not None and len(fast) == X_arr.shape[1]:
             from ._orthogonal_copula_gpu import copula_columns_device, use_device

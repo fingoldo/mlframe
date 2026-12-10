@@ -64,6 +64,7 @@ import logging
 from typing import cast, Optional, Sequence
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.feature_selection.filters._relative_uplift import relative_uplift
@@ -168,6 +169,9 @@ def _complete_in_one_batch(s, Xmat, y_arr, complete, batch, call):
     return out
 
 
+_TAIL_BLOCK_COLS = 256  # columns per transposed block of the tail-dependence scorer (30 MB at 30000 rows, float32)
+
+
 def _shared_column_values(scorer, Xmat, y_arr, params, batch):
     """``batch(Xmat)`` through the fit-scoped per-column memo shared with the scorers' own variant gates (``cached_column_values``); a plain batch outside a fit scope."""
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_column_values
@@ -204,7 +208,7 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         from ._orthogonal_hsic_fe import _hsic_batch
 
         # HSIC shares one subsample index set across columns (same seed), as the per-column call draws it, so the batch is the per-column value up to rounding.
-        complete = np.isfinite(Xmat).all(axis=0)
+        complete = _finite_columns(Xmat)
         if complete.all():
             return _hsic_batch(Xmat, y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state))
         # One column with a missing value used to send every column to its own call (117 single-column HSIC calls, 1.5 s of a 100000 x 100 fit): the complete columns stay in
@@ -219,7 +223,7 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         from ._ksg_cd_fast import ksg_mi_discrete_target_columns
 
         if _is_discrete_target(y_arr):
-            complete = np.isfinite(Xmat).all(axis=0)
+            complete = _finite_columns(Xmat)
             if complete.all():
                 from ._orthogonal_univariate_fe._orth_scoring_memo import cached_ksg_columns
 
@@ -241,7 +245,7 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
             from ._ksg_cc_fast import ksg_mi_continuous_target_columns
 
             finite_y = bool(np.isfinite(y_arr).all())
-            complete = np.isfinite(Xmat).all(axis=0) if finite_y else np.zeros(Xmat.shape[1], dtype=np.bool_)
+            complete = _finite_columns(Xmat) if finite_y else np.zeros(Xmat.shape[1], dtype=np.bool_)
             y64 = np.asarray(y_arr, dtype=np.float64)  # Intentional float64: the estimator widens the target to double either way
             return _complete_in_one_batch(
                 s, Xmat, y_arr, complete,
@@ -252,11 +256,18 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         # One parallel kernel for all columns (a column is ranked once and both tails read from it) in place of two scipy rank passes per column; a non-finite value keeps the per-column scorer (0.0 for that column).
         from ._orthogonal_tail_dependence_fe import tail_dependence_columns
 
-        complete = np.isfinite(Xmat).all(axis=0) if np.isfinite(y_arr).all() else np.zeros(Xmat.shape[1], dtype=np.bool_)
+        complete = _finite_columns(Xmat) if np.isfinite(y_arr).all() else np.zeros(Xmat.shape[1], dtype=np.bool_)
+        def _tail_blocks(sub: np.ndarray) -> np.ndarray:
+            """The kernel over transposed column blocks of ``_TAIL_BLOCK_COLS``: a column's score reads only that column and ``y``, and one transposed copy of the whole matrix (229 MB at
+            30000 x 2000, in each scorer thread) ran out of host RAM."""
+            return np.concatenate(
+                [tail_dependence_columns(np.ascontiguousarray(sub[:, j0 : j0 + _TAIL_BLOCK_COLS].T), y_arr) for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)]
+            ) if sub.shape[1] else np.zeros(0, dtype=np.float64)  # Intentional float64: statistic output kept f64
+
         if complete.all():
-            return tail_dependence_columns(np.ascontiguousarray(Xmat.T), y_arr)
-        # the complete columns in one kernel call, a column with a missing value through the per-column scorer
-        return _complete_in_one_batch(s, Xmat, y_arr, complete, lambda sub: tail_dependence_columns(np.ascontiguousarray(sub.T), y_arr), call)
+            return _tail_blocks(Xmat)
+        # the complete columns in one kernel call per block, a column with a missing value through the per-column scorer
+        return _complete_in_one_batch(s, Xmat, y_arr, complete, _tail_blocks, call)
     raise ValueError(f"_batch_one_scorer: {s!r} is not a batchable scorer")
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 from mlframe.feature_selection.filters._fast_host_ops import take_columns
 
 from ._fe_usability_signal import _crit_np_dtype
@@ -92,7 +93,7 @@ def cpu_fe_batch_mi(
 
     # Per-column finite partition (mirrors _mi_classif_batch): dense columns go through the batch kernel;
     # partial-NaN columns are scored on their finite subset; all-NaN -> 0.0.
-    finite_all = np.isfinite(X).all(axis=0)
+    finite_all = _finite_columns(X)
     dense = np.where(finite_all)[0]
     partial = np.where(~finite_all)[0]
 

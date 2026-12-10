@@ -31,6 +31,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
@@ -209,7 +210,7 @@ def xi_correlation_batch(X: np.ndarray, y: np.ndarray, *, random_state: int = 0,
         if not np.isfinite(y).all():
             return out
         r_row, l_row = _target_ranks(y)
-        finite = np.flatnonzero(np.isfinite(X).all(axis=0))
+        finite = np.flatnonzero(_finite_columns(X))
         if finite.size == 0:
             return out
         seeds = column_seeds(random_state, int(finite.size))

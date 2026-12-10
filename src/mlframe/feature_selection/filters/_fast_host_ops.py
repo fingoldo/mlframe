@@ -406,3 +406,50 @@ def take_columns(arr: np.ndarray, idx: Any) -> np.ndarray:
     with parallel_kernel_entry():
         (_gather_columns_rowmajor if arr.flags.c_contiguous else _gather_columns_colmajor)(arr, cols, out)
     return out
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _finite_columns_colmajor(X: np.ndarray, out: np.ndarray) -> None:
+    """``out[j]``: every row of column ``j`` is finite (columns in parallel, each walked down its own contiguous memory; stops at its first non-finite value)."""
+    n, k = X.shape
+    for j in prange(k):
+        ok = True
+        for i in range(n):
+            if not np.isfinite(X[i, j]):
+                ok = False
+                break
+        out[j] = ok
+
+
+@njit(parallel=True, nogil=True, cache=True)
+def _finite_columns_rowmajor(X: np.ndarray, out: np.ndarray) -> None:
+    """``out[j]`` for a row-major ``X``: column blocks in parallel, each walking the rows of its block (consecutive reads within a row)."""
+    n, k = X.shape
+    block = 64
+    for b in prange((k + block - 1) // block):
+        j0 = b * block
+        j1 = min(k, j0 + block)
+        for j in range(j0, j1):
+            out[j] = True
+        for i in range(n):
+            for j in range(j0, j1):
+                if out[j] and not np.isfinite(X[i, j]):
+                    out[j] = False
+
+
+def finite_columns(X: Any) -> np.ndarray:
+    """``np.isfinite(X).all(axis=0)`` for a 2-D array without the ``X``-sized boolean temporary (57 MB at 30000 x 2000 float32, made once per scorer thread by the batch scorers, which ran
+    out of host RAM in the fit). Integer and boolean arrays are finite everywhere; other dtypes take the numpy expression."""
+    A = np.asarray(X)
+    if A.ndim != 2:
+        return np.asarray(np.isfinite(A).all(axis=0))
+    if A.dtype.kind in "iub":
+        return np.ones(A.shape[1], dtype=np.bool_)
+    if A.dtype not in (np.float32, np.float64) or A.size == 0:
+        return np.asarray(np.isfinite(A).all(axis=0))
+    out = np.empty(A.shape[1], dtype=np.bool_)
+    if A.flags.f_contiguous or not A.flags.c_contiguous:
+        _finite_columns_colmajor(A, out)
+    else:
+        _finite_columns_rowmajor(A, out)
+    return out
