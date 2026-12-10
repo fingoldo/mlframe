@@ -477,6 +477,15 @@ def _score_prospective_pairs_part2(
 
     # the permutation-null admission verdicts of every eligible pair, one batched CMI per anchor block (``_pair_perm_null_admission`` reads them)
     self._pair_perm_admit_cache = batched_perm_null_admissions(self, _gate_cache, cached_MIs, data, classes_y)
+    if verbose < 2:
+        # the loop below with ``_score_prospective_pairs_part1`` and the ledger call inlined: the same decisions in the same order, without a 17-argument call and three getattr per pair
+        # (5.9 s of the 100000 x 1000 fit's main thread for 508000 pairs, the GPU idle)
+        _score_pairs_main_loop(
+            self, _sorted_pairs, checked_pairs, numeric_vars_to_consider, cached_MIs, _pair_mm_bias, _pair_maxt_floor, _gate_cache, _usability_verdict, data, classes_y,
+            _pair_resident, vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy,
+        )
+        self._pair_perm_admit_cache = None
+        return
     for raw_vars_pair, pair_mi in _sorted_pairs.items():
         if len(raw_vars_pair) == 2:
             if raw_vars_pair in checked_pairs:
@@ -536,6 +545,80 @@ def _score_prospective_pairs_part2(
                     vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy, _pair_maxt_floor,
                 )
     self._pair_perm_admit_cache = None  # the verdicts belong to this call only
+
+
+def _score_pairs_main_loop(
+    self: Any, sorted_pairs: dict, checked_pairs: set, numeric_vars: set, cached_MIs: dict, pair_mm_bias: dict, pair_maxt_floor: Any, gate_cache: dict, usability_verdict: dict,
+    data: np.ndarray, classes_y: np.ndarray, pair_resident: Any, vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int, prevalence_failed_synergy: Any,
+) -> None:
+    """The main loop of ``_score_prospective_pairs_part2`` for ``verbose < 2`` with ``_score_prospective_pairs_part1`` and ``record_pair_rejection`` inlined: every pair takes the branch the
+    loop and ``_score_prospective_pairs_part1`` give it, the admitted pairs enter ``prospective_pairs`` in the same order with the same usage counts, and the rejections are recorded in the same
+    order with the same values. The settings read per pair there are read once here (they do not change during the loop)."""
+    from .._fe_rejection_ledger import FE_REJECTION_LEDGER_CAP, PairRejection
+
+    step = int(num_fs_steps)
+    usability_on = bool(getattr(self, "fe_pair_usability_admission_enable", True))
+    perm_on = bool(getattr(self, "fe_pair_perm_null_admission_enable", False))
+    rescue_on = bool(getattr(self, "fe_synergy_prevalence_rescue_enable", True))
+    rescue_all = bool(getattr(self, "fe_prevalence_rescue_all_pairs", False))
+    records = getattr(self, "_fe_rejection_records_", None)
+    cap_cfg = getattr(self, "fe_rejection_ledger_cap", None)
+    cap = int(FE_REJECTION_LEDGER_CAP if cap_cfg is None else cap_cfg)
+    new_record = tuple.__new__
+    mm_get = pair_mm_bias.get
+    gate_get = gate_cache.get
+    verdict_get = usability_verdict.get
+
+    def reject(pair: Any, gate: str, observed: Any, threshold: Any, reason: str) -> None:
+        """``record_pair_rejection`` with the list below its cap appended to directly (the cap marker and the list's creation stay with it)."""
+        if records is not None and len(records) < cap:
+            records.append(new_record(PairRejection, (pair, gate, observed, threshold, reason, step, cols)))
+        else:
+            _record_pair_rejection(self, pair, gate, observed, threshold, reason, step, cols)
+
+    for pair, pair_mi in sorted_pairs.items():
+        if len(pair) != 2 or pair in checked_pairs:
+            continue
+        a, b = pair
+        if a not in numeric_vars or b not in numeric_vars:
+            continue
+        ind_sum = cached_MIs[(a,)] + cached_MIs[(b,)]
+        if ind_sum <= 0:
+            floor_cmp = pair_mi - mm_get(tuple(sorted(pair)), 0.0)
+            if pair_mi > 0 and floor_cmp >= pair_maxt_floor:
+                prospective_pairs[(pair, pair_mi)] = vars_usage_counter[a] + vars_usage_counter[b]
+                vars_usage_counter[a] += 1
+                vars_usage_counter[b] += 1
+            else:
+                reject(pair, "order2_maxt_floor", floor_cmp, pair_maxt_floor, "xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi")
+            continue
+        gate_state = gate_get(pair)
+        if gate_state is None:
+            log_throttle(
+                logger, "fe_pair_gate_cache_miss", logging.WARNING,
+                "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it", pair,
+            )
+            continue
+        passes_prevalence, passes_maxt, is_synergy, prev_thresh, floor_cmp = gate_state
+        admit_perm = False
+        if perm_on and (not passes_prevalence) and passes_maxt:
+            admit_perm = _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False)
+        admit_usability = False
+        if (not (passes_prevalence and passes_maxt)) and pair_mi > 0 and usability_on:
+            admit_usability = verdict_get(pair, False)
+        if (passes_prevalence and passes_maxt) or admit_perm or admit_usability:
+            prospective_pairs[(pair, pair_mi)] = vars_usage_counter[a] + vars_usage_counter[b]
+            vars_usage_counter[a] += 1
+            vars_usage_counter[b] += 1
+        elif not passes_prevalence:
+            reject(pair, "marginal_pair_mi_prescreen", pair_mi, ind_sum * prev_thresh, "synergy_prevalence" if is_synergy else "prevalence_ratio")
+            if (True if is_synergy else rescue_all) and passes_maxt and rescue_on:
+                prevalence_failed_synergy[tuple(pair)] = float(pair_mi)
+        else:
+            cleared = bool(floor_cmp >= pair_maxt_floor)
+            reject(
+                pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
+            )
 
 
 def _score_prospective_pairs_part1(
