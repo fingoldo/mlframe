@@ -111,7 +111,6 @@ Runtimes: "measured" = timed on this box in the session that wrote this file (1 
 | `stat_study/smoke.py` | smoke run of `core` on one case-2 draw | none | about 1-2 min incl. compile (not rerun) | S2 |
 | `stat_study/case2_mi.py` | MI of candidate forms of `log(2c) sin(d/3)` vs raw and joint | none | seconds (measured) | O1 |
 | `stat_study/case2_missing.py` | best preset forms (minimal / medium), effect of each missing ingredient, ALS polynomial route | none | minutes (not rerun) | O1, O2, O3 |
-| `stat_study/dbg_case2.py` | MRMR fit on case 2 and the rejection records for `(c, d)` | none; reads N from the biz-value test | about 1 min (not rerun) | O1 (why the pair is rejected) |
 | `stat_study/exp1_bias.py` | selection bias of a quantile-offset grid, whole-grid vs selected-only null | none | minutes (not rerun) | O4 |
 | `stat_study/exp2_general.py` | 9 targets: preset vs shift grid / input shift / centering / zero-crossing / affine / ALS vs 0.9 x joint ceiling | none | minutes (not rerun) | O6 |
 | `stat_study/exp3_offmedian_family_null.py` | `off`: off-median crossings; `null n bins reps`: family-level null and right-target gain | `off` or `null <n> <bins> <reps>` | minutes (not rerun) | O4, O6 |

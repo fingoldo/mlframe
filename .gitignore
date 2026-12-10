@@ -248,3 +248,13 @@ audit/**/*_commitmsg.txt
 audits/**/*.log
 /sc_*.log
 tests/training/_fuzz_combo/.enum_cache/
+
+# Root-level debris from ad-hoc runs; test_no_junk_in_repo_root.py blocks tracked ones
+/*.log
+/*.db
+/quad_dbg.txt
+/scratch_helpers.txt
+/ed_tmp.py
+
+# Per-combo child logs written by tests/training/run_fuzz_10k.py (created on demand)
+tests/training/_fuzz_child_logs/
