@@ -89,7 +89,8 @@ def _median_pairwise_distance(X: np.ndarray, *, max_sample: int = 500, random_st
         X = X[idx]
         n = max_sample
     # Centred and in double: |a|^2 + |b|^2 - 2a.b on raw float32 columns cancels catastrophically when the offset dwarfs the spread.
-    X = np.asarray(X, dtype=np.float64) - np.asarray(X, dtype=np.float64).mean(axis=0, keepdims=True)  # Intentional float64: Gram-form distances
+    X = np.asarray(X, dtype=np.float64)  # Intentional float64: Gram-form distances
+    X = X - X.mean(axis=0, keepdims=True)  # one double copy of X, then the centred one (the two casts made three)
     sq = np.sum(X * X, axis=1)
     d2 = sq[:, None] + sq[None, :] - 2.0 * (X @ X.T)
     np.maximum(d2, 0.0, out=d2)

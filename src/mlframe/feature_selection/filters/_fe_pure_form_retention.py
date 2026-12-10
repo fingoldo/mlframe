@@ -612,7 +612,8 @@ def _retain_usable_pure_f_step3_cross_mix_vs(_raw_base_set):
 def _ols_projector_basis(X: np.ndarray) -> np.ndarray:
     """Orthonormal basis of the span of the centred columns of ``X`` (the left singular vectors whose singular values pass the rank cut ``eps * s_max`` that ``scipy.linalg.lstsq`` applies): the residual of
     ``LinearRegression().fit(X, y)`` is ``y_c - B (B' y_c)`` with ``y_c`` the centred target."""
-    Xc = np.asarray(X, dtype=np.float64) - np.asarray(X, dtype=np.float64).mean(axis=0)  # Intentional float64: least-squares residual in double, as the sklearn solve
+    Xc = np.asarray(X, dtype=np.float64)  # Intentional float64: least-squares residual in double, as the sklearn solve
+    Xc = Xc - Xc.mean(axis=0)  # one double copy of X, then the centred one (the two casts made three)
     u, sv, _vt = np.linalg.svd(Xc, full_matrices=False)
     rank = int((sv > np.finfo(np.float64).eps * sv[0]).sum()) if sv.size and sv[0] > 0 else 0  # Intentional float64: machine epsilon of the double solve
     return np.ascontiguousarray(u[:, :rank])
