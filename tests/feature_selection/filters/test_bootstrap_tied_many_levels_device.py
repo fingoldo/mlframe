@@ -34,29 +34,40 @@ def _wide_tied_case(monkeypatch, n_classes: int):
 
 
 @pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
-def test_many_level_columns_stay_on_the_host_walk_by_default(monkeypatch):
-    """Without the opt-in the wide columns are not ``done`` by the device (the host walk scores them) and the few-level column still takes the kernel."""
-    monkeypatch.delenv("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", raising=False)
+def test_many_level_columns_stay_on_the_host_walk_when_switched_off(monkeypatch):
+    """With ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=0`` the wide columns are not ``done`` by the device (the host walk scores them) and the few-level column still takes the kernel."""
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "0")
     arr, _n, reps, prep = _wide_tied_case(monkeypatch, 2)
     _mi, done, _ok = BR._tied_on_device(arr, prep, 10, len(reps))
     assert not done[:5].any() and done[5]
 
 
 @pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
+def test_many_level_columns_are_counted_on_the_device_by_default(monkeypatch):
+    """Without the switch the wide columns come back ``done`` by the device."""
+    monkeypatch.delenv("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", raising=False)
+    arr, _n, reps, prep = _wide_tied_case(monkeypatch, 2)
+    _mi, done, _ok = BR._tied_on_device(arr, prep, 10, len(reps))
+    assert done[:6].all()
+
+
+@pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
 @pytest.mark.parametrize("n_classes", [2, 3])
 def test_many_level_tied_columns_match_the_host_walk(monkeypatch, n_classes):
-    """With ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=1`` columns above ``MAX_LEVELS`` levels (with repeats) come back ``done`` and equal the host walk's MI to rounding; a few-level column still takes the kernel."""
+    """On the device (the default, set explicitly here) columns above ``MAX_LEVELS`` levels (with repeats) come back ``done`` and equal the host walk's MI to rounding; a few-level column still takes the kernel."""
     monkeypatch.setenv("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "1")
     arr, n, reps, prep = _wide_tied_case(monkeypatch, n_classes)
     calls = []
-    real = TG._many_level_hists
+    from mlframe.feature_selection.filters import _bootstrap_many_levels_gpu as ML
+
+    real = ML.many_level_hists_fused
 
     def spy(*a, **k):
         """Record that the many-level path ran, then run it."""
         calls.append(len(a[2]))
         return real(*a, **k)
 
-    monkeypatch.setattr(TG, "_many_level_hists", spy)
+    monkeypatch.setattr(ML, "many_level_hists_fused", spy)
     host_mi, host_ok = BR._host_walk_f32(arr, prep, n, 10)
     mi, done, ok = BR._tied_on_device(arr, prep, 10, len(reps))
     assert calls and sum(calls) == 5  # the five wide columns took the new path

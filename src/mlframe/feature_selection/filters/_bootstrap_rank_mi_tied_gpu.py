@@ -9,9 +9,10 @@ Every draw of a level takes the bin of the level's first position (``binpos[b, s
 never split across bins, so the draws are histogrammed in parallel whatever their order. (The straddling-level path that ordered the draws of a level crossing a bin end
 is kept in the kernel but no level enters it.) The ``(bin, class)`` table is then the host's, and the MI is summed in the host's order in double precision.
 
-Columns with more levels than the shared-memory table holds stay on the host walk by default. ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=1`` counts them on the device in global memory instead
-(``_many_level_hists``, same tie rule; only the count tables cross back): standalone 400 such columns of 100000 rows took 2.2 s against the host walk's 5.1 s, but inside the 100000 x 1000 fit, where the
-card is shared with the concurrent stages and the host walk has the cores, the tied stage grew from 3.9 s to 6.1 s while the 1.1 s host walk it replaced went away, so it is not the default.
+Columns with more levels than the shared-memory table holds are counted on the device too (``_bootstrap_many_levels_gpu``: one fused kernel per (column, resample), the same tie rule,
+only the count tables cross back); ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=0`` leaves them to the host walk. The earlier cupy chain (``_many_level_hists``, kept as the reference) was off
+by default: inside the 100000 x 1000 fit it grew the tied stage from 3.9 s to 6.1 s to replace a 1.1 s host walk. The fused kernel scores 936 such columns of 30000 rows and 10 resamples in
+0.39 s standalone (chain 1.54 s, host walk 1.59 s); in the fit the 936-column call went from 2.42 s (ranks computed and discarded) plus 1.45 s of host walk to 2.37 s.
 ``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
 cache (``fe_bootstrap_rank_tied_device``) picks host or device per row count.
 """
@@ -335,8 +336,8 @@ def _ranks_on_device(cp: Any, rk: Any, local: np.ndarray, on_device: bool) -> An
 
 
 def _many_levels_on_device() -> bool:
-    """Whether the tied columns above ``MAX_LEVELS`` levels are counted on the device (``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=1``) instead of left to the host walk (the default)."""
-    return os.environ.get("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "").strip() == "1"
+    """Whether the tied columns above ``MAX_LEVELS`` levels are counted on the device (the default) instead of left to the host walk (``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=0``)."""
+    return os.environ.get("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "").strip() != "0"
 
 
 def _many_level_hists(cp: Any, rk: Any, local: np.ndarray, on_device: bool, n_levels: np.ndarray, idx: Any, binpos: Any, y_draws: Any, lens: Any, n_bins: int, n_classes: int) -> np.ndarray:
@@ -419,8 +420,10 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
                 pending = None
             many = np.flatnonzero(ok_b & (n_levels < n) & (n_levels > MAX_LEVELS)) if _many_levels_on_device() else np.empty(0, dtype=np.int64)
             if many.size:
-                # tied columns with more levels than the shared table holds: global-memory count tables on the device instead of the host walk (opt-in, see the module notes)
-                hists = _many_level_hists(cp, rk, many, on_device, n_levels[many], idx, binpos, y_draws, lens, int(n_bins), n_classes)
+                # tied columns with more levels than the shared table holds: count tables built in global memory on the device instead of the host walk (see the module notes)
+                from ._bootstrap_many_levels_gpu import many_level_hists_fused
+
+                hists = many_level_hists_fused(cp, rk, many, on_device, n_levels[many], idx, binpos, y_draws, lens, int(n_bins), n_classes)
                 _mi_of_hists(hists, np.asarray(prep["lens"], dtype=np.int64), mi, (c0 + many).astype(np.int64))
                 done[c0 + many] = True
             local = np.flatnonzero(ok_b & (n_levels < n) & (n_levels <= MAX_LEVELS))
