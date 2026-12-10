@@ -714,8 +714,7 @@ def _cmi_gate_scores(
     sup_f32 = all(dt == np.float32 for dt in current_support.dtypes)
     sup_mat = current_support.to_numpy(dtype=np.float32 if sup_f32 else np.float64)  # Intentional float64: support matrix for the CMI statistic (float32 columns stay float32)
     sup_bins_mat = _quantile_bin_batched(sup_mat, nbins)
-    sup_bins = [np.ascontiguousarray(sup_bins_mat[:, j]) for j in range(sup_bins_mat.shape[1])]
-    z_joint, _ = _renumber_joint(*sup_bins)
+    z_joint = _support_joint(sup_bins_mat, int(engineered_X.shape[1]))
     _, y_bin = np.unique(y_int, return_inverse=True)
     y_bin = y_bin.astype(np.int64)
     # The engineered columns go through in blocks: every column's CMI is independent of the others, and one (n, p) pass keeps about 34 bytes a cell alive at once (the float64 matrix and its C copy, the int64
@@ -736,6 +735,40 @@ def _cmi_gate_scores(
                 scores[c0 + k] = float(_cmi_from_binned(np.ascontiguousarray(eng_bins_mat[:, k], dtype=np.int64), y_bin, z_joint))
         del eng_mat, eng_bins_mat
     return {c: float(scores[k]) for k, c in enumerate(columns)}
+
+
+def _support_joint(sup_bins_mat: np.ndarray, n_candidates: int) -> np.ndarray:
+    """Dense class ids ``0..k-1`` of the joint of the binned support columns. When the candidates' CMI goes to the device (the same gate as :func:`_cmi_gate_scores_batched`) the joint is folded there
+    (``_renumber_joint_gpu``: ids in value order instead of first-seen order, the same partition, which is all the CMI reads); otherwise, or on any device fault, by the host fold. The host fold of a wide
+    support was 1.6 s of one core in the 100000 x 1000 fit while the card waited."""
+    n_rows, k = int(sup_bins_mat.shape[0]), int(sup_bins_mat.shape[1])
+    from ._mi_greedy_cmi_fe_steps import _cmi_candidate_batch_on_device, _cmi_gpu_enabled
+
+    if k >= 2 and n_candidates >= 2 and (_cmi_gpu_enabled(n=n_rows, p=n_candidates) or _cmi_candidate_batch_on_device(n=n_rows, p=n_candidates)):
+        try:
+            import cupy as cp
+
+            from ._mi_greedy_cmi_fe_steps import _dense_renumber_device
+
+            lo, hi = int(sup_bins_mat.min()), int(sup_bins_mat.max())
+            if lo < 0:
+                raise ValueError("negative bin code")
+            base = hi + 1
+            # several columns are packed into one int64 key per sort: ids stay below n_rows, so ``joint * base**g + digits`` fits in 62 bits for g columns (12 at 10 bins and 100000 rows), and
+            # one dense renumber per group gives the partition the column-by-column fold gives (300 columns of 100000 rows: 0.63 s one sort per column)
+            per = max(1, int((62 - np.log2(max(2, n_rows))) // np.log2(max(2, base))))
+            dev = cp.asarray(np.ascontiguousarray(sup_bins_mat)).astype(cp.int64)
+            joint, _ = _dense_renumber_device(cp, dev[:, 0].copy())
+            for j0 in range(1, k, per):
+                key = joint
+                for j in range(j0, min(k, j0 + per)):
+                    key = key * base + dev[:, j]
+                joint, _ = _dense_renumber_device(cp, key)
+            return np.asarray(cp.asnumpy(joint), dtype=np.int64)
+        except Exception as exc:  # the host fold answers
+            log_throttle(logger, "three_gate.support_joint_device", logging.WARNING, "three-gate support joint on the device failed (%s: %s); host fold", type(exc).__name__, exc)
+    z_joint, _ = _renumber_joint(*[np.ascontiguousarray(sup_bins_mat[:, j]) for j in range(k)])
+    return z_joint
 
 
 _CMI_GATE_BLOCK_BYTES = 256 * 1024 * 1024  # host bytes one block of engineered columns may keep alive in the binning pass
