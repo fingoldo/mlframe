@@ -14,6 +14,8 @@ Opt-in (``MLFRAME_BINAGG_USABILITY_PAIR_DEVICE=1``), not the default. Measured 2
 against 31 ms for the host form when run alone. Inside ``fit_transfers.py 100000 1000``, however, ``_keep_linearly_usable`` went from 1.49 s to 2.67 s: the pairs run on
 a thread pool, where the host form's compiled passes release the interpreter lock and scale over the threads, while the about 90 cupy calls per pair here hold it and
 run one pair at a time. A fused kernel with the host prelude (fold permutation, ``unique``, ``dense_codes``) moved off the lock would be needed to win there.
+The fit now runs the pairs through ``_binned_agg_linear_usability_batch_gpu``, which shares every launch over a chunk of pairs (1.71 -> 0.51 s for
+``_keep_linearly_usable`` in that fit); this one-pair form stays the reference of a single pair.
 """
 
 from __future__ import annotations

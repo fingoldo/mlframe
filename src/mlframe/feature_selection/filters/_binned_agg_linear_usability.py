@@ -337,18 +337,7 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
         except Exception as exc:  # a device fault keeps the host form
             logger.warning("binned-agg usability: device pair state failed (%s); host form", exc)
     if dev is not None:
-        state = dev["state"]
-        if state is None:
-            return set()
-        names, gains, means = [], [], []
-        for name, per_fold, cell_means in zip(dev["names"], dev["per_fold"], dev["means"]):
-            gain = float(per_fold.mean())
-            if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
-                continue
-            names.append(name)
-            gains.append(gain)
-            means.append(cell_means)
-        return _permutation_keeps(state, names, gains, means, level, pair_key)
+        return keeps_from_observed(dev, level, pair_key)
     state = _pair_state(X, srcs, y_cls, cell_ids, pair_key)
     if state is None:
         return set()
@@ -373,6 +362,23 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
         names.append(name)
         gains.append(gain)
         means.append(np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts)
+    return _permutation_keeps(state, names, gains, means, level, pair_key)
+
+
+def keeps_from_observed(dev: dict, level: float, pair_key: str) -> set:
+    """The second half of :func:`linear_usability_keeps` from a device pair state and observed gains (``observed_gains_dev`` or ``observed_gains_batches``):
+    the candidates whose gain is above 2 standard errors over the folds, tested together by the cell permutations."""
+    state = dev["state"]
+    if state is None:
+        return set()
+    names, gains, means = [], [], []
+    for name, per_fold, cell_means in zip(dev["names"], dev["per_fold"], dev["means"]):
+        gain = float(per_fold.mean())
+        if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+            continue
+        names.append(name)
+        gains.append(gain)
+        means.append(cell_means)
     return _permutation_keeps(state, names, gains, means, level, pair_key)
 
 

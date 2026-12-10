@@ -9,7 +9,7 @@ from mlframe.utils.log_throttle import log_throttle
 
 import numpy as np
 
-from ._binned_agg_linear_usability import linear_usability_keeps
+from ._binned_agg_linear_usability import keeps_from_observed, linear_usability_keeps
 
 logger = logging.getLogger(__name__)
 
@@ -244,13 +244,20 @@ def _keep_linearly_usable(cands, raw, X, _src_bins, nbins_base, y_cls, rejected,
 
     deadline = getattr(_deadline_state, "deadline", None)
 
-    def _run(task):
-        """The usability test of one pair, with the fit's wall-clock budget published to the worker thread."""
+    def _run(item):
+        """The usability test of one pair, with the fit's wall-clock budget published to the worker thread: from its batched device state when there is one,
+        else the host form."""
+        task, dev = item
         names, srcs, codes, cell_ids, pair_key = task
         with fe_deadline_scope(deadline):
+            if dev is not None:
+                return sorted(keeps_from_observed(dev, level, pair_key), key=names.index)
             return sorted(linear_usability_keeps(X, srcs, codes, y_cls, cell_ids, level, pair_key), key=names.index)
 
-    tasks = _pair_usability_tasks(cands, rejected, by_pair, nbins_base, _src_bins)  # lazy: the device codes of pair i + 1 are built while the pool tests pair i
+    from ._binned_agg_linear_usability_batch_gpu import observed_gains_batches
+
+    # lazy: the device codes of a chunk of pairs are built and their states computed in one device pass while the pool tests the previous chunk's pairs
+    tasks = observed_gains_batches(X, _pair_usability_tasks(cands, rejected, by_pair, nbins_base, _src_bins), y_cls)
     jobs = _resolve_edge_jobs(None, len(by_pair))
     if jobs > 1 and len(by_pair) > 3:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
