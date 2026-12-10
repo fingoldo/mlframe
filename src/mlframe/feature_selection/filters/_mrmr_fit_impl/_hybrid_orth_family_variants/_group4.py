@@ -97,6 +97,7 @@ def _hybrid_orth_family_variants_group4(
                 "MRMR.fit hybrid_orth CMIM FE raised %s: %s; " "continuing without CMIM columns.",
                 type(_cmim_exc).__name__,
                 _cmim_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -190,6 +191,7 @@ def _hybrid_orth_family_variants_group4_part3(
                 "MRMR.fit hybrid_orth auto-scorer FE raised %s: %s; " "continuing without auto-scorer columns.",
                 type(_auto_exc).__name__,
                 _auto_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -292,6 +294,7 @@ def _hybrid_orth_family_variants_group4_part2(
                 "MRMR.fit hybrid_orth ensemble FE raised %s: %s; " "continuing without ensemble columns.",
                 type(_ens_exc).__name__,
                 _ens_exc,
+                exc_info=True,  # the stack names the allocation or the scorer that failed; the message alone did not
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -415,6 +418,7 @@ def _hybrid_orth_family_variants_group4_part1(
                 "MRMR.fit hybrid_orth meta-scorer FE raised %s: %s; " "continuing without meta-scorer columns.",
                 type(_meta_exc).__name__,
                 _meta_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

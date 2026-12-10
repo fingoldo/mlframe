@@ -134,6 +134,7 @@ def _fe_stage_cascade_early_b(
                 "MRMR.fit kfold_te FE raised %s: %s; continuing " "without target-encoded columns.",
                 type(_te_exc).__name__,
                 _te_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -238,6 +239,7 @@ def _fe_stage_cascade_early_b_part1(
                         "MRMR.fit count_encoding FE raised %s: %s; " "continuing without count-encoded columns.",
                         type(_cnt_exc).__name__,
                         _cnt_exc,
+                        exc_info=True,
                     )
                     from .._fe_rejection_ledger import record_family_failure
 
@@ -429,6 +431,7 @@ def _missingness_indicator_block(self, _resolve_missing_cols, X, _y_np, _miss_fr
                 "MRMR.fit missingness_indicator FE raised %s: %s; " "continuing without missingness indicator columns.",
                 type(_ind_exc).__name__,
                 _ind_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -468,6 +471,7 @@ def _missingness_count_block(self, _resolve_missing_cols, X, _miss_frame, _miss_
                 "MRMR.fit missingness_count FE raised %s: %s; " "continuing without missingness count column.",
                 type(_mc_exc).__name__,
                 _mc_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -508,6 +512,7 @@ def _missingness_pattern_block(self, _resolve_missing_cols, X, _miss_frame, _mis
                 "MRMR.fit missingness_pattern FE raised %s: %s; " "continuing without missingness pattern column.",
                 type(_pat_exc).__name__,
                 _pat_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -598,6 +603,7 @@ def _ratio_block(self, _fe_family_on, X, _l38_mi_gate, _l38_mi_gate_top_k, _y_fo
                 "MRMR.fit pairwise_ratio FE raised %s: %s; " "continuing without ratio columns.",
                 type(_r_exc).__name__,
                 _r_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -641,6 +647,7 @@ def _log_ratio_block(self, _fe_family_on, X, _l38_mi_gate, _l38_mi_gate_top_k, _
                 "MRMR.fit pairwise_log_ratio FE raised %s: %s; " "continuing without log-ratio columns.",
                 type(_lr_exc).__name__,
                 _lr_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -684,6 +691,7 @@ def _grouped_delta_block(self, _fe_family_on, X, _l38_mi_gate, _l38_mi_gate_top_
                 "MRMR.fit grouped_delta FE raised %s: %s; " "continuing without grouped-delta columns.",
                 type(_gd_exc).__name__,
                 _gd_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -729,6 +737,7 @@ def _lagged_diff_block(self, _fe_family_on, X, _l38_mi_gate, _l38_mi_gate_top_k,
                 "MRMR.fit lagged_diff FE raised %s: %s; " "continuing without lagged-diff columns.",
                 type(_ld_exc).__name__,
                 _ld_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -783,6 +792,7 @@ def _stage_binned_numeric_agg(self, _fe_family_on, X, _y_np, _binned_agg_pre_rec
             logger.warning(
                 "MRMR.fit binned_numeric_agg FE raised %s: %s; continuing without binned-agg columns.",
                 type(_ba_exc).__name__, _ba_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -835,6 +845,7 @@ def _stage_frequency_encoding(self, _fe_family_on, _engineered_seen_l34, X, _y_n
                 "MRMR.fit frequency_encoding FE raised %s: %s; " "continuing without frequency-encoded columns.",
                 type(_freq_exc).__name__,
                 _freq_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -889,6 +900,7 @@ def _stage_cat_num_interaction(self, _fe_family_on, X, _y_np, _l34_reject_sink, 
                 "MRMR.fit cat_num_interaction FE raised %s: %s; " "continuing without cat x num residual columns.",
                 type(_cn_exc).__name__,
                 _cn_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 

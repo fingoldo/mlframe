@@ -315,7 +315,9 @@ def _compute_per_scorer_rank_table(
         _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); hoisted so _dt is bound on every branch
         if not _batch_scorers or not cols:
             return {}
-        Xmat = frame[cols].to_numpy(dtype=_dt)
+        from ._fast_host_ops import c_contiguous
+
+        Xmat = c_contiguous(frame[cols].to_numpy(dtype=_dt))  # once here: each scorer thread made its own C copy (229 MB at 30000 x 2000) and the copies ran out of host RAM
         from ._edge_pool import map_on_edge_pool
 
         def _one(s: str) -> np.ndarray:

@@ -76,6 +76,7 @@ def _stage_random_fourier(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe,
                     "MRMR.fit random_fourier FE raised %s: %s; continuing " "without random-fourier columns.",
                     type(_rff_exc).__name__,
                     _rff_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -146,6 +147,7 @@ def _stage_sir_direction(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, 
                     "MRMR.fit sir_direction FE raised %s: %s; continuing " "without sir-direction columns.",
                     type(_sir_exc).__name__,
                     _sir_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -215,6 +217,7 @@ def _stage_lof(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _lof_pre_r
                     "MRMR.fit lof FE raised %s: %s; continuing " "without lof columns.",
                     type(_lof_exc).__name__,
                     _lof_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -284,6 +287,7 @@ def _stage_mahalanobis_density(self, _fe_family_on, X, _y_np, _raw_input_cols_pr
                     "MRMR.fit mahalanobis_density FE raised %s: %s; continuing " "without mahalanobis-density columns.",
                     type(_mahal_exc).__name__,
                     _mahal_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

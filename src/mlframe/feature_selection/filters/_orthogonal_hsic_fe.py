@@ -518,7 +518,11 @@ def _hsic_batch(
     skip rebuilding the y-side Gram matrix a second time. ``None`` (default) preserves the exact
     self-contained behavior - byte-identical to before this parameter existed.
     """
-    X_arr = np.asarray(X, dtype=np.float64)  # Intentional float64: Gram sums and bandwidths in double, a float32 cast quantises columns with a large offset
+    # the double cast runs on the ``n_sample`` gathered rows (``xs_rows`` / ``xs`` below), not on the whole matrix: a whole-matrix cast was 128 MB at 15000 x 1118 for the rows it read,
+    # once per resample thread, and ran out of host RAM in the fit; an element casts to the same double before or after the gather
+    X_arr = np.asarray(X)
+    if X_arr.dtype.kind not in "fiub":
+        X_arr = X_arr.astype(np.float64)  # Intentional float64: an object/other array is converted as before
     if X_arr.ndim == 1:
         X_arr = X_arr.reshape(-1, 1)
     n_total = X_arr.shape[0]
@@ -555,7 +559,7 @@ def _hsic_batch(
     nn = float(n)
     denom = nn * (nn - 3.0)
     for j in range(X_arr.shape[1]):
-        xs = X_arr[idx, j]
+        xs = np.asarray(X_arr[idx, j], dtype=np.float64)  # Intentional float64: Gram sums and bandwidths in double, a float32 cast quantises columns with a large offset
         sx = median_heuristic_sigma(xs)
         K = _rbf_gram(xs, sx)
         K_t = K.copy()

@@ -23,6 +23,7 @@ _MODULE_STATE = (
     ("mlframe._numba_cache_deps", "_DEPENDENCY_FILES"),
     ("mlframe._numba_cache_deps", "_DEPENDENCY_DIGESTS"),
     ("mlframe._numba_cache_deps", "_WALK_MEMO"),
+    ("mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_scoring_memo", "_COLUMN_HASHES"),
     ("mlframe._numba_cache_deps", "_FACTS"),
     ("mlframe.feature_selection._benchmarks.kernel_arg_dtype_audit", "_FOUND"),
     ("mlframe.feature_selection._benchmarks.target_lens.exp_target_mix", "ARMS_ON"),

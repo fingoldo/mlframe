@@ -97,6 +97,7 @@ def _hybrid_orth_family_variants_group2(
                 "MRMR.fit hybrid_orth diff-basis FE raised %s: %s; " "continuing without diff-basis columns.",
                 type(_df_exc).__name__,
                 _df_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -221,6 +222,7 @@ def _hybrid_orth_family_variants_group2_part1(
                 "MRMR.fit hybrid_orth three-gate FE raised %s: %s; " "continuing without three-gate columns.",
                 type(_tg_exc).__name__,
                 _tg_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -340,6 +342,7 @@ def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes
                 "MRMR.fit hybrid_orth cluster-basis FE raised %s: %s; " "continuing without cluster-basis columns.",
                 type(_cb_exc).__name__,
                 _cb_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -412,6 +415,7 @@ def _stage_bootstrap(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, ve
                 "MRMR.fit hybrid_orth bootstrap-stable FE raised %s: %s; " "continuing without bootstrap-stable columns.",
                 type(_boot_exc).__name__,
                 _boot_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -489,6 +493,7 @@ def _stage_ksg(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
                 "MRMR.fit hybrid_orth KSG-MI FE raised %s: %s; " "continuing without KSG-MI columns.",
                 type(_ksg_exc).__name__,
                 _ksg_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

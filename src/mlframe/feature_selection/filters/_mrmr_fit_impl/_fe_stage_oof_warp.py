@@ -56,7 +56,7 @@ def _stage_oof_warp(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _oof_
                 logger.info("MRMR.fit oof_warp: appended %d engineered column(s): %s", len(_ow_appended), _ow_appended[:8])
             return X_ow
     except Exception as _ow_exc:
-        logger.warning("MRMR.fit oof_warp FE raised %s: %s; continuing without warp columns.", type(_ow_exc).__name__, _ow_exc)
+        logger.warning("MRMR.fit oof_warp FE raised %s: %s; continuing without warp columns.", type(_ow_exc).__name__, _ow_exc, exc_info=True)
         from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
         record_family_failure(self, "oof_warp", _ow_exc)

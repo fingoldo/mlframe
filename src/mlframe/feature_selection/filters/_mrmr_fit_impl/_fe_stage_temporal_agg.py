@@ -104,6 +104,7 @@ def _fe_stage_temporal_agg(self, X, _y_np, verbose, _temporal_agg_pre_recipes, _
                     "MRMR.fit temporal_agg FE raised %s: %s; continuing without " "temporal-aggregate columns.",
                     type(_ta_exc).__name__,
                     _ta_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

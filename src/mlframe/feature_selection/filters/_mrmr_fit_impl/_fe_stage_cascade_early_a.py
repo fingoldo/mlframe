@@ -86,6 +86,7 @@ def _stage_mi_greedy(self, X_acc, X, _y_np, _mi_greedy_pre_recipes, verbose):
             "MRMR.fit mi_greedy FE raised %s: %s; continuing " "without MI-greedy columns.",
             type(_mig_exc).__name__,
             _mig_exc,
+            exc_info=True,
         )
         from .._fe_rejection_ledger import record_family_failure
 
@@ -377,6 +378,7 @@ def _fe_stage_cascade_early_a_part2(
                 "MRMR.fit hybrid_orth FE raised %s: %s; continuing " "without hybrid-FE columns.",
                 type(_h_exc).__name__,
                 _h_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -508,6 +510,7 @@ def _fe_stage_cascade_early_a_part1(
                 "MRMR.fit hinge change-point FE raised %s: %s; " "continuing without hinge columns.",
                 type(_h_exc).__name__,
                 _h_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -670,6 +673,7 @@ def _stage_extra_orthogonal_bases(self, _eff_extra_bases, X, _y_for_extra, _top_
                 "MRMR.fit hybrid_orth extra-basis FE raised %s: %s; " "continuing without extra-basis columns.",
                 type(_e_exc).__name__,
                 _e_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 
@@ -738,6 +742,7 @@ def _stage_greedy_cmi(self, _fe_family_on, _y_np, X, _mi_greedy_pre_recipes, ver
                 "MRMR.fit mi_greedy_cmi FE raised %s: %s; continuing " "without CMI-greedy columns.",
                 type(_cmi_exc).__name__,
                 _cmi_exc,
+                exc_info=True,
             )
             from .._fe_rejection_ledger import record_family_failure
 

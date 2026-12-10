@@ -100,6 +100,7 @@ def _hybrid_orth_family_variants_group3(
                 "MRMR.fit hybrid_orth copula-MI FE raised %s: %s; " "continuing without copula-MI columns.",
                 type(_copula_exc).__name__,
                 _copula_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -193,6 +194,7 @@ def _hybrid_orth_family_variants_group3_part3(
                 "MRMR.fit hybrid_orth dCor FE raised %s: %s; " "continuing without dCor columns.",
                 type(_dcor_exc).__name__,
                 _dcor_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -292,6 +294,7 @@ def _hybrid_orth_family_variants_group3_part2(
                 "MRMR.fit hybrid_orth HSIC FE raised %s: %s; " "continuing without HSIC columns.",
                 type(_hsic_exc).__name__,
                 _hsic_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -379,6 +382,7 @@ def _hybrid_orth_family_variants_group3_part1(
                 "MRMR.fit hybrid_orth JMIM FE raised %s: %s; " "continuing without JMIM columns.",
                 type(_jmim_exc).__name__,
                 _jmim_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -477,6 +481,7 @@ def _stage_tc(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):
                 "MRMR.fit hybrid_orth TC FE raised %s: %s; " "continuing without TC columns.",
                 type(_tc_exc).__name__,
                 _tc_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

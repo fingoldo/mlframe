@@ -80,6 +80,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
             "MRMR.fit rare_category FE raised %s: %s; continuing " "without rare-category columns.",
             type(_rc_exc).__name__,
             _rc_exc,
+            exc_info=True,
         )
         from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -330,6 +331,7 @@ def _stage_group_distance(self, _fe_family_on, X, _y_np, _group_distance_pre_rec
                     "MRMR.fit group_distance FE raised %s: %s; continuing " "without group-distance columns.",
                     type(_gd_exc).__name__,
                     _gd_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -403,6 +405,7 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                     "MRMR.fit conditional_residual FE raised %s: %s; continuing " "without conditional-residual columns.",
                     type(_cr_exc).__name__,
                     _cr_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -481,6 +484,7 @@ def _stage_conditional_dispersion(self, _fe_family_on, X, _y_np, _raw_input_cols
                     "MRMR.fit conditional_dispersion FE raised %s: %s; continuing " "without conditional-dispersion columns.",
                     type(_cd_exc).__name__,
                     _cd_exc,
+                    exc_info=True,
                 )
                 from .._fe_rejection_ledger import record_family_failure
 
@@ -550,6 +554,7 @@ def _stage_conditional_quantile_rank(self, _fe_family_on, X, _y_np, _raw_input_c
                     "MRMR.fit conditional_quantile_rank FE raised %s: %s; continuing " "without conditional-quantile-rank columns.",
                     type(_cqr_exc).__name__,
                     _cqr_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -621,6 +626,7 @@ def _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe
                     "MRMR.fit ordinal_pattern FE raised %s: %s; continuing " "without ordinal-pattern columns.",
                     type(_opat_exc).__name__,
                     _opat_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -700,6 +706,7 @@ def _stage_wavelet(self, _fe_family_on, _fe_budget_ok, X, _y_np, _raw_input_cols
                     "MRMR.fit Haar wavelet FE raised %s: %s; continuing without " "wavelet columns.",
                     type(_wv_exc).__name__,
                     _wv_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -759,6 +766,7 @@ def _stage_rankgauss(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _ran
                     "MRMR.fit rankgauss FE raised %s: %s; continuing without " "rankgauss columns.",
                     type(_rg_exc).__name__,
                     _rg_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

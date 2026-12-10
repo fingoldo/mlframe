@@ -262,7 +262,11 @@ def _dcor_batch(
     caller already built it for an identical ``(y, n_sample, random_state)``. ``None`` (default) preserves
     the exact self-contained behavior.
     """
-    X_arr = np.asarray(X, dtype=np.float64)  # Intentional float64: a float32 cast quantises columns with a large offset before the distances are taken
+    # the cast to double runs on the ``n_sample`` gathered rows below, not here: a whole-matrix cast was 458 MB at 30000 x 2000 for the 500 rows it read (and ran out of host RAM in the fit);
+    # an element casts to the same double before or after the gather
+    X_arr = np.asarray(X)
+    if X_arr.dtype.kind not in "fiub":
+        X_arr = X_arr.astype(np.float64)  # Intentional float64: an object/other array is converted as before
     if X_arr.ndim == 1:
         X_arr = X_arr.reshape(-1, 1)
     n = X_arr.shape[0]
@@ -272,7 +276,7 @@ def _dcor_batch(
         idx, B, dvar2_y = _dcor_y_side_prep(y, n, n_sample=n_sample, random_state=random_state)
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     out = np.empty(X_arr.shape[1], dtype=np.float64)
-    xs_all = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: the kernel accumulates m x m sums
+    xs_all = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: the kernel accumulates m x m sums; a float32 cast quantises columns with a large offset before the distances are taken
     dcov2_all = np.empty(X_arr.shape[1], dtype=np.float64)  # Intentional float64: accumulator vector
     dvar2_all = np.empty(X_arr.shape[1], dtype=np.float64)  # Intentional float64: accumulator vector
     from ._dcor_gpu import dcor_backend, dcor_columns_gpu

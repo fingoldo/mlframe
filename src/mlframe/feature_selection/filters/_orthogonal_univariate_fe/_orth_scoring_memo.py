@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import weakref
 from typing import Callable, Iterator, Optional, Sequence, cast
 
 import numpy as np
@@ -173,14 +174,33 @@ def _shared_memo() -> "dict | None":
     return cast(dict, memo)
 
 
-def _column_keys(X: np.ndarray, tag: tuple) -> list[tuple]:
-    """One key per column of the 2-D ``X``: ``tag`` plus the column's dtype, length and content hash (columns hashed from one transposed copy)."""
+_HASH_BLOCK_COLS = 64  # columns hashed per transposed block: 64 x 30000 float32 is 7.7 MB, where one transposed copy of the whole matrix was 229 MB per scorer thread
+_COLUMN_HASHES: "list[tuple]" = []  # [(weak reference to a matrix, its layout key, its column hashes)]: the scorers of one batch hash the same matrix; a dead matrix never matches, so a new one at its address is hashed afresh
+_COLUMN_HASHES_LOCK = threading.Lock()
+
+
+def _column_hashes(X: np.ndarray) -> list:
+    """The content hash of every column of the 2-D ``X``, from transposed blocks of ``_HASH_BLOCK_COLS`` columns, remembered for the last two matrices."""
     from .._fe_resident_operands import _content_hash
 
-    from .._fast_host_ops import c_contiguous
+    layout = (int(X.__array_interface__["data"][0]), X.shape, X.strides, X.dtype.str)
+    with _COLUMN_HASHES_LOCK:
+        for ref, key, hashes in _COLUMN_HASHES:
+            if key == layout and ref() is X:
+                return hashes
+    hashes = []
+    for j0 in range(0, X.shape[1], _HASH_BLOCK_COLS):
+        rows = np.ascontiguousarray(X[:, j0 : j0 + _HASH_BLOCK_COLS].T)
+        hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))
+    with _COLUMN_HASHES_LOCK:
+        _COLUMN_HASHES.insert(0, (weakref.ref(X), layout, hashes))
+        del _COLUMN_HASHES[2:]
+    return hashes
 
-    rows = c_contiguous(X.T)
-    return [(*tag, str(rows.dtype), int(rows.shape[1]), _content_hash(rows[j])) for j in range(rows.shape[0])]
+
+def _column_keys(X: np.ndarray, tag: tuple) -> list[tuple]:
+    """One key per column of the 2-D ``X``: ``tag`` plus the column's dtype, length and content hash."""
+    return [(*tag, str(X.dtype), int(X.shape[0]), h) for h in _column_hashes(X)]
 
 
 def _array_hash(a: np.ndarray) -> tuple:

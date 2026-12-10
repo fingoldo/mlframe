@@ -115,6 +115,7 @@ def _hybrid_orth_family_variants_group1_tail(
                 "MRMR.fit hybrid_orth adaptive-degree FE raised %s: %s; " "continuing without adaptive-degree columns.",
                 type(_ad_exc).__name__,
                 _ad_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -246,6 +247,7 @@ def _hybrid_orth_family_variants_group1_part1(
                 "MRMR.fit hybrid_orth triplet FE raised %s: %s; " "continuing without triplet-FE columns.",
                 type(_t_exc).__name__,
                 _t_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -337,6 +339,7 @@ def _stage_quadruplet(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, v
                 "MRMR.fit hybrid_orth quadruplet FE raised %s: %s; " "continuing without quadruplet-FE columns.",
                 type(_q_exc).__name__,
                 _q_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -409,6 +412,7 @@ def _stage_adaptive_arity(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipe
                 "MRMR.fit hybrid_orth adaptive-arity FE raised %s: %s; " "continuing without adaptive-arity-FE columns.",
                 type(_aa_exc).__name__,
                 _aa_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -489,6 +493,7 @@ def _stage_conditional_routing(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_r
                 "MRMR.fit hybrid_orth conditional-routing FE raised %s: %s; " "continuing without conditional-routing columns.",
                 type(_rt_exc).__name__,
                 _rt_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

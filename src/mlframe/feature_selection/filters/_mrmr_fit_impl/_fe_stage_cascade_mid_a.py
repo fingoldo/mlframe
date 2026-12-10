@@ -73,6 +73,7 @@ def _stage_layer87_grouped_agg(self, X_acc, X, _y_np, _grouped_agg_pre_recipes, 
             "MRMR.fit grouped_agg FE raised %s: %s; continuing " "without grouped-aggregate columns.",
             type(_ga_exc).__name__,
             _ga_exc,
+            exc_info=True,
         )
         from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -302,6 +303,7 @@ def _fe_stage_cascade_mid_a_part1(
                     "MRMR.fit integer-lattice FE raised %s: %s; continuing without " "integer-lattice columns.",
                     type(_il_exc).__name__,
                     _il_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -376,6 +378,7 @@ def _stage_composite_group_agg(self, _fe_family_on, X, _y_np, _composite_group_a
                     "MRMR.fit composite_group_agg FE raised %s: %s; continuing " "without composite-aggregate columns.",
                     type(_cga_exc).__name__,
                     _cga_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -452,6 +455,7 @@ def _stage_grouped_quantile(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_f
                     "MRMR.fit grouped_quantile FE raised %s: %s; continuing " "without grouped-quantile columns.",
                     type(_gq_exc).__name__,
                     _gq_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -523,6 +527,7 @@ def _stage_cat_pair(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _cat_
                     "MRMR.fit cat_pair FE raised %s: %s; continuing without " "cat-pair-cross columns.",
                     type(_cp_exc).__name__,
                     _cp_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -589,6 +594,7 @@ def _stage_cat_triple(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _ca
                     "MRMR.fit cat_triple FE raised %s: %s; continuing without " "cat-triple-cross columns.",
                     type(_ct_exc).__name__,
                     _ct_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -649,6 +655,7 @@ def _stage_numeric_decompose(self, _fe_family_on, X, _y_np, _numeric_decompose_p
                     "MRMR.fit numeric_decompose FE raised %s: %s; continuing " "without numeric-decomposition columns.",
                     type(_nd_exc).__name__,
                     _nd_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -703,6 +710,7 @@ def _stage_modular(self, _fe_family_on, X, _y_np, _modular_pre_recipes, verbose)
                     "MRMR.fit modular FE raised %s: %s; continuing without " "modular columns.",
                     type(_md_exc).__name__,
                     _md_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -727,7 +735,7 @@ def _stage_modular(self, _fe_family_on, X, _y_np, _modular_pre_recipes, verbose)
                     if verbose:
                         logger.info("MRMR.fit parity: appended %d engineered column(s): %s", len(_par_appended), _par_appended[:8])
             except Exception as _par_exc:
-                logger.warning("MRMR.fit parity FE raised %s: %s; continuing without parity columns.", type(_par_exc).__name__, _par_exc)
+                logger.warning("MRMR.fit parity FE raised %s: %s; continuing without parity columns.", type(_par_exc).__name__, _par_exc, exc_info=True)
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
                 record_family_failure(self, "parity", _par_exc)
@@ -795,6 +803,7 @@ def _stage_pairwise_modular(self, X, _y_class_mi_applicable, _y_class_mi_binned,
                 "MRMR.fit pairwise-modular FE raised %s: %s; continuing without " "pairwise-modular columns.",
                 type(_pm_exc).__name__,
                 _pm_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -863,6 +872,7 @@ def _stage_row_argmax(self, X, _y_class_mi_applicable, _y_class_mi_binned, _row_
                 "MRMR.fit row-argmax FE raised %s: %s; continuing without " "row-argmax columns.",
                 type(_am_exc).__name__,
                 _am_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -947,6 +957,7 @@ def _stage_conditional_gate(self, _discrete_fe_master, _fe_family_on, X, _y_clas
                     "MRMR.fit conditional-gate FE raised %s: %s; continuing without " "conditional-gate columns.",
                     type(_cg_exc).__name__,
                     _cg_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
