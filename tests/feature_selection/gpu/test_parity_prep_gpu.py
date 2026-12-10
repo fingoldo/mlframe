@@ -67,5 +67,6 @@ def test_oom_retries_a_narrower_block_on_the_device(monkeypatch):
     monkeypatch.setattr(gate, "_sorted_keys", flaky)
     got = mod.parity_prep_block(cols, yc)
     assert got is not None and max(calls) > 2 and calls[-1] <= 2
+    assert len(want) == len(got) > 0
     for a, b in zip(want, got):
         assert np.array_equal(a, b)

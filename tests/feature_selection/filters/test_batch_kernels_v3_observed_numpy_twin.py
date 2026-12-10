@@ -31,6 +31,7 @@ def test_twin_equals_the_loop(nb_k, k_y, use_su):
     for k in range(3):
         assert _loop()(disc_t, k, nb_k, classes_y, freqs_y, n, use_su, *ref_out[:2], ref_out[2], ref_out[3]) is True
         assert v3._observed_column_numpy(disc_t, k, nb_k, classes_y, freqs_y, n, use_su, *got_out[:2], got_out[2], got_out[3]) is True
+    assert len(ref_out) == len(got_out) > 0
     for ref, got in zip(ref_out, got_out):
         assert np.array_equal(ref, got)
 

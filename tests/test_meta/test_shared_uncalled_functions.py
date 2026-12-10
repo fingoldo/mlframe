@@ -703,6 +703,11 @@ _KEPT_SUPERSEDED_REFERENCES = {
 #: lose the reference the test checks the production twin against; restoring a caller would route production to a variant that
 #: was measured as slower, coarser or unsafe.
 _KEPT_TEST_REFERENCES = {
+    "clear_dependency_memos",  # drops the memoised dependency digests of the numba cache key; production never edits a source in place, tests/core/test_numba_cache_cross_file_invalidation.py does and calls it between edits
+    "packed_f32_argsort_v1",  # the unfused cupy expression the fused packed argsort replaced; test_packed_f32_argsort_equals_argsort compares the two orders
+    "ledger_rows",  # the row form of the lazy pair-rejection records; test_pair_rejection_lazy_row_equals_eager compares it with the eager rows
+    "median_pair_njit",  # the host twin of the device median_pair kernel; tests/feature_selection/gpu/test_fourier_axis_fit_gpu.py checks the two middle ranks against it
+    "heldout_moments_njit",  # the host twin of the device held-out moment sums; tests/feature_selection/gpu/test_heldout_gate_gpu.py compares the sums
     "precompute_heavy_tail_flags",  # the batched heavy-tail flags precompute; not connected to the fit yet (its own commit says so), test_heavy_tail_batch_flags pins its output
     "_hats",  # the dense hat basis of the pair sufficiency test; production builds the sparse twin (_hat_cells), test_pairs_sufficiency_sparse_bases compares the two element for element
     "_scan_freqs",  # the host scan grid of the Fourier refinement; production builds it on the device (_scan_freqs_dev), test_fourier_scan_freqs_device checks the values are equal
@@ -751,6 +756,7 @@ _KEPT_OPTIN_VARIANTS = {
 
 #: Entry points of components that are built and tested but not yet called by the fit. Each one has a named consumer outside the fit and a stated next step; delete the entry when the fit calls it.
 _NOT_YET_WIRED = {
+    "_residual_and_curvature",  # the one-pass logistic residual and curvature of the accuracy-gate Newton step; the BLAS Newton path still forms them with array expressions, wiring it in would change their rounding order (kept, not deleted)
     "draw_classes",  # the class-label draw of the unary-credit logit null, used only by _benchmarks/profiling/nvprof_unary_credit_null.py; wiring it into production would change the null's RNG draws (kept, not deleted)
     "unit_interval",  # the [0, 1] rescale helper; pinned by tests/feature_selection/filters/test_safe_scale_guards_degenerate_denominators.py and test_safe_scale_unit_interval_nan.py; the min-max replay in hermite_fe does not use it yet
     "plan",  # the scheduling-problem solver of filters/_fe_plan (list scheduling + CP-SAT, bounds, validity check); consumed by _benchmarks/profiling/plan_from_ledger.py and test_fe_plan; the fit's stage scheduler adopts it in the next step of section 2a of the speed plan

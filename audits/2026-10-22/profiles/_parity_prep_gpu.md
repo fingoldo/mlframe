@@ -13,3 +13,4 @@ sm_efficiency 94.7 %; `parity_levels` 186 us, `parity_mi` 37 us. The kernels are
 In the fit: stage wall 2.84 / 3.18 s (host) -> 0.66 s (device, both calls 1.32 s together against 5.69 / 6.35 s). TOTAL_WALL 128.8 / 156.9 s host and 134.8 s device in this series (GPU at 72 - 78 C, throttle reasons 0x24:
 the wall of the whole fit is not separable from the thermal noise here); GPU_UTIL 40.8 / 57.7 % host, 40.6 % device.
 Equivalence: tests/feature_selection/gpu/test_parity_prep_gpu.py (continuous, few-level, two-valued, tied and non-finite columns: quantiles, raw MI, finiteness flag, njit twin), tests/feature_selection/fe/test_parity_fe.py with the device forced.
+Kernel launches per call: one radix sort and three fused kernels (`parity_levels`, `parity_codes`, `parity_mi`) per block of columns, so a 64-column call of 3 blocks issues 3 sorts and 9 kernel launches (the earlier single-kernel version issued one launch per block).

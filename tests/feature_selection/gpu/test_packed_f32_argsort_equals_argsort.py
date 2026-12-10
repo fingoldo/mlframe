@@ -36,6 +36,7 @@ def test_nan_of_either_sign_sorts_last_in_row_order():
     x[2, 3] = np.inf
     xd = cp.asarray(x.view(np.float32))
     got = cp.asnumpy(packed_f32_argsort(cp, xd))
+    assert x.shape[0] > 0 and got.shape == x.shape
     for j in range(x.shape[0]):
         assert np.array_equal(got[j], np.argsort(x[j], kind="stable")), j
 

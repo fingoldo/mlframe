@@ -27,7 +27,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **Why:** Serial, GIL-held, on the host while the GPU is idle, and redone for every FE step because `numeric_vars_to_consider` is rebuilt per step (line 95 comment). Magnitude unverified: order of 0.5 to 1 s per step at 500 k pairs (estimate from the per-pair cost of a dict write, not measured).
 **Fix:** Compute `_kj`, `_rpc` and the under-sample mask with numpy over the chunk arrays `_auto_pa`, `_auto_pb`, then write the dict in one pass with `zip(...).tolist()`, the same form as line 95. Second step: the raw-raw pairs' bias does not change between FE steps, so memoise it per fit keyed on the pair of raw column names (the existing `_pair_mm_bias` already is per call; a fit-scoped memo is the change).
 **Bench:** new file `_benchmarks/bench_pair_debias_vectorised.py`: 1000 columns, 100 000 rows, time `_debias_pair_mis_by_prevalence` before and after, check the two dicts are equal key by key and value by value.
-**Test:** `test_debias_pair_mm_bias_vectorised_matches_loop` — the vectorised dict equals the loop dict on a fixture with an under-sampled pair and a well-sampled pair.
+**Test:** `test_equals_the_per_pair_loop` and `test_an_under_sampled_pair_gets_zero_and_a_filled_one_keeps_its_bias` (tests/feature_selection/fe/test_undersample_guarded_bias.py) — the vectorised bias equals the per-pair loop, with an under-sampled pair and a well-sampled pair.
 
 ### ORCH-3 — Whole-frame copies and column-at-a-time DataFrame inserts in the FE materialise path  [P2, 100k x 1000]
 - **Disposition**: REJECTED for the column-at-a-time inserts (py-spy --gil of the 100000 x 1000 fit, 4336 samples: `_step_score_parts2.py:371` 0 samples, `:683` 1 sample, `_group2.py:81` 0; all pandas block-manager frames together 2.35 percent, `concat` 0.95 percent, `_consolidate` 0.16 percent, so the named sites are not a lever; the `.attrs` row-signature token the frame store reads would also have to survive a `concat`); the four mid_a `pd.concat` calls stay open as measured 0.95 percent upper bound
@@ -51,7 +51,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **What:** The screen only runs from 262 144 rows. At 100 000 rows every numeric column of the frame (raw plus engineered) is scored at full length on the single serial thread between early_a and the later cascades.
 **Why:** Serial and device-idle. The 2026-11-09 tracker measured 0.22 s for 150 columns x 100 000 rows after the buffer fix (`audits/2026-11-09/_TRACKER.md:965`); at 1000 columns that scales to roughly 1.5 s (linear estimate, unverified). The screen itself is prior work (PLAN-SPEED-15, `audits/2026-11-23/_TRACKER.md:473`); only its threshold is re-opened here.
 **Fix:** Lower `_SCREEN_MIN_ROWS` to `2 * _SCREEN_ROWS` (or make the screen apply once `n >= _SCREEN_MIN_SAMPLE` x 2) and check the equivalence the tracker states (verdict unchanged on the flipped-binary and rare-class fixtures).
-**Test:** `test_dominant_screen_same_verdict_at_100k` — the verdict with the screen equals the verdict without it on the 100 000-row fixtures of PLAN-SPEED-15.
+**Test:** none: the finding was rejected (see the disposition: the screen was not worth the equivalence risk), so no screened-verdict test was written.
 
 ### ORCH-6 — Full-matrix code copy in every materialise call  [P3, 100k x 1000]
 - **Disposition**: REJECTED (measured 2026-12-07). Appending 5 columns to a 100000 x 1000 int8 code matrix copies 100 MB in 0.036 s (hstack, mean of 5). There are four call sites (`_step_score_parts2.py` 547 and 671, `_cluster_aggregate.py` 691, `_group2.py` 89), each reached once per FE step or stage, so about 0.1 to 0.2 s per fit; preallocating spare capacity would touch the code-matrix ownership of every consumer for that.
@@ -75,7 +75,7 @@ Read-only. No source edits, no tests or benches run. Git base `6ddfc01fe`. Every
 **What:** `concurrent_stages` restores the value it saw on entry rather than decrementing. Two fits in parallel threads (joblib threads, nested fit) interleave the save and restore, so the count after one fit ends can be the other's.
 **Why:** Wrong pool sizing only (no wrong results), but it can leave the count at 1 for a later fit (serial edge pools) or at n for a fit that runs alone. Confirmed by reading only; not reproduced.
 **Fix:** Keep a counter with increment on entry and decrement on exit, read under the lock in `_resolve_edge_jobs`.
-**Test:** `test_concurrent_stages_counter_restores_under_threads` — two threads enter and leave `concurrent_stages` in opposite orders; the counter ends at 1.
+**Test:** none yet: the finding is FUTURE (see the disposition); the counter semantics need a decision before a test can pin them.
 
 ### ORCH-9 — Stage-state merge uses O(n*m) identity-or-equality scans  [P3, 100k x 1000 merge tail]
 - **Disposition**: DONE. `_appended_since` measured 38.2 ms for 50 appended names against a rebuilt list of 2000 (once per rebuilt list per merge); when both sides are all strings it now looks the names up in a set (same items, same order), other item types keep the `_same` scan (arrays, tuples, numbers). `test_appended_since_name_lists_use_set_lookup_and_keep_order`; the merge tests pass (8 passed).

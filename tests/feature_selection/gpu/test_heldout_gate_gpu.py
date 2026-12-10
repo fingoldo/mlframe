@@ -6,8 +6,8 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 
-def _check(n, ties):
-    """Compare the device scores of smooth, oscillating, tied and noise columns with the host ones."""
+def _scores(n, ties):
+    """The device scores, the columns and the host scorer with its prep of smooth, oscillating, tied and noise columns."""
     from mlframe.feature_selection.filters._orthogonal_univariate_fe._heldout_gate_gpu import prefetch_heldout_r2
     from mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_extra_basis_fe import _heldout_smooth_r2_fast, _heldout_smooth_r2_prep
 
@@ -20,19 +20,21 @@ def _check(n, ties):
         cols["const"] = np.full(n, 3.3, dtype=np.float32)
     prep = _heldout_smooth_r2_prep(y)
     got = prefetch_heldout_r2(cols, prep, _heldout_smooth_r2_fast)
-    assert set(got) == set(cols)
-    for c, x in cols.items():
-        assert got[c] == pytest.approx(_heldout_smooth_r2_fast(x, prep), abs=2e-4), c
+    return got, cols, lambda x: _heldout_smooth_r2_fast(x, prep)
 
 
 def test_heldout_gate_matches_host_without_ties():
     """Continuous columns."""
-    _check(20000, False)
+    got, cols, host = _scores(20000, False)
+    assert set(got) == set(cols)
+    assert bool(cols) and all(got[c] == pytest.approx(host(x), abs=2e-4) for c, x in cols.items())
 
 
 def test_heldout_gate_matches_host_with_ties_and_constant():
     """Tied and constant columns (the constant one goes to the host)."""
-    _check(20000, True)
+    got, cols, host = _scores(20000, True)
+    assert set(got) == set(cols)
+    assert bool(cols) and all(got[c] == pytest.approx(host(x), abs=2e-4) for c, x in cols.items())
 
 
 def test_kernel_moments_match_the_njit_twin():

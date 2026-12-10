@@ -60,3 +60,32 @@ def test_tied_replicate_mi_of_a_registered_matrix_is_the_same_and_uploads_no_ran
     np.testing.assert_array_equal(got_ok, base_ok)
     np.testing.assert_allclose(got_mi, base_mi, rtol=1e-9, atol=1e-12)
     store.clear_frame_store()
+
+
+class _CountingCupy:
+    """The cupy module with its host read-backs counted."""
+
+    def __init__(self) -> None:
+        """Start with no read-back."""
+        self.reads = 0
+
+    def __getattr__(self, name: str):
+        """Everything but ``asnumpy`` is cupy's own."""
+        return getattr(cp, name)
+
+    def asnumpy(self, a):
+        """cupy's ``asnumpy``, counted."""
+        self.reads += 1
+        return cp.asnumpy(a)
+
+
+def test_device_dense_ranks_read_the_flags_and_level_counts_back_in_one_transfer():
+    """A block of three sub-blocks of columns is read back once (the ok flags and the level counts together), whatever the number of sub-blocks."""
+    r = np.random.default_rng(8)
+    arr = np.ascontiguousarray(np.round(r.standard_normal((2000, 70)), 1).astype(np.float32))
+    counting = _CountingCupy()
+    _rk, n_levels, ok = device_dense_ranks(counting, cp.asarray(arr))
+    assert counting.reads == 1
+    assert ok.shape == (70,) and bool(ok.all())
+    _, nl_h, ok_h = dense_ranks_f32(np.ascontiguousarray(arr).view(np.uint32), 4)
+    assert np.array_equal(n_levels, nl_h) and np.array_equal(ok, ok_h)

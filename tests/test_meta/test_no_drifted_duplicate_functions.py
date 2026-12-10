@@ -73,6 +73,8 @@ KNOWN_DUPLICATE_GROUPS = {
     "_run_sweep": "DELIBERATE: per-module kernel_tuner sweep callback (own backends, grid and tolerance); the shared work is sweep_backend_grid",
     # DELIBERATE -- the per-module hooks of the twin / kernel-tuning-cache pattern. Each is a one-screen function over THAT module's own source, outputs or inputs; what is common already lives in a shared helper
     # (``column_entry``, ``sweep_backend_grid``, ``register_pressure_release``), and the tuning-cache discovery and the register-pressure test resolve them by ``module.attribute``.
+    "_sweep_host": "DELIBERATE: the host side of one kernel's own tuning sweep, bound to that module's own host function and argument order, passed to column_entry",
+    "_sweep_device": "DELIBERATE: the device side of one kernel's own tuning sweep, bound to that module's own device function and argument order, passed to column_entry",
     "_sweep_inputs": "DELIBERATE: the synthetic inputs of one kernel's own tuning sweep (its own shapes, dtypes and seed), passed to column_entry",
     "_pack": "DELIBERATE: flattens the outputs of one kernel's own result tuple into the vector its sweep compares",
     "_fallback": "DELIBERATE: the host fallback of one route entry, bound to that module's own host function and argument order",

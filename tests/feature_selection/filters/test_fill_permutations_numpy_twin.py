@@ -23,7 +23,7 @@ def test_twin_equals_the_loop(m, n, dtype):
     _loop()(want, 12345)
     gate._fill_permutations_numpy(got, 12345)
     assert np.array_equal(got, want)
-    assert all(np.array_equal(np.sort(r), np.arange(n)) for r in got)
+    assert bool(len(got)) and all(np.array_equal(np.sort(r), np.arange(n)) for r in got)
 
 
 def test_a_large_seed_wraps_like_the_loop():
