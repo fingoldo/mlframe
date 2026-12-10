@@ -426,8 +426,16 @@ def load_jsonl_results(path: str) -> list:
             except orjson.JSONDecodeError:
                 continue  # truncated final line from an interrupted sweep
             dq = payload.pop("downstream", None)
-            out.append(MrmrGTResult(**payload, downstream=DownstreamQuality(**dq) if dq else DownstreamQuality()))
+            out.append(MrmrGTResult(**_nan_back(MrmrGTResult, payload), downstream=DownstreamQuality(**_nan_back(DownstreamQuality, dq)) if dq else DownstreamQuality()))
     return out
+
+
+def _nan_back(cls, payload: dict) -> dict:
+    """``payload`` with the ``None`` of every float field of ``cls`` turned back into NaN: orjson writes NaN as ``null``."""
+    import dataclasses
+
+    floats = {f.name for f in dataclasses.fields(cls) if isinstance(f.default, float)}
+    return {k: (float("nan") if v is None and k in floats else v) for k, v in payload.items()}
 
 def run_mrmr_gt_config(n: int, n_relevant: int, n_irrelevant: int, n_redundant: int, methods, seeds, config_label: str, compute_downstream: bool = True, checkpoint_path: str | None = None) -> list:
     results = []

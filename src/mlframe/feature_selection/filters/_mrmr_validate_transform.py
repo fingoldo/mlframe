@@ -310,7 +310,14 @@ def _check_input_columns(X):
         # the columns are independent reductions that release the GIL: wide frames are scanned on the edge-jobs pool (2 s serial at 100000 x 1000), the first offending column in order is reported
         from mlframe.feature_selection.filters._edge_pool import map_on_edge_pool
 
-        _has_inf = map_on_edge_pool(lambda _item: bool(np.isinf(_item[1]).any()), _float_col_arrays, min_items=16)
+        _has_inf = None
+        if hasattr(X, "select_dtypes") and _float_col_arrays and _float_col_arrays[0][0] != "<all>":
+            from mlframe.feature_selection.filters._fit_entry_finite_device import has_inf_columns_device
+
+            _dev_inf = has_inf_columns_device(X, [c for c, _a in _float_col_arrays])  # the columns of X itself: the frame store keys them by X's memory, which the later stages read
+            _has_inf = None if _dev_inf is None else [bool(v) for v in _dev_inf]
+        if _has_inf is None:
+            _has_inf = map_on_edge_pool(lambda _item: bool(np.isinf(_item[1]).any()), _float_col_arrays, min_items=16)
         for (_col_name, _col_arr), _hit in zip(_float_col_arrays, _has_inf):
             if _hit:
                 raise ValueError(

@@ -56,6 +56,14 @@ def _record_fit_entry_nan_mask(X, _will_use_include_numeric_nan_guard, _will_use
             return _nan_mask_c if _nan_mask_c.any() else None
 
         _cols = list(X.columns)
+        from mlframe.feature_selection.filters._fit_entry_finite_device import nonfinite_masks_device
+
+        _dev = nonfinite_masks_device(X, _cols, _crit_np_dtype())  # the columns go to the frame store the device stages read; None: the host loop below
+        if _dev is not None:
+            for _c, _nan_mask_c in _dev.items():
+                _include_numeric_input_nan_cols.add(_c)
+                _fit_entry_nan_mask[_c] = _nan_mask_c
+            return
         for _c, _nan_mask_c in zip(_cols, map_on_edge_pool(_mask_of, _cols, min_items=16)):
             if _nan_mask_c is not None:
                 _include_numeric_input_nan_cols.add(_c)
