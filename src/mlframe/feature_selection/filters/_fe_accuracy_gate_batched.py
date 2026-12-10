@@ -78,7 +78,7 @@ def _sweep_gate_batch() -> list:
     variants = {"host": lambda *a: _gate_batch_host_variant(*a), "device": lambda *a: _gate_batch_device_variant(*a)}
     return list(
         sweep_backend_grid(
-            variants, {"n_designs": [8, 24, 64, 160, 400]}, _make_gate_batch_inputs, reference="host", repeats=2, equiv_rtol=1e-9, equiv_atol=1e-12  # measured: host and device uplifts are bit-identical (max abs difference 0.0 at 8 to 400 designs)
+            variants, {"n_designs": [8, 24, 64, 160, 400]}, _make_gate_batch_inputs, reference="host", repeats=2, equiv_rtol=0.0, equiv_atol=1e-3  # the device per-row terms run in the crit dtype: uplifts differ from the double host probe by up to about 1e-4 (8.4e-5 at 760 designs), far inside the 0.015 keep bar
         )
     )
 
@@ -94,7 +94,7 @@ try:
         axes={"n_designs": [8, 24, 64, 160, 400]},
         fallback=_gate_batch_fallback_choice,
         gpu_capable=True,
-        salt=2,  # 2: the equivalence tolerance went from 5e-2 to 1e-9, so regions swept under the loose one are measured again
+        salt=3,  # 3: the kernel's per-row work went to the crit dtype (about 3x faster on the GTX 1050 Ti), so the host/device crossover is measured again
         cli_label="fe_accuracy_gate_batch",
     )
 except Exception as e:  # the dispatcher falls back to the measured heuristic when the registry is unavailable
@@ -171,7 +171,7 @@ def _fold_auc_launch(cp: Any, designs_host: np.ndarray, fold_resident: tuple, ev
             np.int32(n_designs),
             np.int32(int(eval_folds.shape[0])),
             np.float64(float(lam)),  # Intentional float64: scalar argument of a double-typed kernel parameter or accumulator
-            np.float64(float(_GRAD_TOL)),
+            np.float64(max(float(_GRAD_TOL), 64.0 * float(np.finfo(real).eps))),  # the per-row terms are in the crit dtype: a sum of n of them carries noise near sqrt(n) * eps, so the stop test sits above it
             np.int32(int(_MAX_ITER)),
             np.int32(1 if real != np.float64 else 0),  # Intentional float64: dtype check: float64 is a supported column type here, nothing is computed in it
             out,
