@@ -34,7 +34,12 @@ def available_ram_bytes(caller: str = "caller") -> Optional[int]:
 
 
 _STATUS_TYPE: Any = None
-_PSUTIL_VIRTUAL_MEMORY: Any = None  # the function psutil shipped, kept to notice a test double installed over it
+try:  # the function psutil shipped, kept to notice a test double installed over it; read at import so a double patched in before the first probe is not taken for the original
+    import psutil as _psutil
+
+    _PSUTIL_VIRTUAL_MEMORY: Any = _psutil.virtual_memory
+except ImportError:
+    _PSUTIL_VIRTUAL_MEMORY = None
 
 
 def _status_type() -> Any:
