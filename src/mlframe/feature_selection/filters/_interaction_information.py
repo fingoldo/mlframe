@@ -230,12 +230,16 @@ def pooled_pair_ii_null_floor(
     cols = np.unique(np.concatenate((pa, pb)))
     inv_n = 1.0 / n
     from ._interaction_information_ktc import marginal_mi_codes_auto
+    # one (columns, rows) int32 block filled in place: a per-column int64 copy plus a stacked copy doubled the peak
+    # and overflowed the commit limit at 500000 x 1000 (codes are bin indices, far below 2**31)
+    codes = np.empty((len(cols), n), dtype=np.int32)
     col_codes: dict[int, np.ndarray] = {}
-    for c in cols:
+    for r, c in enumerate(cols):
         ci = int(c)
-        col_codes[ci] = np.ascontiguousarray(factors_data[:, ci]).astype(np.int64)
+        codes[r] = factors_data[:, ci]
+        col_codes[ci] = codes[r]
         # the counting kernel uses a code directly as a histogram offset: an out-of-range code writes outside the table
-        lo, hi = int(col_codes[ci].min()), int(col_codes[ci].max())
+        lo, hi = int(codes[r].min()), int(codes[r].max())
         if lo < 0 or hi >= int(nb[ci]):
             raise ValueError(f"pooled_pair_ii_null_floor: column {ci} has codes in [{lo}, {hi}] outside [0, {int(nb[ci])})")
     if int(y0.min()) < 0 or int(y0.max()) >= k_y:
@@ -248,7 +252,6 @@ def pooled_pair_ii_null_floor(
     if _KERNEL_ENABLED:
         # one parallel kernel per shuffle over the columns and the pairs (the Python loop below re-scored every pair with numpy temporaries: 8 s of a 300000-row all-families fit)
         row_of = {int(c): r for r, c in enumerate(cols)}
-        codes = np.ascontiguousarray(np.stack([col_codes[int(c)] for c in cols]))
         nb_col = np.ascontiguousarray(nb[cols]).astype(np.int64)
         row_a = np.array([row_of[int(a)] for a in pa], dtype=np.int64)
         row_b = np.array([row_of[int(b)] for b in pb], dtype=np.int64)
@@ -279,7 +282,7 @@ def pooled_pair_ii_null_floor(
                 cached_b = marginal_mi_codes_auto(cb, y_perm, nb_b, k_y, inv_n)
                 mi_cache[ib] = cached_b
             mi_b, k_b_occ = cached_b
-            joint = ca * nb_b + cb
+            joint = ca.astype(np.int64) * nb_b + cb
             pair_mi, k_j_occ = marginal_mi_codes_auto(joint, y_perm, nb_a * nb_b, k_y, inv_n)
             ii = pair_interaction_information(
                 mi_a, mi_b, pair_mi, nb_a, nb_b, k_y, n, miller_madow=miller_madow,

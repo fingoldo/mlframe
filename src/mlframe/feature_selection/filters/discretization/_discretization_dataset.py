@@ -574,18 +574,29 @@ def _merge_pooled_codes(data: "np.ndarray | None", rest_cols: list, pooled: dict
         out_dtype = np.result_type(out_dtype, data.dtype)
     # the columns are put together as the ROWS of a (k, n) matrix (every copy contiguous; the data block's columns by the tiled transpose) and the result is made by one tiled transpose: a strided
     # write or read per column cost a cache line an element, 15 s at 500000 rows x 3000 columns
-    from .._fast_host_ops import _scatter_columns_to_rows_njit, rows_to_row_major
+    from .._fast_host_ops import _scatter_columns_to_rows_njit
 
+    # built in blocks of rows: each block is assembled as (k, block) and transposed into its rows of the result, so the
+    # full (k, n) staging copy never exists next to the (n, k) result (both were held at 500000 x 1123 int8: 2 x 535 MB)
     at = {c: j for j, c in enumerate(rest_cols)}
-    rows = np.empty((len(all_cols), n_rows), dtype=out_dtype)
     from_data = [(j, at[c]) for j, c in enumerate(all_cols) if c not in pooled]
-    for j, c in enumerate(all_cols):
-        if c in pooled:
-            rows[j] = pooled[c][1]
+    src_idx = np.asarray([src for _dst, src in from_data], dtype=np.int64)
+    dst_idx = np.asarray([dst for dst, _src in from_data], dtype=np.int64)
     if from_data:
         assert data is not None
-        _scatter_columns_to_rows_njit(np.ascontiguousarray(data), np.asarray([src for _dst, src in from_data], dtype=np.int64), np.asarray([dst for dst, _src in from_data], dtype=np.int64), rows)
-    return rows_to_row_major(rows)
+        data = np.ascontiguousarray(data)
+    out = np.empty((n_rows, len(all_cols)), dtype=out_dtype)
+    block_rows = min(n_rows, 1 << 16)
+    for i0 in range(0, n_rows, block_rows):
+        i1 = min(i0 + block_rows, n_rows)
+        part = np.empty((len(all_cols), i1 - i0), dtype=out_dtype)
+        for j, c in enumerate(all_cols):
+            if c in pooled:
+                part[j] = pooled[c][1][i0:i1]
+        if from_data:
+            _scatter_columns_to_rows_njit(data[i0:i1], src_idx, dst_idx, part)
+        out[i0:i1] = part.T
+    return out
 
 
 def _codes_in_blocks(codes_of: Any, cols: list, block_cols: int) -> np.ndarray:
