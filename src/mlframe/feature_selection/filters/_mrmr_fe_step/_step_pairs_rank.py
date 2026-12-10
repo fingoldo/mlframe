@@ -143,16 +143,20 @@ from ._step_pairs_prevalence import (  # noqa: F401  -- carved: the per-pair pre
 )
 
 
-def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, numeric_vars: Any) -> tuple:
+def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, numeric_vars: Any, with_zero: bool = False) -> tuple:
     """``(pairs, pair MI, sum of operand MIs, MI of operand 0, MI of operand 1)`` of the 2-tuples of ``sorted_pairs`` (in its order) that are not in ``checked_pairs``, have both operands among
-    ``numeric_vars`` and a positive sum of operand MIs. The same filter as a per-pair loop, in array form (one pass over 373501 pairs took about 5 s of Python at 500000 x 1000)."""
+    ``numeric_vars`` and a positive sum of operand MIs. The same filter as a per-pair loop, in array form (one pass over 373501 pairs took about 5 s of Python at 500000 x 1000).
+
+    ``with_zero``: also return ``(scan positions of those pairs, [(scan position, pair, pair MI) of the pairs that pass every filter but have a sum of operand MIs <= 0])``, the positions counting
+    the 2-tuples of ``sorted_pairs`` in order, so a caller can walk both kinds in scan order (see :func:`_score_pairs_from_prepass`)."""
+    empty: tuple = ([], [], [], [], [], [], []) if with_zero else ([], [], [], [], [])
     keys = list(sorted_pairs)
     if not keys:
-        return [], [], [], [], []
+        return empty
     lens = np.fromiter(map(len, keys), dtype=np.int64, count=len(keys))
     pick = np.flatnonzero(lens == 2)
     if pick.size == 0:
-        return [], [], [], [], []
+        return empty
     if pick.size != len(keys):
         _pick = pick.tolist()
         keys2 = [keys[i] for i in _pick]
@@ -168,7 +172,7 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
         keep &= ~np.fromiter((k in checked_pairs for k in keys2), dtype=bool, count=len(keys2))
     nums = sorted(int(v) for v in numeric_vars)
     if not nums:
-        return [], [], [], [], []
+        return empty
     top = max(nums) + 1
     lut = np.zeros(top, dtype=bool)
     lut[nums] = True
@@ -181,15 +185,21 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
         single[v] = cached_MIs[(v,)]
     m0, m1 = single[safe[:, 0]], single[safe[:, 1]]
     ies = m0 + m1
-    keep &= ies > 0
+    positive = ies > 0
+    zero_idx = np.flatnonzero(keep & (ies <= 0)).tolist() if with_zero else []  # a NaN sum is neither: the per-pair loop finds no gate state for it and skips it
+    keep &= positive
     idx = np.flatnonzero(keep).tolist()
-    return [keys2[i] for i in idx], vals[idx].tolist(), ies[idx].tolist(), m0[idx].tolist(), m1[idx].tolist()
+    out = [keys2[i] for i in idx], vals[idx].tolist(), ies[idx].tolist(), m0[idx].tolist(), m1[idx].tolist()
+    if not with_zero:
+        return out
+    _vals_list = vals.tolist()
+    return (*out, idx, [(i, keys2[i], _vals_list[i]) for i in zero_idx])
 
 
 @fe_timed("stage:pair_prepass")
 def _prepass_gate_and_usability_candidates(
     *, cached_MIs, checked_pairs, numeric_vars_to_consider, data, sort_dict_by_value,
-    cached_operand, usability_enabled, yc_shape_ok, gate_kwargs, sorted_pairs=None,
+    cached_operand, usability_enabled, yc_shape_ok, gate_kwargs, sorted_pairs=None, prepass_out=None,
 ):
     """Walk every 2-tuple candidate pair ONCE (side-effect-free: no ``vars_usage_counter`` / rejection-ledger
     writes) to (a) resolve + cache the prevalence/maxT/synergy gate state every pair needs - see
@@ -219,7 +229,7 @@ def _prepass_gate_and_usability_candidates(
     from ._pair_admission_batch import batched_asymmetric_relax_verdicts
 
     # one pass over the candidate pairs collects the eligible ones with their joint MI, the sum and the pair of operand MIs; the gate state of all of them is then resolved in array form
-    _eligible, _e_pmi, _e_ies, _e_s0, _e_s1 = _eligible_pairs(sorted_pairs, cached_MIs, checked_pairs, numeric_vars_to_consider)
+    _eligible, _e_pmi, _e_ies, _e_s0, _e_s1, _e_pos, _zero = _eligible_pairs(sorted_pairs, cached_MIs, checked_pairs, numeric_vars_to_consider, with_zero=True)
     _relax = batched_asymmetric_relax_verdicts(gate_kwargs["self"], _eligible, gate_kwargs.get("_synergy_added_idx"), data, gate_kwargs["classes_y"])
     from ._pair_gate_batch import resolve_pair_gates_batch
 
@@ -227,6 +237,9 @@ def _prepass_gate_and_usability_candidates(
         _eligible, _e_pmi, _e_ies, (_e_s0, _e_s1), scalar_resolve=_resolve_pair_prevalence_gate, col_codes_cache=_col_codes_cache, conditional_gate=_conditional_gate, relax_verdicts=_relax, **gate_kwargs,
     )
     _gate_cache.update(zip(_eligible, _gates))
+    if prepass_out is not None:
+        # the scan's own walk: the eligible pairs with their values and gate states, and the zero-marginal pairs, each with its scan position (see _score_pairs_from_prepass)
+        prepass_out.update(eligible=_eligible, pmi=_e_pmi, ies=_e_ies, gates=_gates, pos=_e_pos, zero=_zero)
     if usability_enabled and yc_shape_ok:
         # Only "has a value of the right length" is asked here, never the value: it is decided once per OPERAND, not once per pair. Asking ``cached_operand`` per pair made every pair of a
         # 1000-column pool re-resolve its two operands (a pool of 1500 operands has 1.1 million pairs); an engineered operand whose column the bounded memo had evicted was rebuilt each
@@ -468,11 +481,12 @@ def _score_prospective_pairs_part2(
         _prevalence_debias_auto=_prevalence_debias_auto,
     )
     # _sorted_pairs was already computed once, above, before the prevalence-relaxation prescan - reused here.
+    _prepass: dict = {}
     _gate_cache, _need_usability = _prepass_gate_and_usability_candidates(
         cached_MIs=cached_MIs, checked_pairs=checked_pairs, numeric_vars_to_consider=numeric_vars_to_consider,
         data=data, sort_dict_by_value=sort_dict_by_value, cached_operand=_cached_operand,
         usability_enabled=_usability_enabled, yc_shape_ok=_yc_shape_ok, gate_kwargs=_gate_kwargs,
-        sorted_pairs=_sorted_pairs,
+        sorted_pairs=_sorted_pairs, prepass_out=_prepass,
     )
     _usability_verdict: dict = {}
     if _need_usability:
@@ -488,10 +502,16 @@ def _score_prospective_pairs_part2(
     if verbose < 2:
         # the loop below with ``_score_prospective_pairs_part1`` and the ledger call inlined: the same decisions in the same order, without a 17-argument call and three getattr per pair
         # (5.9 s of the 100000 x 1000 fit's main thread for 508000 pairs, the GPU idle)
-        _score_pairs_main_loop(
-            self, _sorted_pairs, checked_pairs, numeric_vars_to_consider, cached_MIs, _pair_mm_bias, _pair_maxt_floor, _gate_cache, _usability_verdict, data, classes_y,
-            _pair_resident, vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy,
-        )
+        if _prepass:
+            _score_pairs_from_prepass(
+                self, _prepass, _pair_mm_bias, _pair_maxt_floor, _usability_verdict, cached_MIs, data, classes_y,
+                _pair_resident, vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy,
+            )
+        else:
+            _score_pairs_main_loop(
+                self, _sorted_pairs, checked_pairs, numeric_vars_to_consider, cached_MIs, _pair_mm_bias, _pair_maxt_floor, _gate_cache, _usability_verdict, data, classes_y,
+                _pair_resident, vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy,
+            )
         self._pair_perm_admit_cache = None
         return
     for raw_vars_pair, pair_mi in _sorted_pairs.items():
@@ -627,6 +647,78 @@ def _score_pairs_main_loop(
             reject(
                 pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
             )
+
+
+def _score_pairs_from_prepass(
+    self: Any, prepass: dict, pair_mm_bias: dict, pair_maxt_floor: Any, usability_verdict: dict, cached_MIs: dict, data: np.ndarray, classes_y: np.ndarray, pair_resident: Any,
+    vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int, prevalence_failed_synergy: Any,
+) -> None:
+    """:func:`_score_pairs_main_loop` over the pre-pass's own walk: the eligible pairs come with their pair MI, their sum of operand MIs and their gate state in scan order, and the pairs with a
+    zero sum of operand MIs with their scan positions, so the per-pair filter (length, checked set, numeric operands), the two marginal-MI lookups and the gate-cache lookup the loop repeated
+    are gone. The two kinds are merged by scan position: the same decisions in the same order, the same usage counts, records and prevalence-failed entries."""
+    from .._fe_rejection_ledger import FE_REJECTION_LEDGER_CAP, PairRejection
+
+    step = int(num_fs_steps)
+    usability_on = bool(getattr(self, "fe_pair_usability_admission_enable", True))
+    perm_on = bool(getattr(self, "fe_pair_perm_null_admission_enable", False))
+    rescue_on = bool(getattr(self, "fe_synergy_prevalence_rescue_enable", True))
+    rescue_all = bool(getattr(self, "fe_prevalence_rescue_all_pairs", False))
+    records = getattr(self, "_fe_rejection_records_", None)
+    cap_cfg = getattr(self, "fe_rejection_ledger_cap", None)
+    cap = int(FE_REJECTION_LEDGER_CAP if cap_cfg is None else cap_cfg)
+    new_record = tuple.__new__
+    mm_get = pair_mm_bias.get
+    verdict_get = usability_verdict.get
+
+    def reject(pair: Any, gate: str, observed: Any, threshold: Any, reason: str) -> None:
+        """``record_pair_rejection`` with the list below its cap appended to directly (the cap marker and the list's creation stay with it)."""
+        if records is not None and len(records) < cap:
+            records.append(new_record(PairRejection, (pair, gate, observed, threshold, reason, step, cols)))
+        else:
+            _record_pair_rejection(self, pair, gate, observed, threshold, reason, step, cols)
+
+    def admit(pair: Any, pair_mi: Any) -> None:
+        """Enter ``pair`` with its usage count and count its operands' use."""
+        a, b = pair
+        prospective_pairs[(pair, pair_mi)] = vars_usage_counter[a] + vars_usage_counter[b]
+        vars_usage_counter[a] += 1
+        vars_usage_counter[b] += 1
+
+    def zero_marginal(pair: Any, pair_mi: Any) -> None:
+        """The loop's branch for a pair whose operands carry no marginal MI."""
+        floor_cmp = pair_mi - mm_get(tuple(sorted(pair)), 0.0)
+        if pair_mi > 0 and floor_cmp >= pair_maxt_floor:
+            admit(pair, pair_mi)
+        else:
+            reject(pair, "order2_maxt_floor", floor_cmp, pair_maxt_floor, "xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi")
+
+    zero = prepass["zero"]
+    zi, zn = 0, len(zero)
+    for pos, pair, pair_mi, ind_sum, gate_state in zip(prepass["pos"], prepass["eligible"], prepass["pmi"], prepass["ies"], prepass["gates"]):
+        while zi < zn and zero[zi][0] < pos:
+            zero_marginal(zero[zi][1], zero[zi][2])
+            zi += 1
+        passes_prevalence, passes_maxt, is_synergy, prev_thresh, floor_cmp = gate_state
+        if passes_prevalence and passes_maxt:
+            admit(pair, pair_mi)
+            continue
+        if perm_on and (not passes_prevalence) and passes_maxt and _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False):
+            admit(pair, pair_mi)
+            continue
+        if pair_mi > 0 and usability_on and verdict_get(pair, False):
+            admit(pair, pair_mi)
+        elif not passes_prevalence:
+            reject(pair, "marginal_pair_mi_prescreen", pair_mi, ind_sum * prev_thresh, "synergy_prevalence" if is_synergy else "prevalence_ratio")
+            if (True if is_synergy else rescue_all) and passes_maxt and rescue_on:
+                prevalence_failed_synergy[tuple(pair)] = float(pair_mi)
+        else:
+            cleared = bool(floor_cmp >= pair_maxt_floor)
+            reject(
+                pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
+            )
+    while zi < zn:
+        zero_marginal(zero[zi][1], zero[zi][2])
+        zi += 1
 
 
 def _score_pairs_main_loop_arrays(

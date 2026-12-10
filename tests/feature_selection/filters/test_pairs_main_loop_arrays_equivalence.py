@@ -67,7 +67,7 @@ def test_the_step_calls_the_per_pair_loop():
     import inspect
 
     src = inspect.getsource(R._score_prospective_pairs_part2)
-    assert "_score_pairs_main_loop(" in src and "_score_pairs_main_loop_arrays(" not in src
+    assert "_score_pairs_main_loop_arrays(" not in src
 
 
 @pytest.mark.parametrize("seed", [0, 3])
@@ -94,3 +94,54 @@ def test_array_loop_equals_the_per_pair_loop_with_the_permutation_admission(monk
         results.append((list(asked), list(prospective.items()), dict(counter), [tuple(r) for r in self._fe_rejection_records_], list(failed.items())))
     assert results[0][0], "the case must ask the permutation admission"
     assert results[1] == results[0]
+
+
+def _prepass_of(case, gate_cache_all):
+    """The pre-pass's walk for ``case``: its eligible pairs (with positions and zero-marginal pairs) and the gate state of each from ``gate_cache_all`` (every eligible pair has one, as the pre-pass guarantees)."""
+    sorted_pairs, checked, numeric, cached, _mm, _gate, _verdict = case
+    elig, pmi, ies, _s0, _s1, pos, zero = R._eligible_pairs(sorted_pairs, cached, checked, numeric, with_zero=True)
+    return {"eligible": elig, "pmi": pmi, "ies": ies, "gates": [gate_cache_all[p] for p in elig], "pos": pos, "zero": zero}
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 4])
+@pytest.mark.parametrize("cap", [10_000, 50])
+@pytest.mark.parametrize("perm_on", [False, True])
+def test_prepass_walk_equals_the_per_pair_loop(monkeypatch, seed, cap, perm_on):
+    """The loop over the pre-pass's walk makes the same admissions, records, rescue entries and permutation questions as the per-pair loop over the scan."""
+    case = _case(seed)
+    sorted_pairs, checked, numeric, cached, mm, gate, verdict = case
+    rng = np.random.default_rng(100 + seed)
+    full_gate = {p: gate.get(p, (bool(rng.random() < 0.3), bool(rng.random() < 0.5), False, 1.2, 0.01)) for p in sorted_pairs if len(p) == 2}  # the pre-pass resolves every eligible pair
+    case = (sorted_pairs, checked, numeric, cached, mm, full_gate, verdict)
+    asked: list = []
+
+    def fake(self, passes_prevalence, passes_maxt, pair, *a):
+        """A deterministic verdict that records the question."""
+        asked.append(pair)
+        return (pair[0] * 7 + pair[1]) % 4 == 0
+
+    monkeypatch.setattr(R, "_pair_perm_null_admission", fake)
+    names = [f"c{i}" for i in range(40)]
+    results = []
+    for use_walk in (False, True):
+        asked.clear()
+        sp, ck, nu, ca, m2, g2, v2 = copy.deepcopy(case)
+        self = SimpleNamespace(_fe_rejection_records_=[], fe_rejection_ledger_cap=cap, fe_pair_perm_null_admission_enable=perm_on)
+        counter: Counter = Counter()
+        prospective: dict = {}
+        failed: dict = {}
+        if use_walk:
+            R._score_pairs_from_prepass(self, _prepass_of((sp, ck, nu, ca, m2, g2, v2), g2), m2, 0.02, v2, ca, None, None, None, counter, prospective, names, 3, failed)
+        else:
+            R._score_pairs_main_loop(self, sp, ck, nu, ca, m2, 0.02, g2, v2, None, None, None, counter, prospective, names, 3, failed)
+        results.append((list(asked), list(prospective.items()), dict(counter), [tuple(r) for r in self._fe_rejection_records_], list(failed.items()), {k: v for k, v in vars(self).items() if k != "_fe_rejection_records_"}))
+    assert results[0][1] and results[0][3]
+    assert _prepass_of(case, full_gate)["zero"], "the case must contain zero-marginal pairs"
+    assert results[1] == results[0]
+
+
+def test_the_step_walks_the_prepass():
+    """The scoring step's fast path is the pre-pass walk."""
+    import inspect
+
+    assert "_score_pairs_from_prepass(" in inspect.getsource(R._score_prospective_pairs_part2)
