@@ -183,7 +183,12 @@ def prefetch_columns(X: Any, names: Iterable[str], workers: "int | None" = None,
     if not todo:
         return 0
     workers = _prefetch_workers() if workers is None else max(1, min(8, int(workers)))
-    room = len(todo) if idx is not None else max(1, int(_CACHE.bound() // 2 // max(1, todo[0]._length * 4)))
+    # the gathers of a row subsample are held in the gather cache: submitting every column at once held all of them together (1000 x 65536 float32 = 250 MB at 1M x 1000 on a tight commit limit)
+    room = (
+        max(1, int(_GATHER_CACHE.bound() // 2 // max(1, idx.shape[0] * 4)))
+        if idx is not None
+        else max(1, int(_CACHE.bound() // 2 // max(1, todo[0]._length * 4)))
+    )
     done = 0
 
     def replay_one(column: "LazyEngineeredColumn") -> bool:

@@ -540,7 +540,8 @@ def _exact_integer_columns(df, numerical_cols: list, dt, is_polars: bool):
     return df, dt
 
 
-_NUMERIC_BLOCK_BYTES = 256 * 1024 * 1024
+# the raw float block staged per pass of categorize_dataset: 256 MB at 1M rows was one allocation the commit limit refused (1M x 1000 on a 16 GB host)
+_NUMERIC_BLOCK_BYTES = 64 * 1024 * 1024
 """Bytes of the float copy of one block of numeric columns in ``categorize_dataset``: a frame wider than this goes through in column blocks, so the copy of the whole frame (3.4 GB at 500000 x 1715 float32) never exists."""
 
 

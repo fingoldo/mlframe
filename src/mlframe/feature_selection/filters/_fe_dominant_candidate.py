@@ -55,18 +55,21 @@ _SCREEN_FRACTION = 0.9
 _SCREEN_MIN_ENTROPY_OVER_BIAS = 50.0
 
 
-def _column_mis(X: Any, names: "list[str]", codes: np.ndarray) -> np.ndarray:
-    """Plug-in MI (``_N_BINS`` quantile bins) of the columns ``names`` of ``X`` with the target ``codes``, scored a block of columns at a time."""
+def _column_mis(X: Any, names: "list[str]", codes: np.ndarray, rows: "np.ndarray | None" = None) -> np.ndarray:
+    """Plug-in MI (``_N_BINS`` quantile bins) of the columns ``names`` of ``X`` with the target ``codes``, scored a block of columns at a time.
+
+    With ``rows`` the columns are read at those row positions, block by block: the subsample of the whole frame was one frame-sized copy (1000 columns x 65536 rows = 250 MB at 1M x 1000)."""
     from ._hermite_fe_mi import plugin_mi_classif_batch_dispatch
 
     n = len(codes)
     # A frame that fits the budget is scored in one call, as before. A larger one goes in blocks of columns: the extracted columns, their sanitised copies and the stacked matrix were
     # three frame-sized arrays at once (1.2 GB for a million rows x 100 columns), and every column's MI is its own.
-    width = len(names) if n * len(names) * 4 <= _BLOCK_BYTES else max(1, _BLOCK_BYTES // (n * 4))
+    # the block budget is a quarter of _BLOCK_BYTES: the block, its finiteness mask and the sanitised copy are each one block-sized array at once (1024 x 65536 float32 + bool at 1M rows)
+    width = len(names) if n * len(names) * 4 <= _BLOCK_BYTES // 4 else max(1, _BLOCK_BYTES // 4 // (n * 4))
     parts = []
     for start in range(0, len(names), width):
         block = names[start : start + width]
-        cols = fe_extract_columns(X, block)
+        cols = fe_extract_columns(X, block) if rows is None else fe_extract_columns(fe_subsample_to_pandas(X[block], rows), block)
         # each column is written into its place once; a NaN or an infinity becomes 0 (``isfinite`` is False for exactly those), and only a column that has one pays the second pass
         # (``nan_to_num`` per column was 2.4 ms at 100000 rows, most of this stage's 0.3 s of matrix building)
         mat = fe_stack_columns([np.asarray(cols[c]) for c in block], np.float32)  # filled in row tiles
@@ -104,7 +107,11 @@ def _screened(X: Any, names: "list[str]", codes: np.ndarray, sample_idx: "np.nda
     h_sample, bias_sample = entropy_and_bias_auto(sample_codes)
     if h_sample <= 0 or h_sample < _SCREEN_MIN_ENTROPY_OVER_BIAS * bias_sample:
         return names
-    mi_sample = _column_mis(fe_subsample_to_pandas(X, rows), names, sample_codes)
+    if len(rows) * len(names) * 4 <= _BLOCK_BYTES // 4:
+        mi_sample = _column_mis(fe_subsample_to_pandas(X, rows), names, sample_codes)
+    else:
+        # the subsample of the whole frame would be one frame-sized copy: the columns are read at the rows block by block
+        mi_sample = _column_mis(X, names, sample_codes, rows=rows)
     keep = np.flatnonzero(mi_sample - bias_sample >= _SCREEN_FRACTION * h_sample)
     return [names[j] for j in keep]
 
