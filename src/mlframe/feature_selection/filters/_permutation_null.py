@@ -353,6 +353,83 @@ def _order1_candidate_stats(
     return scaled_codes, joint_card, h_x, mm_bias
 
 
+@numba.njit(cache=True, nogil=True, parallel=True)
+def _order1_scaled_flat_njit(factors_data, cols, nbins_y, max_nb, out, counts, lo, hi):
+    """For candidate ``j`` (column ``cols[j]`` of ``factors_data``): ``out[j*n:(j+1)*n] = code * nbins_y``, the bin counts in ``counts[j]`` (codes inside ``[0, max_nb)``), and the smallest and largest code in
+    ``lo[j]`` / ``hi[j]`` (the caller's range check). One pass over each column, candidates in parallel."""
+    # Tiles of _TILE candidates in parallel: a row-major matrix holds a candidate's codes one row stride apart, so a pass per candidate missed the cache on every element (0.54 s for 1116 int8
+    # columns of 30000 rows); a tile reads its candidates' codes of one row together (neighbouring columns share cache lines) and writes _TILE sequential output streams.
+    n = factors_data.shape[0]
+    k = cols.shape[0]
+    n_tiles = (k + 63) // 64
+    for t in prange(n_tiles):
+        j0 = t * 64
+        j1 = min(k, j0 + 64)
+        for j in range(j0, j1):
+            lo[j] = np.int64(9223372036854775807)
+            hi[j] = np.int64(-9223372036854775807)
+        for i in range(n):
+            for j in range(j0, j1):
+                v = np.int64(factors_data[i, cols[j]])
+                if v < lo[j]:
+                    lo[j] = v
+                if v > hi[j]:
+                    hi[j] = v
+                out[j * n + i] = v * nbins_y
+                if 0 <= v < max_nb:
+                    counts[j, v] += 1
+
+
+def _order1_candidate_stats_flat(
+    factors_data: np.ndarray,
+    factors_nbins: np.ndarray,
+    candidate_indices: np.ndarray,
+    y_idx: int,
+    nbins_y: int,
+    inv_n: float,
+    n: int,
+    ky_eff: int,
+    cardinality_bias_correction: bool,
+    dtype: Any,
+) -> tuple:
+    """:func:`_order1_candidate_stats` with the scaled codes written straight into ONE flat ``dtype`` array (segment ``j`` is candidate ``j``), as ``np.concatenate(scaled_codes).astype(dtype)``: one
+    compiled pass over the candidate columns in parallel instead of, per candidate, a strided column copy, two casts, a range check, a ``bincount`` and the final concatenation (1.07 s for two calls at
+    100000 x 1000 on the main thread). Same values: the codes, counts, entropies and biases are computed from the same integers in the same order of summation over the bins.
+
+    Returns ``(scaled_flat, joint_card, h_x, mm_bias)``."""
+    keep = []
+    for c in candidate_indices:
+        ci = int(c)
+        if ci == y_idx or int(factors_nbins[ci]) < 2:
+            continue
+        keep.append(ci)
+    k = len(keep)
+    cols = np.asarray(keep, dtype=np.int64)
+    nbs = np.asarray([int(factors_nbins[ci]) for ci in keep], dtype=np.int64)
+    max_nb = int(nbs.max()) if k else 1
+    out = np.empty(k * n, dtype=dtype)
+    counts = np.zeros((k, max_nb), dtype=np.int64)
+    lo = np.empty(k, dtype=np.int64)
+    hi = np.empty(k, dtype=np.int64)
+    if k and n:
+        data = factors_data if factors_data.dtype.kind in "iu" else factors_data.astype(np.int64)
+        _order1_scaled_flat_njit(data, cols, np.int64(nbins_y), np.int64(max_nb), out, counts, lo, hi)
+    joint_card, h_x, mm_bias = [], [], []
+    for j, ci in enumerate(keep):
+        nb = int(nbs[j])
+        if n and (int(lo[j]) < 0 or int(hi[j]) >= nb):
+            raise ValueError(
+                f"candidate column {ci} holds codes in [{int(lo[j])}, {int(hi[j])}] outside [0, {nb}) of its nbins: the joint-count kernel indexes its table by them"
+            )
+        xcounts = counts[j, :nb].astype(np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
+        px = xcounts[xcounts > 0] * inv_n
+        kx_eff = int(px.shape[0])
+        joint_card.append(nb * nbins_y)
+        h_x.append(float(-(px * np.log(px)).sum()))
+        mm_bias.append(((kx_eff - 1) * (ky_eff - 1) / (2.0 * n)) if cardinality_bias_correction else 0.0)
+    return out, joint_card, h_x, mm_bias
+
+
 def pooled_permutation_null_gain_floor(
     factors_data: np.ndarray,
     factors_nbins: np.ndarray,
@@ -427,11 +504,14 @@ def pooled_permutation_null_gain_floor(
     # relabelling shuffle, so it is fixed here.
     ky_eff = int(py.shape[0])
 
-    scaled_codes, joint_card, h_x, mm_bias = _order1_candidate_stats(
-        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction
+    import os as _os
+
+    _fdr_dt = np.int64 if _os.environ.get("MLFRAME_FDR_NULL_INT32", "") == "0" else np.int32
+    scaled_flat, joint_card, h_x, mm_bias = _order1_candidate_stats_flat(
+        factors_data, factors_nbins, candidate_indices, y_idx, nbins_y, inv_n, n, ky_eff, cardinality_bias_correction, _fdr_dt
     )
 
-    n_cand = len(scaled_codes)
+    n_cand = len(joint_card)
     if n_cand < 2:
         return 0.0
 
@@ -442,9 +522,6 @@ def pooled_permutation_null_gain_floor(
     # fused njit MI pass below stays bit-identical to the pure-Python loop.
     # y codes are < nbins_y -> int32 holds them; the (nperm x n) pool halves vs int64. shuffle still
     # runs on an int32 buffer (numpy RNG draw order preserved -> floor stays bit-identical).
-    import os as _os
-
-    _fdr_dt = np.int64 if _os.environ.get("MLFRAME_FDR_NULL_INT32", "") == "0" else np.int32
     # Shuffle-gen is the DOMINANT large-n cost of this floor (~88% of wall at n>=600k); the K shuffles are
     # independent, so at large n a KTC crossover routes generation to a thread-parallel njit Fisher-Yates
     # (2.7x), while small n stays on the exact sequential numpy stream (byte-stable canonical/F2 selection).
@@ -467,7 +544,6 @@ def pooled_permutation_null_gain_floor(
         y_perms_dev = _device_target_shuffles(y_codes, n, nperm, _fdr_dt, random_seed)
     if y_perms_dev is None:
         y_perms = _generate_target_shuffles(y_codes, nperm, _fdr_dt, rng, random_seed=random_seed)
-    scaled_flat = np.concatenate(scaled_codes).astype(_fdr_dt)
     offsets = np.arange(n_cand + 1, dtype=np.int64) * n  # int64: true flat indices, can exceed 2^31
     _jc = np.asarray(joint_card, dtype=np.int64)
     # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
