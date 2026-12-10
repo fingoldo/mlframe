@@ -10,6 +10,7 @@ import logging
 from typing import Any, Optional, cast
 
 import numpy as np
+from numba import njit
 
 from .._fe_family_timing import fe_timed
 
@@ -143,19 +144,66 @@ def _collect_prescan_pair_keys(cached_MIs, sorted_pairs, sort_dict_by_value, num
     return scan_pks
 
 
+@njit(cache=True, nogil=True)
+def _first_seen_numbers_njit(flat: np.ndarray, max_id: int) -> np.ndarray:
+    """The number of each operand id of ``flat``: the order of its first appearance (one pass over a table of ``max_id + 1`` slots, where ``np.unique(return_index=True)`` sorted 2 m values)."""
+    table = np.full(max_id + 1, -1, dtype=np.int64)
+    out = np.empty(flat.size, dtype=np.int64)
+    nxt = 0
+    for i in range(flat.size):
+        v = flat[i]
+        if table[v] < 0:
+            table[v] = nxt
+            nxt += 1
+        out[i] = table[v]
+    return out
+
+
+@njit(cache=True, nogil=True)
+def _stable_counting_order_njit(key: np.ndarray, n_keys: int) -> np.ndarray:
+    """``np.argsort(key, kind="stable")`` for keys in ``0..n_keys-1``: a counting sort, positions of one key kept in order."""
+    start = np.zeros(n_keys + 1, dtype=np.int64)
+    for i in range(key.size):
+        start[key[i] + 1] += 1
+    for k in range(n_keys):
+        start[k + 1] += start[k]
+    out = np.empty(key.size, dtype=np.int64)
+    for i in range(key.size):
+        k = key[i]
+        out[start[k]] = i
+        start[k] += 1
+    return out
+
+
+#: Largest operand id the table-based numbering takes (an id above it keeps the sort-based numbering).
+_FIRST_SEEN_TABLE_MAX_ID = 1 << 26
+
+
 @fe_timed("stage:pair_scan_best_corrs")
-def _pair_groups_by_chunk(scan_pks, chunk: int) -> dict:
-    """The positions of ``scan_pks`` grouped by the pair of operand chunks they touch: operands are numbered in order of first appearance and ``chunk`` consecutive numbers make one chunk, so a group's operands fit one upload."""
+def _pair_groups_by_chunk(scan_pks, chunk: int, flat: "np.ndarray | None" = None) -> dict:
+    """The positions of ``scan_pks`` grouped by the pair of operand chunks they touch: operands are numbered in order of first appearance and ``chunk`` consecutive numbers make one chunk, so a group's operands fit one upload.
+    ``flat`` is the caller's ``(2 * pairs,)`` operand array of ``scan_pks`` when it has one (not rebuilt from the tuples)."""
     if not len(scan_pks):
         return {}
-    flat = np.fromiter(itertools.chain.from_iterable(scan_pks), dtype=np.int64, count=2 * len(scan_pks))
-    uniq, first = np.unique(flat, return_index=True)
-    rank = np.empty(uniq.size, dtype=np.int64)
-    rank[np.argsort(first, kind="stable")] = np.arange(uniq.size)  # the number of an operand: the order of its first appearance in the scan
-    num = rank[np.searchsorted(uniq, flat)].reshape(-1, 2) // chunk
+    if flat is None:
+        flat = np.fromiter(itertools.chain.from_iterable(scan_pks), dtype=np.int64, count=2 * len(scan_pks))
+    flat = np.ascontiguousarray(flat, dtype=np.int64).ravel()
+    lo_id, hi_id = int(flat.min()), int(flat.max())
+    if lo_id >= 0 and hi_id <= _FIRST_SEEN_TABLE_MAX_ID:
+        numbers = _first_seen_numbers_njit(flat, hi_id)  # the sort-based numbering below in one pass (1 million pairs: 0.78 s of np.unique)
+    else:
+        uniq, first = np.unique(flat, return_index=True)
+        rank = np.empty(uniq.size, dtype=np.int64)
+        rank[np.argsort(first, kind="stable")] = np.arange(uniq.size)  # the number of an operand: the order of its first appearance in the scan
+        numbers = rank[np.searchsorted(uniq, flat)]
+    num = numbers.reshape(-1, 2) // chunk
     lo, hi = num.min(axis=1), num.max(axis=1)
-    key = lo * (int(hi.max()) + 1) + hi
-    by_key = np.argsort(key, kind="stable")  # the positions of one group stay in scan order
+    width = int(hi.max()) + 1
+    key = lo * width + hi
+    if width * width <= max(1 << 22, 4 * key.size):
+        by_key = _stable_counting_order_njit(key, width * width)  # the positions of one group stay in scan order
+    else:
+        by_key = np.argsort(key, kind="stable")  # the positions of one group stay in scan order
     cuts = np.flatnonzero(np.diff(key[by_key])) + 1
     pieces = np.split(by_key, cuts)
     heads = sorted(range(len(pieces)), key=lambda j: int(pieces[j][0]))  # the groups in the order their first pair appears
@@ -214,7 +262,7 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
         # the device share is nearly used up: group by the host share and let the dispatcher admit or decline the device for each group
         _rows_per_block = max(_rows_per_block, fit_items(_host_free_bytes(), _row_pre))
     _chunk = max(1, min(_n_scan_operands, _rows_per_block // 2))
-    _groups = _pair_groups_by_chunk(scan_pks, _chunk)
+    _groups = _pair_groups_by_chunk(scan_pks, _chunk, _ab.ravel())
     _row_cache: dict = {}
     _cache_rows = _n_scan_operands * _row_pre <= max(_budget_pre, 0) or _n_scan_operands * _row_pre <= fit_bytes(_host_free_bytes_safe())
 
