@@ -21,10 +21,8 @@ def _device_ok() -> bool:
         return False
 
 
-@pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
-@pytest.mark.parametrize("n_classes", [2, 3])
-def test_many_level_tied_columns_match_the_host_walk(monkeypatch, n_classes):
-    """Columns above ``MAX_LEVELS`` levels (with repeats) come back ``done`` and equal the host walk's MI to rounding; a few-level column still takes the kernel."""
+def _wide_tied_case(monkeypatch, n_classes: int):
+    """Five tied columns above a lowered ``MAX_LEVELS`` and one few-level column, with their resample tables."""
     rng = np.random.default_rng(1)
     n = 30_000
     monkeypatch.setattr(TG, "MAX_LEVELS", 500)  # many levels relative to the cap at a test-sized frame
@@ -32,7 +30,24 @@ def test_many_level_tied_columns_match_the_host_walk(monkeypatch, n_classes):
     arr = np.column_stack(cols)
     y = rng.integers(0, n_classes, n).astype(np.int64)
     reps = seeded_bootstrap_rows(0, y, n, int(0.8 * n), 6)
-    prep = BR._resample_tables(reps, y, n, 10, True)
+    return arr, n, reps, BR._resample_tables(reps, y, n, 10, True)
+
+
+@pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
+def test_many_level_columns_stay_on_the_host_walk_by_default(monkeypatch):
+    """Without the opt-in the wide columns are not ``done`` by the device (the host walk scores them) and the few-level column still takes the kernel."""
+    monkeypatch.delenv("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", raising=False)
+    arr, _n, reps, prep = _wide_tied_case(monkeypatch, 2)
+    _mi, done, _ok = BR._tied_on_device(arr, prep, 10, len(reps))
+    assert not done[:5].any() and done[5]
+
+
+@pytest.mark.skipif(not _device_ok(), reason="no CUDA device")
+@pytest.mark.parametrize("n_classes", [2, 3])
+def test_many_level_tied_columns_match_the_host_walk(monkeypatch, n_classes):
+    """With ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=1`` columns above ``MAX_LEVELS`` levels (with repeats) come back ``done`` and equal the host walk's MI to rounding; a few-level column still takes the kernel."""
+    monkeypatch.setenv("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "1")
+    arr, n, reps, prep = _wide_tied_case(monkeypatch, n_classes)
     calls = []
     real = TG._many_level_hists
 

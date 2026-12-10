@@ -9,7 +9,10 @@ Every draw of a level takes the bin of the level's first position (``binpos[b, s
 never split across bins, so the draws are histogrammed in parallel whatever their order. (The straddling-level path that ordered the draws of a level crossing a bin end
 is kept in the kernel but no level enters it.) The ``(bin, class)`` table is then the host's, and the MI is summed in the host's order in double precision.
 
-Columns with more levels than the shared-memory table holds are counted on the device in global memory (``_many_level_hists``, same tie rule; only the count tables cross back).``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
+Columns with more levels than the shared-memory table holds stay on the host walk by default. ``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=1`` counts them on the device in global memory instead
+(``_many_level_hists``, same tie rule; only the count tables cross back): standalone 400 such columns of 100000 rows took 2.2 s against the host walk's 5.1 s, but inside the 100000 x 1000 fit, where the
+card is shared with the concurrent stages and the host walk has the cores, the tied stage grew from 3.9 s to 6.1 s while the 1.1 s host walk it replaced went away, so it is not the default.
+``MLFRAME_BOOTSTRAP_RANK_TIED_DEVICE=0|1`` forces a path; otherwise the kernel tuning
 cache (``fe_bootstrap_rank_tied_device``) picks host or device per row count.
 """
 
@@ -331,25 +334,43 @@ def _ranks_on_device(cp: Any, rk: Any, local: np.ndarray, on_device: bool) -> An
     return upload_codes_widened(cp, np.ascontiguousarray(rk[local]), np.int16)  # dense ranks cross the bus as uint8 when the block has at most 256 levels
 
 
+def _many_levels_on_device() -> bool:
+    """Whether the tied columns above ``MAX_LEVELS`` levels are counted on the device (``MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE=1``) instead of left to the host walk (the default)."""
+    return os.environ.get("MLFRAME_BOOTSTRAP_MANY_LEVELS_DEVICE", "").strip() == "1"
+
+
 def _many_level_hists(cp: Any, rk: Any, local: np.ndarray, on_device: bool, n_levels: np.ndarray, idx: Any, binpos: Any, y_draws: Any, lens: Any, n_bins: int, n_classes: int) -> np.ndarray:
     """``(len(local), B, n_bins, n_classes)`` int64 host count tables of the tied columns ``local`` of the block whose level count is above what the kernel's shared table holds,
     built on the device by counting arrays in global memory under the same tie rule (``_replicate_mis``): every draw of a level takes the bin of that level's first position in
     the sorted resample, ``binpos[b, start[level]]``, with ``start`` the draws of the resample at lower levels. Only the small tables cross back."""
     n_rep, m_max = int(idx.shape[0]), int(idx.shape[1])
-    valid = cp.arange(m_max, dtype=cp.int32)[None, :] < lens[:, None]  # the padded tail of a shorter resample is no draw
-    b_off = cp.arange(n_rep, dtype=cp.int64)[:, None]
+    valid = cp.arange(m_max, dtype=cp.int32)[None, None, :] < lens[None, :, None]  # the padded tail of a shorter resample is no draw
     binpos32 = binpos.astype(cp.int32)
     cells = n_rep * int(n_bins) * int(n_classes)
     out = cp.empty((local.size, cells), dtype=cp.int64)
-    for j, c in enumerate(local.tolist()):
-        col = rk[c] if on_device else cp.asarray(np.ascontiguousarray(rk[c], dtype=np.int32))
-        nl = int(n_levels[j])
-        lv = col[idx].astype(cp.int64)  # (B, m_max): the level of every draw
-        cnt = cp.bincount(cp.where(valid, lv + b_off * nl, n_rep * nl).ravel(), minlength=n_rep * nl + 1)[: n_rep * nl].reshape(n_rep, nl)
+    nl_max = int(n_levels.max())
+    # the columns go through in groups (one launch per step for the whole group, not ten per column: one at a time was 9.3 s against the host walk's 1.1 s), sized by the room the calling
+    # thread's pool has now (a fixed 768 MB group ran out of a 606 MB slot pool in the fit): per column the int64 draw levels and keys, the int32 bins, the level counts and starts
+    from ._device_budget import fit_items, room_bytes
+
+    g = fit_items(room_bytes(cp), 8 * n_rep * (4 * m_max + 3 * nl_max), n_items=int(local.size), slack=1.5)
+    for j0 in range(0, local.size, g):
+        cols = local[j0 : j0 + g]
+        gw = int(cols.size)
+        if on_device:
+            sub = rk[cp.asarray(cols)]
+        else:
+            sub = cp.asarray(np.ascontiguousarray(rk[cols], dtype=np.int32))
+        lv = cp.take(sub, idx, axis=1).astype(cp.int64)  # (g, B, m_max): the level of every draw
+        gb = (cp.arange(gw, dtype=cp.int64)[:, None, None] * n_rep + cp.arange(n_rep, dtype=cp.int64)[None, :, None])  # the (column, resample) row
+        cnt = cp.bincount(cp.where(valid, lv + gb * nl_max, gw * n_rep * nl_max).ravel(), minlength=gw * n_rep * nl_max + 1)[: gw * n_rep * nl_max].reshape(gw * n_rep, nl_max)
         start = cp.minimum(cp.cumsum(cnt, axis=1) - cnt, m_max - 1)  # draws at lower levels; a level absent from a resample is never read, so its clipped start is harmless
-        dbin = cp.take_along_axis(cp.take_along_axis(binpos32, start, axis=1), lv, axis=1)  # the bin of every draw: its level's first position
-        key = cp.where(valid, (b_off * int(n_bins) + dbin) * int(n_classes) + y_draws, cells)
-        out[j] = cp.bincount(key.ravel(), minlength=cells + 1)[:cells]
+        del cnt
+        first_bin = cp.take_along_axis(cp.tile(binpos32, (gw, 1)), start, axis=1)  # (g * B, nl_max): the bin of each level's first position
+        del start
+        dbin = cp.take_along_axis(first_bin, lv.reshape(gw * n_rep, m_max), axis=1).reshape(gw, n_rep, m_max)
+        key = cp.where(valid, ((gb * int(n_bins) + dbin) * int(n_classes) + y_draws[None]), gw * cells)
+        out[j0 : j0 + gw] = cp.bincount(key.ravel(), minlength=gw * cells + 1)[: gw * cells].reshape(gw, cells)
     return cp.asnumpy(out).reshape(local.size, n_rep, int(n_bins), int(n_classes))
 
 
@@ -396,9 +417,9 @@ def tied_replicate_mi_stream(bits: np.ndarray, prep: dict, n_bins: int, rank_fn:
                 mi[:, cols] = cp.asnumpy(res)
                 done[cols] = True
                 pending = None
-            many = np.flatnonzero(ok_b & (n_levels < n) & (n_levels > MAX_LEVELS))
+            many = np.flatnonzero(ok_b & (n_levels < n) & (n_levels > MAX_LEVELS)) if _many_levels_on_device() else np.empty(0, dtype=np.int64)
             if many.size:
-                # tied columns with more levels than the shared table holds: global-memory count tables on the device instead of the host walk (1.1 s of host walk at 100000 x 1000)
+                # tied columns with more levels than the shared table holds: global-memory count tables on the device instead of the host walk (opt-in, see the module notes)
                 hists = _many_level_hists(cp, rk, many, on_device, n_levels[many], idx, binpos, y_draws, lens, int(n_bins), n_classes)
                 _mi_of_hists(hists, np.asarray(prep["lens"], dtype=np.int64), mi, (c0 + many).astype(np.int64))
                 done[c0 + many] = True
