@@ -199,11 +199,16 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     # Every scanned pair is scored. The pairs are grouped by the chunks of operands they touch, so a group's operand matrix (at most ``rows_per_block`` rows) is uploaded once and scores all of its
     # pairs in ONE call; with the pairs taken in scan order in blocks of ``budget / (2 rows)`` pairs, a budget below two operand rows (the card nearly full after the earlier stages) meant one pair
     # per call: 188191 calls at 600 columns. The winner is the largest value and, among equal values, the earliest pair in scan order: the pair one call over all pairs would return.
-    _n_scan_operands = len({_i for _pk in scan_pks for _i in _pk})
+    # the operands of every pair as one (pairs, 2) array: the per-pair Python of the grouping below (a set of all operands, a dict and two index lists per group) was most of this scan's host time
+    _ab = np.fromiter(itertools.chain.from_iterable(scan_pks), dtype=np.int64, count=2 * len(scan_pks)).reshape(-1, 2)
+    _n_scan_operands = int(np.unique(_ab).size)
     _budget_pre, _row_pre = _prescan_budget_bytes(_y_batch.shape[0], _dtype_pre)
     _rows_per_block = max(2, int(_budget_pre // max(1, _row_pre)))
+    # imported for both uses below: ``fit_bytes`` is also read when the block is large but the rows of all operands exceed the device budget (it was imported only in the small-block branch,
+    # and that case raised UnboundLocalError, which the caller turned into a silently skipped prevalence relaxation)
+    from .._device_budget import fit_bytes, fit_items
+
     if _rows_per_block < 64 and _n_scan_operands > _rows_per_block:
-        from .._device_budget import fit_bytes, fit_items
         from .._orthogonal_univariate_fe._streamed_gpu_mi import _host_free_bytes
 
         # the device share is nearly used up: group by the host share and let the dispatcher admit or decline the device for each group
@@ -224,20 +229,19 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
 
     _corr = np.full(len(scan_pks), -1.0)
     for _key in sorted(_groups):
-        _positions = _groups[_key]
-        _blk_row_of: dict = {}
-        _blk_rows: list = []
-        for _pos in _positions:
-            for _idx in scan_pks[_pos]:
-                if _idx not in _blk_row_of:
-                    _blk_row_of[_idx] = len(_blk_rows)
-                    _blk_rows.append(_row_of(_idx))
-        _pair_a = np.array([_blk_row_of[scan_pks[_pos][0]] for _pos in _positions], dtype=np.int64)
-        _pair_b = np.array([_blk_row_of[scan_pks[_pos][1]] for _pos in _positions], dtype=np.int64)
+        _pos_arr = np.asarray(_groups[_key], dtype=np.int64)
+        _blk_ab = _ab[_pos_arr]
+        # the block's operands in the order of their first appearance over (pair 0 operand 0, pair 0 operand 1, pair 1 operand 0, ...), the row order the per-pair walk built
+        _uniq, _first = np.unique(_blk_ab, return_index=True)
+        _by_first = np.argsort(_first, kind="stable")
+        _row_num = np.empty(_uniq.size, dtype=np.int64)
+        _row_num[_by_first] = np.arange(_uniq.size)
+        _local = _row_num[np.searchsorted(_uniq, _blk_ab)]
+        _blk_rows = [_row_of(int(_i)) for _i in _uniq[_by_first].tolist()]
         _pair_form_corrs, _ = dispatch_batch_pair_usability_corr(
-            _y_batch, np.vstack(_blk_rows), _pair_a, _pair_b, form_ids=ALL_PAIR_FORM_IDS,
+            _y_batch, np.vstack(_blk_rows), np.ascontiguousarray(_local[:, 0]), np.ascontiguousarray(_local[:, 1]), form_ids=ALL_PAIR_FORM_IDS,
         )
-        _corr[np.asarray(_positions, dtype=np.int64)] = _pair_form_corrs.max(axis=1)
+        _corr[_pos_arr] = _pair_form_corrs.max(axis=1)
     return _corr
 
 
@@ -405,7 +409,10 @@ def _maybe_relax_prevalence_for_tail_concentrated_pool(
                 return _relaxed_bar
         return fe_min_pair_mi_prevalence
     except Exception as e:  # nosec B110 - optional/best-effort path, rationale documented
-        logger.debug("relaxed prevalence-bar computation failed, keeping the strict bar: %s", e)
+        # visible: a failure here changes which pairs are admitted (the relaxation is skipped), so it must not pass at debug level
+        log_throttle(
+            logger, "relaxed_prevalence_failed", logging.WARNING, "relaxed prevalence-bar computation failed (%s: %s); the strict bar is kept", type(e).__name__, e,
+        )
         return fe_min_pair_mi_prevalence  # any failure keeps the strict prevalence bar (byte-identical)
 
 
