@@ -39,20 +39,24 @@ def test_signature_bit_identical_to_numpy_reference():
 
 
 def test_signature_routes_through_njit_kernel(monkeypatch):
-    """Signature routes through njit kernel."""
+    """A k <= 63 signature goes through the bit-pack kernel entry (``bitpack_rows_auto``: the njit host kernel or its device twin, the side the tuning cache picks) and its words are the
+    njit kernel's. The entry binds the host kernel at import, so patching ``mf._bitpack_rows_njit`` could never see the call: the spy sits on the entry the signature calls."""
+    from mlframe.feature_selection.filters import _missingness_fe_ktc as ktc
+
     X, _ = _frame()
     block = X.isna().to_numpy()
     called = {"n": 0}
-    real = mf._bitpack_rows_njit
+    real = ktc.bitpack_rows_auto
 
     def spy(arr):
-        """Helper that spy."""
+        """Count the call, then run the real entry."""
         called["n"] += 1
         return real(arr)
 
-    monkeypatch.setattr(mf, "_bitpack_rows_njit", spy)
-    mf._row_pattern_signature(block)
-    assert called["n"] == 1, "k<=63 signature must route through the njit bit-pack kernel"
+    monkeypatch.setattr(ktc, "bitpack_rows_auto", spy)
+    got = mf._row_pattern_signature(block)
+    assert called["n"] == 1, "k<=63 signature must route through the bit-pack kernel entry"
+    np.testing.assert_array_equal(got, mf._bitpack_rows_njit(np.ascontiguousarray(np.asarray(block, dtype=np.uint8))))
 
 
 def test_fit_apply_labels_identical_and_vectorised():
