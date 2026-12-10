@@ -140,6 +140,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 
 def _sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
     """The host kernel on the sweep inputs."""
+    # Intentional float64: MI vectors are returned in double precision, as the sweep compares them
     return np.asarray(_mi_cc_columns(np.ascontiguousarray(X), np.ascontiguousarray(y), _SWEEP_NEIGHBORS), dtype=np.float64)
 
 
@@ -148,6 +149,7 @@ def _sweep_device(X: Any, y: Any) -> np.ndarray:
     from ._ksg_cc_gpu import mi_cc_columns_gpu
 
     Xh, yh = np.ascontiguousarray(np.asarray(X.get() if hasattr(X, "get") else X)), np.ascontiguousarray(np.asarray(y.get() if hasattr(y, "get") else y))
+    # Intentional float64: MI vectors are returned in double precision, as the sweep compares them
     return np.asarray(mi_cc_columns_gpu(Xh, yh, _SWEEP_NEIGHBORS, np.asarray(_psi_table(Xh.shape[0]))), dtype=np.float64)
 
 

@@ -162,6 +162,7 @@ def _unit_permutation_null_numpy(
     n_atoms = atom_label.shape[0]
     strata = [(int(stratum_start[s]), int(stratum_start[s + 1])) for s in range(stratum_start.shape[0] - 1)]
     if n_permutations <= 0 or n_atoms == 0:
+        # Intentional float64: weights and null statistics accumulate in double precision
         return np.zeros(max(n_permutations, 0), dtype=np.float64)
     # Phase 1: the shuffles, one per permutation, in the njit kernel's draw order (seed, then one randint per stratum).
     labels = np.empty((n_permutations, n_atoms), dtype=np.int64)
@@ -181,6 +182,7 @@ def _unit_permutation_null_numpy(
     # Phase 2: every permutation's count table in one bincount, then the split scan for all of them at once.
     perm = np.arange(n_permutations, dtype=np.int64)[:, None]
     flat = ((perm * n_cells + atom_cell[None, :n_atoms]) * n_cls + labels).ravel()
+    # Intentional float64: weights and null statistics accumulate in double precision
     weights = np.broadcast_to(atom_size[:n_atoms].astype(np.float64), (n_permutations, n_atoms)).ravel()
     counts = np.rint(np.bincount(flat, weights=weights, minlength=n_permutations * n_cells * n_cls)).astype(np.int64)
     counts = counts.reshape(n_permutations, n_cells, n_cls)

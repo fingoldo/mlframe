@@ -270,7 +270,8 @@ def _packed_route(cp: Any, a: Any, axis: int) -> Any:
 
     if not use_packed_sort(int(a.shape[1]), int(a.shape[0])):  # the swept per-host verdict over (length, vectors); the fixed rule before the first sweep
         return None
-    if 24 * int(a.size) > device_room(cp) // 2:
+    need = 48 * int(a.size)  # 24 bytes per element of keys, doubled for the radix sort's own temporaries
+    if need + need // 10 + (4 << 20) > device_room(cp):  # the bytes the route needs plus a tenth and a few MB, against the absolute free room
         return None
     return packed_f32_argsort(cp, a)
 
@@ -337,27 +338,34 @@ __all__ = ["release_cached_blocks", "releases_cached_blocks", "device_argsort", 
 
 
 _PACK_KERNELS: "dict[Any, tuple]" = {}
+_PACK_KERNELS_LOCK = threading.Lock()
 
 
 def _pack_kernels(cp: Any) -> tuple:
     """The two elementwise kernels of :func:`packed_f32_argsort`, compiled once per process: one that writes the packed 64-bit key of every element in a single coalesced pass (four bytes read and eight written
     per element, where the unfused cupy expression made eleven passes and as many temporaries) and one that reads the row id back from a sorted key."""
-    got = _PACK_KERNELS.get(cp)
-    if got is None:
-        pack = cp.ElementwiseKernel(
-            "float32 x, int64 rows, int32 row_bits",
-            "uint64 out",
-            """
-            unsigned int b = isnan(x) ? 0x7FC00000u : __float_as_uint(x + 0.0f);  // + 0.0 turns -0.0 into 0.0: equal values tie by row, as a numeric sort does; every NaN is one key above +inf (last, as in a numeric sort)
-            unsigned long long key = (unsigned long long)(b ^ ((b >> 31) ? 0xFFFFFFFFu : 0x80000000u));
-            long long col = i / rows;
-            out = ((unsigned long long)col << (32 + row_bits)) | (key << row_bits) | (unsigned long long)(i - col * rows);
-            """,
-            "mlframe_pack_f32_key",
-        )
-        unpack = cp.ElementwiseKernel("uint64 p, uint64 mask", "int64 o", "o = (long long)(p & mask)", "mlframe_unpack_row_id")
-        got = _PACK_KERNELS[cp] = (pack, unpack)
+    with _PACK_KERNELS_LOCK:
+        got = _PACK_KERNELS.get(cp)
+        if got is None:
+            got = _PACK_KERNELS[cp] = _build_pack_kernels(cp)
     return got
+
+
+def _build_pack_kernels(cp: Any) -> tuple:
+    """Compile the pack and unpack kernels of :func:`_pack_kernels` (called once per cupy module under its lock)."""
+    pack = cp.ElementwiseKernel(
+        "float32 x, int64 rows, int32 row_bits",
+        "uint64 out",
+        """
+        unsigned int b = isnan(x) ? 0x7FC00000u : __float_as_uint(x + 0.0f);  // + 0.0 turns -0.0 into 0.0: equal values tie by row, as a numeric sort does; every NaN is one key above +inf (last, as in a numeric sort)
+        unsigned long long key = (unsigned long long)(b ^ ((b >> 31) ? 0xFFFFFFFFu : 0x80000000u));
+        long long col = i / rows;
+        out = ((unsigned long long)col << (32 + row_bits)) | (key << row_bits) | (unsigned long long)(i - col * rows);
+        """,
+        "mlframe_pack_f32_key",
+    )
+    unpack = cp.ElementwiseKernel("uint64 p, uint64 mask", "int64 o", "o = (long long)(p & mask)", "mlframe_unpack_row_id")
+    return (pack, unpack)
 
 
 def packed_f32_argsort(cp: Any, xd: Any) -> Any:

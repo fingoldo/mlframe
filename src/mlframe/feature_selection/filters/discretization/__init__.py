@@ -535,6 +535,7 @@ def _finite_quantile_edges_host(arr2d: np.ndarray, quantiles: np.ndarray) -> np.
     edge_matrix = np.empty((quantiles.shape[0], n_cols), dtype=np.float64)  # Intentional float64: percentile bin edge_matrix compared against the native-dtype column at full precision
     if numba_config.DISABLE_JIT and n_cols > 0 and n_rows > 0:
         # NUMBA_DISABLE_JIT=1: the sort kernels below would run as Python element loops; np.percentile(axis=0) is the same linear estimator (bit-identical per the module notes).
+        # Intentional float64: the edge matrix is double precision as the quantile kernels return it
         edge_matrix[...] = np.percentile(arr2d, quantiles, axis=0).astype(np.float64)
     elif n_cols > 0 and n_rows > 0:
         # Order-statistic indices the kernel's lerp actually reads (lo / lo+1 per

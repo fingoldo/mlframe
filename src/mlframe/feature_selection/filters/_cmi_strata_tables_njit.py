@@ -205,6 +205,7 @@ def _uniform_numpy(x: np.ndarray) -> tuple:
     with np.errstate(over="ignore"):
         x = _xorshift_numpy(x)
         r = (x * _U64_MUL) >> np.uint64(11)
+    # Intentional float64: the permutation-null tables accumulate in double precision
     return r.astype(np.float64) * _U64_INV, x
 
 
@@ -289,6 +290,7 @@ def _table_terms_numpy(tab: np.ndarray, m: int) -> tuple:
     px = tab.sum(axis=2)
     py = tab.sum(axis=1)
     k_xyz = (tab > 0).sum(axis=(1, 2))
+    # Intentional float64: the permutation-null tables accumulate in double precision
     mi = np.zeros(tab.shape[0], dtype=np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):
         for a in range(tab.shape[1]):
@@ -308,6 +310,7 @@ def _null_numpy(row_m: np.ndarray, col_m: np.ndarray, n: int, n_perm: int, seed:
     """Numpy twin of ``_null_njit``: the same null values, all permutations advanced together as lanes (one xorshift state each)."""
     n_s = row_m.shape[0]
     x = _seed_states_numpy(np.arange(n_perm, dtype=np.uint64) + np.uint64(seed))
+    # Intentional float64: the permutation-null tables accumulate in double precision
     total = np.zeros(n_perm, dtype=np.float64)
     bias = np.zeros(n_perm, dtype=np.int64)
     for sv in range(n_s):

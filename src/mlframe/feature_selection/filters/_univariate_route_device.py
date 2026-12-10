@@ -192,7 +192,7 @@ def build_cells_on_device(X: Any, chosen: "dict[str, str]", degrees: Sequence[in
         multiple = len(degs) + 6
         merged: "dict[str, dict[str, np.ndarray]]" = {}
         first = first_block(cp, n, len(names), np.dtype(dt).itemsize, multiple)
-        # MLFRAME_BLOCKS_AHEAD=1 loads block i + 1 on a second stream while block i runs. Measured 2026-12-07 at 100000 x 200 (whole function 0.27 to 0.29 s serial, 0.28 to 0.29 s overlapped, the same cells,
+        # MLFRAME_BLOCKS_AHEAD=1 loads block i + 1 on a second stream while block i runs. Measured at 100000 x 200 (whole function 0.27 to 0.29 s serial, 0.28 to 0.29 s overlapped, the same cells,
         # pool 792 against 437 MB): no gain, so the one-block-at-a-time route stays the default.
         runner = run_column_blocks_ahead if os.environ.get("MLFRAME_BLOCKS_AHEAD", "0") == "1" else (lambda c, k, b, ld, wk: run_column_blocks(c, k, b, lambda lo, hi: wk(lo, hi, ld(lo, hi))))
         for piece in runner(cp, len(names), first, load, block):

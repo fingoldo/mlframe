@@ -59,7 +59,7 @@ def _device_variant(rbf, ridge, Xs, pairs):
     return selection_view(_energies(got, pairs))
 
 
-def _run_sweep() -> list:
+def _run_sweep() -> list:  # audit-exempt: near_duplicate_function_body -- per-module sweep hook of the kernel-tuning pattern: each times its own variants on its own grid; the shared timing loop is sweep_backend_grid
     """Time the host and the device energies over the rows x pairs grid; the device must rank the same pairs on top."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 

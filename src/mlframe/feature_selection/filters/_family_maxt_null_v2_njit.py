@@ -216,6 +216,7 @@ def _family_null_max_bitsets_classes_numpy(bits: np.ndarray, n_x: np.ndarray, cl
     for b in range(n_y):
         c_b += table[py[b]]
     nlogn = table[n]
+    # Intentional float64: the kernels accumulate in double precision, and so does this twin
     s = np.zeros((b_count, k), dtype=np.float64)
     valid = np.arange(cap)[None, :] < np.asarray(n_x)[:, None]  # (k, cap): bins that exist for each column
     for a in range(cap):
@@ -406,7 +407,7 @@ def mi_all_columns_counts(cols: np.ndarray, n_x: np.ndarray, y_codes: np.ndarray
 
 
 def _sequential_sum(values: np.ndarray) -> float:
-    """The left-to-right float64 sum of ``values`` starting from 0.0 (``np.cumsum`` adds in sequence, unlike the pairwise ``np.sum``), the order of the kernels' scalar accumulation."""
+    """The left-to-right double precision sum of ``values`` starting from 0.0 (``np.cumsum`` adds in sequence, unlike the pairwise ``np.sum``), the order of the kernels' scalar accumulation."""
     return float(np.cumsum(values)[-1]) if values.size else 0.0
 
 

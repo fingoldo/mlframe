@@ -31,14 +31,13 @@ def quantile_bin_numpy(x: np.ndarray, n_bins: int) -> np.ndarray:
     key = (hashlib.blake2b(xc.view(np.uint8).data, digest_size=16).digest(), int(n_bins), str(xc.dtype), int(n))
     with _BIN_CACHE_LOCK:
         hit = _BIN_CACHE.get(key)
-    if hit is not None:
-        return np.array(hit, copy=True)
-    out = _quantile_bin_numpy_uncached(xc, n_bins)
-    with _BIN_CACHE_LOCK:
-        if len(_BIN_CACHE) >= _BIN_CACHE_MAX:
-            _BIN_CACHE.clear()
-        _BIN_CACHE[key] = out.copy()
-    return out
+        if hit is None:
+            out = _quantile_bin_numpy_uncached(xc, n_bins)
+            if len(_BIN_CACHE) >= _BIN_CACHE_MAX:
+                _BIN_CACHE.clear()
+            _BIN_CACHE[key] = out.copy()
+            return out
+    return np.array(hit, copy=True)
 
 
 def _quantile_bin_numpy_uncached(x: np.ndarray, n_bins: int) -> np.ndarray:
@@ -66,6 +65,7 @@ def plugin_mi_numpy(x: np.ndarray, y_c: np.ndarray, n_classes: int, n_bins: int)
     if n == 0:
         return 0.0
     b = quantile_bin_numpy(x, n_bins).astype(np.int64)
+    # Intentional float64: the twin reproduces the double precision histogram estimator
     hist_xy = np.bincount(b * n_classes + y_c, minlength=n_bins * n_classes).reshape(n_bins, n_classes).astype(np.float64)
     hist_x = hist_xy.sum(axis=1)
     hist_y = hist_xy.sum(axis=0)
@@ -82,9 +82,11 @@ def plugin_mi_numpy(x: np.ndarray, y_c: np.ndarray, n_classes: int, n_bins: int)
 
 def plugin_mi_classif_batch_numpy(X_cols: np.ndarray, y: np.ndarray, n_bins: int = 20) -> np.ndarray:
     """Per-column plug-in MI of ``X_cols`` (n, k) against discrete ``y``; the numpy twin of ``_plugin_mi_classif_batch_njit``."""
+    # Intentional float64: the twin reproduces the double precision histogram estimator
     X = np.asarray(X_cols, dtype=np.float64)
     y_arr = np.asarray(y, dtype=np.int64).ravel()
     n, k = X.shape
+    # Intentional float64: the twin reproduces the double precision histogram estimator
     out = np.zeros(k, dtype=np.float64)
     if n == 0 or k == 0:
         return out

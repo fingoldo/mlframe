@@ -240,6 +240,7 @@ def unique_with_counts(values: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
         radix: "tuple[np.ndarray, np.ndarray]" = _unique_counts_f32_njit(np.ascontiguousarray(values))
         return radix
     if (
+        # Intentional float64: the quantile kernels work in double precision
         values.dtype == np.float64 and values.ndim == 1 and values.size >= _UNIQUE_COUNTS_MIN_SIZE and not np.isnan(values).any()
     ):  # Intentional float64: the engineered-column dtype
         x64 = np.ascontiguousarray(values)
@@ -268,6 +269,7 @@ def _sorted_quantiles_f32_njit(x: np.ndarray, quantiles: np.ndarray) -> np.ndarr
     cnt = np.empty(256, dtype=np.int64)
     _radix_sort_f32(col, keys, tmp, cnt)
     out = np.empty(
+        # Intentional float64: the quantile kernels work in double precision
         quantiles.shape[0], dtype=np.float64
     )  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for qi in range(quantiles.shape[0]):
@@ -292,6 +294,7 @@ def _quantiles_of_sorted_njit(xs: np.ndarray, quantiles: np.ndarray) -> np.ndarr
     """:func:`_sorted_quantiles_f32_njit` for a vector that is already sorted ascending (any float width): numpy's linear quantile with its double precision ``_lerp``, no sort."""
     n = xs.shape[0]
     out = np.empty(
+        # Intentional float64: the quantile kernels work in double precision
         quantiles.shape[0], dtype=np.float64
     )  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
     for qi in range(quantiles.shape[0]):
@@ -331,6 +334,7 @@ def radix_sorted_f32(values: np.ndarray) -> np.ndarray:
 def quantiles_of_sorted(xs: np.ndarray, quantiles: np.ndarray) -> np.ndarray:
     """Float64 quantiles (fractions in ``[0, 1]``) of a NaN-free vector already sorted ascending, as ``np.quantile`` gives them (method ``linear``)."""
     found: np.ndarray = _quantiles_of_sorted_njit(
+        # Intentional float64: the quantile kernels work in double precision
         np.ascontiguousarray(xs), np.ascontiguousarray(quantiles, dtype=np.float64)
     )  # Intentional float64: statistic / reference vector in double precision
     return found
@@ -345,6 +349,7 @@ def sorted_quantiles(values: np.ndarray, quantiles: np.ndarray) -> "np.ndarray |
     if values.ndim != 1 or values.size < _UNIQUE_COUNTS_MIN_SIZE:
         return None
     q64 = np.ascontiguousarray(
+        # Intentional float64: the quantile kernels work in double precision
         quantiles, dtype=np.float64
     )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     if values.dtype == np.float32:

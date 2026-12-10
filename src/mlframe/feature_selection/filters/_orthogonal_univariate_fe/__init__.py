@@ -522,14 +522,8 @@ def _generate_univariate_basis_features_impl(
         aux_col = None
         if _aux_pool is not None and col in _aux_pool:
             aux_col = _aux_pool[col]
-        # For auto-routing, fit the moment fingerprint on the SAME pool so
-        # train and unlabeled augmentation agree on basis selection.
-        # ONE heavy-tail memo scope per column (cProfile-driven): basis_route_by_signal already
-        # memoizes the robust heavy-tail detect over its 4-basis probe, but the FIT-ONCE build below re-detected
-        # the same np.median/MAD on the identical column OUTSIDE that scope - the dominant post-subsample
-        # np.median caller (154 -> ~77 detects on F2). Wrapping route + build in one nesting-safe scope makes the
-        # build an identity-verified cache hit on the routing detect (collision-proof: the memo returns a cached
-        # verdict only when the stored array IS x). Cleared at column exit, so no cross-column ref retention.
+        # Auto-routing fits the moment fingerprint on the SAME pool as the build, so train and unlabeled augmentation agree on the basis.
+        # One heavy-tail memo scope per column: the route and the fit-once build below hit one cached robust heavy-tail detect (the memo answers only when the stored array IS x); cleared at column exit.
         from mlframe.feature_selection.filters.hermite_fe.shared import heavy_tail_memo_scope
         with heavy_tail_memo_scope():
             chosen_basis = _device_basis.get(col)
@@ -538,13 +532,8 @@ def _generate_univariate_basis_features_impl(
             if chosen_basis not in _POLY_BASES:
                 log_throttle(logger, "univariate_basis_unknown_basis", logging.WARNING, "generate_univariate_basis_features: unknown basis %r for col %r; skipping", chosen_basis, col)
                 return {}
-            # FIT-ONCE-PER-COLUMN: the basis preprocess ``z`` + params depend ONLY on
-            # (x, basis), NOT on degree - the degree only swaps the one-hot coefficient. Re-fitting it
-            # inside the degrees loop recomputed the robust heavy-tail axis (np.median/MAD) once per
-            # degree, the dominant np.median caller in the post-subsample CPU tail. Fit ``z`` ONCE here
-            # and evaluate each degree via polyeval_dispatch on the cached ``z`` - BYTE-IDENTICAL to the
-            # per-degree _evaluate_basis_column (same fit_fn(x) -> same z -> same polyeval). The rare
-            # aux-pool path keeps the per-degree call (its fit concatenates the pool; left untouched).
+            # Fit-once per column: the basis preprocess ``z`` and its params depend only on (x, basis), not on the degree (which swaps the one-hot coefficient), so each degree below is one polyeval on the cached
+            # ``z``, byte-identical to the per-degree fit. The rare aux-pool path keeps the per-degree call (its fit concatenates the pool).
             _z_cached, _p_fit = _fit_basis_once(x, chosen_basis, aux_col)
         for d in degrees:
             try:

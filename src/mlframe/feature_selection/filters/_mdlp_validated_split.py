@@ -900,6 +900,7 @@ def mdlp_bin_edges_oos_validated(
 
     sorter = np.argsort(x_train_raw)
     x_train_sorted = np.ascontiguousarray(
+        # Intentional float64: the cut search runs on double precision values
         x_train_raw[sorter].astype(np.float64)
     )  # Intentional float64: sorted operand for the MDLP split, compared at full precision
     y_train_sorted = np.ascontiguousarray(y_train_raw[sorter])
@@ -908,6 +909,7 @@ def mdlp_bin_edges_oos_validated(
     _mdlp_recurse_oos_validated(
         x_train_sorted,
         y_train_sorted,
+        # Intentional float64: the cut search runs on double precision values
         np.asarray(x_holdout, dtype=np.float64),
         y_holdout,  # Intentional float64: holdout operand for the MDLP split, compared at full precision
         splits,

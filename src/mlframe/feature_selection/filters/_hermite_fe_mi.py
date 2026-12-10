@@ -183,7 +183,7 @@ try:
 
     @_njit(parallel=True, cache=True)
     def _offset_dwarfs_spread_njit(x, ratio, tiny):  # pragma: no cover - numba
-        """Whether any column of ``x`` has ``|mean| > ratio * max(std, tiny)``; float64 accumulators, two passes per column, no float64 copy of ``x``."""
+        """Whether any column of ``x`` has ``|mean| > ratio * max(std, tiny)``; double precision accumulators, two passes per column, no double precision copy of ``x``."""
         n, k = x.shape
         nb = 64
         step = (n + nb - 1) // nb
@@ -217,8 +217,11 @@ def _binning_dtype(X_cols: np.ndarray):
     columns are binned in double; ordinary columns keep the float32 criterion dtype, so the common case stays fast.
     """
     if isinstance(X_cols, np.ndarray) and X_cols.size:
+        # Intentional float64: the dtype an offset-dominated column needs to keep its spread
         if _offset_dwarfs_spread_njit is not None and X_cols.ndim == 2 and X_cols.dtype in (np.float32, np.float64):
+            # Intentional float64: the dtype an offset-dominated column needs to keep its spread
             if _offset_dwarfs_spread_njit(X_cols, 1000.0, float(np.finfo(np.float64).tiny)):
+                # Intentional float64: the dtype an offset-dominated column needs to keep its spread
                 return np.float64
             return crit_float_dtype()
         x = np.asarray(X_cols, dtype=np.float64)  # Intentional float64: columns with a large offset are binned in double so the edges are not lost to float32 rounding
@@ -642,7 +645,7 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         from ._gpu_policy import gpu_globally_disabled
         from ._plugin_mi_numpy_twin import plugin_mi_classif_batch_numpy as _plugin_mi_classif_batch_numpy
 
-        def _plugin_mi_classif_batch_njit(X, y, nb):
+        def _plugin_mi_batch_by_backend(X, y, nb):
             """The njit kernel when numba compiles, else its numpy twin (identical binning; checked by the equivalence test)."""
             import numba
 
@@ -652,7 +655,7 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
 
         forced = os.environ.get("MLFRAME_MI_BACKEND", "")
         if forced == "njit":
-            return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+            return np.asarray(_plugin_mi_batch_by_backend(X_cols, y, n_bins))
         # Honor the global GPU off-switch (MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES="") - cupy's own
         # device detection ignores both, so without this a CPU-only / weak-GPU run still routes this HOT
         # batched orth-FE MI to cupy (37% of a 300k fit: cupy argsort + GPU-sync sleep, CPU idle).
@@ -660,9 +663,9 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         if forced == "cuda":
             if _CUDA_AVAILABLE:
                 return np.asarray(_plugin_mi_classif_batch_cuda(X_cols, y, n_bins))
-            return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+            return np.asarray(_plugin_mi_batch_by_backend(X_cols, y, n_bins))
         if not _CUDA_AVAILABLE or gpu_globally_disabled():
-            return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+            return np.asarray(_plugin_mi_batch_by_backend(X_cols, y, n_bins))
         # GROUND-TRUTH OVERRIDE: this batched FE-MI path defaults to njit regardless of the per-call tuner.
         # The tuner sweep was upgraded to measure BOTH backends under realistic joblib worker-thread CONTENTION
         # (_run_sweep_mi_classif_dispatch) - and that DID surface a 5-7x cuda contention penalty (n=100k k=20:
@@ -687,7 +690,7 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
 
         if X_cols.ndim == 2 and use_device_plugin_mi_batch(int(X_cols.shape[0]), int(X_cols.shape[1])):
             return np.asarray(_plugin_mi_classif_batch_cuda(X_cols, y, n_bins))
-        return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+        return np.asarray(_plugin_mi_batch_by_backend(X_cols, y, n_bins))
 
 
 # The x column is read as ``{REAL}`` (float or double) and every operation runs in double, so a column uploaded in the criterion dtype needs no float64 copy; the

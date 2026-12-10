@@ -67,7 +67,7 @@ except Exception as _exc:
     _SPEC = None
 
 
-def use_device_gram(rows: int, n: int, dtype) -> bool:
+def use_device_gram(rows: int, n: int, dtype: Any) -> bool:
     """Whether the Gram matrix of a ``(rows, n)`` block of ``dtype`` is multiplied on the device: never in double precision, ``MLFRAME_GRAM_DEVICE=0|1`` forces a side, else the swept verdict."""
     if np.dtype(dtype) != np.float32:
         return False

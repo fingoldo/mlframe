@@ -1,4 +1,4 @@
-"""Numpy mirror of an all-numeric RFECV input frame (the float64 twin fed to estimators).
+"""Numpy mirror of an all-numeric RFECV input frame (the double precision twin fed to estimators).
 
 Split out of ``_fit.py`` to keep the facade under its LOC budget; the names are re-exported there unchanged.
 """

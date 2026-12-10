@@ -116,6 +116,23 @@ def _broadcast_lookup(
 
     return broadcast_lookup(group_keys, lookup, global_value, dtype)
 
+def _batched_group_moments(X: pd.DataFrame, g: Any, cur_num_cols: Sequence[str]) -> "tuple | None":
+    """``(means, stds, group values)`` of all ``cur_num_cols`` by one batched call (kernel-tuned host or device), or ``None`` when there is no column or the batch failed (the per-column groupby then answers)."""
+    batch_moments = None
+    if cur_num_cols:
+        try:
+            from ._grouped_agg_moments_ktc import grouped_moments_auto
+
+            _codes, _uniques = pd.factorize(g, sort=False)
+            _m, _s = grouped_moments_auto(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cur_num_cols]), np.asarray(_codes, dtype=np.int64))  # Intentional float64: group statistics
+            if _m.shape[0] == len(_uniques):
+                batch_moments = (_m, _s, _uniques)
+        except Exception as exc:  # best-effort: the batch is an accelerator, the groupby answer stands (same values)
+            log_throttle(logger, "grouped_agg_batch_moments", logging.DEBUG, "batched moments failed (%s: %s); the groupby answer stands", type(exc).__name__, exc)
+            batch_moments = None
+    return batch_moments
+
+
 @fe_timed("grouped_agg")
 def generate_grouped_agg_features(
     X: pd.DataFrame,
@@ -150,18 +167,7 @@ def generate_grouped_agg_features(
         gb = X.groupby(group_col, observed=True, sort=False)
         cur_num_cols = [c for c in num_cols if c in X.columns and c != group_col and pd.api.types.is_numeric_dtype(X[c])]
         # the group means and stds of all the numeric columns in one batched call (kernel-tuned host/device); a failure keeps the per-column groupby below
-        batch_moments = None
-        if cur_num_cols:
-            try:
-                from ._grouped_agg_moments_ktc import grouped_moments_auto
-
-                _codes, _uniques = pd.factorize(g, sort=False)
-                _m, _s = grouped_moments_auto(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cur_num_cols]), np.asarray(_codes, dtype=np.int64))  # Intentional float64: group statistics
-                if _m.shape[0] == len(_uniques):
-                    batch_moments = (_m, _s, _uniques)
-            except Exception as exc:  # best-effort: the batch is an accelerator, the groupby answer stands (same values)
-                log_throttle(logger, "grouped_agg_batch_moments", logging.DEBUG, "batched moments failed (%s: %s); the groupby answer stands", type(exc).__name__, exc)
-                batch_moments = None
+        batch_moments = _batched_group_moments(X, g, cur_num_cols)
         for num_idx, num_col in enumerate(cur_num_cols):
             x = np.asarray(X[num_col].to_numpy(), dtype=_crit_np_dtype())
             x64 = np.asarray(X[num_col].to_numpy(), dtype=np.float64)  # Intentional float64: subtracted from / divided by float64 group statistics

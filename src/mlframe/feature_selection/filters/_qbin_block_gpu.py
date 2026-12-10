@@ -46,6 +46,7 @@ def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool =
         xhi = xs[:, hi]
         del xs
     if edge_double:  # the numpy path interpolates the edges of a single-precision column in double: the order statistics are exact in both
+        # Intentional float64: edges in double precision, as the host binning
         xlo, xhi = xlo.astype(cp.float64), xhi.astype(cp.float64)
     diff = xhi - xlo
     e = cp.where(frac >= 0.5, xhi - diff * (1 - frac), xlo + diff * frac)  # (k, nbins + 1), ascending per row

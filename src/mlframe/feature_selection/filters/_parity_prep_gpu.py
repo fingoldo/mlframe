@@ -9,12 +9,15 @@ with a non-finite value is flagged for the host. ``parity_prep_njit`` is the hos
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import Any
 
 import numba
 import numpy as np
+
+from ._ktc_fallback import scaled_rows
 
 from ._kernel_types import render
 from ._raw_module_cache import RawModuleCache
@@ -180,6 +183,7 @@ extern "C" __global__ void parity_mi(const int* __restrict__ joint, const int* _
 """
 
 _MODULE = RawModuleCache(
+    # Intentional float64: accumulators and order statistics in double precision
     render(_KERNEL_SRC, real=np.float32, acc=np.float64)
 )  # Intentional float64: quantile edges, interpolation and the MI sum are taken in double as on the host
 
@@ -262,6 +266,7 @@ def _plug_in_mi(codes: np.ndarray, y_codes: np.ndarray, nx: int, n_classes: int)
 @numba.njit(cache=True, nogil=True)
 def parity_prep_njit(v: np.ndarray, y_codes: np.ndarray, n_classes: int) -> np.ndarray:
     """Host twin of ``parity_prep`` for one all-finite column: ``[q01, q99, raw_mi]`` with numpy's linear interpolation, the level / edge codes and the plug-in MI of the host ``_raw_mi``."""
+    # Intentional float64: accumulators and order statistics in double precision
     s = np.sort(v.astype(np.float64))
     res = np.zeros(3)
     res[0] = _linear_quantile(s, 0.01)
@@ -301,8 +306,11 @@ def parity_prep_block(columns: "list[np.ndarray]", y_codes: np.ndarray) -> "tupl
             kp = len(part)
             try:
                 keys = _sorted_keys(cp, cp.asarray(np.stack(part)), ycls)
+                # Intentional float64: accumulators and order statistics in double precision
                 o_lo = cp.zeros(kp, dtype=cp.float64)
+                # Intentional float64: accumulators and order statistics in double precision
                 o_hi = cp.zeros(kp, dtype=cp.float64)
+                # Intentional float64: accumulators and order statistics in double precision
                 o_mi = cp.zeros(kp, dtype=cp.float64)
                 o_ok = cp.zeros(kp, dtype=cp.int32)
                 o_m = cp.zeros(kp, dtype=cp.int32)
@@ -340,9 +348,8 @@ _SALT = 2
 DEVICE_FALLBACK_ROWS = 10**12
 
 
-def work_equivalent_rows(n: int, cols: int) -> int:
-    """The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``."""
-    return max(1, (int(n) * int(cols)) // _SWEEP_COLS)
+# The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``.
+work_equivalent_rows = functools.partial(scaled_rows, width=_SWEEP_COLS)
 
 
 def _sweep_inputs(dims: dict) -> tuple:
@@ -364,6 +371,7 @@ def _sweep_host(x):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     yc = _codes(x.shape[1])
+    # Intentional float64: accumulators and order statistics in double precision
     return np.array(map_on_edge_pool(lambda row: parity_prep_njit(row, yc, 2), list(x)), dtype=np.float64)
 
 

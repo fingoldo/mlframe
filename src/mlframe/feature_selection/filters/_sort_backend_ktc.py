@@ -11,6 +11,8 @@ import os
 
 import numpy as np
 
+from ._packed_sort_ktc import _cupy_variant
+
 logger = logging.getLogger(__name__)
 
 _SWEEP_LENGTHS = [1_000, 15_000, 100_000, 1_000_000]
@@ -36,13 +38,6 @@ def _sweep_inputs(dims: dict) -> tuple:
     return (cp.asarray(x),)
 
 
-def _cupy_variant(x):
-    """cupy's stable argsort along the last axis, read back for the comparison."""
-    import cupy as cp
-
-    return cp.asnumpy(cp.argsort(x, axis=-1))
-
-
 def _torch_variant(x):
     """The torch backend's argsort of the same matrix."""
     import cupy as cp
@@ -55,7 +50,7 @@ def _torch_variant(x):
     return cp.asnumpy(got)
 
 
-def _run_sweep() -> list:
+def _run_sweep() -> list:  # audit-exempt: near_duplicate_function_body -- per-module sweep hook of the kernel-tuning pattern: each times its own variants on its own grid; the shared timing loop is sweep_backend_grid
     """Time cupy and torch over the length x vectors grid; torch must return cupy's order exactly."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 

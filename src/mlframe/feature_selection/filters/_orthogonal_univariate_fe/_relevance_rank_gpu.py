@@ -8,12 +8,15 @@ sorted keys once: the position gives the quantile bin (a stable sort, as the hos
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import Any
 
 import numba
 import numpy as np
+
+from .._ktc_fallback import scaled_rows
 
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
@@ -128,6 +131,7 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
 
         if n != yy.shape[0]:
             return None
+        # Intentional float64: scores and the centred target are double precision as in the host score
         y_dev = cp.asarray(np.ascontiguousarray(yy, dtype=np.float64))
         # column block: the packed keys, their sort scratch and the rewritten keys (about ten 8-byte arrays of the block) stay under _BLOCK_BYTES
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
@@ -138,6 +142,7 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
             e = min(count, s + per_block)
             try:
                 keys = _sorted_keys(cp, block_of(s, e))
+                # Intentional float64: scores and the centred target are double precision as in the host score
                 score = cp.empty(e - s, dtype=cp.float64)
                 kern(
                     (e - s,), (_THREADS,), (keys, y_dev, score, np.int32(n))
@@ -163,9 +168,8 @@ _SALT = 2
 DEVICE_FALLBACK_ROWS = 10**12
 
 
-def work_equivalent_rows(n: int, cols: int) -> int:
-    """The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``."""
-    return max(1, (int(n) * int(cols)) // _SWEEP_COLS)
+# The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``.
+work_equivalent_rows = functools.partial(scaled_rows, width=_SWEEP_COLS)
 
 
 def _sweep_inputs(dims: dict) -> tuple:
@@ -177,6 +181,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 def _yy(n: int) -> np.ndarray:
     """The centred fixed target of the sweep."""
     y = np.random.default_rng(1).standard_normal(n)
+    # Intentional float64: scores and the centred target are double precision as in the host score
     return np.asarray(y - y.mean(), dtype=np.float64)
 
 
@@ -186,6 +191,7 @@ def _sweep_host(x):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     yy = _yy(x.shape[1])
+    # Intentional float64: scores and the centred target are double precision as in the host score
     return np.array(map_on_edge_pool(lambda row: relevance_score_njit(row, yy), list(x)), dtype=np.float64)
 
 

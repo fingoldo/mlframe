@@ -2,18 +2,21 @@
 
 ``_heldout_smooth_r2_fast`` ranked every column (compiled radix order), then solved a 4 x 4 normal system on the training rows and scored the validation rows: 500 calls and 3.3 s of thread
 time at 100000 x 500 with the device idle. :func:`heldout_r2_block` does the same for a ``(k, n)`` block: average ranks from a sort and two ``searchsorted`` passes, the power sums
-``sum z^0..z^6`` and ``sum y z^0..z^3`` of the training rows in float64, a batched solve and the validation squared error. A column the device cannot settle (a constant or non-finite one,
+``sum z^0..z^6`` and ``sum y z^0..z^3`` of the training rows in double precision, a batched solve and the validation squared error. A column the device cannot settle (a constant or non-finite one,
 a singular system) is returned in ``host_mask`` for the host function.
 """
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import Any, Callable
 
 import numba
 import numpy as np
+
+from .._ktc_fallback import scaled_rows
 
 from mlframe.feature_selection.filters._device_sort_safe import sort_room
 from mlframe.feature_selection.filters._kernel_types import render
@@ -158,13 +161,18 @@ def heldout_r2_block(cp: Any, xs: Any, prep: tuple) -> "tuple[np.ndarray, np.nda
     the held-out squared error follows from them and the solved 4 x 4 normal system (``sse = sum y^2 - 2 c.W + c.V.c``)."""
     va, _tr, y_tr, yv, sst = prep
     k, n = int(xs.shape[0]), int(xs.shape[1])
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     rng = (xs.max(axis=1) - xs.min(axis=1)).astype(cp.float64)
     host = ~cp.isfinite(rng) | (rng <= 1e6 * 1e-12)
     keys = _sorted_keys(cp, xs)
     is_val = cp.asarray(np.ascontiguousarray(va), dtype=cp.uint8)
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     yfull = cp.empty(n, dtype=cp.float64)
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     yfull[cp.asarray(np.ascontiguousarray(~va))] = cp.asarray(np.ascontiguousarray(y_tr, dtype=np.float64))
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     yfull[cp.asarray(np.ascontiguousarray(va))] = cp.asarray(np.ascontiguousarray(yv, dtype=np.float64))
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     out = cp.zeros((k, _NSUM), dtype=cp.float64)
     flag = cp.zeros(k, dtype=cp.int32)
     _kernel(cp)(
@@ -176,6 +184,7 @@ def heldout_r2_block(cp: Any, xs: Any, prep: tuple) -> "tuple[np.ndarray, np.nda
     coef = cp.linalg.solve(a, b[:, :, None])[:, :, 0]
     vs = out[:, 11:18]
     vw = out[:, 18:22]
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     y2 = float(np.sum(np.asarray(yv, dtype=np.float64) ** 2))
     c = coef[:, ::-1]
     sse = y2 - 2.0 * (c * vw).sum(axis=1) + (c[:, :, None] * c[:, None, :] * vs[:, (np.arange(4)[:, None] + np.arange(4)[None, :])]).sum(axis=(1, 2))
@@ -193,7 +202,7 @@ def prefetch_heldout_r2(columns: "dict[str, np.ndarray]", prep: tuple, fit_host:
 
         names = list(columns)
         n = int(columns[names[0]].shape[0])
-        if n != prep[0].size or any(columns[c].dtype != np.float32 for c in names):  # the keys are float32 bits: float64 columns would tie differently
+        if n != prep[0].size or any(columns[c].dtype != np.float32 for c in names):  # the keys are float32 bits: double precision columns would tie differently
             return {}
         # column block: the keys, flags and moments of a block stay under _BLOCK_BYTES
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 12))
@@ -219,9 +228,8 @@ _SALT = 4
 DEVICE_FALLBACK_ROWS = 10**12
 
 
-def work_equivalent_rows(n: int, cols: int) -> int:
-    """The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``."""
-    return max(1, (int(n) * int(cols)) // _SWEEP_COLS)
+# The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``.
+work_equivalent_rows = functools.partial(scaled_rows, width=_SWEEP_COLS)
 
 
 def _sweep_inputs(dims: dict) -> tuple:
@@ -248,6 +256,7 @@ def _sweep_host(x):
     from .._edge_pool import map_on_edge_pool
 
     prep = _prep(x.shape[1])
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     return np.array(map_on_edge_pool(lambda row: _heldout_smooth_r2_fast(row, prep), list(x)), dtype=np.float64)  # the pool the fit scores on
 
 
@@ -257,6 +266,7 @@ def _sweep_device(x):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     got = prefetch_heldout_r2({str(i): row for i, row in enumerate(x)}, _prep(x.shape[1]), _heldout_smooth_r2_fast)
+    # Intentional float64: power sums up to z^6 lose their accuracy in single precision
     return np.array([got[str(i)] for i in range(x.shape[0])], dtype=np.float64)
 
 

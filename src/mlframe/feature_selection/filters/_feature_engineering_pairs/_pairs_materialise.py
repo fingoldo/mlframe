@@ -145,7 +145,7 @@ def _materialise_chunk_njit(tv, a_cols, b_cols, op_codes, out):
 def _materialise_chunk_numpy(tv, a_cols, b_cols, op_codes, out):
     """:func:`_materialise_chunk_njit` as one float32 array operation per candidate, for ``NUMBA_DISABLE_JIT=1`` (where the element loop runs in Python).
 
-    Each op reproduces its kernel branch: the same float32 arithmetic, the float64-promoted division and ratio, the nan-propagating max/min, the sign rule, and the final
+    Each op reproduces its kernel branch: the same float32 arithmetic, the double-precision division and ratio, the nan-propagating max/min, the sign rule, and the final
     non-finite -> 0 cleanup. Results are identical to the kernel (checked against it with JIT enabled)."""
     tv = np.asarray(tv, dtype=np.float32)
     zero = np.float32(0.0)
@@ -163,6 +163,7 @@ def _materialise_chunk_numpy(tv, a_cols, b_cols, op_codes, out):
             elif op == 2:
                 v = a - b
             elif op == 3:
+                # Intentional float64: the host kernel divides in double precision and casts; the twin reproduces it
                 v = (np.float64(a) / np.where(b != zero, np.float64(b), 1e-9)).astype(np.float32)
             elif op == 4:
                 v = np.where(nan_in, a + b, np.where(a > b, a, b))
@@ -173,7 +174,8 @@ def _materialise_chunk_numpy(tv, a_cols, b_cols, op_codes, out):
             elif op == 7:
                 sgn = np.where(a == zero, zero, np.where(a > zero, one, -one)).astype(np.float32)
                 v = np.where(nan_in, a + b, sgn * np.abs(b))
-            else:  # op 8: ratio_abs = a / (|b| + 1), float64 then cast
+            else:  # op 8: ratio_abs = a / (|b| + 1), double then cast
+                # Intentional float64: the host kernel divides in double precision and casts; the twin reproduces it
                 v = (np.float64(a) / (np.float64(np.abs(b)) + 1.0)).astype(np.float32)
             out[:, k] = np.where(np.isfinite(v), v, zero)
     return out

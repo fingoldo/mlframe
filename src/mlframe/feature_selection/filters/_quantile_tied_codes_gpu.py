@@ -29,7 +29,7 @@ def _stored_block(cp: Any, piece: np.ndarray) -> Any:
             return None
         dev = device_block(piece)
         return None if dev is None else cp.ascontiguousarray(dev.T)
-    except Exception as exc:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- falls to the host path (the twin contract), logged at debug level
         logger.debug("stored block of the tied-edge codes not used (%s: %s)", type(exc).__name__, exc)
         return None
 

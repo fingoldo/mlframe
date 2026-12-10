@@ -115,6 +115,7 @@ def _perm_failcount_codes_numpy(col_codes, freqs_k, K_x, locals_mat, freqs_y, n,
     su_denom = 0.0
     if use_su:
         su_denom = _plogp_sum(freqs_k, K_x) + _plogp_sum(freqs_y, K_y)
+    # Intentional float64: joint frequencies in double precision
     denom = (np.asarray(freqs_k, dtype=np.float64)[:, None] * np.asarray(freqs_y, dtype=np.float64)[None, :]).ravel()
     col = np.asarray(col_codes, dtype=np.int64)
     nfk = 0
@@ -300,6 +301,8 @@ if numba_config.DISABLE_JIT:
     _observed_column = _observed_column_numpy
     _transpose_blocked_loop = _transpose_blocked  # the tile loop, kept for the equivalence test
 
-    def _transpose_blocked(src: np.ndarray, dst: np.ndarray) -> None:
+    def _transpose_blocked_copy(src: np.ndarray, dst: np.ndarray) -> None:
         """``dst[k, r] = src[r, k]`` as one array copy."""
         dst[:, :] = src.T
+
+    _transpose_blocked = _transpose_blocked_copy

@@ -8,9 +8,13 @@ associative, so the result depended on the chunking, and the loop launched sever
 
 from __future__ import annotations
 
+import logging
+import threading
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 from ._kernel_types import render
 
@@ -68,28 +72,33 @@ void cell_validity_finish(const {REAL}* __restrict__ a, const long long n, const
 
 _ROWS_PER_CHUNK = 4096
 _KERNELS: dict = {}
+_KERNELS_LOCK = threading.Lock()
 
 
 def kernel(cp: Any, real: Any = None) -> Any:
     """``cell_validity_partials`` for the value type ``real`` (float32 or double precision); registry factory."""
+    # Intentional float64: the accumulator type of the statistics is double precision
     return cp.RawModule(code=render(_SRC, real=real or np.float64)).get_function("cell_validity_partials")
 
 
 def kernel_finish(cp: Any, real: Any = None) -> Any:
     """``cell_validity_finish`` for the value type ``real``; registry factory."""
+    # Intentional float64: the accumulator type of the statistics is double precision
     return cp.RawModule(code=render(_SRC, real=real or np.float64)).get_function("cell_validity_finish")
 
 
 def _fused(cp: Any, block: Any, min_std: float) -> "tuple[Any, Any] | None":
     """``(usable, mean)`` by the two kernels, or ``None`` for a block they do not take (not cupy, not a float type) or a fault."""
+    # Intentional float64: the accumulator type of the statistics is double precision
     if not hasattr(cp, "RawModule") or block.dtype not in (np.float32, np.float64):
         return None
     try:
         n, m = int(block.shape[0]), int(block.shape[1])
         key = block.dtype
-        if key not in _KERNELS:
-            _KERNELS[key] = (kernel(cp, key), kernel_finish(cp, key))
-        k1, k2 = _KERNELS[key]
+        with _KERNELS_LOCK:
+            if key not in _KERNELS:
+                _KERNELS[key] = (kernel(cp, key), kernel_finish(cp, key))
+            k1, k2 = _KERNELS[key]
         chunks = max(1, -(-n // _ROWS_PER_CHUNK))
         s1 = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the shifted sums are double accumulators
         s2 = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the shifted sums are double accumulators
@@ -100,7 +109,8 @@ def _fused(cp: Any, block: Any, min_std: float) -> "tuple[Any, Any] | None":
         threads = 128
         k2(((m + threads - 1) // threads,), (threads,), (block, np.int64(n), np.int32(m), np.int32(chunks), np.float64(min_std), s1, s2, nf, mean, usable))  # launch-ok: 128 threads a column, chunks added in order  # Intentional float64: the floor is passed in the accumulator type
         return usable.astype(cp.bool_), mean
-    except Exception:
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- falls to the host path (the twin contract), logged at debug level
+        logger.debug("fused cell validity kernels not used (%s: %s)", type(exc).__name__, exc)
         return None
 
 

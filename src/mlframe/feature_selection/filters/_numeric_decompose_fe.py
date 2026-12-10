@@ -180,6 +180,7 @@ def _numeric_cols(X: pd.DataFrame, cols: Optional[Sequence[str]]) -> list[str]:
 
 
 def _device_columns(
+    # Intentional float64: the default output dtype of the host decomposition
     X: pd.DataFrame, cols: Sequence[str], kind: int, params: Sequence[Any], out_dtype: Any = np.float64
 ) -> "np.ndarray | None":  # Intentional float64: the digit columns are emitted in double, as the host builds them
     """``(len(cols), len(params), n)`` columns made on the device when the tuned choice says so (kernel-tuning entry ``numeric_decompose_backend``) and a device is usable, else ``None`` (the host loop runs).

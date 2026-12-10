@@ -483,6 +483,7 @@ from ._hermite_robust import (
     _ROBUST_AXIS_K,
     _ROBUST_AXIS_MAX_FRAC,
     _ROBUST_AXIS_OUTER_K,
+    _ROBUST_SCALE_FLOOR,
     _detect_heavy_tail,
     _huber_irls_lstsq,
     _ols_lstsq,

@@ -228,6 +228,7 @@ def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
 # These MIRROR hermite_fe._hermite_robust._ROBUST_AXIS_* (NOT imported: the GPU module avoids a top-level
 # hermite_fe import - the cycle the in-function lazy imports work around). Keep in sync; the drift is
 # guarded by tests/feature_selection/gpu/test_gpu_cpu_robust_constants_in_sync.py.
+_GPU_ROBUST_SCALE_FLOOR = 1e-12  # the robust scale below which a column is degenerate (mirrors hermite_fe._hermite_robust._ROBUST_SCALE_FLOOR)
 _GPU_ROBUST_AXIS_K = 3.0
 _GPU_ROBUST_AXIS_OUTER_K = 10.0
 _GPU_ROBUST_AXIS_GAP = 3.0
@@ -256,11 +257,11 @@ def _gpu_robust_scale(cp, xf, med):
     """cupy mirror of _hermite_robust._robust_scale: 1.4826*MAD, IQR/1.349 fallback, 0.0 if degenerate."""
     mad = float(device_median(cp.abs(xf - med)))
     scale = 1.4826 * mad
-    if scale > 1e-12:
+    if scale > _GPU_ROBUST_SCALE_FLOOR:
         return scale
     q25, q75 = (float(v) for v in device_percentile(xf, cp.asarray([25.0, 75.0])))
     iqr_scale = (q75 - q25) / 1.349
-    return iqr_scale if iqr_scale > 1e-12 else 0.0
+    return iqr_scale if iqr_scale > _GPU_ROBUST_SCALE_FLOOR else 0.0
 
 
 def _gpu_detect_heavy_tail(cp, xf):
@@ -269,7 +270,7 @@ def _gpu_detect_heavy_tail(cp, xf):
         return False
     med = float(device_median(xf))
     scale = _gpu_robust_scale(cp, xf, med)
-    if scale <= 1e-12:
+    if scale <= _GPU_ROBUST_SCALE_FLOOR:
         return False
     dev = cp.abs(xf - med)
     thr = _GPU_ROBUST_AXIS_OUTER_K * scale
@@ -285,7 +286,7 @@ def _gpu_detect_heavy_tail(cp, xf):
 def _gpu_robust_lo_hi(cp, x, xf, med):
     """Robust ``[lo, hi]`` bounds around the median for basis-domain rescaling; falls back to ``[min, max]`` when the robust scale collapses to near-zero."""
     scale = _gpu_robust_scale(cp, xf, med)
-    if scale <= 1e-12:
+    if scale <= _GPU_ROBUST_SCALE_FLOOR:
         return float(cp.min(xf)), float(cp.max(xf))
     return med - _GPU_ROBUST_AXIS_K * scale, med + _GPU_ROBUST_AXIS_K * scale
 
@@ -389,12 +390,12 @@ def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
                      "robust-scale RawKernel failed, falling back to the cupy chain: %s", e)
         scale = 1.4826 * mad
         iqr = (q75 - q25) / 1.349
-        return cp.where(scale > 1e-12, scale, cp.where(iqr > 1e-12, iqr, 0.0))
+        return cp.where(scale > _GPU_ROBUST_SCALE_FLOOR, scale, cp.where(iqr > _GPU_ROBUST_SCALE_FLOOR, iqr, 0.0))
 
 
 def _gpu_robust_lo_hi_batched(cp, M, med, scale):
     """Per-column robust ``[lo, hi]`` bounds around ``med``; columns with a degenerate (near-zero) scale fall back to their raw ``[min, max]``."""
-    deg = scale <= 1e-12
+    deg = scale <= _GPU_ROBUST_SCALE_FLOOR
     lo = cp.where(deg, M.min(axis=0), med - _GPU_ROBUST_AXIS_K * scale)
     hi = cp.where(deg, M.max(axis=0), med + _GPU_ROBUST_AXIS_K * scale)
     return lo, hi
@@ -463,7 +464,7 @@ def _gpu_detect_heavy_tail_batched(cp, M):
         bulk_edge = cp.where(outer, -cp.inf, dev).max(axis=0)
         outer_min = cp.where(outer, dev, cp.inf).min(axis=0)
         gap_ok = (outer_min / cp.maximum(bulk_edge, 1e-12)) >= _GPU_ROBUST_AXIS_GAP
-        return (scale > 1e-12) & (n_outer > 0) & (n_outer <= _GPU_ROBUST_AXIS_MAX_FRAC * n) & gap_ok
+        return (scale > _GPU_ROBUST_SCALE_FLOOR) & (n_outer > 0) & (n_outer <= _GPU_ROBUST_AXIS_MAX_FRAC * n) & gap_ok
 
 
 _BASIS_PREPROCESS_KERNELS: dict = {}

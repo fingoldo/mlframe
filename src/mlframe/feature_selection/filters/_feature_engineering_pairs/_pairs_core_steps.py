@@ -102,7 +102,9 @@ def _abs_corr_finite_numpy(a, y, yfin, min_n=8):
 
     Same rule: rows where ``yfin`` and ``a`` are finite; 0.0 below ``min_n`` rows or for a (near-)constant side; two passes (mean, then centred
     sums), so no cancellation. Pairwise numpy sums differ from the sequential loop only at the last-bit level (the kernel's own stated tolerance is ~1e-15)."""
+    # Intentional float64: the pair statistics are computed in double precision as on the host path
     a = np.asarray(a, dtype=np.float64)
+    # Intentional float64: the pair statistics are computed in double precision as on the host path
     y = np.asarray(y, dtype=np.float64)
     m = np.asarray(yfin, dtype=bool) & np.isfinite(a)
     n = int(np.count_nonzero(m))

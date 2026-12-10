@@ -529,9 +529,7 @@ def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list
             return None
         token = frame.attrs.get(ROWS_ATTR)
         got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
-    except (
-        Exception
-    ) as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- falls to the host path (the twin contract), logged at debug level
         logger.debug("frame store columns not used for the operands (%s: %s)", type(exc).__name__, exc)
         return None
     return got
@@ -734,6 +732,7 @@ def assemble_resident_matrix(
 #: ``(role, id(array))`` -> ``(array, probe, narrow resident codes)`` of the arrays :func:`resident_code_operand` met last; a few entries (the label codes of the fit and the anchors of a pass).
 _CODE_OPERAND_MEMO: "dict" = {}
 _CODE_OPERAND_MEMO_MAX = 8
+_CODE_OPERAND_MEMO_LOCK = threading.Lock()
 
 
 def _code_probe(codes: Any) -> tuple:
@@ -767,20 +766,21 @@ def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
 
     memo_key = (role, id(codes))
     probe = _code_probe(codes)
-    hit = _CODE_OPERAND_MEMO.get(memo_key)
-    if (
-        hit is not None and hit[0] is codes and hit[1] == probe
-    ):  # the same array again (the fit-constant label codes, read thousands of times): no range scan, no content hash
-        dev = hit[2]
-        return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
-    host = np.ascontiguousarray(np.asarray(codes).ravel())
-    _m = int(host.max()) if host.size else 0
-    _mn = int(host.min()) if host.size else 0
-    _dt = np.int16 if (0 <= _mn and _m < 32768) else np.int64
-    dev = resident_operand(host, role, dtype=_dt)
-    if len(_CODE_OPERAND_MEMO) >= _CODE_OPERAND_MEMO_MAX:
-        _CODE_OPERAND_MEMO.pop(next(iter(_CODE_OPERAND_MEMO)))
-    _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev)  # the entry holds the host array, so its id cannot be reused while the entry lives
+    with _CODE_OPERAND_MEMO_LOCK:
+        hit = _CODE_OPERAND_MEMO.get(memo_key)
+        if (
+            hit is not None and hit[0] is codes and hit[1] == probe
+        ):  # the same array again (the fit-constant label codes, read thousands of times): no range scan, no content hash
+            dev = hit[2]
+        else:
+            host = np.ascontiguousarray(np.asarray(codes).ravel())
+            _m = int(host.max()) if host.size else 0
+            _mn = int(host.min()) if host.size else 0
+            _dt = np.int16 if (0 <= _mn and _m < 32768) else np.int64
+            dev = resident_operand(host, role, dtype=_dt)
+            if len(_CODE_OPERAND_MEMO) >= _CODE_OPERAND_MEMO_MAX:
+                _CODE_OPERAND_MEMO.pop(next(iter(_CODE_OPERAND_MEMO)))
+            _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev)  # the entry holds the host array, so its id cannot be reused while the entry lives
     return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
 
 

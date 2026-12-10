@@ -12,6 +12,11 @@ from mlframe.utils.log_throttle import log_throttle
 
 from ._fe_execution_log import note_ktc as _note_ktc
 
+def scaled_rows(n: int, k: int, *, width: int) -> int:
+    """The row count of a ``width``-column sweep block that holds as many cells as ``n x k`` (a sweep over rows stands for any shape of the same work)."""
+    return max(1, (int(n) * int(k)) // int(width))
+
+
 def device_from_rows(n_samples: int, min_rows: int) -> str:
     """``"device"`` when ``n_samples`` reaches ``min_rows`` (the measured crossover of the kernel), else ``"host"``."""
     return "device" if int(n_samples) >= int(min_rows) else "host"

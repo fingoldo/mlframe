@@ -3198,9 +3198,6 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         dcd_config: Optional[DCDConfig] = None,
         hybrid_orth_config: Optional[HybridOrthConfig] = None,
     ):
-
-        # assert isinstance(estimator, (BaseEstimator,))
-
         # sklearn contract: ``__init__`` MUST store every constructor argument UNMODIFIED so ``get_params``
         # round-trips and ``clone`` is a true copy. ``random_state``/``random_seed`` reconciliation is
         # therefore resolved LAZILY at fit time (``_effective_random_seed``), NOT here - mutating the

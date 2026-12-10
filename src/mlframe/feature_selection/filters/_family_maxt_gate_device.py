@@ -554,6 +554,7 @@ def family_pass_batches_device(batches: Sequence[Any], y_codes: np.ndarray, alph
         observed_max = np.zeros(n_batches, dtype=np.float64)  # Intentional float64: statistic vector
         filled = np.flatnonzero(np.asarray(widths) > 0)
         if filled.size:
+            # Intentional float64: the observed maxima are the double precision statistics the host null compares against
             observed_max[filled] = np.maximum.reduceat(np.asarray(observed, dtype=np.float64), starts[filled])  # one segmented max, not a slice and a max per batch (thousands of one-column batches)
         flags = np.zeros(n_batches, dtype=np.bool_)
         wanted = np.ones(n_batches, dtype=np.bool_) if decide is None else np.asarray(decide, dtype=np.bool_)

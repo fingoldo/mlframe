@@ -144,6 +144,8 @@ def _transpose_into(src, dst, at):
 if numba_config.DISABLE_JIT:
     _transpose_into_loop = _transpose_into  # the tile loop, kept for the equivalence test
 
-    def _transpose_into(src, dst, at):
+    def _transpose_into_copy(src, dst, at):
         """``dst[at + j, i] = src[i, j]`` for the ``(n, w)`` block ``src`` as one array copy."""
         dst[at : at + src.shape[1], : src.shape[0]] = src.T
+
+    _transpose_into = _transpose_into_copy

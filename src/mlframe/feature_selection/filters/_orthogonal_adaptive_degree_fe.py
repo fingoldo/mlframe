@@ -80,7 +80,7 @@ def _gate_best_degree_per_source(
 ) -> tuple[dict, dict]:
     """Pick the MI-argmax degree per source and apply the uplift / absolute-floor gate; returns ``(out_cols, meta)``.
 
-    ``build_values=False`` leaves the value of every surviving column ``None``: a caller that rebuilds the emitted values itself (on the float64 axis a recipe freezes) does not pay for a host build of each winner that it then discards."""
+    ``build_values=False`` leaves the value of every surviving column ``None``: a caller that rebuilds the emitted values itself (on the double precision axis a recipe freezes) does not pay for a host build of each winner that it then discards."""
     # ---- Step 4: per-source argmax + uplift gate
     # Group candidates by source, pick the MI argmax per source, then
     # gate by ``engineered_mi / baseline_mi >= min_uplift``.

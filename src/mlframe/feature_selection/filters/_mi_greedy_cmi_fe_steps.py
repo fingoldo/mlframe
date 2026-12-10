@@ -419,7 +419,9 @@ def _cmi_candidate_batch_on_device(*, n: int, p: int) -> bool:
 def _cmi_candidates_on_device(*, n: int, p: int, min_p: Optional[int] = None) -> bool:
     """Whether a batch of ``p`` candidate columns over ``n`` rows is scored by the batched device CMI: STRICT (the per-call shape floors of ``_cmi_gpu_enabled``) or the swept candidate-batch crossover of
     :func:`_cmi_candidate_batch_on_device`, which holds without STRICT. The batched pass counts the same partitions as the host loop, so the scores equal the host's to rounding."""
-    return _cmi_gpu_enabled(n=n, p=p, min_p=min_p) or _cmi_candidate_batch_on_device(n=n, p=p)
+    if _cmi_gpu_enabled(n=n, p=p, min_p=min_p):
+        return True
+    return _cmi_candidate_batch_on_device(n=n, p=p)
 
 
 _CARD_MAX_CACHE: dict = {}

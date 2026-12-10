@@ -101,10 +101,12 @@ def _mi_from_codes_rows_numpy(codes: np.ndarray, y: np.ndarray, n_bins: int) -> 
     y_min = int(y_arr.min())
     n_classes = int(y_arr.max()) - y_min + 1
     yc = y_arr - y_min
+    # Intentional float64: histogram counts accumulate in double precision
     hist_y = np.bincount(yc, minlength=n_classes).astype(np.float64)
     nb = int(n_bins)
     rows = np.arange(k, dtype=np.int64)[:, None]
     flat = ((rows * nb + codes.astype(np.int64)) * n_classes + yc[None, :]).ravel()
+    # Intentional float64: histogram counts accumulate in double precision
     hist_xy = np.bincount(flat, minlength=k * nb * n_classes).reshape(k, nb, n_classes).astype(np.float64)
     hist_x = hist_xy.sum(axis=2)
     log_n = math.log(n)
