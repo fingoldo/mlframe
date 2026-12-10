@@ -180,6 +180,10 @@ def _renumber_joint(*cols: np.ndarray) -> tuple[np.ndarray, int]:
     else:
         mult = 1
     for c in cols[1:]:
+        if n and mult == n:
+            # every row is its own class: the first-seen ids are 0..n-1 in row order, and folding any further column keeps every key distinct, so the ids stay 0..n-1 - the rest of
+            # the fold changes nothing (a wide support joint folded hundreds of columns past this point: 2.5 s of one core at 100000 x 1000)
+            break
         c64 = np.ascontiguousarray(c, dtype=np.int64).ravel()
         # Fused multiply-add + refactorize: one njit walk, no ``c64*mult`` /
         # sum temp arrays. Renumber after every fold so ``mult`` stays bounded by
