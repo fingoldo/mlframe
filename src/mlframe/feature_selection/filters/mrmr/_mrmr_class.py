@@ -3328,6 +3328,30 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
                 self.__dict__["_fit_reentrancy_lock_"] = lock
         return lock
 
+    @property
+    def fe_rejection_ledger_(self) -> "pd.DataFrame":
+        """One row per FE candidate a gate rejected. The fit keeps the raw records; the frame is built on the first read and kept (formatting half a million rows was 1.5 s at the end of a wide
+        fit). An assigned value (including an older pickle's frame) is returned as it is."""
+        from .._fe_rejection_ledger import pending_rejection_ledger
+
+        return pending_rejection_ledger(self)
+
+    @fe_rejection_ledger_.setter
+    def fe_rejection_ledger_(self, value: Any) -> None:
+        """Stores ``value`` as the ledger; a pending build is dropped."""
+        from .._fe_rejection_ledger import PENDING_LEDGER_KEY
+
+        self.__dict__["fe_rejection_ledger_"] = value
+        self.__dict__.pop(PENDING_LEDGER_KEY, None)
+
+    @fe_rejection_ledger_.deleter
+    def fe_rejection_ledger_(self) -> None:
+        """Forgets both the ledger and a pending build."""
+        from .._fe_rejection_ledger import PENDING_LEDGER_KEY
+
+        self.__dict__.pop("fe_rejection_ledger_", None)
+        self.__dict__.pop(PENDING_LEDGER_KEY, None)
+
     def __getstate__(self):
         """Strip the non-picklable lazy re-entrancy lock (see ``_fit_reentrancy_lock`` above) before
         pickling; everything else follows ``BaseEstimator``'s default ``__dict__`` snapshot. Stamps
@@ -3341,6 +3365,10 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
         error. The version number itself doesn't prevent that (older code still can't understand a
         newer schema), but it lets ``__setstate__`` detect and WARN on the mismatch instead of silently
         misbehaving - see the check in ``__setstate__``."""
+        from .._fe_rejection_ledger import PENDING_LEDGER_KEY
+
+        if PENDING_LEDGER_KEY in self.__dict__:
+            _ = self.fe_rejection_ledger_  # a pending ledger is built before pickling: the unpickle defaults would otherwise read it as None
         state = self.__dict__.copy()
         state.pop("_fit_reentrancy_lock_", None)
         # Transient or fit-local: the partial_fit marker, and the per-row sample weights (consumed during fit, read by nothing afterwards).

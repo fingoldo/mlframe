@@ -484,14 +484,15 @@ def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.Data
     return pd.DataFrame(out, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
 
 
-def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
-    """Build the ``fe_rejection_ledger_`` DataFrame from ``_fe_rejection_records_``.
+def compute_fe_rejection_ledger(mrmr_self: Any, records: Any = None) -> pd.DataFrame:
+    """Build the ``fe_rejection_ledger_`` DataFrame from ``records`` (default: ``_fe_rejection_records_``).
 
     Pure-read; returns an empty (correctly-shaped) frame when there are no records.
     """
     columns = list(_LEDGER_COLUMNS)
     empty = pd.DataFrame({col: pd.Series([], dtype=object) for col in columns}, copy=False)
-    records = getattr(mrmr_self, "_fe_rejection_records_", None)
+    if records is None:
+        records = getattr(mrmr_self, "_fe_rejection_records_", None)
     if not records:
         return empty
     try:
@@ -593,6 +594,28 @@ def populate_fe_admission_ledger(mrmr_self: Any) -> None:
         mrmr_self.fe_admission_ledger_ = pd.DataFrame({c: pd.Series([], dtype=object) for c in _ADMISSION_COLUMNS}, copy=False)
 
 
+#: ``__dict__`` key of the records whose ledger frame is still to be built (see :func:`populate_fe_rejection_ledger` and :func:`pending_rejection_ledger`).
+PENDING_LEDGER_KEY = "_fe_rejection_ledger_src_"
+
+
+def pending_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
+    """The ``fe_rejection_ledger_`` read of an estimator whose frame is still pending: built from the kept records once, stored in ``__dict__`` and returned. Raises ``AttributeError`` when there is
+    neither a frame nor pending records (an unfitted estimator reads as one without the attribute, as before)."""
+    d = mrmr_self.__dict__
+    if "fe_rejection_ledger_" in d:
+        return d["fe_rejection_ledger_"]
+    if PENDING_LEDGER_KEY not in d:
+        raise AttributeError("fe_rejection_ledger_")
+    try:
+        led = compute_fe_rejection_ledger(mrmr_self, d[PENDING_LEDGER_KEY])
+    except Exception as exc:
+        logger.warning("MRMR: fe_rejection_ledger_ build failed (%s: %s); it is empty.", type(exc).__name__, exc)
+        led = pd.DataFrame({col: pd.Series([], dtype=object) for col in _LEDGER_COLUMNS}, copy=False)
+    d["fe_rejection_ledger_"] = led
+    d.pop(PENDING_LEDGER_KEY, None)
+    return led
+
+
 @fe_timed("stage:fe_rejection_ledger")
 def populate_fe_rejection_ledger(mrmr_self: Any) -> None:
     """Run ``compute_fe_rejection_ledger`` and stash the result on the estimator.
@@ -601,8 +624,15 @@ def populate_fe_rejection_ledger(mrmr_self: Any) -> None:
     budget and the fallback schema is centralised. Never raises.
     """
     try:
-        _led = compute_fe_rejection_ledger(mrmr_self)  # resolves the operand names itself: a second pass over the 500000 records of a large fit was 4 s
-        mrmr_self.fe_rejection_ledger_ = _led
+        if isinstance(getattr(type(mrmr_self), "fe_rejection_ledger_", None), property):
+            # the estimator builds the frame when the attribute is first read (pending_rejection_ledger): formatting the half a million rows of a wide fit was 1.5 s at the end of every fit
+            # with the card idle, for a frame most fits never read. The records list is kept by reference: the next fit starts a new list, so this one is not changed after the fit.
+            d = mrmr_self.__dict__
+            d.pop("fe_rejection_ledger_", None)
+            records = getattr(mrmr_self, "_fe_rejection_records_", None)
+            d[PENDING_LEDGER_KEY] = records if records is not None else []
+        else:
+            mrmr_self.fe_rejection_ledger_ = compute_fe_rejection_ledger(mrmr_self)  # resolves the operand names itself: a second pass over the 500000 records of a large fit was 4 s
         populate_fe_admission_ledger(mrmr_self)
     except Exception as exc:
         logger.warning(
