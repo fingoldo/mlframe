@@ -467,6 +467,28 @@ def _float32_unsafe(y: np.ndarray, operand_matrix: np.ndarray) -> bool:
     )  # Intentional float64: the usability kernel computes in double unless MLFRAME_USABILITY_CORR_F32 selects float32
 
 
+def _float32_unsafe_columns_device(y: np.ndarray, operand_matrix: np.ndarray) -> "tuple[bool, np.ndarray] | None":
+    """:func:`_float32_unsafe_columns` with the operand rows checked on the device, from the float32 copy the warp launch reads anyway (the same content-keyed resident entry, so the
+    operands cross the bus once): non-finite values and the mean and spread of every row, reduced in double. The host form copied every operand to double and took three passes (0.41 s for
+    336 x 100000 in the fit). ``None`` when the operands are not float32 or the device fails (the host form answers)."""
+    if operand_matrix.dtype != np.float32 or operand_matrix.ndim != 2:
+        return None
+    try:
+        import cupy as cp
+
+        from ._fe_resident_operands import resident_operand
+
+        d = resident_operand(operand_matrix, "batch_pair_usability_corr_operand", dtype=np.float32)
+        finite = cp.isfinite(d).all(axis=1)
+        mean = d.mean(axis=1, dtype=cp.float64)
+        spread = cp.sqrt(d.var(axis=1, dtype=cp.float64))
+        unsafe = ~finite | (cp.abs(mean) > 1000.0 * cp.maximum(spread, np.finfo(np.float64).tiny))  # Intentional float64: the offset-to-spread test runs in double, as on the host
+        return bool(_float32_unsafe(y, np.empty((len(y), 0)))), cp.asnumpy(unsafe)
+    except Exception as exc:  # the host form answers
+        log_throttle(logger, "usability_f32_check_device", logging.WARNING, "float32 safety check on the device failed (%s: %s); host check", type(exc).__name__, exc)
+        return None
+
+
 def _float32_unsafe_columns(y: np.ndarray, operand_matrix: np.ndarray) -> "tuple[bool, np.ndarray]":
     """``(y_unsafe, operand_unsafe)``: the per-column form of :func:`_float32_unsafe` (a non-finite value, or an offset more than 1000 times the spread). ``operand_unsafe`` is a boolean per operand row."""
     y_unsafe = _float32_unsafe(y, np.empty((len(y), 0)))
@@ -491,7 +513,8 @@ def batch_pair_usability_corr_cuda_warp(y: np.ndarray, operand_matrix: np.ndarra
     import os
 
     if os.environ.get("MLFRAME_USABILITY_CORR_F32", "1").strip() != "0" and operand_matrix.shape[0] > 0:
-        y_unsafe, op_unsafe = _float32_unsafe_columns(y, operand_matrix)
+        checked = _float32_unsafe_columns_device(y, operand_matrix)
+        y_unsafe, op_unsafe = checked if checked is not None else _float32_unsafe_columns(y, operand_matrix)
         if not y_unsafe and not op_unsafe.any():
             # every input is float32-safe: the default rule's whole-input check (``_float32_unsafe``, a double copy of y and every operand) would only repeat this answer
             return _batch_pair_usability_corr_cuda_warp_typed(y, operand_matrix, pair_a, pair_b, form_ids, np.float32)

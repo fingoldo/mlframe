@@ -63,3 +63,25 @@ def test_unsafe_target_keeps_the_double_kernel_and_values_match():
     np.testing.assert_array_equal(got, want)
     got_safe = B.batch_pair_usability_corr_cuda_warp(y, ops, pa, pb, f)
     np.testing.assert_array_equal(got_safe, B._batch_pair_usability_corr_cuda_warp_typed(y, ops, pa, pb, f, None))
+
+
+def test_device_safety_check_flags_the_rows_the_host_check_flags():
+    """NaN, a large offset and a constant row are flagged on the device exactly as on the host."""
+    rng = np.random.default_rng(2)
+    y = rng.standard_normal(5000)
+    ops = rng.standard_normal((10, 5000)).astype(np.float32)
+    ops[2, ::7] = np.nan
+    ops[5] += 1e7
+    ops[8] = 3.0
+    dev = B._float32_unsafe_columns_device(y, ops)
+    host = B._float32_unsafe_columns(y, ops)
+    assert dev is not None
+    assert dev[0] == host[0]
+    np.testing.assert_array_equal(dev[1], host[1])
+    assert set(np.flatnonzero(dev[1])) == {2, 5, 8}
+
+
+def test_device_safety_check_declines_double_operands():
+    """Double operands are left to the host form."""
+    y, ops, _pa, _pb, _f = _inputs(3)
+    assert B._float32_unsafe_columns_device(y, ops.astype(np.float64)) is None
