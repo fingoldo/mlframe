@@ -662,10 +662,16 @@ def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" 
     # a float32 matrix stays float32: its values are exact in double, the quantile-codes block interpolates its edges in double either way, and a large float32 block is coded on the device
     mat = np.ascontiguousarray(mat, dtype=np.float32 if mat.dtype == np.float32 else np.float64)  # Intentional float64: matrix operand for the MI statistic
     n_rows, p = mat.shape
-    out = np.zeros((n_rows, p), dtype=dtype)
     if n_rows == 0 or p == 0:
-        return out
+        return np.zeros((n_rows, p), dtype=dtype)
     finite_per_col = np.isfinite(mat).all(axis=0)
+    if finite_per_col.all():
+        from ._orthogonal_shared import quantile_bin_batched
+
+        # every column finite (the usual case): the batched codes are the answer; writing them into a zeroed matrix through a fancy column index was as slow as the binning itself
+        # (100000 x 2400 uint8: 5.1 s for the assignment)
+        return quantile_bin_batched(mat, int(nbins), dtype)
+    out = np.zeros((n_rows, p), dtype=dtype)
     dense_idx = np.where(finite_per_col)[0]
     partial_idx = np.where(~finite_per_col)[0]
     if dense_idx.size:
