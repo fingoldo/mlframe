@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import numpy as np
-from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+from ._numba_utils_shared import _occupied_bins
 
 # Analytic triage of a family before any permutation is drawn. The permutation test spends B x K x n histogram updates to learn what the G-test
 # tail already says when a candidate is far from the null: a pair family of 1944 columns at 10000 rows needed 4-7 s per block of 256 permutations
@@ -21,24 +22,6 @@ from mlframe._numba_parallel_guard import parallel_kernel_entry
 _ANALYTIC_PASS_MARGIN = 0.01
 _ANALYTIC_FAIL_FACTOR = 3.0
 _ANALYTIC_DENSITY = 4.0
-
-
-@njit(cache=True, parallel=True, nogil=True)
-def _occupied_bins(cols: np.ndarray, n_x: np.ndarray) -> np.ndarray:
-    """Number of distinct codes present in every row of ``cols`` (k x n integer codes)."""
-    k = cols.shape[0]
-    n = cols.shape[1]
-    out = np.zeros(k, dtype=np.int64)
-    for j in prange(k):
-        seen = np.zeros(n_x[j], dtype=np.bool_)
-        c = 0
-        for i in range(n):
-            v = cols[j, i]
-            if not seen[v]:
-                seen[v] = True
-                c += 1
-        out[j] = c
-    return out
 
 
 def _analytic_triage(cols, n_x, y, n_y, observed, starts, alpha, inverse=None) -> "np.ndarray | None":

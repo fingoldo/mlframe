@@ -779,6 +779,7 @@ def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
             _dt = np.int16 if (0 <= _mn and _m < 32768) else np.int64
             dev = resident_operand(host, role, dtype=_dt)
             if len(_CODE_OPERAND_MEMO) >= _CODE_OPERAND_MEMO_MAX:
+                # evict-ok: a miss re-uploads the codes
                 _CODE_OPERAND_MEMO.pop(next(iter(_CODE_OPERAND_MEMO)))
             _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev)  # the entry holds the host array, so its id cannot be reused while the entry lives
     return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev

@@ -295,3 +295,21 @@ def _member_pct_ranks_njit(order: np.ndarray, sv: np.ndarray, ranks: np.ndarray)
         for k in range(i, j):
             ranks[order[k]] = r
         i = j
+
+
+@njit(cache=True, parallel=True, nogil=True)
+def _occupied_bins(cols: np.ndarray, n_x: np.ndarray) -> np.ndarray:
+    """Number of distinct codes present in every row of ``cols`` (k x n integer codes)."""
+    k = cols.shape[0]
+    n = cols.shape[1]
+    out = np.zeros(k, dtype=np.int64)
+    for j in prange(k):
+        seen = np.zeros(n_x[j], dtype=np.bool_)
+        c = 0
+        for i in range(n):
+            v = cols[j, i]
+            if not seen[v]:
+                seen[v] = True
+                c += 1
+        out[j] = c
+    return out
