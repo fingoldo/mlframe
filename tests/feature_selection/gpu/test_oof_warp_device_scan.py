@@ -161,3 +161,31 @@ def test_pointwise_table_kernel_equals_the_elementwise_chain():
     table = cp.where(joint > 0, cp.log(cp.where(joint > 0, joint * n, 1.0) / cp.where(den > 0, den, 1.0)), 0.0)
     want = cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[key]
     assert bool((W._pointwise(cp, codes, y, n_codes, ky, mask) == want).all())
+
+
+def test_float32_frame_columns_reach_the_scan_without_a_stacked_copy(monkeypatch):
+    """A frame whose columns hold the scan's dtype hands its column views to the device scan (no stacked copy), with the statistics a stacked copy gives."""
+    from mlframe.feature_selection.filters import _fe_frame_ops as ops
+
+    X, y = _frame()
+    stacked: list = []
+    real_stack = ops.fe_stack_rows
+
+    def spy(columns, dtype):
+        """The real stack, remembering that it ran."""
+        stacked.append(len(columns))
+        return real_stack(columns, dtype)
+
+    monkeypatch.setattr(ops, "fe_stack_rows", spy)
+    views = warp.warp_candidates(X, y, list(X.columns), device=True)
+    if not views or any(c["scored_on"] != "device" for c in views):
+        pytest.skip("the device warp scan is not available on this host")
+    assert stacked == []
+    real_values = ops.fe_column_values
+    monkeypatch.setattr(ops, "fe_column_values", lambda F, c: real_values(F, c).astype(np.float64))  # float64 views: the scan dtype differs, so they are stacked (an exact round trip)
+    copies = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert stacked
+    assert [(c["col"], c["cls"]) for c in views] == [(c["col"], c["cls"]) for c in copies]
+    for a, b in zip(views, copies):
+        for k in _STATS:
+            assert a[k] == b[k], k
