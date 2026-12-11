@@ -679,6 +679,17 @@ def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COL
     return good, hits
 
 
+@njit(cache=True, nogil=True)
+def _finite_count_njit(values: np.ndarray) -> int:
+    """Number of finite entries of a 1-D float column in one pass without the boolean mask ``np.isfinite`` builds; nogil so the scan pool counts columns in parallel."""
+    n = 0
+    for i in range(values.size):
+        v = values[i]
+        if v - v == 0.0:
+            n += 1
+    return n
+
+
 def _scan_one_column(item: tuple) -> tuple:
     """``(name, values, verdict, content key, finite count)`` of one column: ``verdict`` is ``"all_nan"`` / ``"constant"`` or ``None``; the finite count is -1 for a non-numeric column."""
     name, values = item
@@ -689,7 +700,7 @@ def _scan_one_column(item: tuple) -> tuple:
     key = _content_key(values)
     n_finite = -1
     if values.dtype.kind in "fiu":
-        n_finite = int(np.isfinite(values).sum()) if values.dtype.kind == "f" else int(values.shape[0])
+        n_finite = (_finite_count_njit(values) if values.ndim == 1 else int(np.isfinite(values).sum())) if values.dtype.kind == "f" else int(values.shape[0])
     return name, values, None, key, n_finite
 
 
