@@ -527,7 +527,7 @@ def _huber_irls_normal(B: np.ndarray, y: np.ndarray, rw: "np.ndarray | None") ->
     coef = _solve_weighted_normal(G, b)
     if coef is None:
         return _FALLBACK
-    rw_arg = empty if rw is None else rw
+    rw_arg = empty if rw is None else rw * rw  # the SVD loop scales rows by sqrt(huber w) * rw, so the normal equations carry huber w * rw ** 2 (as in the warm start)
     for _ in range(_IRLS_MAX_ITER):
         resid = huber_residual_njit(B, y, coef)
         thr = _HUBER_C * _robust_residual_scale(resid)

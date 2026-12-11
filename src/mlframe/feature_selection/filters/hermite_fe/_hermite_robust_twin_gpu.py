@@ -507,6 +507,7 @@ def huber_irls_lstsq_dev(
     # Intentional float64: least-squares / statistic operand kept double for conditioning and exact ties
     rw_arg = rw_dev if rw_dev is not None else cp.zeros(1, dtype=cp.float64)
     has_rw = np.int32(1 if rw_dev is not None else 0)
+    rw_sq = rw_arg * rw_arg if rw_dev is not None else rw_arg  # the host loops scale rows by sqrt(huber w) * rw, so the normal equations carry huber w * rw ** 2
     # buffers of one solve, reused by every iteration
     resid = cp.empty(n, dtype=cp.float64)  # Intentional float64: residuals of the double precision solve
     sort_a, sort_b = _order_buffers(cp, order, n, N)
@@ -537,7 +538,7 @@ def huber_irls_lstsq_dev(
 
     # Warm start: OLS with rows scaled by the row weight itself (not its root), as the host ``_ols_lstsq`` call does: the plain normal equations carry its square.
     Bd0, yd0 = block_of(*blocks[0])
-    normal_equations(float("inf"), rw_arg * rw_arg if rw_dev is not None else rw_arg, has_rw, resid)
+    normal_equations(float("inf"), rw_sq, has_rw, resid)
     coef, ill = _warm_start(cp, G, bvec, lambda: _svd_start(cp, Bd0 if len(blocks) == 1 else B, yd0 if len(blocks) == 1 else y, rw_dev))
     if coef is None:
         return None
@@ -548,7 +549,7 @@ def huber_irls_lstsq_dev(
             Bb, yb = block_of(r0, r1)
             ks["resid"](_blocks(r1 - r0, threads), (threads,), (Bb, yb, coef, np.int64(r1 - r0), np.int64(d), resid[r0:r1]))
         s = _robust_scale(cp, ks, resid, sort_a, sort_b, scal, n, N, st, hist, t_sort, t_fill, order)
-        normal_equations(_HUBER_C * s, rw_arg, has_rw, resid)
+        normal_equations(_HUBER_C * s, rw_sq, has_rw, resid)
         new, converged = _irls_step(cp, ks, G, bvec, coef, d, out3, ill)
         if new is None:  # singular re-solve or a non-finite iterate: host keeps the last good coefficient
             keep_prev = True
