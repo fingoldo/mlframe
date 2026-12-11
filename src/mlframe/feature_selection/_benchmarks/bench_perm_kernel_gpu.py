@@ -12,6 +12,7 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import statistics
 import time
 
@@ -46,6 +47,7 @@ def bench_once(n: int, n_perms: int, n_repeat: int = 3) -> tuple:
         _count_nfailed_joint_indep_cupy(*args, 0.0, n_perms, 7)
         gpu_available = True
     except Exception as e:
+        logging.getLogger(__name__).debug("bench_perm_kernel_gpu: bench_once() swallowed an exception", exc_info=True)
         gpu_available = False
         print(f"  GPU bench skipped ({e})")
 

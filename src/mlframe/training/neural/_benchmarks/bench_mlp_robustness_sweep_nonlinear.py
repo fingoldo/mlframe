@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import csv
 import sys
+import zlib
 import time
 import warnings
 from datetime import datetime
@@ -239,7 +240,7 @@ def _phase1_per_dgp(
             product(ALPHA_GRID, HIDDEN_GRID, ACTIVATION_GRID), start=1):
         per_metric: dict[str, list[float]] = {m: [] for m in METRICS}
         for seed in range(PHASE1_N_SEEDS):
-            rng = np.random.default_rng(seed * 31 + i + abs(hash(dgp_name)) % 7919)
+            rng = np.random.default_rng(seed * 31 + i + zlib.crc32(dgp_name.encode()) % 7919)
             row = _run_one_trial(
                 rng, PHASE1_DRIFT_TARGET, PHASE1_DRIFT_Z, dgp_name,
                 alpha, hidden, activation,
@@ -295,7 +296,7 @@ def _phase2_per_dgp(
         for tgt in PHASE2_DRIFT_TARGETS:
             for z in PHASE2_DRIFT_Z_LEVELS:
                 for seed in range(PHASE2_N_SEEDS):
-                    rng = np.random.default_rng(seed * 97 + ci * 7 + abs(hash(dgp_name)) % 7919)
+                    rng = np.random.default_rng(seed * 97 + ci * 7 + zlib.crc32(dgp_name.encode()) % 7919)
                     row = _run_one_trial(
                         rng, tgt, z, dgp_name,
                         cfg["alpha"], cfg["hidden_layer_sizes"], cfg["activation"],
@@ -418,7 +419,7 @@ def main():
     out_dir.mkdir(exist_ok=True)
     stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S")
     out_path = out_dir / f"bench_mlp_robustness_sweep_nonlinear_{stamp}.csv"
-    with open(out_path, "w", newline="") as f:
+    with open(out_path, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=sorted(all_rows[0].keys()))
         w.writeheader()
         w.writerows(all_rows)

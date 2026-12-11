@@ -152,7 +152,8 @@ def main():
     feat_new, recipes_new = fit_binned_numeric_agg(X, y, group_num_cols=group_cols, agg_num_cols=agg_cols)
     t_new = time.perf_counter() - t0
 
-    assert set(feat_old.columns) == set(feat_new.columns)
+    if not (set(feat_old.columns) == set(feat_new.columns)):
+        raise AssertionError('set(feat_old.columns) == set(feat_new.columns)')
     worst = max(np.max(np.abs(feat_old[c].to_numpy() - feat_new[c].to_numpy())) for c in feat_old.columns)
     print(f"old: {t_old:.3f}s")
     print(f"new: {t_new:.3f}s")

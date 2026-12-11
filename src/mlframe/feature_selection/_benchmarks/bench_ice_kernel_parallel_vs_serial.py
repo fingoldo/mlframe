@@ -87,7 +87,8 @@ def _check_bit_identity() -> None:
                 out_ser = _batch_per_class_ice_kernel_serial(y_true, y_pred, desc_idx, *_KWARGS)
                 d = float(np.max(np.abs(out_par - out_ser))) if out_par.size else 0.0
                 max_seen = max(max_seen, d)
-                assert d == 0.0 or np.isnan(out_par).all(), f"n={n} k={k} seed={seed}: diff={d}"
+                if not (d == 0.0 or np.isnan(out_par).all()):
+                    raise AssertionError(f"n={n} k={k} seed={seed}: diff={d}")
     print(f"bit-identity sweep OK (5x5x3 = 75 scenarios), max diff = {max_seen}")
 
     # Dispatch threshold sanity (fallback path, used when the kernel_tuning_cache has no region yet):
@@ -97,11 +98,13 @@ def _check_bit_identity() -> None:
     y_true, y_pred, desc_idx = _make_inputs(below_n, below_k, seed=0)
     out_dispatch_below = _ice_kernel_dispatch(y_true, y_pred, desc_idx, *_KWARGS)
     out_serial_below = _batch_per_class_ice_kernel_serial(y_true, y_pred, desc_idx, *_KWARGS)
-    assert np.array_equal(out_dispatch_below, out_serial_below, equal_nan=True)
+    if not (np.array_equal(out_dispatch_below, out_serial_below, equal_nan=True)):
+        raise AssertionError('np.array_equal(out_dispatch_below, out_serial_below, equal_nan=True)')
     y_true, y_pred, desc_idx = _make_inputs(above_n, above_k, seed=0)
     out_dispatch_above = _ice_kernel_dispatch(y_true, y_pred, desc_idx, *_KWARGS)
     out_parallel_above = _batch_per_class_ice_kernel(y_true, y_pred, desc_idx, *_KWARGS)
-    assert np.array_equal(out_dispatch_above, out_parallel_above, equal_nan=True)
+    if not (np.array_equal(out_dispatch_above, out_parallel_above, equal_nan=True)):
+        raise AssertionError('np.array_equal(out_dispatch_above, out_parallel_above, equal_nan=True)')
     print("dispatch threshold routing OK")
 
 

@@ -118,8 +118,10 @@ def _bench(n: int, N: int, label: str) -> None:
     r_np = _ece_numpy(y, p)
     r_nb = _ece_numba(y, p)
     r_pa = _ece_numba_par(y, p)
-    assert abs(r_np - r_nb) < 1e-12, f"numba mismatch: {r_np} vs {r_nb}"
-    assert abs(r_np - r_pa) < 1e-12, f"parallel mismatch: {r_np} vs {r_pa}"
+    if not (abs(r_np - r_nb) < 1e-12):
+        raise AssertionError(f"numba mismatch: {r_np} vs {r_nb}")
+    if not (abs(r_np - r_pa) < 1e-12):
+        raise AssertionError(f"parallel mismatch: {r_np} vs {r_pa}")
     t0 = time.perf_counter()
     for _ in range(N):
         _ece_numpy(y, p)

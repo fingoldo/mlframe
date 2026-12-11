@@ -19,6 +19,7 @@ robust-tolerance (5%) of the OLS-on-clean-data ground truth.
 """
 from __future__ import annotations
 
+import logging
 import time
 from typing import Callable, Dict
 
@@ -133,6 +134,7 @@ def time_one(fn, X, y, *, repeats: int = 3, timeout_s: float = 120.0) -> tuple[f
         try:
             alpha, beta = fn(X, y)
         except Exception:
+            logging.getLogger(__name__).debug("bench_robust_linres_1M: time_one() swallowed an exception", exc_info=True)
             return float("inf"), float("nan"), float("nan")
         dt = time.perf_counter() - t0
         times.append(dt)

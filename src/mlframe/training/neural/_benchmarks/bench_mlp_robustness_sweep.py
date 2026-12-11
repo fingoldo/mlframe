@@ -293,7 +293,7 @@ def main():
     out_dir.mkdir(exist_ok=True)
     stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S")
     out_path = out_dir / f"bench_mlp_robustness_sweep_{stamp}.csv"
-    with open(out_path, "w", newline="") as f:
+    with open(out_path, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=sorted(all_rows[0].keys()))
         w.writeheader()
         w.writerows(all_rows)

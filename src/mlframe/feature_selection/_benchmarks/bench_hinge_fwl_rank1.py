@@ -9,6 +9,7 @@ Measured (this box, n=4000 / 24 cuts): ~2.4x. The QR cost amortises across all c
 Run: PYTHONPATH=src python src/mlframe/feature_selection/_benchmarks/bench_hinge_fwl_rank1.py
 """
 from __future__ import annotations
+import logging
 import time
 import numpy as np
 from mlframe.feature_selection.filters import _hinge_basis_fe as H
@@ -44,6 +45,7 @@ def legacy(x, y, *, max_breakpoints=2, min_heldout_r2_uplift=0.02):
             try:
                 coef, *_ = np.linalg.lstsq(A, y, rcond=None)
             except Exception:
+                logging.getLogger(__name__).debug("bench_hinge_fwl_rank1: legacy() swallowed an exception", exc_info=True)
                 continue
             resid = y - A @ coef
             sse = float(resid @ resid)

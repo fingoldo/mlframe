@@ -149,7 +149,8 @@ def main():
         # Equivalence: same keys, same values (within fp tol).
         seq_keys = set(seq_out.keys())
         par_keys = set(par_out.keys())
-        assert seq_keys == par_keys, f"keys diverge: {len(seq_keys)} vs {len(par_keys)}"
+        if not (seq_keys == par_keys):
+            raise AssertionError(f"keys diverge: {len(seq_keys)} vs {len(par_keys)}")
         max_err = 0.0
         for k in seq_keys:
             sr, sp = seq_out[k]

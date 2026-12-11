@@ -47,6 +47,7 @@ Outputs JSON and a matplotlib heatmap to ``benchmarks/``.
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import json
 import sys
@@ -356,6 +357,7 @@ def _run_scenario(
         disc.fit(df=df, target_col=target_col, feature_cols=feature_cols,
                  train_idx=train_idx)
     except Exception as exc:
+        logging.getLogger(__name__).debug("composite_target_benchmark: _run_scenario() swallowed an exception", exc_info=True)
         return {
             "n_specs": 0, "top_base": None, "top_transform": None,
             "test_rmse": float("nan"), "raw_rmse": float("nan"),
@@ -563,7 +565,7 @@ def main() -> int:
               f"{r_str:>10s} {i_str:>8s}  {cc}")
 
     out_path = "src/mlframe/training/composite/_benchmarks/composite_target_benchmark_results.json"
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
     print(f"\nResults written to {out_path}")
 
@@ -597,6 +599,7 @@ def main() -> int:
         fig.savefig(plot_path, dpi=110)
         print(f"Heatmap written to {plot_path}")
     except Exception as plot_err:
+        logging.getLogger(__name__).debug("composite_target_benchmark: main() swallowed an exception", exc_info=True)
         print(f"(heatmap skipped: {plot_err})")
     return 0
 

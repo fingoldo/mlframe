@@ -452,7 +452,7 @@ def main() -> int:
         )
 
     out_path = "src/mlframe/training/composite/_benchmarks/composite_hint_benchmark_results.json"
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(summary_rows, f, indent=2)
     print(f"\nResults written to {out_path}")
     return 0

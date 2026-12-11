@@ -84,7 +84,8 @@ def _check_bit_identity() -> None:
                 _dyadic_haar_leg_njit_serial(z, left, mid, right, out_ser)
                 d = float(np.max(np.abs(out_par - out_ser))) if n else 0.0
                 max_seen = max(max_seen, d)
-                assert d == 0.0, f"n={n} j={j} k={k} seed={seed}: diff={d}"
+                if not (d == 0.0):
+                    raise AssertionError(f"n={n} j={j} k={k} seed={seed}: diff={d}")
     print(f"bit-identity sweep OK (7x5x3 = 105 scenarios), max diff = {max_seen}")
 
     # Dispatch threshold sanity + full _dyadic_haar_leg wrapper equivalence.
@@ -96,10 +97,13 @@ def _check_bit_identity() -> None:
     mid = left + width / 2.0
     right = left + width
     _dyadic_haar_leg_njit_serial(z_small, left, mid, right, out_ref)
-    assert np.array_equal(leg_wrapper, out_ref), "wrapper (below threshold) should route to the serial kernel"
+    if not (np.array_equal(leg_wrapper, out_ref)):
+        raise AssertionError("wrapper (below threshold) should route to the serial kernel")
     print(f"wrapper dispatch OK (fallback threshold={20_000_000:_})")
-    assert _haar_leg_fallback_choice(19_999_999) == "serial"
-    assert _haar_leg_fallback_choice(20_000_000) == "parallel"
+    if not (_haar_leg_fallback_choice(19_999_999) == "serial"):
+        raise AssertionError('_haar_leg_fallback_choice(19_999_999) == "serial"')
+    if not (_haar_leg_fallback_choice(20_000_000) == "parallel"):
+        raise AssertionError('_haar_leg_fallback_choice(20_000_000) == "parallel"')
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ Skips GPU sweeps gracefully if cupy / CUDA aren't present.
 
 from __future__ import annotations
 
+import logging
 import argparse
 import sys
 import time
@@ -177,6 +178,7 @@ def sweep_rmse_backends(quick: bool, run_nbcuda: bool):
 
             nb_kernel = numba_rmse
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_gpu_metrics: sweep_rmse_backends() swallowed an exception", exc_info=True)
             print(f"[skip] numba.cuda comparison: {e}")
             nb_kernel = None
 
@@ -385,6 +387,7 @@ def main():
             print(f"GPU: {name}  ({mem_gb:.1f} GB)")
             print(f"cupy: {cp.__version__}")
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_gpu_metrics: main() swallowed an exception", exc_info=True)
             print(f"cupy installed but no CUDA device visible: {e}")
     print(f"numpy: {np.__version__}")
     print(f"GPU metrics available: {is_gpu_metrics_available()}")

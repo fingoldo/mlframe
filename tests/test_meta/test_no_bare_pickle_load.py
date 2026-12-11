@@ -27,6 +27,8 @@ WHITELIST: set[str] = {
     # reporting benches: load the spec file they pickled themselves a few lines earlier in the same run (a temp file this process wrote).
     "src/mlframe/reporting/_benchmarks/bench_async_render_overlap.py",
     "src/mlframe/reporting/_benchmarks/bench_gil_contention.py",
+    # metadata-save bench: unpickles the in-memory blob it pickled itself a few lines earlier in the same run (timing the reader), no file or foreign bytes involved.
+    "src/mlframe/_benchmarks/profiling/bench_metadata_save.py",
     # round4 fs_hybrid benchmark scripts: standalone dev benches (never imported by prod) that load
     # ONLY their own self-produced local checkpoint caches under a fixed bench dir -- the file path is
     # author-controlled, never attacker-controlled, so the safe_pickle sidecar gate adds no security value here.

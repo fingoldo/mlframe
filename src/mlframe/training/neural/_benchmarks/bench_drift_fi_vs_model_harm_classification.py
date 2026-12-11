@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import csv
 import sys
+import zlib
 import time
 import warnings
 from datetime import datetime
@@ -209,7 +210,7 @@ def main():
         for dgp_name in DGP_SCORES:
             for z in DRIFT_Z_LEVELS:
                 for trial in range(N_TRIALS_PER_CELL):
-                    rng = np.random.default_rng(seed * 1000 + trial + abs(hash(dgp_name)) % 7919)
+                    rng = np.random.default_rng(seed * 1000 + trial + zlib.crc32(dgp_name.encode()) % 7919)
                     row = _run_one_trial(rng, dgp_name, z)
                     row["seed"] = seed
                     row["trial"] = trial
@@ -271,7 +272,7 @@ def main():
     out_dir.mkdir(exist_ok=True)
     stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S")
     out_path = out_dir / f"bench_drift_fi_vs_model_harm_classification_{stamp}.csv"
-    with open(out_path, "w", newline="") as f:
+    with open(out_path, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=sorted(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)

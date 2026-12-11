@@ -122,7 +122,8 @@ def time_writer(name: str, dump_fn: Callable[[object, io.BufferedWriter], None],
 def time_reader(name: str, load_fn: Callable[[io.BufferedReader], object], blob: bytes, n: int = 5) -> float:
     """Time ``n`` reads from BytesIO; sanity-check load returns a dict."""
     obj = load_fn(io.BytesIO(blob))
-    assert isinstance(obj, dict), f"{name}: load returned {type(obj)}, expected dict"
+    if not isinstance(obj, dict):
+        raise TypeError(f"{name}: load returned {type(obj)}, expected dict")
     times = []
     for _ in range(n):
         t0 = time.perf_counter()

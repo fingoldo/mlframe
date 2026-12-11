@@ -237,7 +237,7 @@ def main():
     stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S")
     out_path = out_dir / f"bench_drift_fi_vs_model_harm_{stamp}.csv"
     if rows:
-        with open(out_path, "w", newline="") as f:
+        with open(out_path, "w", encoding="utf-8", newline="") as f:
             w = csv.DictWriter(f, fieldnames=sorted(rows[0].keys()))
             w.writeheader()
             w.writerows(rows)

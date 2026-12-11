@@ -48,6 +48,7 @@ Run: python src/mlframe/feature_selection/_benchmarks/bench_polynom_fe_default_f
 """
 from __future__ import annotations
 
+import logging
 import sys
 import time
 from typing import Callable
@@ -150,6 +151,7 @@ def _eval_mrmr(*, df, y, target_kind, fe_smart_polynom_iters: int) -> dict:
             aucs.append(roc_auc_score(y[va], pred))
         downstream_auc = float(np.mean(aucs))
     except Exception as e:
+        logging.getLogger(__name__).debug("bench_polynom_fe_default_flip: _eval_mrmr() swallowed an exception", exc_info=True)
         downstream_auc = float("nan")
         print(f"  downstream eval failed: {e}")
 
@@ -215,6 +217,7 @@ def main() -> int:
         try:
             results.append(_bench_scenario(name, builder))
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_polynom_fe_default_flip: main() swallowed an exception", exc_info=True)
             print(f"\n  [{name}] FAILED: {e}")
 
     print("\n" + "=" * 70)

@@ -29,6 +29,7 @@ Run::
 """
 from __future__ import annotations
 
+import logging
 import json
 import sys
 import time
@@ -249,10 +250,11 @@ def main():
     results["overall_verdict"] = "PASS" if overall_pass else "FAIL"
 
     try:
-        with open(out_path, "w") as f:
+        with open(out_path, "w", encoding="utf-8") as f:
             json.dump(results, f, indent=2)
         print(f"\nResults written to: {out_path}")
     except Exception as exc:
+        logging.getLogger(__name__).debug("bench_dcd_pair_su_scaling: main() swallowed an exception", exc_info=True)
         print(f"Could not save results: {exc!r}")
 
 

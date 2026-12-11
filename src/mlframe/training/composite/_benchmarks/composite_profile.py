@@ -41,6 +41,7 @@ For each feature, prints
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import cProfile
 import io
@@ -384,6 +385,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 reps=args.reps, top=args.top,
             )
         except Exception as exc:
+            logging.getLogger(__name__).debug("composite_profile: main() swallowed an exception", exc_info=True)
             print(f"\n[{label}] FAILED: {exc}")
 
     return 0

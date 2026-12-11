@@ -27,6 +27,7 @@ dispatches, adding ~3x overhead with no fusion benefit.
 Run: ``python src/mlframe/training/neural/_benchmarks/bench_ranknet_scripted_kernels.py``
 """
 
+import logging
 import time
 import torch
 import torch.nn.functional as F
@@ -70,6 +71,7 @@ for fn in (eager_loss, scripted_loss, compiled_aot_eager_loss):
         try:
             fn(scores, i_idx, j_idx)
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_ranknet_scripted_kernels: module level swallowed an exception", exc_info=True)
             print(f'warmup error {fn}: {type(e).__name__}: {str(e)[:80]}')
             break
 # Inductor may fail without triton-windows libs working
@@ -78,6 +80,7 @@ try:
         compiled_inductor_loss(scores, i_idx, j_idx)
     inductor_ok = True
 except Exception as e:
+    logging.getLogger(__name__).debug("bench_ranknet_scripted_kernels: module level swallowed an exception", exc_info=True)
     print(f'inductor warmup FAILED ({type(e).__name__}: {str(e)[:120]})')
     inductor_ok = False
 

@@ -22,6 +22,7 @@ Run:
 """
 from __future__ import annotations
 
+import logging
 import gc
 import os
 import time
@@ -44,6 +45,7 @@ def _gpu_reset():
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats()
     except Exception:
+        logging.getLogger(__name__).debug("bench_cuda_perm_variants: _gpu_reset() swallowed an exception", exc_info=True)
         pass
 
 
@@ -114,6 +116,7 @@ def _adaptive_chunk_size(n: int, n_features: int, n_repeats: int,
     try:
         free, _ = torch.cuda.mem_get_info()
     except Exception:
+        logging.getLogger(__name__).debug("bench_cuda_perm_variants: _adaptive_chunk_size() swallowed an exception", exc_info=True)
         return 16
     per_slot = n_repeats * n * n_features * dtype_bytes
     if per_slot == 0:
@@ -165,6 +168,7 @@ def variant_current(net, X, y, *, n_repeats: int, chunk_size: int = 16, seed: in
         del batched, X_t
         torch.cuda.empty_cache()
     except Exception:
+        logging.getLogger(__name__).debug("bench_cuda_perm_variants: variant_current() swallowed an exception", exc_info=True)
         pass
     return importances, elapsed
 
@@ -212,6 +216,7 @@ def variant_v2_gpu_perm(net, X, y, *, n_repeats: int, chunk_size: int = 16, seed
         del batched, X_t
         torch.cuda.empty_cache()
     except Exception:
+        logging.getLogger(__name__).debug("bench_cuda_perm_variants: variant_v2_gpu_perm() swallowed an exception", exc_info=True)
         pass
     return importances, elapsed
 
@@ -283,6 +288,7 @@ def variant_v4_gather(net, X, y, *, n_repeats: int, chunk_size: int = 16, seed: 
         del batched, X_t
         torch.cuda.empty_cache()
     except Exception:
+        logging.getLogger(__name__).debug("bench_cuda_perm_variants: variant_v4_gather() swallowed an exception", exc_info=True)
         pass
     return importances, elapsed
 
@@ -337,6 +343,7 @@ def variant_v5_all(net, X, y, *, n_repeats: int, seed: int = 0):
         del batched, X_t
         torch.cuda.empty_cache()
     except Exception:
+        logging.getLogger(__name__).debug("bench_cuda_perm_variants: variant_v5_all() swallowed an exception", exc_info=True)
         pass
     return importances, elapsed, chunk_size
 

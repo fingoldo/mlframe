@@ -67,6 +67,7 @@ USAGE
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import os
 import sys
@@ -94,6 +95,7 @@ def _bootstrap_triton_windows() -> bool:
         try:
             candidates.append(os.path.join(site.getusersitepackages(), "triton", "_C", "libtriton.pyd"))
         except Exception:
+            logging.getLogger(__name__).debug("bench_muon_triton_vs_eager: _bootstrap_triton_windows() swallowed an exception", exc_info=True)
             pass
         for pyd in candidates:
             if not os.path.exists(pyd):
@@ -103,6 +105,7 @@ def _bootstrap_triton_windows() -> bool:
             return True
         return False
     except Exception as e:
+        logging.getLogger(__name__).debug("bench_muon_triton_vs_eager: _bootstrap_triton_windows() swallowed an exception", exc_info=True)
         print(f"[bootstrap] Triton preload failed: {e}")
         return False
 
@@ -138,6 +141,7 @@ def _build_triton_ns():
         import triton.language as tl
         import torch
     except Exception:
+        logging.getLogger(__name__).debug("bench_muon_triton_vs_eager: _build_triton_ns() swallowed an exception", exc_info=True)
         return None
 
     @triton.jit
@@ -255,6 +259,7 @@ def main():
                 out_t = triton_ns(G, steps=args.steps)
                 diff = (out_e - out_t).abs().max().item()
             except Exception as e:
+                logging.getLogger(__name__).debug("bench_muon_triton_vs_eager: main() swallowed an exception", exc_info=True)
                 print(f"{f'{n}x{n}':>12} | Triton failed: {e}")
                 continue
         else:

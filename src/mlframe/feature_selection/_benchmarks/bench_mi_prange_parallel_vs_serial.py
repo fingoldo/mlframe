@@ -88,17 +88,21 @@ def _check_bit_identity() -> None:
                 base_seed = np.uint64(seed * 97 + 3)
                 out_par = parallel_mi_prange(classes_x, freqs_x, classes_y, freqs_y, npermutations, 0.01, base_seed, np.int32, False)
                 out_ser = _parallel_mi_prange_serial(classes_x, freqs_x, classes_y, freqs_y, npermutations, 0.01, base_seed, np.int32, False)
-                assert out_par == out_ser, f"n={n} npermutations={npermutations} seed={seed}: parallel={out_par} serial={out_ser}"
+                if not (out_par == out_ser):
+                    raise AssertionError(f"n={n} npermutations={npermutations} seed={seed}: parallel={out_par} serial={out_ser}")
     print("bit-identity sweep OK (6x4x3 = 72 scenarios)")
 
     # Dispatch threshold sanity via the real dispatcher.
     classes_x, freqs_x, classes_y, freqs_y = _make_inputs(100, seed=0)
     out_dispatch_below = _mi_prange_dispatch(classes_x, freqs_x, classes_y, freqs_y, 5, 0.01, np.uint64(1))
     out_serial_below = _parallel_mi_prange_serial(classes_x, freqs_x, classes_y, freqs_y, 5, 0.01, np.uint64(1), np.int32, False)
-    assert out_dispatch_below == out_serial_below, "dispatch (below threshold) should route to the serial kernel"
+    if not (out_dispatch_below == out_serial_below):
+        raise AssertionError("dispatch (below threshold) should route to the serial kernel")
     print(f"wrapper dispatch OK (fallback threshold={30_000:_})")
-    assert _mi_prange_fallback_choice(1000, 29) == "serial"
-    assert _mi_prange_fallback_choice(1000, 30) == "parallel"
+    if not (_mi_prange_fallback_choice(1000, 29) == "serial"):
+        raise AssertionError('_mi_prange_fallback_choice(1000, 29) == "serial"')
+    if not (_mi_prange_fallback_choice(1000, 30) == "parallel"):
+        raise AssertionError('_mi_prange_fallback_choice(1000, 30) == "parallel"')
 
 
 if __name__ == "__main__":

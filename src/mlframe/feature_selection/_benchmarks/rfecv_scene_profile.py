@@ -20,6 +20,7 @@ Usage:
         [--cprofile-out path] [--no-sampler]
 """
 from __future__ import annotations
+import logging
 import argparse
 import cProfile
 import io
@@ -181,6 +182,7 @@ def main():
                 pr.dump_stats(args.cprofile_out)
                 print(f"[cProfile stats -> {args.cprofile_out}]", flush=True)
             except Exception as _e:
+                logging.getLogger(__name__).debug("rfecv_scene_profile: main() swallowed an exception", exc_info=True)
                 print(f"[cProfile dump failed: {_e}]", flush=True)
 
     if sampler is not None:
@@ -188,6 +190,7 @@ def main():
         try:
             sampler.join(timeout=2.0)
         except Exception:
+            logging.getLogger(__name__).debug("rfecv_scene_profile: main() swallowed an exception", exc_info=True)
             pass
 
     fp = selection_fingerprint(m, X)
@@ -195,7 +198,7 @@ def main():
 
     if args.selection_out:
         fp["fit_wall_s"] = dt
-        with open(args.selection_out, "w") as fh:
+        with open(args.selection_out, "w", encoding="utf-8") as fh:
             json.dump(fp, fh, indent=2, sort_keys=True)
         print(f"[selection fingerprint -> {args.selection_out}]", flush=True)
 

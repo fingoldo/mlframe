@@ -78,7 +78,8 @@ def _check_bit_identity() -> None:
                 out_ser = _apply_minmax_njit_serial(x, lo, span, has_clip, clip_val)
                 d = float(np.max(np.abs(out_par - out_ser))) if n else 0.0
                 max_seen = max(max_seen, d)
-                assert d == 0.0, f"n={n} lo={lo} hi={hi} clip={clip} seed={seed}: diff={d}"
+                if not (d == 0.0):
+                    raise AssertionError(f"n={n} lo={lo} hi={hi} clip={clip} seed={seed}: diff={d}")
     print(f"bit-identity sweep OK (6x4x3 = 72 scenarios), max diff = {max_seen}")
 
     # Dispatch threshold sanity via the real wrapper.
@@ -87,10 +88,13 @@ def _check_bit_identity() -> None:
     out_wrapper = _apply_minmax(x_small, params)
     span = params["hi"] - params["lo"] + 1e-12
     out_ref = _apply_minmax_njit_serial(np.ascontiguousarray(x_small, dtype=np.float64), params["lo"], span, True, 1.0)
-    assert np.array_equal(out_wrapper, out_ref), "wrapper (below threshold) should route to the serial kernel"
+    if not (np.array_equal(out_wrapper, out_ref)):
+        raise AssertionError("wrapper (below threshold) should route to the serial kernel")
     print(f"wrapper dispatch OK (fallback threshold={10_000_000:_})")
-    assert _minmax_fallback_choice(9_999_999) == "serial"
-    assert _minmax_fallback_choice(10_000_000) == "parallel"
+    if not (_minmax_fallback_choice(9_999_999) == "serial"):
+        raise AssertionError('_minmax_fallback_choice(9_999_999) == "serial"')
+    if not (_minmax_fallback_choice(10_000_000) == "parallel"):
+        raise AssertionError('_minmax_fallback_choice(10_000_000) == "parallel"')
 
 
 if __name__ == "__main__":

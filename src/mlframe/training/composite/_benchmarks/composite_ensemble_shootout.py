@@ -25,6 +25,7 @@ Outputs JSON to ``src/mlframe/training/composite/_benchmarks/composite_ensemble_
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import json
 import sys
@@ -350,6 +351,7 @@ def _evaluate_strategies(comp, y_test_arr, seed):
             y_test_arr, test_mat @ lin.weights,
         )))
     except Exception:
+        logging.getLogger(__name__).debug("composite_ensemble_shootout: _evaluate_strategies() swallowed an exception", exc_info=True)
         rmses["linear_stack_ridge"] = float("nan")
 
     # 9. nnls_stack
@@ -364,6 +366,7 @@ def _evaluate_strategies(comp, y_test_arr, seed):
             y_test_arr, test_mat @ nnls.weights,
         )))
     except Exception:
+        logging.getLogger(__name__).debug("composite_ensemble_shootout: _evaluate_strategies() swallowed an exception", exc_info=True)
         rmses["nnls_stack"] = float("nan")
 
     # 10. stacked_gbdt
@@ -412,25 +415,14 @@ def _run_one(scenario_name, seed, n):
 # ----------------------------------------------------------------------
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--reps", type=int, default=3)
-    parser.add_argument("--n", type=int, default=4000)
-    parser.add_argument("--fast", action="store_true",
-                        help="reps=2, n=2000")
-    args = parser.parse_args()
-    if args.fast:
-        args.reps = 2
-        args.n = 2000
-
-    print("Composite cross-target ensemble shootout: 11 strategies x "
-          f"{len(SCENARIOS)} scenarios x {args.reps} seeds\n")
+def _run_all_scenarios(reps: int, n: int) -> Tuple[Dict[str, Dict[str, List[float]]], List[Tuple[str, int]]]:
+    """Run every scenario ``reps`` times; return ``({scenario: {strategy: [rmse per rep]}}, [(scenario, rep) skipped for lack of specs])``."""
     all_rmses: Dict[str, Dict[str, List[float]]] = {}
     skipped: List[Tuple[str, int]] = []
     for sc_name in SCENARIOS:
-        for rep in range(args.reps):
+        for rep in range(reps):
             t0 = time.perf_counter()
-            r = _run_one(sc_name, seed=rep, n=args.n)
+            r = _run_one(sc_name, seed=rep, n=n)
             dt = time.perf_counter() - t0
             if r is None:
                 skipped.append((sc_name, rep))
@@ -447,15 +439,11 @@ def main() -> int:
             )
             print(f"  {sc_name} rep={rep}: best={best[0]} "
                   f"({best[1]:.4f}) ({dt:.1f}s)")
-    if skipped:
-        print(f"\n  ({len(skipped)} runs skipped: {skipped[:3]}...)")
+    return all_rmses, skipped
 
-    # Aggregate: mean RMSE per (scenario, strategy), then improvement
-    # vs best_single_by_train (the practical baseline).
-    print("\n" + "=" * 90)
-    print("AGGREGATE RESULTS (improvement % vs best_single_by_train; "
-          "averaged over reps)")
-    print("=" * 90)
+
+def _overall_ranking(all_rmses: Dict[str, Dict[str, List[float]]]) -> List[Dict[str, Any]]:
+    """Per-strategy improvement over best_single_by_train, aggregated across all (scenario, rep) and sorted best first."""
     strategies_list = list(set(
         s for sc in all_rmses.values() for s in sc.keys()
     ))
@@ -463,7 +451,6 @@ def main() -> int:
     if "best_single_by_train" in strategies_list:
         strategies_list.remove("best_single_by_train")
     strategies_list = ["best_single_by_train", *sorted(strategies_list)]
-    # Per-strategy improvement aggregated across all (scenario, rep).
     strategy_improvements: Dict[str, List[float]] = {
         s: [] for s in strategies_list
     }
@@ -479,23 +466,66 @@ def main() -> int:
                     strategy_improvements[s].append(
                         (b_rmse - s_rmse) / b_rmse * 100.0
                     )
-    # Per-strategy mean + win count.
     overall = []
     for s in strategies_list:
         imps = strategy_improvements[s]
         if not imps:
             continue
-        mean_imp = float(np.mean(imps))
-        median_imp = float(np.median(imps))
-        win_count = sum(1 for i in imps if i > 0)
         overall.append({
             "strategy": s,
-            "mean_imp_pct": mean_imp,
-            "median_imp_pct": median_imp,
-            "wins": win_count,
+            "mean_imp_pct": float(np.mean(imps)),
+            "median_imp_pct": float(np.median(imps)),
+            "wins": sum(1 for i in imps if i > 0),
             "total": len(imps),
         })
     overall.sort(key=lambda r: -r["mean_imp_pct"])
+    return overall
+
+
+def _print_per_scenario_top3(all_rmses: Dict[str, Dict[str, List[float]]], overall: List[Dict[str, Any]]) -> None:
+    """Print the RMSE of the three best strategies (by overall mean) in every scenario."""
+    print("\nPer-scenario detail (top-3 strategies by overall mean):")
+    top_3 = [r["strategy"] for r in overall[:3]]
+    for sc_name, sc_rmses in all_rmses.items():
+        baseline_list = sc_rmses.get("best_single_by_train", [])
+        if not baseline_list:
+            continue
+        baseline_mean = float(np.mean(baseline_list))
+        print(f"\n  {sc_name} (best_single_by_train mean RMSE="
+              f"{baseline_mean:.4f}):")
+        for s in top_3:
+            vals = sc_rmses.get(s)
+            if vals:
+                mean_v = float(np.mean(vals))
+                imp = (baseline_mean - mean_v) / baseline_mean * 100.0
+                print(f"    {s:<22s} RMSE={mean_v:.4f} "
+                      f"(imp={imp:+.2f}%)")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reps", type=int, default=3)
+    parser.add_argument("--n", type=int, default=4000)
+    parser.add_argument("--fast", action="store_true",
+                        help="reps=2, n=2000")
+    args = parser.parse_args()
+    if args.fast:
+        args.reps = 2
+        args.n = 2000
+
+    print("Composite cross-target ensemble shootout: 11 strategies x "
+          f"{len(SCENARIOS)} scenarios x {args.reps} seeds\n")
+    all_rmses, skipped = _run_all_scenarios(args.reps, args.n)
+    if skipped:
+        print(f"\n  ({len(skipped)} runs skipped: {skipped[:3]}...)")
+
+    # Aggregate: mean RMSE per (scenario, strategy), then improvement
+    # vs best_single_by_train (the practical baseline).
+    print("\n" + "=" * 90)
+    print("AGGREGATE RESULTS (improvement % vs best_single_by_train; "
+          "averaged over reps)")
+    print("=" * 90)
+    overall = _overall_ranking(all_rmses)
     print(f"\n{'strategy':<25s} {'mean_imp%':>10s} {'median%':>10s} "
           f"{'wins':>10s}")
     for row in overall:
@@ -508,27 +538,10 @@ def main() -> int:
     print(f"WINNER (by mean improvement vs best_single_by_train): {winner}")
     print("=" * 90)
 
-    # Per-scenario breakdown for the top-3 strategies.
-    print("\nPer-scenario detail (top-3 strategies by overall mean):")
-    top_3 = [r["strategy"] for r in overall[:3]]
-    for sc_name, sc_rmses in all_rmses.items():
-        baseline_list = sc_rmses.get("best_single_by_train", [])
-        if not baseline_list:
-            continue
-        baseline_mean = float(np.mean(baseline_list))
-        print(f"\n  {sc_name} (best_single_by_train mean RMSE="
-              f"{baseline_mean:.4f}):")
-        for s in top_3:
-            if s in sc_rmses:
-                vals = sc_rmses[s]
-                if vals:
-                    mean_v = float(np.mean(vals))
-                    imp = (baseline_mean - mean_v) / baseline_mean * 100.0
-                    print(f"    {s:<22s} RMSE={mean_v:.4f} "
-                          f"(imp={imp:+.2f}%)")
+    _print_per_scenario_top3(all_rmses, overall)
 
     out_path = "src/mlframe/training/composite/_benchmarks/composite_ensemble_shootout_results.json"
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump({
             "config": {"reps": args.reps, "n": args.n,
                        "scenarios": list(SCENARIOS.keys())},

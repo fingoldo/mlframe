@@ -18,6 +18,7 @@ and a Markdown summary to stdout.
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import json
 import sys
@@ -99,6 +100,7 @@ def _train_predict_rmse(
     try:
         disc.fit(df=df, target_col=target_col, feature_cols=feature_cols, train_idx=train_idx)
     except Exception:
+        logging.getLogger(__name__).debug("composite_business_value_demo: _train_predict_rmse() swallowed an exception", exc_info=True)
         return (raw_rmse, raw_rmse, None) if return_picked else (raw_rmse, raw_rmse)
 
     if not disc.specs_:
@@ -468,6 +470,7 @@ def feature_5_ensemble_default(seed: int = 0) -> Dict:
         )
         strategies["linear_stack_ridge"] = test_mat @ lin_ens.weights
     except Exception:
+        logging.getLogger(__name__).debug("composite_business_value_demo: feature_5_ensemble_default() swallowed an exception", exc_info=True)
         strategies["linear_stack_ridge"] = test_mat.mean(axis=1)
 
     # 9. NNLS stack (constrained least squares, non-negative).
@@ -976,6 +979,7 @@ def main() -> int:
             print(f"  verdict: {r['verdict']}")
             print(f"  ({r['elapsed_s']:.1f}s)\n")
         except Exception as exc:
+            logging.getLogger(__name__).debug("composite_business_value_demo: main() swallowed an exception", exc_info=True)
             results.append({
                 "feature": name, "verdict": f"DEMO FAILED: {exc!s}",
             })
@@ -990,7 +994,7 @@ def main() -> int:
     for r in results:
         print(f"| {r.get('feature', '?')} " f"| {r.get('scenario', '?')} " f"| {r.get('metric', '?')} " f"| {r.get('verdict', '?')} |")
     out_path = "src/mlframe/training/composite/_benchmarks/composite_business_value_demo_results.json"
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
     print(f"\nResults written to {out_path}")
     return 0

@@ -120,7 +120,8 @@ def main():
     v_cur = build_vocab_current(splits, to_encode)
     v_new = build_vocab_update_keystr(splits, to_encode)
     for c in to_encode:
-        assert v_cur[c] == v_new[c], f'vocab mismatch in column {c}'
+        if not (v_cur[c] == v_new[c]):
+            raise AssertionError(f'vocab mismatch in column {c}')
     print('equivalence OK (current == update+keystr)')
 
 

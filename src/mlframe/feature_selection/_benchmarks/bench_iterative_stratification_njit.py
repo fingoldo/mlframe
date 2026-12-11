@@ -52,8 +52,10 @@ def main():
         labels = _make_labels(n, k, seed)
         ref_folds = _iterstrat_ref(labels=labels.astype(bool), r=r, random_state=check_random_state(seed))
         new_folds = _iterative_stratification_njit(labels, r, seed)
-        assert set(np.unique(new_folds).tolist()) <= {0, 1, 2}
-        assert (new_folds >= 0).all(), "every sample must be assigned"
+        if not (set(np.unique(new_folds).tolist()) <= {0, 1, 2}):
+            raise AssertionError('set(np.unique(new_folds).tolist()) <= {0, 1, 2}')
+        if not ((new_folds >= 0).all()):
+            raise AssertionError("every sample must be assigned")
         worst_ref = max(worst_ref, _quality(labels, r, ref_folds))
         worst_new = max(worst_new, _quality(labels, r, new_folds))
 

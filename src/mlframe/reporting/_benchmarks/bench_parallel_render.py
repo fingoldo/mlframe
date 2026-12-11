@@ -14,6 +14,7 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import os
 import statistics
 import tempfile
@@ -47,6 +48,7 @@ def _render_and_save_sequential(spec, output, base_path):
                 import matplotlib.pyplot as plt
                 plt.close(fig)
             except Exception:
+                logging.getLogger(__name__).debug("bench_parallel_render: _render_and_save_sequential() swallowed an exception", exc_info=True)
                 pass
 
 

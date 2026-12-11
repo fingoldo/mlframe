@@ -24,6 +24,7 @@ Run: python src/mlframe/feature_selection/_benchmarks/bench_polynom_fe_backends.
 """
 from __future__ import annotations
 
+import logging
 import os
 import sys
 import time
@@ -48,7 +49,7 @@ def _run_mrmr(*, X, y, n_jobs, subsample_n) -> tuple[float, int]:
     # CRITICAL: ``random_seed=42`` so CMA-ES trajectory is deterministic
     # across cases - without it, MRMR derives seed from pid ^ id(self)
     # which varies per call and produces variance-of-30x between runs
-    # (verified 2026-05-18 - the original 135s "njit_par anomaly" was
+    # (verified - the original 135s "njit_par anomaly" was
     # entirely explained by random_seed variation, NOT polyeval bug).
     MRMR.clear_fit_cache()
     t0 = time.perf_counter()
@@ -85,6 +86,7 @@ def main() -> int:
         import cupy as _cp  # noqa: F401
         cuda_avail = True
     except Exception:
+        logging.getLogger(__name__).debug("bench_polynom_fe_backends: main() swallowed an exception", exc_info=True)
         pass
     print(f"cupy / CUDA: {'available' if cuda_avail else 'NOT available'}")
     print()
@@ -100,7 +102,7 @@ def main() -> int:
     print("[JIT warmup done]")
     print()
 
-    # subsample=200_000 is the post-2026-05-18 MRMR default
+    # subsample=200_000 is the current MRMR default
     # (``fe_smart_polynom_subsample_n``). 100k caused trial-budget-driven
     # loss of the hermite=1 feature on n=1M data with 200 CMA-ES restarts;
     # 200k recovers it at ~85% of the 100k wall-time so it stays the
@@ -127,6 +129,7 @@ def main() -> int:
             t, nh = _run_mrmr(X=X, y=y, n_jobs=nj, subsample_n=ssn)
             print(f"  {label:50s} -> {t:6.2f}s  hermite_features={nh}")
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_polynom_fe_backends: main() swallowed an exception", exc_info=True)
             print(f"  {label:50s} -> FAILED: {type(e).__name__}: {e}")
     return 0
 

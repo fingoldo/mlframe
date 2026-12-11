@@ -16,6 +16,7 @@ Usage:
                                                          [--no-sampler]
 """
 from __future__ import annotations
+import logging
 import argparse
 import cProfile
 import io
@@ -39,6 +40,7 @@ import pandas as pd  # noqa: E402
 try:
     import networkx  # noqa: F401
 except Exception:
+    logging.getLogger(__name__).debug("mrmr_scene_profile: module level swallowed an exception", exc_info=True)
     pass
 
 
@@ -56,6 +58,7 @@ def _disable_kernel_tuning_sweep():
         _M.KernelTuningCache.load_or_create = classmethod(lambda cls: _inmem)
         print("[kernel-tuning sweep+disk DISABLED -> in-memory fallback]", flush=True)
     except Exception as e:
+        logging.getLogger(__name__).debug("mrmr_scene_profile: _disable_kernel_tuning_sweep() swallowed an exception", exc_info=True)
         print(f"[no-sweep patch failed: {e}]", flush=True)
 
 
@@ -131,6 +134,7 @@ def selection_fingerprint(model, X):
     try:
         cols = list(model.transform(X.iloc[:5]).columns)
     except Exception as e:
+        logging.getLogger(__name__).debug("mrmr_scene_profile: selection_fingerprint() swallowed an exception", exc_info=True)
         cols = [f"<transform-failed: {e}>"]
     fp = {"selected_columns": cols, "n_selected": len(cols)}
     # engineered recipe / provenance, if exposed
@@ -147,6 +151,7 @@ def selection_fingerprint(model, X):
             else:
                 fp[attr] = str(v)
         except Exception:
+            logging.getLogger(__name__).debug("mrmr_scene_profile: selection_fingerprint() swallowed an exception", exc_info=True)
             fp[attr] = "<unserializable>"
     return fp
 
@@ -201,6 +206,7 @@ def main():
                 pr.dump_stats(args.cprofile_out)
                 print(f"[cProfile stats -> {args.cprofile_out}]", flush=True)
             except Exception as _e:
+                logging.getLogger(__name__).debug("mrmr_scene_profile: main() swallowed an exception", exc_info=True)
                 print(f"[cProfile dump failed: {_e}]", flush=True)
 
     if sampler is not None:
@@ -208,6 +214,7 @@ def main():
         try:
             sampler.join(timeout=2.0)
         except Exception as _e:
+            logging.getLogger(__name__).debug("mrmr_scene_profile: main() swallowed an exception", exc_info=True)
             print(f"[sampler join failed: {_e}]", flush=True)
 
     fp = selection_fingerprint(m, X)
@@ -216,7 +223,7 @@ def main():
 
     if args.selection_out:
         fp["fit_wall_s"] = dt
-        with open(args.selection_out, "w") as fh:
+        with open(args.selection_out, "w", encoding="utf-8") as fh:
             json.dump(fp, fh, indent=2, sort_keys=True)
         print(f"[selection fingerprint -> {args.selection_out}]", flush=True)
 

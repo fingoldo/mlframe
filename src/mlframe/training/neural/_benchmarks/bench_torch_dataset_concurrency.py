@@ -233,8 +233,10 @@ def bench_byte_cap_fallback():
 
         ds_e = TorchDataset(features=features.copy(), labels=labels.copy(), batch_size=BS)
         ds_l = TorchDataset(features=huge, labels=labels.copy(), batch_size=BS)
-        assert ds_e._eager_features is True
-        assert ds_l._eager_features is False
+        if ds_e._eager_features is not True:
+            raise AssertionError('ds_e._eager_features is True')
+        if ds_l._eager_features is not False:
+            raise AssertionError('ds_l._eager_features is False')
 
         t_e = _bench(lambda: ds_e[0], n_iter=300)
         t_l = _bench(lambda: ds_l[0], n_iter=300)

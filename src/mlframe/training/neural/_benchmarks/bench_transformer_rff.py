@@ -15,6 +15,7 @@ Optional args: ``--sizes 1000,10000,100000`` to override the N sweep, ``--ds 64,
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import statistics
 import time
@@ -50,6 +51,7 @@ def _gpu_sync():
         import cupy as cp
         cp.cuda.Stream.null.synchronize()
     except Exception:
+        logging.getLogger(__name__).debug("bench_transformer_rff: _gpu_sync() swallowed an exception", exc_info=True)
         pass
 
 
@@ -88,6 +90,7 @@ def main() -> int:
                 speedup = cpu_med / max(gpu_med, 1e-9)
                 print(f"| {n} | {d} | {cpu_med:.1f} ({cpu_iqr:.1f}) | {gpu_med:.1f} ({gpu_iqr:.1f}) | {speedup:.2f}x | {n*d} |")
             except Exception as exc:
+                logging.getLogger(__name__).debug("bench_transformer_rff: main() swallowed an exception", exc_info=True)
                 print(f"| {n} | {d} | {cpu_med:.1f} ({cpu_iqr:.1f}) | GPU N/A ({type(exc).__name__}) | - | {n*d} |")
     return 0
 

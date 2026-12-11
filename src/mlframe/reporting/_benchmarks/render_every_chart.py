@@ -15,6 +15,7 @@ Run: ``python src/mlframe/reporting/_benchmarks/render_every_chart.py --out <dir
 
 from __future__ import annotations
 
+import logging
 import argparse
 import time
 from typing import Callable, Dict
@@ -117,6 +118,7 @@ def main() -> None:
             render_and_save(spec, output, f"{args.out}/{name}")
             print(f"OK   {name:26} compose={t_compose * 1000:7.1f}ms render={(time.perf_counter() - t0) * 1000:8.1f}ms")
         except Exception as exc:  # noqa: PERF203 -- a broken chart must not stop the sweep; the point is to see them all
+            logging.getLogger(__name__).debug("render_every_chart: main() swallowed an exception", exc_info=True)
             print(f"FAIL {name:26} {type(exc).__name__}: {exc}")
 
 

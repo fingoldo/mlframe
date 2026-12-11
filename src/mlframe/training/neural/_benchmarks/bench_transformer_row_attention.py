@@ -15,6 +15,7 @@ For hotspot attribution inside the numba kernels, run ``py-spy record -o profile
 """
 from __future__ import annotations
 
+import logging
 import argparse
 import statistics
 import time
@@ -35,6 +36,7 @@ def _gpu_sync():
         import cupy as cp
         cp.cuda.Stream.null.synchronize()
     except Exception:
+        logging.getLogger(__name__).debug("bench_transformer_row_attention: _gpu_sync() swallowed an exception", exc_info=True)
         pass
 
 
@@ -121,6 +123,7 @@ def main() -> int:
             else:
                 speedup_str = "N/A (no GPU)"
         except Exception as exc:
+            logging.getLogger(__name__).debug("bench_transformer_row_attention: main() swallowed an exception", exc_info=True)
             speedup_str = f"err ({type(exc).__name__})"
 
         print(f"| {n} | {oof_med:.2f} | {build_med:.2f} | {q_med:.3f} | {speedup_str} |")

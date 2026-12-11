@@ -11,6 +11,7 @@ This bench compares: D2H int64 (current) vs on-device cast-to-int32 + D2H int32,
 on the (P1, total_size) shapes the scene gate produces. Run ONE python at a time.
 """
 from __future__ import annotations
+import logging
 import os, sys, time
 os.environ.setdefault("PYTHONWARNINGS", "ignore")
 import numpy as np
@@ -20,6 +21,7 @@ try:
     from cupy._statistics.histogram import _bincount_kernel as _bk
     HAVE = True
 except Exception as e:
+    logging.getLogger(__name__).debug("bench_cupy_d2h_narrow: module level swallowed an exception", exc_info=True)
     print("cupy unavailable:", e); HAVE = False
 
 

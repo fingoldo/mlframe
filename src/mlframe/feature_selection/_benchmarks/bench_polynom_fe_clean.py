@@ -32,7 +32,7 @@ def _run_mrmr(*, X, y, n_jobs, subsample_n, label) -> dict:
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     # Hygiene for valid cross-case comparison (see bench_polynom_fe_backends.py
-    # commit msg 2026-05-18 for the original "njit_par 135s" anomaly diagnosis):
+    # the commit message of the fix for the original "njit_par 135s" anomaly diagnosis):
     # 1. clear fit cache so prior runs don't HIT
     # 2. random_seed=42 pins CMA-ES trajectory
     # 3. X.copy() prevents polynom-FE column-injection from leaking to next case
@@ -71,6 +71,7 @@ def main(n_rows: int = 1_000_000) -> int:
         import cupy as _cp  # noqa: F401
         print("cupy / CUDA: available")
     except Exception as e:
+        logging.getLogger(__name__).debug("bench_polynom_fe_clean: main() swallowed an exception", exc_info=True)
         print(f"cupy / CUDA: NOT available ({type(e).__name__}: {str(e)[:80]})")
     print()
 
@@ -87,7 +88,7 @@ def main(n_rows: int = 1_000_000) -> int:
     print("[JIT warmup done]")
     print()
 
-    # subsample=200_000 matches the post-2026-05-18 MRMR default
+    # subsample=200_000 matches the current MRMR default
     # (``fe_smart_polynom_subsample_n``). At 100k a non-trivial fraction
     # of CMA-ES trials lose the genuine hermite=1 feature -- raising the
     # subsample to 200k recovered it. The 100k row stays for historical
@@ -116,6 +117,7 @@ def main(n_rows: int = 1_000_000) -> int:
                   f"{r['n_hermite']:>7d} | {r['n_engineered_recipes']:>7d} | "
                   f"{r['n_support']:>7d}")
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_polynom_fe_clean: main() swallowed an exception", exc_info=True)
             print(f"{label:45s} | FAILED: {type(e).__name__}: {str(e)[:60]}")
     return 0
 

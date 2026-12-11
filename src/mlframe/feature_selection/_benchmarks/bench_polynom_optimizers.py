@@ -26,6 +26,7 @@ selection).
 """
 from __future__ import annotations
 
+import logging
 import sys
 import time
 from pathlib import Path
@@ -114,6 +115,7 @@ def main():
         try:
             _bench_one(opt, pair_seed=999, opt_seed=999)
         except Exception as e:
+            logging.getLogger(__name__).debug("bench_polynom_optimizers: main() swallowed an exception", exc_info=True)
             print(f"# warmup FAILED for {opt}: {e}")
     print()
 
@@ -135,6 +137,7 @@ def main():
                 try:
                     t, mi = _bench_one(opt, pair_seed=ps, opt_seed=os_)
                 except Exception as e:
+                    logging.getLogger(__name__).debug("bench_polynom_optimizers: main() swallowed an exception", exc_info=True)
                     print(f"# {opt} pair={pair_idx} seed={os_} FAILED: "
                           f"{type(e).__name__}: {e}")
                     t, mi = float("nan"), float("nan")

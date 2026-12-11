@@ -75,7 +75,8 @@ def main():
     print(f"speedup:   {t_ref / t_new:.2f}x")
     print(f"worst abs diff: {worst:.3e}")
     print(f"selection-equivalence (< 1e-9): {worst < 1e-9}")
-    assert got["f0"] > 0.05, "the genuinely relevant column must still score high"
+    if not (got["f0"] > 0.05):
+        raise AssertionError("the genuinely relevant column must still score high")
 
 
 if __name__ == "__main__":
