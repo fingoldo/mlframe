@@ -562,7 +562,7 @@ def score_features_by_ensemble_uplift(
     )
 
     rows = []
-    for _, srow in score_table.iterrows():
+    for srow in score_table.to_dict("records"):  # plain dicts: a Series a row from iterrows cost more than the loop body
         eng_name = srow["engineered_col"]
         src = srow["source_col"]
         norm_eng = []

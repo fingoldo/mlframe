@@ -224,6 +224,19 @@ def fe_extract_columns(X: Any, names: Iterable[str]) -> dict[str, np.ndarray]:
 FE_EAGER_MATERIALIZE_MAX_BYTES = 2 * 1024**3
 
 
+def rows_by_engineered_col(scores: Any, names: Iterable[str]) -> dict:
+    """``{engineered column: its row of scores as a dict}`` for the columns ``names`` (the last row of a repeated name, as a dict comprehension over the rows).
+
+    The recipe builders looked up the few appended columns in a dict of EVERY scored (column, basis, degree) row built with ``iterrows``, one Series a row: 1.5 s
+    of one thread for the adaptive-degree scores of a 100000 x 1000 fit. Only the rows of ``names`` are converted here, in one ``to_dict("records")``."""
+    wanted = {str(n) for n in names}
+    if scores is None or len(scores) == 0 or "engineered_col" not in scores.columns or not wanted:
+        return {}
+    col = scores["engineered_col"].astype(str)
+    sub = scores.loc[col.isin(wanted).to_numpy()]
+    return {str(r["engineered_col"]): r for r in sub.to_dict("records")}
+
+
 def fe_n_rows(X: Any) -> int:
     """Row count of a pandas / polars frame."""
     if is_pandas(X):

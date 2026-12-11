@@ -438,7 +438,9 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
         return X_aug, scores, []
     # The scores DataFrame already carries (basis, degree) per column;
     # build one recipe per appended column from the scores rows.
-    name_to_row = {str(row["engineered_col"]): row for _, row in scores.iterrows()}
+    from ._fe_frame_ops import rows_by_engineered_col
+
+    name_to_row = rows_by_engineered_col(scores, appended)
     recipes = []
     for name in appended:
         row = name_to_row.get(name)

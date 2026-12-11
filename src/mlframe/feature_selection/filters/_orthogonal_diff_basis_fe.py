@@ -610,7 +610,9 @@ def hybrid_orth_mi_diff_basis_fe_with_recipes(
     appended = [c for c in X_aug.columns if c not in X.columns]
     if not appended:
         return X_aug, scores, []
-    name_to_row = {str(row["engineered_col"]): row for _, row in scores.iterrows()}
+    from ._fe_frame_ops import rows_by_engineered_col
+
+    name_to_row = rows_by_engineered_col(scores, appended)
     recipes = []
     for name in appended:
         row = name_to_row.get(name)
