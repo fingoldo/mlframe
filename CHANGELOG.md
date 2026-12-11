@@ -11,6 +11,7 @@ history.
 
 ## [Unreleased]
 
+- `MRMR._get_required_original_feature_names()` lists the fit-time input columns `transform` reads: the selected raw columns, every column an engineered recipe is built from (also raw operands that `redundancy_policy='drop'` removed from the output), and the usability lists' columns. A pandas or polars frame with only these columns, in any order, transforms to the same output as the full frame, so predict-time code can read just them, e.g. `pl.read_parquet(path, columns=fs._get_required_original_feature_names())`. An ndarray is still read by position and needs every fit column.
 - `fe_provenance_` gains `fe_step` and `fe_stage`, and `column_stats_` gains `fe_step`: the FE step that produced each engineered column (0 for the cascades before the first step, k for the k-th of `fe_max_steps`). `fe_stage` is `raw`, `cascade`, `fe_step`, or `post_steps` for a column the support passes add after the FE loop (unary credit, retentions); `post_steps` rows have no step.
 - With `NUMBA_DISABLE_JIT=1` the hot kernels now have NumPy twins (permuted pair MI, pair-gate column fingerprints, v3 observed-MI column pass, tiled transposes, family-wise counts and bitsets, Fisher-Yates permutation block), bit-equal to the loops, so the interpreter run of the numba CI tests finishes inside the hang watchdog. `_finite_std` accumulates in float64 for float32 columns; `_get_radix_select_f32_dispatch` no longer raises `UnboundLocalError` when the bsearch kernel fails to compile.
 

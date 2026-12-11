@@ -191,6 +191,40 @@ class _MRMRTransformMixin:
         mask-derived helpers (e.g. ``inverse_transform``) for callers that want the RAW-mask view."""
         return cast(np.ndarray, self.get_support(indices=False))
 
+    def _get_required_original_feature_names(self) -> list:
+        """Names of the fit-time input columns ``transform`` reads, in ``feature_names_in_`` order: the selected raw columns, every column an engineered recipe
+        is built from (transitively, so a raw operand the ``redundancy_policy='drop'`` removed from the output is still listed), and, with
+        ``usability_aware_lists``, the columns of ``support_linear_`` / ``support_universal_``.
+
+        A DataFrame (pandas or polars) holding only these columns, in any order, transforms to the same output as the full fit-time frame, so a caller can
+        read just them from storage::
+
+            fs.fit(train_df, y)
+            new_df = pl.read_parquet(path, columns=fs._get_required_original_feature_names())
+            X_new = fs.transform(new_df)
+
+        A plain ndarray is read by position and still needs every fit-time column."""
+        from sklearn.exceptions import NotFittedError
+
+        from .._mrmr_validate_transform import recipe_source_names
+
+        if not hasattr(self, "support_") or getattr(self, "feature_names_in_", None) is None:
+            raise NotFittedError("This MRMR instance is not fitted yet. Call 'fit' before asking for its required input columns.")
+        names = [str(c) for c in self.feature_names_in_]
+        present = set(names)
+        support = np.asarray(self.support_)
+        idx = np.flatnonzero(support) if support.dtype == bool else support.astype(np.intp).ravel()
+        needed = {names[int(i)] for i in idx}
+        recipes = list(getattr(self, "_engineered_recipes_", None) or [])
+        if getattr(self, "usability_aware_lists", False):
+            for cand in list(getattr(self, "support_linear_", None) or []) + list(getattr(self, "support_universal_", None) or []):
+                if getattr(cand, "recipe", None) is None:
+                    needed.add(str(cand.name))
+                else:
+                    recipes.append(cand.recipe)
+        needed |= recipe_source_names(recipes, present)
+        return [n for n in names if n in needed]
+
     def _append_usability_union(self, base_out, X):
         """Append the usability lists' features (``support_linear_`` + ``support_universal_``, deduped
         against the pure-MI output and each other) to the standard transform output, and record
