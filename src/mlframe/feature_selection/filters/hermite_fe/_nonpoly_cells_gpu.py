@@ -86,7 +86,10 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
 }
 """
 
-_MODULES_BY_REAL = {"double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double")), "float": RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double"))}
+_MODULES_BY_REAL = {
+    "double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double")),
+    "float": RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double")),
+}
 
 
 def kernel(cp: Any, real: Any) -> Any:
@@ -162,8 +165,10 @@ def _params_by_degree(cp: Any, quant: Any, second: Any, degs: "list[int]") -> An
     return cp.stack([firsts, seconds, zeros, zeros], axis=2).reshape(len(degs) * k, 4)
 
 
-def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]") -> "tuple[Any, list[tuple[int, int]]] | None":
+def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with_params: bool = False) -> "tuple | None":
     """``(cells (n, C), [(column, degree)] * C)`` of the non-polynomial ``basis`` for the finite ``(n, K)`` device matrix ``M``, or ``None`` when no degree has a cell.
+
+    ``with_params=True`` appends the params dict of every column, as the host ``fit`` of the basis (``bases._fourier_fit`` / ``_pade_fit`` / ``_rbf_fit`` / ``_sigmoid_fit``) records them.
 
     Column ``c`` of the result is the cell of ``(column, degree)`` listed at position ``c``; the order is degree-major, columns inside a degree.
     """
@@ -184,6 +189,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]") -> "tup
         span = hi - lo
         degenerate = span <= 1e-9 * (cp.abs(lo) + cp.abs(hi) + 1.0)
         p0, p1 = lo, cp.where(degenerate, 0.0, span)
+        stats = (lo, p1, degenerate)
         if _params_loop_forced():
             par_blocks.extend(cp.stack([p0, p1, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for _d in degs)
         else:
@@ -193,6 +199,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]") -> "tup
         std = Mf.std(axis=0)
         degenerate = std <= 1e-9 * (cp.abs(mean) + 1.0)
         p1 = cp.where(degenerate, 0.0, std)
+        stats = (mean, p1, degenerate)
         if _params_loop_forced():
             par_blocks.extend(cp.stack([mean, p1, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for _d in degs)
         else:
@@ -210,6 +217,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]") -> "tup
         else:
             iqr = cp.maximum(quant[8] - quant[0], 1e-12)
             second = 4.0 / (iqr / 9.0)
+        stats = (quant, bandwidth if basis == "rbf" else second, None)
         if _params_loop_forced():
             par_blocks.extend(cp.stack([quant[d - 1], second, cp.zeros(K, f64), cp.zeros(K, f64)], axis=1) for d in degs)
         else:
@@ -227,4 +235,21 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]") -> "tup
     blocks = max(1, min((n * C + threads - 1) // threads, 65535 * 4))
     kernel((blocks,), (threads,), (cp.ascontiguousarray(M), par, cell_col, cell_kind, cell_deg, np.int64(n), np.int32(K), np.int32(C), out))
     cells = [(int(c), int(d)) for d, c in zip(np.concatenate(deg_of_cell), np.concatenate(cols_of_cell))]
-    return out, cells
+    if not with_params:
+        return out, cells
+    return out, cells, _host_params(cp, basis, stats)
+
+
+def _host_params(cp: Any, basis: str, stats: tuple) -> list:
+    """The params dict of every column from the device statistics ``stats`` of :func:`nonpoly_block_gpu`, in the form the host ``fit`` of ``basis`` records."""
+    from .._fe_usability_signal import _crit_np_dtype
+
+    first, second, degenerate = (None if v is None else cp.asnumpy(v) for v in stats)
+    if basis == "fourier":
+        return [dict(lo=float(first[k]), span=float(second[k]), degenerate=bool(degenerate[k])) for k in range(first.shape[0])]
+    if basis == "pade":
+        return [dict(mean=float(first[k]), std=float(second[k]), degenerate=bool(degenerate[k])) for k in range(first.shape[0])]
+    centres = np.asarray(first, dtype=_crit_np_dtype())  # (9, K), stored in the criterion dtype as the host fit stores them
+    if basis == "rbf":
+        return [dict(centres=np.ascontiguousarray(centres[:, k]), bandwidth=float(second[k])) for k in range(centres.shape[1])]
+    return [dict(thresholds=np.ascontiguousarray(centres[:, k]), slope=float(second[k])) for k in range(centres.shape[1])]

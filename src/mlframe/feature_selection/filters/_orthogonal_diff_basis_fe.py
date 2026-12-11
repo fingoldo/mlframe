@@ -42,6 +42,7 @@ byte-identical.
 NOT wired into ``MRMR.fit`` by default - opt-in via
 ``fe_hybrid_orth_diff_basis_enable=True``.
 """
+
 from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
@@ -49,7 +50,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from collections.abc import Sequence
 
@@ -73,6 +74,7 @@ from ._orthogonal_univariate_fe import (
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
@@ -86,6 +88,7 @@ __all__ = [
     "parse_diff_basis_col_name",
 ]
 
+
 def _diff_col_name(col_a: str, col_b: str, basis: str, degree: int) -> str:
     """Stable engineered column name for a diff-basis column. The prefix
     ``diff_`` is used so the recipe parser can detect the kind directly
@@ -94,6 +97,7 @@ def _diff_col_name(col_a: str, col_b: str, basis: str, degree: int) -> str:
     """
     code = _BASIS_CODE.get(basis, basis)
     return f"diff_{col_a}_{col_b}__{code}{int(degree)}"
+
 
 def parse_diff_basis_col_name(name: str) -> Optional[tuple[str, str, str, int]]:
     """Inverse of :func:`_diff_col_name`. Returns ``(col_a, col_b, basis,
@@ -125,6 +129,7 @@ def parse_diff_basis_col_name(name: str) -> Optional[tuple[str, str, str, int]]:
                 col_a, col_b = body.rsplit("_", 1)
                 return (col_a, col_b, code_to_basis[code], int(deg_str))
     return None
+
 
 def detect_correlated_pairs(
     X: pd.DataFrame,
@@ -172,6 +177,7 @@ def detect_correlated_pairs(
     if len(cols) < 2:
         return []
     from ._fe_usability_signal import _crit_np_dtype
+
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     # Fit-scoped memo (cached_dense_finite_corr_matrix): a no-op passthrough outside an active
     # orth_scoring_memo_scope() (byte-for-byte the same dense-build + np.corrcoef this loop used to do
@@ -185,13 +191,16 @@ def detect_correlated_pairs(
     # one vectorised pass over the upper triangle (row-major, the order of the former double loop); ``< 1 - 1e-12`` guards against literal duplicates (corr = 1.0) where the diff is identically
     # zero, the basis_d(0) value is also a constant and would be dropped downstream
     iu, ju = np.triu_indices(p, 1)
-    c_tri = np.asarray(abs_corr, dtype=np.float64)[iu, ju]  # Intentional float64: the correlation threshold comparison of the former loop (float(abs_corr[i, j]))
+    c_tri = np.asarray(abs_corr, dtype=np.float64)[
+        iu, ju
+    ]  # Intentional float64: the correlation threshold comparison of the former loop (float(abs_corr[i, j]))
     keep = np.isfinite(c_tri) & (c_tri >= corr_threshold) & (c_tri < 1.0 - 1e-12)
     out: list[tuple[str, str, float]] = [(dense_names[i], dense_names[j], c) for i, j, c in zip(iu[keep].tolist(), ju[keep].tolist(), c_tri[keep].tolist())]
     out.sort(key=lambda t: t[2], reverse=True)
     if len(out) > int(max_pairs):
         out = out[: int(max_pairs)]
     return out
+
 
 def _diff_winners_output(index: pd.Index, winners: list, cand_values: list) -> tuple[pd.DataFrame, dict]:
     """Materialise the winning diff-basis columns and their replay meta."""
@@ -216,7 +225,14 @@ def _diff_winners_output(index: pd.Index, winners: list, cand_values: list) -> t
 
 
 def _diff_survivors(
-    cand_cols: list, cand_meta: list, eng_mi: np.ndarray, raw_mi_map: dict, pair_corr_map: dict, basis: str, min_abs_mi_frac: float, min_uplift: float,
+    cand_cols: list,
+    cand_meta: list,
+    eng_mi: np.ndarray,
+    raw_mi_map: dict,
+    pair_corr_map: dict,
+    basis: str,
+    min_abs_mi_frac: float,
+    min_uplift: float,
 ) -> list:
     """Uplift gate (vs the BEST source baseline) plus the noise-aware absolute floor; returns the surviving candidates."""
     # ---- Step 5: uplift gate (vs BEST source baseline) + noise-aware
@@ -252,19 +268,21 @@ def _diff_survivors(
             continue
         if emi < abs_floor:
             continue
-        survivors.append({
-            "engineered_col": cand_cols[j],
-            "values_idx": j,
-            "col_a": col_a,
-            "col_b": col_b,
-            "basis": str(basis),
-            "degree": int(deg),
-            "engineered_mi": emi,
-            "baseline_mi": baseline,
-            "uplift": float(uplift),
-            "pair_corr": float(pair_corr_map.get((col_a, col_b), 0.0)),
-            "basis_params": basis_params_d,
-        })
+        survivors.append(
+            {
+                "engineered_col": cand_cols[j],
+                "values_idx": j,
+                "col_a": col_a,
+                "col_b": col_b,
+                "basis": str(basis),
+                "degree": int(deg),
+                "engineered_mi": emi,
+                "baseline_mi": baseline,
+                "uplift": float(uplift),
+                "pair_corr": float(pair_corr_map.get((col_a, col_b), 0.0)),
+                "basis_params": basis_params_d,
+            }
+        )
     return survivors
 
 
@@ -275,7 +293,9 @@ def _pair_cells_batched(diff: np.ndarray, basis: str, degrees: tuple) -> Optiona
     try:
         z, params = _POLY_BASES[basis]["fit"](diff)
         cells = batched_cells_auto(diff, z, basis, degrees)
-    except Exception as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+    except (
+        Exception
+    ) as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("diff-basis batched cells unavailable (%r); per-degree path", exc)
         return None
     if cells is None:
@@ -292,9 +312,15 @@ def _pair_cells_legacy(diff: np.ndarray, basis: str, degrees: tuple, col_a: str,
             vals, basis_params_d = _evaluate_basis_column(diff, basis, int(d), return_params=True)
         except Exception as exc:
             log_throttle(
-                logger, "diff_basis_eval_raised", logging.WARNING,
+                logger,
+                "diff_basis_eval_raised",
+                logging.WARNING,
                 "generate_diff_basis_features: basis=%r degree=%d on pair (%r, %r) raised %r; skipping cell.",
-                basis, d, col_a, col_b, exc,
+                basis,
+                d,
+                col_a,
+                col_b,
+                exc,
             )
             continue
         out.append((int(d), vals, dict(basis_params_d) if basis_params_d is not None else None))
@@ -444,14 +470,24 @@ def generate_diff_basis_features(
     y_arr = coerce_y_classif(y)
     raw_mi_map = _pair_source_baselines(X, pairs_norm, y_arr, nbins)
 
-    cand_cols, cand_values, cand_meta = _enumerate_diff_cells(X, pairs_norm, degrees, basis, _dt)
+    # the cells are differenced, fitted, built and scored on the device when it applies (the winners are then replayed from their params on the host);
+    # otherwise the host enumeration runs
+    from ._orthogonal_diff_basis_device import DiffReplayValues, diff_basis_cells_on_device
 
-    if not cand_cols:
-        return pd.DataFrame(index=X.index), {}
-
-    # ---- Step 4: ONE batch MI call across every candidate.
-    cand_mat = stack_columns(cand_values).astype(_crit_np_dtype(), copy=False)
-    eng_mi = _mi_classif_batch(cand_mat, y_arr, nbins=nbins)
+    cand_values: Any
+    on_device = diff_basis_cells_on_device(X, pairs_norm, degrees, basis, y_arr, nbins)
+    if on_device is not None:
+        cand_cols, cand_meta, eng_mi = on_device
+        cand_values = DiffReplayValues(X, cand_meta, basis)
+        if not cand_cols:
+            return pd.DataFrame(index=X.index), {}
+    else:
+        cand_cols, cand_values, cand_meta = _enumerate_diff_cells(X, pairs_norm, degrees, basis, _dt)
+        if not cand_cols:
+            return pd.DataFrame(index=X.index), {}
+        # ---- Step 4: ONE batch MI call across every candidate.
+        cand_mat = stack_columns(cand_values).astype(_crit_np_dtype(), copy=False)
+        eng_mi = _mi_classif_batch(cand_mat, y_arr, nbins=nbins)
 
     survivors = _diff_survivors(cand_cols, cand_meta, eng_mi, raw_mi_map, pair_corr_map, basis, min_abs_mi_frac, min_uplift)
 
@@ -460,11 +496,15 @@ def generate_diff_basis_features(
 
     return _diff_winners_output(X.index, winners, cand_values)
 
+
 def _resolve_pairs_and_corr(pairs, X, cols, pair_corr_threshold, max_pairs, _dt):
     """Step 1: the pair list (the explicit one, or the auto-detected correlated pairs) and the pair -> correlation map."""
     if pairs is None:
         detected = detect_correlated_pairs(
-            X, cols, corr_threshold=pair_corr_threshold, max_pairs=max_pairs,
+            X,
+            cols,
+            corr_threshold=pair_corr_threshold,
+            max_pairs=max_pairs,
         )
         pair_corr_map = {(a, b): c for (a, b, c) in detected}
         pairs_norm = [(a, b) for (a, b, _) in detected]
@@ -477,16 +517,22 @@ def _resolve_pairs_and_corr(pairs, X, cols, pair_corr_threshold, max_pairs, _dt)
             a, b = pair
             if a not in X.columns or b not in X.columns:
                 log_throttle(
-                    logger, "diff_basis_pair_missing_column", logging.WARNING,
-                    "generate_diff_basis_features: pair (%r, %r) skipped; "
-                    "column missing from X.", a, b,
+                    logger,
+                    "diff_basis_pair_missing_column",
+                    logging.WARNING,
+                    "generate_diff_basis_features: pair (%r, %r) skipped; " "column missing from X.",
+                    a,
+                    b,
                 )
                 continue
             if not (pd.api.types.is_numeric_dtype(X[a]) and pd.api.types.is_numeric_dtype(X[b])):
                 log_throttle(
-                    logger, "diff_basis_pair_non_numeric_dtype", logging.WARNING,
-                    "generate_diff_basis_features: pair (%r, %r) skipped; "
-                    "non-numeric dtype.", a, b,
+                    logger,
+                    "diff_basis_pair_non_numeric_dtype",
+                    logging.WARNING,
+                    "generate_diff_basis_features: pair (%r, %r) skipped; " "non-numeric dtype.",
+                    a,
+                    b,
                 )
                 continue
             pairs_norm.append((a, b))
@@ -501,6 +547,7 @@ def _resolve_pairs_and_corr(pairs, X, cols, pair_corr_threshold, max_pairs, _dt)
             else:
                 pair_corr_map[(a, b)] = 0.0
     return pair_corr_map, pairs_norm
+
 
 def hybrid_orth_mi_diff_basis_fe(
     X: pd.DataFrame,
@@ -530,7 +577,8 @@ def hybrid_orth_mi_diff_basis_fe(
             ordered by ``uplift`` descending.
     """
     engineered, meta = generate_diff_basis_features(
-        X, y,
+        X,
+        y,
         pairs=pairs,
         cols=cols,
         basis=basis,
@@ -543,31 +591,43 @@ def hybrid_orth_mi_diff_basis_fe(
         nbins=nbins,
     )
     if engineered.empty:
-        scores_empty = pd.DataFrame(columns=[
-            "engineered_col", "col_a", "col_b", "basis", "degree", "pair_corr",
-            "baseline_mi", "engineered_mi", "uplift",
-        ])
+        scores_empty = pd.DataFrame(
+            columns=[
+                "engineered_col",
+                "col_a",
+                "col_b",
+                "basis",
+                "degree",
+                "pair_corr",
+                "baseline_mi",
+                "engineered_mi",
+                "uplift",
+            ]
+        )
         return X, scores_empty
     rows = []
     for name, info in meta.items():
-        rows.append({
-            "engineered_col": name,
-            "col_a": info["col_a"],
-            "col_b": info["col_b"],
-            "basis": info["basis"],
-            "degree": info["degree"],
-            "pair_corr": info["pair_corr"],
-            "baseline_mi": info["baseline_mi"],
-            "engineered_mi": info["engineered_mi"],
-            "uplift": info["uplift"],
-            "basis_params": info.get("basis_params"),
-        })
+        rows.append(
+            {
+                "engineered_col": name,
+                "col_a": info["col_a"],
+                "col_b": info["col_b"],
+                "basis": info["basis"],
+                "degree": info["degree"],
+                "pair_corr": info["pair_corr"],
+                "baseline_mi": info["baseline_mi"],
+                "engineered_mi": info["engineered_mi"],
+                "uplift": info["uplift"],
+                "basis_params": info.get("basis_params"),
+            }
+        )
     scores = pd.DataFrame(rows)
     if not scores.empty:
         scores = scores.sort_values("uplift", ascending=False).reset_index(drop=True)
     keep = list(engineered.columns)
     X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X.copy(deep=False)
     return X_aug, scores
+
 
 def hybrid_orth_mi_diff_basis_fe_with_recipes(
     X: pd.DataFrame,
@@ -594,8 +654,10 @@ def hybrid_orth_mi_diff_basis_fe_with_recipes(
     (X_augmented, scores, recipes)
     """
     from .engineered_recipes import build_orth_diff_basis_recipe
+
     X_aug, scores = hybrid_orth_mi_diff_basis_fe(
-        X, y,
+        X,
+        y,
         pairs=pairs,
         cols=cols,
         basis=basis,
@@ -618,7 +680,9 @@ def hybrid_orth_mi_diff_basis_fe_with_recipes(
         row = name_to_row.get(name)
         if row is None:
             log_throttle(
-                logger, "diff_basis_recipe_appended_col_missing_from_scores", logging.WARNING,
+                logger,
+                "diff_basis_recipe_appended_col_missing_from_scores",
+                logging.WARNING,
                 "hybrid_orth_mi_diff_basis_fe_with_recipes: appended column " "%r missing from scores; skipping recipe.",
                 name,
             )
@@ -649,18 +713,25 @@ def hybrid_orth_mi_diff_basis_fe_with_recipes(
                 _, _pp_d = _evaluate_basis_column(_va - _vb, _basis_d, _degree_d, return_params=True)
             except Exception as e:
                 log_throttle(
-                    logger, "diff_basis_freeze_params_failed", logging.WARNING,
-                    "hybrid_orth_mi_diff_basis_fe_with_recipes: could not freeze preprocess params for %r (%r); replay refits the axis.", name, e,
+                    logger,
+                    "diff_basis_freeze_params_failed",
+                    logging.WARNING,
+                    "hybrid_orth_mi_diff_basis_fe_with_recipes: could not freeze preprocess params for %r (%r); replay refits the axis.",
+                    name,
+                    e,
                 )
-        recipes.append(build_orth_diff_basis_recipe(
-            name=name,
-            col_a=_ca,
-            col_b=_cb,
-            basis=_basis_d,
-            degree=_degree_d,
-            preprocess_params=_pp_d,
-        ))
+        recipes.append(
+            build_orth_diff_basis_recipe(
+                name=name,
+                col_a=_ca,
+                col_b=_cb,
+                basis=_basis_d,
+                degree=_degree_d,
+                preprocess_params=_pp_d,
+            )
+        )
     return X_aug, scores, recipes
+
 
 def _apply_orth_diff_basis(recipe, X) -> np.ndarray:
     """Replay a diff-basis column. Lazy-imported by the recipes dispatcher
@@ -671,6 +742,7 @@ def _apply_orth_diff_basis(recipe, X) -> np.ndarray:
     X[col_b]`` so train/test orientation parity holds.
     """
     from mlframe.feature_selection.filters.engineered_recipes.shared import extract_column as _extract_column, eval_orth_basis_column as _eval_orth_basis_column
+
     if len(recipe.src_names) != 2:
         raise ValueError(f"orth_diff_basis recipe '{recipe.name}' must have exactly 2 " f"src_names; got {len(recipe.src_names)}")
     for key in ("basis", "degree"):

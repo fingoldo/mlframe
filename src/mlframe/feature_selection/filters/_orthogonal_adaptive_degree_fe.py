@@ -33,6 +33,7 @@ Each appended column is backed by the existing
 new recipe kind. ``MRMR.transform`` replays the column deterministically
 from X alone, no y reference.
 """
+
 from __future__ import annotations
 
 
@@ -58,6 +59,7 @@ from ._orthogonal_univariate_fe import (
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
@@ -75,12 +77,14 @@ __all__ = [
     "hybrid_orth_mi_adaptive_degree_fe_with_recipes",
 ]
 
+
 def _gate_best_degree_per_source(
     cand_to_source: list, cand_cols: list, cand_values: list, eng_mi: np.ndarray, raw_mi_map: dict, min_uplift: float, *, build_values: bool = True
 ) -> tuple[dict, dict]:
     """Pick the MI-argmax degree per source and apply the uplift / absolute-floor gate; returns ``(out_cols, meta)``.
 
-    ``build_values=False`` leaves the value of every surviving column ``None``: a caller that rebuilds the emitted values itself (on the float64 axis a recipe freezes) does not pay for a host build of each winner that it then discards."""
+    ``build_values=False`` leaves the value of every surviving column ``None``: a caller that rebuilds the emitted values itself (on the float64 axis a recipe freezes) does not pay for a host build of each winner that it then discards.
+    """
     # ---- Step 4: per-source argmax + uplift gate
     # Group candidates by source, pick the MI argmax per source, then
     # gate by ``engineered_mi / baseline_mi >= min_uplift``.
@@ -132,7 +136,9 @@ def _gate_best_degree_per_source(
     return out_cols, meta
 
 
-def _iter_degree_cells(X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_range: tuple, basis: str, _dt: type) -> "Iterator[tuple[str, np.ndarray, tuple[str, int, str]]]":
+def _iter_degree_cells(
+    X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_range: tuple, basis: str, _dt: type
+) -> "Iterator[tuple[str, np.ndarray, tuple[str, int, str]]]":
     """Yield ``(name, values, (src, degree, basis))`` of every usable (column, degree) cell in the host order (unusable cells are skipped)."""
     # ---- Step 2: build the (col, degree) candidate matrix in one shot
     # Generate every basis_d(c) value column, route per-col basis once.
@@ -152,9 +158,12 @@ def _iter_degree_cells(X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_ra
         chosen_basis = basis_route_by_signal(x, y_arr, degrees=degree_range) if basis == "auto" else basis
         if chosen_basis not in _POLY_BASES:
             log_throttle(
-                logger, "adaptive_degree_unknown_basis", logging.WARNING,
-                "generate_adaptive_degree_basis_features: unknown basis %r "
-                "for col %r; skipping", chosen_basis, col,
+                logger,
+                "adaptive_degree_unknown_basis",
+                logging.WARNING,
+                "generate_adaptive_degree_basis_features: unknown basis %r " "for col %r; skipping",
+                chosen_basis,
+                col,
             )
             continue
         for d in degree_range:
@@ -162,10 +171,14 @@ def _iter_degree_cells(X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_ra
                 vals = _evaluate_basis_column(x, chosen_basis, int(d))
             except Exception as exc:
                 log_throttle(
-                    logger, "adaptive_degree_eval_raised", logging.WARNING,
-                    "generate_adaptive_degree_basis_features: basis=%r "
-                    "degree=%d on col=%r raised %r; skipping",
-                    chosen_basis, d, col, exc,
+                    logger,
+                    "adaptive_degree_eval_raised",
+                    logging.WARNING,
+                    "generate_adaptive_degree_basis_features: basis=%r " "degree=%d on col=%r raised %r; skipping",
+                    chosen_basis,
+                    d,
+                    col,
+                    exc,
                 )
                 continue
             # Reject constant / non-finite candidates outright - they
@@ -189,7 +202,9 @@ def _build_degree_candidates(X: pd.DataFrame, cols: list, y_arr: np.ndarray, deg
     return cand_cols, cand_values, cand_to_source
 
 
-def _build_degree_candidate_matrix(X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_range: tuple, basis: str, _dt: type) -> "tuple[list, np.ndarray, list]":
+def _build_degree_candidate_matrix(
+    X: pd.DataFrame, cols: list, y_arr: np.ndarray, degree_range: tuple, basis: str, _dt: type
+) -> "tuple[list, np.ndarray, list]":
     """The lean twin of :func:`_build_degree_candidates` + ``stack_columns(...).astype(criterion dtype)``: ``(cand_cols, cand_mat, cand_to_source)`` with ``cand_mat`` the ``(n, k)`` criterion-dtype matrix.
 
     The list of double vectors, their double stack and the cast copy were about 20 bytes a cell (1.4 GB retained by this family at 500000 x 1000); here each source column's cells go to a criterion-dtype
@@ -294,7 +309,9 @@ def generate_adaptive_degree_basis_features(
     cols = [c for c in cols if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
     if dedup_collinear_sources:
         cols = _dedup_collinear_source_cols(
-            X, list(cols), corr_threshold=dedup_corr_threshold,
+            X,
+            list(cols),
+            corr_threshold=dedup_corr_threshold,
         )
     degree_range = tuple(int(d) for d in degree_range)
     if not cols or not degree_range:
@@ -305,6 +322,7 @@ def generate_adaptive_degree_basis_features(
     # ---- Step 1: raw baselines for the chosen sources (one batch MI call)
     raw_X = X[cols]
     from ._fe_usability_signal import _crit_np_dtype
+
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the
     # same _mi_classif_batch call); inside a scope, shares this raw MI(x; y) batch with sibling opt-in
@@ -331,8 +349,11 @@ def generate_adaptive_degree_basis_features(
         eng_mi = _mi_classif_batch(cand_mat, y_arr, nbins=nbins)
         del cand_mat
 
-    out_cols, meta = _gate_best_degree_per_source(cand_to_source, cand_cols, cand_values, eng_mi, raw_mi_map, min_uplift, build_values=False)  # the loop below builds every emitted value
-    # the scoring ran on the criterion dtype; the emitted values are rebuilt on the float64 axis the recipe freezes, so fit and replay agree
+    out_cols, meta = _gate_best_degree_per_source(
+        cand_to_source, cand_cols, cand_values, eng_mi, raw_mi_map, min_uplift, build_values=False
+    )  # the loop below builds every emitted value
+
+    # host build of one emitted column on the float64 axis the recipe freezes (the bases the device emission does not cover, and every column without a device)
     def _build(name):
         """``(values, preprocess params)`` of one emitted column; the params come back with the values, so the recipe builder freezes them without evaluating the column a second time."""
         info = meta[name]
@@ -340,17 +361,32 @@ def generate_adaptive_degree_basis_features(
         try:
             return _evaluate_basis_column(_x, info["basis"], info["degree"], return_params=True)
         except Exception as exc:  # the column is still emitted; its recipe refits the axis at replay, as when the recipe builder's own freeze fails
-            log_throttle(logger, "orthogonal_adaptive_degree_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
+            log_throttle(
+                logger,
+                "orthogonal_adaptive_degree_fe.hot_loop_warning",
+                logging.WARNING,
+                "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r",
+                exc,
+            )
             return _evaluate_basis_column(_x, info["basis"], info["degree"]), None
 
     from ._edge_pool import map_on_edge_pool
 
     # every column reads only its own source, so the columns are built side by side (361 columns of 100000 rows: 1.46 s one by one, 0.67 s on the pool, the same values)
     names = list(meta)
-    for name, (vals, pp) in zip(names, map_on_edge_pool(_build, names)):
+    # the orthogonal-polynomial columns are built on the device when it applies (params fitted there in one batch, values in the criterion dtype);
+    # the other bases go to the pool
+    from ._orthogonal_adaptive_degree_device import adaptive_degree_emit_on_device
+
+    built = adaptive_degree_emit_on_device(X, [(nm, meta[nm]["src"], meta[nm]["basis"], int(meta[nm]["degree"])) for nm in names]) or {}
+    rest = [nm for nm in names if nm not in built]
+    built.update(zip(rest, map_on_edge_pool(_build, rest)))
+    for name in names:
+        vals, pp = built[name]
         out_cols[name] = vals
         meta[name]["preprocess_params"] = pp
     return fe_frame_from_columns(out_cols, X.index), meta
+
 
 def hybrid_orth_mi_adaptive_degree_fe(
     X: pd.DataFrame,
@@ -377,27 +413,40 @@ def hybrid_orth_mi_adaptive_degree_fe(
             ordered by ``uplift`` descending.
     """
     engineered, meta = generate_adaptive_degree_basis_features(
-        X, y,
-        cols=cols, degree_range=degree_range, basis=basis,
-        min_uplift=min_uplift, nbins=nbins,
+        X,
+        y,
+        cols=cols,
+        degree_range=degree_range,
+        basis=basis,
+        min_uplift=min_uplift,
+        nbins=nbins,
     )
     if engineered.empty:
-        scores_empty = pd.DataFrame(columns=[
-            "engineered_col", "source_col", "basis", "degree",
-            "baseline_mi", "engineered_mi", "uplift",
-        ])
+        scores_empty = pd.DataFrame(
+            columns=[
+                "engineered_col",
+                "source_col",
+                "basis",
+                "degree",
+                "baseline_mi",
+                "engineered_mi",
+                "uplift",
+            ]
+        )
         return X, scores_empty
     rows = []
     for name, info in meta.items():
-        rows.append({
-            "engineered_col": name,
-            "source_col": info["src"],
-            "basis": info["basis"],
-            "degree": info["degree"],
-            "baseline_mi": info["baseline_mi"],
-            "engineered_mi": info["engineered_mi"],
-            "uplift": info["uplift"],
-        })
+        rows.append(
+            {
+                "engineered_col": name,
+                "source_col": info["src"],
+                "basis": info["basis"],
+                "degree": info["degree"],
+                "baseline_mi": info["baseline_mi"],
+                "engineered_mi": info["engineered_mi"],
+                "uplift": info["uplift"],
+            }
+        )
     scores = pd.DataFrame(rows)
     if not scores.empty:
         scores = scores.sort_values("uplift", ascending=False).reset_index(drop=True)
@@ -406,6 +455,7 @@ def hybrid_orth_mi_adaptive_degree_fe(
     keep = list(engineered.columns)
     X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X.copy(deep=False)
     return X_aug, scores
+
 
 def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
     X: pd.DataFrame,
@@ -428,10 +478,15 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
     (X_augmented, scores, recipes)
     """
     from .engineered_recipes import build_orth_univariate_recipe
+
     X_aug, scores = hybrid_orth_mi_adaptive_degree_fe(
-        X, y,
-        cols=cols, degree_range=degree_range, basis=basis,
-        min_uplift=min_uplift, nbins=nbins,
+        X,
+        y,
+        cols=cols,
+        degree_range=degree_range,
+        basis=basis,
+        min_uplift=min_uplift,
+        nbins=nbins,
     )
     appended = [c for c in X_aug.columns if c not in X.columns]
     if not appended:
@@ -446,7 +501,9 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
         row = name_to_row.get(name)
         if row is None:
             log_throttle(
-                logger, "adaptive_degree_recipe_appended_col_missing", logging.WARNING,
+                logger,
+                "adaptive_degree_recipe_appended_col_missing",
+                logging.WARNING,
                 "hybrid_orth_mi_adaptive_degree_fe_with_recipes: appended " "column %r missing from scores; skipping recipe.",
                 name,
             )
@@ -463,13 +520,21 @@ def hybrid_orth_mi_adaptive_degree_fe_with_recipes(
             # Was a bare except with zero logging,
             # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
             # exception (including a genuine programming bug), with no diagnostic trace.
-            log_throttle(logger, "orthogonal_adaptive_degree_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
+            log_throttle(
+                logger,
+                "orthogonal_adaptive_degree_fe.hot_loop_warning",
+                logging.WARNING,
+                "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r",
+                exc,
+            )
             _pp = None
-        recipes.append(build_orth_univariate_recipe(
-            name=name,
-            src_name=str(row["source_col"]),
-            basis=str(row["basis"]),
-            preprocess_params=_pp,
-            degree=int(row["degree"]),
-        ))
+        recipes.append(
+            build_orth_univariate_recipe(
+                name=name,
+                src_name=str(row["source_col"]),
+                basis=str(row["basis"]),
+                preprocess_params=_pp,
+                degree=int(row["degree"]),
+            )
+        )
     return X_aug, scores, recipes
