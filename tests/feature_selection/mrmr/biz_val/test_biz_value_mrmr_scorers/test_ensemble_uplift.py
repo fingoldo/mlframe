@@ -109,6 +109,7 @@ def _import_plug_in_fe():
 
 
 from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
+
 # ---------------------------------------------------------------------------
 # Data builders
 # ---------------------------------------------------------------------------
@@ -675,16 +676,21 @@ def _score_regression(X_tr, y_tr, X_te, y_te) -> float:
 
 
 def _fit_transform_pair(X_tr, y_tr, X_te, *, ensemble: bool):
-    """Fit MRMR (ensemble-enabled or baseline) and return the transformed train/test frames plus support size."""
+    """Fit MRMR (ensemble-enabled or baseline) and return the transformed train/test frames plus support size.
+
+    Both arms run the same FE budget (``fe_max_steps=1``): ``make_fast_mrmr`` raises the budget to one step whenever an ``fe_*_enable`` flag is passed, so a
+    baseline built without that flag ran no feature engineering at all while the ensemble arm ran every default-on family and the pair search, and the
+    comparison measured the whole FE pipeline (breast_cancer: 14 columns against 5, the ensemble stage itself appending none) instead of the ensemble."""
     if ensemble:
         m = _make_mrmr(
+            fe_max_steps=1,
             fe_hybrid_orth_ensemble_enable=True,
             fe_hybrid_orth_ensemble_aggregator="mean_rank",
             fe_hybrid_orth_basis="hermite",
             fe_hybrid_orth_top_k=5,
         )
     else:
-        m = _make_mrmr()
+        m = _make_mrmr(fe_max_steps=1)
     m.fit(X_tr, y_tr)
     Xtr_sel = m.transform(X_tr)
     Xte_sel = m.transform(X_te)
