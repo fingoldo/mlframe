@@ -365,6 +365,9 @@ def _build_stability_replay_state(
 
 _SUBSAMPLE_LOCK = threading.Lock()
 _SUBSAMPLE_CACHE: dict = {"X": None, "idx": None, "X_sub": None}
+#: The last gather of a ROOT frame (one with no appended-column lineage). Concurrent stages alternate between the raw frame and frames with columns appended, and the one slot above
+#: evicted the raw cut each time: the 100000 x 1000 fit gathered the same 1000 columns at the same rows six times (0.69 s). This slot keeps it while the frame lives.
+_SUBSAMPLE_ROOT: dict = {"X": None, "idx": None, "X_sub": None}
 
 
 def _same_rows(a: Any, b: Any) -> bool:
@@ -406,6 +409,18 @@ def _extended_subsample(c: dict, X: Any, idx: np.ndarray) -> Any:
         return None
 
 
+def _slot_holds(slot: dict, X: Any, idx: np.ndarray) -> bool:
+    """Whether the cache ``slot`` holds the gather of this ``X`` (the same object) at the rows ``idx``."""
+    return slot["X"] is not None and slot["X"]() is X and _same_rows(slot["idx"], idx) and slot["X_sub"] is not None
+
+
+def _is_root_frame(X: Any) -> bool:
+    """Whether ``X`` is not a frame made by appending columns to another (the raw frame of the fit)."""
+    from .._fe_frame_ops import appended_from
+
+    return appended_from(X) is None
+
+
 def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarray]":
     """The rows ``idx`` of ``X`` as a pandas frame and of ``y``, the frame gathered once for the fit and shared by every family that decides on the same draw.
 
@@ -415,9 +430,12 @@ def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarr
 
     y_sub = np.asarray(y)[idx]
     with _SUBSAMPLE_LOCK:
-        c = _SUBSAMPLE_CACHE
-        if not (c["X"] is not None and c["X"]() is X and _same_rows(c["idx"], idx) and c["X_sub"] is not None):
+        c = next((slot for slot in (_SUBSAMPLE_CACHE, _SUBSAMPLE_ROOT) if _slot_holds(slot, X, idx)), None)
+        if c is None:
+            c = _SUBSAMPLE_CACHE
             extended = _extended_subsample(c, X, idx)
+            if extended is None:
+                extended = _extended_subsample(_SUBSAMPLE_ROOT, X, idx)
             c["X_sub"] = fe_subsample_to_pandas(X, idx) if extended is None else extended
             c["idx"] = idx
             c["X_sub"].attrs[ROWS_ATTR] = _rows_signature(idx)
@@ -426,6 +444,8 @@ def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarr
             except TypeError:  # an object that cannot be weakly referenced is gathered every time
                 c["X"] = None
                 return c["X_sub"], y_sub
+            if _is_root_frame(X):  # a raw frame's cut is also kept in the root slot, which the frames with appended columns do not evict
+                _SUBSAMPLE_ROOT.update(X=c["X"], idx=idx, X_sub=c["X_sub"])
         sub_frame = c["X_sub"].copy(deep=False)
         sub_frame.attrs[ROWS_ATTR] = c["X_sub"].attrs.get(ROWS_ATTR)
         return sub_frame, y_sub

@@ -20,6 +20,8 @@ def gathers(monkeypatch):
     monkeypatch.setitem(H._SUBSAMPLE_CACHE, "X", None)
     monkeypatch.setitem(H._SUBSAMPLE_CACHE, "X_sub", None)
     monkeypatch.setitem(H._SUBSAMPLE_CACHE, "idx", None)
+    for _k in ("X", "X_sub", "idx"):
+        monkeypatch.setitem(H._SUBSAMPLE_ROOT, _k, None)
     log: "list[int]" = []
     real = ops.fe_subsample_to_pandas
 
@@ -117,3 +119,16 @@ def test_a_frame_whose_columns_are_not_the_parents_plus_the_appended_ones_gather
     ops._note_appended(X1b, X0, ["e1"])
     got, _ = H._gathered_subsample(X1b, y, idx)
     assert gathers[-1] == 31 and list(got.columns)[-1] == "other"
+
+
+def test_the_root_frame_is_gathered_once_when_alternating_with_its_children(gathers):
+    """Root, child, root, grandchild, root: the root's 30 columns are gathered once; every result equals the full gather of its frame."""
+    X0 = _frame()
+    y = np.zeros(len(X0))
+    idx = np.sort(np.random.default_rng(2).choice(len(X0), 300, replace=False))
+    X1 = ops.fe_append_columns(X0, {"e1": X0["c0"].to_numpy() * 2.0})
+    X2 = ops.fe_append_columns(X1, {"e2": X0["c1"].to_numpy() + 1.0})
+    for frame in (X0, X1, X0, X2, X0):
+        got, _ = H._gathered_subsample(frame, y, idx)
+        assert_frame_equal(got, frame.iloc[idx].reset_index(drop=True))
+    assert gathers.count(30) == 1
