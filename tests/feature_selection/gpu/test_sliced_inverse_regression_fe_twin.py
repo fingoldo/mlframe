@@ -93,3 +93,41 @@ def test_resident_input_equals_host_input():
     m2, V2 = dev.sir_fit_dev(cp.asarray(X), slice_ids, 1)
     np.testing.assert_allclose(m2.get(), m1.get(), rtol=1e-12, atol=1e-12)
     assert _subspace_cos(V2.get()[:, 0], V1.get()[:, 0]) > 1 - 1e-9
+
+
+def test_crit_routes_and_lowrank_solve_match_the_host_fit():
+    """The float32 routes (v1, v2 from row- and column-major host input and from the device) give the host double fit's directions to float32 accuracy, and the
+    low-rank solve equals scipy's generalized eigh on the same moments."""
+    import numpy as np
+    import pytest
+    import scipy.linalg
+
+    cp = pytest.importorskip("cupy")
+    from mlframe.feature_selection.filters import _sliced_inverse_regression_ktc as S
+    from mlframe.feature_selection.filters import _sliced_inverse_regression_fe_twin_gpu as T
+    from mlframe.feature_selection.filters._cuda_probe import cuda_ok
+    from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _quantile_bin
+
+    if not cuda_ok(cp):
+        pytest.skip("no usable CUDA device")
+    r = np.random.default_rng(5)
+    n, p = 20000, 40
+    X = (r.standard_normal((n, p)) @ (np.eye(p) + 0.05 * r.standard_normal((p, p)))).astype(np.float32) + 3.0
+    y = np.tanh(X[:, 0] - X[:, 1]) + 0.3 * r.standard_normal(n)
+    lab = _quantile_bin(y, nbins=10)
+    host = S._host(X, y, 10, 2, "t")
+    for f, arg in ((T.sir_fit_dev_crit, X), (T.sir_fit_dev_crit_v2, X), (T.sir_fit_dev_crit_v2, np.asfortranarray(X)), (T.sir_fit_dev_crit_v2, cp.asarray(X))):
+        got = S._stack(*(v.get() for v in f(arg, lab, 2, **({"chunk_rows": 3000} if f is T.sir_fit_dev_crit_v2 else {}))))
+        np.testing.assert_allclose(got, host, rtol=0, atol=2e-4 * np.abs(host).max())
+    Xd = X.astype(np.float64)
+    m = Xd.mean(0)
+    Sig = np.cov(Xd.T, bias=True)
+    labs = np.unique(lab, return_inverse=True)[1]
+    cnt = np.bincount(labs).astype(float)
+    D = np.stack([Xd[labs == h].mean(0) for h in range(cnt.size)]) - m
+    V = T.lowrank_directions(np, Sig, D, cnt / n, 2)
+    Sr = Sig + 1e-8 * np.trace(Sig) / p * np.eye(p)
+    _, vecs = scipy.linalg.eigh(D.T @ (D * (cnt / n)[:, None]), Sr)
+    ref = vecs[:, ::-1][:, :2]
+    for j in range(2):
+        assert abs(abs(V[:, j] @ Sr @ ref[:, j]) - 1.0) < 1e-8

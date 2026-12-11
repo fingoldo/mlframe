@@ -211,4 +211,171 @@ def sir_fit_dev(X: Any, slice_ids: Any, n_directions: int, real: str = "double",
     return mean, V
 
 
-__all__ = ["sir_fit_dev"]
+_CRIT_CHUNK_ROWS = 8192  # rows of one float32 product of the criterion-type route; the chunk results are summed in double
+
+
+def lowrank_directions(xp: Any, Sigma: Any, D: Any, w: Any, k: int) -> "Any | None":
+    """The top ``k`` directions of ``M v = lambda Sigma_r v`` for ``M = D' diag(w) D`` (``D`` the ``(H, p)`` centred slice means, ``w`` the slice shares), with ``Sigma_r`` the
+    trace-ridged ``Sigma``, scaled as ``eigh(M, Sigma_r)`` scales them (``v' Sigma_r v = 1``); ``None`` when degenerate or when ``k`` exceeds the positive eigenvalues.
+
+    ``M`` has rank at most ``H``, so with ``C = diag(sqrt(w)) D`` and ``Y = Sigma_r^-1 C'`` the positive eigenvalues are those of the ``(H, H)`` matrix ``B = C Y``
+    and ``v = Y u / sqrt(lambda)``: one Cholesky factorization and ``H`` solves instead of the generalized ``(p, p)`` eigendecomposition. ``xp`` is numpy or cupy."""
+    p = int(Sigma.shape[0])
+    trace = float(xp.trace(Sigma))
+    if trace <= 1e-12:
+        return None
+    S = Sigma + (1e-8 * trace / p) * xp.eye(p, dtype=Sigma.dtype)
+    C = xp.sqrt(w)[:, None] * D
+    try:
+        L = xp.linalg.cholesky(S)
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- a singular covariance hands the fit to the full generalized solve of the caller, logged at debug level
+        logger.debug("lowrank_directions: %s: %s", type(exc).__name__, exc)
+        return None
+    Y = xp.linalg.solve(L.T, xp.linalg.solve(L, C.T))
+    B = C @ Y
+    vals, U = xp.linalg.eigh((B + B.T) * 0.5)
+    order = xp.argsort(vals)[::-1][:k]
+    top = vals[order]
+    if int(k) > int(B.shape[0]) or not bool((top > 1e-12 * max(float(vals.max()), 1e-300)).all()):
+        return None
+    V = (Y @ U[:, order]) / xp.sqrt(top)[None, :]
+    return V if bool(xp.isfinite(V).all()) else None
+
+
+def sir_fit_dev_crit(X: Any, slice_ids: Any, n_directions: int) -> Optional[tuple]:
+    """``sir_fit_dev`` with the passes over the rows in the criterion type (float32): ``(x_mean, directions)`` device arrays in double, or ``None`` (no device,
+    degenerate input, more directions than slices give).
+
+    The double kernels add one product per covariance entry and row in double precision (``n p^2`` of them, a 1/32-rate unit on a consumer card: 10 s at 100000 x 1000
+    against 2.6 s on the host). Here the column means are summed in double, the rows are centred in float32, and the covariance and the slice sums are float32 matrix
+    products over ``_CRIT_CHUNK_ROWS``-row chunks whose results are summed in double, so the float32 rounding stays that of one chunk. The solve is
+    :func:`lowrank_directions` in double on the ``(p, p)`` covariance."""
+    cp = _cupy()
+    if cp is None:
+        return None
+    n, p = int(X.shape[0]), int(X.shape[1])
+    uniq, inv = cp.unique(cp.asarray(slice_ids).ravel(), return_inverse=True)
+    H = int(uniq.shape[0])
+    if H < 2 or n < 2:
+        return None
+    lab = inv.ravel().astype(cp.int32)
+    cnt = cp.bincount(lab, minlength=H).astype(cp.float64)  # Intentional float64: slice counts of the double statistics
+    blocks = item_blocks(cp, n, 2 * p * 4 + 4, _BLOCK_BYTES)
+    resident = cp.ascontiguousarray(cp.asarray(X, dtype=cp.float32)) if len(blocks) == 1 else None
+
+    def block_of(r0: int, r1: int) -> Any:
+        """Rows ``r0:r1`` of ``X`` on the device in float32."""
+        return resident if resident is not None else cp.ascontiguousarray(cp.asarray(X[r0:r1], dtype=cp.float32))
+
+    total = cp.zeros(p, dtype=cp.float64)  # Intentional float64: column sums in double
+    for r0, r1 in blocks:
+        total += block_of(r0, r1).sum(axis=0, dtype=cp.float64)
+    mean = total / n
+    mean32 = mean.astype(cp.float32)
+    Sigma = cp.zeros((p, p), dtype=cp.float64)  # Intentional float64: the covariance is summed in double over the chunk products
+    Ssum = cp.zeros((H, p), dtype=cp.float64)  # Intentional float64: centred slice sums in double
+    hs = cp.arange(H, dtype=cp.int32)
+    for r0, r1 in blocks:
+        Xb = block_of(r0, r1)
+        lb = lab[r0:r1]
+        for c0 in range(0, r1 - r0, _CRIT_CHUNK_ROWS):
+            c1 = min(r1 - r0, c0 + _CRIT_CHUNK_ROWS)
+            Xc = Xb[c0:c1] - mean32[None, :]
+            Sigma += cp.matmul(Xc.T, Xc).astype(cp.float64)
+            Ssum += cp.matmul((lb[c0:c1][None, :] == hs[:, None]).astype(cp.float32), Xc).astype(cp.float64)
+    delta = mean - mean32.astype(cp.float64)  # the rows were centred at the float32 mean: the exact shift back to the double mean
+    Sigma = (Sigma + Sigma.T) * (0.5 / n) - cp.outer(delta, delta)
+    D = Ssum / cnt[:, None] - delta[None, :]  # slice means minus the double mean
+    V = lowrank_directions(cp, Sigma, D, cnt / n, min(int(n_directions), p))
+    if V is None:
+        return None
+    return mean, V
+
+
+def sir_fit_dev_crit_v2(X: Any, slice_ids: Any, n_directions: int, chunk_rows: int = _CRIT_CHUNK_ROWS) -> Optional[tuple]:
+    """``sir_fit_dev_crit`` in one pass over the rows, with the covariance products by SYRK and the upload of a host chunk overlapping the products of the previous one.
+
+    Win axis (GTX 1050 Ti, 100000 rows): v1 makes a mean pass and a centred pass, each chunk product a full GEMM (``2 n p^2`` flops at about 1.6 TFLOP/s, 128 ms at
+    p=1000, compute-bound), with the host upload of all of ``X`` before either. Here each chunk is centred at its own mean and only the upper triangle of its product is
+    formed (``cublas syrk``: half the flops); the chunk moments are combined exactly (Chan: ``n Sigma = sum_c [Xc' Xc - n_c d_c d_c'] + sum_c n_c (m_c - m)(m_c - m)'``,
+    ``d_c`` the float32 rounding of the chunk mean). A host chunk goes up on its own stream into one of two device buffers while the compute stream works on the other.
+    A column-major host ``X`` (``to_numpy`` of a frame) is read as row-major chunks of ``X'``, whose copies are contiguous runs, and ``syrk`` takes them untransposed."""
+    cp = _cupy()
+    if cp is None:
+        return None
+    import cupy.cublas as cublas
+
+    n, p = int(X.shape[0]), int(X.shape[1])
+    uniq, inv = cp.unique(cp.asarray(slice_ids).ravel(), return_inverse=True)
+    H = int(uniq.shape[0])
+    if H < 2 or n < 2:
+        return None
+    lab = inv.ravel().astype(cp.int32)
+    cnt = cp.bincount(lab, minlength=H).astype(cp.float64)  # Intentional float64: slice counts of the double statistics
+    on_device = hasattr(X, "get")
+    cols_major = (not on_device) and isinstance(X, np.ndarray) and X.flags.f_contiguous and not X.flags.c_contiguous
+    R = int(max(1, min(chunk_rows, n)))
+    starts = list(range(0, n, R))
+    hs = cp.arange(H, dtype=cp.int32)
+    Sigma32 = cp.zeros((p, p), dtype=cp.float32)  # one chunk's upper-triangle product
+    Sigma = cp.zeros((p, p), dtype=cp.float64)  # Intentional float64: the chunk products are summed in double
+    Ssum = cp.zeros((H, p), dtype=cp.float64)  # Intentional float64: raw slice sums in double
+    means = cp.empty((len(starts), p), dtype=cp.float64)  # Intentional float64: chunk means for the exact combination
+    rounding = cp.empty((len(starts), p), dtype=cp.float64)  # Intentional float64: float32 rounding of each chunk mean
+    counts = np.array([min(n, r0 + R) - r0 for r0 in starts], dtype=np.float64)  # Intentional float64: chunk row counts
+    compute = cp.cuda.Stream(non_blocking=True)
+    upload = cp.cuda.Stream(non_blocking=True)
+    shape = (p, R) if cols_major else (R, p)
+    bufs = [] if on_device else [cp.empty(shape, dtype=cp.float32) for _ in range(2)]
+    done = [None, None]
+    Xd = cp.asarray(X, dtype=cp.float32) if on_device else None
+    if Xd is not None and not Xd.flags.c_contiguous:
+        Xd = cp.ascontiguousarray(Xd)
+    for i, r0 in enumerate(starts):
+        r1 = min(n, r0 + R)
+        nb = r1 - r0
+        if Xd is not None:
+            chunk = Xd[r0:r1]
+        else:
+            buf = bufs[i % 2]
+            with upload:
+                if done[i % 2] is not None:
+                    upload.wait_event(done[i % 2])  # the buffer's previous chunk has been consumed
+                host = np.ascontiguousarray(X.T[:, r0:r1] if cols_major else X[r0:r1], dtype=np.float32)
+                view = buf[:, :nb] if cols_major else buf[:nb]
+                if cols_major and nb < R:
+                    view = cp.empty((p, nb), dtype=cp.float32)
+                view.set(host, stream=upload)
+                ready = upload.record()
+            compute.wait_event(ready)
+            chunk = view
+        with compute:
+            axis = 1 if cols_major else 0
+            mc = chunk.sum(axis=axis, dtype=cp.float64) / nb
+            mc32 = mc.astype(cp.float32)
+            xc = chunk - (mc32[:, None] if cols_major else mc32[None, :])
+            cublas.syrk("N" if cols_major else "T", xc, out=Sigma32, lower=False)
+            Sigma += Sigma32
+            onehot = (lab[r0:r1][None, :] == hs[:, None]).astype(cp.float32)  # (H, nb)
+            part = cp.matmul(xc, onehot.T).T if cols_major else cp.matmul(onehot, xc)  # (H, p) centred slice sums
+            Ssum += part.astype(cp.float64) + cp.bincount(lab[r0:r1], minlength=H).astype(cp.float64)[:, None] * mc32.astype(cp.float64)[None, :]
+            means[i] = mc
+            rounding[i] = mc - mc32.astype(cp.float64)
+            if Xd is None:
+                done[i % 2] = compute.record()
+    compute.synchronize()
+    w = cp.asarray(counts)
+    m = (means * w[:, None]).sum(axis=0) / n
+    up = cp.triu(Sigma)
+    Sigma = up + cp.triu(up, 1).T
+    dm = (means - m[None, :]) * cp.sqrt(w)[:, None]
+    dr = rounding * cp.sqrt(w)[:, None]
+    Sigma = (Sigma - dr.T @ dr + dm.T @ dm) / n
+    D = Ssum / cnt[:, None] - m[None, :]
+    V = lowrank_directions(cp, Sigma, D, cnt / n, min(int(n_directions), p))
+    if V is None:
+        return None
+    return m, V
+
+
+__all__ = ["lowrank_directions", "sir_fit_dev", "sir_fit_dev_crit", "sir_fit_dev_crit_v2"]
