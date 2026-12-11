@@ -7,6 +7,7 @@ permutation admission paths), records rejections, and returns the ``prospective_
 plus the prevalence-failed synergy rescue ledger. The loop locals are threaded in as explicit keyword
 args (no closure capture); selection is byte-for-byte identical to the inline block.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -46,6 +47,7 @@ def _pair_gate_resident_enabled(*, n: int | None = None, p: int | None = None) -
     try:
         from .._gpu_strict_fe import fe_gpu_strict_resident_enabled
         from .._mi_greedy_cmi_fe import _cmi_gpu_enabled
+
         return bool(fe_gpu_strict_resident_enabled()) and bool(_cmi_gpu_enabled(n=n, p=p))
     except Exception as e:
         logger.warning("_pair_gate_resident_enabled: residency check failed, the prospective-pair CMI gate stays on the host path: %s", e)
@@ -93,7 +95,9 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
         _single_corr_m = np.zeros(len(_op_order_m), dtype=_dtype_m)
         _strided_m = getattr(cached_operand, "strided", None)
         for _r, _idx in enumerate(_op_order_m):
-            _sub = _strided_m(_idx, _stride_m) if (_strided_m is not None and _stride_m > 1) else None  # only the subsample's rows leave the frame (no full-column copy)
+            _sub = (
+                _strided_m(_idx, _stride_m) if (_strided_m is not None and _stride_m > 1) else None
+            )  # only the subsample's rows leave the frame (no full-column copy)
             if _sub is None:
                 _full = cached_operand(_idx)
                 _sub = _full[::_stride_m] if _stride_m > 1 else _full
@@ -112,8 +116,13 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
             return {_pk: False for _pk in need_usability}
         with fe_family_timer("stage:pair_rankaware_batch"):
             _verdicts_m = batch_pair_tail_concentration_rankaware(
-                _y_batch_m, _operand_matrix_m, _pair_a_m[_idx_m], _pair_b_m[_idx_m],
-                min_corr=_min_corr_m, pairness_margin=_margin_m, max_rank_frac=_rank_frac_m,
+                _y_batch_m,
+                _operand_matrix_m,
+                _pair_a_m[_idx_m],
+                _pair_b_m[_idx_m],
+                min_corr=_min_corr_m,
+                pairness_margin=_margin_m,
+                max_rank_frac=_rank_frac_m,
                 single_corr=_single_corr_m,
             )
         for _pk in need_usability:
@@ -126,7 +135,9 @@ def _batch_usability_admission_verdicts(self, *, need_usability, y_continuous, c
         # whole step, so the failure is reported with its scope.
         logger.warning(
             "usability-verdict batch lookup failed (%s: %s); the usability admission route is off for all %d candidate pair(s) in this step",
-            type(e).__name__, e, len(need_usability),
+            type(e).__name__,
+            e,
+            len(need_usability),
         )
         return {}
 
@@ -160,7 +171,9 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
     if pick.size != len(keys):
         _pick = pick.tolist()
         keys2 = [keys[i] for i in _pick]
-        _all_vals = list(sorted_pairs.values())  # positional, in key order: a list index per pair instead of a dict lookup per pair (0.30 -> 0.05 s for 500000 pairs); same values, so the same array dtype
+        _all_vals = list(
+            sorted_pairs.values()
+        )  # positional, in key order: a list index per pair instead of a dict lookup per pair (0.30 -> 0.05 s for 500000 pairs); same values, so the same array dtype
         vals = np.array([_all_vals[i] for i in _pick])
     else:
         keys2 = keys
@@ -186,7 +199,9 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
     m0, m1 = single[safe[:, 0]], single[safe[:, 1]]
     ies = m0 + m1
     positive = ies > 0
-    zero_idx = np.flatnonzero(keep & (ies <= 0)).tolist() if with_zero else []  # a NaN sum is neither: the per-pair loop finds no gate state for it and skips it
+    zero_idx = (
+        np.flatnonzero(keep & (ies <= 0)).tolist() if with_zero else []
+    )  # a NaN sum is neither: the per-pair loop finds no gate state for it and skips it
     keep &= positive
     idx = np.flatnonzero(keep).tolist()
     out = [keys2[i] for i in idx], vals[idx].tolist(), ies[idx].tolist(), m0[idx].tolist(), m1[idx].tolist()
@@ -198,8 +213,18 @@ def _eligible_pairs(sorted_pairs: dict, cached_MIs: dict, checked_pairs: Any, nu
 
 @fe_timed("stage:pair_prepass")
 def _prepass_gate_and_usability_candidates(
-    *, cached_MIs, checked_pairs, numeric_vars_to_consider, data, sort_dict_by_value,
-    cached_operand, usability_enabled, yc_shape_ok, gate_kwargs, sorted_pairs=None, prepass_out=None,
+    *,
+    cached_MIs,
+    checked_pairs,
+    numeric_vars_to_consider,
+    data,
+    sort_dict_by_value,
+    cached_operand,
+    usability_enabled,
+    yc_shape_ok,
+    gate_kwargs,
+    sorted_pairs=None,
+    prepass_out=None,
 ):
     """Walk every 2-tuple candidate pair ONCE (side-effect-free: no ``vars_usage_counter`` / rejection-ledger
     writes) to (a) resolve + cache the prevalence/maxT/synergy gate state every pair needs - see
@@ -223,7 +248,9 @@ def _prepass_gate_and_usability_candidates(
     _col_codes_cache: dict = {}
     from ._conditional_maxt import ConditionalPartnerGate
 
-    _conditional_gate = ConditionalPartnerGate(data, gate_kwargs["classes_y"], sorted(numeric_vars_to_consider), int(getattr(gate_kwargs["self"], "random_seed", 0) or 0))
+    _conditional_gate = ConditionalPartnerGate(
+        data, gate_kwargs["classes_y"], sorted(numeric_vars_to_consider), int(getattr(gate_kwargs["self"], "random_seed", 0) or 0)
+    )
     if sorted_pairs is None:
         sorted_pairs = sort_dict_by_value(cached_MIs)
     from ._pair_admission_batch import batched_asymmetric_relax_verdicts
@@ -234,7 +261,15 @@ def _prepass_gate_and_usability_candidates(
     from ._pair_gate_batch import resolve_pair_gates_batch
 
     _gates = resolve_pair_gates_batch(
-        _eligible, _e_pmi, _e_ies, (_e_s0, _e_s1), scalar_resolve=_resolve_pair_prevalence_gate, col_codes_cache=_col_codes_cache, conditional_gate=_conditional_gate, relax_verdicts=_relax, **gate_kwargs,
+        _eligible,
+        _e_pmi,
+        _e_ies,
+        (_e_s0, _e_s1),
+        scalar_resolve=_resolve_pair_prevalence_gate,
+        col_codes_cache=_col_codes_cache,
+        conditional_gate=_conditional_gate,
+        relax_verdicts=_relax,
+        **gate_kwargs,
     )
     _gate_cache.update(zip(_eligible, _gates))
     if prepass_out is not None:
@@ -397,7 +432,8 @@ def score_prospective_pairs(
         _val = _single_operand_usability_corr(_yc_cont_, _op)
         _single_corr_cache[_idx] = _val
         return _val
- # PREVALENCE-FAILED SYNERGY RESCUE LEDGER (F2 a**2/b miss): a synergy
+
+    # PREVALENCE-FAILED SYNERGY RESCUE LEDGER (F2 a**2/b miss): a synergy
     # pair (>=1 bootstrap-added operand) whose JOINT MI cleared the order-2 maxT floor
     # but missed the STRICTER ``fe_synergy_min_prevalence`` raw-MI ratio bar is recorded
     # here as ``{(pair_idx_tuple): pair_mi}``. The raw-MI prevalence ratio structurally
@@ -415,19 +451,54 @@ def score_prospective_pairs(
     # 0.947 -> 0.997) while cross-mix/noise pairs propose nothing or are gated out.
     _prevalence_failed_synergy: dict = {}
     _score_prospective_pairs_part2(
-        data, numeric_vars_to_consider, sort_dict_by_value, cached_MIs, self, num_fs_steps, verbose, fe_min_pair_mi_prevalence, _cached_operand, classes_y,
-        _pair_mm_bias, _pair_maxt_floor, _synergy_added_idx, _synergy_prev_resolved, _prevalence_debias_auto, checked_pairs, _cached_single_corr,
-        vars_usage_counter, prospective_pairs, cols, _prevalence_failed_synergy,
+        data,
+        numeric_vars_to_consider,
+        sort_dict_by_value,
+        cached_MIs,
+        self,
+        num_fs_steps,
+        verbose,
+        fe_min_pair_mi_prevalence,
+        _cached_operand,
+        classes_y,
+        _pair_mm_bias,
+        _pair_maxt_floor,
+        _synergy_added_idx,
+        _synergy_prev_resolved,
+        _prevalence_debias_auto,
+        checked_pairs,
+        _cached_single_corr,
+        vars_usage_counter,
+        prospective_pairs,
+        cols,
+        _prevalence_failed_synergy,
     )
 
     return prospective_pairs, _prevalence_failed_synergy
 
 
 def _score_prospective_pairs_part2(
-    data: np.ndarray, numeric_vars_to_consider: set, sort_dict_by_value: Callable[[dict], Any], cached_MIs: dict, self: Any, num_fs_steps: int, verbose: int,
-    fe_min_pair_mi_prevalence: float, _cached_operand: Any, classes_y: np.ndarray, _pair_mm_bias: Any, _pair_maxt_floor: Any, _synergy_added_idx: Any,
-    _synergy_prev_resolved: Any, _prevalence_debias_auto: bool, checked_pairs: set, _cached_single_corr: Any, vars_usage_counter: Any, prospective_pairs: Any,
-    cols: list[str], _prevalence_failed_synergy: Any,
+    data: np.ndarray,
+    numeric_vars_to_consider: set,
+    sort_dict_by_value: Callable[[dict], Any],
+    cached_MIs: dict,
+    self: Any,
+    num_fs_steps: int,
+    verbose: int,
+    fe_min_pair_mi_prevalence: float,
+    _cached_operand: Any,
+    classes_y: np.ndarray,
+    _pair_mm_bias: Any,
+    _pair_maxt_floor: Any,
+    _synergy_added_idx: Any,
+    _synergy_prev_resolved: Any,
+    _prevalence_debias_auto: bool,
+    checked_pairs: set,
+    _cached_single_corr: Any,
+    vars_usage_counter: Any,
+    prospective_pairs: Any,
+    cols: list[str],
+    _prevalence_failed_synergy: Any,
 ) -> None:
     """Extracted block of ``score_prospective_pairs`` (part 2); returns the names the caller still uses."""
     # DEVICE-BORN candidate-code residency for the conditional-MI gates below (asymmetric-synergy relaxation +
@@ -448,9 +519,15 @@ def _score_prospective_pairs_part2(
     # See _maybe_relax_prevalence_for_tail_concentrated_pool's docstring for the full rationale (moved out
     # of this function to keep score_prospective_pairs' own cyclomatic complexity manageable).
     fe_min_pair_mi_prevalence = _maybe_relax_prevalence_for_tail_concentrated_pool(
-        self=self, cached_MIs=cached_MIs, numeric_vars_to_consider=numeric_vars_to_consider, data=data,
-        num_fs_steps=num_fs_steps, verbose=verbose, fe_min_pair_mi_prevalence=fe_min_pair_mi_prevalence,
-        cached_operand=_cached_operand, sorted_pairs=_sorted_pairs,
+        self=self,
+        cached_MIs=cached_MIs,
+        numeric_vars_to_consider=numeric_vars_to_consider,
+        data=data,
+        num_fs_steps=num_fs_steps,
+        verbose=verbose,
+        fe_min_pair_mi_prevalence=fe_min_pair_mi_prevalence,
+        cached_operand=_cached_operand,
+        sorted_pairs=_sorted_pairs,
     )
 
     # BATCHED USABILITY-ADMISSION PRE-PASS. Restores the
@@ -480,24 +557,40 @@ def _score_prospective_pairs_part2(
     _yc_pass = getattr(self, "_fe_prewarp_y_continuous_", None)
     _yc_shape_ok = _yc_pass is not None and len(_yc_pass) == data.shape[0]
     _gate_kwargs = dict(
-        self=self, data=data, classes_y=classes_y, _pair_resident=_pair_resident, _pair_mm_bias=_pair_mm_bias,
-        _pair_maxt_floor=_pair_maxt_floor, _synergy_added_idx=_synergy_added_idx,
-        fe_min_pair_mi_prevalence=fe_min_pair_mi_prevalence, _synergy_prev_resolved=_synergy_prev_resolved,
+        self=self,
+        data=data,
+        classes_y=classes_y,
+        _pair_resident=_pair_resident,
+        _pair_mm_bias=_pair_mm_bias,
+        _pair_maxt_floor=_pair_maxt_floor,
+        _synergy_added_idx=_synergy_added_idx,
+        fe_min_pair_mi_prevalence=fe_min_pair_mi_prevalence,
+        _synergy_prev_resolved=_synergy_prev_resolved,
         _prevalence_debias_auto=_prevalence_debias_auto,
     )
     # _sorted_pairs was already computed once, above, before the prevalence-relaxation prescan - reused here.
     _prepass: dict = {}
     _gate_cache, _need_usability = _prepass_gate_and_usability_candidates(
-        cached_MIs=cached_MIs, checked_pairs=checked_pairs, numeric_vars_to_consider=numeric_vars_to_consider,
-        data=data, sort_dict_by_value=sort_dict_by_value, cached_operand=_cached_operand,
-        usability_enabled=_usability_enabled, yc_shape_ok=_yc_shape_ok, gate_kwargs=_gate_kwargs,
-        sorted_pairs=_sorted_pairs, prepass_out=_prepass,
+        cached_MIs=cached_MIs,
+        checked_pairs=checked_pairs,
+        numeric_vars_to_consider=numeric_vars_to_consider,
+        data=data,
+        sort_dict_by_value=sort_dict_by_value,
+        cached_operand=_cached_operand,
+        usability_enabled=_usability_enabled,
+        yc_shape_ok=_yc_shape_ok,
+        gate_kwargs=_gate_kwargs,
+        sorted_pairs=_sorted_pairs,
+        prepass_out=_prepass,
     )
     _usability_verdict: dict = {}
     if _need_usability:
         _usability_verdict = _batch_usability_admission_verdicts(
-            self, need_usability=_need_usability, y_continuous=_yc_pass,
-            cached_operand=_cached_operand, cached_single_corr=_cached_single_corr,
+            self,
+            need_usability=_need_usability,
+            y_continuous=_yc_pass,
+            cached_operand=_cached_operand,
+            cached_single_corr=_cached_single_corr,
         )
 
     from ._pair_admission_batch import batched_perm_null_admissions
@@ -509,13 +602,40 @@ def _score_prospective_pairs_part2(
         # (5.9 s of the 100000 x 1000 fit's main thread for 508000 pairs, the GPU idle)
         if _prepass:
             _score_pairs_from_prepass(
-                self, _prepass, _pair_mm_bias, _pair_maxt_floor, _usability_verdict, cached_MIs, data, classes_y,
-                _pair_resident, vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy,
+                self,
+                _prepass,
+                _pair_mm_bias,
+                _pair_maxt_floor,
+                _usability_verdict,
+                cached_MIs,
+                data,
+                classes_y,
+                _pair_resident,
+                vars_usage_counter,
+                prospective_pairs,
+                cols,
+                num_fs_steps,
+                _prevalence_failed_synergy,
             )
         else:
             _score_pairs_main_loop(
-                self, _sorted_pairs, checked_pairs, numeric_vars_to_consider, cached_MIs, _pair_mm_bias, _pair_maxt_floor, _gate_cache, _usability_verdict, data, classes_y,
-                _pair_resident, vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy,
+                self,
+                _sorted_pairs,
+                checked_pairs,
+                numeric_vars_to_consider,
+                cached_MIs,
+                _pair_mm_bias,
+                _pair_maxt_floor,
+                _gate_cache,
+                _usability_verdict,
+                data,
+                classes_y,
+                _pair_resident,
+                vars_usage_counter,
+                prospective_pairs,
+                cols,
+                num_fs_steps,
+                _prevalence_failed_synergy,
             )
         self._pair_perm_admit_cache = None
         return
@@ -549,7 +669,8 @@ def _score_prospective_pairs_part2(
                         if verbose >= 2:
                             logger.info(
                                 "Factors pair %s has zero individual MI but pair_mi=%.4f -- canonical hidden-pair case (e.g. XOR), keeping for FE",
-                                raw_vars_pair, pair_mi,
+                                raw_vars_pair,
+                                pair_mi,
                             )
                         prospective_pairs[(raw_vars_pair, pair_mi)] = vars_usage_counter[raw_vars_pair[0]] + vars_usage_counter[raw_vars_pair[1]]
                         for var in raw_vars_pair:
@@ -558,7 +679,16 @@ def _score_prospective_pairs_part2(
                         # REJECTION LEDGER (additive): a zero-individual-MI (XOR-branch) pair was
                         # dropped because its MM-debiased joint MI did not clear the order-2 max-T
                         # permutation null floor. Record observed=joint MI vs threshold=floor.
-                        _record_pair_rejection(self, raw_vars_pair, "order2_maxt_floor", _pair_mi_floor_cmp, _pair_maxt_floor, ("xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi"), int(num_fs_steps), cols)
+                        _record_pair_rejection(
+                            self,
+                            raw_vars_pair,
+                            "order2_maxt_floor",
+                            _pair_mi_floor_cmp,
+                            _pair_maxt_floor,
+                            ("xor_zero_marginal_below_maxt" if pair_mi > 0 else "xor_zero_pair_mi"),
+                            int(num_fs_steps),
+                            cols,
+                        )
                     continue
                 # Prevalence + order-2 maxT gate state (synergy debiasing, asymmetric-synergy CMI
                 # relaxation, MM-debias floor comparison - see ``_resolve_pair_prevalence_gate``'s
@@ -569,20 +699,53 @@ def _score_prospective_pairs_part2(
                 _gate_state = _gate_cache.get(raw_vars_pair)
                 if _gate_state is None:
                     log_throttle(
-                        logger, "fe_pair_gate_cache_miss", logging.WARNING,
-                        "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it", raw_vars_pair,
+                        logger,
+                        "fe_pair_gate_cache_miss",
+                        logging.WARNING,
+                        "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it",
+                        raw_vars_pair,
                     )
                     continue
                 _pair_mi_floor_cmp, var = _score_prospective_pairs_part1(
-                    _gate_state, self, raw_vars_pair, cached_MIs, data, classes_y, _pair_resident, verbose, pair_mi, _usability_verdict, ind_elems_mi_sum,
-                    vars_usage_counter, prospective_pairs, cols, num_fs_steps, _prevalence_failed_synergy, _pair_maxt_floor,
+                    _gate_state,
+                    self,
+                    raw_vars_pair,
+                    cached_MIs,
+                    data,
+                    classes_y,
+                    _pair_resident,
+                    verbose,
+                    pair_mi,
+                    _usability_verdict,
+                    ind_elems_mi_sum,
+                    vars_usage_counter,
+                    prospective_pairs,
+                    cols,
+                    num_fs_steps,
+                    _prevalence_failed_synergy,
+                    _pair_maxt_floor,
                 )
     self._pair_perm_admit_cache = None  # the verdicts belong to this call only
 
 
 def _score_pairs_main_loop(
-    self: Any, sorted_pairs: dict, checked_pairs: set, numeric_vars: set, cached_MIs: dict, pair_mm_bias: dict, pair_maxt_floor: Any, gate_cache: dict, usability_verdict: dict,
-    data: np.ndarray, classes_y: np.ndarray, pair_resident: Any, vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int, prevalence_failed_synergy: Any,
+    self: Any,
+    sorted_pairs: dict,
+    checked_pairs: set,
+    numeric_vars: set,
+    cached_MIs: dict,
+    pair_mm_bias: dict,
+    pair_maxt_floor: Any,
+    gate_cache: dict,
+    usability_verdict: dict,
+    data: np.ndarray,
+    classes_y: np.ndarray,
+    pair_resident: Any,
+    vars_usage_counter: Any,
+    prospective_pairs: Any,
+    cols: list[str],
+    num_fs_steps: int,
+    prevalence_failed_synergy: Any,
 ) -> None:
     """The main loop of ``_score_prospective_pairs_part2`` for ``verbose < 2`` with ``_score_prospective_pairs_part1`` and ``record_pair_rejection`` inlined: every pair takes the branch the
     loop and ``_score_prospective_pairs_part1`` give it, the admitted pairs enter ``prospective_pairs`` in the same order with the same usage counts, and the rejections are recorded in the same
@@ -628,8 +791,11 @@ def _score_pairs_main_loop(
         gate_state = gate_get(pair)
         if gate_state is None:
             log_throttle(
-                logger, "fe_pair_gate_cache_miss", logging.WARNING,
-                "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it", pair,
+                logger,
+                "fe_pair_gate_cache_miss",
+                logging.WARNING,
+                "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it",
+                pair,
             )
             continue
         passes_prevalence, passes_maxt, is_synergy, prev_thresh, floor_cmp = gate_state
@@ -650,17 +816,37 @@ def _score_pairs_main_loop(
         else:
             cleared = bool(floor_cmp >= pair_maxt_floor)
             reject(
-                pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
+                pair,
+                "pair_partner_test" if cleared else "order2_maxt_floor",
+                floor_cmp,
+                pair_maxt_floor,
+                "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
             )
 
 
 def _score_pairs_from_prepass(
-    self: Any, prepass: dict, pair_mm_bias: dict, pair_maxt_floor: Any, usability_verdict: dict, cached_MIs: dict, data: np.ndarray, classes_y: np.ndarray, pair_resident: Any,
-    vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int, prevalence_failed_synergy: Any,
+    self: Any,
+    prepass: dict,
+    pair_mm_bias: dict,
+    pair_maxt_floor: Any,
+    usability_verdict: dict,
+    cached_MIs: dict,
+    data: np.ndarray,
+    classes_y: np.ndarray,
+    pair_resident: Any,
+    vars_usage_counter: Any,
+    prospective_pairs: Any,
+    cols: list[str],
+    num_fs_steps: int,
+    prevalence_failed_synergy: Any,
 ) -> None:
     """:func:`_score_pairs_main_loop` over the pre-pass's own walk: the eligible pairs come with their pair MI, their sum of operand MIs and their gate state in scan order, and the pairs with a
     zero sum of operand MIs with their scan positions, so the per-pair filter (length, checked set, numeric operands), the two marginal-MI lookups and the gate-cache lookup the loop repeated
     are gone. The two kinds are merged by scan position: the same decisions in the same order, the same usage counts, records and prevalence-failed entries."""
+    # bench-attempt-rejected (2026-12-11, 100000 x 1000 fit, 347000 eligible + 160000 zero-marginal pairs): a mask form took 2.48 s in the fit against this
+    #   loop's 2.01 s, and tied with it (1.5 s each) on a synthetic walk of the same size. It decided the branches over the gate arrays resolve_pair_gates_batch
+    #   computes before zipping them to tuples, walked only the admitted pairs, and built the rejection rows in one pass merged by scan position. The floor is
+    #   the ~500000 PairRejection records the ledger keeps (cap 500000): one Python tuple each, in either form.
     from .._fe_rejection_ledger import FE_REJECTION_LEDGER_CAP, PairRejection
 
     step = int(num_fs_steps)
@@ -707,7 +893,12 @@ def _score_pairs_from_prepass(
         if passes_prevalence and passes_maxt:
             admit(pair, pair_mi)
             continue
-        if perm_on and (not passes_prevalence) and passes_maxt and _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False):
+        if (
+            perm_on
+            and (not passes_prevalence)
+            and passes_maxt
+            and _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False)
+        ):
             admit(pair, pair_mi)
             continue
         if pair_mi > 0 and usability_on and verdict_get(pair, False):
@@ -719,7 +910,11 @@ def _score_pairs_from_prepass(
         else:
             cleared = bool(floor_cmp >= pair_maxt_floor)
             reject(
-                pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
+                pair,
+                "pair_partner_test" if cleared else "order2_maxt_floor",
+                floor_cmp,
+                pair_maxt_floor,
+                "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
             )
     while zi < zn:
         zero_marginal(zero[zi][1], zero[zi][2])
@@ -727,8 +922,23 @@ def _score_pairs_from_prepass(
 
 
 def _score_pairs_main_loop_arrays(
-    self: Any, sorted_pairs: dict, checked_pairs: set, numeric_vars: set, cached_MIs: dict, pair_mm_bias: dict, pair_maxt_floor: Any, gate_cache: dict, usability_verdict: dict,
-    data: np.ndarray, classes_y: np.ndarray, pair_resident: Any, vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int, prevalence_failed_synergy: Any,
+    self: Any,
+    sorted_pairs: dict,
+    checked_pairs: set,
+    numeric_vars: set,
+    cached_MIs: dict,
+    pair_mm_bias: dict,
+    pair_maxt_floor: Any,
+    gate_cache: dict,
+    usability_verdict: dict,
+    data: np.ndarray,
+    classes_y: np.ndarray,
+    pair_resident: Any,
+    vars_usage_counter: Any,
+    prospective_pairs: Any,
+    cols: list[str],
+    num_fs_steps: int,
+    prevalence_failed_synergy: Any,
 ) -> None:
     """:func:`_score_pairs_main_loop` in array form: the eligible pairs are filtered with numpy, the gate states and usability verdicts read with one comprehension each, every pair's branch
     decided with masks, and only the admitted pairs walked in order (their usage counts depend on the earlier admissions); the rejection records are built in one pass in scan order. The same
@@ -790,14 +1000,22 @@ def _score_pairs_main_loop_arrays(
         gate_state = gate_get(pair)
         if gate_state is None:
             log_throttle(
-                logger, "fe_pair_gate_cache_miss", logging.WARNING,
-                "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it", pair,
+                logger,
+                "fe_pair_gate_cache_miss",
+                logging.WARNING,
+                "MRMR FE: no pre-pass gate state for pair %s (the pre-pass and scoring filter chains disagree); skipping it",
+                pair,
             )
             continue
         passes_prevalence, passes_maxt, is_synergy, prev_thresh, floor_cmp = gate_state
         if passes_prevalence and passes_maxt:
             admitted.append(pos)
-        elif perm_on and (not passes_prevalence) and passes_maxt and _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False):
+        elif (
+            perm_on
+            and (not passes_prevalence)
+            and passes_maxt
+            and _pair_perm_null_admission(self, passes_prevalence, passes_maxt, pair, cached_MIs, data, classes_y, pair_resident, 0, False)
+        ):
             admitted.append(pos)
         elif pair_mi > 0 and usability_on and verdict_get(pair, False):
             admitted.append(pos)
@@ -807,7 +1025,15 @@ def _score_pairs_main_loop_arrays(
                 prevalence_failed_synergy[tuple(pair)] = float(pair_mi)
         else:
             cleared = bool(floor_cmp >= pair_maxt_floor)
-            rejects.append((pair, "pair_partner_test" if cleared else "order2_maxt_floor", floor_cmp, pair_maxt_floor, "weaker_operand_not_standing_out" if cleared else "below_maxt_floor"))
+            rejects.append(
+                (
+                    pair,
+                    "pair_partner_test" if cleared else "order2_maxt_floor",
+                    floor_cmp,
+                    pair_maxt_floor,
+                    "weaker_operand_not_standing_out" if cleared else "below_maxt_floor",
+                )
+            )
     for pos in admitted:
         pair = pairs[pos]
         a, b = pair
@@ -828,9 +1054,23 @@ def _score_pairs_main_loop_arrays(
 
 
 def _score_prospective_pairs_part1(
-    _gate_state: Any, self: Any, raw_vars_pair: Any, cached_MIs: dict, data: np.ndarray, classes_y: np.ndarray, _pair_resident: Any, verbose: int,
-    pair_mi: Any, _usability_verdict: Any, ind_elems_mi_sum: Any, vars_usage_counter: Any, prospective_pairs: Any, cols: list[str], num_fs_steps: int,
-    _prevalence_failed_synergy: Any, _pair_maxt_floor: Any,
+    _gate_state: Any,
+    self: Any,
+    raw_vars_pair: Any,
+    cached_MIs: dict,
+    data: np.ndarray,
+    classes_y: np.ndarray,
+    _pair_resident: Any,
+    verbose: int,
+    pair_mi: Any,
+    _usability_verdict: Any,
+    ind_elems_mi_sum: Any,
+    vars_usage_counter: Any,
+    prospective_pairs: Any,
+    cols: list[str],
+    num_fs_steps: int,
+    _prevalence_failed_synergy: Any,
+    _pair_maxt_floor: Any,
 ) -> tuple[Any, ...]:
     """Extracted block of ``score_prospective_pairs`` (part 1); returns the names the caller still uses."""
     var: Any = None
@@ -850,7 +1090,9 @@ def _score_prospective_pairs_part1(
     # resulting fused features HELP or HURT downstream is being decided by RMSE,
     # not assumed. ``fe_pair_perm_null_admission_enable`` (default False).
     _admit_via_perm = False
-    _admit_via_perm = _pair_perm_null_admission(self, _passes_prevalence, _passes_maxt, raw_vars_pair, cached_MIs, data, classes_y, _pair_resident, verbose, _admit_via_perm)
+    _admit_via_perm = _pair_perm_null_admission(
+        self, _passes_prevalence, _passes_maxt, raw_vars_pair, cached_MIs, data, classes_y, _pair_resident, verbose, _admit_via_perm
+    )
     # bench-attempt-rejected : the cheap proxy below (2-operand joint OLS R^2 of the
     # CONTINUOUS y on the BINNED operand codes) does NOT recover with_outliers at any threshold
     # (0.05/0.15/0.3 all leave the selection byte-identical to OFF). The signal is too diluted:
@@ -919,7 +1161,10 @@ def _score_prospective_pairs_part1(
         if verbose >= 2 and not _admit_via_perm:
             logger.info(
                 "Factors pair %s will be considered for Feature Engineering, %.4f->%.4f, rat=%.2f",
-                raw_vars_pair, ind_elems_mi_sum, pair_mi, uplift,
+                raw_vars_pair,
+                ind_elems_mi_sum,
+                pair_mi,
+                uplift,
             )
         prospective_pairs[(raw_vars_pair, pair_mi)] = vars_usage_counter[raw_vars_pair[0]] + vars_usage_counter[raw_vars_pair[1]]
         for var in raw_vars_pair:
@@ -930,7 +1175,16 @@ def _score_prospective_pairs_part1(
         # failed (prevalence first - it is the primary screen the session diagnoses).
         if not _passes_prevalence:
             # observed = joint MI; threshold = marginal-sum * prevalence bar.
-            _record_pair_rejection(self, raw_vars_pair, "marginal_pair_mi_prescreen", pair_mi, ind_elems_mi_sum * _prev_thresh, ("synergy_prevalence" if _is_synergy_pair else "prevalence_ratio"), int(num_fs_steps), cols)
+            _record_pair_rejection(
+                self,
+                raw_vars_pair,
+                "marginal_pair_mi_prescreen",
+                pair_mi,
+                ind_elems_mi_sum * _prev_thresh,
+                ("synergy_prevalence" if _is_synergy_pair else "prevalence_ratio"),
+                int(num_fs_steps),
+                cols,
+            )
             # SECOND-CHANCE RESCUE (see ``_prevalence_failed_synergy`` above):
             # a SYNERGY pair that cleared the order-2 maxT floor but only missed
             # the stricter raw-MI synergy ratio is handed to the auto-escalation,
@@ -953,8 +1207,19 @@ def _score_prospective_pairs_part1(
                 _prevalence_failed_synergy[tuple(raw_vars_pair)] = float(pair_mi)
         else:
             # prevalence passed but the MM-debiased joint MI missed the max-T floor.
-            _cleared_floor = bool(_pair_mi_floor_cmp >= _pair_maxt_floor)  # the joint MI cleared the floor: the partner test dropped the pair, and the ledger names that gate
-            _record_pair_rejection(self, raw_vars_pair, "pair_partner_test" if _cleared_floor else "order2_maxt_floor", _pair_mi_floor_cmp, _pair_maxt_floor, "weaker_operand_not_standing_out" if _cleared_floor else "below_maxt_floor", int(num_fs_steps), cols)
+            _cleared_floor = bool(
+                _pair_mi_floor_cmp >= _pair_maxt_floor
+            )  # the joint MI cleared the floor: the partner test dropped the pair, and the ledger names that gate
+            _record_pair_rejection(
+                self,
+                raw_vars_pair,
+                "pair_partner_test" if _cleared_floor else "order2_maxt_floor",
+                _pair_mi_floor_cmp,
+                _pair_maxt_floor,
+                "weaker_operand_not_standing_out" if _cleared_floor else "below_maxt_floor",
+                int(num_fs_steps),
+                cols,
+            )
     return _pair_mi_floor_cmp, var
 
 
@@ -967,6 +1232,7 @@ def _pair_perm_null_admission(self, _passes_prevalence, _passes_maxt, raw_vars_p
         try:
             from mlframe.feature_selection.filters._fe_cmi_redundancy_gate import _conditional_perm_null
             from mlframe.feature_selection.filters._mi_greedy_cmi_fe import _cmi_from_binned
+
             _ia, _ib = int(raw_vars_pair[0]), int(raw_vars_pair[1])
             if cached_MIs[(_ia,)] >= cached_MIs[(_ib,)]:
                 _anchor_i, _cand_i = _ia, _ib
@@ -990,7 +1256,9 @@ def _pair_perm_null_admission(self, _passes_prevalence, _passes_maxt, raw_vars_p
             _cand_dev = _resident_cand(_cand_codes) if _pair_resident else _cand_codes
             _cmi_obs = float(_cmi_from_binned(_cand_dev, _y_codes, _anchor_codes))
             _floor, _null_mean = _conditional_perm_null(
-                _cand_dev, _y_codes, _anchor_codes,
+                _cand_dev,
+                _y_codes,
+                _anchor_codes,
                 seed=int(getattr(self, "random_seed", 0) or 0) + 7919 * _ia + _ib,
             )
             _excess_frac = float(getattr(self, "fe_pair_perm_null_excess_frac", 0.05))
@@ -998,9 +1266,13 @@ def _pair_perm_null_admission(self, _passes_prevalence, _passes_maxt, raw_vars_p
                 _admit_via_perm = True
                 if verbose >= 2:
                     logger.info(
-                        "Factors pair %s ADMITTED via conditional-permutation null "
-                        "(CMI(%d|%d)=%.4f > floor %.4f, excess %.4f) -- data-driven prevalence.",
-                        raw_vars_pair, _cand_i, _anchor_i, _cmi_obs, _floor, _cmi_obs - _null_mean,
+                        "Factors pair %s ADMITTED via conditional-permutation null " "(CMI(%d|%d)=%.4f > floor %.4f, excess %.4f) -- data-driven prevalence.",
+                        raw_vars_pair,
+                        _cand_i,
+                        _anchor_i,
+                        _cmi_obs,
+                        _floor,
+                        _cmi_obs - _null_mean,
                     )
         except Exception as e:
             logger.warning("permutation-based admission check failed, not admitting via permutation: %s", e)
