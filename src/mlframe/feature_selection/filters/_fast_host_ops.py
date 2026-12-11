@@ -437,6 +437,34 @@ def _finite_columns_rowmajor(X: np.ndarray, out: np.ndarray) -> None:
                     out[j] = False
 
 
+@njit(nogil=True, cache=True)
+def _finite_any_all(x: np.ndarray) -> tuple:
+    """``(any finite, all finite)`` of a 1-D array in one pass, stopping once both are known."""
+    any_f = False
+    all_f = True
+    for i in range(x.shape[0]):
+        if np.isfinite(x[i]):
+            any_f = True
+            if not all_f:
+                break
+        else:
+            all_f = False
+            if any_f:
+                break
+    return any_f, all_f
+
+
+def finite_any_all(x: Any) -> "tuple[bool, bool]":
+    """``(np.isfinite(x).any(), np.isfinite(x).all())`` of a 1-D float array without the boolean temporary and without the interpreter lock (a column scan
+    per worker thread inside an edge pool); other dtypes take the numpy expression."""
+    a = np.asarray(x)
+    if a.ndim == 1 and a.dtype in (np.float32, np.float64) and a.size:
+        r = _finite_any_all(a)
+        return bool(r[0]), bool(r[1])
+    m = np.isfinite(a)
+    return bool(m.any()), bool(m.all())
+
+
 def finite_columns(X: Any) -> np.ndarray:
     """``np.isfinite(X).all(axis=0)`` for a 2-D array without the ``X``-sized boolean temporary (57 MB at 30000 x 2000 float32, made once per scorer thread by the batch scorers, which ran
     out of host RAM in the fit). Integer and boolean arrays are finite everywhere; other dtypes take the numpy expression."""

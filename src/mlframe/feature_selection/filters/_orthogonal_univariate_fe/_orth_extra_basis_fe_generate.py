@@ -210,6 +210,8 @@ def generate_extra_basis_features(
     leg_names: list = []  # fixed-grid Fourier legs registered by the scan, built together after it (``fill_fourier_legs``)
     leg_x: dict = {}
 
+    from mlframe.feature_selection.filters._fast_host_ops import finite_any_all
+
     def _one_column(col):
         """The extra-basis columns of one source column as ``(out_cols, meta)`` (own dictionaries, so columns can be scanned together), ``None`` once the wall-clock budget has passed."""
         out_cols: dict = {}
@@ -221,10 +223,10 @@ def generate_extra_basis_features(
         if col not in X.columns or not pd.api.types.is_numeric_dtype(X[col]):
             return {}, {}
         x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-        finite_mask = np.isfinite(x)
-        if not finite_mask.any():
+        any_finite, all_finite = finite_any_all(x)  # one compiled pass without the lock: the mask and its two reductions held it per column of the pool
+        if not any_finite:
             return {}, {}
-        if not finite_mask.all():
+        if not all_finite:
             # A Fourier/spline/chirp basis over a NaN-containing column is unsound: the nanmean-imputed basis becomes a MISSINGNESS PROXY (its binned
             # MI ties / beats the genuine missingness-FE columns and displaces them from MRMR selection) AND the recipe replay does not impute
             # (transform() emits all-NaN). Skip; the missingness signal belongs to the dedicated missingness-FE family.

@@ -56,3 +56,15 @@ def test_tail_dependence_blocks_equal_one_call():
     y = (X[:, 0] + rng.standard_normal(800)).astype(np.float32)
     got = A._batch_one_scorer("tail_dep", X, y, nbins=10, random_state=0, n_neighbors=3, copula_n_bins=10, dcor_n_sample=100, call=None)
     np.testing.assert_array_equal(got, tail_dependence_columns(np.ascontiguousarray(X.T), y))
+
+
+def test_finite_any_all_equals_the_numpy_form():
+    """``finite_any_all`` equals ``(isfinite.any(), isfinite.all())`` for float32/float64 columns with and without non-finite entries, and other dtypes."""
+    import numpy as np
+
+    from mlframe.feature_selection.filters._fast_host_ops import finite_any_all
+
+    cases = [np.arange(5.0), np.array([np.nan, 1.0]), np.array([1.0, np.inf, 2.0], dtype=np.float32), np.full(4, np.nan), np.array([np.nan, -np.inf]), np.arange(3), np.array([], dtype=float)]
+    for x in cases:
+        m = np.isfinite(x)
+        assert finite_any_all(x) == (bool(m.any()), bool(m.all())), x
