@@ -593,6 +593,11 @@ def quantile_bin_block_radix(v: np.ndarray, n_bins: int, codes: np.ndarray, two_
 def quantile_bin_block_fast(v: np.ndarray, n_bins: int, codes: np.ndarray, two_class: bool = True) -> None:
     """:func:`quantile_bin_block` through the radix route for a float32 block of at least ``_RADIX_SORT_MIN_SIZE`` values a column (``MLFRAME_QBIN_RADIX=0`` keeps the quickselect kernel), the same codes."""
     if v.dtype == np.float32 and v.ndim == 2 and v.shape[1] >= _RADIX_SORT_MIN_SIZE and os.environ.get("MLFRAME_QBIN_RADIX", "1").strip() != "0":
+        if codes.dtype == np.int16 and codes.shape == v.shape:
+            from ._quantile_bin_gpu import quantile_bin_block_auto
+
+            quantile_bin_block_auto(v, n_bins, codes, two_class)  # the device sort and count, or this radix kernel, as the cache picks for the row count (the same codes)
+            return
         quantile_bin_block_radix(v, n_bins, codes, two_class)
         return
     from .._numba_utils import quantile_bin_block

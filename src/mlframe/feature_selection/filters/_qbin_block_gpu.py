@@ -29,11 +29,13 @@ _COMPARE_COLUMNS = 16
 _SORT_BYTES_PER_ROW_COLUMN = 24
 
 
-def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool = False) -> "Any":
-    """Resident int64 codes ``(k, n)`` of the rows of the resident float matrix ``xd`` ``(k, n)`` (one column per row, contiguous); row ``j`` equals ``_sync_free_qbin_codes(cp, xd[j], nbins)``."""
+def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool = False, two_class: bool = True) -> "Any":
+    """Resident int64 codes ``(k, n)`` of the rows of the resident float matrix ``xd`` ``(k, n)`` (one column per row, contiguous); row ``j`` equals ``_sync_free_qbin_codes(cp, xd[j], nbins)``.
+    ``two_class=False`` gives a column with at most two distinct edges the single code 0 (the host kernel's rule with ``two_class=False``) instead of the threshold at its upper edge."""
     k, n = int(xd.shape[0]), int(xd.shape[1])
-    qs = cp.linspace(0.0, 100.0, int(nbins) + 1)
-    pos = qs / 100.0 * (n - 1)
+    # the quantiles as np.quantile's reference forms them (linspace(0, 1) is i * step): linspace(0, 100) / 100 rounds 1/3 and 2/3 differently and moved some edges
+    qs = cp.linspace(0.0, 1.0, int(nbins) + 1)
+    pos = qs * (n - 1)
     lo = cp.floor(pos).astype(cp.int64)
     hi = cp.minimum(lo + 1, n - 1)
     frac = (pos - lo)[None, :]
@@ -55,6 +57,8 @@ def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool =
     emax = e[:, -1:]
     has_interior = cp.any((e > emin) & (e < emax), axis=1, keepdims=True)
     excl = (e == emin) | dup | (has_interior & (e == emax))
+    if not two_class:  # no edge strictly inside: one class, every edge excluded
+        excl = excl | ~has_interior
     kept = cp.where(excl, cp.inf, e)
     out = cp.empty((k, n), dtype=cp.int64)
     if kept.dtype == cp.float64 and xd.dtype in (cp.float32, cp.float64):  # Intentional float64: the quantile-bin block kernel reads float32 or float64 columns
@@ -71,7 +75,7 @@ def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool =
 
 
 def _order_statistics_rows(cp, xd, n: int, nbins: int):
-    """``(xs[:, lo], xs[:, hi])`` of the row-sorted ``xd`` ``(k, n)`` for the quantile positions of ``linspace(0, 100, nbins + 1)``, selected by the radix kernels
+    """``(xs[:, lo], xs[:, hi])`` of the row-sorted ``xd`` ``(k, n)`` for the quantile positions of ``linspace(0, 1, nbins + 1)``, selected by the radix kernels
     (the values a sort would put there, in the input dtype) instead of sorting every row; ``None`` when the select does not apply (the caller sorts).
     The ranks are formed on the host with the device expression's formula, so no value is read back; ``MLFRAME_QBIN_BLOCK_RADIX=0`` keeps the sort."""
     import os
@@ -81,7 +85,7 @@ def _order_statistics_rows(cp, xd, n: int, nbins: int):
     try:
         from ._gpu_resident_select_kernels import _RADIX_SELECT_MAXR, _RADIX_STATIC_SHARED_BYTES, _get_radix_select_f32_dispatch, _get_radix_select_kernel, _resolve_radix_threads
 
-        pos = np.linspace(0.0, 100.0, nbins + 1) / 100.0 * (n - 1)
+        pos = np.linspace(0.0, 1.0, nbins + 1) * (n - 1)  # the same positions as the device expression above
         lo = np.floor(pos).astype(np.int64)
         hi = np.minimum(lo + 1, n - 1)
         uniq = np.unique(np.concatenate([lo, hi]))
