@@ -612,10 +612,21 @@ jobs:
       - name: Install contributor tooling not declarable in [dev]
         run: uv pip install --system -r requirements-dev.txt
 
+      # The ruff config the test_meta ratchets run is `extend`ed from $PY_CI_SHARED_DIR/configs/ruff-base.toml, which
+      # lives in a py-ci-shared checkout, not in the installed package. Without it ruff exits 2 on every C901 check.
+      - name: Check out py-ci-shared (shared ruff config)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: fingoldo/py-ci-shared
+          ref: 5601d414e0c919a6a25ffde050eee9a7882b265a  # v1.23.24  # pragma: allowlist secret
+          path: py-ci-shared
+          persist-credentials: false
+
       - name: Run tests/test_meta
         env:
           PYTHONUNBUFFERED: "1"
           MLFRAME_FAST: "1"
+          PY_CI_SHARED_DIR: ${{ github.workspace }}/py-ci-shared
         run: |
           pytest tests/test_meta \
             -m "not slow and not gpu and not multigpu" \

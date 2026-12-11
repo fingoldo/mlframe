@@ -292,7 +292,8 @@ class TestGetPandasViewOfPolarsDF:
         )
         pd_df = get_pandas_view_of_polars_df(pl_df)
         assert pd.api.types.is_integer_dtype(pd_df["c"].cat.codes.dtype)
-        assert pd_df["c"].cat.codes.tolist() == [0, 1, 2]
+        # The physical codes of a polars Categorical follow the process-wide string cache (earlier tests in the same process register strings first), so only the decoded values are stable.
+        assert pd_df["c"].tolist() == ["a", "b", "c"]
 
     def test_categorical_with_nulls_becomes_nan(self):
         """A polars Categorical containing nulls round-trips into a pandas
