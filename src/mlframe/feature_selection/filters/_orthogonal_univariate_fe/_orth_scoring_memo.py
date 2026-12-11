@@ -13,6 +13,7 @@ scope of one ``MRMR.fit()`` via :func:`orth_scoring_memo_scope`. Every helper he
 (identical result, same underlying call) when no scope is active, so behavior outside an active scope is
 byte-for-byte unchanged.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -30,6 +31,7 @@ from numpy.typing import DTypeLike
 _SCORING_MEMO: dict = {"cache": None, "depth": 0}
 _SCORING_MEMO_LOCK = threading.Lock()
 
+
 @contextlib.contextmanager
 def orth_scoring_memo_scope() -> Iterator[None]:
     """Enable the fit-scoped raw-MI-baseline / corr-matrix memo for one ``MRMR.fit()`` call, then clear
@@ -46,6 +48,7 @@ def orth_scoring_memo_scope() -> Iterator[None]:
             if _SCORING_MEMO["depth"] == 0:
                 _SCORING_MEMO["cache"] = None  # the outermost scope clears; an inner or concurrent one reuses the table
 
+
 def _col_hash(X: pd.DataFrame, c: str) -> tuple:
     """Content-hash key for one column, double precision-normalized so two callers casting to different dtypes
     for OTHER purposes still key identically here (the actual computation below still uses each caller's
@@ -53,11 +56,18 @@ def _col_hash(X: pd.DataFrame, c: str) -> tuple:
     from .._fe_resident_operands import _content_hash
 
     # Intentional float64: the content-hash key must be identical for every caller dtype, so the key is normalised to f64 here.
-    arr = np.ascontiguousarray(np.asarray(X[c].to_numpy(), dtype=np.float64))  # Intentional float64: the content key must not collapse columns that differ below float32 precision
+    arr = np.ascontiguousarray(
+        np.asarray(X[c].to_numpy(), dtype=np.float64)
+    )  # Intentional float64: the content key must not collapse columns that differ below float32 precision
     return (str(c), arr.shape, _content_hash(arr))
 
+
 def cached_raw_mi_baseline(
-    cols: Sequence[str], raw_mat: np.ndarray, y_int: np.ndarray, *, nbins: int,
+    cols: Sequence[str],
+    raw_mat: np.ndarray,
+    y_int: np.ndarray,
+    *,
+    nbins: int,
 ) -> dict[str, float]:
     """Return ``{col: MI(col; y_int)}`` for the caller's OWN already-built ``(n, len(cols))`` matrix
     ``raw_mat`` (columns aligned 1:1 with ``cols``), computed via ONE ``_mi_classif_batch`` call.
@@ -111,6 +121,7 @@ def cached_raw_mi_baseline(
             _memo[keys[c]] = fv
     return result
 
+
 def shared_raw_mi_baseline(cols: Sequence[str], raw_mat: np.ndarray, y_int: np.ndarray, *, nbins: int) -> dict[str, float]:
     """:func:`cached_raw_mi_baseline` for the variants that joined the shared memos (jmim, cmim); a plain batch under ``MLFRAME_ORTH_SHARED_MEMO=0``."""
     from ._orth_mi_backends import _mi_classif_batch
@@ -128,7 +139,8 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
     from its own ``RandomState(random_state)``, so a column's value depends on its content alone), remembered per column within an active :func:`orth_scoring_memo_scope`.
 
     The KSG gate and the ensemble scorer compute the same columns (the raw columns and the engineered pool) with the same ``k`` and seed; with the memo the second is a lookup.
-    The key normalises the column to double precision, so a single- and a double-precision copy of the same values share an entry (the kernel widens to double either way)."""
+    The key normalises the column to double precision, so a single- and a double-precision copy of the same values share an entry (the kernel widens to double either way).
+    """
     from .._fe_frame_device_store import select_columns
     from .._ksg_cd_fast import ksg_mi_discrete_target_columns
 
@@ -141,10 +153,12 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
     y_hash = _content_hash(np.ascontiguousarray(np.asarray(y_codes, dtype=np.int64)))
     out = np.empty(X.shape[1], dtype=np.float64)  # Intentional float64: MI output vector of the scorers
     keys, missing = [], []
-    for j in range(X.shape[1]):
-        col = np.ascontiguousarray(X[:, j], dtype=np.float64)  # Intentional float64: the content key of a float32 and a float64 copy of the same values must be the same
-        key = ("ksg_col", col.shape, _content_hash(col), y_hash, int(n_neighbors), int(random_state))
-        keys.append(key)
+    shape = (int(X.shape[0]),)
+    for _j0, rows in _column_blocks(X):
+        # Intentional float64: the content key of a float32 and a float64 copy of the same values must be the same
+        wide = rows if rows.dtype == np.float64 else rows.astype(np.float64)
+        keys.extend(("ksg_col", shape, _content_hash(wide[r]), y_hash, int(n_neighbors), int(random_state)) for r in range(wide.shape[0]))
+    for j, key in enumerate(keys):
         hit = _memo.get(key)
         if hit is None:
             missing.append(j)
@@ -174,9 +188,26 @@ def _shared_memo() -> "dict | None":
     return cast(dict, memo)
 
 
-_HASH_BLOCK_COLS = 64  # columns hashed per transposed block: 64 x 30000 float32 is 7.7 MB, where one transposed copy of the whole matrix was 229 MB per scorer thread
-_COLUMN_HASHES: "list[tuple]" = []  # [(weak reference to a matrix, its layout key, its column hashes)]: the scorers of one batch hash the same matrix; a dead matrix never matches, so a new one at its address is hashed afresh
+_HASH_BLOCK_COLS = (
+    64  # columns hashed per transposed block: 64 x 30000 float32 is 7.7 MB, where one transposed copy of the whole matrix was 229 MB per scorer thread
+)
+_COLUMN_HASHES: "list[tuple]" = (
+    []
+)  # [(weak reference to a matrix, its layout key, its column hashes)]: the scorers of one batch hash the same matrix; a dead matrix never matches, so a new one at its address is hashed afresh
 _COLUMN_HASHES_LOCK = threading.Lock()
+
+
+def _column_blocks(X: np.ndarray) -> "Iterator[tuple[int, np.ndarray]]":
+    """``(j0, rows)`` over blocks of ``_HASH_BLOCK_COLS`` columns of the 2-D ``X``, ``rows`` holding the block's columns as C-contiguous rows (the same bytes as ``np.ascontiguousarray(X[:, j])``).
+
+    A row-major matrix is transposed by the tiled transpose: numpy's strided copy of ``X[:, j0:j1].T`` was 0.7 s per 30000 x 2000 float32 matrix inside the fit (a cache line used per element), the
+    tiled copy shares each line among 16 neighbouring columns. A column-major matrix needs no copy."""
+    from .._fast_host_ops import rows_of_columns
+
+    tiled = bool(X.flags.c_contiguous) and X.shape[1] > 1
+    for j0 in range(0, X.shape[1], _HASH_BLOCK_COLS):
+        j1 = min(X.shape[1], j0 + _HASH_BLOCK_COLS)
+        yield j0, (rows_of_columns([X[:, j] for j in range(j0, j1)]) if tiled else np.ascontiguousarray(X[:, j0:j1].T))
 
 
 def _column_hashes(X: np.ndarray) -> list:
@@ -189,8 +220,7 @@ def _column_hashes(X: np.ndarray) -> list:
             if key == layout and ref() is X:
                 return hashes
     hashes = []
-    for j0 in range(0, X.shape[1], _HASH_BLOCK_COLS):
-        rows = np.ascontiguousarray(X[:, j0 : j0 + _HASH_BLOCK_COLS].T)
+    for _j0, rows in _column_blocks(X):
         hashes.extend(_content_hash(rows[r]) for r in range(rows.shape[0]))
     with _COLUMN_HASHES_LOCK:
         _COLUMN_HASHES.insert(0, (weakref.ref(X), layout, hashes))
@@ -271,7 +301,10 @@ def cached_column_values(X: np.ndarray, y: np.ndarray, *, scorer: str, params: t
 
 
 def cached_dense_finite_corr_matrix(
-    X: pd.DataFrame, cols: Optional[Sequence[str]], *, dtype: DTypeLike,
+    X: pd.DataFrame,
+    cols: Optional[Sequence[str]],
+    *,
+    dtype: DTypeLike,
 ) -> tuple[list[str], np.ndarray]:
     """Dense NaN-mean-filled Pearson ``|corr|`` matrix over ``cols`` (``None`` = all numeric columns of
     ``X``), dropping constant / all-NaN columns - the shared build both
