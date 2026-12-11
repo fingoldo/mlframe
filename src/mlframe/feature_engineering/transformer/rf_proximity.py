@@ -114,6 +114,8 @@ def _topk_proximity(S_query: sp.csr_matrix, S_bank: sp.csr_matrix, k: int) -> tu
         part_idx = np.argpartition(sim_dense, kth=n_bank - k, axis=1)[:, n_bank - k :]  # (block, k)
         # kind="stable" keeps the neighbour order deterministic among tied similarities (RF proximities are quantised co-occurrence ratios, so ties are common).
         row_idx = np.arange(hi - lo)[:, None]
+        # Ascending ids before the stable sort: tied similarities then come back in id order whatever order this platform's argpartition left them in.
+        part_idx = np.sort(part_idx, axis=1)
         part_sims = sim_dense[row_idx, part_idx]
         sort_idx = np.argsort(-part_sims, axis=1, kind="stable")
         topk_ids[lo:hi] = part_idx[row_idx, sort_idx]

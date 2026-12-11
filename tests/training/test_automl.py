@@ -572,7 +572,7 @@ class TestAutoMLConfig:
         assert config.lama_fit_params is None
         assert config.automl_verbose == 1
         assert config.automl_show_fi is True
-        assert config.automl_target_label == "target"
+        assert config.automl_target_label is None  # None -> the target_name of the run
 
     def test_custom_values(self):
         """Test custom configuration values."""

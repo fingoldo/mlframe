@@ -469,9 +469,9 @@ def test_rf_proximity_topk_sort_is_stable() -> None:
         excluded = np.setdiff1d(np.arange(50), ids[row])
         assert sims[row].min() >= sim_dense[row, excluded].max()
         assert len(np.unique(sims[row])) < k
-        partition = np.argpartition(-sim_dense, kth=k - 1, axis=1)[row, :k]
-        expected = partition[np.argsort(-sim_dense[row, partition], kind="stable")]
-        np.testing.assert_array_equal(ids[row], expected)
+        # ties come back in ascending id order, whichever tied rows this platform's argpartition kept at the k-th place
+        expected = np.lexsort((ids[row], -sim_dense[row, ids[row]]))
+        np.testing.assert_array_equal(np.arange(k), expected)
 
 
 def test_fca_closed_concepts_topk_uses_content_tiebreak() -> None:

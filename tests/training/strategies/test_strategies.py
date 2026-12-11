@@ -404,7 +404,8 @@ class TestPipelineCache:
 
     def test_multiple_keys(self):
         """Test cache with multiple keys."""
-        cache = PipelineCache()
+        # explicit budget: the default is a share of the RAM free above a 16 GB floor, which is 0 on a small CI runner and then keeps only the newest key
+        cache = PipelineCache(bytes_limit=1 << 30)
 
         train1, val1, test1 = MagicMock(), MagicMock(), MagicMock()
         train2, val2, test2 = MagicMock(), MagicMock(), MagicMock()

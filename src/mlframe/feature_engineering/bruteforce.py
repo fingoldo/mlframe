@@ -362,6 +362,8 @@ def run_pysr_feature_engineering(
 
     _bytes_limit = _pysr_bytes_limit()
 
+    if not isinstance(df, (pl.DataFrame, pd.DataFrame)):
+        raise TypeError(f"Input must be a pandas or polars DataFrame, got {type(df).__name__}.")
     if target_col not in df.columns:
         raise ValueError(f"Target column {target_col!r} not found in dataframe.")
     # target_col / drop_columns are given in the caller's spelling; translate them through the same sanitise + reserved-prefix mapping as the frame.
