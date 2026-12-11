@@ -46,16 +46,20 @@ def test_values_are_the_ones_the_screen_held(fitted):
     done = cs.dropna(subset=["mi_confident"])
     assert len(done) > 0 and done["mi_confidence"].between(0.0, 1.0).all()
     assert cs["in_output"].dtype == bool
-    assert bool(cs.loc[cs["column"] == "x2", "in_output"].iloc[0])
+    # the fate is joined by name: a column is in_output exactly when the finished output names it. Raw x2 itself is not asserted: under the default
+    # redundancy_policy='drop' the output carries it inside add(x2, x0*x1) and x2__round_0p01, and the covered raw operand is dropped
+    out_names = {str(c) for c in m.get_feature_names_out()}
+    assert cs["in_output"].tolist() == [str(c) in out_names for c in cs["column"]]
+    assert cs["in_output"].any()
 
 
 def test_fit_meta_describes_the_target_and_the_gate(fitted):
-    """The fit-level context: rows, classes, the entropy of the target (ln 2 for a balanced binary one), the strategy and the relevance gate."""
+    """The fit-level context: rows, classes, the entropy of the target (ln 2 for a balanced binary one), the strategy (the quantile scheme's default rule, sturges) and the relevance gate."""
     m, X = fitted
     meta = m.fit_meta_
     assert meta["n_rows"] == len(X) and meta["n_classes_y"] == 2 and meta["n_columns"] == len(m.column_stats_)
     assert meta["target_entropy"] == pytest.approx(np.log(2.0), abs=1e-2)
-    assert (meta["binning_scheme"], meta["nbins_rule"], meta["nbins_cap"]) == ("quantile", "rice_capped", 48) and meta["effective_min_relevance_gain"] > 0.0
+    assert (meta["binning_scheme"], meta["nbins_rule"], meta["nbins_cap"]) == ("quantile", "sturges", 48) and meta["effective_min_relevance_gain"] > 0.0
     assert sum(meta["class_frequencies"]) == pytest.approx(1.0)
 
 
