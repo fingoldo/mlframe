@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from py_ci_shared.code_audit_meta import assert_no_new_code_audit_findings
 
 import mlframe
@@ -36,6 +37,8 @@ _BASELINE_PATH = Path(__file__).resolve().parent / "_code_audit_baseline.json"
 _EXCLUDE_DIRS = frozenset({"legacy", "benchmarks", "profiling", "_benchmarks"})
 
 
+# On a host with little free memory py_ci_shared runs the scanners one after another in this process: 1467 s measured at 2 GiB free, against 302 s with a pool.
+@pytest.mark.timeout(3600)
 def test_no_new_code_audit_findings(request):
     """Fail only on NEW pyutilz.dev.code_audit findings vs the committed baseline."""
     # Accepted structural matches (no duplicated logic): _pairs_emit.py parent functions call their own extracted parts and
