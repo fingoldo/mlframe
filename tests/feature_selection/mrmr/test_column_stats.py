@@ -11,7 +11,7 @@ import pytest
 
 from mlframe.feature_selection.filters.mrmr import MRMR
 
-EXPECTED_COLUMNS = ["column", "position", "is_engineered", "nbins", "mi_with_target", "mi_confident", "mi_confidence", "entropy", "su", "added_by_emit_both", "origin", "in_output", "support_rank", "mrmr_gain", "dropped_by"]
+EXPECTED_COLUMNS = ["column", "position", "is_engineered", "nbins", "mi_with_target", "mi_confident", "mi_confidence", "entropy", "su", "added_by_emit_both", "fe_step", "origin", "in_output", "support_rank", "mrmr_gain", "dropped_by"]
 
 
 @pytest.fixture(scope="module")

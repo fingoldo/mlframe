@@ -146,13 +146,19 @@ def record_column_stats(self: Any, cols: Any, nbins: Any, cached_MIs: Any, scree
 
 
 def join_provenance(self: Any) -> None:
-    """Add the selection fate of every column to ``column_stats_`` (``origin``, ``in_output``, ``support_rank``, ``mrmr_gain``, ``dropped_by`` of ``fe_provenance_``, matched by feature name).
-    Columns the provenance does not list keep NaN / None. Never raises."""
+    """Add the selection fate of every column to ``column_stats_`` (``origin``, ``in_output``, ``support_rank``, ``mrmr_gain``, ``dropped_by`` of ``fe_provenance_``, matched by feature name),
+    and the FE step that produced each engineered column (``fe_step``). Columns the provenance does not list keep NaN / None. Never raises."""
     try:
         stats = getattr(self, "column_stats_", None)
         if stats is not None:
             added = set(getattr(self, "emit_both_added_", None) or ())
             stats["added_by_emit_both"] = stats["column"].isin(added)  # True: the raw column is in the output only because redundancy_policy='emit_both' re-attached it as an operand of a selected recipe
+            from ._fe_group_counts import fe_step_of
+
+            step_of = fe_step_of(self)
+            eng = stats["is_engineered"].astype(bool) if "is_engineered" in stats.columns else pd.Series(True, index=stats.index)
+            # the FE step that produced every engineered candidate (0: the cascades, k: the k-th FE step); empty for raw columns and for columns added after the FE loop
+            stats["fe_step"] = stats["column"].astype(str).map(step_of).where(eng).astype("Int64")
         prov = getattr(self, "fe_provenance_", None)
         if stats is None or prov is None or not len(prov):
             return

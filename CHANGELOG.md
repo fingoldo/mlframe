@@ -11,6 +11,7 @@ history.
 
 ## [Unreleased]
 
+- `fe_provenance_` gains `fe_step` and `fe_stage`, and `column_stats_` gains `fe_step`: the FE step that produced each engineered column (0 for the cascades before the first step, k for the k-th of `fe_max_steps`). `fe_stage` is `raw`, `cascade`, `fe_step`, or `post_steps` for a column the support passes add after the FE loop (unary credit, retentions); `post_steps` rows have no step.
 - With `NUMBA_DISABLE_JIT=1` the hot kernels now have NumPy twins (permuted pair MI, pair-gate column fingerprints, v3 observed-MI column pass, tiled transposes, family-wise counts and bitsets, Fisher-Yates permutation block), bit-equal to the loops, so the interpreter run of the numba CI tests finishes inside the hang watchdog. `_finite_std` accumulates in float64 for float32 columns; `_get_radix_select_f32_dispatch` no longer raises `UnboundLocalError` when the bsearch kernel fails to compile.
 
 - `MRMR(screen_fdr_null_permutations=...)` sets the number of target shuffles of the screen's family-wise permutation-null gain floor (default 999, unchanged; 0 disables the floor). Each shuffle of a supervised binning re-bins the whole candidate pool, so a small value bounds the cost of a fit that only exercises the wiring of a stage; the grouped_delta / lagged_diff coverage sensor now runs in 45 s instead of 454 s with it and with a fit budget that cannot expire.

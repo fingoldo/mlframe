@@ -203,6 +203,8 @@ _PROV_COLUMNS = (
     "support_rank",
     "in_output",
     "dropped_by",
+    "fe_step",
+    "fe_stage",
 )
 
 

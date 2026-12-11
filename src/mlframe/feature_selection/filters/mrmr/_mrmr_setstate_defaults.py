@@ -282,6 +282,9 @@ _SETSTATE_LEGACY_DEFAULTS = {
     "fit_meta_": None,
     "_fe_emitted_by_group_": None,
     "_fe_step_counts_acc_": None,
+    # {column name: FE step that produced it} of the last fit (0: the cascades, k: the k-th FE step); fe_provenance_.fe_step / column_stats_.fe_step read it. None on a legacy pickle: the columns stay empty.
+    "_fe_step_of_name_": None,
+    "_fe_cascade_names_": None,
     # The process-global family-wall ledger at the start of the last fit; fe_family_wall_ is the difference at its end. None on a legacy pickle, read as an empty ledger.
     "_fe_family_wall_pre_": None,
     # Planned and realized wall time of the FE stage plans of the last fit ({group: report}); a fit starts it as {}, so an empty dict is the legacy value.

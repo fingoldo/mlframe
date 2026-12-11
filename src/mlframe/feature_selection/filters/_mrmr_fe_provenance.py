@@ -250,6 +250,8 @@ _PROVENANCE_COLUMNS: tuple[str, ...] = (
     "support_rank",
     "in_output",
     "dropped_by",
+    "fe_step",
+    "fe_stage",
 )
 
 
@@ -497,6 +499,9 @@ def compute_fe_provenance(mrmr_self: Any) -> pd.DataFrame:
     _rank_index = _greedy_rank_index(predictors)
 
     in_output, last_gate = _output_membership(mrmr_self)
+    from ._fe_group_counts import fe_step_of
+
+    step_of = fe_step_of(mrmr_self)
     rows = []
     for name in final_names:
         rank = _rank_index.get(simplify_fe_name(str(name)), -1)
@@ -527,13 +532,29 @@ def compute_fe_provenance(mrmr_self: Any) -> pd.DataFrame:
                 "support_rank": int(rank),
                 "in_output": (None if in_output is None else str(name) in in_output),
                 "dropped_by": ("" if in_output is None or str(name) in in_output else last_gate.get(str(name), "")),
+                **_step_fields(origin, str(name), step_of),
             }
         )
 
     if not rows:
         return empty
     df = pd.DataFrame(rows, columns=columns)
+    df["fe_step"] = df["fe_step"].astype("Int64")
     return df
+
+
+def _step_fields(origin: str, name: str, step_of: "dict[str, int]") -> dict:
+    """``fe_step`` / ``fe_stage`` of one provenance row: the FE step that produced the engineered column (0: the cascades before the first FE step, k: the k-th FE
+    step) and its stage (``raw``, ``cascade``, ``fe_step``, or ``post_steps`` for a column the support passes after the FE loop added: the unary credit, the
+    retentions, the rescues). Both stay empty when the fit recorded no steps (an estimator fitted before the record existed)."""
+    if origin == "raw":
+        return {"fe_step": None, "fe_stage": "raw"}
+    if not step_of:
+        return {"fe_step": None, "fe_stage": ""}
+    st = step_of.get(name)
+    if st is None:
+        return {"fe_step": None, "fe_stage": "post_steps"}
+    return {"fe_step": int(st), "fe_stage": "cascade" if st == 0 else "fe_step"}
 
 
 def populate_fe_provenance(mrmr_self: Any) -> None:

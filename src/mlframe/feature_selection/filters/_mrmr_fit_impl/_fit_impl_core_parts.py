@@ -83,6 +83,9 @@ def _fit_impl_part9(_ret_fit_impl_part7: Any, self: Any, y: pd.DataFrame | pd.Se
 
         # the surrogate seeder's LightGBM fits start now, beside the first screening, not at the FE step's entry (where their result is already needed)
         prefetch_surrogate_seeds_early(self, data=data, cols=cols, X=X, target_indices=target_indices, categorical_vars=categorical_vars, nbins=nbins, dtype=dtype)
+    from mlframe.feature_selection.filters._fe_group_counts import note_round_columns, reset_fe_steps
+
+    reset_fe_steps(self)  # the FE step of every engineered column: 0 for the cascades' columns, k for those the k-th FE step appended (fe_provenance_.fe_step)
     while True:
         n_recommended_features = 0
         _persisted_dcd_state, selected_vars, predictors, cached_MIs, cached_confident_MIs, classes_y, classes_y_safe, freqs_y, _dcd_state, _attach_dcd_results, _persisted_screen_caches = _fit_impl_part4(
@@ -92,6 +95,7 @@ def _fit_impl_part9(_ret_fit_impl_part7: Any, self: Any, y: pd.DataFrame | pd.Se
         )
 
         cols, data, nbins = _attach_dcd_results(self, _dcd_state, X, data, cols, nbins)
+        note_round_columns(self, cols, num_fs_steps)
 
         # MEMORY: prune fit-time ``_engineered_continuous_`` scratch for engineered columns that did not
         # survive THIS round's screen - see ``_prune_engineered_continuous_store`` docstring for why this
