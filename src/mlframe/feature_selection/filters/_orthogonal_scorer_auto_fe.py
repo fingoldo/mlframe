@@ -55,6 +55,7 @@ Layer 21; only the SCORING (and therefore the selection) changes.
 NOT wired into ``MRMR.fit`` by default - opt-in via
 ``fe_hybrid_orth_auto_scorer_enable=True``.
 """
+
 from __future__ import annotations
 
 from ._basis_name_codes import BASIS_NAME_CODES, CODE_TO_BASIS, source_of_engineered_name, split_engineered_name
@@ -106,7 +107,10 @@ __all__ = [
 #   already-low-ranked columns so a single scorer with a strong top-1
 #   does not get drowned by three scorers agreeing on a tail column.
 ENSEMBLE_AGGREGATORS = (
-    "mean_rank", "borda_count", "reciprocal_rank", "mutual_top_k",
+    "mean_rank",
+    "borda_count",
+    "reciprocal_rank",
+    "mutual_top_k",
 )
 
 # Layer 82: MUTUAL-RANK fusion aggregators. The "mutual_top_k"
@@ -138,6 +142,7 @@ MUTUAL_RANK_AGGREGATORS = ("mutual_top_k",)
 #   any single column AND the bootstrap-LCB-pick is unstable across
 #   seeds. Rank fusion averages the noise out and the consensus rank
 #   stabilises faster than the per-column-winner identity.
+
 
 def _plugin_target(y_arr: np.ndarray) -> np.ndarray:
     """The target the plug-in MI batch reads: a non-integer target of at most 32 distinct values becomes dense class codes."""
@@ -181,8 +186,11 @@ def _shared_column_values(scorer, Xmat, y_arr, params, batch):
     return cached_column_values(c_contiguous(Xmat), y_arr, scorer=scorer, params=params, batch=batch)
 
 
-def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copula_n_bins, dcor_n_sample, call):
-    """Scores of the batchable scorer ``s`` for every column of ``Xmat`` in one call (``call`` is the per-column dispatcher the non-finite KSG case falls back to)."""
+def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copula_n_bins, dcor_n_sample, call, device_block=None):
+    """Scores of the batchable scorer ``s`` for every column of ``Xmat`` in one call (``call`` is the per-column dispatcher the non-finite KSG case falls back to).
+
+    ``device_block``: the same columns as one resident ``(K, n)`` criterion-dtype block (:func:`_scorer_device_block`), read in place by the xi, copula MI and tail-dependence device twins when
+    their tuner picks the device; without it those scorers run on the host."""
     if s == "plug_in":
         from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -192,17 +200,21 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         from ._orthogonal_copula_mi_fe import _copula_mi_batch
 
         # Intentional float64: copula MI batch scores kept as an f64 accumulator vector
-        return np.asarray(_copula_mi_batch(Xmat, y_arr, n_bins=int(copula_n_bins)), dtype=np.float64)
+        return np.asarray(_copula_mi_batch(Xmat, y_arr, n_bins=int(copula_n_bins), device_block=device_block), dtype=np.float64)
     elif s == "xi":
         from ._orthogonal_xi_fe import xi_correlation_batch
 
-        return xi_correlation_batch(Xmat, y_arr, random_state=int(random_state))
+        return xi_correlation_batch(Xmat, y_arr, random_state=int(random_state), device_block=device_block)
     elif s == "dcor":
         from ._orthogonal_dcor_fe import _dcor_batch
 
         # dCor shares one subsample index set across columns (same seed), so the batch equals each per-column call bit for bit (and the per-column memo is exact).
         return _shared_column_values(
-            "dcor", Xmat, y_arr, (int(dcor_n_sample), int(random_state)), lambda m: _dcor_batch(m, y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state))
+            "dcor",
+            Xmat,
+            y_arr,
+            (int(dcor_n_sample), int(random_state)),
+            lambda m: _dcor_batch(m, y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state)),
         )
     elif s == "hsic":
         from ._orthogonal_hsic_fe import _hsic_batch
@@ -214,7 +226,12 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         # One column with a missing value used to send every column to its own call (117 single-column HSIC calls, 1.5 s of a 100000 x 100 fit): the complete columns stay in
         # one batch and only the incomplete ones are scored one by one.
         return _complete_in_one_batch(
-            s, Xmat, y_arr, complete, lambda sub: _hsic_batch(np.ascontiguousarray(sub), y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state)), call
+            s,
+            Xmat,
+            y_arr,
+            complete,
+            lambda sub: _hsic_batch(np.ascontiguousarray(sub), y_arr, n_sample=int(dcor_n_sample), random_state=int(random_state)),
+            call,
         )
     elif s == "ksg":
         # KSG is per column in the per-column path (one kNN build each); the batch draws each column's noise from its own seed, so every column equals its
@@ -257,18 +274,68 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
         from ._orthogonal_tail_dependence_fe import tail_dependence_columns
 
         complete = _finite_columns(Xmat) if np.isfinite(y_arr).all() else np.zeros(Xmat.shape[1], dtype=np.bool_)
+
         def _tail_blocks(sub: np.ndarray) -> np.ndarray:
             """The kernel over transposed column blocks of ``_TAIL_BLOCK_COLS``: a column's score reads only that column and ``y``, and one transposed copy of the whole matrix (229 MB at
             30000 x 2000, in each scorer thread) ran out of host RAM."""
-            return np.concatenate(
-                [tail_dependence_columns(np.ascontiguousarray(sub[:, j0 : j0 + _TAIL_BLOCK_COLS].T), y_arr) for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)]
-            ) if sub.shape[1] else np.zeros(0, dtype=np.float64)  # Intentional float64: statistic output kept f64
+            return (
+                np.concatenate(
+                    [
+                        tail_dependence_columns(np.ascontiguousarray(sub[:, j0 : j0 + _TAIL_BLOCK_COLS].T), y_arr)
+                        for j0 in range(0, sub.shape[1], _TAIL_BLOCK_COLS)
+                    ]
+                )
+                if sub.shape[1]
+                else np.zeros(0, dtype=np.float64)
+            )  # Intentional float64: statistic output kept f64
 
         if complete.all():
+            if device_block is not None:
+                return np.asarray(
+                    tail_dependence_columns(None, y_arr, device_block=device_block), dtype=np.float64
+                )  # Intentional float64: statistic output kept f64
             return _tail_blocks(Xmat)
         # the complete columns in one kernel call per block, a column with a missing value through the per-column scorer
         return _complete_in_one_batch(s, Xmat, y_arr, complete, _tail_blocks, call)
     raise ValueError(f"_batch_one_scorer: {s!r} is not a batchable scorer")
+
+
+def _scorer_device_block(frame: pd.DataFrame, cols: list, Xmat: np.ndarray) -> "object | None":
+    """The columns ``cols`` as one resident ``(K, n)`` float32 block that the xi, copula MI and tail-dependence twins read in place, or ``None`` when no scorer is routed to the device for this row
+    count, a column has a non-finite value (those scorers then take the host path) or the device fails.
+
+    The frame store's columns are stacked on the device when it holds them all (no upload); otherwise ``Xmat`` goes up once and is transposed on the device. The block is complete before the
+    scorer threads, each on its own stream, read it."""
+    from ._orth_auto_scorer_fe import _device_block, _device_block_wanted
+
+    if Xmat.dtype != np.float32 or not cols or not _device_block_wanted(int(Xmat.shape[0])) or not bool(_finite_columns(Xmat).all()):
+        return None
+    try:
+        import cupy as cp
+
+        from ._fe_frame_device_store import frame_columns, frame_tags
+
+        tags = frame_tags(frame, cols)
+        stored = frame_columns([frame[c].to_numpy() for c in cols], np.float32, tags, lookup_only=True) if tags is not None else None
+        dev = cp.stack(stored, axis=0) if stored is not None else None  # a lookup only: the engineered columns are not put in the store
+        if dev is None:
+            dev = _device_block(Xmat)
+        if dev is not None:
+            cp.cuda.get_current_stream().synchronize()
+        return dev
+    except Exception as exc:
+        from ._oom_retry import reraise_oom
+
+        reraise_oom(exc)
+        log_throttle(
+            logger,
+            "scorer_auto.device_block",
+            logging.WARNING,
+            "the scorer block did not reach the device (%s: %s); the scorers use the host",
+            type(exc).__name__,
+            exc,
+        )
+        return None
 
 
 def _compute_per_scorer_rank_table(
@@ -307,7 +374,9 @@ def _compute_per_scorer_rank_table(
     raw_cols = list(raw_X.columns)
     eng_cols = list(engineered_X.columns)
 
-    _call = functools.partial(bound_scorer_dispatch(nbins=nbins, n_neighbors=n_neighbors, copula_n_bins=copula_n_bins, dcor_n_sample=dcor_n_sample), seed=random_state)
+    _call = functools.partial(
+        bound_scorer_dispatch(nbins=nbins, n_neighbors=n_neighbors, copula_n_bins=copula_n_bins, dcor_n_sample=dcor_n_sample), seed=random_state
+    )
 
     # Batch the column-separable scorers (plug-in MI, copula MI) across all
     # columns in one kernel call instead of one _mi_classif_batch / copula call
@@ -323,20 +392,34 @@ def _compute_per_scorer_rank_table(
     def _batch_scores(frame: pd.DataFrame, cols: list) -> dict:
         """{scorer: np.ndarray aligned to ``cols``} for the batchable scorers."""
         from ._fe_usability_signal import _crit_np_dtype
+
         _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); hoisted so _dt is bound on every branch
         if not _batch_scorers or not cols:
             return {}
         from ._fast_host_ops import c_contiguous
 
-        Xmat = c_contiguous(frame[cols].to_numpy(dtype=_dt))  # once here: each scorer thread made its own C copy (229 MB at 30000 x 2000) and the copies ran out of host RAM
+        Xmat = c_contiguous(
+            frame[cols].to_numpy(dtype=_dt)
+        )  # once here: each scorer thread made its own C copy (229 MB at 30000 x 2000) and the copies ran out of host RAM
         from ._edge_pool import map_on_edge_pool
+
+        dev = _scorer_device_block(frame, cols, Xmat) if any(s in ("xi", "copula", "tail_dep") for s in _batch_scorers) else None
 
         def _one(s: str) -> np.ndarray:
             """One scorer over the whole matrix (the scorers are independent, each with its own fixed ``random_state``)."""
             return cast(
                 np.ndarray,
                 _batch_one_scorer(
-                    s, Xmat, y_arr, nbins=nbins, random_state=random_state, n_neighbors=n_neighbors, copula_n_bins=copula_n_bins, dcor_n_sample=dcor_n_sample, call=_call
+                    s,
+                    Xmat,
+                    y_arr,
+                    nbins=nbins,
+                    random_state=random_state,
+                    n_neighbors=n_neighbors,
+                    copula_n_bins=copula_n_bins,
+                    dcor_n_sample=dcor_n_sample,
+                    call=_call,
+                    device_block=dev,
                 ),
             )
 
@@ -380,6 +463,7 @@ def _compute_per_scorer_rank_table(
         )
         rank_per_scorer[s] = dict(zip(score_table["engineered_col"], ranks))
     return score_table, baseline_per_source, rank_per_scorer
+
 
 def _aggregate_ranks(
     rank_per_scorer: dict,
@@ -454,6 +538,7 @@ def _aggregate_ranks(
                 out[col] = sentinel
         return out
     raise ValueError(f"unknown aggregator {aggregator!r}; expected one of " f"{ENSEMBLE_AGGREGATORS}")
+
 
 def score_features_by_ensemble_uplift(
     raw_X: pd.DataFrame,
@@ -530,20 +615,29 @@ def score_features_by_ensemble_uplift(
         if s not in SCORER_NAMES:
             raise ValueError(f"score_features_by_ensemble_uplift: unknown scorer " f"{s!r}; expected one of {SCORER_NAMES}")
     if engineered_X.empty:
-        return pd.DataFrame(columns=[
-            "engineered_col", "source_col", "baseline_mi",
-            "engineered_mi", "uplift", "aggregate_rank",
-            "per_scorer_rank", "per_scorer_score",
-        ])
-
-    score_table, baseline_per_source, rank_per_scorer = (
-        _compute_per_scorer_rank_table(
-            raw_X, engineered_X, y,
-            scorers=scorers_tuple, random_state=int(random_state),
-            nbins=int(nbins), n_neighbors=int(n_neighbors),
-            copula_n_bins=int(copula_n_bins),
-            dcor_n_sample=int(dcor_n_sample),
+        return pd.DataFrame(
+            columns=[
+                "engineered_col",
+                "source_col",
+                "baseline_mi",
+                "engineered_mi",
+                "uplift",
+                "aggregate_rank",
+                "per_scorer_rank",
+                "per_scorer_score",
+            ]
         )
+
+    score_table, baseline_per_source, rank_per_scorer = _compute_per_scorer_rank_table(
+        raw_X,
+        engineered_X,
+        y,
+        scorers=scorers_tuple,
+        random_state=int(random_state),
+        nbins=int(nbins),
+        n_neighbors=int(n_neighbors),
+        copula_n_bins=int(copula_n_bins),
+        dcor_n_sample=int(dcor_n_sample),
     )
 
     raw_cols = list(raw_X.columns)
@@ -557,7 +651,9 @@ def score_features_by_ensemble_uplift(
 
     eng_cols = list(score_table["engineered_col"])
     agg_scores = _aggregate_ranks(
-        rank_per_scorer, eng_cols, aggregator=aggregator,
+        rank_per_scorer,
+        eng_cols,
+        aggregator=aggregator,
         mutual_top_k=int(mutual_top_k),
     )
 
@@ -579,16 +675,18 @@ def score_features_by_ensemble_uplift(
         eng_mi = float(np.mean(norm_eng)) if norm_eng else 0.0
         base_mi = float(np.mean(norm_base)) if norm_base else 0.0
         uplift = relative_uplift(eng_mi, base_mi)
-        rows.append({
-            "engineered_col": eng_name,
-            "source_col": src,
-            "baseline_mi": base_mi,
-            "engineered_mi": eng_mi,
-            "uplift": uplift,
-            "aggregate_rank": float(agg_scores.get(eng_name, float("inf"))),
-            "per_scorer_rank": dict(per_rank_dict),
-            "per_scorer_score": dict(per_score_dict),
-        })
+        rows.append(
+            {
+                "engineered_col": eng_name,
+                "source_col": src,
+                "baseline_mi": base_mi,
+                "engineered_mi": eng_mi,
+                "uplift": uplift,
+                "aggregate_rank": float(agg_scores.get(eng_name, float("inf"))),
+                "per_scorer_rank": dict(per_rank_dict),
+                "per_scorer_score": dict(per_score_dict),
+            }
+        )
     df = pd.DataFrame(rows)
     if not df.empty:
         # Sort by aggregate_rank ascending (lower = better) so the
@@ -596,9 +694,11 @@ def score_features_by_ensemble_uplift(
         # comparable metric but the ensemble's distinguishing signal is
         # the fused rank, which is what downstream selection should use.
         df = df.sort_values(
-            ["aggregate_rank", "uplift"], ascending=[True, False],
+            ["aggregate_rank", "uplift"],
+            ascending=[True, False],
         ).reset_index(drop=True)
     return df
+
 
 def hybrid_orth_mi_ensemble_fe(
     X: pd.DataFrame,
@@ -641,23 +741,35 @@ def hybrid_orth_mi_ensemble_fe(
         scores : the full ranking DataFrame.
     """
     engineered = generate_univariate_basis_features(
-        X, cols=cols, degrees=degrees, basis=basis, y=y,
+        X,
+        cols=cols,
+        degrees=degrees,
+        basis=basis,
+        y=y,
     )
     if engineered.empty:
-        return X, pd.DataFrame(columns=[
-            "engineered_col", "source_col", "baseline_mi",
-            "engineered_mi", "uplift", "aggregate_rank",
-            "per_scorer_rank", "per_scorer_score",
-        ])
-    raw_X = X[[
-        c for c in (cols or X.columns)
-        if c in X.columns and pd.api.types.is_numeric_dtype(X[c])
-    ]]
+        return X, pd.DataFrame(
+            columns=[
+                "engineered_col",
+                "source_col",
+                "baseline_mi",
+                "engineered_mi",
+                "uplift",
+                "aggregate_rank",
+                "per_scorer_rank",
+                "per_scorer_score",
+            ]
+        )
+    raw_X = X[[c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]]
     scores = score_features_by_ensemble_uplift(
-        raw_X, engineered, y,
-        scorers=scorers, aggregator=aggregator,
+        raw_X,
+        engineered,
+        y,
+        scorers=scorers,
+        aggregator=aggregator,
         mutual_top_k=int(mutual_top_k),
-        random_state=int(random_state), nbins=int(nbins),
+        random_state=int(random_state),
+        nbins=int(nbins),
         n_neighbors=int(n_neighbors),
         copula_n_bins=int(copula_n_bins),
         dcor_n_sample=int(dcor_n_sample),
@@ -698,6 +810,7 @@ def hybrid_orth_mi_ensemble_fe(
     X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X
     return X_aug, scores
 
+
 @fe_timed("orth_mi_ensemble")
 def hybrid_orth_mi_ensemble_fe_with_recipes(
     X: pd.DataFrame,
@@ -728,14 +841,20 @@ def hybrid_orth_mi_ensemble_fe_with_recipes(
     from ._orthogonal_univariate_fe import _evaluate_basis_column
 
     X_aug, scores = hybrid_orth_mi_ensemble_fe(
-        X, y,
-        cols=cols, degrees=degrees, basis=basis,
-        top_k=top_k, min_uplift=min_uplift,
+        X,
+        y,
+        cols=cols,
+        degrees=degrees,
+        basis=basis,
+        top_k=top_k,
+        min_uplift=min_uplift,
         min_abs_mi_frac=min_abs_mi_frac,
-        scorers=scorers, aggregator=aggregator,
+        scorers=scorers,
+        aggregator=aggregator,
         mutual_top_k=int(mutual_top_k),
         random_state=int(random_state),
-        nbins=int(nbins), n_neighbors=int(n_neighbors),
+        nbins=int(nbins),
+        n_neighbors=int(n_neighbors),
         copula_n_bins=int(copula_n_bins),
         dcor_n_sample=int(dcor_n_sample),
     )
@@ -766,17 +885,24 @@ def hybrid_orth_mi_ensemble_fe_with_recipes(
             continue
         _pp = None
         try:
-            _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
+            _col_full = np.asarray(
+                X[src].to_numpy(), dtype=np.float64
+            )  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as e:
             log_throttle(logger, "orthogonal_scorer_auto_fe.hot_loop_warning", logging.WARNING, "basis-params recompute failed for %s: %s", src, e)
             _pp = None
-        recipes.append(build_orth_univariate_recipe(
-            name=name, src_name=src,
-            basis=chosen_basis, degree=chosen_degree,
-            preprocess_params=_pp,
-        ))
+        recipes.append(
+            build_orth_univariate_recipe(
+                name=name,
+                src_name=src,
+                basis=chosen_basis,
+                degree=chosen_degree,
+                preprocess_params=_pp,
+            )
+        )
     return X_aug, scores, recipes
+
 
 from ._orth_auto_scorer_fe import (
     hybrid_orth_mi_auto_scorer_fe,
@@ -785,5 +911,6 @@ from ._orth_auto_scorer_fe import (
     select_best_scorer_per_column,
 )
 from typing import TYPE_CHECKING
+
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
