@@ -38,6 +38,11 @@ _REGISTRY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "kernel",
         ("float32", "float64"),
     ),
+    "column_moments_fused_gpu.col_moments_fused": (
+        "mlframe.feature_selection.filters._column_moments_fused_gpu",
+        "kernel",
+        ("float32", "float64"),
+    ),
     "family_maxt_cuda_bits.family_null_bits_v3": (
         "mlframe.feature_selection.filters._family_maxt_cuda_bits",
         "kernel_v3",

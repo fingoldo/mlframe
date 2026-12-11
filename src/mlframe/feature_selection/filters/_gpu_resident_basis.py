@@ -15,6 +15,7 @@ dispatch-threshold, residency, or selection behavior changed.
 """
 from __future__ import annotations
 
+import os
 import threading
 
 from mlframe.utils.log_throttle import log_throttle
@@ -504,7 +505,11 @@ _COL_MEANSTD_TILED_KERNELS: dict = {}
 
 def _col_meanstd(cp, Mc):
     """Per-column mean AND std (ddof=0, two-pass) of a C-contiguous (n, K) f64 matrix in ONE launch (vs
-    Mc.mean(axis=0) + Mc.std(axis=0)). Same two-pass formula as cupy std -> rel ~1e-13 (basis path tol 1e-6)."""
+    Mc.mean(axis=0) + Mc.std(axis=0)). Same two-pass formula as cupy std -> rel ~1e-13 (basis path tol 1e-6). The fused column-moments pass by default
+    (float32 blocks: std within 1e-6 of the double value, the group sums run in float), the tiled kernel under ``MLFRAME_COL_MOMENTS_FUSED=0``."""
+    if _col_moments_fused_on():
+        mean, std, _mn, _mx = _col_moments(cp, Mc)
+        return mean.astype(Mc.dtype), std.astype(Mc.dtype)
     real_t = "float" if Mc.dtype == cp.float32 else "double"
     n, K = int(Mc.shape[0]), int(Mc.shape[1])
     mean = cp.empty(K, dtype=Mc.dtype)
@@ -534,7 +539,7 @@ def _centred_block(cp, M, out_dtype):
     kern = _CENTRE_KERNELS.get(key)
     if kern is None:
         kern = _CENTRE_KERNELS.setdefault(key, cp.ElementwiseKernel("T x, float64 m", "O y", "y = (O)((double)x - m)", "basis_centre_block"))
-    mean = M.mean(axis=0, dtype=cp.float64)
+    mean = _col_moments(cp, cp.ascontiguousarray(M))[0] if _col_moments_fused_on() and M.dtype in (cp.float32, cp.float64) else M.mean(axis=0, dtype=cp.float64)
     return kern(M, mean[None, :], cp.empty(M.shape, dtype=out_dtype))
 
 
@@ -547,14 +552,20 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     # the spread. The transforms are affine in the data, so the statistics of the centred block give the same output.
     # Intentional float64: the column means are accumulated and subtracted in double, the centred block is written in the criterion dtype in the same launch (no double copy of the block)
     Mc = _centred_block(cp, M, crit_float_dtype())
-    if code == 0:                                  # hermite: (M-mean)/std
-        _mean, _std = _col_meanstd(cp, Mc)         # mean + std in ONE launch
-        p0 = _mean; p1 = guarded_scale(_std, cp.abs(Mc).max(axis=0), xp=cp)
+    if code == 0:  # hermite: (M-mean)/std
+        if _col_moments_fused_on():  # mean, std and the max |v| (from the min and max) in ONE pass
+            _m64, _s64, _mn, _mx = _col_moments(cp, Mc)
+            _mean, _std = _m64.astype(Mc.dtype), _s64.astype(Mc.dtype)
+            _mag = cp.maximum(cp.abs(_mn), cp.abs(_mx))
+        else:
+            _mean, _std = _col_meanstd(cp, Mc)  # mean + std in ONE launch
+            _mag = cp.abs(Mc).max(axis=0)
+        p0 = _mean; p1 = guarded_scale(_std, _mag, xp=cp)
     elif code == 1:                                # legendre/cheb: 2(M-lo)/span - 1
         lo, hi = _col_minmax(cp, Mc)               # min + max in ONE launch (bit-identical)
         p0 = lo; p1 = guarded_scale(hi - lo, cp.maximum(cp.abs(lo), cp.abs(hi)), xp=cp)
     else:                                          # laguerre: M-lo+1e-9 (p1 unused)
-        p0 = Mc.min(axis=0); p1 = p0
+        p0 = _col_minmax(cp, Mc)[0] if _col_moments_fused_on() else Mc.min(axis=0); p1 = p0
     out = cp.empty((n, g), dtype=crit_float_dtype())
     total = n * g
     preprocess_nr = _get_basis_preprocess_nr_kernel(cp, "float" if Mc.dtype == cp.float32 else "double")
@@ -570,9 +581,25 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
 _COL_MINMAX_TILED_KERNELS: dict = {}
 
 
+def _col_moments_fused_on() -> bool:
+    """Whether the column statistics run through the fused column-moments kernel (default); ``MLFRAME_COL_MOMENTS_FUSED=0`` restores the tiled kernels of version 1."""
+    return os.environ.get("MLFRAME_COL_MOMENTS_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _col_moments(cp, Mc):
+    """``(mean, std, min, max)`` of the columns of the finite (n, K) ``Mc`` in ONE pass (``_column_moments_fused_gpu``): mean and std (ddof 0) in double, min and max in ``Mc``'s dtype."""
+    from ._column_moments_fused_gpu import column_moments
+
+    return column_moments(cp, Mc)
+
+
 def _col_minmax(cp, Mc):
     """Per-column min AND max of a C-contiguous (n, K) f64 matrix in ONE launch (vs Mc.min(axis=0) +
-    Mc.max(axis=0)). min/max reduce order-independently -> bit-identical. Returns (mn (K,), mx (K,))."""
+    Mc.max(axis=0)). min/max reduce order-independently -> bit-identical. Returns (mn (K,), mx (K,)). The fused column-moments pass by default (its grid
+    spreads the row chunks: the tiled kernel ran K / 32 blocks, a flat 1.5 ms at 100000 rows), the tiled kernel under ``MLFRAME_COL_MOMENTS_FUSED=0``."""
+    if _col_moments_fused_on():
+        _mean, _std, mn, mx = _col_moments(cp, Mc)
+        return mn, mx
     real_t = "float" if Mc.dtype == cp.float32 else "double"
     n, K = int(Mc.shape[0]), int(Mc.shape[1])
     mn = cp.empty(K, dtype=Mc.dtype)
@@ -684,10 +711,15 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
         groups.setdefault((bases[ci], False if bases[ci] in NONPOLY_BASES else bool(heavy_host[ci])), []).append(ci)  # the non-polynomial fits ignore the robust axis: one group per basis, not one more for its heavy-tailed columns
     cand_blocks: list = []
     meta: list = []
+
+    def _columns(idx):
+        """``M[:, idx]``, or ``M`` itself when ``idx`` is every column in order (the routing sweep's one-basis groups): the gather was a full copy of the block per basis."""
+        return M if len(idx) == K and idx[0] == 0 and idx[-1] == K - 1 else M[:, idx]
+
     for (basis, robust), idx in groups.items():
         if basis in NONPOLY_BASES:
             # fourier / rbf / sigmoid / pade: one launch builds every (column, degree) cell of the group (their fit does not use the robust axis)
-            built = nonpoly_block_gpu(cp, M[:, idx], basis, list(degrees))
+            built = nonpoly_block_gpu(cp, _columns(idx), basis, list(degrees))
             if built is not None:
                 cand_blocks.append(built[0])
                 meta.extend((idx[c], basis, d) for c, d in built[1])
@@ -695,7 +727,7 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
         clen = _PREWARP_CLENSHAW_GPU.get(basis)
         if clen is None:
             continue
-        Mg = M[:, idx]
+        Mg = _columns(idx)
         Zg = _gpu_basis_preprocess_batched(cp, Mg, basis, robust=robust)
         # FUSED: one RawKernel builds B_d(Zg) for ALL degrees x columns (layout [d0: all cols][d1: ...]),
         # bit-identical to the per-degree clen() chain it replaces. Fallback to clen() per degree on miss.
@@ -759,9 +791,11 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         work_dtype = cand2.dtype if cand2.dtype in (cp.float32, cp.float64) else cp.dtype(cp.float64)
         cand2 = cp.ascontiguousarray(cand2.astype(work_dtype, copy=False))
         yc, syy_dev = _centred_target(cp, y_cont, work_dtype)
-        mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))  # ``mu``: the column means when the caller already has them (the fused validity pass)
         if m >= MIN_COLUMNS:
+            # ``mu``: the column means when the caller already has them (the fused validity pass); otherwise the fused column-moments pass
+            mu = _col_moments(cp, cand2)[0].astype(cand2.dtype) if mu is None else cp.ascontiguousarray(cp.asarray(mu, dtype=cand2.dtype))
             return abs_corr_tiled(cp, cand2, yc, mu, syy_dev)  # version 2: a warp reads consecutive columns of one row; the result stays on the device
+        mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))
         Syy = float(syy_dev)
         out = cp.empty(m, dtype=cp.float64)  # Intentional float64: statistic vector (|corr|), accumulated in double
         real_t = "float" if cand2.dtype == cp.float32 else "double"

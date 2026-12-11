@@ -4,7 +4,8 @@ Win axis: one launch builds every ``(column, basis, degree)`` cell of a column b
 rows: milliseconds against seconds); it loses on frames of a few thousand rows where the launch cost dominates (the caller's KTC dispatch decides).
 
 The per-column fit statistics are computed on the device from the (finite) column block: fourier needs the column range, pade the mean and standard deviation, rbf and sigmoid the nine quantile centres /
-thresholds (a column sort and the linear interpolation numpy's ``quantile`` uses) plus the Silverman bandwidth / the interquantile slope. Cells are evaluated in ``{ACC}`` (double) and stored as ``{REAL}``.
+thresholds (a column sort and the linear interpolation numpy's ``quantile`` uses) plus the Silverman bandwidth / the interquantile slope. Float64 values are evaluated in double; float32 values
+in float with a double centring and a double fourier phase (version 2, ``_SRC_F32``; ``MLFRAME_NONPOLY_ACC64=1`` restores the double cells).
 """
 
 from __future__ import annotations
@@ -86,20 +87,100 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
 }
 """
 
+# Version 2 for float32 values: the transcendentals (sin, cos, exp) and the pade power run in float; the card runs double at a thirtysecond of the float rate,
+# and the double cells were a third of the basis router's device time. Only the centring ``v - p0`` stays double (a float centre rounds by 0.06 at 1e6, which
+# a narrow sigmoid amplifies), and the fourier phase ``k * z`` is reduced to [-0.5, 0.5] in double before ``sinpif`` / ``cospif``, so the angle error stays near a
+# float ulp. The per-cell scale is precomputed: fourier 1 / span, rbf sqrt(1 / bandwidth^2), sigmoid the slope, pade 1 / std (0 keeps the degenerate rule).
+_SRC_F32 = r"""
+__device__ __forceinline__ double cell_scale(const int kind, const double p1) {
+    if (kind == 1) return sqrt(p1);
+    if (kind == 2) return p1;
+    return p1 > 0.0 ? 1.0 / p1 : 0.0;
+}
+
+extern "C" __global__ void nonpoly_cells(const float* __restrict__ x, const double* __restrict__ par, const int* __restrict__ cell_col, const int* __restrict__ cell_kind,
+                                         const int* __restrict__ cell_deg, const long long n, const int K, const int C, float* __restrict__ out) {
+    __shared__ int s_col[256], s_kind[256], s_deg[256];
+    __shared__ double s_p0[256], s_sc[256];
+    const bool staged = C <= 256;
+    if (staged) {
+        for (int t = threadIdx.x; t < C; t += blockDim.x) {
+            s_col[t] = cell_col[t]; s_kind[t] = cell_kind[t]; s_deg[t] = cell_deg[t];
+            s_p0[t] = par[4 * t]; s_sc[t] = cell_scale(cell_kind[t], par[4 * t + 1]);
+        }
+        __syncthreads();
+    }
+    const unsigned long long UC = (unsigned long long)C;
+    const unsigned long long total = (unsigned long long)n * UC;
+    for (unsigned long long idx = (unsigned long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += (unsigned long long)gridDim.x * blockDim.x) {
+        const unsigned long long i = idx / UC;
+        const int c = (int)(idx - i * UC);
+        const int kind = staged ? s_kind[c] : cell_kind[c];
+        const int col = staged ? s_col[c] : cell_col[c];
+        const int d = staged ? s_deg[c] : cell_deg[c];
+        const double p0 = staged ? s_p0[c] : par[4 * c];
+        const double sc = staged ? s_sc[c] : cell_scale(kind, par[4 * c + 1]);
+        const double dv = (double)x[i * K + col] - p0;
+        float r;
+        switch (kind) {
+        case 0: {   // fourier: sin / cos of 2 pi k z with z = (v - lo) / span; the phase k z is reduced in double
+            const double u = (double)((d + 1) / 2) * (dv * sc);
+            const float t = (float)(2.0 * (u - rint(u)));
+            r = (d & 1) ? sinpif(t) : cospif(t);
+            break;
+        }
+        case 1: {   // rbf: exp(-((v - centre) / bandwidth)^2)
+            const float tt = (float)dv * (float)sc;
+            r = expf(-tt * tt);
+            break;
+        }
+        case 2: {   // sigmoid, the sign-split form that never overflows exp
+            const float arg = (float)dv * (float)sc;
+            if (arg >= 0.0f) { r = 1.0f / (1.0f + expf(-arg)); } else { const float e = expf(arg); r = e / (1.0f + e); }
+            break;
+        }
+        default: {  // pade: 1 / (1 + z^d), zero within 1e-3 of a pole
+            const float z = (float)dv * (float)sc;
+            float zp = 1.0f;
+            for (int t = 0; t < d; ++t) zp *= z;
+            const float den = 1.0f + zp;
+            r = fabsf(den) < 1e-3f ? 0.0f : 1.0f / den;
+        }
+        }
+        out[idx] = r;
+    }
+}
+"""
+
 _MODULES_BY_REAL = {
     "double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double")),
-    "float": RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double")),
+    "float": RawModuleCache(_SRC_F32),
+    "float_acc64": RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double")),  # version 1 of the float cells (double arithmetic), the reference
 }
+
+
+def _acc64_forced() -> bool:
+    """Whether ``MLFRAME_NONPOLY_ACC64=1`` asks for version 1 of the float32 cells (double arithmetic throughout)."""
+    import os
+
+    return os.environ.get("MLFRAME_NONPOLY_ACC64", "0").strip().lower() in ("1", "true", "on", "yes")
+
+
+def _module_key(itemsize: int) -> str:
+    """The module of the element size: double for float64 values, version 2 for float32 (version 1 under ``MLFRAME_NONPOLY_ACC64=1``)."""
+    if itemsize != 4:
+        return "double"
+    return "float_acc64" if _acc64_forced() else "float"
 
 
 def kernel(cp: Any, real: Any) -> Any:
     """``nonpoly_cells`` compiled for the value type ``real`` (the register-pressure registry compiles it per dtype)."""
-    return _MODULES_BY_REAL["float" if np.dtype(real) == np.float32 else "double"].get(cp).get_function("nonpoly_cells")
+    return _MODULES_BY_REAL[_module_key(np.dtype(real).itemsize)].get(cp).get_function("nonpoly_cells")
 
 
 def _module_for(M: Any) -> Any:
     """The compiled module for the element type of ``M`` (float32 or double)."""
-    return _MODULES_BY_REAL["float" if M.dtype.itemsize == 4 else "double"]
+    return _MODULES_BY_REAL[_module_key(M.dtype.itemsize)]
 
 
 def _quantile_columns(cp: Any, M: Any, fractions: "list[float]") -> Any:
@@ -130,6 +211,18 @@ def _quantile_columns(cp: Any, M: Any, fractions: "list[float]") -> Any:
         diff = b - a
         out.append(b - diff * (1.0 - t) if t >= 0.5 else a + diff * t)
     return cp.stack(out)
+
+
+def _col_moments(cp: Any, Mc: Any) -> tuple:
+    """``(mean, std, min, max)`` of the columns of the C-contiguous ``Mc`` in one fused pass (mean and std in double); the cupy reductions on the double copy when the kernel fails."""
+    try:
+        from .._column_moments_fused_gpu import column_moments
+
+        return column_moments(cp, Mc)
+    except Exception as _silent_exc:
+        logger.warning("_nonpoly_cells_gpu.py: fused column moments failed (%r); the cupy reductions are used", _silent_exc)
+        Mf = Mc.astype(cp.float64)  # Intentional float64: the fallback statistics are taken in double
+        return Mf.mean(axis=0), Mf.std(axis=0), Mc.min(axis=0), Mc.max(axis=0)
 
 
 def _cell_specs(basis: str, degrees: "list[int]") -> "list[int]":
@@ -180,12 +273,13 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     n, K = int(M.shape[0]), int(M.shape[1])
     # Intentional float64: double alias for the quantile kernel
     f64 = cp.float64
-    Mf = M.astype(f64, copy=False)
+    Mc = cp.ascontiguousarray(M)
     cols_of_cell: list = []
     deg_of_cell: list = []
     par_blocks: list = []
     if basis == "fourier":
-        lo, hi = Mf.min(axis=0), Mf.max(axis=0)
+        _mean, _std, mn, mx = _col_moments(cp, Mc)
+        lo, hi = mn.astype(f64), mx.astype(f64)  # min / max commute with the widening cast: the same values as on the float64 copy
         span = hi - lo
         degenerate = span <= 1e-9 * (cp.abs(lo) + cp.abs(hi) + 1.0)
         p0, p1 = lo, cp.where(degenerate, 0.0, span)
@@ -195,8 +289,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
         else:
             par_blocks.append(_params_repeated(cp, p0, p1, len(degs)))
     elif basis == "pade":
-        mean = Mf.mean(axis=0)
-        std = Mf.std(axis=0)
+        mean, std, _mn, _mx = _col_moments(cp, Mc)  # double, one pass
         degenerate = std <= 1e-9 * (cp.abs(mean) + 1.0)
         p1 = cp.where(degenerate, 0.0, std)
         stats = (mean, p1, degenerate)
@@ -208,8 +301,8 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
         fractions = [float(f) for f in np.linspace(0.1, 0.9, 9)]
         quant = _quantile_columns(cp, M, fractions)  # (9, K)
         if basis == "rbf":
-            std = Mf.std(axis=0)
-            mag = cp.abs(Mf).max(axis=0)
+            _mean, std, mn, mx = _col_moments(cp, Mc)  # std and the column range in one pass
+            mag = cp.maximum(cp.abs(mn), cp.abs(mx)).astype(f64)  # max |v| from the column min and max, the value of cp.abs(Mf).max(axis=0)
             from mlframe.feature_selection.filters._safe_scale import _REL_TOL
 
             bandwidth = cp.where(std > _REL_TOL * mag, 1.06 * std * (max(n, 1) ** (-0.2)), cp.maximum(mag, 1.0))
@@ -233,7 +326,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     kernel = _module_for(M).get(cp).get_function("nonpoly_cells")
     threads = block_size_for(kernel, work_items=n * C)
     blocks = max(1, min((n * C + threads - 1) // threads, 65535 * 4))
-    kernel((blocks,), (threads,), (cp.ascontiguousarray(M), par, cell_col, cell_kind, cell_deg, np.int64(n), np.int32(K), np.int32(C), out))
+    kernel((blocks,), (threads,), (Mc, par, cell_col, cell_kind, cell_deg, np.int64(n), np.int32(K), np.int32(C), out))
     cells = [(int(c), int(d)) for d, c in zip(np.concatenate(deg_of_cell), np.concatenate(cols_of_cell))]
     if not with_params:
         return out, cells
