@@ -84,7 +84,10 @@ def resolve_pair_gates_batch(
     passes_prev = obs > ies * prev
     passes_maxt = floor_cmp >= _pair_maxt_floor
     if conditional_gate is not None and _pair_maxt_floor > 0.0:
-        for i in np.flatnonzero(passes_prev & passes_maxt & (np.maximum(s0, s1) >= _pair_maxt_floor)):
+        tested = np.flatnonzero(passes_prev & passes_maxt & (np.maximum(s0, s1) >= _pair_maxt_floor))
+        if tested.size and hasattr(conditional_gate, "prefetch"):  # every strong operand's null in one device pass, before the per-pair verdicts read them
+            conditional_gate.prefetch(np.where(s0[tested] >= s1[tested], a[tested], b[tested]).tolist())
+        for i in tested:
             strong, weak = (0, 1) if s0[i] >= s1[i] else (1, 0)
             try:
                 passes_maxt[i] = bool(conditional_gate.clears(pairs[i][weak], pairs[i][strong]))
