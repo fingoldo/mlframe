@@ -324,6 +324,24 @@ def track_package(name: str, root: str) -> None:
         _WALK_MEMO.clear()  # module paths are memoised by dotted name, which now resolves under the new root
 
 
+#: ``(locator class, source directory) -> bool``: whether that numba locator accepted a kernel of a file in that directory. numba's ``from_function`` makes the cache directory and writes a
+#: test temp file into it for EVERY kernel (1082 times in a 100000 x 1000 fit, 1.2 s under load, while the device waited); the answer depends only on the class and the directory.
+_LOCATOR_OK: "dict[tuple, bool]" = {}
+
+
+def _inner_locator(base: Any, py_func: Any, py_file: str) -> Any:
+    """``base.from_function(py_func, py_file)``, with the directory probe done once per ``(base, directory)``: a known-good pair builds the locator directly, a known-bad one returns ``None``."""
+    key = (base, os.path.dirname(os.path.abspath(py_file)))
+    ok = _LOCATOR_OK.get(key)
+    if ok is None:
+        inner = base.from_function(py_func, py_file)
+        _LOCATOR_OK[key] = inner is not None
+        return inner
+    if not ok:
+        return None
+    return base(py_func, py_file)
+
+
 def _make_locator_class() -> type:
     """Build the locator class (deferred so importing this module does not import numba)."""
     from numba.core import caching
@@ -352,8 +370,10 @@ def _make_locator_class() -> type:
             """A locator for kernels in mlframe files, wrapping the first regular numba locator that accepts the function."""
             if _package_of(py_file) is None:
                 return None
+            if not os.path.exists(py_file):
+                return None
             for base in (caching.UserProvidedCacheLocator, caching.InTreeCacheLocator, caching.UserWideCacheLocator):
-                inner = base.from_function(py_func, py_file)
+                inner = _inner_locator(base, py_func, py_file)
                 if inner is not None:
                     return cls(inner, py_file)
             return None

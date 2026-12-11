@@ -23,6 +23,7 @@ _MODULE_STATE = (
     ("mlframe._numba_cache_deps", "_DEPENDENCY_FILES"),
     ("mlframe._numba_cache_deps", "_DEPENDENCY_DIGESTS"),
     ("mlframe._numba_cache_deps", "_WALK_MEMO"),
+    ("mlframe._numba_cache_deps", "_LOCATOR_OK"),
     ("mlframe.feature_selection.filters._orthogonal_univariate_fe._orth_scoring_memo", "_COLUMN_HASHES"),
     ("mlframe.feature_selection.filters._orthogonal_hsic_fe", "_Y_SIDE_MEMO"),
     ("mlframe.feature_selection.filters._orthogonal_hsic_fe_twin_gpu", "_LC_RESIDENT"),
