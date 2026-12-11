@@ -71,12 +71,14 @@ def test_block_equals_the_device_kernel(dt, tol, seed):
 
 
 def test_sincos_legs_double_axis_is_exact_and_single_axis_defers_to_numpy():
-    """A double-precision axis over the row threshold gives numpy's values to the bit; a single-precision axis returns numpy's own arrays."""
+    """A double-precision axis over the row threshold gives numpy's values to round-off; a single-precision axis returns numpy's own arrays."""
     rng = np.random.default_rng(3)
     z = rng.random(30_000)
     s, c = host.sincos_legs(z, 1.75)
     ang = 2.0 * np.pi * 1.75 * z
-    assert np.array_equal(s, np.sin(ang)) and np.array_equal(c, np.cos(ang))
+    # the fused pass uses the compiler's sine and cosine, numpy the platform's: equal to a few units in the last place, not always to the bit (macOS)
+    np.testing.assert_allclose(s, np.sin(ang), rtol=0, atol=1e-13)
+    np.testing.assert_allclose(c, np.cos(ang), rtol=0, atol=1e-13)
     z32 = z.astype(np.float32)
     s32, c32 = host.sincos_legs(z32, 1.75)
     ang32 = 2.0 * np.pi * 1.75 * z32
