@@ -75,3 +75,24 @@ def test_stored_columns_are_read_in_place(monkeypatch):
     monkeypatch.setattr(C, "_loose_variances_device", lambda *a, **k: pytest.fail("loose columns uploaded although the store holds them"))
     monkeypatch.setattr(C, "_variance_rows_njit", lambda *a, **k: pytest.fail("host kernel ran although the store holds the columns"))
     np.testing.assert_allclose(C.column_variances(cols), expected, rtol=1e-12)
+
+
+def test_device_scan_of_loose_columns_builds_nothing_on_the_host(monkeypatch):
+    """``scan_columns`` on the device: stored loose columns are read in place, unstored ones go up as rows; ``np.stack`` (the host stack it built before the store lookup) never runs."""
+    X = _frame()
+    cols = [X[c].to_numpy() for c in X.columns]
+    cols[3] = cols[3].copy()
+    cols[3][7] = np.nan
+    expected = C._scan_host(cols)
+
+    def no_stack(*a, **k):
+        """Fail the test: the device scan must not stack on the host."""
+        raise AssertionError("np.stack called by the device scan")
+
+    monkeypatch.setattr(C.np, "stack", no_stack)
+    runs = [C._scan_device(cols)]  # the columns go up as rows
+    if S.frame_columns(cols) is not None:  # now stored: the second scan reads them in place
+        runs.append(C._scan_device(cols))
+    for got in runs:
+        for a, b in zip(got, expected):
+            np.testing.assert_array_equal(a, b)

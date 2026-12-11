@@ -197,8 +197,9 @@ def scan_matrix_device(md: Any) -> Any:
 
 
 def _scan_device(columns, tags=None):
-    """The device scan of blocks of columns: each block is uploaded as an ``(n, b)`` row-major matrix (a row-wise copy of the views of one matrix, a stacked transpose for separate columns) and scanned by
-    :func:`scan_matrix_device`; a failure raises."""
+    """The device scan of blocks of columns: each block is the frame store's device columns when it holds them, else uploaded as an ``(n, b)`` row-major matrix (a row-wise copy of the views of one
+    matrix; separate columns go up as rows by :func:`_loose_rows_device`, turned over on the device) and scanned by :func:`scan_matrix_device`; a failure raises.
+    """
     import cupy as cp
 
     k = len(columns)
@@ -219,8 +220,8 @@ def _scan_device(columns, tags=None):
             md = cp.stack(stored, axis=1)
         elif rows_are_columns:
             md = cp.ascontiguousarray(
-                cp.asarray(np.ascontiguousarray(block_host, dtype=dt)).T
-            )  # the stack of loose columns as rows is a row-wise copy; an (n, b) host stack wrote with the row width as the stride
+                _loose_rows_device(columns, positions, dt).T
+            )  # the loose columns go up as rows with no host stack, turned over on the device
         else:
             md = cp.asarray(np.ascontiguousarray(block_host, dtype=dt))
         f, a, z = scan_matrix_device(md)
@@ -239,7 +240,7 @@ def _scan_device(columns, tags=None):
             run(part, positions[j0 : j0 + col_block])
     for j0 in range(0, len(other), col_block):
         pos = other[j0 : j0 + col_block]
-        run(np.stack([np.asarray(columns[p]) for p in pos], axis=0), pos, rows_are_columns=True)
+        run(None, pos, rows_are_columns=True)  # nothing is built on the host before the store lookup
     return finite, lo, hi
 
 
@@ -392,10 +393,36 @@ def _row_of_column_matrix(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
     return rows, off // step
 
 
+def _loose_rows_device(columns: Sequence[np.ndarray], positions: Sequence[int], dt: Any) -> Any:
+    """The columns at ``positions`` as the rows of a ``(b, n)`` device array of ``dt``, uploaded with no host stack: neighbouring rows of one ``(k, n)`` matrix (pandas' float block, or the
+    transpose of a column-major base) go up as one copy, any other column on its own."""
+    import cupy as cp
+
+    part = list(positions)
+    rows = cp.empty((len(part), int(columns[part[0]].shape[0])), dtype=dt)
+    r = 0
+    while r < len(part):
+        c = np.asarray(columns[part[r]])
+        at = _row_of_column_matrix(c) if c.dtype == dt else None
+        if at is None:
+            rows[r].set(np.ascontiguousarray(c, dtype=dt))
+            r += 1
+            continue
+        base, j = at
+        r1 = r + 1
+        while r1 < len(part):
+            nxt = np.asarray(columns[part[r1]])
+            got = _row_of_column_matrix(nxt) if nxt.dtype == dt else None
+            if got is None or got[0] is not base or got[1] != j + (r1 - r):
+                break
+            r1 += 1
+        rows[r:r1].set(base[j : j + (r1 - r)])
+        r = r1
+    return rows
+
+
 def _loose_variances_device(columns: Sequence[np.ndarray], positions: Sequence[int]) -> np.ndarray:
-    """The device variances of the columns at ``positions`` that are not views of one row-major matrix: the columns go up straight into a ``(b, n)`` device block with no host stack. Neighbouring
-    columns of one column-major matrix (a pandas float block) are neighbouring rows of its transpose and go up as one copy; any other column goes up on its own.
-    """
+    """The device variances of the columns at ``positions`` that are not views of one row-major matrix, from blocks uploaded by :func:`_loose_rows_device`."""
     import cupy as cp
 
     dt = np.result_type(*[columns[p].dtype for p in positions])
@@ -404,25 +431,7 @@ def _loose_variances_device(columns: Sequence[np.ndarray], positions: Sequence[i
     out = np.empty(len(positions), dtype=np.float64)  # Intentional float64: variances
     for j0 in range(0, len(positions), col_block):
         part = list(positions[j0 : j0 + col_block])
-        rows = cp.empty((len(part), n), dtype=dt)
-        r = 0
-        while r < len(part):
-            c = np.asarray(columns[part[r]])
-            at = _row_of_column_matrix(c) if c.dtype == dt else None
-            if at is None:
-                rows[r].set(np.ascontiguousarray(c, dtype=dt))
-                r += 1
-                continue
-            base, j = at
-            r1 = r + 1
-            while r1 < len(part):
-                nxt = np.asarray(columns[part[r1]])
-                got = _row_of_column_matrix(nxt) if nxt.dtype == dt else None
-                if got is None or got[0] is not base or got[1] != j + (r1 - r):
-                    break
-                r1 += 1
-            rows[r:r1].set(base[j : j + (r1 - r)])
-            r = r1
+        rows = _loose_rows_device(columns, part, dt)
         out[j0 : j0 + len(part)] = variance_matrix_device(cp.ascontiguousarray(rows.T))
         del rows
     return out
