@@ -20,6 +20,7 @@ def gathers(monkeypatch):
     monkeypatch.setitem(H._SUBSAMPLE_CACHE, "X", None)
     monkeypatch.setitem(H._SUBSAMPLE_CACHE, "X_sub", None)
     monkeypatch.setitem(H._SUBSAMPLE_CACHE, "idx", None)
+    monkeypatch.setitem(H._SUBSAMPLE_CACHE, "tok", None)
     for _k in ("X", "X_sub", "idx"):
         monkeypatch.setitem(H._SUBSAMPLE_ROOT, _k, None)
     log: "list[int]" = []
@@ -104,8 +105,9 @@ def test_an_equal_copy_of_the_draw_is_the_same_draw_another_draw_gathers_in_full
     Xc = ops.fe_append_columns(Xp, {"e": Xp["c0"].to_numpy()})
     del Xp
     gc.collect()
-    H._gathered_subsample(Xc, y, idx)
-    assert gathers[-1] == 31
+    got, _ = H._gathered_subsample(Xc, y, idx)  # the parent is gone; its cached rows still extend by token
+    assert gathers[-1] == 1
+    assert_frame_equal(got, Xc.iloc[idx].reset_index(drop=True))
 
 
 def test_a_frame_whose_columns_are_not_the_parents_plus_the_appended_ones_gathers_in_full(gathers, monkeypatch):
@@ -132,3 +134,31 @@ def test_the_root_frame_is_gathered_once_when_alternating_with_its_children(gath
         got, _ = H._gathered_subsample(frame, y, idx)
         assert_frame_equal(got, frame.iloc[idx].reset_index(drop=True))
     assert gathers.count(30) == 1
+
+
+def test_a_child_extends_the_cached_parent_after_the_parent_is_collected(gathers):
+    """The fit rebinds ``X`` to the frame with appended columns, so the parent is freed before the child is read: the child still gathers only its appended column and equals the full gather."""
+    X = _frame()
+    y = np.zeros(len(X))
+    idx = np.sort(np.random.default_rng(3).choice(len(X), 300, replace=False))
+    H._gathered_subsample(X, y, idx)
+    X = ops.fe_append_columns(X, {"e1": X["c0"].to_numpy() * 2.0})
+    gc.collect()
+    got, _ = H._gathered_subsample(X, y, idx)
+    assert_frame_equal(got, X.iloc[idx].reset_index(drop=True))
+    assert gathers == [30, 1]
+
+
+def test_a_grandchild_extends_the_cached_root_through_a_parent_never_gathered(gathers):
+    """Root gathered; two appends with no decision between them (each parent dropped): the grandchild gathers the 3 appended columns, not 33, and equals the full gather."""
+    X = _frame()
+    y = np.zeros(len(X))
+    idx = np.sort(np.random.default_rng(4).choice(len(X), 300, replace=False))
+    H._gathered_subsample(X, y, idx)
+    base = X
+    X = ops.fe_append_columns(X, {"e1": base["c0"].to_numpy() * 2.0, "e2": base["c1"].to_numpy() - 1.0})
+    X = ops.fe_append_columns(X, {"e3": base["c2"].to_numpy() ** 2})
+    gc.collect()
+    got, _ = H._gathered_subsample(X, y, idx)
+    assert_frame_equal(got, X.iloc[idx].reset_index(drop=True))
+    assert gathers == [30, 3]

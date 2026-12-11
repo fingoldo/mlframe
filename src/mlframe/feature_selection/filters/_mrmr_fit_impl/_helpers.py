@@ -364,10 +364,11 @@ def _build_stability_replay_state(
     }
 
 _SUBSAMPLE_LOCK = threading.Lock()
-_SUBSAMPLE_CACHE: dict = {"X": None, "idx": None, "X_sub": None}
+_SUBSAMPLE_CACHE: dict = {"X": None, "idx": None, "X_sub": None, "tok": None}
 #: The last gather of a ROOT frame (one with no appended-column lineage). Concurrent stages alternate between the raw frame and frames with columns appended, and the one slot above
 #: evicted the raw cut each time: the 100000 x 1000 fit gathered the same 1000 columns at the same rows six times (0.69 s). This slot keeps it while the frame lives.
-_SUBSAMPLE_ROOT: dict = {"X": None, "idx": None, "X_sub": None}
+_LINEAGE_MAX_DEPTH = 64
+_SUBSAMPLE_ROOT: dict = {"X": None, "idx": None, "X_sub": None, "tok": None}
 
 
 def _same_rows(a: Any, b: Any) -> bool:
@@ -389,20 +390,34 @@ def _extended_subsample(c: dict, X: Any, idx: np.ndarray) -> Any:
     Every family that engineers columns hands the next one a frame that is the old frame plus those columns, and each decision gathered all ~1000 raw columns again (0.6 s a decision, 22 s over the 36
     decisions of a 500000 x 1000 fit). Only the appended columns are gathered; the rest are the cached ones. The result is the frame a full gather gives (same columns in the same order, same dtypes),
     else ``None`` and the caller gathers in full."""
-    from .._fe_frame_ops import appended_from, fe_subsample_to_pandas, is_pandas
+    from .._fe_frame_ops import appended_lineage, fe_subsample_to_pandas, is_pandas
 
     cached = c["X_sub"]
-    if cached is None or not _same_rows(c["idx"], idx) or c["X"] is None or not is_pandas(X):
+    if cached is None or not _same_rows(c["idx"], idx) or c.get("tok") is None or not is_pandas(X):
         return None
-    lineage = appended_from(X)
-    if lineage is None or c["X"]() is not lineage[0]:
+    # matched by token, not by the frame: the fit rebinds ``X`` to the child, so the parent is usually collected by the time the child is read, and a parent that was never gathered
+    # is walked through to the nearest ancestor that was (a family that appends twice before the next decision)
+    from .._fe_frame_ops import frame_token
+
+    lineage = appended_lineage(X)
+    tok = frame_token(X) if lineage is not None else None
+    names: list = []
+    depth = 0
+    while tok is not None and tok.parent is not None and depth < _LINEAGE_MAX_DEPTH:
+        names = list(tok.names) + names
+        tok = tok.parent
+        depth += 1
+        if tok is c["tok"]:
+            break
+    else:
         return None
-    names = list(lineage[1])
+    if tok is not c["tok"]:
+        return None
     if list(X.columns) != list(cached.columns) + names or len(set(names)) != len(names):
         return None
     try:
         # the rows of the appended columns come from the small frame they were appended from, not from ``X``: the first column selection of a freshly concatenated frame rebuilds pandas' block bookkeeping
-        added = lineage[2] if lineage[2] is not None else X[names]
+        added = lineage[2] if depth == 1 and lineage[2] is not None else X[names]
         return pd.concat([cached, fe_subsample_to_pandas(added, idx)], axis=1)
     except Exception as exc:  # best-effort speed-up: a full gather is always right
         log_throttle(logger, "_helpers.extended_subsample", logging.INFO, "incremental subsample failed (%s: %s); gathering in full", type(exc).__name__, exc)
@@ -416,9 +431,9 @@ def _slot_holds(slot: dict, X: Any, idx: np.ndarray) -> bool:
 
 def _is_root_frame(X: Any) -> bool:
     """Whether ``X`` is not a frame made by appending columns to another (the raw frame of the fit)."""
-    from .._fe_frame_ops import appended_from
+    from .._fe_frame_ops import appended_lineage
 
-    return appended_from(X) is None
+    return appended_lineage(X) is None
 
 
 def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarray]":
@@ -426,7 +441,7 @@ def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarr
 
     The last gather is kept while the same ``X`` (held weakly, so the training frame is not kept alive) and the same index array come back. Each caller gets a shallow copy of the frame, so a family
     that adds a column to its subsample does not change what the next family reads. ``y`` is cut every time: the families hand over their own encodings of it, and the cut is a few thousand values."""
-    from .._fe_frame_ops import fe_subsample_to_pandas
+    from .._fe_frame_ops import fe_subsample_to_pandas, frame_token
 
     y_sub = np.asarray(y)[idx]
     with _SUBSAMPLE_LOCK:
@@ -441,11 +456,13 @@ def _gathered_subsample(X: Any, y: Any, idx: np.ndarray) -> "tuple[Any, np.ndarr
             c["X_sub"].attrs[ROWS_ATTR] = _rows_signature(idx)
             try:
                 c["X"] = weakref.ref(X)
+                c["tok"] = frame_token(X)
             except TypeError:  # an object that cannot be weakly referenced is gathered every time
                 c["X"] = None
+                c["tok"] = None
                 return c["X_sub"], y_sub
             if _is_root_frame(X):  # a raw frame's cut is also kept in the root slot, which the frames with appended columns do not evict
-                _SUBSAMPLE_ROOT.update(X=c["X"], idx=idx, X_sub=c["X_sub"])
+                _SUBSAMPLE_ROOT.update(X=c["X"], idx=idx, X_sub=c["X_sub"], tok=c["tok"])
         sub_frame = c["X_sub"].copy(deep=False)
         sub_frame.attrs[ROWS_ATTR] = c["X_sub"].attrs.get(ROWS_ATTR)
         return sub_frame, y_sub
