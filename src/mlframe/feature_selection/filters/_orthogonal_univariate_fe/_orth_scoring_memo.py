@@ -19,7 +19,7 @@ from __future__ import annotations
 import contextlib
 import threading
 import weakref
-from typing import Callable, Iterator, Optional, Sequence, cast
+from typing import Any, Callable, Iterator, Optional, Sequence, cast
 
 import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -134,12 +134,14 @@ def shared_raw_mi_baseline(cols: Sequence[str], raw_mat: np.ndarray, y_int: np.n
     return dict(zip(cols, (float(v) for v in _mi_classif_batch(raw_mat, y_int, nbins=nbins).tolist())))
 
 
-def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, random_state: int) -> np.ndarray:
+def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, random_state: int, device_block: Any = None) -> np.ndarray:
     """KSG MI of every column of the finite matrix ``X`` against the discrete target codes ``y_codes`` (``ksg_mi_discrete_target_columns``: each column draws its Kraskov noise
     from its own ``RandomState(random_state)``, so a column's value depends on its content alone), remembered per column within an active :func:`orth_scoring_memo_scope`.
 
     The KSG gate and the ensemble scorer compute the same columns (the raw columns and the engineered pool) with the same ``k`` and seed; with the memo the second is a lookup.
     The key normalises the column to double precision, so a single- and a double-precision copy of the same values share an entry (the kernel widens to double either way).
+    It is the 128-bit hash of ``_column_content_hash``, the same integers on the host and the device: ``device_block`` (the columns as one resident ``(k, n)`` block, as the scorer
+    ensemble holds them) is hashed in place, and the columns that miss are scored from that block, so the host transposes, widening and uploads are skipped.
     """
     from .._fe_frame_device_store import select_columns
     from .._ksg_cd_fast import ksg_mi_discrete_target_columns
@@ -150,14 +152,14 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
         return plain
     from .._fe_resident_operands import _content_hash
 
+    from .._column_content_hash import column_hashes_device, column_hashes_host
+
     y_hash = _content_hash(np.ascontiguousarray(np.asarray(y_codes, dtype=np.int64)))
     out = np.empty(X.shape[1], dtype=np.float64)  # Intentional float64: MI output vector of the scorers
-    keys, missing = [], []
+    missing: list = []
     shape = (int(X.shape[0]),)
-    for _j0, rows in _column_blocks(X):
-        # Intentional float64: the content key of a float32 and a float64 copy of the same values must be the same
-        wide = rows if rows.dtype == np.float64 else rows.astype(np.float64)
-        keys.extend(("ksg_col", shape, _content_hash(wide[r]), y_hash, int(n_neighbors), int(random_state)) for r in range(wide.shape[0]))
+    hashes = column_hashes_device(device_block) if device_block is not None else column_hashes_host(X)
+    keys = [("ksg_col", shape, int(h1), int(h2), y_hash, int(n_neighbors), int(random_state)) for h1, h2 in hashes.tolist()]
     for j, key in enumerate(keys):
         hit = _memo.get(key)
         if hit is None:
@@ -165,7 +167,14 @@ def cached_ksg_columns(X: np.ndarray, y_codes: np.ndarray, *, n_neighbors: int, 
         else:
             out[j] = hit
     if missing:
-        fresh = ksg_mi_discrete_target_columns(select_columns(X, missing), y_codes, n_neighbors=int(n_neighbors), random_state=int(random_state))
+        sub_block = None
+        if device_block is not None:
+            import cupy as cp
+
+            sub_block = device_block if len(missing) == X.shape[1] else device_block[cp.asarray(np.asarray(missing, dtype=np.int64))]
+        fresh = ksg_mi_discrete_target_columns(
+            select_columns(X, missing), y_codes, n_neighbors=int(n_neighbors), random_state=int(random_state), device_block=sub_block
+        )
         for j, v in zip(missing, np.asarray(fresh).tolist()):
             out[j] = v
             _memo[keys[j]] = float(v)

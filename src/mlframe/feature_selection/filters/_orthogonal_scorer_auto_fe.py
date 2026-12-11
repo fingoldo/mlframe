@@ -189,8 +189,8 @@ def _shared_column_values(scorer, Xmat, y_arr, params, batch):
 def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copula_n_bins, dcor_n_sample, call, device_block=None):
     """Scores of the batchable scorer ``s`` for every column of ``Xmat`` in one call (``call`` is the per-column dispatcher the non-finite KSG case falls back to).
 
-    ``device_block``: the same columns as one resident ``(K, n)`` criterion-dtype block (:func:`_scorer_device_block`), read in place by the xi, copula MI and tail-dependence device twins when
-    their tuner picks the device; without it those scorers run on the host."""
+    ``device_block``: the same columns as one resident ``(K, n)`` criterion-dtype block (:func:`_scorer_device_block`), read in place by the xi, copula MI, tail-dependence and KSG device twins when
+    their tuner picks the device (KSG also hashes its memo keys from it); without it those scorers read the host matrix."""
     if s == "plug_in":
         from ._orthogonal_univariate_fe import _mi_classif_batch
 
@@ -244,7 +244,8 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
             if complete.all():
                 from ._orthogonal_univariate_fe._orth_scoring_memo import cached_ksg_columns
 
-                return cached_ksg_columns(Xmat, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state))  # shared with the KSG gate's columns
+                # shared with the KSG gate's columns; the resident block is hashed and scored in place
+                return cached_ksg_columns(Xmat, y_arr, n_neighbors=int(n_neighbors), random_state=int(random_state), device_block=device_block)
             # One column with a missing value used to send every column to its own call (105 device launches of one column each, 1.45 s of a 100000 x 100 fit): the complete
             # columns still go in one batch, read at the dtype the per-column scorer reads them at, and only the incomplete ones are scored on their own rows.
             from ._fe_usability_signal import _crit_np_dtype
@@ -403,7 +404,7 @@ def _compute_per_scorer_rank_table(
         )  # once here: each scorer thread made its own C copy (229 MB at 30000 x 2000) and the copies ran out of host RAM
         from ._edge_pool import map_on_edge_pool
 
-        dev = _scorer_device_block(frame, cols, Xmat) if any(s in ("xi", "copula", "tail_dep") for s in _batch_scorers) else None
+        dev = _scorer_device_block(frame, cols, Xmat) if any(s in ("xi", "copula", "tail_dep", "ksg") for s in _batch_scorers) else None
 
         def _one(s: str) -> np.ndarray:
             """One scorer over the whole matrix (the scorers are independent, each with its own fixed ``random_state``)."""
