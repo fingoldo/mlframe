@@ -239,6 +239,35 @@ def _sigmoid_eval_kernel_njit(z: np.ndarray, c: np.ndarray, thresholds: np.ndarr
     return out
 
 
+@njit(fastmath=True, cache=True, nogil=True)
+def _rbf_cell_njit(z: np.ndarray, centre: float, bandwidth: float) -> np.ndarray:
+    """One RBF bump ``exp(-((z - centre) / bandwidth)^2)``: the one-hot cell of :func:`_rbf_eval_kernel_njit` without the zero-weighted centres before it."""
+    n = z.shape[0]
+    # Intentional float64: same accumulator dtype as _rbf_eval_kernel_njit, so the cell matches the packed evaluator
+    out = np.empty(n, dtype=np.float64)
+    inv_bw_sq = 1.0 / (bandwidth * bandwidth)
+    for i in range(n):
+        d = z[i] - centre
+        out[i] = math.exp(-d * d * inv_bw_sq)
+    return out
+
+
+@njit(fastmath=True, cache=True, nogil=True)
+def _sigmoid_cell_njit(z: np.ndarray, threshold: float, slope: float) -> np.ndarray:
+    """One logistic step ``sigma(slope * (z - threshold))`` with the stable sign split: the one-hot cell of :func:`_sigmoid_eval_kernel_njit`."""
+    n = z.shape[0]
+    # Intentional float64: same accumulator dtype as _sigmoid_eval_kernel_njit
+    out = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        arg = slope * (z[i] - threshold)
+        if arg >= 0.0:
+            out[i] = 1.0 / (1.0 + math.exp(-arg))
+        else:
+            e = math.exp(arg)
+            out[i] = e / (1.0 + e)
+    return out
+
+
 def _sigmoid_make_eval(params: dict):
     """Factory building a sigmoid evaluator closure bound to this column's fitted ``thresholds``/``slope`` (same pattern as ``_rbf_make_eval``), so the registry's ``eval(z, c)`` contract is satisfied without threading the extra params through every call site."""
     thresholds = params["thresholds"]
