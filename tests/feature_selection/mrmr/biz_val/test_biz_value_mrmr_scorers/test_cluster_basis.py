@@ -123,6 +123,15 @@ def _build_sensor_mesh(seed: int, n: int = 1500, n_latents: int = 5, n_sensors: 
     return X, y, latents
 
 
+def _replay_matches(replayed: np.ndarray, fit_time: np.ndarray) -> bool:
+    """The replayed column equals the fit-time column at the coarser of their two precisions: replay returns the criterion type (float32 by default) while the fit
+    column of this direct call is double, so both are rounded to float32 and compared to a few units in the last place; two double columns to 1e-9."""
+    if np.float32 in (np.asarray(replayed).dtype, np.asarray(fit_time).dtype):
+        a32, b32 = np.asarray(replayed, dtype=np.float32), np.asarray(fit_time, dtype=np.float32)
+        return bool(np.allclose(a32, b32, rtol=4 * np.finfo(np.float32).eps, atol=4 * np.finfo(np.float32).tiny))
+    return bool(np.allclose(replayed, fit_time, rtol=1e-9, atol=1e-12))
+
+
 def _build_aggregate_signal_frame(seed: int, n: int = 4000, member_noise: float = 0.55):
     """y = sign(He_2(z) - median) where ``z`` is a single latent and
     ``s_0, s_1, s_2`` are noisy reflections (``s_i = z + member_noise *
@@ -417,9 +426,7 @@ class TestRecipeReplay:
             assert r.kind == "orth_cluster_basis", f"seed={seed}: recipe {r.name!r} kind={r.kind!r}, expected 'orth_cluster_basis'."
             replayed = apply_recipe(r, X)
             fit_time = X_aug[r.name].to_numpy()
-            assert np.allclose(
-                replayed, fit_time, rtol=1e-9, atol=1e-12
-            ), f"seed={seed}: recipe {r.name!r} replay drift: max|replayed - fit| = {float(np.max(np.abs(replayed - fit_time)))}; extra={dict(r.extra)}"
+            assert _replay_matches(replayed, fit_time), f"seed={seed}: recipe {r.name!r} replay drift: max|replayed - fit| = {float(np.max(np.abs(replayed - fit_time)))}; extra={dict(r.extra)}"
 
 
 # ---------------------------------------------------------------------------
@@ -457,7 +464,7 @@ class TestAggregatorVariants:
         for r in recipes:
             replayed = apply_recipe(r, X)
             fit_time = X_aug[r.name].to_numpy()
-            assert np.allclose(replayed, fit_time, rtol=1e-9, atol=1e-12), (
+            assert _replay_matches(replayed, fit_time), (
                 f"aggregator={aggregator}: recipe {r.name!r} replay drift: "
                 f"max|replayed - fit| = "
                 f"{float(np.max(np.abs(replayed - fit_time)))}; "

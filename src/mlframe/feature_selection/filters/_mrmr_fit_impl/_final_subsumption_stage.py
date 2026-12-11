@@ -221,8 +221,10 @@ def run_final_subsumption_prune(
         anchors = _standing_compounds(multi, eng_values, classes_y, y_continuous, seed, nested, halves_of) + halves
         candidates.update({name: eng_values[name] for name in anchors if name in eng_values})
         # A cluster aggregate is a denoised substitute for its members, so it is never judged redundant against the compounds
-        # built from those same members (that verdict is what removed it after screening had confirmed it).
-        aggregates = {str(getattr(r, "name", "")) for r in recipes if getattr(r, "kind", None) == "cluster_aggregate"}
+        # built from those same members (that verdict is what removed it after screening had confirmed it). A basis of a cluster aggregate
+        # (``orth_cluster_basis``, e.g. ``cluster_s_0__agg_mean_z__He2``) is the same substitute: its name spells only the anchor member, so it read as a
+        # single-source column and was judged against the compounds of the members it denoises.
+        aggregates = {str(getattr(r, "name", "")) for r in recipes if getattr(r, "kind", None) in ("cluster_aggregate", "orth_cluster_basis")}
         for name in aggregates - set(anchors):
             candidates.pop(name, None)
         if not anchors:
