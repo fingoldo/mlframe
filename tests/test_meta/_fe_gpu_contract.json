@@ -168,6 +168,7 @@
     "_orth_extra_basis_fe_generate",
     "_orth_extra_basis_fe_generate_doc",
     "_orth_extra_basis_fe_helpers",
+    "_orth_extra_basis_relevance",
     "_orth_gpu_resident",
     "_orth_leaf_helpers",
     "_orth_mi_backends",

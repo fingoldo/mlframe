@@ -634,7 +634,7 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "_fe_auto_escalation": ("_fe_auto_escalation_proposers",),
     "_ratio_delta_fe": ("_ratio_delta_screen",),
     "_orth_extra_basis_fe": ("_orth_extra_basis_fe_helpers",),
-    "_orth_extra_basis_fe_generate": ("_orth_extra_basis_fe_generate_doc",),
+    "_orth_extra_basis_fe_generate": ("_orth_extra_basis_fe_generate_doc", "_orth_extra_basis_relevance"),
     "_fe_pure_form_retention": ("_fe_pure_form_sides",),
     "_fe_raw_redundancy_drop": ("_fe_raw_redundancy_anchors", "_fe_raw_redundancy_helpers"),
     "_fe_cmi_redundancy_gate": ("_fe_cmi_redundancy_null",),

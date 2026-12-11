@@ -39,6 +39,7 @@
   "src/mlframe/feature_selection/filters/_fe_auto_escalation.py::_propose_pair_candidates",
   "src/mlframe/feature_selection/filters/_fe_auto_escalation.py::_slice_admitted_pool",
   "src/mlframe/feature_selection/filters/_fe_auto_escalation.py::find_underdelivering_pairs",
+  "src/mlframe/feature_selection/filters/_fe_batched_cmi_groups.py::batched_cmi_groups_gpu",
   "src/mlframe/feature_selection/filters/_fe_batched_qbin.py::batched_quantile_bin_gpu",
   "src/mlframe/feature_selection/filters/_fe_cells_device.py::_build_basis",
   "src/mlframe/feature_selection/filters/_fe_cells_device.py::_build_elementwise",

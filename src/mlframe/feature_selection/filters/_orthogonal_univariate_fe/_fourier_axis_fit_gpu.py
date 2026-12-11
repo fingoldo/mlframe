@@ -91,13 +91,13 @@ def _medians(cp: Any, xs: Any) -> Any:
 
 def fit_axes_block(cp: Any, xs: Any) -> "tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]":
     """``(lo, span, host_mask, value_range)`` of the rows of the finite ``(k, n)`` device block ``xs``; ``host_mask`` marks the rows (MAD collapsed, or under 8 values) the host function must fit; ``value_range`` is ``max - min`` of each row in double."""
-    from mlframe.feature_selection.filters.hermite_fe import (
-        _ROBUST_AXIS_GAP,
-        _ROBUST_AXIS_K,
-        _ROBUST_AXIS_MAX_FRAC,
-        _ROBUST_AXIS_OUTER_K,
-        _ROBUST_SCALE_FLOOR,
-        _robust_axis_enabled,
+    from mlframe.feature_selection.filters.hermite_fe.shared import (
+        ROBUST_AXIS_GAP as _ROBUST_AXIS_GAP,
+        ROBUST_AXIS_K as _ROBUST_AXIS_K,
+        ROBUST_AXIS_MAX_FRAC as _ROBUST_AXIS_MAX_FRAC,
+        ROBUST_AXIS_OUTER_K as _ROBUST_AXIS_OUTER_K,
+        ROBUST_SCALE_FLOOR as _ROBUST_SCALE_FLOOR,
+        robust_axis_enabled as _robust_axis_enabled,
     )
 
     k, n = int(xs.shape[0]), int(xs.shape[1])

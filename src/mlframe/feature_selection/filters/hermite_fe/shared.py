@@ -35,6 +35,11 @@ from ._hermite_prewarp import (
     _l2_penalty_value as l2_penalty_value,
 )
 from ._hermite_robust import (
+    _ROBUST_AXIS_GAP as ROBUST_AXIS_GAP,
+    _ROBUST_AXIS_K as ROBUST_AXIS_K,
+    _ROBUST_AXIS_MAX_FRAC as ROBUST_AXIS_MAX_FRAC,
+    _ROBUST_AXIS_OUTER_K as ROBUST_AXIS_OUTER_K,
+    _ROBUST_SCALE_FLOOR as ROBUST_SCALE_FLOOR,
     _detect_heavy_tail as detect_heavy_tail,
     _robust_axis_enabled as robust_axis_enabled,
     _robust_lo_hi as robust_lo_hi,
@@ -65,6 +70,11 @@ __all__ = [
     "NONPOLY_BASES",
     "PAR_THRESHOLD",
     "POLY_BASES",
+    "ROBUST_AXIS_GAP",
+    "ROBUST_AXIS_K",
+    "ROBUST_AXIS_MAX_FRAC",
+    "ROBUST_AXIS_OUTER_K",
+    "ROBUST_SCALE_FLOOR",
     "build_basis_matrix",
     "canonical_seeds",
     "chebval_njit",
