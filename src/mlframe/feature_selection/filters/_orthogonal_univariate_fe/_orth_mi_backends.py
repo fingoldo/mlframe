@@ -595,7 +595,26 @@ def _column_memo_keys(X: Any, y: Any, nbins: int, rank_binning: bool) -> "Option
 
     y_flat = np.ascontiguousarray(y).ravel()
     y_sig = operand_signature(y_flat.astype(np.int64, copy=False) if y_flat.dtype.kind in "iub" else y_flat)  # integer labels of any width are one key
-    return [("raw_col_mi", operand_signature(np.ascontiguousarray(X[:, j])), y_sig, int(nbins), bool(rank_binning)) for j in range(X.shape[1])]
+    return [("raw_col_mi", sig, y_sig, int(nbins), bool(rank_binning)) for sig in _column_signatures(X)]
+
+
+_SIGNATURE_BLOCK_COLUMNS = 256  # columns per transposed block hashed at once (30 MB at 30000 rows, float32)
+
+
+def _column_signatures(X: np.ndarray) -> list:
+    """``operand_signature(np.ascontiguousarray(X[:, j]))`` of every column: a row-major matrix is transposed a block of columns at a time by the tiled transpose (a strided copy per column was 0.65 s of
+    hashing at 30000 x 2000, the transposed block 0.21 s); the rows of the block are those contiguous columns, byte for byte."""
+    from .._fe_resident_operands import operand_signature
+
+    if X.flags.f_contiguous or X.shape[1] < 2:
+        return [operand_signature(np.ascontiguousarray(X[:, j])) for j in range(X.shape[1])]
+    from .._fast_host_ops import rows_of_columns
+
+    out: list = []
+    for c0 in range(0, X.shape[1], _SIGNATURE_BLOCK_COLUMNS):
+        block = rows_of_columns([X[:, j] for j in range(c0, min(X.shape[1], c0 + _SIGNATURE_BLOCK_COLUMNS))])
+        out.extend(operand_signature(block[r]) for r in range(block.shape[0]))
+    return out
 
 
 def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
