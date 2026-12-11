@@ -74,3 +74,80 @@ def resident_bincount(
         out = cp.zeros(n, dtype=(crit_float_dtype() if dtype is None else dtype))
         cupyx.scatter_add(out, x, weights)
     return out
+
+
+# Fixed-point accumulation: every weight is scaled by a power of two picked from its group's largest magnitude and split into two int64 parts (whole and fractional) that are
+# summed with integer atomics. Integer addition is associative, so the cell sums do not depend on the order the atomics land in, unlike the double atomics of cupy.bincount and
+# cupyx.scatter_add, whose last bits change from run to run (and with the column partition of a blocked scan).
+_EXACT_KERNELS: dict = {}
+
+_EXACT_ACCUMULATE = r"""
+const long long k = (long long)key;
+if (k >= 0 && k < n_cells) {
+    const int s = sh[k / per_group];
+    const double v = ldexp((double)w[i % w_len], s);
+    const double h = trunc(v);
+    const long long hi = (long long)h;
+    const long long lo = (long long)trunc(ldexp(v - h, lob));
+    if (hi != 0) atomicAdd(&acc[2 * k], (unsigned long long)hi);
+    if (lo != 0) atomicAdd(&acc[2 * k + 1], (unsigned long long)lo);
+}
+"""
+
+_EXACT_COMBINE = r"""
+long long hi = (long long)acc[2 * i];
+long long lo = (long long)acc[2 * i + 1];
+const long long carry = lo >> lob;
+hi += carry;
+lo -= carry * (1LL << lob);
+const int s = sh[i / per_group];
+out = ldexp((double)hi, -s) + ldexp((double)lo, -s - lob);
+"""
+
+
+def _exact_kernels(cp: ModuleType) -> tuple:
+    """The accumulate and combine kernels of :func:`exact_weighted_bincount`, compiled once per process."""
+    got = _EXACT_KERNELS.get(cp)
+    if got is None:
+        accumulate = cp.ElementwiseKernel(
+            "K key, raw W w, raw int32 sh, int64 n_cells, int64 per_group, int64 w_len, int32 lob",
+            "raw uint64 acc",
+            _EXACT_ACCUMULATE,
+            "mlframe_exact_weighted_bincount_accumulate",
+        )
+        combine = cp.ElementwiseKernel(
+            "raw uint64 acc, raw int32 sh, int64 per_group, int32 lob",
+            "float64 out",  # Intentional float64: the cell sums, rounded once from the exact fixed-point totals
+            _EXACT_COMBINE,
+            "mlframe_exact_weighted_bincount_combine",
+        )
+        got = _EXACT_KERNELS[cp] = (accumulate, combine)
+    return got
+
+
+def exact_weighted_bincount(cp: ModuleType, keys: cupy.ndarray, weights: cupy.ndarray, n_cells: int, per_group: int, rows_per_group: int) -> cupy.ndarray:
+    """``cupy.bincount(keys, weights, minlength=n_cells)[:n_cells]`` in float64 whose sums do not depend on the order of the additions: run to run, and over any split of the groups into blocks.
+
+    ``keys`` is flat over ``groups x rows_per_group`` elements; the element ``i`` belongs to the group ``i // rows_per_group`` and its key is either one of that group's cells
+    ``[g * per_group, (g + 1) * per_group)`` or outside ``[0, n_cells)`` (skipped: the dump slot of left-out rows). ``weights`` is either aligned with ``keys`` or one ``(rows_per_group,)``
+    vector shared by every group; it must be finite. Each group's weights are summed in fixed point with ``2 * (62 - L)`` bits below its largest magnitude (``L`` = bits of ``rows_per_group``),
+    so the result is the exact sum rounded to double for any data short of a dynamic range of about 80 bits inside one group. No host synchronisation.
+    """
+    n_cells = int(n_cells)
+    per_group = int(per_group)
+    rows_per_group = int(rows_per_group)
+    groups = max(1, -(-n_cells // per_group))
+    head = max(1, rows_per_group.bit_length())
+    lob = 62 - head
+    w = weights.ravel()
+    if int(w.size) == rows_per_group:
+        amax = cp.broadcast_to(cp.abs(w).max(), (groups,))
+    else:
+        amax = cp.abs(w.reshape(groups, rows_per_group)).max(axis=1)
+    sh = (lob - cp.frexp(amax)[1]).astype(cp.int32)  # |w| < 2**e, so |w * 2**sh| < 2**lob and a cell's sum of at most rows_per_group of them stays under 2**62
+    acc = cp.zeros(2 * n_cells, dtype=cp.uint64)
+    accumulate, combine = _exact_kernels(cp)
+    accumulate(keys.ravel(), w, sh, cp.int64(n_cells), cp.int64(per_group), cp.int64(w.size), cp.int32(lob), acc)
+    out = cp.empty(n_cells, dtype=cp.float64)  # Intentional float64: the cell sums
+    combine(acc, sh, cp.int64(per_group), cp.int32(lob), out)
+    return out

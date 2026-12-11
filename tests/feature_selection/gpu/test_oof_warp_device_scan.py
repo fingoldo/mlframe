@@ -182,10 +182,29 @@ def test_float32_frame_columns_reach_the_scan_without_a_stacked_copy(monkeypatch
         pytest.skip("the device warp scan is not available on this host")
     assert stacked == []
     real_values = ops.fe_column_values
-    monkeypatch.setattr(ops, "fe_column_values", lambda F, c: real_values(F, c).astype(np.float64))  # float64 views: the scan dtype differs, so they are stacked (an exact round trip)
+    monkeypatch.setattr(
+        ops, "fe_column_values", lambda F, c: real_values(F, c).astype(np.float64)
+    )  # float64 views: the scan dtype differs, so they are stacked (an exact round trip)
     copies = warp.warp_candidates(X, y, list(X.columns), device=True)
     assert stacked
     assert [(c["col"], c["cls"]) for c in views] == [(c["col"], c["cls"]) for c in copies]
     for a, b in zip(views, copies):
         for k in _STATS:
             assert a[k] == b[k], k
+
+
+def test_device_scan_repeats_bit_for_bit_without_host_synced_counts(monkeypatch):
+    """Two identical device scans give the same bits, and no pass goes through ``cupy.bincount`` (which reads the key max on the host every call).
+
+    The fold-table sums used to be double atomics, whose last bits changed from call to call; the warp edges moved with them and the gain jittered near 1e-5."""
+    X, y = _frame(20000)
+    calls = []
+    real = cp.bincount
+    monkeypatch.setattr(cp, "bincount", lambda *a, **k: calls.append(1) or real(*a, **k))
+    first = warp.warp_candidates(X, y, list(X.columns), device=True)
+    if not first or any(c["scored_on"] != "device" for c in first):
+        pytest.skip("the device warp scan is not available on this host")
+    second = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert not calls
+    for k in _STATS:
+        assert [c[k] for c in first] == [c[k] for c in second], k
