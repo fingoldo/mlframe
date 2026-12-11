@@ -256,7 +256,10 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
     # per call: 188191 calls at 600 columns. The winner is the largest value and, among equal values, the earliest pair in scan order: the pair one call over all pairs would return.
     # the operands of every pair as one (pairs, 2) array: the per-pair Python of the grouping below (a set of all operands, a dict and two index lists per group) was most of this scan's host time
     _ab = np.fromiter(itertools.chain.from_iterable(scan_pks), dtype=np.int64, count=2 * len(scan_pks)).reshape(-1, 2)
-    _n_scan_operands = int(np.unique(_ab).size)
+    _flat_ab = _ab.ravel()
+    _ids_tabled = _flat_ab.size > 0 and int(_flat_ab.min()) >= 0 and int(_flat_ab.max()) <= _FIRST_SEEN_TABLE_MAX_ID
+    # a count of distinct ids from a presence table, not the sort of np.unique (1 million operand slots)
+    _n_scan_operands = int(np.count_nonzero(np.bincount(_flat_ab))) if _ids_tabled else int(np.unique(_ab).size)
     _budget_pre, _row_pre = _prescan_budget_bytes(_y_batch.shape[0], _dtype_pre)
     _rows_per_block = max(2, int(_budget_pre // max(1, _row_pre)))
     # imported for both uses below: ``fit_bytes`` is also read when the block is large but the rows of all operands exceed the device budget (it was imported only in the small-block branch,
@@ -287,12 +290,21 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
         _pos_arr = np.asarray(_groups[_key], dtype=np.int64)
         _blk_ab = _ab[_pos_arr]
         # the block's operands in the order of their first appearance over (pair 0 operand 0, pair 0 operand 1, pair 1 operand 0, ...), the row order the per-pair walk built
-        _uniq, _first = np.unique(_blk_ab, return_index=True)
-        _by_first = np.argsort(_first, kind="stable")
-        _row_num = np.empty(_uniq.size, dtype=np.int64)
-        _row_num[_by_first] = np.arange(_uniq.size)
-        _local = _row_num[np.searchsorted(_uniq, _blk_ab)]
-        _blk_rows = [_row_of(int(_i)) for _i in _uniq[_by_first].tolist()]
+        if _ids_tabled:
+            # first-appearance numbering in one pass over a table (np.unique with return_index sorted every operand slot of the block: 0.28 s at 500000 pairs)
+            _blk_flat = np.ascontiguousarray(_blk_ab).ravel()
+            _num = _first_seen_numbers_njit(_blk_flat, int(_blk_flat.max()))
+            _ops_in_order = np.empty(int(_num.max()) + 1, dtype=np.int64)
+            _ops_in_order[_num] = _blk_flat
+            _local = _num.reshape(-1, 2)
+        else:
+            _uniq, _first = np.unique(_blk_ab, return_index=True)
+            _by_first = np.argsort(_first, kind="stable")
+            _row_num = np.empty(_uniq.size, dtype=np.int64)
+            _row_num[_by_first] = np.arange(_uniq.size)
+            _local = _row_num[np.searchsorted(_uniq, _blk_ab)]
+            _ops_in_order = _uniq[_by_first]
+        _blk_rows = [_row_of(int(_i)) for _i in _ops_in_order.tolist()]
         _pair_form_corrs, _ = dispatch_batch_pair_usability_corr(
             _y_batch, np.vstack(_blk_rows), np.ascontiguousarray(_local[:, 0]), np.ascontiguousarray(_local[:, 1]), form_ids=ALL_PAIR_FORM_IDS,
         )
