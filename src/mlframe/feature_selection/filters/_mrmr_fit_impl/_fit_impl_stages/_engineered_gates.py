@@ -6,6 +6,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 # --- imports (managed) ---
 import numpy as np
+from numba import njit
 import pandas as pd
 from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import drop_from_fe_rosters
 from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core import logger
@@ -121,6 +122,20 @@ _BATCH_PROBE_ROWS = 5000
 _PREFETCH_CHUNK = 32
 
 
+@njit(cache=True, nogil=True)
+def _draw_rows_and_nonfinite_njit(full: np.ndarray, draw: np.ndarray) -> tuple:
+    """``(full[draw], count of NaN/+-Inf entries of full)`` in one pass each, without the boolean temporary; nogil so the cut pool runs columns in parallel."""
+    bad = 0
+    for i in range(full.size):
+        v = full[i]
+        if not (v - v == 0.0):
+            bad += 1
+    out = np.empty(draw.size, full.dtype)
+    for j in range(draw.size):
+        out[j] = full[draw[j]]
+    return out, bad
+
+
 def _gate_col_arr(X, _name):
     """Fetch column ``_name`` from ``X`` as a 1-D array for the held-out linear-probe accuracy gate (unwraps a duplicate-label DataFrame slice to its first column)."""
     _v = X[_name]
@@ -180,7 +195,11 @@ def _gate_base_columns(X, gate_cols, y, seed):
             """``(rows of the draw, share of non-finite entries over all rows)`` of one column, memoised by name (a source feeds many candidates)."""
             if name not in _cut:
                 _full = _gate_col_arr(X, name)
-                _cut[name] = (_full if _draw is None else _full[_draw], float((_full.size - np.count_nonzero(np.isfinite(_full))) / max(1, _full.size)))
+                if _draw is None:
+                    _cut[name] = (_full, float((_full.size - np.count_nonzero(np.isfinite(_full))) / max(1, _full.size)))
+                else:
+                    _rows, _bad = _draw_rows_and_nonfinite_njit(np.ascontiguousarray(_full), _draw)
+                    _cut[name] = (_rows, float(_bad / max(1, _full.size)))
             return _cut[name]
 
         from concurrent.futures import ThreadPoolExecutor
