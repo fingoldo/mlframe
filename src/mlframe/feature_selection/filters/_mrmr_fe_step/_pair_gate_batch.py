@@ -49,8 +49,9 @@ def resolve_pair_gates_batch(
     # Intentional float64: pair-gate statistics (ratios of MI sums)
     if mi.dtype != np.float64 or ies.dtype != np.float64 or s0.dtype != np.float64 or s1.dtype != np.float64:
         return [_scalar(i) for i in range(n)]
-    a = np.fromiter((p[0] for p in pairs), dtype=np.int64, count=n)
-    b = np.fromiter((p[1] for p in pairs), dtype=np.int64, count=n)
+    ab = np.asarray(pairs, dtype=np.int64).reshape(n, 2)  # one conversion of the pair list, not a generator pass per operand
+    a = np.ascontiguousarray(ab[:, 0])
+    b = np.ascontiguousarray(ab[:, 1])
     base = fe_min_pair_mi_prevalence
     # Intentional float64: pair-gate statistics (ratios of MI sums)
     prev = np.full(n, base, dtype=np.float64)
@@ -72,8 +73,12 @@ def resolve_pair_gates_batch(
     # Intentional float64: pair-gate statistics (ratios of MI sums)
     bias = np.zeros(n, dtype=np.float64)
     if _pair_mm_bias:
-        for pos, p in enumerate(pairs):
-            bias[pos] = _pair_mm_bias.get(tuple(sorted(p)), 0.0)
+        dense = _pair_mm_bias.lookup(a, b) if hasattr(_pair_mm_bias, "lookup") else None  # a PairBiasMap answers every pair with one gather
+        if dense is not None:
+            bias = dense
+        else:
+            for pos, p in enumerate(pairs):
+                bias[pos] = _pair_mm_bias.get(tuple(sorted(p)), 0.0)
     floor_cmp = mi - bias
     obs = floor_cmp if _prevalence_debias_auto else mi
     passes_prev = obs > ies * prev

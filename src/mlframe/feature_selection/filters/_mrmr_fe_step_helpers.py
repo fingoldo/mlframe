@@ -480,7 +480,9 @@ def compute_pair_maxt_floor(
     # (sorted-index tuple -> bias). Subtracted from BOTH the floor's per-shuffle joint MIs
     # (inside the null kernel) AND the observed ``pair_mi`` at the gate-floor comparison,
     # so debiasing the prevalence ratio does NOT weaken this outer best-of-pool guard.
-    _pair_mm_bias: dict = {}
+    from ._pair_operand_arrays import PairBiasMap
+
+    _pair_mm_bias: dict = PairBiasMap()
     _mm_debias = bool(getattr(self, "fe_mm_debias_prevalence", False))
     _pair_maxt_perms = int(getattr(self, "fe_pair_maxt_null_permutations", 25) or 0)
     if _pair_maxt_perms > 0 and len(numeric_vars_to_consider) >= 2 and n_pairs >= int(getattr(self, "fe_pair_maxt_min_pairs", 30)):
@@ -568,7 +570,7 @@ def compute_pair_maxt_floor(
                 exc_info=True,
             )
             _pair_maxt_floor = 0.0
-            _pair_mm_bias = {}
+            _pair_mm_bias = PairBiasMap()
             self._pair_maxt_floor_failed_ = True
     assert _pair_maxt_floor is not None  # resolved to a float by the None-check branch above, or reset to 0.0 in the except handler
     return _pair_maxt_floor, _pair_mm_bias

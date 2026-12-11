@@ -637,7 +637,9 @@ def _debias_pair_mis_by_prevalence(self, _prevalence_debias_auto, _pair_mm_bias,
                     # is preserved because there rows-per-cell clears the floor. k_joint is recovered from
                     # the bias: k_joint = 1 + bias*2n/(k_y-1).
                     _bias_vec = _undersample_guarded_bias(_auto_bias, _auto_n, _auto_ky, _auto_min_rpc)
-                    _pair_mm_bias.update(zip(zip(np.minimum(_auto_pa, _auto_pb).tolist(), np.maximum(_auto_pa, _auto_pb).tolist()), _bias_vec.tolist()))  # one vectorised pass, not a sort and a dict write per pair
+                    from mlframe.feature_selection.filters._pair_operand_arrays import fill_pair_bias
+
+                    fill_pair_bias(_pair_mm_bias, _auto_pa, _auto_pb, np.asarray(_bias_vec))  # one vectorised pass (and the dense twin of a PairBiasMap), not a sort and a dict write per pair
                 except Exception as e:  # noqa: PERF203 - per-chunk isolation is the point; a handful of chunks of up to 50k pairs each
                     # Skip the debias for this chunk's pairs only: an absent bias reads as 0.0 at the gate, i.e. the raw joint MI, while every
                     # other chunk keeps it. Switching "auto" off for the whole fit would loosen the gate for pairs that were debiased fine.
