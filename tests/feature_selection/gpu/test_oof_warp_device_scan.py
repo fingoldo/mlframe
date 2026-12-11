@@ -208,3 +208,60 @@ def test_device_scan_repeats_bit_for_bit_without_host_synced_counts(monkeypatch)
     assert not calls
     for k in _STATS:
         assert [c[k] for c in first] == [c[k] for c in second], k
+
+
+def test_device_blocks_fill_the_room_they_are_given(monkeypatch):
+    """Under a fixed room the scan's column blocks peak inside it and use a fair share of it.
+
+    The block figure was 96 bytes x (targets // 2 + 1) x slack 3 per element against a measured peak of 61: inside the fit 1000 columns went through about 63 blocks per call, a stream
+    of small launches that kept the card near 44% for the whole stage."""
+    from cupy.cuda import memory_hook
+
+    from mlframe.feature_selection.filters import _device_sort_safe, _oof_warp_gpu
+
+    class Peak(memory_hook.MemoryHook):
+        """Peak bytes held by pool allocations while active."""
+
+        name = "peak"
+
+        def __init__(self):
+            """No bytes held yet."""
+            self.cur = self.peak = 0
+            self.sizes = {}
+
+        def malloc_postprocess(self, device_id, size, mem_size, mem_ptr, pmem_id):
+            """Count an allocation and raise the peak."""
+            self.sizes[mem_ptr] = mem_size
+            self.cur += mem_size
+            self.peak = max(self.peak, self.cur)
+
+        def free_postprocess(self, device_id, mem_size, mem_ptr, pmem_id):
+            """Release an allocation's bytes."""
+            self.cur -= self.sizes.pop(mem_ptr, 0)
+
+    rng = np.random.default_rng(5)
+    n, k = 20000, 96
+    X = pd.DataFrame(rng.standard_normal((n, k)).astype(np.float32), columns=[f"c{j}" for j in range(k)])
+    y = (np.sin(3.0 * X["c0"].to_numpy()) + 0.3 * rng.standard_normal(n) > 0).astype(np.int64)
+    room = 24 * n * 100
+    monkeypatch.setattr(_device_sort_safe, "device_room", lambda cp_: room)
+    widths = []
+    real = _oof_warp_gpu._block_stats
+
+    def spy(cp_, xr, *a, **kw):
+        """Record the block width, then score the block."""
+        widths.append(int(xr.shape[0]))
+        return real(cp_, xr, *a, **kw)
+
+    monkeypatch.setattr(_oof_warp_gpu, "_block_stats", spy)
+    warp.warp_candidates(X, y, list(X.columns), device=True)  # warm: kernels compiled, caches filled
+    if not widths:
+        pytest.skip("the device warp scan is not available on this host")
+    widths.clear()
+    cp.get_default_memory_pool().free_all_blocks()
+    hook = Peak()
+    with hook:
+        warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert widths and max(widths) < k
+    assert hook.peak <= room
+    assert hook.peak >= room // 4, (hook.peak, room, widths)

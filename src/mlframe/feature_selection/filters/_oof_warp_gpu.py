@@ -35,7 +35,9 @@ from ._resident_bincount import exact_weighted_bincount, resident_bincount
 logger = logging.getLogger(__name__)
 
 DEVICE_FALLBACK_ROWS = 10**9  # the tuner decides; until a sweep says the device wins the host pool runs
-_BYTES_PER_ELEMENT = 96  # peak device bytes per (column, row) of a block: the block, its sorted copy, codes, keys, weights, the warp and the pointwise terms
+# peak device bytes per (column, row) of a block: the block and its row gather (8), then _block_stats' sorted copy, codes, keys, weights, the warp and the pointwise terms (61 measured by a pool
+# hook at 16 and 64 columns x 100000 rows, the same with one or two targets: the targets run one after the other and keep only five statistics per column)
+_BYTES_PER_ELEMENT = 72
 
 _KERNELS: dict = {}
 _KERNELS_LOCK = threading.RLock()  # serialises the get-or-build of the cache above (one build per key even with concurrent fits)
@@ -324,7 +326,9 @@ def warp_scores_device(
         targets_d = [
             cp.asarray(np.ascontiguousarray(t, dtype=np.float64)) for t in targets
         ]  # Intentional float64: the warp target, as the host service takes it
-        per_block = fit_items(device_room(cp), m * _BYTES_PER_ELEMENT * max(1, len(targets) // 2 + 1), slack=3.0)
+        # the old figure (96 bytes x (targets // 2 + 1) x slack 3) was 4.7 to 9.4 times the measured peak: inside the fit it cut 1000 columns into about 63 blocks per call, and the scan
+        # became a stream of small launches with the card at 44%; the slack now covers only the temporaries a pool neighbour allocates beside the block
+        per_block = fit_items(device_room(cp), m * _BYTES_PER_ELEMENT, slack=1.5)
 
         def block_work(lo: int, hi: int) -> tuple:
             """The flags and statistics of columns ``lo .. hi``."""
