@@ -123,6 +123,34 @@ def _count_nan_njit(v: np.ndarray) -> int:
     return c
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _count_nan_columns_njit(m: np.ndarray, out: np.ndarray) -> None:
+    """``out[j]`` = the NaNs of column ``j`` of the 2-D float matrix ``m`` (any layout), every column on its own thread."""
+    n, k = m.shape
+    for j in prange(k):
+        c = 0
+        for i in range(n):
+            if np.isnan(m[i, j]):
+                c += 1
+        out[j] = c
+
+
+def _nan_counts_of_float_frame(X: pd.DataFrame) -> "np.ndarray | None":
+    """Per-column NaN counts of a frame whose columns are all of ONE float dtype (one pandas block, read without a copy), in one parallel pass; ``None`` for any other frame."""
+    dts = X.dtypes
+    if len(dts) == 0 or not all(dt.kind == "f" for dt in dts) or len({dt for dt in dts}) != 1:
+        return None
+    m = X.to_numpy(copy=False)
+    if m.ndim != 2 or m.dtype.kind != "f":
+        return None
+    counts = np.zeros(m.shape[1], dtype=np.int64)
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+    with parallel_kernel_entry():
+        _count_nan_columns_njit(m, counts)
+    return counts
+
+
 def auto_detect_missing_cols(
     X: pd.DataFrame,
     *,
@@ -150,6 +178,9 @@ def auto_detect_missing_cols(
     n = len(X)
     if n == 0:
         return []
+    counts = _nan_counts_of_float_frame(X)  # an all-float frame: every column counted in one pass over the block (the per-column loop was 0.36 s a call at 1000 x 100000)
+    if counts is not None:
+        return [col for col, c in zip(X.columns, counts.tolist()) if min_nan_rate <= float(c) / float(n) <= max_nan_rate]
     for col in X.columns:
         try:
             s = X[col]
