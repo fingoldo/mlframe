@@ -29,9 +29,10 @@ _COMPARE_COLUMNS = 16
 _SORT_BYTES_PER_ROW_COLUMN = 24
 
 
-def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool = False, two_class: bool = True) -> "Any":
+def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool = False, two_class: bool = True, out_dtype: Any = None) -> "Any":
     """Resident int64 codes ``(k, n)`` of the rows of the resident float matrix ``xd`` ``(k, n)`` (one column per row, contiguous); row ``j`` equals ``_sync_free_qbin_codes(cp, xd[j], nbins)``.
-    ``two_class=False`` gives a column with at most two distinct edges the single code 0 (the host kernel's rule with ``two_class=False``) instead of the threshold at its upper edge."""
+    ``two_class=False`` gives a column with at most two distinct edges the single code 0 (the host kernel's rule with ``two_class=False``) instead of the threshold at its upper edge.
+    ``out_dtype`` int8 / int16 writes the codes in that type from the counting kernel (the same values; at most ``nbins`` + 1 edges are counted), without the int64 block and its cast."""
     k, n = int(xd.shape[0]), int(xd.shape[1])
     # the quantiles as np.quantile's reference forms them (linspace(0, 1) is i * step): linspace(0, 100) / 100 rounds 1/3 and 2/3 differently and moved some edges
     qs = cp.linspace(0.0, 1.0, int(nbins) + 1)
@@ -60,7 +61,18 @@ def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool =
     if not two_class:  # no edge strictly inside: one class, every edge excluded
         excl = excl | ~has_interior
     kept = cp.where(excl, cp.inf, e)
-    out = cp.empty((k, n), dtype=cp.int64)
+    narrow = out_dtype is not None and np.dtype(out_dtype) in (np.dtype(np.int8), np.dtype(np.int16)) and int(nbins) + 1 <= np.iinfo(np.dtype(out_dtype)).max
+    out = cp.empty((k, n), dtype=np.dtype(out_dtype) if narrow else cp.int64)
+    if narrow and kept.dtype == cp.float64 and xd.dtype == cp.float32 and _f32_count_enabled():  # Intentional float64: the kept edges are double
+        # a float32 value x satisfies e <= (double)x exactly when x >= the least float32 not below e: the edges are rounded up once and every comparison is single precision (consumer
+        # cards run double at 1/32 of the single rate; this count was 11.5 ms of 27 at 335 x 100000 on a GTX 1050 Ti), the same codes
+        _count_kernel_f32_edges(cp, np.dtype(out_dtype))(cp.ascontiguousarray(xd), _edges_rounded_up_f32(cp, kept), np.int64(n), np.int32(kept.shape[1]), out, size=k * n)
+        return out
+    if narrow and kept.dtype == cp.float64 and xd.dtype in (cp.float32, cp.float64):  # Intentional float64: the quantile-bin block kernel reads float32 or float64 columns
+        _count_kernel_narrow(cp, np.dtype(out_dtype))(cp.ascontiguousarray(xd), cp.ascontiguousarray(kept), np.int64(n), np.int32(kept.shape[1]), out, size=k * n)
+        return out
+    if narrow:
+        out = cp.empty((k, n), dtype=cp.int64)
     if kept.dtype == cp.float64 and xd.dtype in (cp.float32, cp.float64):  # Intentional float64: the quantile-bin block kernel reads float32 or float64 columns
         # one thread per value counts the kept edges <= x (the comparison in double precision, as the broadcast below does after its cast): the same integer,
         # without the (columns, edges, rows) boolean temporary and its reduction
@@ -131,6 +143,68 @@ def _count_kernel(cp):
             "qbin_count_kept_edges",
         )
         _COUNT_KERNELS["k"] = kern
+    return kern
+
+
+def _count_kernel_narrow(cp, dtype: Any):
+    """:func:`_count_kernel` writing int8 / int16 codes (``dtype``): a twelfth or a quarter of the int64 block's memory traffic and no cast afterwards."""
+    ctype = {np.dtype(np.int8): "signed char", np.dtype(np.int16): "short"}[np.dtype(dtype)]
+    key = "narrow_" + ctype
+    with _COUNT_KERNELS_LOCK:
+        kern = _COUNT_KERNELS.get(key)
+        if kern is not None:
+            return kern
+        kern = cp.ElementwiseKernel(
+            "raw X x, raw float64 kept, int64 n, int32 ne",  # Intentional float64: the kept edges are double
+            "raw O out",
+            """
+            const long long j = i / n;
+            const double v = (double)x[i];
+            int c = 0;
+            if (isnan(v)) c = ne; else for (int t = 0; t < ne; ++t) c += (kept[j * ne + t] <= v) ? 1 : 0;
+            out[i] = (O)c;
+            """,
+            "qbin_count_kept_edges_" + ctype.replace(" ", "_"),
+        )
+        _COUNT_KERNELS[key] = kern
+    return kern
+
+
+def _f32_count_enabled() -> bool:
+    """On unless ``MLFRAME_QBIN_F32_COUNT=0`` (the double-precision count kernel then runs)."""
+    import os
+
+    return os.environ.get("MLFRAME_QBIN_F32_COUNT", "1").strip() != "0"
+
+
+def _edges_rounded_up_f32(cp, kept):
+    """The least float32 not below each double edge of ``kept`` (contiguous): ``e <= (double)x`` iff ``r(e) <= x`` for every float32 ``x``; an edge past the float32 range rounds to +inf, as it compares."""
+    k32 = kept.astype(cp.float32)
+    below = k32.astype(cp.float64) < kept  # Intentional float64: the comparison against the double edge decides the rounding
+    return cp.ascontiguousarray(cp.where(below, cp.nextafter(k32, cp.float32(cp.inf)), k32))
+
+
+def _count_kernel_f32_edges(cp, dtype: Any):
+    """:func:`_count_kernel_narrow` for a float32 block with the edges rounded up to float32 (:func:`_edges_rounded_up_f32`): the same counts with single-precision comparisons."""
+    ctype = {np.dtype(np.int8): "signed char", np.dtype(np.int16): "short"}[np.dtype(dtype)]
+    key = "f32_" + ctype
+    with _COUNT_KERNELS_LOCK:
+        kern = _COUNT_KERNELS.get(key)
+        if kern is not None:
+            return kern
+        kern = cp.ElementwiseKernel(
+            "raw float32 x, raw float32 kept, int64 n, int32 ne",
+            "raw O out",
+            """
+            const long long j = i / n;
+            const float v = x[i];
+            int c = 0;
+            if (isnan(v)) c = ne; else for (int t = 0; t < ne; ++t) c += (kept[j * ne + t] <= v) ? 1 : 0;
+            out[i] = (O)c;
+            """,
+            "qbin_count_kept_edges_f32_" + ctype.replace(" ", "_"),
+        )
+        _COUNT_KERNELS[key] = kern
     return kern
 
 

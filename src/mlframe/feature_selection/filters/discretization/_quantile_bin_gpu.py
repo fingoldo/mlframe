@@ -31,8 +31,9 @@ def quantile_codes_device(v: np.ndarray, n_bins: int, two_class: bool) -> Any:
     k, n = int(v.shape[0]), int(v.shape[1])
     if k == 0 or n == 0:
         return cp.zeros((k, n), dtype=cp.int16)
-    codes = sync_free_qbin_codes_block(cp, cp.asarray(np.ascontiguousarray(v, dtype=np.float32)), int(n_bins), edge_double=True, two_class=bool(two_class))
-    return codes.astype(cp.int8 if int(n_bins) <= 127 else cp.int16)
+    dt = np.int8 if int(n_bins) <= 126 else np.int16
+    codes = sync_free_qbin_codes_block(cp, cp.asarray(np.ascontiguousarray(v, dtype=np.float32)), int(n_bins), edge_double=True, two_class=bool(two_class), out_dtype=dt)
+    return codes.astype(dt, copy=False)
 
 
 def _host(vt: np.ndarray, n_bins: Any, two_class: Any) -> np.ndarray:

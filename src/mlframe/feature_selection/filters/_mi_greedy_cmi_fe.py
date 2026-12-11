@@ -365,7 +365,7 @@ def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
         def _block(lo: int, hi: int) -> None:
             """Bin the columns ``lo:hi`` on the device and copy their int16 codes into ``codes``."""
             # the codes are below nbins: bytes come back when they fit one, and the assignment widens them into the int16 host block
-            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins, out_dtype=np.int8 if int(nbins) <= 126 else np.int16).astype(cp.int8 if int(nbins) <= 126 else cp.int16, copy=False))
 
         run_column_blocks(cp, int(v.shape[0]), first_block(cp, int(v.shape[1]), int(v.shape[0]), int(v.dtype.itemsize), 8), _block)
         return True
@@ -403,7 +403,7 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
                 raise _NotStoredError
             v = cp.ascontiguousarray(dev.T)
             del dev
-            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins, out_dtype=np.int8 if int(nbins) <= 126 else np.int16).astype(cp.int8 if int(nbins) <= 126 else cp.int16, copy=False))
 
         run_column_blocks(cp, j1 - j0, first_block(cp, j1 - j0, n, int(X.dtype.itemsize), 8), _chunk)
         return codes
