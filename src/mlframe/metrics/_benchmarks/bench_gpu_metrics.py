@@ -167,7 +167,7 @@ def sweep_rmse_backends(quick: bool, run_nbcuda: bool):
                 BLOCK = 256
                 grid = (N + BLOCK - 1) // BLOCK
                 partial = cp.zeros((grid, M), dtype=cp.float64)
-                _rmse_partial[(grid, M), BLOCK](
+                _rmse_partial[(grid, M), BLOCK](  # launch-ok: fixed-geometry benchmark script, the block size is the quantity under test
                     cuda.as_cuda_array(y_dev),
                     cuda.as_cuda_array(p_dev),
                     cuda.as_cuda_array(partial),
