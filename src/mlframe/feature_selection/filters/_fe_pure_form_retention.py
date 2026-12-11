@@ -25,7 +25,9 @@ does not pick it and the pass is a no-op - so the default selection stays byte-i
 
 Backends and memory (2026-11-16): the pass scores on a row block of at most ``max_rows`` rows (the CV scoring subsample) over at most ``max_base_features`` base columns, so its working set is bounded by those caps and not by
 the frame. The relevance gate has its device form in ``_fe_pure_form_retention_gpu_resident`` (host twin ``_pure_form_gate_njit``, tuned choice) and the usability greedy a resident scorer
-(``_usability_greedy_gpu_resident``); STRICT-GPU and the AUTO fit-size gate route to them. ``audits/2026-10-22/profiles/_fe_pure_form_retention.md`` has the measured figures."""
+(``_usability_greedy_gpu_resident``); STRICT-GPU and the AUTO fit-size gate route to them. ``audits/2026-10-22/profiles/_fe_pure_form_retention.md`` has the measured figures.
+"""
+
 from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
@@ -55,10 +57,17 @@ def _gpu_usability_on() -> bool:
     default. Lazy import so a no-cupy host never touches the GPU module."""
     try:
         from ._usability_gpu import fe_gpu_usability_enabled
+
         return fe_gpu_usability_enabled()
     except Exception as e:
         # fallback: usability_gpu is an optional GPU module; when it cannot load the CPU sklearn path is used.
-        log_throttle(logger, "fe_pure_form_retention.gpu_usability_check", logging.WARNING, "_gpu_usability_on: usability_gpu check failed, staying on the CPU sklearn path: %s", e)
+        log_throttle(
+            logger,
+            "fe_pure_form_retention.gpu_usability_check",
+            logging.WARNING,
+            "_gpu_usability_on: usability_gpu check failed, staying on the CPU sklearn path: %s",
+            e,
+        )
         return False
 
 
@@ -113,7 +122,10 @@ def _column_stds(X, names) -> dict:
         from ._column_scan import column_variances
 
         floats = [i for i, a in enumerate(arrays) if a.ndim == 1 and a.dtype.kind == "f" and a.shape[0] > 0]
-        var = column_variances([arrays[i] for i in floats]) if len(floats) >= 16 else None
+        from ._fe_frame_device_store import frame_tags
+
+        tags = frame_tags(X, [names[i] for i in floats]) if hasattr(X, "attrs") else None
+        var = column_variances([arrays[i] for i in floats], tags=tags) if len(floats) >= 16 else None  # the frame store's device columns when it holds them
         if var is not None:
             for i, v in zip(floats, var.tolist()):
                 if v == v and v >= 0.0:
@@ -186,9 +198,11 @@ def _retention_prep(
     if n_rows > max_rows and y_cont is not None:
         if is_clf is None:
             from ._fe_accuracy_gate import infer_classification
+
             is_clf = bool(infer_classification(y_cont))
         _rng = np.random.default_rng(int(seed))
         from ._fe_subsample import _resolve_fe_subsample_stratify, stratified_subsample_idx
+
         if _resolve_fe_subsample_stratify(getattr(mrmr, "fe_subsample_stratify", None), y_cont, is_clf=is_clf):
             _idx = stratified_subsample_idx(_rng, y_cont, int(max_rows), is_clf=is_clf)
         else:
@@ -248,7 +262,9 @@ def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf
                     _fold_scores = []
                     for _tr, _va in StratifiedKFold(3).split(_Xg, _ycodes_g):
                         _m = ScaledLogistic(max_iter=200).fit(_Xg[_tr], _ycodes_g[_tr])
-                        _fold_scores.append(float(_auc(_ycodes_g[_va], _m.predict_proba(_Xg[_va])[:, 1])) if _binary else float(np.mean(_ycodes_g[_va] == _m.predict(_Xg[_va]))))
+                        _fold_scores.append(
+                            float(_auc(_ycodes_g[_va], _m.predict_proba(_Xg[_va])[:, 1])) if _binary else float(np.mean(_ycodes_g[_va] == _m.predict(_Xg[_va])))
+                        )
                     _sc = float(np.mean(_fold_scores))
                 else:
                     _clf = ScaledLogistic(max_iter=200).fit(_Xg, _ycodes_g)
@@ -270,17 +286,21 @@ def _raws_already_explain_y(X: Any, y_cont: np.ndarray, base_names: list, is_clf
             if _r2 >= 0.92:
                 return True  # raws already fit y linearly - no trapped nonlinear interaction to recover
     except Exception as e:  # nosec B110 - optional/best-effort path, rationale documented
-        log_throttle(logger, "fe_pure_form_retention.raws_gate_failed", logging.WARNING, "linear-fit gate check failed, falling through to the full path: %s", e)  # gate is an optimisation; on any failure fall through to the (correct) full path
+        log_throttle(
+            logger, "fe_pure_form_retention.raws_gate_failed", logging.WARNING, "linear-fit gate check failed, falling through to the full path: %s", e
+        )  # gate is an optimisation; on any failure fall through to the (correct) full path
     return False
 
 
 def _abscorr(u, v):
     """Absolute Pearson correlation between ``u`` and ``v``, returning 0.0 when either is (near-)constant to avoid a divide-by-zero."""
-    u = u - u.mean(); v = v - v.mean()
+    u = u - u.mean()
+    v = v - v.mean()
     du, dv = float(np.sqrt((u * u).sum())), float(np.sqrt((v * v).sum()))
     if du <= 1e-12 or dv <= 1e-12:
         return 0.0
     return abs(float((u * v).sum()) / (du * dv))
+
 
 def _single_operand_basis(x):
     """Build a small additive nonlinear basis (square/cube/signed-sqrt/signed-log1p/reciprocal) for a single standardized operand, spanning separable single-variable nonlinearities so a genuinely joint (non-separable) form can be told apart from a sum of per-operand transforms."""
@@ -311,7 +331,13 @@ def _build_form_pool(mrmr: Any, X_fit: Any, _yv: np.ndarray, base_names: list, i
     _pool_mi_floor = 0.02
     _pool_mi_floor = _retain_usable_pure_relative_screen_under_ranks(mrmr, _pool_mi_floor)
     pool = build_usability_candidate_pool(
-        X_fit, _yv, base_names, max_pairs=10, max_per_pair=_max_per_pair, rank_pairs_by_joint_mi=True, mi_floor=_pool_mi_floor,
+        X_fit,
+        _yv,
+        base_names,
+        max_pairs=10,
+        max_per_pair=_max_per_pair,
+        rank_pairs_by_joint_mi=True,
+        mi_floor=_pool_mi_floor,
     )
     return pool
 
@@ -424,7 +450,9 @@ def _make_nonlinear_value_gate(min_resid_frac: float, min_resid_corr: float, _f6
     # additive + control + a strongly-nonlinear a**2/b + log(c)*sin(d) target with raw-linear R2=0.10) the MI greedy ALREADY selected the pure pair
     # forms, so the trap pre-check (has_cross_mix OR no-pure-pair) returns [] BEFORE this gate runs and the corr floor never fires (+0 retained at corr in
     # {0.08, 0.05, 0.0}). Bench: _benchmarks/fs_quality/qual23_pure_form_resid_corr.py. Not flipped; re-test on a dataset where the greedy traps a pure pair.
-    _adds_nonlinear_value = _retain_usable_pure_f_step4_bench_benchmarks_fs(min_resid_frac, min_resid_corr, _f64, _scrub, X_fit, _nrows, _basis_cache, _single_operand_basis, is_clf, _abscorr, _rel_y)
+    _adds_nonlinear_value = _retain_usable_pure_f_step4_bench_benchmarks_fs(
+        min_resid_frac, min_resid_corr, _f64, _scrub, X_fit, _nrows, _basis_cache, _single_operand_basis, is_clf, _abscorr, _rel_y
+    )
     return _adds_nonlinear_value
 
 
@@ -502,10 +530,14 @@ def retain_usable_pure_forms(
         # retention does not blow the per-fit budget at large n. Shared with ``retain_usable_raw_columns``
         # via ``_prep`` (same seed -> same draw) when the call site precomputes it; falls back to the
         # identical inline computation for a standalone call (e.g. unit tests).
-        X_fit, base_names, y_fit = _retain_usable_pure_identical_inline_computation_standalone(_prep, max_base_features, X, y_cont, max_rows, seed, mrmr, is_clf, base_names)
+        X_fit, base_names, y_fit = _retain_usable_pure_identical_inline_computation_standalone(
+            _prep, max_base_features, X, y_cont, max_rows, seed, mrmr, is_clf, base_names
+        )
 
         from ._usability_aware_selection import (
-            usability_greedy, _f64, _scrub,
+            usability_greedy,
+            _f64,
+            _scrub,
         )
 
         _yv = _scrub(np.asarray(y_fit, dtype=_crit_np_dtype()))
@@ -544,7 +576,9 @@ def retain_usable_pure_forms(
         # any cupy/device/import error or flag-off -> ``_resid_verdicts`` stays None and the loop runs the
         # exact per-candidate CPU/sklearn ``_adds_nonlinear_value`` (default byte-identical).
         _resid_verdicts = None
-        _resid_verdicts = _retain_usable_pure_exact_per_candidate_cpu(is_clf, pool, base_names, _scrub, X_fit, _rel_y, min_resid_frac, min_resid_corr, _resid_verdicts)
+        _resid_verdicts = _retain_usable_pure_exact_per_candidate_cpu(
+            is_clf, pool, base_names, _scrub, X_fit, _rel_y, min_resid_frac, min_resid_corr, _resid_verdicts
+        )
 
         filtered: list[Any] = []
         _retain_usable_pure_cand_pool(pool, filtered, _resid_verdicts, _adds_nonlinear_value)
@@ -553,7 +587,14 @@ def retain_usable_pure_forms(
 
         filtered = drop_forms_not_beating_their_sides(filtered, X_fit, _yv, classification=is_clf, seed=int(seed))
         usable = usability_greedy(
-            filtered, _yv, w=w, K=K, seed=int(seed), n_folds=3, shortlist=15, classification=is_clf,
+            filtered,
+            _yv,
+            w=w,
+            K=K,
+            seed=int(seed),
+            n_folds=3,
+            shortlist=15,
+            classification=is_clf,
         )
 
         existing_names = set(getattr(mrmr, "_engineered_features_", []) or [])
@@ -567,15 +608,21 @@ def retain_usable_pure_forms(
 
 def _retain_usable_pure_f_step1_pair_recoverable_regression(X, _clf_classes, _y_codes, _CLF_COVER_CORR):
     """Step 1 of retain_usable_pure_forms: lines starting at ``def _clf_form_relevant(recipe) -> bool:``."""
+
     def _clf_form_relevant(recipe) -> bool:
         """Replay ``recipe`` and test whether its values are class-relevant (|point-biserial corr with the class indicator| >= ``_CLF_COVER_CORR``); used to distinguish a genuinely-usable existing pure-pair form from a lossy one that should not count as coverage."""
         try:
             from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
+
             vals = np.asarray(apply_recipe(recipe, X), dtype=_crit_np_dtype()).ravel()
             if vals.shape[0] != len(X):
                 return False
             vals = np.nan_to_num(vals, nan=0.0, posinf=0.0, neginf=0.0)
-            pos = (_y_codes == 1).astype(_crit_np_dtype()) if _clf_classes.size == 2 else (_y_codes == int(np.argmax(np.bincount(_y_codes)))).astype(_crit_np_dtype())
+            pos = (
+                (_y_codes == 1).astype(_crit_np_dtype())
+                if _clf_classes.size == 2
+                else (_y_codes == int(np.argmax(np.bincount(_y_codes)))).astype(_crit_np_dtype())
+            )
             u = vals - vals.mean()
             v = pos - pos.mean()
             du, dv = float(np.sqrt((u * u).sum())), float(np.sqrt((v * v).sum()))
@@ -585,19 +632,23 @@ def _retain_usable_pure_f_step1_pair_recoverable_regression(X, _clf_classes, _y_
         except Exception as e:
             logger.warning("_clf_form_relevant: recipe replay/corr failed for %r, treating as not class-relevant (pair stays recoverable): %s", recipe, e)
             return False
+
     return _clf_form_relevant
 
 
 def _retain_usable_pure_f_step2_feature_names_ndarray(_prep, mrmr, X, pd):
     """Step 2 of retain_usable_pure_forms: lines starting at ``base_names = _prep["base_names"] if _prep is not None else [``."""
-    base_names = _prep["base_names"] if _prep is not None else [
-        nm for nm in list(getattr(mrmr, "feature_names_in_", [])) if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype)
-    ]
+    base_names = (
+        _prep["base_names"]
+        if _prep is not None
+        else [nm for nm in list(getattr(mrmr, "feature_names_in_", [])) if nm in X.columns and pd.api.types.is_numeric_dtype(X[nm].dtype)]
+    )
     return base_names
 
 
 def _retain_usable_pure_f_step3_cross_mix_vs(_raw_base_set):
     """Step 3 of retain_usable_pure_forms: lines starting at ``def _raw_operands(recipe) -> set:``."""
+
     def _raw_operands(recipe) -> set:
         """Resolve a recipe's ``src_names`` tokens down to the set of genuine raw base-column names they reference, so multi-step composite expressions (whose src_names are themselves nested formula strings) are classified by raw-operand arity rather than by entry count."""
         toks = set()
@@ -606,6 +657,7 @@ def _retain_usable_pure_f_step3_cross_mix_vs(_raw_base_set):
                 if t in _raw_base_set:
                     toks.add(t)
         return toks
+
     return _raw_operands
 
 
@@ -619,8 +671,11 @@ def _ols_projector_basis(X: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(u[:, :rank])
 
 
-def _retain_usable_pure_f_step4_bench_benchmarks_fs(min_resid_frac, min_resid_corr, _f64, _scrub, X_fit, _nrows, _basis_cache, _single_operand_basis, is_clf, _abscorr, _rel_y):
+def _retain_usable_pure_f_step4_bench_benchmarks_fs(
+    min_resid_frac, min_resid_corr, _f64, _scrub, X_fit, _nrows, _basis_cache, _single_operand_basis, is_clf, _abscorr, _rel_y
+):
     """Step 4 of retain_usable_pure_forms: lines starting at ``def _adds_nonlinear_value(form_vals, nm_a, nm_b, min_resid_frac=min_re``."""
+
     def _adds_nonlinear_value(form_vals, nm_a, nm_b, min_resid_frac=min_resid_frac, min_resid_corr=min_resid_corr):
         """Gate a candidate pure-pair form: regress it on the additive single-operand basis of both raw operands, and require the residual to be BOTH non-negligible (genuinely non-separable in its operands) AND correlated with the target (the nonlinearity is target-relevant) before treating the form as worth retaining."""
         try:
@@ -642,6 +697,7 @@ def _retain_usable_pure_f_step4_bench_benchmarks_fs(min_resid_frac, min_resid_co
             if _gpu_usability_on():
                 try:
                     from mlframe.feature_selection.filters._usability_gpu import gpu_additive_basis_residual
+
                     resid = gpu_additive_basis_residual(fv, xa, xb)
                 except Exception as e:
                     logger.warning("gpu_additive_basis_residual failed, falling back to the host residual: %s", e)
@@ -679,6 +735,7 @@ def _retain_usable_pure_f_step4_bench_benchmarks_fs(min_resid_frac, min_resid_co
         except Exception as e:
             logger.warning("_adds_nonlinear_value: non-separability gate failed for (%r, %r), rejecting the candidate form: %s", nm_a, nm_b, e)
             return False
+
     return _adds_nonlinear_value
 
 
@@ -739,6 +796,7 @@ def _retain_usable_pure_identical_inline_computation_standalone(_prep, max_base_
             # (per-class for classification, y-quantile for regression) so a rare class / target tail
             # is not dropped from the linear-usability recovery. Default-OFF path is byte-identical.
             from mlframe.feature_selection.filters._fe_subsample import _resolve_fe_subsample_stratify, stratified_subsample_idx
+
             if _resolve_fe_subsample_stratify(getattr(mrmr, "fe_subsample_stratify", None), y_cont, is_clf=is_clf):
                 _idx = stratified_subsample_idx(_rng, y_cont, int(max_rows), is_clf=is_clf)
             else:
@@ -791,8 +849,13 @@ def _retain_usable_pure_exact_per_candidate_cpu(is_clf, pool, base_names, _scrub
                     _src_pairs = [tuple(getattr(c, "src", ()) or ()) for c in _pair_cands]
                     _base_cols = [_scrub(X_fit[nm].to_numpy()) for nm in base_names]
                     _verdicts = adds_nonlinear_value_batch_gpu_resident(
-                        _form_vals, _src_pairs, base_names, _base_cols, _rel_y,
-                        min_resid_frac=min_resid_frac, min_resid_corr=min_resid_corr,
+                        _form_vals,
+                        _src_pairs,
+                        base_names,
+                        _base_cols,
+                        _rel_y,
+                        min_resid_frac=min_resid_frac,
+                        min_resid_corr=min_resid_corr,
                     )
                     if _verdicts is not None and len(_verdicts) == len(_pair_cands):
                         _resid_verdicts = {id(c): bool(v) for c, v in zip(_pair_cands, _verdicts)}
@@ -944,6 +1007,7 @@ def retain_usable_raw_columns(
                 # path is byte-identical to the legacy uniform draw.
                 from ._fe_accuracy_gate import infer_classification
                 from ._fe_subsample import _resolve_fe_subsample_stratify, stratified_subsample_idx
+
                 _is_clf = bool(infer_classification(y_cont))
                 if _resolve_fe_subsample_stratify(getattr(mrmr, "fe_subsample_stratify", None), y_cont, is_clf=_is_clf):
                     _idx = stratified_subsample_idx(_rng, y_cont, int(max_rows), is_clf=_is_clf)
@@ -953,7 +1017,9 @@ def retain_usable_raw_columns(
                 y_fit = y_cont[_idx]
 
         from ._usability_aware_selection import (
-            build_usability_candidate_pool, usability_greedy, _scrub,
+            build_usability_candidate_pool,
+            usability_greedy,
+            _scrub,
         )
 
         _yv = _scrub(np.asarray(y_fit, dtype=_crit_np_dtype()))
@@ -962,7 +1028,11 @@ def retain_usable_raw_columns(
         # building pair forms just to discard them was pure waste - it ran the full FE pool on every
         # continuous-y fit, blowing per-fit budgets. Raws-only keeps the linear-usability probe cheap.
         pool = build_usability_candidate_pool(
-            X_fit, _yv, base_names, max_pairs=0, max_per_pair=8,
+            X_fit,
+            _yv,
+            base_names,
+            max_pairs=0,
+            max_per_pair=8,
         )
         # RAW PASSTHROUGHS ONLY: the CV-MAE greedy over the raw columns is the linear-usability probe that
         # MI is blind to. Engineered pair forms are handled by retain_usable_pure_forms; mixing them in

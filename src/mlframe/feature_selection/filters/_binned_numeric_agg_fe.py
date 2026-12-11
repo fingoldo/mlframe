@@ -19,6 +19,7 @@ Design decisions (all measurement-backed, see ``_benchmarks/bench_cell_binning_f
 * edges stored per group column for leak-safe transform replay (searchsorted), exactly like ``include_numeric``.
 * vectorised via ``np.bincount`` raw-moment accumulation; returns numpy arrays (not lists - see bench).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -74,6 +75,7 @@ def _per_cell_count_sum_njit(codes, v, n_cells):
         s1[c] += v[i]
     return cnt, s1
 
+
 @njit(cache=True, nogil=True)
 def _per_cell_raw_moments_njit(codes, v, n_cells):
     """One-pass per-cell raw moment accumulator: returns ``(cnt, s1, s2, s3, s4)`` each ``(n_cells,)``.
@@ -105,6 +107,7 @@ def _per_cell_raw_moments_njit(codes, v, n_cells):
         s4[c] += x2 * x2
     return cnt, s1, s2, s3, s4
 
+
 @njit(cache=True, nogil=True)
 def _per_cell_centered_moments_njit(codes, v, cell_mean, n_cells):
     """One-pass per-cell CENTERED moment accumulator: given each cell's already-computed mean (indexed
@@ -128,6 +131,7 @@ def _per_cell_centered_moments_njit(codes, v, cell_mean, n_cells):
         cm4[c] += d2 * d2
     return cm2, cm3, cm4
 
+
 def _per_cell_moments_stable(codes: np.ndarray, v: np.ndarray, n_cells: int) -> tuple:
     """Per-cell ``(cnt, mean, cm2, cm3, cm4)`` via the numerically-stable two-pass scheme: pass 1
     (:func:`_per_cell_raw_moments_njit`, cnt/s1 only used) gets each cell's mean -- a plain additive sum,
@@ -145,6 +149,7 @@ def _per_cell_moments_stable(codes: np.ndarray, v: np.ndarray, n_cells: int) -> 
     cm2, cm3, cm4 = _per_cell_centered_moments_njit(codes_i, v_f, mean, int(n_cells))
     return cnt, mean, cm2, cm3, cm4
 
+
 SUPPORTED_STATS = ("mean", "std", "skew", "kurt")
 # Minimum rows-per-cell for a stable estimate of each moment order (rule-of-thumb, used by the moment cap).
 _N_MIN = {"mean": 5, "std": 12, "skew": 30, "kurt": 100}
@@ -159,9 +164,11 @@ __all__ = [
     "apply_binned_numeric_agg",
 ]
 
+
 def engineered_name_binned_agg(num_col: str, group_col: str, stat: str) -> str:
     """Canonical engineered-feature name for a binned-numeric aggregate, e.g. ``binagg_mean(price|qbin(area))``."""
     return f"binagg_{stat}({num_col}|qbin({group_col}))"
+
 
 def resolve_nbins_and_stats(n: int, stats: Sequence[str], nbins_base: int, k: int = 1) -> tuple:
     """Return (nbins, kept_stats): nbins = min(nbins_base, moment cap for the highest KEPT moment), dropping
@@ -177,6 +184,7 @@ def resolve_nbins_and_stats(n: int, stats: Sequence[str], nbins_base: int, k: in
             return nbins, kept
         kept.pop()  # even 2 bins can't satisfy this moment's floor -> drop it
     return 2, ["mean"]  # degenerate fallback
+
 
 def _derive_cell_stats(cnt: np.ndarray, mean: np.ndarray, cm2: np.ndarray, cm3: np.ndarray, cm4: np.ndarray, stats: Sequence[str]) -> dict:
     """Derive per-cell statistics from ``(cnt, mean, cm2, cm3, cm4)`` -- CENTERED moment sums (see
@@ -219,6 +227,7 @@ def _derive_cell_stats(cnt: np.ndarray, mean: np.ndarray, cm2: np.ndarray, cm3: 
         out[stat] = np.where(cnt > 0, raw, np.nan)
     return out
 
+
 def per_cell_stats_bincount(codes: np.ndarray, v: np.ndarray, n_cells: int, stats: Sequence[str]) -> dict:
     """Vectorised per-cell statistics of ``v`` via one-pass njit centered-moment accumulation (O(n), no
     Python per-row loop, no ``np.bincount``). Returns ``{stat: np.ndarray(n_cells)}``. Empty cells get NaN
@@ -226,6 +235,7 @@ def per_cell_stats_bincount(codes: np.ndarray, v: np.ndarray, n_cells: int, stat
     stable, see :func:`_derive_cell_stats`."""
     cnt, mean, cm2, cm3, cm4 = _per_cell_moments_stable(codes, v, n_cells)
     return _derive_cell_stats(cnt, mean, cm2, cm3, cm4, stats)
+
 
 def _global_stat(v: np.ndarray, stat: str) -> float:
     """Fallback statistic computed over the whole (finite-valued) column, used to fill empty bin cells at fit/apply time."""
@@ -237,6 +247,7 @@ def _global_stat(v: np.ndarray, stat: str) -> float:
     if stat == "std":
         return float(np.std(vf))
     from scipy.stats import kurtosis, skew
+
     sd = float(np.std(vf))
     if sd <= SD_FLOOR:
         return 0.0
@@ -245,6 +256,7 @@ def _global_stat(v: np.ndarray, stat: str) -> float:
     if stat == "kurt":
         return float(kurtosis(vf)) if vf.size > 3 else 0.0
     return 0.0
+
 
 @njit(cache=True, nogil=True)
 def _centered_moments_njit(vf: np.ndarray) -> tuple:
@@ -275,6 +287,7 @@ def _centered_moments_njit(vf: np.ndarray) -> tuple:
         s3 += d2 * d
         s4 += d2 * d2
     return mean, s2, s3, s4
+
 
 def _global_stats_all(v: np.ndarray, needed: Sequence[str]) -> dict:
     """Fused replacement for calling :func:`_global_stat` separately per stat.
@@ -337,6 +350,7 @@ def _global_stats_all(v: np.ndarray, needed: Sequence[str]) -> dict:
         m4 = s4 / n
         out["kurt"] = (m4 / (var * var) - 3.0) if n > 3 else 0.0
     return out
+
 
 def _visited_group_cols(group_num_cols: Sequence[str], pairs: "Optional[set]") -> list:
     """The group columns of ``group_num_cols`` that some visited pair uses (all of them without a pair restriction): the edges and codes of any other group column would be built for nothing."""
@@ -429,10 +443,15 @@ def _fold_layout(n: int, n_folds: int, seed: int) -> tuple:
 
 
 def fit_binned_numeric_agg(
-    X: pd.DataFrame, y: np.ndarray, *,
-    group_num_cols: Sequence[str], agg_num_cols: Sequence[str],
-    stats: Sequence[str] = SUPPORTED_STATS, nbins_base: int = 10,
-    n_folds: int = 5, random_state: int = 0,
+    X: pd.DataFrame,
+    y: np.ndarray,
+    *,
+    group_num_cols: Sequence[str],
+    agg_num_cols: Sequence[str],
+    stats: Sequence[str] = SUPPORTED_STATS,
+    nbins_base: int = 10,
+    n_folds: int = 5,
+    random_state: int = 0,
     pairs: "Optional[set]" = None,
     recipe_only: bool = False,
 ) -> tuple:
@@ -498,7 +517,9 @@ def fit_binned_numeric_agg(
                 continue  # PRE-CAP: only compute OOF for the kept top-max_pairs (bit-identical output)
             _avc = _av_cache.get(acol)
             if _avc is None:
-                av = np.asarray(X[acol].to_numpy(), dtype=np.float64)  # Intentional float64: the group and aggregated columns keep the float64 the host binner reads
+                av = np.asarray(
+                    X[acol].to_numpy(), dtype=np.float64
+                )  # Intentional float64: the group and aggregated columns keep the float64 the host binner reads
                 finite = np.isfinite(av)
                 finite_count = int(np.count_nonzero(finite))
                 _av_cache[acol] = (av, finite, finite_count)
@@ -536,17 +557,24 @@ def fit_binned_numeric_agg(
                     feat_names.append(name)
                 lut = np.where(np.isfinite(full[s]), full[s], globals_[s]).astype(out_dtype)
                 recipes[name] = {
-                    "group_col": gcol, "agg_col": acol, "stat": s,
-                    "edges": edges, "lookup": lut, "global": float(globals_[s]),
+                    "group_col": gcol,
+                    "agg_col": acol,
+                    "stat": s,
+                    "edges": edges,
+                    "lookup": lut,
+                    "global": float(globals_[s]),
                 }
     # The (rows, features) view of the first k rows is Fortran-ordered, which pandas wraps without another copy.
     feat_df = pd.DataFrame(feat_block[: len(feat_names)].T, columns=feat_names, index=X.index, copy=False)
     return feat_df, recipes
 
+
 def apply_binned_numeric_agg(X: pd.DataFrame, recipe: dict) -> np.ndarray:
     """Leak-free replay: bin the raw group column through the stored quantile edges and gather the per-cell
     statistic; unseen / out-of-range / non-finite group values fall back to the global statistic."""
-    gv = np.asarray(X[recipe["group_col"]].to_numpy(), dtype=np.float64)  # Intentional float64: the fit binned the float64 values, a float32 cast moves values near an edge to the other cell
+    gv = np.asarray(
+        X[recipe["group_col"]].to_numpy(), dtype=np.float64
+    )  # Intentional float64: the fit binned the float64 values, a float32 cast moves values near an edge to the other cell
     # Intentional float64: stored recipe edges/lookup keep their f64 contract (persisted payload).
     edges = np.asarray(recipe["edges"], dtype=np.float64)
     # Intentional float64: stored recipe edges/lookup keep their f64 contract (persisted payload).
@@ -558,16 +586,21 @@ def apply_binned_numeric_agg(X: pd.DataFrame, recipe: dict) -> np.ndarray:
     out[~np.isfinite(gv)] = g
     return out
 
+
 def build_binned_numeric_agg_recipe(name: str, info: dict) -> EngineeredRecipe:
     """Wrap a per-output fit ``info`` dict into a leak-safe ``EngineeredRecipe(kind='binned_numeric_agg')``.
     ``src_names = (group_col, agg_col)`` so the fit-end recipe router resolves both parents; the quantile
     ``edges`` + per-cell ``lookup`` + ``global`` fallback ride in ``extra`` for ``apply_binned_numeric_agg``."""
     from .engineered_recipes import EngineeredRecipe
+
     return EngineeredRecipe(
-        name=name, kind="binned_numeric_agg",
+        name=name,
+        kind="binned_numeric_agg",
         src_names=(info["group_col"], info["agg_col"]),
         extra={
-            "group_col": info["group_col"], "agg_col": info["agg_col"], "stat": info["stat"],
+            "group_col": info["group_col"],
+            "agg_col": info["agg_col"],
+            "stat": info["stat"],
             # Intentional float64: stored recipe edges/lookup keep their f64 contract (persisted payload).
             "edges": np.asarray(info["edges"], dtype=np.float64),
             # Intentional float64: stored recipe edges/lookup keep their f64 contract (persisted payload).
@@ -575,6 +608,7 @@ def build_binned_numeric_agg_recipe(name: str, info: dict) -> EngineeredRecipe:
             "global": float(info["global"]),
         },
     )
+
 
 def _auto_detect_numeric_cols(X: pd.DataFrame) -> list:
     """RAW numeric columns eligible as group / aggregate sources (finite, non-constant)."""
@@ -610,6 +644,7 @@ def _family_wise_null_z(n_candidates: int, alpha: float = 0.05, min_z: float = 2
 
     return max(float(min_z), float(norm.isf(float(alpha) / max(1, int(n_candidates)))))
 
+
 def _top_agg_by_variance(X, acands, max_agg_cols):
     """``(top max_agg_cols aggregated-source columns of largest variance, {column: variance})`` (unsupervised: the aggregated column needs spread to have per-cell shape).
 
@@ -619,7 +654,11 @@ def _top_agg_by_variance(X, acands, max_agg_cols):
     from ._column_scan import column_variances
 
     # shifted double-precision sums in one pass per column block (the base matrix of the frame read row-major): the interleaving ``to_numpy`` of the block and ``np.var`` took 3.8 s for 400 columns of 500000 rows
-    _a_var_vals = column_variances([X[c].to_numpy() for c in acands]) if len(acands) else np.zeros(0)
+    from ._fe_frame_device_store import frame_tags
+
+    _a_var_vals = (
+        column_variances([X[c].to_numpy() for c in acands], tags=frame_tags(X, acands)) if len(acands) else np.zeros(0)
+    )  # the frame store's device columns when it holds them
     for _i in np.flatnonzero(~np.isfinite(_a_var_vals)):
         # a column with NaN/inf values has a non-finite variance, which breaks the sort order: rank it by the variance of its finite values
         _col = np.asarray(X[acands[int(_i)]].to_numpy(), dtype=np.float64)  # Intentional float64: variance of the finite part
@@ -631,7 +670,9 @@ def _top_agg_by_variance(X, acands, max_agg_cols):
 
 def _group_selection_y_codes(y: Any) -> np.ndarray:
     """``_group_selection_y_codes_uncached`` memoised by the content of ``y``: the refit of the winners asks for the same target once per (group, aggregate) pair (86 ms each at 500000 rows)."""
-    y_arr = np.ascontiguousarray(np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64).ravel())  # Intentional float64: the codes are made from the double values
+    y_arr = np.ascontiguousarray(
+        np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64).ravel()
+    )  # Intentional float64: the codes are made from the double values
     key = (y_arr.shape[0], hashlib.blake2b(y_arr.view(np.uint8).data, digest_size=16).digest())
     with _MEMO_LOCK:
         hit = _Y_CODES_MEMO.get(key)
@@ -649,7 +690,9 @@ def _group_selection_y_codes(y: Any) -> np.ndarray:
 
 def _group_selection_y_codes_uncached(y: Any) -> np.ndarray:
     """Integer codes of ``y`` for the group relevance proxy: its classes when it has few distinct values, else its deciles; computed in double precision so large integer labels stay distinct."""
-    y_arr = np.asarray(y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64).ravel()  # Intentional float64: float32 merges integer labels above 2**24
+    y_arr = np.asarray(
+        y.to_numpy() if hasattr(y, "to_numpy") else y, dtype=np.float64
+    ).ravel()  # Intentional float64: float32 merges integer labels above 2**24
     if not _has_more_distinct_than(y_arr, FEW_CLASSES_MAX):  # already categorical / few classes
         _, y_codes = np.unique(y_arr, return_inverse=True)
         return np.asarray(y_codes).ravel()
@@ -705,7 +748,11 @@ def _redundancy_gate_binagg(
     _rng = np.random.default_rng(int(random_state))
 
     # every source column the candidates condition on is binned together once (one parallel block), not one column at a time on first use
-    _warm_srcs = [c for c in dict.fromkeys(v for nm in cands.names for v in (raw[nm].get("group_col"), raw[nm].get("agg_col"))) if c is not None and c in X.columns and c not in _src_bin_cache]
+    _warm_srcs = [
+        c
+        for c in dict.fromkeys(v for nm in cands.names for v in (raw[nm].get("group_col"), raw[nm].get("agg_col")))
+        if c is not None and c in X.columns and c not in _src_bin_cache
+    ]
     if _warm_srcs:
         from ._mi_greedy_cmi_fe import quantile_bin_columns
 
@@ -738,13 +785,24 @@ def _redundancy_gate_binagg(
         if _dev_cands is None:
             raise
         log_throttle(
-            logger, "binagg_redundancy_device_gate_failed", logging.WARNING,
+            logger,
+            "binagg_redundancy_device_gate_failed",
+            logging.WARNING,
             "binned-aggregate redundancy gate's device-OOF path failed (%s: %s); rebuilding the same candidates on the host (about ten times slower).",
-            type(e).__name__, e,
+            type(e).__name__,
+            e,
         )
         surv_pairs = {(raw[nm]["group_col"], raw[nm]["agg_col"]) for nm in _dev_cands.names}
         feat_df, _ = fit_binned_numeric_agg(
-            X, y, group_num_cols=gsel, agg_num_cols=asel, stats=stats, nbins_base=nbins_base, n_folds=n_folds, random_state=random_state, pairs=surv_pairs,
+            X,
+            y,
+            group_num_cols=gsel,
+            agg_num_cols=asel,
+            stats=stats,
+            nbins_base=nbins_base,
+            n_folds=n_folds,
+            random_state=random_state,
+            pairs=surv_pairs,
         )
         have = set(feat_df.columns)
         names = [nm for nm in _dev_cands.names if nm in have]
@@ -752,7 +810,9 @@ def _redundancy_gate_binagg(
         cands = HostCandidates(feat_df, _quantile_bin, _candidate_codes)
         _dev_cands = None
         kept_cols = []
-        _rng = np.random.default_rng(int(random_state))  # the failed device pass advanced it; the host redo must draw the same permutation seeds as a clean host run
+        _rng = np.random.default_rng(
+            int(random_state)
+        )  # the failed device pass advanced it; the host redo must draw the same permutation seeds as a clean host run
         _build_binned_agg_recipes(cands, raw, X, _src_bins, nbins_base, y_cls, min_cmi_gain, _rng, _n_perm, _NULL_Z, kept_cols, reject_sink, linear_usability)
     if _dev_cands is not None:
         # Host out-of-fold columns for the KEPT pairs only (usually none): same values the all-survivors fit would have produced for them.
@@ -760,8 +820,14 @@ def _redundancy_gate_binagg(
             return None
         _kept_pairs = set((raw[_nm]["group_col"], raw[_nm]["agg_col"]) for _nm in kept_cols)
         feat_df, _ = fit_binned_numeric_agg(
-            X, y, group_num_cols=gsel, agg_num_cols=asel,
-            stats=stats, nbins_base=nbins_base, n_folds=n_folds, random_state=random_state,
+            X,
+            y,
+            group_num_cols=gsel,
+            agg_num_cols=asel,
+            stats=stats,
+            nbins_base=nbins_base,
+            n_folds=n_folds,
+            random_state=random_state,
             pairs=_kept_pairs,
         )
         _have = set(feat_df.columns)
@@ -774,8 +840,19 @@ def _redundancy_gate_binagg(
 
 
 def _host_candidates(
-    X: pd.DataFrame, y: np.ndarray, gsel: Sequence[str], asel: Sequence[str], stats: Sequence[str], nbins_base: int, n_folds: int, random_state: int, ranked_pairs: list, precap_pairs: set,
-    cap_names: Callable[..., list], mi_gate: bool, reject_sink: Callable[..., None] | None,
+    X: pd.DataFrame,
+    y: np.ndarray,
+    gsel: Sequence[str],
+    asel: Sequence[str],
+    stats: Sequence[str],
+    nbins_base: int,
+    n_folds: int,
+    random_state: int,
+    ranked_pairs: list,
+    precap_pairs: set,
+    cap_names: Callable[..., list],
+    mi_gate: bool,
+    reject_sink: Callable[..., None] | None,
 ) -> "tuple[pd.DataFrame, dict] | None":
     """``(feat_df, raw)`` of the host path, or ``None`` when no candidate survives: the pairs are taken in batches that fit the free memory (one batch when everything fits, the single fit),
     every pair is scored, and the local MI gate keeps the columns that clear the raw noise floor and the family-wise null."""
@@ -783,10 +860,20 @@ def _host_candidates(
 
     batches = pair_batches(ranked_pairs, len(X), len(stats))
     if len(batches) > 1:
-        feat_df, raw = streamed_host_candidates(fit_binned_numeric_agg, X, y, gsel, asel, stats, nbins_base, n_folds, random_state, batches, cap_names, mi_gate, reject_sink)
+        feat_df, raw = streamed_host_candidates(
+            fit_binned_numeric_agg, X, y, gsel, asel, stats, nbins_base, n_folds, random_state, batches, cap_names, mi_gate, reject_sink
+        )
         return (feat_df, raw) if feat_df.shape[1] else None
     feat_df, raw = fit_binned_numeric_agg(
-        X, y, group_num_cols=gsel, agg_num_cols=asel, stats=stats, nbins_base=nbins_base, n_folds=n_folds, random_state=random_state, pairs=precap_pairs,
+        X,
+        y,
+        group_num_cols=gsel,
+        agg_num_cols=asel,
+        stats=stats,
+        nbins_base=nbins_base,
+        n_folds=n_folds,
+        random_state=random_state,
+        pairs=precap_pairs,
     )
     if feat_df.shape[1] == 0:
         return None
@@ -804,13 +891,23 @@ def _host_candidates(
 
 @fe_timed("binned_numeric_agg")
 def binned_numeric_agg_with_recipes(
-    X: pd.DataFrame, y: np.ndarray, *,
-    group_num_cols: Sequence[str] | None = None, agg_num_cols: Sequence[str] | None = None,
-    stats: Sequence[str] = SUPPORTED_STATS, nbins_base: int = 10,
-    n_folds: int = 5, random_state: int = 0, max_pairs: int | None = 64,
-    max_group_cols: int = 16, max_agg_cols: int = 16,
-    mi_gate: bool = True, redundancy_gate: bool = True,
-    min_cmi_gain: float = 0.005, reject_sink: Callable[..., None] | None = None, linear_usability: bool = True,
+    X: pd.DataFrame,
+    y: np.ndarray,
+    *,
+    group_num_cols: Sequence[str] | None = None,
+    agg_num_cols: Sequence[str] | None = None,
+    stats: Sequence[str] = SUPPORTED_STATS,
+    nbins_base: int = 10,
+    n_folds: int = 5,
+    random_state: int = 0,
+    max_pairs: int | None = 64,
+    max_group_cols: int = 16,
+    max_agg_cols: int = 16,
+    mi_gate: bool = True,
+    redundancy_gate: bool = True,
+    min_cmi_gain: float = 0.005,
+    reject_sink: Callable[..., None] | None = None,
+    linear_usability: bool = True,
 ) -> tuple:
     """End-to-end: relevance-select numeric group/aggregate columns, OOF-fit per-cell stats, append ``binagg_*``
     columns and build replay recipes. Returns ``(X_aug, appended, recipes)`` mirroring ``kfold_target_encode_with_recipes``.
@@ -848,7 +945,8 @@ def binned_numeric_agg_with_recipes(
     # exactly as before.)
     _ranked_pairs = sorted(
         ((g, a) for g in gsel for a in asel if g != a),
-        key=lambda p: (g_mi.get(p[0], 0.0), a_var.get(p[1], 0.0)), reverse=True,
+        key=lambda p: (g_mi.get(p[0], 0.0), a_var.get(p[1], 0.0)),
+        reverse=True,
     )
     _pair_cap = None if max_pairs is None else max(1, int(max_pairs))  # None: every pair is scored, in memory-bounded batches
     _ranked_pairs = _ranked_pairs[:_pair_cap]
@@ -874,6 +972,7 @@ def binned_numeric_agg_with_recipes(
     if mi_gate:
         try:
             from ._gpu_strict_fe import fe_gpu_device_born_binagg_enabled
+
             _device_binagg = bool(fe_gpu_device_born_binagg_enabled())
         except Exception as e:
             logger.warning("fe_gpu_device_born_binagg_enabled() check failed, defaulting to False: %s", e)
@@ -885,7 +984,19 @@ def binned_numeric_agg_with_recipes(
     state = "unavailable"
     if _device_binagg:
         state, raw, feat_df, _dev_cands = device_born_candidates(
-            fit_binned_numeric_agg, X, y, gsel, asel, stats, nbins_base, n_folds, random_state, _precap_pairs, _cap_names, redundancy_gate, reject_sink,
+            fit_binned_numeric_agg,
+            X,
+            y,
+            gsel,
+            asel,
+            stats,
+            nbins_base,
+            n_folds,
+            random_state,
+            _precap_pairs,
+            _cap_names,
+            redundancy_gate,
+            reject_sink,
         )
         if state == "empty":
             return X, [], []
@@ -906,9 +1017,13 @@ def binned_numeric_agg_with_recipes(
     # adds information the raw marginals cannot).
     # A column the CMI test rejects is still kept when it lifts an out-of-fold LINEAR fit over its sources by more than a shuffled-candidate null
     # (``linear_usability``, default ON; see _binned_agg_linear_usability): the column is redundant for a model that can use the raw group, not for a linear one.
-    assert raw is not None and (feat_df is not None or _dev_cands is not None)  # the host branch fills feat_df, the device branch fills it or leaves the lazy device source
+    assert raw is not None and (
+        feat_df is not None or _dev_cands is not None
+    )  # the host branch fills feat_df, the device branch fills it or leaves the lazy device source
     if redundancy_gate and (_dev_cands is not None or (feat_df is not None and feat_df.shape[1] > 0)):
-        feat_df = _redundancy_gate_binagg(X, y, raw, feat_df, _dev_cands, gsel, asel, stats, nbins_base, n_folds, random_state, min_cmi_gain, reject_sink, linear_usability)
+        feat_df = _redundancy_gate_binagg(
+            X, y, raw, feat_df, _dev_cands, gsel, asel, stats, nbins_base, n_folds, random_state, min_cmi_gain, reject_sink, linear_usability
+        )
         if feat_df is None:
             return X, [], []
     assert feat_df is not None
@@ -921,7 +1036,9 @@ def binned_numeric_agg_with_recipes(
     recipes = [build_binned_numeric_agg_recipe(n, raw[n]) for n in feat_df.columns]
     return X_aug, list(feat_df.columns), recipes
 
+
 from ._binned_numeric_agg_redundancy import _candidate_codes, _build_binned_agg_recipes
 from typing import TYPE_CHECKING
+
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
