@@ -54,6 +54,28 @@ def _entry_lock() -> threading.RLock:
         return _ENTRY_LOCK
 
 
+_LAYER_PROBE = None
+
+
+def _layer_probe_kernel():
+    """The smallest ``prange`` kernel, compiled once at module scope with ``cache=True``: compiling and running it makes numba pick its threading layer. A closure
+    defined inside the probe could not be cached on disk, so every process paid a 1.4 s compile at the start of a fit while the device waited."""
+    global _LAYER_PROBE
+    if _LAYER_PROBE is None:
+        from numba import njit, prange
+
+        @njit(parallel=True, cache=True)
+        def _layer_probe(a):  # pragma: no cover - compiled, not traced
+            """Sum of ``a`` in a ``prange`` loop."""
+            s = 0.0
+            for i in prange(a.size):
+                s += a[i]
+            return s
+
+        _LAYER_PROBE = _layer_probe
+    return _LAYER_PROBE
+
+
 def _layer_allows_concurrent_entry() -> bool:
     """Whether numba's ACTIVE threading layer is one that tolerates several Python threads inside ``parallel=True`` regions at once.
 
@@ -67,17 +89,8 @@ def _layer_allows_concurrent_entry() -> bool:
     try:
         import numba
         import numpy as np
-        from numba import njit, prange
 
-        @njit(parallel=True)
-        def _probe(a):  # pragma: no cover - compiled, not traced
-            """Smallest ``prange`` kernel: compiling and running it makes numba pick its threading layer."""
-            s = 0.0
-            for i in prange(a.size):
-                s += a[i]
-            return s
-
-        _probe(np.ones(8))
+        _layer_probe_kernel()(np.ones(8))
         return str(numba.threading_layer()) == "tbb"
     except Exception as _silent_exc:
         logger.warning("numba threading-layer probe failed (%r); the parallel kernels keep the entry lock", _silent_exc)

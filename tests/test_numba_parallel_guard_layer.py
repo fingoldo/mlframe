@@ -37,3 +37,14 @@ def test_tbb_layer_enters_freely(monkeypatch):
 def test_the_probe_reports_a_boolean():
     """Compiling the probe kernel answers with a bool for the active layer on this host."""
     assert isinstance(G._layer_allows_concurrent_entry(), bool)
+
+
+def test_layer_probe_kernel_is_disk_cached():
+    """The threading-layer probe is one cached dispatcher, so a new process loads it instead of compiling it."""
+    from numba.core.caching import NullCache
+
+    from mlframe import _numba_parallel_guard as guard
+
+    k = guard._layer_probe_kernel()
+    assert k is guard._layer_probe_kernel()
+    assert not isinstance(k._cache, NullCache)
