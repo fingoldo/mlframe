@@ -8,7 +8,7 @@ _REPORT = "selected 3 columns, sum 9: [2, 3, 4]\nTOTAL_WALL {wall}\nTRANSFER_TOT
 
 
 def test_each_side_runs_with_its_own_mode_and_the_difference_is_printed(monkeypatch, capsys):
-    """The ``0`` side and the ``auto`` side get their own ``MLFRAME_FE_FRAME_STORE``; the printout holds both sides and the signed difference."""
+    """The ``0`` side and the default second side (``1``, forced on) get their own ``MLFRAME_FE_FRAME_STORE``; the printout holds both sides and the signed difference."""
     seen = []
 
     def fake_run(cmd, env=None, **_kw):
@@ -20,7 +20,7 @@ def test_each_side_runs_with_its_own_mode_and_the_difference_is_printed(monkeypa
 
     monkeypatch.setattr(ab.subprocess, "run", fake_run)
     assert ab.main(["frame_store_ab.py", "1000", "10"]) == 0
-    assert seen == ["0", "auto"]
+    assert seen == ["0", "1"]
     printed = capsys.readouterr().out
     assert "wall -10.0 s" in printed and "H2D -3268 MB" in printed and "same selection: True" in printed
 

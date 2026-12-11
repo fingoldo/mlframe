@@ -184,6 +184,9 @@ def summarize(rows: Sequence[Dict[str, Any]]) -> List[str]:
         # The configurations share their seeds, so a difference is paired. The best-minus-worst range of 24 means is the largest of many comparisons: it is judged against its own
         # null (configuration labels shuffled within each seed), not against a single configuration's per-seed SD (12-F40).
         p_value = range_permutation_p({c: by_seed[c] for c in means})
+        if not np.isfinite(p_value):
+            lines.append(f"  spread {spread:.3f}; permutation test not defined here (fewer than two complete configurations), so no verdict")
+            continue
         verdict = "EXCEEDS the permutation null: RFECV is a FAMILY here, not a method" if np.isfinite(p_value) and p_value < 0.05 else "INSIDE the permutation null: the default is representative"
         lines.append(f"  spread {spread:.3f} (per-seed noise {noise:.3f}); permutation p={p_value:.3f} -- {verdict}")
         default = means.get(("Borda", "worst"))
