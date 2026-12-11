@@ -189,7 +189,7 @@ def _su_codes_device(X_dev, n_bins: int) -> tuple:
     return codes, nbins
 
 
-def _quantize_for_su(X) -> tuple:
+def _quantize_for_su(X, only: "set[str] | None" = None) -> tuple:
     """Quantize a DataFrame / ndarray into integer bin codes the same
     way the L47 calibration test does, so the resulting ``factors_data``
     is consumable by ``pair_su`` with ``distance='su'``.
@@ -203,7 +203,7 @@ def _quantize_for_su(X) -> tuple:
         return None, None, []
     n_bins = 10
     if hasattr(X, "columns"):
-        col_iter = list(X.columns)
+        col_iter = [c for c in X.columns if only is None or str(c) in only]
         names = [str(c) for c in col_iter]
 
         def get(ci: int) -> np.ndarray:
@@ -215,11 +215,12 @@ def _quantize_for_su(X) -> tuple:
         arr = np.asarray(X)
         if arr.ndim != 2:
             return None, None, []
-        names = [f"col_{j}" for j in range(arr.shape[1])]
+        positions = [j for j in range(arr.shape[1]) if only is None or f"col_{j}" in only]
+        names = [f"col_{j}" for j in positions]
 
         def get(ci: int) -> np.ndarray:
-            """Column ``ci`` of the array in the criterion dtype."""
-            return arr[:, ci].astype(_crit_np_dtype(), copy=False)
+            """Column ``ci`` of the kept columns of the array in the criterion dtype."""
+            return arr[:, positions[ci]].astype(_crit_np_dtype(), copy=False)
 
         n = int(arr.shape[0])
     p = len(names)
@@ -440,7 +441,9 @@ def build_cluster_hierarchy(
         return {}
     if X is None:
         return {}
-    factors_data, factors_nbins, col_names = _quantize_for_su(X)
+    # only the anchors are scored (every level's anchors are medoids of the level below, all level-1 anchors): the other columns of X were binned for nothing (about 2000 columns of
+    # 100000 rows in a 100000 x 1000 fit); each column's codes depend on that column alone, so the anchors' codes are the same
+    factors_data, factors_nbins, col_names = _quantize_for_su(X, only=set(level_anchors))
     if factors_data is None or len(col_names) == 0:
         return {}
     name_to_idx = {str(c): i for i, c in enumerate(col_names)}
