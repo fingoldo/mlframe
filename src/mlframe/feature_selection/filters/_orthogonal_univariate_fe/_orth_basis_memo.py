@@ -31,7 +31,7 @@ def _release_basis_memo() -> int:
     return freed
 
 
-register_cache_releaser(_release_basis_memo)
+register_cache_releaser(_release_basis_memo, rebuild_cost=2)  # a rebuild is a device pass over every source column and its read-back
 
 
 def _basis_memo_key(X: pd.DataFrame, cols: Any, degrees: Any, basis: str, dedup: bool, thr: float, y: Any, routing: str) -> "tuple | None":

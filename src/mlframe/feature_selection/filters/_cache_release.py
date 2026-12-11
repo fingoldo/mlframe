@@ -16,14 +16,17 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 _RELEASERS: "list[Callable[[], int]]" = []
+#: rebuild cost of each releaser's cache (0: nothing is recomputed, 1: the default, 2: a recomputation of seconds and a device round trip); the low-memory release drops the cheap ones first
+_COSTS: "dict[Callable[[], int], int]" = {}
 _LOCK = threading.Lock()
 
 
-def register_cache_releaser(release: "Callable[[], int]") -> "Callable[[], int]":
-    """Add ``release`` (drops a cache, returns the bytes freed) to the registry; returns it so it can be used as a decorator."""
+def register_cache_releaser(release: "Callable[[], int]", rebuild_cost: int = 1) -> "Callable[[], int]":
+    """Add ``release`` (drops a cache, returns the bytes freed) to the registry; returns it so it can be used as a decorator. ``rebuild_cost`` orders the low-memory release (cheapest first)."""
     with _LOCK:
         if release not in _RELEASERS:
             _RELEASERS.append(release)
+        _COSTS[release] = int(rebuild_cost)
     return release
 
 
@@ -88,7 +91,7 @@ def _release_pool_free_blocks(pool: object) -> int:
         return 0
 
 
-register_cache_releaser(_release_cached_device_blocks)
+register_cache_releaser(_release_cached_device_blocks, rebuild_cost=0)
 
 
 #: Free host RAM below which a family gate drops the registered stage caches before the family starts (an absolute floor: a share of the total would demand tens of GB free on a large host).
@@ -111,7 +114,18 @@ def release_if_memory_low() -> int:
         return 0
     if available >= _LOW_FREE_BYTES:
         return 0
-    freed = release_registered_caches()
+    # cheapest to rebuild first, and only until the floor is met again: dropping every cache at once threw away the basis expansion the next families read (229 MB, rebuilt six
+    # times in a 100000 x 1000 fit at about 4 GB free, each rebuild a device pass and its read-back) when returning the pools' free blocks alone had restored the floor
+    with _LOCK:
+        releasers = sorted(_RELEASERS, key=lambda r: _COSTS.get(r, 1))
+    freed = 0
+    for release in releasers:
+        freed += _run_releaser(release)
+        try:
+            if host_memory()[0] >= _LOW_FREE_BYTES:
+                break
+        except Exception:  # the probe worked a moment ago; without it, keep releasing
+            continue
     if freed:
         log_throttle(logger, "_cache_release.low_memory", logging.INFO, "free RAM %.1f GB: released %.0f MB of stage caches before the next FE family", available / 1e9, freed / 2**20)
     return freed
