@@ -266,7 +266,8 @@ def _prepare_block_device(cp: Any, xd: Any, draw_dev: Any, keep_idx: Any) -> Any
     kept rows: the arithmetic of ``_ksg_cd_fast._prepare_columns`` on the device (the sums run as device reductions, so a value differs from the host's sequential one by rounding, far below the 1e-10 noise)."""
     x = xd.astype(cp.float64)  # Intentional float64: the scaled columns and noise are double precision, as sklearn does; a float32 column widens exactly
     mean = x.mean(axis=1, keepdims=True)
-    std = cp.sqrt(((x - mean) ** 2).mean(axis=1, keepdims=True))
+    # cp.square is one multiply per element (the host's d * d, correctly rounded); ``** 2`` ran the device double pow, the largest double elementwise kernel of a 100000 x 1000 fit (0.75 s)
+    std = cp.sqrt(cp.square(x - mean).mean(axis=1, keepdims=True))
     std = cp.where(std == 0.0, 1.0, std)
     x /= std
     scale = 1e-10 * cp.maximum(1.0, cp.abs(x).mean(axis=1, keepdims=True))

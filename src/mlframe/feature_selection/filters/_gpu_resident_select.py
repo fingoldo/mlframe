@@ -384,16 +384,21 @@ def _radix_quantiles(cand_gpu, q_fracs):
     return out  # (len(q_fracs), K) double
 
 
-def radix_order_statistics(cand_gpu: Any, ranks: Any) -> "Any":
+def radix_order_statistics(cand_gpu: Any, ranks: Any, *, data_is_cm: bool = False) -> "Any":
     """``(len(ranks), K)`` order statistics (0-based ranks, values in the input dtype) of every column of the finite ``(n, K)`` cupy matrix: the values a column
-    sort puts at those ranks, from the sort-free radix select. ``None`` when the select does not apply (too many ranks for the shared histograms, another dtype)."""
+    sort puts at those ranks, from the sort-free radix select. ``None`` when the select does not apply (too many ranks for the shared histograms, another dtype).
+
+    ``data_is_cm``: ``cand_gpu`` is the ``(K, n)`` C-contiguous column-major form (one row per column), read as it is instead of transposed."""
     import cupy as cp
 
     from ._gpu_resident_select_kernels import _get_radix_select_f32_dispatch, _get_radix_select_kernel, _resolve_radix_threads
 
     if cand_gpu.ndim != 2 or cand_gpu.dtype not in (cp.float32, cp.float64):  # Intentional float64: the NaN canonicalisation has a kernel per float type
         return None
-    n, K = int(cand_gpu.shape[0]), int(cand_gpu.shape[1])
+    if data_is_cm:
+        K, n = int(cand_gpu.shape[0]), int(cand_gpu.shape[1])
+    else:
+        n, K = int(cand_gpu.shape[0]), int(cand_gpu.shape[1])
     uniq = np.unique(np.asarray(ranks, dtype=np.int64))
     R = int(uniq.size)
     if n < 1 or K < 1 or R < 1 or int(uniq[0]) < 0 or int(uniq[-1]) >= n or R > _RADIX_SELECT_MAXR:
@@ -401,7 +406,7 @@ def radix_order_statistics(cand_gpu: Any, ranks: Any) -> "Any":
     shmem = R * 256 * 4
     if shmem > int(cp.cuda.Device().attributes.get("MaxSharedMemoryPerBlock", 48 * 1024)) - _RADIX_STATIC_SHARED_BYTES:
         return None
-    data_cm = _transpose_to_cm(cp.ascontiguousarray(cand_gpu))
+    data_cm = cp.ascontiguousarray(cand_gpu) if data_is_cm else _transpose_to_cm(cp.ascontiguousarray(cand_gpu))
     osv = cp.empty((R, K), dtype=cand_gpu.dtype)
     ker = _get_radix_select_f32_dispatch(n) if cand_gpu.dtype == cp.float32 else _get_radix_select_kernel(False)
     ker((K,), (_resolve_radix_threads(n),), (data_cm, np.int64(n), np.int32(K), cp.asarray(uniq, dtype=cp.int64), np.int32(R), osv), shared_mem=shmem)
