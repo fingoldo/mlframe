@@ -480,6 +480,103 @@ def _candidate_corrs_njit(base, cols, pa, pb, out):
         out[p] = dot / den if den > 0.0 else 0.0
 
 
+@njit(cache=True, nogil=True, parallel=True)
+def _candidate_corrs_rows_njit(block, rows, pa, pb, out):
+    """``out[p]`` = the Pearson correlation of the rows ``rows[pa[p]]`` and ``rows[pb[p]]`` of the C-contiguous ``(K, n)`` block ``block`` (each row one column of the data, as a pandas block keeps them).
+
+    The unit column is :func:`_unit_column`'s: non-finite values count as the mean of the finite ones, sums in double, the mean from a first pass and the centred sums from a second. Every needed row's
+    mean and norm come from one parallel pass, then every pair's centred dot product from another."""
+    m = rows.shape[0]
+    n = block.shape[1]
+    mean = np.zeros(m)
+    norm = np.zeros(m)
+    for c in prange(m):
+        r = rows[c]
+        t = 0.0
+        k = 0
+        for i in range(n):
+            x = float(block[r, i])
+            if np.isfinite(x):
+                t += x
+                k += 1
+        mu = t / k if k > 0 else 0.0
+        ss = 0.0
+        for i in range(n):
+            x = float(block[r, i])
+            d = (x - mu) if np.isfinite(x) else 0.0
+            ss += d * d
+        mean[c] = mu
+        norm[c] = np.sqrt(ss)
+    for p in prange(pa.shape[0]):
+        a = rows[pa[p]]
+        b = rows[pb[p]]
+        ma = mean[pa[p]]
+        mb = mean[pb[p]]
+        dot = 0.0
+        for i in range(n):
+            x = float(block[a, i])
+            y = float(block[b, i])
+            dx = (x - ma) if np.isfinite(x) else 0.0
+            dy = (y - mb) if np.isfinite(y) else 0.0
+            dot += dx * dy
+        den = norm[pa[p]] * norm[pb[p]]
+        out[p] = dot / den if den > 0.0 else 0.0
+
+
+def _row_in_block(c: np.ndarray) -> "tuple[np.ndarray, int] | None":
+    """``(block, row index)`` when the 1-D contiguous ``c`` is one row of a C-contiguous ``(K, n)`` float block, or one column of an F-contiguous ``(n, K)`` matrix (whose transpose is that block;
+    how a pandas frame built from a 2-D array keeps the columns of one dtype), else ``None``."""
+    base = c.base
+    if not (isinstance(base, np.ndarray) and base.ndim == 2 and c.ndim == 1 and c.flags.c_contiguous and base.dtype == c.dtype):
+        return None
+    if base.flags.f_contiguous and not base.flags.c_contiguous and base.shape[0] == c.shape[0]:
+        base = base.T
+    if not (base.flags.c_contiguous and base.shape[1] == c.shape[0]):
+        return None
+    off = c.__array_interface__["data"][0] - base.__array_interface__["data"][0]
+    row = base.strides[0]
+    if off < 0 or off % row or off // row >= base.shape[0]:
+        return None
+    return base, off // row
+
+
+def _same_memory(a: np.ndarray, b: np.ndarray) -> bool:
+    """Whether two blocks are the same memory with the same layout (each column's ``base.T`` is a fresh view object of one matrix)."""
+    return a.__array_interface__["data"][0] == b.__array_interface__["data"][0] and a.shape == b.shape and a.strides == b.strides
+
+
+def _candidate_corrs_rows(X: Any, live: list, candidates: "list[tuple[int, int]]") -> "np.ndarray | None":
+    """:func:`_candidate_corrs_batch` for columns that are rows of ONE ``(K, n)`` block; ``nan`` for a pair outside it, ``None`` when no pair is inside."""
+    where: dict = {}
+    base = None
+    for k in sorted({k for pair in candidates for k in pair}):
+        try:
+            w = _row_in_block(np.asarray(_column_values(X, live[k])))
+        except Exception as exc:  # a column that cannot be read as an array: one by one
+            logger.debug("degenerate audit: column %r cannot be read as an array (%s: %s)", live[k], type(exc).__name__, exc)
+            continue
+        if w is None or w[0].dtype.kind != "f" or (base is not None and not _same_memory(w[0], base)):
+            continue
+        base = w[0]
+        where[k] = w[1]
+    ok = [p for p, (a, b) in enumerate(candidates) if a in where and b in where]
+    if not ok:
+        return None
+    need = sorted(where)
+    pos = {k: c for c, k in enumerate(need)}
+    rows = np.asarray([where[k] for k in need], dtype=np.int64)
+    pa = np.asarray([pos[candidates[p][0]] for p in ok], dtype=np.int64)
+    pb = np.asarray([pos[candidates[p][1]] for p in ok], dtype=np.int64)
+    got = np.empty(len(ok), dtype=np.float64)  # Intentional float64: the correlations are summed and kept in double
+    from mlframe._numba_parallel_guard import parallel_kernel_entry
+
+    with parallel_kernel_entry():
+        _candidate_corrs_rows_njit(base, rows, pa, pb, got)
+    out = np.full(len(candidates), np.nan)  # Intentional float64: the correlations are kept in double
+    out[np.asarray(ok, dtype=np.int64)] = got
+    return out
+
+
 def _candidate_corrs_batch(X: Any, live: list, candidates: "list[tuple[int, int]]") -> "np.ndarray | None":
     """The correlation of every candidate pair (indices into ``live``) whose two columns are views of ONE row-major float matrix (a frame built from a 2-D array), from one row-blocked pass over that
     matrix; ``nan`` for a pair with another kind of column, and ``None`` when no pair can be done this way (the caller confirms those one by one). A unit column per candidate rebuilt from a strided
@@ -571,6 +668,8 @@ def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COL
     hits: dict = {}
     ordered = sorted(candidates, key=lambda ij: (ij[1], ij[0]))
     corrs = _candidate_corrs_batch(X, live, ordered)  # one pass over the matrix for every candidate; None: confirm them one by one below
+    if corrs is None and ordered and hasattr(X, "columns"):  # the columns are rows of one block (a pandas frame): the same batched confirmation over the rows
+        corrs = _candidate_corrs_rows(X, live, ordered)
     done = corrs.tolist() if corrs is not None else [float("nan")] * len(ordered)
     for (i, j), c in zip(ordered, done):
         if c != c:  # a pair with a column outside the frame matrix: the exact dot product of the two unit columns
