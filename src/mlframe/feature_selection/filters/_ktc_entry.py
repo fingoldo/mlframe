@@ -12,6 +12,7 @@ import numpy as np
 
 from mlframe.utils.log_throttle import log_throttle
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
 from ._ktc_fallback import host_device_sweep, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -80,7 +81,9 @@ def column_entry(
                         return _to_host(dev)
             except Exception as exc:  # the cache is optional; the host answer stands, and the downgrade is visible at warning level (once per kernel)
                 log_throttle(logger, f"ktc_entry.{kernel_name}.device_failed", logging.WARNING, "%s: the device route failed or the tuning-cache choice raised (%s: %s); the host kernel answers", kernel_name, type(exc).__name__, exc)
-        return host_fn(arr, *args)  # type: ignore[no-any-return]
+        # The host kernels of these entries are often prange kernels and the dispatcher is called from thread pools (edge pool, enrichment stages): numba's workqueue layer aborts the process on concurrent entry (macOS CI), so the call holds the entry guard.
+        with parallel_kernel_entry():
+            return host_fn(arr, *args)  # type: ignore[no-any-return]
 
     auto._owner = owner  # type: ignore[attr-defined]
     auto._sweep_host = _sweep_host  # type: ignore[attr-defined]
