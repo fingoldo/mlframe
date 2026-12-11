@@ -7,7 +7,7 @@ import pytest
 
 cp = pytest.importorskip("cupy")
 
-from mlframe.feature_selection.filters import _device_sort_safe as S
+from mlframe.feature_selection.filters import _device_sort_safe as dss
 
 
 def _device_ok() -> bool:
@@ -35,7 +35,7 @@ def test_two_pass_equals_cupy_argsort(shape, ties):
     x[1 % shape[0], -1] = np.inf
     x[1 % shape[0], 0] = -np.inf
     a = cp.asarray(x)
-    got = S.two_pass_f64_argsort(cp, a)
+    got = dss.two_pass_f64_argsort(cp, a)
     assert got.dtype == cp.int64 and got.shape == a.shape
     assert cp.array_equal(got, cp.argsort(a, axis=1))
 
@@ -43,18 +43,18 @@ def test_two_pass_equals_cupy_argsort(shape, ties):
 def test_route_takes_large_double_rows_only(monkeypatch):
     """``device_argsort`` / ``device_sort`` route a large double row sort through the two passes (asserted by a counter) with cupy's result; float32, small and column sorts do not."""
     calls = []
-    orig = S.two_pass_f64_argsort
-    monkeypatch.setattr(S, "two_pass_f64_argsort", lambda cp_, a: calls.append(a.shape) or orig(cp_, a))
+    orig = dss.two_pass_f64_argsort
+    monkeypatch.setattr(dss, "two_pass_f64_argsort", lambda cp_, a: calls.append(a.shape) or orig(cp_, a))
     a = cp.asarray(np.round(np.random.default_rng(6).standard_normal((50, 10_000)), 2))
-    assert cp.array_equal(S.device_argsort(a, axis=1), cp.argsort(a, axis=1))
-    assert cp.array_equal(S.device_sort(a, axis=-1), cp.sort(a, axis=-1))
+    assert cp.array_equal(dss.device_argsort(a, axis=1), cp.argsort(a, axis=1))
+    assert cp.array_equal(dss.device_sort(a, axis=-1), cp.sort(a, axis=-1))
     assert calls == [(50, 10_000), (50, 10_000)]
-    S.device_argsort(a[:, :100], axis=1)
-    S.device_argsort(a.astype(cp.float32), axis=1)
-    S.device_argsort(cp.ascontiguousarray(a.T), axis=0)
+    dss.device_argsort(a[:, :100], axis=1)
+    dss.device_argsort(a.astype(cp.float32), axis=1)
+    dss.device_argsort(cp.ascontiguousarray(a.T), axis=0)
     assert len(calls) == 2
     monkeypatch.setenv("MLFRAME_F64_TWO_PASS_SORT", "0")
-    S.device_argsort(a, axis=1)
+    dss.device_argsort(a, axis=1)
     assert len(calls) == 2
 
 

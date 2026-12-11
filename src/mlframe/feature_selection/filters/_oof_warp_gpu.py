@@ -22,7 +22,8 @@ from __future__ import annotations
 import threading
 
 import logging
-from typing import Any, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any, Optional
 
 import numpy as np
 from ._device_budget import fit_items
