@@ -493,7 +493,8 @@ class TestENS_Low_7_RidgeImportHoisted:
 
     def test_module_top_imports_present(self) -> None:
         """Module top imports present."""
-        import mlframe.training.composite.ensemble as ce
+        # The ensemble became a package: the Ridge / RidgeCV stackers live in its ``_cross_target`` module, which is where the top-level import is bound.
+        import mlframe.training.composite.ensemble._cross_target as ce
 
         assert hasattr(ce, "Ridge")
         assert hasattr(ce, "RidgeCV")

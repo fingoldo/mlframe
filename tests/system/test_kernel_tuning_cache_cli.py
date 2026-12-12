@@ -124,14 +124,14 @@ def test_cmd_refresh_unknown_kernel_returns_1(capsys):
     mock_tune.assert_not_called()
 
 
-def test_cmd_refresh_all_calls_retune_all(capsys):
-    """cmd_refresh_all calls retune_all(force=True) and prints one line per (model, kernel)."""
-    with patch.object(ktc_cli, "retune_all", return_value={("cpu", "joint_hist_2d"): 2}) as mock_retune:
-        rc = ktc_cli.cmd_refresh_all({"joint_hist_2d": _fake_spec()})
-    out = capsys.readouterr().out
+def test_cmd_refresh_all_sweeps_every_discovered_spec_through_a_forced_ensure(capsys):
+    """cmd_refresh_all hands the discovered specs to cmd_ensure(force=True) (one child process per kernel) and returns its exit code; pyutilz ``retune_all`` is gone."""
+    specs = {"joint_hist_2d": _fake_spec()}
+    with patch.object(ktc_cli, "cmd_ensure", return_value=0) as mock_ensure:
+        rc = ktc_cli.cmd_refresh_all(specs)
     assert rc == 0
-    assert "joint_hist_2d" in out and "cpu" in out
-    mock_retune.assert_called_once_with(package="mlframe", force=True)
+    mock_ensure.assert_called_once_with(specs, force=True)
+    assert not hasattr(ktc_cli, "retune_all")
 
 
 def test_cmd_clear_known_kernel(capsys):

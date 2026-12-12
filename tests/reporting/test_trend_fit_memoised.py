@@ -80,9 +80,11 @@ def test_a_stale_entry_under_a_live_id_is_not_served():
     trend_mod._FIT_CACHE.clear()
     dead_x, dead_y = _cloud(seed=99)
     dead_refs = (weakref.ref(dead_x), weakref.ref(dead_y))
+    dead_digests = (trend_mod._content_digest(dead_x), trend_mod._content_digest(dead_y))
     del dead_x, dead_y
     gc.collect()
-    trend_mod._FIT_CACHE[(id(x), id(y), "theil-sen")] = (dead_refs[0], dead_refs[1], other)
+    # An entry is (x ref, y ref, x content digest, y content digest, fit); the dead refs and the other cloud's digests all disagree with ``x`` / ``y``.
+    trend_mod._FIT_CACHE[(id(x), id(y), "theil-sen")] = (dead_refs[0], dead_refs[1], dead_digests[0], dead_digests[1], other)
 
     assert robust_fit_endpoints(x, y, "theil-sen") == honest, "a stale entry under a recycled id was served as this array's fit"
 

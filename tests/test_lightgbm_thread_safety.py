@@ -112,4 +112,7 @@ def test_the_installed_lightgbm_is_guarded():
         cls = getattr(lightgbm.basic, cls_name)
         assert methods
         for name in methods:
-            assert getattr(cls.__dict__[name], "_mlframe_lgb_serialised", False), f"{cls_name}.{name} is not serialised"
+            installed = cls.__dict__[name]
+            # On macOS tests/conftest.py replaces Dataset.construct with a skip; the method mlframe wrapped is the one it kept.
+            installed = getattr(installed, "_mlframe_test_replaced_construct", installed)
+            assert getattr(installed, "_mlframe_lgb_serialised", False), f"{cls_name}.{name} is not serialised"

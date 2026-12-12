@@ -277,7 +277,8 @@ def test_train_one_target_actually_calls_the_helper(monkeypatch):
     ctx.calib_idx = None
     ctx.calib_df = None
     sample_weights = np.linspace(0.5, 1.5, 10)
-    ctx.sample_weights = sample_weights
+    # ``ctx.sample_weights`` is ``{weight schema: weights}``; the helper takes the first non-uniform schema, sliced to the train rows.
+    ctx.sample_weights = {"uniform": None, "recency": sample_weights}
     target = np.arange(10, dtype=np.float64) * 2.0
 
     with pytest.raises(_Reached):
@@ -290,4 +291,4 @@ def test_train_one_target_actually_calls_the_helper(monkeypatch):
     assert kwargs["cur_target_name"] == "t1"
     assert (kwargs["train_df"], kwargs["val_df"], kwargs["test_df"]) == ("train-frame", "val-frame", "test-frame")
     assert np.array_equal(kwargs["current_train_target"], target[:5])
-    assert kwargs["sample_weight"] is sample_weights
+    assert np.array_equal(kwargs["sample_weight"], sample_weights[:5])

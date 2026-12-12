@@ -687,6 +687,8 @@ def _install_macos_lgb_crash_skip() -> None:
             "Set MLFRAME_TESTS_ALLOW_MACOS_LGB_FIT=1 to bypass and verify a fixed libomp/LightGBM release."
         )
 
+    # The replaced method stays reachable: tests that check what mlframe's import hook installed on the real native entry points read it back from here.
+    _construct_or_skip._mlframe_test_replaced_construct = lightgbm.basic.Dataset.construct  # type: ignore[attr-defined]
     lightgbm.basic.Dataset.construct = _construct_or_skip
 
 

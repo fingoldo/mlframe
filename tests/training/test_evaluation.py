@@ -137,7 +137,8 @@ class TestGetModelFeatureImportances:
         importances = get_model_feature_importances(model, columns)
 
         assert isinstance(importances, np.ndarray)
-        np.testing.assert_allclose(importances, np.asarray(model.coef_).reshape(-1))
+        # An importance is a magnitude: the signed coefficient is reported as its absolute value.
+        np.testing.assert_allclose(importances, np.abs(np.asarray(model.coef_).reshape(-1)))
         assert set(np.argsort(np.abs(importances))[-2:]) == {0, 1}, "the two signal columns must have the largest coefficients"
 
     def test_logistic_regression_coefficients(self, trained_classifier):
@@ -146,7 +147,10 @@ class TestGetModelFeatureImportances:
 
         importances = get_model_feature_importances(model, columns)
 
-        np.testing.assert_allclose(importances, np.asarray(model.coef_).reshape(-1))
+        # Reported as coefficient magnitudes (non-negative), so a negative coefficient shows up as its absolute value.
+        coef = np.asarray(model.coef_).reshape(-1)
+        np.testing.assert_allclose(importances, np.abs(coef))
+        assert (importances >= 0).all()
 
     def test_return_dataframe(self, trained_tree_regressor):
         """Test return_df=True returns DataFrame."""
