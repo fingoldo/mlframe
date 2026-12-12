@@ -78,7 +78,8 @@ def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
         tags = frame_tags(X, names)
         if tags is None or not names:
             return None
-        stored = frame_columns([X[c].to_numpy() for c in names], np.float32, tags)
+        from .._fe_frame_ops import fe_column_values
+        stored = frame_columns([fe_column_values(X, c) for c in names], np.float32, tags)
         if stored is None:
             return None
         rows_d = cp.asarray(np.ascontiguousarray(rows, dtype=np.int64))

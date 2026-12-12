@@ -75,7 +75,8 @@ def _column_stds(X, names) -> dict:
     over them costs a cache line an element (10.6 s for 1000 columns of 500000 rows on the serial tail): their variances come from one row-major pass over the matrix (``column_variances``), and a column
     with a non-finite value, or any column that pass cannot take, keeps the per-column :func:`_finite_std`."""
     names = list(names)
-    arrays = [X[nm].to_numpy() for nm in names]
+    from ._fe_frame_ops import fe_column_values
+    arrays = [fe_column_values(X, nm) for nm in names]
     out: dict = {}
     try:
         from ._column_scan import column_variances

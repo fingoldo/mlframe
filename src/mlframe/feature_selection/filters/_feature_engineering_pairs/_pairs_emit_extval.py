@@ -6,6 +6,7 @@ Carved out of ``_pairs_emit`` (module size limit); the parent re-exports both na
 """
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 from typing import Any, Sequence, cast
 import logging
@@ -321,8 +322,8 @@ def _emit_pair_features_step2_read_here_once_part2(
         # (a_key, b_key, bin_func_name) metadata. transformed_vars is small
         # (deduped unary table); the bin_func call is cheap (one ufunc).
         st._a_key, st._b_key, st._bin_name = _config_by_i[i]
-        st._pa = transformed_vars[:, vars_transformations[st._a_key]]
-        st._pb = transformed_vars[:, vars_transformations[st._b_key]]
+        st._pa = operand_column(transformed_vars, vars_transformations[st._a_key])
+        st._pb = operand_column(transformed_vars, vars_transformations[st._b_key])
         param_a = binary_transformations[st._bin_name](st._pa, st._pb)
         np.nan_to_num(param_a, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
 

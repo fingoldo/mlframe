@@ -1,6 +1,7 @@
 """Helpers carved out of ``_pairs_core`` to keep that module under its size budget."""
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 
 import numba
@@ -279,7 +280,7 @@ def _check_prospective_fe_step3_gpu_clock_variance(_operand_marginal_mi_cache, v
         if _idx is not None:
             try:
                 _disc = discretize_array(
-                    arr=transformed_vars[:, _idx],
+                    arr=operand_column(transformed_vars, _idx),
                     n_bins=quantization_nbins,
                     method=quantization_method,
                     dtype=quantization_dtype,
@@ -333,7 +334,7 @@ def _check_prospective_fe_step4_int_code_array(_operand_disc_cache, vars_transfo
         if _idx is not None:
             try:
                 _codes = discretize_array(
-                    arr=transformed_vars[:, _idx],
+                    arr=operand_column(transformed_vars, _idx),
                     n_bins=quantization_nbins,
                     method=quantization_method,
                     dtype=quantization_dtype,

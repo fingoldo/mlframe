@@ -42,11 +42,6 @@ def _second_pass_cmi_gate(self, X, _y_np, recipes, verbose):
                 )
                 _eng_drop_u = set(_eng_now) - _keep_u
                 if _eng_drop_u:
-                    # Record what the FE stages produced BEFORE this pass prunes it (see the roster-
-                    # reconciliation snapshot near the end of fit for why the pre-prune view is kept).
-                    self.hybrid_orth_candidates_ = list(
-                        dict.fromkeys(list(getattr(self, "hybrid_orth_candidates_", None) or []) + list(getattr(self, "hybrid_orth_features_", None) or []))
-                    )
                     X = X.drop(columns=list(_eng_drop_u))
                     drop_from_fe_rosters(self, _eng_drop_u)
                     # Private hinge / adaptive-fourier protection rosters are not
@@ -263,7 +258,7 @@ def _batched_fourier_uplifts(X, fourier_cols, surviving_by_src, y, seed, groups,
 
     if not batched_enabled() or not _use_device(len(fourier_cols)):
         return {}
-    from mlframe.feature_selection.filters._fe_accuracy_gate_batched_designs import batched_conditional_uplifts
+    from mlframe.feature_selection.filters._fe_accuracy_gate_batched import batched_conditional_uplifts
 
     n = len(X)
     rows = np.random.default_rng(seed).choice(n, _BATCH_PROBE_ROWS, replace=False) if n > _BATCH_PROBE_ROWS else np.arange(n)  # the per-column probe's draw
@@ -347,6 +342,9 @@ def _apply_gate_drops(self, X, recipes, gate_drop, verbose):
     """Remove the gated columns from ``X``, the fit's engineered rosters, the hinge roster and the recipe registry."""
     gate_drop_set = set(gate_drop)
     X = X.drop(columns=[c for c in gate_drop if c in X.columns])
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import record_hybrid_orth_candidates
+
+    record_hybrid_orth_candidates(self)  # a hybrid-orth column this gate drops stays visible as a candidate
     self.hybrid_orth_features_ = [c for c in (self.hybrid_orth_features_ or []) if c not in gate_drop_set]
     self._adaptive_fourier_features_ = [c for c in (getattr(self, "_adaptive_fourier_features_", None) or []) if c not in gate_drop_set]
     # Mirror the cleanup for hinge legs: a hinge the accuracy gate

@@ -10,10 +10,11 @@ there (nothing crosses the bus but the 16 bytes per column), any other caller ha
 
 from __future__ import annotations
 
-import threading
 from typing import Any
 
 import numpy as np
+
+from ._raw_module_cache import RawModuleCache
 
 try:
     from numba import njit, prange
@@ -92,9 +93,40 @@ extern "C" __global__ void column_hash_{REAL}(const {REAL}* __restrict__ rows, c
     }
     if (threadIdx.x == 0) { out[2 * blockIdx.x] = s1[0]; out[2 * blockIdx.x + 1] = s2[0]; }
 }
+extern "C" __global__ void column_hash_ptrs(const unsigned long long* __restrict__ ptrs, const long long* __restrict__ steps, const unsigned char* __restrict__ wide,
+                                            const long long* __restrict__ idx, const long long n, unsigned long long* __restrict__ out) {
+    // column blockIdx.x read in place through its device pointer and its element stride (a column of a registered matrix is a strided view), as double when wide[] is set
+    // and as float otherwise, so float32 and double columns hash in one launch; idx (when not null) picks the rows, position i hashing the value at row idx[i]
+    __shared__ unsigned long long s1[256], s2[256];
+    const long long step = steps[blockIdx.x];
+    const bool is_wide = wide[blockIdx.x] != 0;
+    const float* colf = (const float*)ptrs[blockIdx.x];
+    const double* cold = (const double*)ptrs[blockIdx.x];
+    unsigned long long h1 = 0ULL, h2 = 0ULL;
+    for (long long i = threadIdx.x; i < n; i += blockDim.x) {
+        const long long r = (idx ? idx[i] : i) * step;
+        const double v = is_wide ? cold[r] : (double)colf[r];
+        const unsigned long long b = (v != v) ? 0x7FF8000000000000ULL : (unsigned long long)__double_as_longlong(v);
+        const unsigned long long pos = (unsigned long long)i;
+        h1 += mix64(b ^ (pos * 0x9E3779B97F4A7C15ULL));
+        h2 += mix64(b + (pos + 1ULL) * 0xC2B2AE3D27D4EB4FULL);
+    }
+    s1[threadIdx.x] = h1;
+    s2[threadIdx.x] = h2;
+    __syncthreads();
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (threadIdx.x < s) { s1[threadIdx.x] += s1[threadIdx.x + s]; s2[threadIdx.x] += s2[threadIdx.x + s]; }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) { out[2 * blockIdx.x] = s1[0]; out[2 * blockIdx.x + 1] = s2[0]; }
+}
 """
-_MODULES: dict = {}
-_MODULES_LOCK = threading.Lock()
+_MODULES = {real: RawModuleCache(_SRC.replace("{REAL}", real)) for real in ("float", "double")}
+
+
+def _module(cp: Any, real: str) -> Any:
+    """The compiled hash module of the value type ``real`` (``float`` or ``double``)."""
+    return _MODULES[real].get(cp)
 
 
 def column_hashes_device(rows: Any) -> np.ndarray:
@@ -107,11 +139,7 @@ def column_hashes_device(rows: Any) -> np.ndarray:
     if block.dtype not in (cp.float32, cp.float64):
         raise TypeError(f"column_hashes_device: float32 or double rows expected, got {block.dtype}")
     real = "float" if block.dtype == cp.float32 else "double"
-    with _MODULES_LOCK:
-        mod = _MODULES.get(real)
-        if mod is None:
-            mod = cp.RawModule(code=_SRC.replace("{REAL}", real))
-            _MODULES[real] = mod
+    mod = _module(cp, real)
     k, n = int(block.shape[0]), int(block.shape[1])
     out = cp.empty((k, 2), dtype=cp.uint64)
     if k:
@@ -124,7 +152,8 @@ _FRAME_HASH_BLOCK = 64  # columns stacked per device hash launch: a 100000-row f
 
 def _float_views(frame: Any, names: Any) -> "list | None":
     """The numpy views of the columns ``names`` of ``frame`` when every one is a 1-D float32 or double array, else ``None``."""
-    views = [frame[c].to_numpy() for c in names]
+    from ._fe_frame_ops import fe_column_values
+    views = [fe_column_values(frame, c) for c in names]
     # Intentional float64: dtype dispatch, not a cast
     if not views or any(v.ndim != 1 or v.dtype not in (np.float32, np.float64) for v in views):
         return None
@@ -140,15 +169,25 @@ def _frame_hashes_device(frame: Any, names: Any, views: list, rows: Any) -> "np.
     cols = frame_columns(views, None, frame_tags(frame, names), lookup_only=True)
     if cols is None:
         return None
-    rows_d = None if rows is None else cp.asarray(np.asarray(rows, dtype=np.int64))
-    out = np.empty((len(cols), 2), dtype=np.uint64)
-    for j0 in range(0, len(cols), _FRAME_HASH_BLOCK):  # one stack and one hash launch per 64 columns: bounded staging memory
-        part = cols[j0 : j0 + _FRAME_HASH_BLOCK]
-        if len({c.dtype for c in part}) > 1:
-            return None
-        block = cp.stack(part) if rows_d is None else cp.stack(part)[:, rows_d]
-        out[j0 : j0 + len(part)] = column_hashes_device(block)
-    return out
+    n = len(cols[0]) if rows is None else len(rows)
+    if any(c.ndim != 1 or c.dtype not in (cp.float32, cp.float64) for c in cols):  # Intentional float64: dtype dispatch, not a cast
+        return None
+    # each column is read in place through its pointer and element stride (no copy of a strided view), float32 and double in the same launch; the rows subset is gathered
+    # inside the kernel
+    if any(c.strides[0] <= 0 or c.strides[0] % c.itemsize for c in cols):
+        return None  # a reversed or byte-misaligned view: the host hashes it
+    out_d = cp.empty((len(cols), 2), dtype=cp.uint64)
+    if not n:
+        out_d.fill(0)
+        return cp.asnumpy(out_d)
+    ptrs = cp.asarray(np.array([c.data.ptr for c in cols], dtype=np.uint64))
+    steps = cp.asarray(np.array([c.strides[0] // c.itemsize for c in cols], dtype=np.int64))
+    wide = cp.asarray(np.array([c.dtype == cp.float64 for c in cols], dtype=np.uint8))  # Intentional float64: dtype test, not a cast
+    idx_d = None if rows is None else cp.asarray(np.asarray(rows, dtype=np.int64))
+    _module(cp, "double").get_function("column_hash_ptrs")(
+        (len(cols),), (256,), (ptrs, steps, wide, idx_d if idx_d is not None else np.uint64(0), np.int64(n), out_d)
+    )  # launch-ok: one block per column, the shared reduction is sized for 256 threads
+    return cp.asnumpy(out_d)
 
 
 def frame_column_hashes(frame: Any, names: Any, rows: Any = None) -> "np.ndarray | None":

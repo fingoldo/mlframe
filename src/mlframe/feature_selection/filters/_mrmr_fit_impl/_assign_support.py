@@ -399,12 +399,7 @@ def _assign_support_part1(
     # authoritative set of engineered columns that actually survived into the output (reachable via ``get_feature_names_out``). Intersect every roster with it so a column the screen
     # dropped (and the adaptive-protection block did NOT re-add) no longer leaks into the user-facing roster. Runs AFTER the additional_rfecv rescue (which reads the FULL rosters to
     # exclude engineered columns from its raw-only rescue pool); the rescue never adds engineered columns, so ``_engineered_features_`` is final here. Order-preserving per roster.
-    # Snapshot the PRE-intersection roster first: once the loop below keeps only survivors there is no way left
-    # to distinguish "this FE stage never fired" from "it fired and its column lost the greedy to an equivalent
-    # column from a sibling family" -- a distinction that otherwise costs a manual bisect to recover.
-    self.hybrid_orth_candidates_ = list(
-        dict.fromkeys(list(getattr(self, "hybrid_orth_candidates_", None) or []) + list(getattr(self, "hybrid_orth_features_", None) or []))
-    )
+    # reconcile_fe_rosters records the pre-intersection hybrid-orth roster in hybrid_orth_candidates_ first, so "never fired" stays distinguishable from "fired and lost".
     from ._fe_roster_attrs import reconcile_fe_rosters
 
     reconcile_fe_rosters(self)

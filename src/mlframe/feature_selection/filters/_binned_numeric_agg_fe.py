@@ -386,7 +386,8 @@ def _auto_detect_numeric_cols(X: pd.DataFrame) -> list:
     # the columns of the criterion dtype (the usual case) are scanned in one pass each, on the backend the tuning entry chooses (7.4 s of numpy for 405 columns of 500000 rows on the host's numpy);
     # any other numeric dtype keeps the per-column test that casts before it looks
     scanned = [c for c in numeric if X[c].dtype == crit]
-    keep = dict(zip(scanned, finite_non_constant([X[c].to_numpy() for c in scanned], frame_tags(X, scanned)).tolist())) if scanned else {}
+    from ._fe_frame_ops import fe_column_values
+    keep = dict(zip(scanned, finite_non_constant([fe_column_values(X, c) for c in scanned], frame_tags(X, scanned)).tolist())) if scanned else {}
     out = []
     for c in numeric:
         if c in keep:
@@ -422,8 +423,9 @@ def _top_agg_by_variance(X, acands, max_agg_cols):
     # shifted double-precision sums in one pass per column block (the base matrix of the frame read row-major): the interleaving ``to_numpy`` of the block and ``np.var`` took 3.8 s for 400 columns of 500000 rows
     from ._fe_frame_device_store import frame_tags
 
+    from ._fe_frame_ops import fe_column_values
     _a_var_vals = (
-        column_variances([X[c].to_numpy() for c in acands], tags=frame_tags(X, acands)) if len(acands) else np.zeros(0)
+        column_variances([fe_column_values(X, c) for c in acands], tags=frame_tags(X, acands)) if len(acands) else np.zeros(0)
     )  # the frame store's device columns when it holds them
     for _i in np.flatnonzero(~np.isfinite(_a_var_vals)):
         # a column with NaN/inf values has a non-finite variance, which breaks the sort order: rank it by the variance of its finite values

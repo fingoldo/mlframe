@@ -1,6 +1,7 @@
 """Helpers carved out of ``_pairs_score`` to keep that module under its size budget."""
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 from typing import Any
 
@@ -764,8 +765,8 @@ def _recomputed_winner_column(st, best_config, vars_transformations, binary_tran
     The vetoes below read the winner's values; without them a pair the buffered path vetoes (a near-noise wrap of a strong operand, a re-wrap of one operand) passed on the recompute path, so the selection
     depended on whether the candidate buffer fitted in free RAM."""
     tp, name = best_config[0], best_config[1]
-    a = np.ascontiguousarray(transformed_vars[:, vars_transformations[tp[0]]])
-    b = np.ascontiguousarray(transformed_vars[:, vars_transformations[tp[1]]])
+    a = np.ascontiguousarray(operand_column(transformed_vars, vars_transformations[tp[0]]))
+    b = np.ascontiguousarray(operand_column(transformed_vars, vars_transformations[tp[1]]))
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         col = np.ascontiguousarray(np.asarray(binary_transformations[name](a, b)).reshape(-1))
     buf = getattr(st, "_col_buf_1d", None)

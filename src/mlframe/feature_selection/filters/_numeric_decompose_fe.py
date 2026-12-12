@@ -201,8 +201,9 @@ def _device_columns(
         from ._gpu_policy import cuda_available_for_run
 
         if cuda_available_for_run():
+            from ._fe_frame_ops import fe_column_values
             return decompose_columns_gpu(
-                [X[c].to_numpy() for c in cols], [kind] * len(params), params, out_dtype=out_dtype
+                [fe_column_values(X, c) for c in cols], [kind] * len(params), params, out_dtype=out_dtype
             )  # the cast happens on the device, before the copy back
     except Exception as exc:  # a device fault must not lose the stage
         from mlframe.utils.log_throttle import log_throttle

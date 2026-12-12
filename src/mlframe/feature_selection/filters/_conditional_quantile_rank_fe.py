@@ -150,7 +150,9 @@ def generate_conditional_quantile_rank_features(
     from ._conditional_quantile_rank_gpu import conditional_quantile_rank_device_with_bins, use_device_cqr
     from ._extra_fe_families import _digitize_with_edges, _quantile_edges  # lazy: break parent<->sibling cycle
 
-    col_vals = {c: np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype()) for c in num_cols}
+    from ._fe_frame_ops import fe_column_values
+
+    col_vals = {c: np.asarray(fe_column_values(X, c), dtype=_crit_np_dtype()) for c in num_cols}
     for x_j in num_cols:
         xj = col_vals[x_j]
         edges = _quantile_edges(xj, n_bins)

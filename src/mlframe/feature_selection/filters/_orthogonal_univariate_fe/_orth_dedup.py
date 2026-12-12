@@ -645,6 +645,15 @@ def _dedup_collinear_source_cols(
     # Row-cap the correlation estimate (see _MAX_CORR_ROWS note). Deterministic seed so a fit is reproducible; sorted so
     # the sampled rows keep their original order (irrelevant to Pearson, but avoids surprising downstream if reused).
     _sample_idx = _dedup_sample_idx(n_rows)
+    from ._orth_dedup_device import dedup_classes_on_device
+
+    on_device = dedup_classes_on_device(X, cols, _sample_idx)  # a block without NaN whose backend is cupy: both passes on the card
+    if on_device is not None:
+        dev_classes, dev_dense_idx, dev_corr = on_device
+        kept = _dedup_walk(cols, dev_classes, dev_dense_idx, dev_corr if dev_dense_idx else None, None, None, {}, corr_threshold)
+        if _memo is not None:
+            _memo[_memo_key] = kept
+        return kept
     classes, dense_idx, dense_rows, partial_arrays = _classify_dedup_columns(X, cols, _sample_idx)
 
     dense_matrix, abs_corr = _dense_abs_corr(dense_rows)

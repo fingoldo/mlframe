@@ -302,7 +302,15 @@ def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) ->
 
     if not isinstance(X, pd.DataFrame) or X.shape[1] < 8 or X.shape[0] < 50_000:
         return X
-    arrays = {c: X[c].to_numpy() if not hasattr(X[c].dtype, "categories") and X[c].dtype.kind == "f" else None for c in X.columns}
+    from ._fe_frame_ops import _pandas_column_array
+
+    arrays = {}
+    for c in X.columns:
+        raw = _pandas_column_array(X, c)  # the backing array without a Series per column (3 Series a column cost 0.1 s at 1000 columns)
+        if raw is None:
+            arrays[c] = X[c].to_numpy() if not hasattr(X[c].dtype, "categories") and X[c].dtype.kind == "f" else None
+        else:
+            arrays[c] = raw if type(raw) is np.ndarray and raw.dtype.kind == "f" else None
     groups: dict = {}
     for c, a in arrays.items():
         if a is not None:

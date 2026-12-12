@@ -222,6 +222,8 @@ def generate_extra_basis_features(
 
     from mlframe.feature_selection.filters._fast_host_ops import finite_any_all
 
+    from .._fe_frame_ops import fe_column_is_numeric, fe_column_values
+
     def _one_column(col):
         """The extra-basis columns of one source column as ``(out_cols, meta)`` (own dictionaries, so columns can be scanned together), ``None`` once the wall-clock budget has passed."""
         out_cols: dict = {}
@@ -230,9 +232,9 @@ def generate_extra_basis_features(
         # chirp + their pair-MI scoring) once MRMR.fit's deadline passes; return the partial output. No-op without a budget.
         if fe_deadline_passed():
             return None
-        if col not in X.columns or not pd.api.types.is_numeric_dtype(X[col]):
+        if not fe_column_is_numeric(X, col):  # absent or non-numeric; read from the column's dtype, no Series built per column
             return {}, {}
-        x = np.asarray(X[col].to_numpy(), dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
+        x = np.asarray(fe_column_values(X, col), dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
         any_finite, all_finite = finite_any_all(x)  # one compiled pass without the lock: the mask and its two reductions held it per column of the pool
         if not any_finite:
             return {}, {}

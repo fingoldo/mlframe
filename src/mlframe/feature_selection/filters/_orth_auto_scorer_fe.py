@@ -195,6 +195,20 @@ def _compute_lcb(values: np.ndarray) -> float:
     std = float(np.std(arr, ddof=1))
     return max(0.0, mean - 1.96 * std)
 
+def _lcb_rows(values: np.ndarray) -> np.ndarray:
+    """:func:`_compute_lcb` of every row of the ``(columns, n_boot)`` matrix ``values``, bit for bit (numpy reduces each contiguous row as it reduces a 1-D array, and ``max(0.0, v)`` is
+    ``v if v > 0.0 else 0.0``, a NaN included): one pair of reductions for a whole table instead of two calls per (column, scorer)."""
+    arr = np.ascontiguousarray(np.asarray(values, dtype=_crit_np_dtype()))
+    if arr.ndim != 2 or arr.shape[1] == 0:
+        return np.zeros(arr.shape[0] if arr.ndim else 0)
+    if arr.shape[1] == 1:
+        lcb = arr[:, 0].astype(np.float64)  # Intentional float64: the scalar path compares a Python float
+    else:
+        lcb = arr.mean(axis=1).astype(np.float64) - 1.96 * arr.std(axis=1, ddof=1).astype(np.float64)  # Intentional float64: the scalar path subtracts Python floats
+    out: np.ndarray = np.where(lcb > 0.0, lcb, 0.0)
+    return out
+
+
 def _bootstrap_subsample_indices(
     n: int, n_boot: int, random_state: int,
 ) -> list:
@@ -253,7 +267,9 @@ def _bootstrap_lcb_per_scorer(x_full: np.ndarray, y_arr: np.ndarray, boot_idx: l
     for b, idx in enumerate(boot_idx):
         if not pending:
             break
-        xb, yb = x_full[idx], y_arr[idx]  # the resample is gathered once per bootstrap draw and shared by the scorers
+        # the resample is gathered once per bootstrap draw and shared by the scorers, in the criterion dtype the batched path reads it in (a double column scored in double here and in
+        # float32 there gave dCor values 2e-7 apart, enough to flip a tied multiclass selection between the two paths)
+        xb, yb = np.asarray(x_full[idx], dtype=_crit_np_dtype()), y_arr[idx]
         for s in pending:
             values[s][b] = scorer_call(s, xb, yb, int(random_state) + b)
     for s in SCORER_NAMES:
@@ -565,6 +581,16 @@ def _bootstrap_lcb_tables(columns: list, y_arr: np.ndarray, boot_idx: list, rand
         if batched is not None:
             for pos, i in enumerate(finite_idx):
                 precomputed[i] = {s: v[pos] for s, v in batched.items()}
+            if all(s in batched for s in SCORER_NAMES):
+                # every scorer of the batched columns is known: their tables are two row reductions per scorer, not a pool pass of seven scalar LCBs per column
+                lcbs = {s: _lcb_rows(batched[s]) for s in SCORER_NAMES}
+                tables: list = [None] * len(columns)
+                for pos, i in enumerate(finite_idx):
+                    tables[i] = {s: float(lcbs[s][pos]) for s in SCORER_NAMES}
+                rest_idx = [i for i in range(len(columns)) if tables[i] is None]
+                for i, t in zip(rest_idx, _bootstrap_lcb_tables([columns[i] for i in rest_idx], y_arr, boot_idx, random_state, scorer_call, n_jobs) if rest_idx else []):
+                    tables[i] = t
+                return tables
     if jobs <= 1 or len(columns) < 2 or numba.config.DISABLE_JIT:
         return [_bootstrap_lcb_per_scorer(x, y_arr, boot_idx, random_state, scorer_call, pre) for x, pre in zip(columns, precomputed)]
     from concurrent.futures import ThreadPoolExecutor

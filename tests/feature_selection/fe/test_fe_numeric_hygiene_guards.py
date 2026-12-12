@@ -19,6 +19,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
+
+def _numeric_runtime_warnings(w: list) -> list:
+    """The recorded RuntimeWarnings of the numeric code. cupy's ``PerformanceWarning`` (a RuntimeWarning subclass) is left out: it reports the synchronous upload
+    the pinned-staging policy (``mlframe.utils.cupy_pinned``) chooses on purpose and filters globally, a filter ``catch_warnings`` resets once any test has installed the policy."""
+    return [x for x in w if issubclass(x.category, RuntimeWarning) and not (x.category.__name__ == "PerformanceWarning" and x.category.__module__.startswith("cupy"))]
+
+
 # ---------------------------------------------------------------------------
 # Finding 1: reciprocal-power unary transforms get an epsilon floor at x=0
 # (feature_engineering.py: _safe_pow + create_unary_transformations).
@@ -112,7 +119,7 @@ class TestSafePowEpsilonFloor:
             with warnings.catch_warnings(record=True) as w:
                 warnings.simplefilter("always")
                 out = np.asarray(ut[name](x))
-            runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+            runtime_warnings = _numeric_runtime_warnings(w)
             assert not runtime_warnings, f"{name}: {[str(x.message) for x in runtime_warnings]}"
             assert np.all(np.isfinite(out))
             nonzero_mask = x != 0.0
@@ -155,7 +162,7 @@ class TestRebuildFullSurvivorColErrstate:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _rebuild_full_survivor_col(config, X_full, original_cols, unary, binary, cols=["a", "b"])
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, f"expected no RuntimeWarning post-fix, got {[str(x.message) for x in runtime_warnings]}"
         assert np.all(np.isfinite(out)), f"survivor column must be finite (scrubbed), got {out}"
         assert out.dtype == np.float32
@@ -195,7 +202,7 @@ class TestApplyUnaryBinaryErrstate:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _apply_unary_binary(recipe, X)
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert np.all(np.isfinite(np.asarray(out)))
 
@@ -229,7 +236,7 @@ class TestPairCrossBasisScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = generate_pair_cross_basis_features(X, [("a", "b")], max_degree=1, min_degree=1, basis="hermite")
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert not out.empty
         for col in out.columns:
@@ -283,7 +290,7 @@ class TestApplyOrthPairCrossScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _obr._apply_orth_pair_cross(recipe, X)
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert np.all(np.isfinite(np.asarray(out))), f"final output must be scrubbed, got {out}"
 
@@ -378,7 +385,7 @@ class TestApplyHermitePairScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _apply_hermite_pair(recipe, X)
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert np.all(np.isfinite(np.asarray(out)))
 
@@ -409,7 +416,7 @@ class TestApplyOrthFourierScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _apply_orth_fourier(recipe, X)
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert np.all(np.isfinite(np.asarray(out)))
 
@@ -459,7 +466,7 @@ class TestTripletQuadrupletBasisProductScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _tri.generate_triplet_cross_basis_features(X, [("a", "b", "c")], max_degree=1, min_degree=1, basis="hermite")
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert not out.empty
         assert len(out.columns) > 0
@@ -489,7 +496,7 @@ class TestTripletQuadrupletBasisProductScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _apply_orth_triplet_cross(recipe, X)
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert np.all(np.isfinite(np.asarray(out)))
 
@@ -516,7 +523,7 @@ class TestTripletQuadrupletBasisProductScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _quad.generate_quadruplet_cross_basis_features(X, [("a", "b", "c", "d")], max_degree=1, min_degree=1, basis="hermite")
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert not out.empty
         assert len(out.columns) > 0
@@ -562,7 +569,7 @@ class TestTripletQuadrupletBasisProductScrub:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             out = _apply_orth_quadruplet_cross(recipe, X)
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert np.all(np.isfinite(np.asarray(out)))
 
@@ -607,7 +614,7 @@ class TestBuildOperandTablePolyErrstate:
                 logger=logging.getLogger(__name__),
                 gpu_compatible_unary_names=lambda: set(),
             )
-        runtime_warnings = [x for x in w if issubclass(x.category, RuntimeWarning)]
+        runtime_warnings = _numeric_runtime_warnings(w)
         assert not runtime_warnings, [str(x.message) for x in runtime_warnings]
         assert ("a", "poly_test") in vars_transformations
 

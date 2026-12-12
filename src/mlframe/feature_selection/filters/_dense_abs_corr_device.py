@@ -18,6 +18,8 @@ from typing import Any, Sequence
 
 import numpy as np
 
+from mlframe.utils.numeric_floors import SD_FLOOR
+
 logger = logging.getLogger(__name__)
 
 _MARGIN = 1e-3  # single-precision |corr| this close to the threshold is recomputed in double
@@ -27,13 +29,15 @@ _MAX_EXACT_SHARE = 0.5  # past this share of the columns in the exact block the 
 def host_filled(X: Any, c: Any, dtype: Any) -> "np.ndarray | None":
     """The host recipe for one column: cast to ``dtype``, non-finite values set to the mean of the finite ones; ``None`` for a column without a finite value or
     without spread (those are dropped)."""
-    arr = np.asarray(X[c].to_numpy(), dtype=dtype)
+    from ._fe_frame_ops import fe_column_values
+
+    arr = np.asarray(fe_column_values(X, c), dtype=dtype)
     finite = np.isfinite(arr)
     if not finite.any():
         return None
     if not finite.all():
         arr = np.where(finite, arr, float(np.nanmean(arr[finite])))
-    if float(arr.std()) <= 1e-12:
+    if float(arr.std()) <= SD_FLOOR:
         return None
     return arr
 
@@ -63,7 +67,7 @@ def _device_unit_corr(X: Any, cols: Sequence[Any]) -> "tuple[np.ndarray, np.ndar
     from ._column_moments_fused_gpu import column_moments
 
     _mean, sd, _mn, _mx = column_moments(cp, M)
-    keep = (cnt > 0) & (sd > 1e-12)
+    keep = (cnt > 0) & (sd > SD_FLOOR)
     keep_h = cp.asnumpy(keep)
     if int(keep_h.sum()) < 2:
         return np.zeros((0, 0)), keep_h

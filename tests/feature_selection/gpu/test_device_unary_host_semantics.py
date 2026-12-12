@@ -1,9 +1,9 @@
 """The device forms of the plain unaries give the host registry's values, zeros and NaN included, and the operand table is the same whether its plain columns are computed
-on the host first or copied back from the device build.
+on the host first or left pending on the host and built on the device.
 
 The negative-power unaries (``reciproc``, ``invsquared``, ``invqubed``, ``invcbrt``, ``invsqrt``) give a fixed 1e9 at an exact zero on the host (``_safe_pow``); the device batch
 kernel and ``_unary_apply`` gave an infinity there. ``cupy.sign`` gives 0 for NaN where ``numpy.sign`` keeps NaN, which also made the device ``signed`` binary finite on a NaN
-operand. The host operand table now takes the device values of the plain columns, so the two must agree.
+operand. The device table keeps the device values of the plain columns while the host table computes them with the host unary when a host reader asks, so the two must agree.
 """
 
 from __future__ import annotations
@@ -133,7 +133,9 @@ def _build(raws, pairs, names, monkeypatch, *, defer: bool, calls: "dict | None"
 
 
 def test_deferred_table_equals_the_host_computed_table(monkeypatch):
-    """Copying the plain columns back from the device build gives the host table of the eager path, column for column."""
+    """The deferred build's device table equals the eager host table column for column; its host table holds the plain columns pending until read, then equals it too."""
+    from mlframe.feature_selection.filters import _gpu_resident_materialise as rm
+
     raws, pairs, names = _table_inputs()
     eager_calls: dict = {}
     lazy_calls: dict = {}
@@ -141,8 +143,17 @@ def test_deferred_table_equals_the_host_computed_table(monkeypatch):
     lazy, vt_l = _build(raws, pairs, names, monkeypatch, defer=True, calls=lazy_calls)
     assert vt_e == vt_l and len(vt_e) == 3 * len(names)
     assert all(eager_calls.get(nm) == 3 for nm in names)  # the eager path computes every column on the host
-    # the deferred path computes on the host only the unaries the batch kernel does not build (log, whose shift depends on the column): the rest came back from the device
+    # the deferred path computes on the host only the unaries the batch kernel does not build (log, whose shift depends on the column): the rest stay pending
     assert set(lazy_calls) == {nm for nm in names if nm not in ob.BATCH_UNARY_NAMES} == {"log"}
+    pending = ob._pending_of(lazy)
+    assert pending and all(np.isnan(lazy[:, c]).all() for c in pending)  # nothing copied back
+    entry = rm._PREBUILT_OPERAND_TABLE.get(id(lazy))
+    assert entry is not None and entry[0]() is lazy
+    device = cp.asnumpy(entry[1])
+    for key, col in vt_e.items():
+        _assert_same(device[:, col], eager[:, col], str(key))  # the device unaries give the host registry's values
+    ob.fill_operand_table(lazy)
+    assert not ob._pending_of(lazy)
     for key, col in vt_e.items():
         _assert_same(lazy[:, col], eager[:, col], str(key))
 

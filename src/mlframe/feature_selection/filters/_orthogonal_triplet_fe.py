@@ -333,6 +333,20 @@ def _quantile_codes(values, nbins: int) -> np.ndarray:
     return codes
 
 
+def _codes_of_columns(X: pd.DataFrame, names: Sequence[str], nbins: int) -> dict:
+    """``{name: _quantile_codes(X[name] in the criterion dtype, nbins)}``: on the device for many columns of a frame the store holds (one radix order-statistics pass
+    instead of a sort per column, the same codes), else on the host, the columns in parallel on the edge pool."""
+    from ._quantile_codes_columns_device import quantile_codes_columns
+
+    names = list(names)
+    got = quantile_codes_columns(X, names, int(nbins))
+    if got is not None:
+        return got
+    from ._edge_pool import map_on_edge_pool
+
+    return dict(zip(names, map_on_edge_pool(lambda c: _quantile_codes(X[c].to_numpy(dtype=_crit_np_dtype()), nbins), names)))
+
+
 def _stratified_cmi(x_codes: np.ndarray, y_codes: np.ndarray, s_codes: np.ndarray) -> float:
     """Plug-in I(x; y | s) summed over the strata of s, skipping strata below 30 rows."""
     return float(stratified_cmi(*_dense_codes(x_codes, y_codes, s_codes), _MIN_STRATUM_ROWS))
@@ -411,7 +425,7 @@ def score_triplet_cross_basis_by_cmi(
     the *quantile* of the same statistic under a within-stratum permutation of the triplet, so the bar is data-driven.
     """
     y_codes = np.asarray(coerce_y_classif(y))
-    raw_codes = {c: _quantile_codes(raw_X[c].to_numpy(dtype=_crit_np_dtype()), nbins) for c in raw_X.columns}
+    raw_codes = _codes_of_columns(raw_X, list(raw_X.columns), nbins)
     legs_of = {}
     for eng_name in engineered_X.columns:
         head = eng_name.rsplit("__", 1)[0] if "__" in eng_name else eng_name
@@ -633,10 +647,9 @@ def _enumerate_triplet_candidates(
     n_y = int(y_arr.max()) + 1
     names = sorted(columns)
     base = nbins + 1
-    from ._edge_pool import map_on_edge_pool
-
-    # Independent columns: the binning runs on the edge-jobs pool and the rows are stacked in name order.
-    codes = np.vstack(map_on_edge_pool(lambda c: _quantile_codes(X[c].to_numpy(dtype=_crit_np_dtype()), nbins), names)).astype(np.int64)
+    # Independent columns: coded on the device in one pass, or on the edge-jobs pool; the rows are stacked in name order.
+    by_name = _codes_of_columns(X, names, nbins)
+    codes = np.vstack([by_name[c] for c in names]).astype(np.int64)
     out_i, out_j, out_k, out_mi = _triple_mi_scores(codes, y_arr, base, n_y)
     order = np.lexsort((out_k, out_j, out_i, -out_mi))[: int(top_m)]
     return [(names[out_i[t]], names[out_j[t]], names[out_k[t]]) for t in order]
@@ -726,9 +739,10 @@ def _triplet_seed_sources(
         # Ties break by name, so the pool is the same for any column order.
         _first = max(raw_cols_all, key=lambda c: (raw_mi_map[c], c))
         _y_codes = np.asarray(coerce_y_classif(y))
-        _first_codes = _quantile_codes(X[_first].to_numpy(dtype=_crit_np_dtype()), nbins)
+        _codes = _codes_of_columns(X, list(raw_cols_all), nbins)
+        _first_codes = _codes[_first]
         _rest = [c for c in raw_cols_all if c != _first]
-        _cond = {c: _stratified_cmi(_quantile_codes(X[c].to_numpy(dtype=_crit_np_dtype()), nbins), _y_codes, _first_codes) for c in _rest}
+        _cond = {c: _stratified_cmi(_codes[c], _y_codes, _first_codes) for c in _rest}
         _rest.sort(key=lambda c: (-_cond[c], c))
         seed_sources = [_first, *_rest[: max(0, int(top_triplet_seed_k) - 1)]]
     return seed_sources, explicit_triplets

@@ -59,8 +59,12 @@ def _device_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[d
         out = fourier_block_cuda(cp, [dev[i] for i in slot], metas)
         if out is None:
             return None
-        keep = cp.asnumpy(out.std(axis=1) > _STD_FLOOR)
-        return cp.asnumpy(out), np.asarray(keep, dtype=bool)
+        keep = np.asarray(cp.asnumpy(out.std(axis=1) > _STD_FLOOR), dtype=bool)
+        legs = np.empty(out.shape, dtype=out.dtype)  # the constant legs are dropped by the caller, so only the kept rows cross the bus
+        kept = np.flatnonzero(keep)
+        if kept.size:
+            legs[kept] = cp.asnumpy(out if kept.size == keep.size else out[cp.asarray(kept)])
+        return legs, keep
     except Exception as exc:  # the host twin answers for the block
         logger.warning("fourier legs block: device build failed (%s: %s); the numba twin builds it", type(exc).__name__, exc)
         return None

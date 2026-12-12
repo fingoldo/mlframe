@@ -739,7 +739,9 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "_fe_accuracy_gate_batched": (
         "_fe_accuracy_gate_kernel",
         "_fe_accuracy_gate_newton",
+        "_fe_accuracy_gate_batched_designs",
     ),
+    "_orth_dedup": ("_orth_dedup_device",),
     "_mi_greedy_cmi_fe": (
         "_mi_greedy_cmi_fe_binning",
         "_mi_greedy_cmi_fe_gpu",

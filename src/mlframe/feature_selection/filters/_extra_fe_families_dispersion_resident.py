@@ -182,20 +182,20 @@ def _fused_column(cp: Any, out_row: Any, xi_g: Any, codes_g: Any, mean_g: Any, s
 _CODES_SRC = render(
     r"""
 extern "C" __global__
-void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {REAL}* __restrict__ edges, const int* __restrict__ n_interior, const int emax, const long long n, const long long J,
+void disp_bin_codes(const {REAL}* __restrict__ xj_all, const {EDGE}* __restrict__ edges, const int* __restrict__ n_interior, const int emax, const long long n, const long long J,
                     long long* __restrict__ out) {
     // The bin codes of every distinct x_j in ONE launch over the (J, n) output (rows fastest): the number of interior edges (edges[1:-1] of the stored quantile edges) that are <= x, i.e.
-    // np.searchsorted(side="right"), clipped to the top bin, with a non-finite x in bin 0 (the host's _digitize_with_edges). Edges and values are compared at the criterion dtype, as the host
-    // digitiser rounds x before it compares.
+    // np.searchsorted(side="right"), clipped to the top bin, with a non-finite x in bin 0 (the host's _digitize_with_edges). The value is read at the criterion dtype, as the host digitiser
+    // rounds x, and compared at the width of the stored edges ({EDGE}, float64), as the host compares it: an edge narrowed to float32 rounded onto one of two adjacent float32 values.
     for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < J * n; t += (long long)gridDim.x * blockDim.x) {
         const long long j = t / n;
         const {REAL} x = xj_all[t];
         const int m = n_interior[j];
-        const {REAL}* e = edges + j * emax;
+        const {EDGE}* e = edges + j * emax;
         int lo = 0, hi = m;
         while (lo < hi) {
             const int mid = (lo + hi) >> 1;
-            if (e[mid] <= x) lo = mid + 1; else hi = mid;
+            if (e[mid] <= ({EDGE})x) lo = mid + 1; else hi = mid;
         }
         out[t] = isfinite(x) ? (long long)lo : 0LL;
     }
@@ -211,7 +211,7 @@ def kernel_codes(cp: Any, real: Any) -> Any:
         key = np.dtype(real).str
         compiled = _CODES_KERNELS.get(key)
         if compiled is None:
-            compiled = _CODES_KERNELS[key] = cp.RawKernel(render(_CODES_SRC, real=real), "disp_bin_codes")
+            compiled = _CODES_KERNELS[key] = cp.RawKernel(render(_CODES_SRC, real=real, edge=np.float64), "disp_bin_codes")  # Intentional float64: the stored edges are double
         return compiled
 
 
@@ -221,9 +221,9 @@ def _bin_codes_block(cp: Any, xj_list: list, edge_rows: list) -> Any:
 
     dt = crit_float_dtype()
     xj_all = cp.stack([cp.asarray(c, dtype=dt) for c in xj_list])
-    inner = [np.asarray(e, dtype=_crit_np_dtype())[1:-1] for e in edge_rows]
+    inner = [np.asarray(e, dtype=np.float64)[1:-1] for e in edge_rows]  # Intentional float64: the stored edges, compared in double as the host digitiser does
     emax = max(1, max(int(e.shape[0]) for e in inner))
-    tab = np.zeros((len(inner), emax), dtype=_crit_np_dtype())
+    tab = np.zeros((len(inner), emax), dtype=np.float64)  # Intentional float64: the edge table of the double comparison
     for k, e in enumerate(inner):
         tab[k, : e.shape[0]] = e
     J, n = int(xj_all.shape[0]), int(xj_all.shape[1])
@@ -232,7 +232,7 @@ def _bin_codes_block(cp: Any, xj_list: list, edge_rows: list) -> Any:
     threads = block_size_for(kern, work_items=J * n)
     sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
     grid = int(max(1, min((J * n + threads - 1) // threads, sms * 32)))
-    kern((grid,), (threads,), (xj_all, cp.asarray(tab, dtype=dt), cp.asarray(np.array([e.shape[0] for e in inner], dtype=np.int32)), np.int32(emax), np.int64(n), np.int64(J), out))
+    kern((grid,), (threads,), (xj_all, cp.asarray(tab), cp.asarray(np.array([e.shape[0] for e in inner], dtype=np.int32)), np.int32(emax), np.int64(n), np.int64(J), out))
     return out
 
 

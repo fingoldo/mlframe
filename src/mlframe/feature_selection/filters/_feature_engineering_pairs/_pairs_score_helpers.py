@@ -1,5 +1,6 @@
 """Helpers carved out of ``_pairs_score`` to keep that module under its size budget."""
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 
 import logging
@@ -105,8 +106,8 @@ def _score_one_pair_gpu_fused_done(_gpu_fused_done, combs, vars_transformations,
         for transformations_pair in combs:
             if (transformations_pair[0] not in vars_transformations) or (transformations_pair[1] not in vars_transformations):
                 continue
-            param_a = transformed_vars[:, vars_transformations[transformations_pair[0]]]
-            param_b = transformed_vars[:, vars_transformations[transformations_pair[1]]]
+            param_a = operand_column(transformed_vars, vars_transformations[transformations_pair[0]])
+            param_b = operand_column(transformed_vars, vars_transformations[transformations_pair[1]])
             _uses_pw = transformations_pair[0][1] == _PREWARP_UNARY or transformations_pair[1][1] == _PREWARP_UNARY
             # Same wide errstate scope as the original per-pair-comb path.
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
@@ -435,7 +436,7 @@ def _score_one_pair_side(_tp2, vars_transformations, transformed_vars, _abs_corr
     for _side in (0, 1):
         _opk = _tp2[_side] if isinstance(_tp2, (tuple, list)) and len(_tp2) > _side else None
         if _opk is not None and _opk in vars_transformations:
-            _ov = transformed_vars[:, vars_transformations[_opk]]
+            _ov = operand_column(transformed_vars, vars_transformations[_opk])
             # One-pass njit correlation (bit-equivalent to the previous
             # nan_to_num-then-np.corrcoef - see _abs_corr_zerofill_njit's docstring)
             # instead of 2 full-array nan_to_num allocations + a 2x2 corrcoef matrix.

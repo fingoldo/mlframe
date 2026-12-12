@@ -223,6 +223,23 @@ def test_hybrid_orth_candidates_roster_separates_never_fired_from_lost_the_greed
     assert not (getattr(off, "hybrid_orth_candidates_", []) or []), "no FE stage may fire at fe_max_steps=0"
 
 
+def test_every_roster_prune_records_the_hybrid_orth_candidates_first():
+    """Each prune of the FE rosters (the shared drop helper, the end-of-fit reconciliation) adds the hybrid-orth roster to ``hybrid_orth_candidates_``
+    before removing anything, so a pair term a dedup drops in favour of a sibling family's equal column is still listed as produced."""
+    from types import SimpleNamespace
+
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import drop_from_fe_rosters, reconcile_fe_rosters
+
+    est = SimpleNamespace(hybrid_orth_features_=["a*b__He1_He1", "a__He2"], hybrid_orth_candidates_=[])
+    drop_from_fe_rosters(est, {"a*b__He1_He1"})
+    assert est.hybrid_orth_features_ == ["a__He2"]
+    assert est.hybrid_orth_candidates_ == ["a*b__He1_He1", "a__He2"]
+    est._engineered_features_ = []
+    reconcile_fe_rosters(est)
+    assert est.hybrid_orth_features_ == []
+    assert est.hybrid_orth_candidates_ == ["a*b__He1_He1", "a__He2"]
+
+
 def test_step_score_safe_code_dtype_reserves_uniform_nan_slot():
     """The FE-step score path must pass reserve_nan_slot for the uniform method, like the discretization module's
     own call sites -- otherwise a uniform nbins==dtype.max+1 write wraps the NaN sentinel negative."""

@@ -48,10 +48,11 @@ def _inputs(n=64):
 
 
 def _gpu_on(monkeypatch, value=True):
-    """Make the CMI GPU gate report ``value``."""
-    from mlframe.feature_selection.filters import _mi_greedy_cmi_fe
+    """Make the CMI GPU gate report ``value`` in the module that defines it (read by the round gate's ``_cmi_candidates_on_device``) and in the one that re-exports it."""
+    from mlframe.feature_selection.filters import _mi_greedy_cmi_fe, _mi_greedy_cmi_fe_steps
 
-    monkeypatch.setattr(_mi_greedy_cmi_fe, "_cmi_gpu_enabled", lambda *a, **k: value)
+    for mod in (_mi_greedy_cmi_fe, _mi_greedy_cmi_fe_steps):
+        monkeypatch.setattr(mod, "_cmi_gpu_enabled", lambda *a, **k: value)
 
 
 def test_analytic_null_failure_warns(monkeypatch, caplog):

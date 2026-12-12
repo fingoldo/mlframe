@@ -29,16 +29,14 @@ def tie_keys(random_state: int, j: int, n: int) -> np.ndarray:
 
 
 def xi_reference(X: np.ndarray, y: np.ndarray, random_state: int) -> np.ndarray:
-    """Xi per column, finite columns numbered in order for the tie keys, non-finite columns 0."""
+    """Xi per column, every finite column with the tie keys of column number 0 (the key ``xi_correlation`` uses), non-finite columns 0."""
     n, k = X.shape
     out = np.zeros(k)
-    j = 0
     rows = np.arange(n)
     for c in range(k):
         col = X[:, c]
         if not np.isfinite(col).all():
             continue
-        order = np.lexsort((rows, tie_keys(random_state, j, n), col))
+        order = np.lexsort((rows, tie_keys(random_state, 0, n), col))
         out[c] = _xi_from_order(y[order])
-        j += 1
     return out

@@ -569,7 +569,8 @@ def cat_num_interaction_with_recipes(
                 block = list(num_cols[b0 : b0 + BLOCK_COLUMNS])
                 missing = [c for c in block if c not in _prepared]
                 if missing:
-                    _prepared.update(zip(missing, zip(*prepare_columns([X[c].to_numpy() for c in missing]))))
+                    from ._fe_frame_ops import fe_column_values
+                    _prepared.update(zip(missing, zip(*prepare_columns([fe_column_values(X, c) for c in missing]))))
                 wide = [_prepared[c][0] for c in block]
                 gms = np.array([_prepared[c][1] for c in block], dtype=np.float64)  # Intentional float64: the host fit's global means
                 got = cat_num_block_device(inverse, n_cats, fold_ids, wide, int(n_folds), float(smoothing), global_means=gms, dev_cache=_dev_blocks, block_key=b0)

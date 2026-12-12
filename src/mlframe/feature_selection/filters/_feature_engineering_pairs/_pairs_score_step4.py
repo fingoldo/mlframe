@@ -1,6 +1,7 @@
 """Step 4 of ``_score_one_pair`` (prewarp clean-form demotion, usability admission) and its ``_config_corr`` helper, carved out of ``_pairs_score_steps``."""
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 from typing import Any
 import logging
@@ -39,7 +40,7 @@ def _winner_column(ci, final_transformed_vals, _this_chunk_deferred, _resolve_co
     if _config_by_i is not None and ci in _config_by_i:
         _ak, _bk, _bn = _config_by_i[ci]
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            values = binary_transformations[_bn](transformed_vars[:, vars_transformations[_ak]], transformed_vars[:, vars_transformations[_bk]])
+            values = binary_transformations[_bn](operand_column(transformed_vars, vars_transformations[_ak]), operand_column(transformed_vars, vars_transformations[_bk]))
         return np.nan_to_num(np.asarray(values, dtype=np.float32), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
     return None
 
@@ -59,8 +60,8 @@ def _pair_interaction_accept(
         winner = _winner_column(best[2], final_transformed_vals, _this_chunk_deferred, _resolve_col, _config_by_i, transformed_vars, vars_transformations, binary_transformations)
         if winner is None:
             return False
-        a = transformed_vars[:, vars_transformations[(raw_vars_pair[0], "identity")]]
-        b = transformed_vars[:, vars_transformations[(raw_vars_pair[1], "identity")]]
+        a = operand_column(transformed_vars, vars_transformations[(raw_vars_pair[0], "identity")])
+        b = operand_column(transformed_vars, vars_transformations[(raw_vars_pair[1], "identity")])
         y = np.asarray(_corr_y_cont)
         if not (len(winner) == len(a) == len(b) == len(y)):
             return False
@@ -109,8 +110,8 @@ def _config_corr(
             _v = _resolve_col(_ci)
         elif _config_by_i is not None and _ci in _config_by_i:
             _ak, _bk, _bn = _config_by_i[_ci]
-            _pa = transformed_vars[:, vars_transformations[_ak]]
-            _pb = transformed_vars[:, vars_transformations[_bk]]
+            _pa = operand_column(transformed_vars, vars_transformations[_ak])
+            _pb = operand_column(transformed_vars, vars_transformations[_bk])
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
                 _v = binary_transformations[_bn](_pa, _pb)
             _v = np.nan_to_num(np.asarray(_v, dtype=np.float32), copy=False, nan=0.0, posinf=0.0, neginf=0.0)

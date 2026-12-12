@@ -15,6 +15,7 @@ Selection is byte-for-byte identical to the pre-carve in-function block.
 """
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 import logging
 from typing import Optional, Any
@@ -715,8 +716,8 @@ def _emit_pair_features_step1_st_simplenamespace_long(
                     # so the linear-usability tie-break is identical to the buffered path
                     # (the two paths MUST select the same survivor among MI-equal leaders).
                     st._a_key, st._b_key, st._bin_name = _config_by_i[_li]
-                    st._pa = transformed_vars[:, vars_transformations[st._a_key]]
-                    st._pb = transformed_vars[:, vars_transformations[st._b_key]]
+                    st._pa = operand_column(transformed_vars, vars_transformations[st._a_key])
+                    st._pb = operand_column(transformed_vars, vars_transformations[st._b_key])
                     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
                         _lvals = binary_transformations[st._bin_name](st._pa, st._pb)
                     _lvals = np.nan_to_num(np.asarray(_lvals, dtype=np.float32), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
@@ -896,8 +897,8 @@ def _emit_pair_features_step3_pair_features_part1(
                 # metadata via the cached unary table. transformed_vars is at
                 # full n in this path so the column lands at full n directly.
                 st._a_key, st._b_key, st._bin_name = _config_by_i[i]
-                st._pa = transformed_vars[:, vars_transformations[st._a_key]]
-                st._pb = transformed_vars[:, vars_transformations[st._b_key]]
+                st._pa = operand_column(transformed_vars, vars_transformations[st._a_key])
+                st._pb = operand_column(transformed_vars, vars_transformations[st._b_key])
                 st._col = binary_transformations[st._bin_name](st._pa, st._pb)
                 np.nan_to_num(st._col, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
                 _col_full = st._col

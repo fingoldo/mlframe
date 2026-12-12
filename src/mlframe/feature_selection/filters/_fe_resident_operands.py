@@ -528,7 +528,8 @@ def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list
         if not frame_fits(len(frame), frame.shape[1], _np.dtype(dtype).itemsize):
             return None
         token = frame.attrs.get(ROWS_ATTR)
-        got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
+        from ._fe_frame_ops import fe_column_values
+        got = frame_columns([fe_column_values(frame, c) for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
     except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before
         log_throttle(logger, "resident_operands.frame_store_unused", logging.WARNING, "frame store columns not used for the operands (%s: %s); they are uploaded", type(exc).__name__, exc)
         return None

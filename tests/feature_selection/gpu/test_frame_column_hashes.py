@@ -26,10 +26,18 @@ def _frame(n: int = 5000, k: int = 150) -> pd.DataFrame:
 
 
 def _device_calls(monkeypatch) -> list:
-    """Records each device hash launch."""
+    """Records each frame hash the device computed (a ``None`` result, the store not holding the columns, is not recorded)."""
     calls: list = []
-    real = H.column_hashes_device
-    monkeypatch.setattr(H, "column_hashes_device", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    real = H._frame_hashes_device
+
+    def _spy(*a, **k):
+        """Forward to the device hash and record a computed result."""
+        out = real(*a, **k)
+        if out is not None:
+            calls.append(1)
+        return out
+
+    monkeypatch.setattr(H, "_frame_hashes_device", _spy)
     return calls
 
 
@@ -81,3 +89,24 @@ def test_memo_keys_match_with_the_frame_resident_or_not(monkeypatch):
     Y.iloc[10, 0] = 99.0
     assert _dedup_cache_key(Y, names, 0.99) != k_dedup and _basis_memo_key(Y, names, (2, 3), "auto", True, 0.999, None, "signal") != k_basis
     clear_frame_store()
+
+
+@pytest.mark.parametrize("rows", [None, np.arange(1, 5000, 4)])
+def test_mixed_widths_and_strided_columns_hash_as_on_the_host(monkeypatch, rows):
+    """Float32 and double columns in one call, and stored columns that are strided device views (read through a contiguous copy), give the host integers."""
+    X = _frame(n=5000, k=40)
+    X["d"] = np.linspace(-3.0, 3.0, len(X))  # a double column among the float32 ones
+    names = list(X.columns)
+    views = H._float_views(X, names)
+    wide = cp.asarray(np.ascontiguousarray(np.stack([v.astype(np.float64) for v in views], axis=1)))  # (n, k): its columns are strided views
+    stored = [wide[:, j].astype(cp.float32) if j % 2 else wide[:, j] for j in range(len(names))]
+    stored = [s if j % 3 else wide[:, j] for j, s in enumerate(stored)]  # every third column a strided double view
+    from mlframe.feature_selection.filters import _fe_frame_device_store as S
+
+    monkeypatch.setattr(S, "frame_columns", lambda *a, **k: stored)
+    dev = H._frame_hashes_device(X, names, views, rows)
+    host = np.empty((len(names), 2), dtype=np.uint64)
+    for j, s in enumerate(stored):
+        col = cp.asnumpy(s)
+        H._row_hashes_njit(np.ascontiguousarray(col if rows is None else col[rows])[None, :], host[j : j + 1])
+    assert dev is not None and np.array_equal(dev, host)

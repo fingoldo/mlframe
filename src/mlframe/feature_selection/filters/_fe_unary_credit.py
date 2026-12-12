@@ -30,14 +30,6 @@ from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 logger = logging.getLogger(__name__)
 
 
-def _host_column(values):  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
-    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
-    if hasattr(values, "__cuda_array_interface__"):
-        import cupy as cp
-
-        return cp.asnumpy(values)
-    return values
-
 #: The credit runs on at most this many selected numeric columns (the strongest by selection order); the family-wise correction counts exactly these.
 MAX_COLUMNS = 30
 #: The interaction credit tests at most this many columns (the most frequent sources of the engineered pair columns) against each other.
@@ -146,7 +138,10 @@ def credit_unary_forms(
     mrmr._unary_credit_done_key_ = fingerprint
     rows = credit_rows(mrmr, int(y.shape[0]))
     if rows is not None:
-        X, y = X.iloc[rows], y[rows]
+        from .engineered_recipes._recipe_dispatch import scoped_row_frame
+
+        # the same frame object for both calls of a fit, so the second call's control replays reuse the first call's host copies
+        X, y = scoped_row_frame(X, rows), y[rows]
     if not binary and names and linear_explains_target(X, y, names):
         return []
     taken = {str(n) for n in (getattr(mrmr, "_engineered_features_", None) or [])}
@@ -208,7 +203,7 @@ def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
     """The continuous values of the engineered columns the fit holds (every recipe except a credited form), as a ``(rows, k)`` matrix, or ``None`` when there are none or none replays.
 
     The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it."""
-    from ._fe_retention_subsumption import replay_candidate_continuous
+    from ._fe_retention_subsumption import replay_candidate_host
     from .engineered_recipes.shared import apply_recipe
 
     columns: "list[np.ndarray]" = []
@@ -217,7 +212,7 @@ def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
             continue
         try:
             # Intentional float64: regression design of the credit test
-            values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
+            values = np.asarray(replay_candidate_host(recipe, X, apply_recipe), dtype=np.float64).ravel()
         except Exception as exc:  # an unreplayable column cannot condition the test
             logger.debug("unary credit: control %r not replayed (%s)", getattr(recipe, "name", "?"), exc)
             continue

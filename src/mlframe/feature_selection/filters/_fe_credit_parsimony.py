@@ -32,15 +32,6 @@ from ._unary_credit_stats import has_continuous_target_values
 logger = logging.getLogger(__name__)
 
 
-def _host_column(values):
-    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
-    if hasattr(values, "__cuda_array_interface__"):
-        import cupy as cp
-
-        return cp.asnumpy(values)
-    return values
-
-
 #: A column is removable when its removal costs less than this share of the variance of ``y`` in out-of-fold R^2, on both legs.
 R2_DROP = 0.003
 #: Rows of the design (a seeded draw above it), ridge folds and strength (per row, relative to the column count), hat functions per column of the smooth leg.
@@ -154,7 +145,7 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
     """Remove the columns the credited forms make redundant; ``(changed, selected_vars)``. A no-op unless a credit fired in this fit and the target is continuous."""
     import pandas as pd
 
-    from ._fe_retention_subsumption import replay_candidate_continuous
+    from ._fe_retention_subsumption import replay_candidate_host
     from .engineered_recipes.shared import apply_recipe
 
     if not credit_parsimony_enabled() or not getattr(self, "_unary_credit_fired_", False) or not isinstance(X, pd.DataFrame):
@@ -185,7 +176,7 @@ def run_credit_parsimony(self: Any, X: Any, selected_vars: list, cols: Any, clas
         for recipe in recipes:
             try:
                 # Intentional float64: held-out error statistics of the parsimony pass
-                values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
+                values = np.asarray(replay_candidate_host(recipe, X, apply_recipe), dtype=np.float64).ravel()
             except Exception as exc:  # an unreplayable column stays, untouched
                 log_throttle(logger, "credit_parsimony.replay", logging.WARNING, "credit parsimony: %r not replayed (%r); kept", getattr(recipe, "name", "?"), exc)
                 continue

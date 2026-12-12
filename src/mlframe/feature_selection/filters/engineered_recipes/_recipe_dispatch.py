@@ -319,6 +319,46 @@ def _fit_dtype_output(values: np.ndarray, kind: str = "") -> np.ndarray:
     return arr.astype(dt) if dt.itemsize < arr.dtype.itemsize else values
 
 
+def _replay_key(recipe: Any, X: Any) -> tuple:
+    """The replay-memo key of ``recipe`` on ``X``. unary_binary replays are continuous whatever ``quantization`` says (it is provenance only there), so a stripped
+    copy of the recipe hits the same entry."""
+    quant = None if recipe.kind == "unary_binary" else repr(getattr(recipe, "quantization", None))
+    return (str(recipe.name), str(recipe.kind), quant, id(X), getattr(X, "shape", None))
+
+
+def replayed_host_values(recipe: Any, X: Any) -> "np.ndarray | None":
+    """A copy of the host column :func:`apply_recipe` already returned for ``recipe`` on this very ``X`` in the active replay scope, or ``None`` (no scope, no entry)."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    hit = entries.get(_replay_key(recipe, X)) if entries is not None else None
+    return np.array(hit[1], copy=True) if hit is not None and hit[0] is X else None
+
+
+def scoped_row_frame(X: Any, rows: np.ndarray) -> Any:
+    """``X.iloc[rows]``; inside a replay scope the same frame object for the same ``X`` and rows, so the replays of its engineered columns hit the scope's memo on every
+    call (the replay key is the frame object). Outside a scope a fresh frame."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    if entries is None:
+        return X.iloc[rows]
+    rows = np.ascontiguousarray(rows, dtype=np.int64)
+    key = ("row_frame", id(X), rows.shape[0], hash(rows.tobytes()))
+    hit = entries.get(key)
+    if hit is not None and hit[0] is X and np.array_equal(hit[1], rows):
+        return hit[2]
+    sub = X.iloc[rows]
+    entries[key] = (X, rows, sub)
+    return sub
+
+
+def record_replayed_host_values(recipe: Any, X: Any, values: np.ndarray) -> None:
+    """Record ``values``, a host copy of a ``unary_binary`` replay read back from the device, as the scope's replay of ``recipe`` on ``X``, so a later
+    :func:`apply_recipe` or :func:`replayed_host_values` reuses it instead of replaying and copying again. The device replay is the one ``apply_recipe`` itself makes
+    on the strict-resident path (``_materialise_recipe_gpu``: same operators, same non-finite scrub, same dtype), so the recorded column is what it would return."""
+    entries = getattr(_REPLAY_VALUES, "entries", None)
+    if entries is None or getattr(recipe, "kind", None) != "unary_binary":
+        return
+    entries.setdefault(_replay_key(recipe, X), (X, np.array(values, copy=True)))
+
+
 def apply_recipe(
     recipe: EngineeredRecipe, X: Any,
     col_cache: "dict[str, np.ndarray] | None" = None,
@@ -338,9 +378,7 @@ def apply_recipe(
     entries = getattr(_REPLAY_VALUES, "entries", None)
     if entries is None:
         return _fit_dtype_output(handler(recipe, X, col_cache, basis_cache), recipe.kind)
-    # unary_binary replays are continuous whatever ``quantization`` says (it is provenance only there), so a stripped copy of the recipe hits the same entry.
-    quant = None if recipe.kind == "unary_binary" else repr(getattr(recipe, "quantization", None))
-    key = (str(recipe.name), str(recipe.kind), quant, id(X), getattr(X, "shape", None))
+    key = _replay_key(recipe, X)
     hit = entries.get(key)
     if hit is not None and hit[0] is X:
         cached: np.ndarray = hit[1]

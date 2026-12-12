@@ -26,7 +26,7 @@ import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from numpy.polynomial.hermite import hermval
 
-from .._gpu_resident_operand_build import BATCH_UNARY_NAMES, fill_deferred_columns
+from .._gpu_resident_operand_build import BATCH_UNARY_NAMES, defer_host_columns, fill_deferred_columns
 from ._pairs_gates import _GATE_MED_UNARY, _PREWARP_UNARY, _gate_med_apply
 from mlframe.utils.log_throttle import log_throttle
 
@@ -389,8 +389,8 @@ def _build_operand_table(
         _resident_operands_on = False
     _operand_col_specs: list | None = [] if _resident_operands_on else None
     _table_on_device = _operand_col_specs is not None and _operand_table_fits_vram(transformed_vars)
-    # The plain float unaries the device table rebuilds are not computed on the host first: they are copied back from the device table after its build (one read for all of
-    # them), and computed on the host only where the build does not make them (the upload route, a column it copies from the host, a failed build).
+    # The plain float unaries the device table rebuilds are not computed on the host first: the host table keeps them pending and a host reader computes the column it reads
+    # (operand_column); the whole set is computed on the host only where the build does not make them (the upload route, a column it copies from the host, a failed build).
     _deferred: dict | None = {} if _table_on_device and _device_rebuilds_plain_columns(transformed_vars) else None
     i = 0
     _materialise_pair_operands(prospective_pairs, _extval_raw_col, _unary_names_eff, unary_transformations, _prewarp_spec_by_var, _gate_med_median_by_var, vars_transformations, transformed_vars, i, gpu_compatible_unary_names, logger, cols, _operand_col_specs, _deferred)
@@ -412,13 +412,9 @@ def _build_operand_table(
             # copy every other column (incl. any unused tail) from the host. Registered against the full
             # array so ``_resident_operand_table`` matches it by identity + shape.
             _dev_tv, _n_gpu, _n_cpu = build_resident_operand_table(transformed_vars, _operand_col_specs, deferred=_deferred)
-            if _deferred:
-                import cupy as cp
-
-                _cols = np.fromiter(sorted(_deferred), dtype=np.int64, count=len(_deferred))
-                transformed_vars[:, _cols] = cp.asnumpy(_dev_tv[:, cp.asarray(_cols)])
-                _deferred.clear()
             register_prebuilt_operand_table(transformed_vars, _dev_tv)
+            # the device table holds the deferred plain columns; a host reader computes the few it reads (operand_column), so none is copied back
+            defer_host_columns(transformed_vars, _deferred)
             if verbose:
                 logger.info(
                     "check_prospective_fe_pairs: GPU-resident operand table built " "(%d GPU-built columns, %d host-copied; materialise H2D skipped).",
@@ -427,7 +423,7 @@ def _build_operand_table(
                 )
         except Exception:
             log_throttle(logger, "pairs_setup_resident_table", logging.WARNING, "GPU-resident operand-table build failed; falling back to host H2D.", exc_info=True)
-    fill_deferred_columns(transformed_vars, _deferred)  # whatever the device did not hand back is computed on the host, so every host reader sees a full table
+    fill_deferred_columns(transformed_vars, _deferred)  # without a device table (or after its build failed) the host computes every deferred column itself
     return vars_transformations
 
 

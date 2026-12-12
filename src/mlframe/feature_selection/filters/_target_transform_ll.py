@@ -33,7 +33,7 @@ import dataclasses
 import logging
 import math
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from collections.abc import Sequence
 
 import numpy as np
@@ -392,6 +392,13 @@ class _Fold:
         zbar = Z[self.tr].mean(0)
         return zbar, self.P @ (Z[self.tr] - zbar)
 
+    def device(self, cp) -> tuple:
+        """``(tr, P, Dtr)`` on the device, uploaded once per fold: the folds are fixed across the search and its null replicates, the grid tables are not."""
+        dev = self.__dict__.get("_dev")
+        if dev is None:
+            dev = self.__dict__["_dev"] = (cp.asarray(self.tr), cp.asarray(self.P), cp.asarray(self.Dtr))
+        return dev
+
 
 # ------------------------------------------------------------------------------------------------ candidates and scoring of all of them at once
 @dataclasses.dataclass
@@ -436,7 +443,7 @@ def _valid_names(y: np.ndarray, wanted: Sequence[str]) -> Tuple[List[str], List[
     return names, notes
 
 
-def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str, Tuple[np.ndarray, np.ndarray]]]:
+def _build(y: np.ndarray, spec: _Spec) -> "Tuple[np.ndarray, np.ndarray, _GridTables]":
     """Forward values and log-Jacobians of the fixed candidates, and the lambda grids of the parametric ones."""
     Zf = stack_columns([_fixed_forward(n, y, spec.scale) for n in spec.fixed])
     Jf = stack_columns([_fixed_logjac(n, y, spec.scale) for n in spec.fixed])
@@ -444,30 +451,42 @@ def _build(y: np.ndarray, spec: _Spec) -> Tuple[np.ndarray, np.ndarray, Dict[str
     return Zf, Jf, grids
 
 
+class _GridTables:
+    """The lambda-grid tables of the parametric candidates of one build, side by side: ``Z`` and ``J`` are ``(n, sum of the grid sizes)``, host or device arrays, and
+    ``spans[name]`` is the ``(start, stop)`` of that candidate's grid columns. One profile fit over ``Z`` serves every candidate. Built from the ``(forward,
+    log-Jacobian)`` tables of ``names``, stacked with the array module ``xp`` they live in."""
+
+    __slots__ = ("J", "Z", "spans")
+
+    def __init__(self, names: "Sequence[str]", tables: "Sequence[Tuple[Any, Any]]", xp: Any = np) -> None:
+        self.spans: Dict[str, Tuple[int, int]] = {}
+        a = 0
+        for n, (f, _j) in zip(names, tables):
+            self.spans[n] = (a, a + int(f.shape[1]))
+            a += int(f.shape[1])
+        self.Z = xp.hstack([t[0] for t in tables]) if tables else None
+        self.J = xp.hstack([t[1] for t in tables]) if tables else None
+
+
 @oom_resilient
-def _grid_tables_batch(names: "Sequence[str]", y: np.ndarray, scale: float) -> "dict[str, Tuple[np.ndarray, np.ndarray]]":
-    """The lambda-grid tables of every parametric ``names`` of one build. On the device they are computed by the fused launches and brought back in ONE copy (the tables concatenated on the card, split on the host), instead of two copies per grid; on the host the expressions run per grid."""
+def _grid_tables_batch(names: "Sequence[str]", y: np.ndarray, scale: float) -> _GridTables:
+    """The lambda-grid tables of every parametric ``names`` of one build. On the device they are computed by the fused launches and stay there (device arrays, read by
+    ``_grid_profile_ll``); on the host the expressions run per grid."""
     cells = int(y.shape[0]) * sum(len(_GRID[n]) for n in names)
     if not names or not _grid_device_wanted(cells):
-        return {n: _grid_tables(n, y, scale) for n in names}
+        return _GridTables(names, [_grid_tables(n, y, scale) for n in names])
     try:
         import cupy as cp
 
         from ._target_transform_ll_gpu import param_forward_logjac_dev
 
-        parts = [param_forward_logjac_dev(n, y, _GRID[n], scale) for n in names]
-        flat = cp.concatenate([t.ravel() for pair in parts for t in pair])
-        host = cp.asnumpy(flat)  # the one copy of the build
+        # the tables stay on the device: their one reader, ``_lambdas``, fits the grid there and copies back only the profile likelihood of each lambda
+        # (the 41 builds of a search with its null replicates copied 264 MB back at 30000 rows)
+        return _GridTables(names, [param_forward_logjac_dev(n, y, _GRID[n], scale) for n in names], cp)
     except Exception as exc:  # the device is an accelerator, never a failure of the search
         reraise_oom(exc)
         log_throttle(logger, "target_transform.grid_device", logging.WARNING, "target_transform_search: the device grid failed (%r); the host grid runs", exc)
-        return {n: _grid_tables(n, y, scale) for n in names}
-    out, at = {}, 0
-    for name, (f, j) in zip(names, parts):
-        size_f = int(f.size)
-        out[name] = (host[at : at + size_f].reshape(f.shape), host[at + size_f : at + 2 * size_f].reshape(j.shape))
-        at += 2 * size_f
-    return out
+        return _GridTables(names, [_grid_tables(n, y, scale) for n in names])
 
 
 #: the fused grid launch pays its copy-back from about this many (row, lambda) cells: the floor of the device decision, read by ``ktc_device_chooser``
@@ -498,11 +517,34 @@ def _grid_tables(name: str, y: np.ndarray, scale: float) -> Tuple[np.ndarray, np
     return _param_forward(name, y, grid, scale), _param_logjac(name, y, grid, scale)
 
 
-def _pick_lambda(fold: _Fold, name: str, Zg: np.ndarray, Jg: np.ndarray) -> float:
-    """lambda maximising the in-sample profile log-likelihood on the training rows of ``fold`` (grid + parabola); also used for the final recipe on all rows."""
+def _grid_profile_ll(fold: _Fold, Zg, Jg) -> np.ndarray:
+    """The in-sample profile log-likelihood of every grid column on the training rows of ``fold``; the grid tables may be device arrays (the fit runs there and the
+    ``(grid,)`` vector comes back), else host arrays."""
+    if not isinstance(Zg, np.ndarray):
+        import cupy as cp
+
+        tr, P, Dtr = fold.device(cp)
+        Ztr = Zg[tr]
+        zbar = Ztr.mean(0)
+        e = Ztr - (zbar + Dtr @ (P @ (Ztr - zbar)))
+        return np.asarray(cp.asnumpy(-0.5 * cp.log(cp.maximum((e * e).mean(0), _TINY)) + Jg[tr].mean(0)))
     zbar, beta = fold.fit(Zg)
     e = Zg[fold.tr] - (zbar + fold.Dtr @ beta)
-    ll = -0.5 * np.log(np.maximum((e * e).mean(0), _TINY)) + Jg[fold.tr].mean(0)
+    out: np.ndarray = -0.5 * np.log(np.maximum((e * e).mean(0), _TINY)) + Jg[fold.tr].mean(0)
+    return out
+
+
+def _lambdas(fold: _Fold, grids: _GridTables) -> "list[float]":
+    """The lambda of every parametric candidate of ``grids`` on the training rows of ``fold``: one profile fit over all their grid columns, then the per-candidate
+    argmax; also used for the final recipe on all rows."""
+    if not grids.spans:
+        return []
+    ll = _grid_profile_ll(fold, grids.Z, grids.J)
+    return [_argmax_lambda(n, ll[a:b]) for n, (a, b) in grids.spans.items()]
+
+
+def _argmax_lambda(name: str, ll: np.ndarray) -> float:
+    """lambda maximising the in-sample profile log-likelihood ``ll`` over the grid of ``name`` (grid + parabola)."""
     ll = np.where(np.isfinite(ll), ll, -np.inf)
     g = _GRID[name]
     i = int(np.argmax(ll))
@@ -520,9 +562,7 @@ def _score(fold: _Fold, spec: _Spec, y: np.ndarray, cols: Tuple, want_rows: bool
     lam: List[float] = [np.nan] * len(spec.fixed)
     use = [True] * len(spec.fixed)
     Zc, Jc = [Zf], [Jf]
-    for n in spec.param:
-        Zg, Jg = grids[n]
-        lv = _pick_lambda(fold, n, Zg, Jg)
+    for n, lv in zip(spec.param, _lambdas(fold, grids)):
         lam.append(lv)
         use.append(not (n == "yeo_johnson" and abs(lv - 1.0) < _YJ_COLLAPSE))
         Zc.append(_param_forward(n, y, np.array([lv]), spec.scale))
@@ -705,9 +745,7 @@ def analyse_target_transforms(
     passing = sorted([m for m in cand if gain[m] > tau], key=lambda m: -gain[m])
 
     # lambda of the recipe: refit on all rows; held-out errors on the evaluation rows of every fold
-    lam_full: Dict[str, float] = {}
-    for m in spec.param:
-        lam_full[m] = _pick_lambda(full, m, _param_forward(m, y, _GRID[m], spec.scale), _param_logjac(m, y, _GRID[m], spec.scale))
+    lam_full: Dict[str, float] = dict(zip(spec.param, _lambdas(full, _GridTables(spec.param, [(_param_forward(m, y, _GRID[m], spec.scale), _param_logjac(m, y, _GRID[m], spec.scale)) for m in spec.param]))))
     err_rows: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
     err: Dict[str, Dict[str, float]] = {}
     for m in ["identity"] + passing + ([best] if best and best not in passing else []):

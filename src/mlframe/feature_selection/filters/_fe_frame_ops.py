@@ -259,7 +259,7 @@ def fe_column_blocks(X: Any, names: "Iterable[str] | None" = None, budget_bytes:
         part = cols[c0 : c0 + step]
         block = np.empty((len(part), n), dtype=dtype)
         for k, c in enumerate(part):
-            block[k] = X[c].to_numpy()
+            block[k] = fe_column_values(X, c) if is_pandas(X) else X[c].to_numpy()
         yield part, block
 
 

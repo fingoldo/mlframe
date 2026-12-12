@@ -1,5 +1,6 @@
 """Helper blocks extracted from the over-long functions of ``_pairs_core`` (function-length gate); behaviour is unchanged."""
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 from ._pairs_core_helpers import _check_prospective__use_subsample, _check_prospective__behaviour_change_wrapped_experimental, _check_prospective__scores_same_rows_fall, _check_prospective__win_do_re_implement, _check_prospective__ignored_thread_multiplication_byte, _check_prospective__classes_codes_still_usable, _check_prospective__only_worth_chunking_least, _check_prospective__read_weakref_cache_no, _check_prospective__pair_res_entry_none, _check_prospective__no_config_nan_edge, _check_prospective__pair_scoped_copies_spec, _check_prospective__fitted_specs, _check_prospective__value_single_float_per
 from ._pairs_core_steps import _check_prospective_fe_step1_def_extval_raw, _check_prospective_fe_step2_classes_codes_still, _check_prospective_fe_step3_gpu_clock_variance, _check_prospective_fe_step4_int_code_array
 from ._pairs_chunks import _plan_fe_chunks
@@ -482,7 +483,7 @@ def _check_prospective_fe_pairs_part1(
         if _opk in _transformed_operand_abs_corr_cache:
             return float(_transformed_operand_abs_corr_cache[_opk])
         _idx = vars_transformations.get(_opk)
-        _c = _safe_abs_corr(transformed_vars[:, _idx]) if _idx is not None else 0.0
+        _c = _safe_abs_corr(operand_column(transformed_vars, _idx)) if _idx is not None else 0.0
         _transformed_operand_abs_corr_cache[_opk] = _c
         return _c
 

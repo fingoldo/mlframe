@@ -2,6 +2,7 @@
 one-batched-pass materialise -> discretize_2d -> batch_mi over a whole chunk."""
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import fill_operand_table, operand_column
 
 from typing import Any
 import logging
@@ -294,8 +295,8 @@ def _compute_one_fe_chunk_part2(
             candidates = []
             local_times = {}
             for transformations_pair in pair_valid_combs[raw_vars_pair]:
-                param_a = transformed_vars[:, vars_transformations[transformations_pair[0]]]
-                param_b = transformed_vars[:, vars_transformations[transformations_pair[1]]]
+                param_a = operand_column(transformed_vars, vars_transformations[transformations_pair[0]])
+                param_b = operand_column(transformed_vars, vars_transformations[transformations_pair[1]])
                 uses_pw = transformations_pair[0][1] == prewarp_unary or transformations_pair[1][1] == prewarp_unary
                 with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
                     for bin_func_name, bin_func in binary_transformations.items():
@@ -471,7 +472,7 @@ def _compute_one_fe_chunk_part1(
         # OPT-A: on the serial-main-thread path (no joblib nest) use the byte-identical
         # column-prange twin above the per-host crossover; else the serial nogil kernel.
         _mat_args = (
-            transformed_vars,
+            fill_operand_table(transformed_vars, np.concatenate([np.asarray(_a_cols, dtype=np.int64), np.asarray(_b_cols, dtype=np.int64)])),  # the host kernel reads these operand columns
             np.asarray(_a_cols, dtype=np.int64),
             np.asarray(_b_cols, dtype=np.int64),
             np.asarray(_ops, dtype=np.int8),

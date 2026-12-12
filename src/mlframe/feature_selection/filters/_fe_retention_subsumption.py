@@ -96,6 +96,24 @@ def replay_candidate_continuous(recipe: Any, X: Any, apply_fn: Any) -> Any:
     return np.nan_to_num(host, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
 
 
+def replay_candidate_host(recipe: Any, X: Any, apply_fn: Any) -> np.ndarray:
+    """:func:`replay_candidate_continuous` on the host: a host copy this fit already made of the replay (the replay memo of ``apply_recipe``) is reused, else the
+    column is replayed (on the device where the strict path can) and read back once, that copy recorded for the next reader of the same column."""
+    from .engineered_recipes._recipe_dispatch import record_replayed_host_values, replayed_host_values
+
+    hit = replayed_host_values(recipe, X)
+    if hit is not None:
+        return np.nan_to_num(hit.ravel(), copy=False, nan=0.0, posinf=0.0, neginf=0.0)
+    values = replay_candidate_continuous(recipe, X, apply_fn)
+    if not _is_device(values):
+        return cast(np.ndarray, values)
+    import cupy as cp
+
+    host = np.asarray(cp.asnumpy(values))
+    record_replayed_host_values(recipe, X, host)
+    return host
+
+
 def _to_host(x) -> np.ndarray:
     """Host copy of a column that is only needed on the host fallback path."""
     if _is_device(x):

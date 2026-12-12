@@ -1,4 +1,4 @@
-"""The Xi batch gives each finite column the tie keys of its own number: splitting the columns into blocks or taking one alone leaves the values unchanged."""
+"""The Xi batch gives every finite column the tie keys of ``xi_correlation``: splitting the columns into blocks or taking one alone leaves the values unchanged."""
 
 from __future__ import annotations
 
@@ -40,3 +40,16 @@ def test_single_column_equals_the_first_column_of_a_batch():
     X[:, 0] = np.round(X[:, 0])
     y = (X[:, 1] > 0).astype(np.int64)
     assert xi.xi_correlation(X[:, 0], y, random_state=4) == xi.xi_correlation_batch(X, y, random_state=4)[0]
+
+
+def test_every_column_equals_its_single_column_xi():
+    """A tied column's batch value is its ``xi_correlation`` wherever it sits in the batch (the auto scorer's batched and per-column tables agree on it)."""
+    rng = np.random.default_rng(5)
+    n = 900
+    X = rng.standard_normal((n, 6)).astype(np.float32)
+    X[:, 2] = np.round(X[:, 2], 1)
+    X[:, 4] = np.round(X[:, 4])
+    y = (X[:, 1] + rng.standard_normal(n) > 0).astype(np.int64)
+    batch = xi.xi_correlation_batch(X, y, random_state=11)
+    assert [xi.xi_correlation(X[:, j], y, random_state=11) for j in range(X.shape[1])] == batch.tolist()
+    np.testing.assert_array_equal(xi.xi_correlation_batch(X[:, ::-1], y, random_state=11), batch[::-1])

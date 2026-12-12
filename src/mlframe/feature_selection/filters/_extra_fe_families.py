@@ -467,7 +467,9 @@ def generate_conditional_residual_features(
     if len(num_cols) < 2:
         return pd.DataFrame(index=X.index), raw_recipes
 
-    col_vals = {c: np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype()) for c in num_cols}
+    from ._fe_frame_ops import fe_column_values
+
+    col_vals = {c: np.asarray(fe_column_values(X, c), dtype=_crit_np_dtype()) for c in num_cols}
     # Per-x_i invariants (finiteness mask, global mean, masked values) depend only on x_i, so hoist them out of the inner x_j loop - recomputing them per (x_i, x_j) pair walked the full 10M array C-1 extra times each.
     finite_of: dict[str, np.ndarray] = {}
     global_mean_of: dict[str, float] = {}

@@ -317,4 +317,12 @@ def batched_uplifts_for_pairs(
     return out
 
 
-__all__ = ["batched_enabled", "batched_uplift", "batched_uplifts_for_pairs"]
+def batched_conditional_uplifts(*args: Any, **kwargs: Any) -> np.ndarray:
+    """The gate's conditional pass over multi-column base designs, on the same fused fold kernel, draw and folds; implemented in the carved
+    ``_fe_accuracy_gate_batched_designs`` (imported here lazily, since that module imports this one)."""
+    from ._fe_accuracy_gate_batched_designs import batched_conditional_uplifts as _conditional
+
+    return _conditional(*args, **kwargs)
+
+
+__all__ = ["batched_conditional_uplifts", "batched_enabled", "batched_uplift", "batched_uplifts_for_pairs"]

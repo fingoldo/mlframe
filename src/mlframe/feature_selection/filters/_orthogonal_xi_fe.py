@@ -84,7 +84,7 @@ def xi_correlation(x: np.ndarray, y: np.ndarray, *, random_state: int = 0) -> fl
     if float(np.std(y)) <= 1e-12:
         return 0.0
     # Break x-ties by the counter-hash key of column 0 (Chatterjee 2021, Section 2: a random tie-break keeps the estimator correct in expectation on discrete/repeated-value x); the batch gives
-    # its first finite column the same key, so ``xi_correlation(X[:, 0], y)`` equals ``xi_correlation_batch(X, y)[0]``.
+    # every column the same key, so ``xi_correlation(X[:, j], y)`` equals ``xi_correlation_batch(X, y)[j]``.
     order = np.argsort(x, kind="mergesort")
     _break_ties_by_key(x, order, column_seeds(random_state, 1)[0])
     y_ordered = y[order]
@@ -194,7 +194,7 @@ def _target_ranks(y: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
 def xi_correlation_batch(X: np.ndarray, y: np.ndarray, *, random_state: int = 0, device_block: "Any | None" = None) -> np.ndarray:
     """Vectorized ``xi_correlation`` for every column of ``X`` (shape ``(n, K)``) against the same ``y``. Returns a ``(K,)`` double precision array.
 
-    The tie-break key of a row is a counter hash of ``(random_state, finite-column index, row)``: nothing is drawn from a generator, so the cost of a column is its sort. ``device_block``: the same columns, all finite, already on the device as a ``(K, n)`` float32 cupy array (the caller uploaded them for several scorers); it is used when the
+    The tie-break key of a row is a counter hash of ``(random_state, row)``, the same for every column and equal to :func:`xi_correlation`'s: nothing is drawn from a generator, so the cost of a column is its sort. ``device_block``: the same columns, all finite, already on the device as a ``(K, n)`` float32 cupy array (the caller uploaded them for several scorers); it is used when the
     tuner chooses the device for this row count."""
     with parallel_kernel_entry():
         X = np.asarray(X, dtype=_crit_np_dtype())
@@ -213,7 +213,9 @@ def xi_correlation_batch(X: np.ndarray, y: np.ndarray, *, random_state: int = 0,
         finite = np.flatnonzero(_finite_columns(X))
         if finite.size == 0:
             return out
-        seeds = column_seeds(random_state, int(finite.size))
+        # every column breaks its ties with the key ``xi_correlation`` uses: a column's value does not depend on its position in the batch, the block it is scored in or the path
+        # (per-position keys made the auto scorer's batched and per-column tables differ on a tied column, and its column blocks renumbered the columns)
+        seeds = np.full(int(finite.size), column_seeds(random_state, 1)[0], dtype=np.uint64)
         if device_block is not None and finite.size == k:
             from ._orthogonal_xi_gpu import use_device, xi_columns_device
 

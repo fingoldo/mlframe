@@ -157,6 +157,52 @@ def fill_deferred_columns(transformed_vars: np.ndarray, deferred: "dict | None",
             transformed_vars[:, col_idx] = tr_func(vals)
 
 
+#: id(host operand table) -> (weak reference to it, its pending columns as in ``fill_deferred_columns``): the plain columns the device table holds and the host
+#: computes only when a host reader asks for them (``operand_column`` / ``fill_operand_table``).
+_PENDING_HOST_COLUMNS: "dict[int, tuple[Any, dict]]" = {}
+_PENDING_LOCK = threading.Lock()
+
+
+def defer_host_columns(transformed_vars: np.ndarray, deferred: "dict | None") -> None:
+    """Leave the ``deferred`` columns of ``transformed_vars`` to be computed on the host when read (they are set to NaN until then, so a reader that bypasses
+    :func:`operand_column` sees NaN rather than stale memory). The device table already holds them, so nothing is copied back."""
+    if not deferred:
+        return
+    import weakref
+
+    cols = np.fromiter(sorted(deferred), dtype=np.int64, count=len(deferred))
+    transformed_vars[:, cols] = np.nan
+    key = id(transformed_vars)
+    with _PENDING_LOCK:
+        _PENDING_HOST_COLUMNS[key] = (weakref.ref(transformed_vars, lambda _ref, k=key: _PENDING_HOST_COLUMNS.pop(k, None)), dict(deferred))
+    deferred.clear()
+
+
+def _pending_of(transformed_vars: Any) -> "dict | None":
+    """The pending columns registered for this very table, or ``None``."""
+    entry = _PENDING_HOST_COLUMNS.get(id(transformed_vars))
+    return entry[1] if entry is not None and entry[0]() is transformed_vars else None
+
+
+def operand_column(transformed_vars: np.ndarray, j: Any) -> np.ndarray:
+    """Column ``j`` of the host operand table, computed first when it is still pending (the lock makes a concurrent reader wait for the column, not read it half written)."""
+    pending = _pending_of(transformed_vars)
+    if pending is not None:
+        with _PENDING_LOCK:
+            if pending:
+                fill_deferred_columns(transformed_vars, pending, (int(j),))
+    return transformed_vars[:, j]
+
+
+def fill_operand_table(transformed_vars: np.ndarray, cols: Any = None) -> np.ndarray:
+    """Compute the pending columns ``cols`` of the host operand table (every pending one when ``None``, for a reader of the whole table) and return the table."""
+    pending = _pending_of(transformed_vars)
+    if pending is not None:
+        with _PENDING_LOCK:
+            fill_deferred_columns(transformed_vars, pending, None if cols is None else [int(c) for c in np.unique(np.asarray(cols))])
+    return transformed_vars
+
+
 def build_resident_operand_table(
     transformed_vars: np.ndarray, col_specs: Sequence[Any], *, fallback_unaries: Sequence[str] = (), deferred: "dict | None" = None
 ) -> Any:
@@ -366,7 +412,7 @@ def _build_resident_operand_table_part1(
 # Host or device for the operand table: the kernel-tuning entry ``operand_table_backend``
 DEVICE_FALLBACK_ROWS = 20_000  # rows from which the plain columns are rebuilt on the device before a sweep has run
 _SWEEP_ROWS = [5_000, 30_000, 100_000]
-_SALT = 2  # 2: the host route computes the plain columns before its upload, the device route copies them back (the fit's deferred operand table)
+_SALT = 3  # 3: the device route leaves the plain columns to host readers on demand (nothing copied back); 2: it copied them back
 _SWEEP_RAWS = 6
 
 
@@ -414,8 +460,8 @@ def _sweep_host(table: np.ndarray, specs: list) -> np.ndarray:
 
 
 def _sweep_device(table: np.ndarray, specs: list) -> np.ndarray:
-    """The rebuild path as the fit runs it: every plain column left to the device build, which builds it from the raw operand, then copied back into the host table in one read
-    (the host readers of the table need it)."""
+    """The rebuild path as the fit runs it: every plain column left to the device build, which builds it from the raw operand; the host table keeps them pending
+    (``defer_host_columns``), its readers computing only the few columns they touch, so nothing is copied back."""
     import cupy as cp
 
     global _FORCE_DEVICE
@@ -429,9 +475,7 @@ def _sweep_device(table: np.ndarray, specs: list) -> np.ndarray:
         _FORCE_DEVICE = False
     if n_gpu == 0:
         raise RuntimeError("no column was built on the device")
-    if deferred:
-        cols = np.fromiter(sorted(deferred), dtype=np.int64, count=len(deferred))
-        out[:, cols] = cp.asnumpy(dev[:, cp.asarray(cols)])
+    defer_host_columns(out, deferred)
     return _table_stats(cp, dev)
 
 

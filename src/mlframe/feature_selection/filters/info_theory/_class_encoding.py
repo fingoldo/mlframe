@@ -67,8 +67,8 @@ def merge_vars(
         # bounded by ``n_samples`` regardless of class encoding, so
         # int64 is the safe choice with negligible memory overhead.
         freqs = np.zeros(expected_nclasses, dtype=np.int64)
-        values: np.ndarray = factors_data[:, var_index].astype(dtype)
-        if verbose:
+        if verbose:  # the column copy is made for the message only: the loop below reads the codes in place
+            values: np.ndarray = factors_data[:, var_index].astype(dtype)
             print(f"var={var_index}, classes from {values.min()} to {values.max()}")
         # Checked BEFORE the write: numba wraps an out-of-range int8/int32 store silently, while plain numpy
         # raises OverflowError from the store; a pre-write bound check makes both paths raise the same ValueError.

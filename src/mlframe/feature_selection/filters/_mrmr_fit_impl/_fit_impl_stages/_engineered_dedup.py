@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import drop_from_fe_rosters
+from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import drop_from_fe_rosters, record_hybrid_orth_candidates
 from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core import logger
 from mlframe.feature_selection.filters._y_encoding import encode_y_for_classif_mi
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
@@ -203,6 +203,7 @@ def _dedup_engineered_across_stages(self, _y_np, X, recipes, verbose):
                     break
                 _eng_drop -= _newly
             X = X.drop(columns=list(_eng_drop))
+            record_hybrid_orth_candidates(self)  # a hybrid-orth column this dedup drops stays visible as a candidate
             self.hybrid_orth_features_ = [c for c in (self.hybrid_orth_features_ or []) if c not in _eng_drop]
             # Mirror cleanup for hinge legs (a hinge near-duplicate of another engineered column the Spearman dedup removed must not be re-added by the
             # HINGE-PROTECTION block).

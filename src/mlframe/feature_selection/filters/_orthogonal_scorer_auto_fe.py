@@ -321,7 +321,8 @@ def _scorer_device_block(frame: pd.DataFrame, cols: list, Xmat: np.ndarray) -> "
         from ._fe_frame_device_store import frame_columns, frame_tags
 
         tags = frame_tags(frame, cols)
-        stored = frame_columns([frame[c].to_numpy() for c in cols], np.float32, tags, lookup_only=True) if tags is not None else None
+        from ._fe_frame_ops import fe_column_values
+        stored = frame_columns([fe_column_values(frame, c) for c in cols], np.float32, tags, lookup_only=True) if tags is not None else None
         dev = cp.stack(stored, axis=0) if stored is not None else None  # a lookup only: the engineered columns are not put in the store
         if dev is None:
             dev = _device_block(Xmat)

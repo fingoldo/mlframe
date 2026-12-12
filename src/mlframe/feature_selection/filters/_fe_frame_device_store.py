@@ -241,7 +241,8 @@ def frame_matrix(frame: Any, names: Sequence[str], dtype: Any = None, rows: bool
 
         if not frame_fits(len(frame), frame.shape[1], np.dtype(dtype).itemsize if dtype is not None else 4):
             return None
-        views = [frame[c].to_numpy() for c in names]
+        from ._fe_frame_ops import fe_column_values
+        views = [fe_column_values(frame, c) for c in names]
     except Exception as exc:  # cupy missing, a name the frame lacks or a frame without a numpy view: the host path  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         logger.debug("frame store not used (%s: %s)", type(exc).__name__, exc)
         return None

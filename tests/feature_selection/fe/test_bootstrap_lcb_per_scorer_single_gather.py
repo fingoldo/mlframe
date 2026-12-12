@@ -3,6 +3,7 @@
 import numpy as np
 
 from mlframe.feature_selection.filters import _orth_auto_scorer_fe as m
+from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
 
 def _reference(x, y, boot_idx, seed, call, pre):
@@ -14,7 +15,7 @@ def _reference(x, y, boot_idx, seed, call, pre):
             continue
         vals = np.empty(len(boot_idx), dtype=np.float64)
         for b, idx in enumerate(boot_idx):
-            vals[b] = call(s, x[idx], y[idx], seed + b)
+            vals[b] = call(s, np.asarray(x[idx], dtype=_crit_np_dtype()), y[idx], seed + b)  # the resample in the criterion dtype, as the batched path reads it
         out[s] = m._compute_lcb(vals)
     return out
 

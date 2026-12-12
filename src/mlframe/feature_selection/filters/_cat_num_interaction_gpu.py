@@ -135,7 +135,8 @@ def _sweep_device(frame: Any, y: Any, cat: str, nums: "list[str]") -> np.ndarray
     from ._target_encoding_fe import _column_to_str, sorted_string_codes
 
     uniq, inverse = sorted_string_codes(_column_to_str(frame[cat]))
-    got = cat_num_block_device(inverse, int(uniq.shape[0]), _fold_ids(len(frame)), [frame[c].to_numpy() for c in nums], 5, 10.0)
+    from ._fe_frame_ops import fe_column_values
+    got = cat_num_block_device(inverse, int(uniq.shape[0]), _fold_ids(len(frame)), [fe_column_values(frame, c) for c in nums], 5, 10.0)
     if got is None:
         raise RuntimeError("cat_num_interaction_backend: the device path declined the sweep input")
     return np.asarray(got[0].T, dtype=np.float64)  # Intentional float64: comparison matrix

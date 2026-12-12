@@ -77,12 +77,24 @@ def seed_empty_fe_rosters(estimator: Any) -> None:
     estimator._gate_col_src_vars_ = {}
 
 
+def record_hybrid_orth_candidates(estimator: Any) -> None:
+    """Add the current ``hybrid_orth_features_`` to ``hybrid_orth_candidates_`` (order kept, no repeats); every roster prune calls it first.
+
+    ``hybrid_orth_features_`` loses the columns each prune pass drops, so without this record a column the family produced and a dedup or gate later
+    removed (for example a pair term equal in rank to a sibling family's product) would leave no trace, and "the stage never fired" would read the same
+    as "it fired and lost"."""
+    estimator.hybrid_orth_candidates_ = list(
+        dict.fromkeys(list(getattr(estimator, "hybrid_orth_candidates_", None) or []) + list(getattr(estimator, "hybrid_orth_features_", None) or []))
+    )
+
+
 def drop_from_fe_rosters(estimator: Any, drop: "set[str]") -> None:
     """Remove the columns in ``drop`` from every FE roster on ``estimator`` (order preserved; a missing roster stays absent-as-empty).
 
     The one implementation every drop pass uses: two hand-maintained copies of this loop once drifted (one pass pruned 18
     rosters, the other 27), so a dropped column lingered in nine rosters until a later reconciliation caught it.
     """
+    record_hybrid_orth_candidates(estimator)
     for name in FE_ROSTER_ATTRS:
         setattr(estimator, name, [c for c in (getattr(estimator, name, []) or []) if c not in drop])
 
@@ -93,6 +105,7 @@ def reconcile_fe_rosters(estimator: Any) -> None:
     Every roster is covered except ``_hinge_features_``, which the hinge protection block manages itself. Run it after the last mutation of
     ``_engineered_features_``; order within each roster is preserved.
     """
+    record_hybrid_orth_candidates(estimator)
     surviving = set(getattr(estimator, "_engineered_features_", None) or [])
     for attr in FE_ROSTER_ATTRS:
         if attr == "_hinge_features_":

@@ -617,7 +617,9 @@ def _resident_operand_table(cp, transformed_vars):
     # cp.asarray (H2D, may release the GIL) runs OUTSIDE the lock so a concurrent cache lookup for a
     # DIFFERENT object is never blocked on this upload; a duplicate concurrent upload for the SAME object
     # is a harmless (if wasteful) recompute, never a correctness issue - the final cache write below wins.
-    g = cp.asarray(np.ascontiguousarray(transformed_vars, dtype=np.float32))
+    from ._gpu_resident_operand_build import fill_operand_table
+
+    g = cp.asarray(np.ascontiguousarray(fill_operand_table(transformed_vars), dtype=np.float32))  # the columns left to host readers are computed before the upload
     with _OPERAND_TABLE_CACHE_LOCK:
         try:
             c[key] = (weakref.ref(transformed_vars), g)

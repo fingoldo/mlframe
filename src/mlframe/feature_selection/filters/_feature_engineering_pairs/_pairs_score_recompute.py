@@ -5,6 +5,7 @@ the pair scorer calls. The functions are moved verbatim; the head module re-expo
 """
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 from typing import Any
 import logging
@@ -170,7 +171,7 @@ def _contiguous_column(cache: dict, matrix: np.ndarray, j: int) -> np.ndarray:
     """Column ``j`` of the row-major ``matrix`` as a contiguous vector (the same values), copied once per call."""
     col = cache.get(j)
     if col is None:
-        col = np.ascontiguousarray(matrix[:, j])
+        col = np.ascontiguousarray(operand_column(matrix, j))
         cache[j] = col
     return col
 
@@ -232,7 +233,7 @@ def _fill_block_on_host(blk, meta, specs, transformed_vars, binary_transformatio
     codes_of_op = {name: j for j, name in enumerate(binary_transformations)}
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         for row, ((_tp, name, _uw, _idx), (a_col, b_col, _op)) in enumerate(zip(meta, specs)):
-            blk[row] = funcs[codes_of_op[name]](np.ascontiguousarray(transformed_vars[:, a_col]), np.ascontiguousarray(transformed_vars[:, b_col]))
+            blk[row] = funcs[codes_of_op[name]](np.ascontiguousarray(operand_column(transformed_vars, a_col)), np.ascontiguousarray(operand_column(transformed_vars, b_col)))
 
 
 def _score_recompute_blocked(
@@ -253,9 +254,16 @@ def _score_recompute_blocked(
     # in ONE ``discretize_2d_quantile_batch`` call (bit-identical to the per-column binning) and its MI is scored by the batched noise gate.
     _blk_dtype = st._col_buf_1d.dtype
     _blk_cols = max(1, min(4096, (64 << 20) // max(1, _n_rows * np.dtype(_blk_dtype).itemsize)))
-    _blk = np.empty((_blk_cols, _n_rows), dtype=_blk_dtype)  # one candidate per contiguous row; transposed once per block
-    _meta: list = []  # (transformations_pair, bin_func_name, uses_pw, config index) of the columns held in _blk
-    _specs: list = []  # (a column, b column, op code) of the columns held in _blk, for the device block
+    _blk_box: list = []  # the host block (one candidate per contiguous row; transposed once per block), allocated on first use: the device blocks never touch it
+
+    def _host_blk() -> np.ndarray:
+        """The host block, allocated once."""
+        if not _blk_box:
+            _blk_box.append(np.empty((_blk_cols, _n_rows), dtype=_blk_dtype))
+        return _blk_box[0]
+
+    _meta: list = []  # (transformations_pair, bin_func_name, uses_pw, config index) of the columns held in the block
+    _specs: list = []  # (a column, b column, op code) of the columns held in the block, for the device block
     _on_device = _device_block_enabled(_op_code_arr, _n_rows, transformed_vars, binary_transformations)
     _contiguous_cols: dict = {}  # column index -> contiguous copy of that column of ``transformed_vars``: every op below reads it, a strided view made each ufunc 2.6x slower
 
@@ -265,8 +273,8 @@ def _score_recompute_blocked(
             return
         if not (_on_device and _bin_block_on_device(_specs, _meta, _pending, st, _need_recompute_map, _config_by_i, transformed_vars, quantization_nbins, quantization_dtype)):
             if _on_device:  # the device block failed: the host fills the block with the same operators, in the same order
-                _fill_block_on_host(_blk, _meta, _specs, transformed_vars, binary_transformations)
-            _bin_held_block(_blk, _meta, _pending, st, _need_recompute_map, _config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array)
+                _fill_block_on_host(_host_blk(), _meta, _specs, transformed_vars, binary_transformations)
+            _bin_held_block(_host_blk(), _meta, _pending, st, _need_recompute_map, _config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array)
         _meta.clear()
         _specs.clear()
         if _pending:
@@ -285,8 +293,9 @@ def _score_recompute_blocked(
     for transformations_pair in st.combs:
         if (transformations_pair[0] not in vars_transformations) or (transformations_pair[1] not in vars_transformations):
             continue
-        param_a = _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[0]])
-        param_b = _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[1]])
+        # the device block reads its operands from the resident table, so the host copies of the two columns are made only for the host operators
+        param_a = None if _on_device else _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[0]])
+        param_b = None if _on_device else _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[1]])
         _uses_pw = transformations_pair[0][1] == _PREWARP_UNARY or transformations_pair[1][1] == _PREWARP_UNARY
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             for _opn, (bin_func_name, bin_func) in enumerate(binary_transformations.items()):
@@ -299,7 +308,7 @@ def _score_recompute_blocked(
                         _close_block()
                     continue
                 try:
-                    _blk[len(_meta)] = bin_func(param_a, param_b)
+                    _host_blk()[len(_meta)] = bin_func(param_a, param_b)
                 except Exception:
                     # Failed transform: no candidate is recorded for this bin_func (its block column is overwritten by the next candidate).
                     log_throttle(logger, "pairs_score_transform_recompute_failed", logging.ERROR, "Error when performing %s", bin_func, exc_info=True)
@@ -417,8 +426,8 @@ def _score_one_pair_step3_step2_transformations_pair_st(
     for transformations_pair in st.combs:
         if (transformations_pair[0] not in vars_transformations) or (transformations_pair[1] not in vars_transformations):
             continue
-        param_a = transformed_vars[:, vars_transformations[transformations_pair[0]]]
-        param_b = transformed_vars[:, vars_transformations[transformations_pair[1]]]
+        param_a = operand_column(transformed_vars, vars_transformations[transformations_pair[0]])
+        param_b = operand_column(transformed_vars, vars_transformations[transformations_pair[1]])
 
         # A config "uses prewarp" iff either operand's unary name is the
         # pseudo-unary. Invariant across the bin_func loop -> compute once.
