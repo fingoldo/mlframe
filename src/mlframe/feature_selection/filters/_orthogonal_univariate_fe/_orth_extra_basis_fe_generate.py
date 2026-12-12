@@ -125,7 +125,7 @@ def _extra_basis_source_cols(X: pd.DataFrame, cols: Optional[Sequence[str]], ded
     if cols is None:
         cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
     if not dedup_collinear_sources:
-        return cols
+        return list(cols)
     from . import _dedup_collinear_source_cols
 
     return _dedup_collinear_source_cols(X, list(cols), corr_threshold=dedup_corr_threshold)
@@ -165,6 +165,7 @@ def generate_extra_basis_features(
     fourier_chirp: bool = False,
     fourier_chirp_min_val_corr: float = 0.15,
     max_adaptive_cols: Optional[int] = None,
+    deferred_legs: Any = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Emit the requested extra-basis columns per source column plus the fit metadata needed to build recipes; the full documentation is attached by ``set_doc``."""
     extra_bases = tuple(b for b in extra_bases if b in _EXTRA_BASIS_KINDS)
@@ -283,7 +284,7 @@ def generate_extra_basis_features(
     if leg_names:
         from ._extra_basis_legs_batch import fill_fourier_legs
 
-        fill_fourier_legs(out_cols, meta, leg_names, leg_x)
+        fill_fourier_legs(out_cols, meta, leg_names, leg_x, deferred_legs)
     return fe_frame_from_columns(out_cols, X.index), meta
 
 
@@ -765,6 +766,11 @@ def hybrid_orth_extra_basis_fe_with_recipes(
         _yd = np.asarray(y)[_sub_idx]
     else:
         _Xd, _yd = X, y
+    raw_X = _Xd[[c for c in (cols or _Xd.columns) if c in _Xd.columns and pd.api.types.is_numeric_dtype(_Xd[c])]]
+    # The legs are scored device-born from their metadata, so the Fourier legs built on the device stay there and only the appended winners come back.
+    from ._extra_basis_legs_batch import DeferredLegs
+
+    deferred = DeferredLegs() if _legs_scored_on_device(raw_X) else None  # a local: its device blocks go when this call returns
     # DECISION (adaptive-frequency detection + MI ranking) on the (subsampled) fit frame.
     engineered, meta = generate_extra_basis_features(
         _Xd,
@@ -779,6 +785,7 @@ def hybrid_orth_extra_basis_fe_with_recipes(
         fourier_chirp=fourier_chirp,
         fourier_chirp_min_val_corr=fourier_chirp_min_val_corr,
         max_adaptive_cols=max_adaptive_cols,
+        deferred_legs=deferred,
     )
     if engineered.empty:
         empty_scores = pd.DataFrame(
@@ -793,10 +800,10 @@ def hybrid_orth_extra_basis_fe_with_recipes(
         return X, empty_scores, []
     from . import score_features_by_mi_uplift
 
-    raw_X = _Xd[[c for c in (cols or _Xd.columns) if c in _Xd.columns and pd.api.types.is_numeric_dtype(_Xd[c])]]
     # Pass the per-column fit ``meta`` so the ENGINEERED extra-basis matrix is rebuilt DEVICE-BORN from the
     # resident raw operands (SF1c :311 collapse) instead of the host matrix uploading; None-safe host fallback.
-    scores = score_features_by_mi_uplift(raw_X, engineered, _yd, nbins=nbins, meta=meta)
+    fill_deferred = None if deferred is None else (lambda: deferred.fill(engineered))
+    scores = score_features_by_mi_uplift(raw_X, engineered, _yd, nbins=nbins, meta=meta, fill_deferred=fill_deferred)
     from . import _target_entropy_nats, hybrid_abs_mi_floor
 
     abs_floor = hybrid_abs_mi_floor(scores, min_abs_mi_frac, _target_entropy_nats(_yd))
@@ -837,8 +844,22 @@ def hybrid_orth_extra_basis_fe_with_recipes(
             pd.concat([X, fe_frame_from_columns(_full_cols, X.index)], axis=1) if _full_cols else X.copy(deep=False)
         )  # the replayed columns are full length: no consolidation copy
     else:
+        if deferred is not None:
+            deferred.fill(engineered, keep)
         X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X.copy(deep=False)
     return X_aug, scores, recipes
+
+
+def _legs_scored_on_device(raw_X: pd.DataFrame) -> bool:
+    """Whether the extra-basis uplift scorer will rebuild the legs on the device (the device-born flag is on and the tuned backend is the device)."""
+    try:
+        from .._gpu_strict_fe import fe_gpu_device_born_extra_basis_enabled
+        from ._extra_basis_resident import extra_basis_device_chosen
+
+        return bool(fe_gpu_device_born_extra_basis_enabled()) and bool(extra_basis_device_chosen(len(raw_X), operands=(raw_X,)))
+    except Exception as exc:  # audit-exempt: non_neutral_except_fallback -- False keeps every leg on the host, the path that always holds the values
+        logger.debug("extra-basis legs: device scoring check failed, the legs come back to the host: %s", exc)
+        return False
 
 
 def _detect_fourier_freq_for_col(

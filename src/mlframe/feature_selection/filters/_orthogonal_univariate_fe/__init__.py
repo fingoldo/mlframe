@@ -540,6 +540,7 @@ def score_features_by_mi_uplift(
     *,
     nbins: int = 10,
     meta: dict | None = None,
+    fill_deferred: "Callable[[], None] | None" = None,
 ) -> pd.DataFrame:
     """Score each engineered column by MI uplift vs its raw source column.
 
@@ -554,6 +555,11 @@ def score_features_by_mi_uplift(
         Target. Must be discrete (binary or multiclass int codes); for continuous y, bin via ``pd.qcut`` first.
     nbins : int
         Quantile bins for column binning before MI computation.
+    meta : dict or None
+        Per-column fit metadata of the extra-basis columns; with it the engineered matrix is rebuilt on the device from the raw columns.
+    fill_deferred : callable or None
+        Called before the host scorer reads ``engineered_X``: it writes the values of the columns that were left on the device (the device-born
+        rebuild reads only their names).
 
     Returns
     -------
@@ -594,6 +600,8 @@ def score_features_by_mi_uplift(
 
         eng_mi = uplift_univariate_eng_mi_resident(raw_X, engineered_X, y_arr, nbins=nbins)
     if eng_mi is None:
+        if fill_deferred is not None:
+            fill_deferred()  # the host scorer reads the values: the columns left on the device come back first
         # Column-chunked MI scoring -> bit-identical, bounds peak RAM at scale (see mi_classif_batch_chunked).
         eng_mi = mi_classif_batch_chunked(engineered_X, y_arr, nbins=nbins)
     eng_mi = np.asarray(eng_mi, dtype=np.float64)  # Intentional float64: engineered-MI statistic input

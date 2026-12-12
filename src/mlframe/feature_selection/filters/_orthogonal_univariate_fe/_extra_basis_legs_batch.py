@@ -19,11 +19,54 @@ from ._fourier_block_host import fourier_block_host
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["fill_fourier_legs", "BLOCK_BYTES"]
+__all__ = ["fill_fourier_legs", "BLOCK_BYTES", "DeferredLegs"]
 
 #: Output bytes of one block of names (the device holds the block plus its stacked sources; the host twin returns the same array).
 BLOCK_BYTES = 256 << 20
 _STD_FLOOR = 1e-12
+
+
+class DeferredLegs:
+    """The Fourier legs a caller leaves on the device: ``rows[name] = (device block, row)``; :meth:`fill` copies the named ones into a frame when they are read.
+
+    The hybrid extra-basis caller scores its legs device-born from their metadata, so the values come back only for the winners it appends; every other leg stays
+    on the device and never crosses the bus. In the frame a deferred leg is a column over :attr:`placeholder` (one zero array shared by all of them) until filled.
+    """
+
+    __slots__ = ("placeholder", "rows")
+
+    def __init__(self) -> None:
+        self.rows: "dict[str, tuple[Any, int]]" = {}
+        self.placeholder: "np.ndarray | None" = None
+
+    def stand_in(self, n: int, dtype: Any) -> np.ndarray:
+        """The shared zero column standing in the frame for a deferred leg of ``n`` rows."""
+        if self.placeholder is None or self.placeholder.shape[0] != n or self.placeholder.dtype != dtype:
+            self.placeholder = np.zeros(n, dtype=dtype)
+        return self.placeholder
+
+    def fill(self, frame: Any, names: Any = None) -> None:
+        """Write the values of the deferred legs among ``names`` (every deferred leg by default) into the columns of ``frame``, one gathered copy per block,
+        and forget them."""
+        wanted = [nm for nm in (list(self.rows) if names is None else names) if nm in self.rows and nm in frame.columns]
+        if not wanted:
+            return
+        import cupy as cp
+
+        by_block: "dict[int, tuple[Any, list]]" = {}
+        for nm in wanted:
+            block, row = self.rows[nm]
+            by_block.setdefault(id(block), (block, []))[1].append((nm, row))
+        for block, pairs in by_block.values():
+            host = cp.asnumpy(block[cp.asarray(np.fromiter((r for _, r in pairs), dtype=np.int64, count=len(pairs)))])
+            for j, (nm, _) in enumerate(pairs):
+                frame[nm] = host[j]
+                del self.rows[nm]
+
+    def release(self) -> None:
+        """Drop the device blocks (the legs not filled by then are never read)."""
+        self.rows.clear()
+        self.placeholder = None
 
 
 def _params(metas: "list[dict]", dtype: Any) -> tuple:
@@ -48,8 +91,9 @@ def _host_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[dic
     return legs, keep
 
 
-def _device_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[dict]") -> "tuple[np.ndarray, np.ndarray] | None":
-    """``(legs, keep)`` of one block on the device, or ``None`` when the device declines (no device, or the kernel failed)."""
+def _device_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[dict]", resident: bool = False) -> "tuple[Any, np.ndarray] | None":
+    """``(legs, keep)`` of one block on the device, or ``None`` when the device declines (no device, or the kernel failed); ``resident`` returns the legs as
+    the device block itself, nothing copied back."""
     try:
         import cupy as cp
     except ImportError:
@@ -60,6 +104,8 @@ def _device_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[d
         if out is None:
             return None
         keep = np.asarray(cp.asnumpy(out.std(axis=1) > _STD_FLOOR), dtype=bool)
+        if resident:
+            return out, keep
         legs = np.empty(out.shape, dtype=out.dtype)  # the constant legs are dropped by the caller, so only the kept rows cross the bus
         kept = np.flatnonzero(keep)
         if kept.size:
@@ -70,10 +116,11 @@ def _device_block(sources: "list[np.ndarray]", slot: "list[int]", metas: "list[d
         return None
 
 
-def fill_fourier_legs(out_cols: dict, meta: dict, names: "list[str]", xs: "dict[str, np.ndarray]") -> None:
+def fill_fourier_legs(out_cols: dict, meta: dict, names: "list[str]", xs: "dict[str, np.ndarray]", deferred: "DeferredLegs | None" = None) -> None:
     """Replace the ``None`` placeholders of ``names`` in ``out_cols`` by their legs and drop (from ``out_cols`` and ``meta``) the ones that are constant.
 
     ``meta[name]`` carries ``src`` (a key of ``xs``), ``kind``, ``freq``, ``lo``, ``span`` and ``power``; ``xs`` are the finite source columns, all of one length and dtype.
+    With ``deferred``, a block built on the device stays there: its kept legs are recorded in ``deferred`` and stand in ``out_cols`` as its shared zero column.
     """
     if not names:
         return
@@ -85,10 +132,14 @@ def fill_fourier_legs(out_cols: dict, meta: dict, names: "list[str]", xs: "dict[
         order: "dict[str, int]" = {}
         slot = [order.setdefault(m["src"], len(order)) for m in metas]
         sources = [xs[c] for c in order]
-        built = _device_block(sources, slot, metas) if block_preferred(len(part)) else None
+        built = _device_block(sources, slot, metas, resident=deferred is not None) if block_preferred(len(part)) else None
+        on_device = built is not None and deferred is not None
         legs, keep = built if built is not None else _host_block(sources, slot, metas)
         for j, nm in enumerate(part):
-            if keep[j]:
+            if keep[j] and on_device:
+                deferred.rows[nm] = (legs, j)  # type: ignore[union-attr]
+                out_cols[nm] = deferred.stand_in(int(first.shape[0]), first.dtype)  # type: ignore[union-attr]
+            elif keep[j]:
                 out_cols[nm] = legs[j]
             else:
                 del out_cols[nm]
