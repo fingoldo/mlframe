@@ -182,7 +182,11 @@ def _build_dim_reducer(name: str, n_components: int, random_state: int):
     if name == "UMAP":
         if not module_available("umap"):
             raise ImportError("UMAP requires `pip install umap-learn`")
+        from mlframe._numba_parallel_guard import pin_requested_threading_layer
+
+        pin_requested_threading_layer()
         import umap
+
         return umap.UMAP(n_components=n_components, random_state=random_state)
     from sklearn.decomposition import PCA, KernelPCA, NMF, TruncatedSVD, FastICA
     from sklearn.manifold import Isomap

@@ -31,6 +31,9 @@ def _ensure_ann_available(backend: Literal["pynndescent", "hnswlib"]) -> Any:
     Caller dispatches via ``mlframe[transformer-ann]`` extra (pynndescent) or via manual hnswlib install.
     """
     if backend == "pynndescent":
+        from mlframe._numba_parallel_guard import pin_requested_threading_layer
+
+        pin_requested_threading_layer()
         try:
             import pynndescent
         except ImportError as exc:  # pragma: no cover - environment-dependent

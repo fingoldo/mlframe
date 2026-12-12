@@ -33,7 +33,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["parallel_kernel_entry"]
+__all__ = ["parallel_kernel_entry", "pin_requested_threading_layer"]
 
 #: Process-wide, deliberately: numba's threading layer is a process-wide resource, so a per-module lock
 #: would let two different fan-outs enter it at the same time and reproduce the crash between them.
@@ -104,6 +104,27 @@ def _reset_concurrent_entry_ok() -> None:
 
 
 _concurrent_entry_ok.cache_clear = _reset_concurrent_entry_ok  # type: ignore[attr-defined]  # the ``functools.cache`` spelling the callers of a cached probe expect
+
+
+def pin_requested_threading_layer() -> None:
+    """Load the numba threading layer the environment asked for NOW, before a library can silently change the request.
+
+    ``pynndescent`` (and ``umap-learn`` through it) rewrites ``numba.config.THREADING_LAYER`` at import: when ``NUMBA_THREADING_LAYER=omp`` and numba's ``tbbpool`` cannot be imported -- always the case on
+    macOS arm64, where PyPI has no tbb wheel -- it sets ``workqueue``. The layer is chosen once, at the first parallel compile or cached-kernel load, so a process that imported pynndescent first ran the
+    non-thread-safe ``workqueue`` layer although the job asked for ``omp``, and aborted with "Concurrent access has been detected". Launching the layer first makes the choice final. Call this before importing
+    such a library; it does nothing when no concrete layer is requested, and a layer that cannot load is left to numba to report at the first kernel call.
+    """
+    import os
+
+    requested = os.environ.get("NUMBA_THREADING_LAYER", "").strip().lower()
+    if requested not in ("omp", "tbb", "workqueue"):
+        return
+    try:
+        from numba.np.ufunc import parallel as _numba_parallel
+
+        _numba_parallel._launch_threads()
+    except Exception as _silent_exc:
+        logger.warning("could not pre-load the requested numba threading layer %r (%r); numba will choose at the first parallel kernel", requested, _silent_exc)
 
 
 def parallel_kernel_entry() -> "contextlib.AbstractContextManager[object]":
