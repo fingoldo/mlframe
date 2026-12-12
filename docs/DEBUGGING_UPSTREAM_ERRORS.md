@@ -125,7 +125,7 @@ bench code, 5 minutes of runtime.
 
 ### 7. The misdiagnosis table is permanent
 
-When a hypothesis falls, document it in the CHANGELOG and in any
+When a hypothesis falls, document it in the commit message and in any
 code comments that referenced it. `bench_polars_largestring_cb_xgb.py`
 lives in the repo specifically to prove "large_string is NOT the
 trigger" to anyone who revisits this area. The comment in
@@ -151,6 +151,6 @@ When you see an opaque upstream error:
 - [ ] Is the fix cheapest-possible given the diagnosis? (Bypass vs fix vs patch — pick the one that keeps the most capability.)
 - [ ] Did I commit the bench to the repo?
 - [ ] Did I write a sensor that would have caught this?
-- [ ] Did I update the CHANGELOG with the misdiagnosis log?
+- [ ] Did the commit message record the misdiagnosis log?
 
 Skip none. Especially not the first.
