@@ -60,6 +60,7 @@ Ranking is by expected gain on the 100000 x 1000 fit unless noted. No speedup be
 
 ### HOST-6 — copula residual columns: scipy rank and numpy bins per column, y re-ranked per column  [P2]
 - **Disposition**: DONE-PART. The y rank is memoised per NaN pattern (at most 8 patterns per call); `test_columns_sharing_a_nan_pattern_reuse_one_y_rank` checks equality with the per-column reference and one y rank for four columns that share a pattern. The parallel kernel for the per-column rank and bin count is not written: the loop is reached only by columns with NaN and no profile names it.
+
 **Where:** `_orthogonal_copula_mi_fe.py:377-394`: after the batched fast path, `for j in range(X_arr.shape[1])` with `col = X_arr[:, j]` (`:380`), and in the NaN branch `v = _rank_to_uniform(y_arr[finite])` (about `:387`) for every such column. `_rank_to_uniform` (`:85`) calls `scipy.stats.rankdata`, and `_bin_mi_uniform_pair` (`:103`) is pure numpy.
 **What:** the all-finite columns go through the compiled `_copula_columns_njit` (parallel). The residual columns, those with NaN or on the slow list, run the Python loop. For each of them the target is ranked again on its own finite mask, so the same `y` ranking is recomputed for every column that shares a NaN pattern.
 **Why it is costly:** `rankdata` and the bin table are called per column from Python. The `y` rank is not memoised by mask. How many columns reach the loop depends on the `fast` classification, which I did not trace (unverified).

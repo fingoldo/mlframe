@@ -27,10 +27,10 @@ from ._binned_agg_linear_usability import _MAX_CLASSES, _MAX_ROWS, _MIN_ROWS, _N
 from ._cuda_probe import cuda_ok as _cuda
 from ._fe_usability_signal import _crit_np_dtype
 
-_CHUNK_BYTES = 512 * 1024 * 1024  # device bytes of a chunk's full-length candidates and its float64 design and candidate rows
+_CHUNK_BYTES = 512 * 1024 * 1024  # device bytes of a chunk's full-length candidates and its double design and candidate rows
 
 
-def _standardise_rows(cp: Any, block: Any) -> Any:
+def _standardise_rows_device(cp: Any, block: Any) -> Any:
     """Each row (last axis) of ``block`` (double) centred and scaled by the mean and standard deviation of its finite entries; non-finite entries and constant
     rows become 0 (the device form of ``_standardised``, over any leading axes)."""
     finite = cp.isfinite(block)
@@ -96,7 +96,10 @@ def _chunk_tables(cp: Any, cupyx: Any, X: Any, tasks: list, pre: list, y_codes: 
     src_ids = sorted({c for t in tasks for c in t[1]})
     src_mat = cp.stack([src_cache[c] for c in src_ids])
     sel = cp.asarray(np.array([[src_ids.index(c) for c in t[1]] for t in tasks], dtype=np.int32))
-    src = _standardise_rows(cp, src_mat[sel[:, :, None], pos_dev[:, None, :]].astype(cp.float64))  # (P, n_src, m) Intentional float64: design columns of the normal equations
+    src = _standardise_rows_device(
+        # Intentional float64: candidates enter the normal equations in double, as in the host form
+        cp, src_mat[sel[:, :, None], pos_dev[:, None, :]].astype(cp.float64)
+    )  # (P, n_src, m) Intentional float64: design columns of the normal equations
     Z = cp.empty((P, m, a), dtype=cp.float64)  # Intentional float64: design and class indicators of the normal equations
     Z[:, :, 0] = 1.0
     Z[:, :, 1:p] = src.transpose(0, 2, 1)
@@ -107,10 +110,18 @@ def _chunk_tables(cp: Any, cupyx: Any, X: Any, tasks: list, pre: list, y_codes: 
 
     d_max = max(len(t[2]) for t in tasks)
     C = cp.zeros((P, d_max, m), dtype=cp.float64)  # Intentional float64: candidates enter the gains at double precision
-    for q, t in enumerate(tasks):
-        vals = list(t[2].values())
-        block = cp.stack([cp.asarray(v).reshape(-1) for v in vals])[:, pos_dev[q]]
-        C[q, : len(vals)] = _standardise_rows(cp, block.astype(crit, copy=False).astype(cp.float64))
+    # every candidate of the chunk in one stack, gathered at its pair's rows and standardised in one pass, then scattered to its (pair, slot); the chunk budget holds the
+    # full-length candidates (``_CHUNK_BYTES``), and ``_device_ok`` admits only non-empty pairs of length-n device candidates
+    d_of = np.array([len(t[2]) for t in tasks], dtype=np.int64)
+    owner = np.repeat(np.arange(P, dtype=np.int64), d_of)
+    slot = np.arange(int(d_of.sum()), dtype=np.int64) - np.repeat(np.cumsum(d_of) - d_of, d_of)
+    owner_dev, slot_dev = cp.asarray(owner), cp.asarray(slot)
+    flat = cp.stack([cp.asarray(v).reshape(-1) for t in tasks for v in t[2].values()])
+    block = flat[cp.arange(flat.shape[0])[:, None], pos_dev[owner_dev]]
+    del flat
+    # Intentional float64: candidates enter the normal equations in double, as in the host form
+    C[owner_dev, slot_dev] = _standardise_rows_device(cp, block.astype(crit, copy=False).astype(cp.float64))
+    del block
     nonconst = cp.any(C != 0.0, axis=-1)
 
     G = cp.empty((P, _N_FOLDS, a, a), dtype=cp.float64)  # Intentional float64: double-precision accumulator

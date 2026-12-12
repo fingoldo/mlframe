@@ -68,7 +68,11 @@ def abs_corr_tiled(cp: Any, cand: Any, yc: Any, mu: Any, syy: float) -> Any:
     module = _MODULES_BY_REAL["float" if cand.dtype.itemsize == 4 else "double"].get(cp)
     module.get_function("abs_corr_tiled")(((m + 31) // 32, chunks), (32, 8), (cand, yc, mu, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part))  # launch-ok: the 2-D block is the tile the kernel is written for (columns x row lanes), its shared arrays are sized by it
     # finished on the device (no read, no re-upload): the chunk sums in one reduction, then the same |corr| and degenerate rule as the host form; ``syy`` is a float or a 0-d device scalar
-    return _finish_kernel(cp)(part.sum(axis=0), cp.asarray(syy, dtype=cp.float64).reshape(1), size=m)  # ``syy`` as a raw one-element array: a float and a 0-d device scalar take the same launch
+    # Intentional float64: the finish divides double column partials; the kernel signature names that accumulator type
+    return _finish_kernel(cp)(
+        # Intentional float64: the finish divides double column partials; the kernel signature names that accumulator type
+        part.sum(axis=0), cp.asarray(syy, dtype=cp.float64).reshape(1), size=m
+    )  # ``syy`` as a raw one-element array: a float and a 0-d device scalar take the same launch
 
 
 _FINISH: Any = None
@@ -80,7 +84,9 @@ def _finish_kernel(cp: Any) -> Any:
     global _FINISH
     if _FINISH is None:
         _FINISH = cp.ElementwiseKernel(
+            # Intentional float64: the finish divides double column partials; the kernel signature names that accumulator type
             "raw float64 tot, raw float64 syy",
+            # Intentional float64: the finish divides double column partials; the kernel signature names that accumulator type
             "float64 out",
             """
             const double scc = tot[i * 2], scy = tot[i * 2 + 1];

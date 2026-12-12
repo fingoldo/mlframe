@@ -60,7 +60,9 @@ def nonpoly_cell(basis: str, z: np.ndarray, degree: int, params: "Mapping[str, A
             raise ValueError(f"{basis} needs the fitted centres / thresholds")
         # the one-hot cell is the single centre d-1: the packed evaluators would compute d exponentials and weight all but one by zero
         if basis == "rbf":
+            # Intentional float64: the stored params are doubles
             return np.asarray(_rbf_cell_njit(zc, float(np.asarray(params["centres"], dtype=np.float64)[d - 1]), float(params["bandwidth"])))
+        # Intentional float64: the stored params are doubles
         return np.asarray(_sigmoid_cell_njit(zc, float(np.asarray(params["thresholds"], dtype=np.float64)[d - 1]), float(params["slope"])))
     raise KeyError(basis)
 

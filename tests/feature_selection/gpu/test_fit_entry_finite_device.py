@@ -5,10 +5,17 @@ import pandas as pd
 import pytest
 
 cp = pytest.importorskip("cupy")
-try:
-    cp.cuda.runtime.getDeviceCount()
-except Exception:  # pragma: no cover - no device
-    pytest.skip("no CUDA device", allow_module_level=True)
+
+
+def _cuda_usable() -> bool:
+    """Whether a CUDA device is visible to cupy."""
+    try:
+        return int(cp.cuda.runtime.getDeviceCount()) > 0
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _cuda_usable(), reason="no CUDA device")
 
 from mlframe.feature_selection.filters._fit_entry_finite_device import has_inf_columns_device, nonfinite_masks_device
 
@@ -50,7 +57,8 @@ def test_has_inf_matches_host(dtype):
     names = list(X.columns)
     dev = has_inf_columns_device(X, names)
     assert dev is not None
-    np.testing.assert_array_equal(dev, np.array([bool(np.isinf(X[c].to_numpy()).any()) for c in names]))
+    want = np.array([bool(np.isinf(X[c].to_numpy()).any()) for c in names])
+    assert np.array_equal(dev, want), [n for n, d, w in zip(names, dev, want) if d != w]
 
 
 def test_small_or_mixed_frame_takes_host_route():

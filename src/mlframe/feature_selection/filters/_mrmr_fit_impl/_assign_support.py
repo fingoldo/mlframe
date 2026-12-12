@@ -34,11 +34,12 @@ logger = logging.getLogger(__name__)
 def _subsumed_operands_verdict(self, *, data, cols, cols_idx, operand_idxs, raw_names, recipe_name, classes_y, y, engineered_continuous, X):
     """Names of engineered operands the conditional-redundancy verdict judges fully subsumed by a surviving engineered child.
 
-    Returns an empty set when no restriction applies (``redundancy_policy`` other than ``"drop"``, which keeps engineered operands), and
+    Returns an empty set when no restriction applies (``redundancy_policy`` other than ``"drop"``, which keeps engineered operands, or the operand-drop toggle
+    ``fe_drop_redundant_raw_operands`` off), and
     ``None`` when the verdict could not be computed, so the caller can refuse to re-attach an operand on an unverified basis.
     """
-    if getattr(self, "redundancy_policy", "emit_both") != "drop":
-        return set()
+    if getattr(self, "redundancy_policy", "emit_both") != "drop" or not getattr(self, "fe_drop_redundant_raw_operands", True):
+        return set()  # the operand-drop toggle off restores the unpruned re-attach, as it does for the other operand-drop sweeps
     try:
         return _compute_subsumed_operands(
             self, data=data, cols=cols, cols_idx=cols_idx, operand_idxs=operand_idxs, raw_names=raw_names, recipe_name=recipe_name,
@@ -545,7 +546,7 @@ def _recover_support_from_engineered_operands(self, selected_vars, cols, data, c
 
 def _eligible_engineered_gate(self, _eligible_idxs, target_indices, nbins, _ne_mi, data, cols, verbose, _operand_idxs, _subsumed_operand_names, selected_vars, _operand_owners=None):
     """Gate the eligible engineered features on their incremental information."""
-    if _eligible_idxs and _operand_owners:
+    if _eligible_idxs and _operand_owners and getattr(self, "fe_drop_redundant_raw_operands", True):
         # A stand-in must add information about y beyond the engineered feature(s) that contain it: the largest marginal MI alone picked a zero-signal operand of
         # a 3-way XOR whose composite explains everything. When no operand adds information the engineered features ARE the complete set; record that verdict
         # (as the subsumed branch below does) so the empty-raw rescue downstream does not resurrect an operand.

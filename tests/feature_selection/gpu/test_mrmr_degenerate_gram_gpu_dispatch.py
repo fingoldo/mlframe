@@ -121,8 +121,7 @@ def test_device_gram_from_the_frame_store_equals_the_host_matrix(monkeypatch):
     got = deg._gram_on_device(X, names, n)
     assert got is not None, "the device path declined"
     monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
-    monkeypatch.setattr(deg, "_gram_on_device", lambda *a, **k: None)
-    corr_host, good_host = deg._gram_and_good(X, names, n)
+    corr_host, good_host = deg._gram_and_good_host(X, names, n)
     np.testing.assert_array_equal(got[1], good_host)
     np.testing.assert_allclose(got[0], corr_host, atol=2e-6)
     assert abs(abs(got[0][0, 1]) - 1.0) < 1e-5

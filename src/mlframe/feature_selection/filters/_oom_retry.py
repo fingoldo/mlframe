@@ -10,6 +10,7 @@ from typing import Any, Callable, TypeVar
 T = TypeVar("T")
 
 #: seconds slept after each failed attempt but the last
+# literal-set-ok: back-off waits in seconds of the OOM retry, unrelated to the other tuples that share 0.2 and 0.8
 _WAITS = (0.0, 0.2, 0.8)
 
 

@@ -305,5 +305,50 @@ def _main(argv: "list[str] | None" = None) -> int:
     return 0
 
 
+def strict_host_device_grid(host: Callable[..., Any], device: Callable[..., Any], axes: "dict[str, list]", sweep_inputs: Callable[[dict], tuple]) -> list:
+    """Time ``host`` and ``device`` over the grid ``axes`` (three repeats, the host as reference); the device must agree with it to the summation order (rtol 1e-9, atol 1e-12)."""
+    from pyutilz.dev.benchmarking import sweep_backend_grid
+
+    return list(
+        sweep_backend_grid(
+            {"host": host, "device": device},
+            {name: list(values) for name, values in axes.items()},
+            sweep_inputs,
+            reference="host",
+            repeats=3,
+            equiv_rtol=1e-9,
+            equiv_atol=1e-12,
+        )
+    )
+
+
+def equivalent_rows_for(sweep_width: int) -> "Callable[[int, int], int]":
+    """``work_equivalent_rows(n, cols)`` of a sweep run on ``sweep_width`` columns: the sweep row count that holds as many cells as an ``n x cols`` call, the key a
+    column-block kernel asks the cache with."""
+
+    def work_equivalent_rows(n: int, cols: int) -> int:
+        """The row count of the ``sweep_width``-wide sweep that holds as many cells as ``n x cols``."""
+        return max(1, (int(n) * int(cols)) // int(sweep_width))
+
+    return work_equivalent_rows
+
+
+def fit_sweep_pair(
+    pack: Callable[[Any], np.ndarray], host_fit: Callable[..., Any], device_fit: Callable[..., Any], *fit_args: Any
+) -> "tuple[Callable[..., np.ndarray], Callable[..., np.ndarray]]":
+    """``(sweep_host, sweep_device)`` callbacks of a solver twin for :func:`host_device_sweep`: the host fit of the arrays (as numpy) and the device fit of the arrays as placed,
+    each called with ``fit_args`` after the data and flattened by ``pack``."""
+
+    def sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The host fit."""
+        return pack(host_fit(np.asarray(X), np.asarray(y), *fit_args))
+
+    def sweep_device(X: Any, y: Any) -> np.ndarray:
+        """The device fit of the arrays as placed, returned on the host."""
+        return pack(device_fit(X, y, *fit_args))
+
+    return sweep_host, sweep_device
+
+
 if __name__ == "__main__":
     raise SystemExit(_main())

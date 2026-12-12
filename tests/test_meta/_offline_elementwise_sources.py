@@ -30,9 +30,29 @@ _REDUCTION_ARGS = ("in_params", "out_params", "map_expr", "reduce_expr", "post_m
 _DTYPES = [{"key": "float32", "ctype": "float"}, {"key": "float64", "ctype": "double"}]
 _TEMPLATED: dict = {
     "feature_selection/filters/_binned_numeric_agg_resident.py::_oof_gather_into_kernel#0": _DTYPES,
-    "feature_selection/filters/_orthogonal_univariate_fe/_gpu_resident_cross_basis.py::_fused_leg_products#0": [{"dt": "float32", "ctype": "float"}, {"dt": "float64", "ctype": "double"}],
-    "feature_selection/filters/_resident_candidate_mi.py::_tau_grid_kernel#0": [{"out_ctype": "float", "decl": "float32"}, {"out_ctype": "double", "decl": "float64"}],
-    "feature_selection/filters/_resident_candidate_mi.py::_tau_grid_kernel#1": [{"out_ctype": "float", "decl": "float32"}, {"out_ctype": "double", "decl": "float64"}],
+    "feature_selection/filters/_orthogonal_univariate_fe/_gpu_resident_cross_basis.py::_fused_leg_products#0": [
+        {"dt": "float32", "ctype": "float"},
+        {"dt": "float64", "ctype": "double"},
+    ],
+    "feature_selection/filters/_mrmr_degenerate.py::_gram_of_finite_device_matrix#0": [{"real": "float32"}, {"real": "float64"}],
+    "feature_selection/filters/_qbin_block_gpu.py::_count_kernel_narrow#0": [
+        {"ctype": "signed char", "cname": "signed_char"},
+        {"ctype": "short", "cname": "short"},
+    ],
+    "feature_selection/filters/_qbin_block_gpu.py::_count_kernel_f32_edges#0": [
+        {"ctype": "signed char", "cname": "signed_char"},
+        {"ctype": "short", "cname": "short"},
+    ],
+    "feature_selection/filters/_resident_bincount.py::_exact_kernels#0": [{}],
+    "feature_selection/filters/_resident_bincount.py::_exact_kernels#1": [{}],
+    "feature_selection/filters/_resident_candidate_mi.py::_tau_grid_kernel#0": [
+        {"out_ctype": "float", "decl": "float32"},
+        {"out_ctype": "double", "decl": "float64"},
+    ],
+    "feature_selection/filters/_resident_candidate_mi.py::_tau_grid_kernel#1": [
+        {"out_ctype": "float", "decl": "float32"},
+        {"out_ctype": "double", "decl": "float64"},
+    ],
     "feature_selection/filters/_unary_stack_cuda.py::_kernel#0": [{}],
     "feature_selection/filters/_usability_greedy_clf_batched.py::_logistic_p_and_weight#0": [{"dt": "float32", "c": "float"}, {"dt": "float64", "c": "double"}],
     "feature_selection/filters/info_theory/_cmi_cuda.py::_get_xlogx_kernel#0": [{"real_name": "float32"}, {"real_name": "float64"}],

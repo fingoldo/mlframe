@@ -6,6 +6,17 @@ import pytest
 
 cp = pytest.importorskip("cupy")
 
+
+def _cuda_usable() -> bool:
+    """Whether a CUDA device is visible: with ``device=True`` the scan then runs on it, and a fallback to the host pool is a failure."""
+    try:
+        return int(cp.cuda.runtime.getDeviceCount()) > 0
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _cuda_usable(), reason="no usable CUDA device")
+
 from mlframe.feature_selection.filters import _oof_warp_fe as warp
 from mlframe.feature_selection.filters._fe_frame_ops import fe_stack_rows
 
@@ -27,11 +38,10 @@ def _frame(n: int = 8000, classes: int = 2) -> "tuple[pd.DataFrame, np.ndarray]"
 
 
 def _scan_both(X: pd.DataFrame, y: np.ndarray, **kw) -> "tuple[list, list]":
-    """The host pool's and the device scan's candidates; skipped when the device scan did not run."""
+    """The host pool's and the device scan's candidates; the forced device scan must have run on the device."""
     host = warp.warp_candidates(X, y, list(X.columns), device=False, **kw)
     dev = warp.warp_candidates(X, y, list(X.columns), device=True, **kw)
-    if not dev or any(c["scored_on"] != "device" for c in dev):
-        pytest.skip("the device warp scan is not available on this host")
+    assert dev and all(c["scored_on"] == "device" for c in dev), "the forced device warp scan fell back to the host pool"
     assert host and all(c["scored_on"] == "host" for c in host)
     return host, dev
 
@@ -178,8 +188,7 @@ def test_float32_frame_columns_reach_the_scan_without_a_stacked_copy(monkeypatch
 
     monkeypatch.setattr(ops, "fe_stack_rows", spy)
     views = warp.warp_candidates(X, y, list(X.columns), device=True)
-    if not views or any(c["scored_on"] != "device" for c in views):
-        pytest.skip("the device warp scan is not available on this host")
+    assert views and all(c["scored_on"] == "device" for c in views), "the forced device warp scan fell back to the host pool"
     assert stacked == []
     real_values = ops.fe_column_values
     monkeypatch.setattr(
@@ -188,6 +197,7 @@ def test_float32_frame_columns_reach_the_scan_without_a_stacked_copy(monkeypatch
     copies = warp.warp_candidates(X, y, list(X.columns), device=True)
     assert stacked
     assert [(c["col"], c["cls"]) for c in views] == [(c["col"], c["cls"]) for c in copies]
+    assert views and _STATS
     for a, b in zip(views, copies):
         for k in _STATS:
             assert a[k] == b[k], k
@@ -202,10 +212,10 @@ def test_device_scan_repeats_bit_for_bit_without_host_synced_counts(monkeypatch)
     real = cp.bincount
     monkeypatch.setattr(cp, "bincount", lambda *a, **k: calls.append(1) or real(*a, **k))
     first = warp.warp_candidates(X, y, list(X.columns), device=True)
-    if not first or any(c["scored_on"] != "device" for c in first):
-        pytest.skip("the device warp scan is not available on this host")
+    assert first and all(c["scored_on"] == "device" for c in first), "the forced device warp scan fell back to the host pool"
     second = warp.warp_candidates(X, y, list(X.columns), device=True)
     assert not calls
+    assert _STATS
     for k in _STATS:
         assert [c[k] for c in first] == [c[k] for c in second], k
 
@@ -255,8 +265,7 @@ def test_device_blocks_fill_the_room_they_are_given(monkeypatch):
 
     monkeypatch.setattr(_oof_warp_gpu, "_block_stats", spy)
     warp.warp_candidates(X, y, list(X.columns), device=True)  # warm: kernels compiled, caches filled
-    if not widths:
-        pytest.skip("the device warp scan is not available on this host")
+    assert widths, "the forced device warp scan scored no block on the device"
     widths.clear()
     cp.get_default_memory_pool().free_all_blocks()
     hook = Peak()

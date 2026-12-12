@@ -792,6 +792,23 @@ def score_features_by_auto_scorer_uplift(
         ]
     ]
 
+
+def _abs_mi_floor(raw_baselines: np.ndarray, eng_mis: np.ndarray, min_abs_mi_frac: float) -> float:
+    """The absolute engineered-MI floor of rows on ONE scorer's scale: the largest of ``min_abs_mi_frac`` x the best raw baseline and the
+    median + 3.5 MAD noise floors of the baselines and of the engineered values (each only with at least four rows)."""
+    max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
+    legacy_floor = float(min_abs_mi_frac) * max(0.0, max_raw_baseline)
+    noise_floor = 0.0
+    if raw_baselines.size >= 4:
+        med = float(np.median(raw_baselines))
+        noise_floor = med + 3.5 * 1.4826 * float(np.median(np.abs(raw_baselines - med)))
+    eng_noise_floor = 0.0
+    if eng_mis.size >= 4:
+        med_e = float(np.median(eng_mis))
+        eng_noise_floor = med_e + 3.5 * 1.4826 * float(np.median(np.abs(eng_mis - med_e)))
+    return max(legacy_floor, noise_floor, eng_noise_floor)
+
+
 def hybrid_orth_mi_auto_scorer_fe(
     X: pd.DataFrame,
     y: np.ndarray,
@@ -850,30 +867,15 @@ def hybrid_orth_mi_auto_scorer_fe(
     )
     if scores.empty:
         return X, scores
-    # Two-gate selection identical to Layers 65 / 66 / 67 for cross-layer
-    # parity. Baseline LCB scales DIFFER across scorers (KSG MI is in
-    # nats, dCor in [0, 1]) but every row in ``scores`` uses ITS column's
-    # chosen scorer for BOTH the engineered and baseline LCB - the
-    # ratio is dimensionless and the MAD floor is computed on the
-    # heterogeneous baseline column with no additional normalisation.
-    raw_baselines = scores["baseline_mi"].to_numpy()
-    max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
-    legacy_floor = float(min_abs_mi_frac) * max(0.0, max_raw_baseline)
-    if raw_baselines.size >= 4:
-        med = float(np.median(raw_baselines))
-        mad = float(np.median(np.abs(raw_baselines - med)))
-        noise_floor = med + 3.5 * 1.4826 * mad
-    else:
-        noise_floor = 0.0
-    eng_mis = scores["engineered_mi"].to_numpy()
-    if eng_mis.size >= 4:
-        med_e = float(np.median(eng_mis))
-        mad_e = float(np.median(np.abs(eng_mis - med_e)))
-        eng_noise_floor = med_e + 3.5 * 1.4826 * mad_e
-    else:
-        eng_noise_floor = 0.0
-    abs_floor = max(legacy_floor, noise_floor, eng_noise_floor)
-    qualified = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] >= abs_floor)]
+    # Two-gate selection identical to Layers 65 / 66 / 67 for cross-layer parity. Every row is scored by ITS column's chosen scorer, and the
+    # scorers' scales differ (KSG MI in nats, dCor in [0, 1], HSIC near 0.05), so the absolute floors are taken within each scorer's rows, the
+    # same-scale comparison a single-scorer layer makes. One pooled floor over mixed scales rejected every candidate of a small pool (a dCor of
+    # 0.25 lifts the MAD floor over an HSIC of 0.04): a 3-column frame with a squared signal emitted nothing under basis='auto', and under
+    # basis='hermite' lost the true x1__He2 to the floor its own x1__He3 dCor raised.
+    abs_floor = pd.Series(0.0, index=scores.index)
+    for rows in scores.groupby("best_scorer", dropna=False).groups.values():
+        abs_floor.loc[rows] = _abs_mi_floor(scores.loc[rows, "baseline_mi"].to_numpy(), scores.loc[rows, "engineered_mi"].to_numpy(), float(min_abs_mi_frac))
+    qualified = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] >= abs_floor.to_numpy())]
     winners = qualified.head(int(top_k))
     keep = list(winners["engineered_col"])
     X_aug = pd.concat([X, engineered[keep]], axis=1) if keep else X

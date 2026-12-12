@@ -8,10 +8,6 @@
       "count": 1,
       "note": "hinge quantile probe (0.30, 0.50, 0.70) and the elasticnet l1_ratio grid; only a set match, no shared policy"
     },
-    "literal-set::(0.4, 0.6)::_shap_policy_constants.py feature_selection/filters/_neural_mi.py training/diagnostics/learning_curve.py training/fs_params/shap_proxied_fs.py": {
-      "count": 1,
-      "note": "DEFAULT_TRUST_GUARD_FIDELITY_WEIGHTS is the shared trust-guard weight pair; the neural-MI rhos grid and learning-curve sizes are unrelated"
-    },
     "literal-set::(0.7, 255255255)::reporting/renderers/_plotly_render_layout.py training/slicing/_slice_pareto_plot.py": {
       "count": 1,
       "note": "A text-colour default in two plot renderers (a plotly layout and the pareto slice plot); each renderer owns its own palette."

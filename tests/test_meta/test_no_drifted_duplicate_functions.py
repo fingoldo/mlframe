@@ -76,6 +76,7 @@ KNOWN_DUPLICATE_GROUPS = {
     "_sweep_inputs": "DELIBERATE: the synthetic inputs of one kernel's own tuning sweep (its own shapes, dtypes and seed), passed to column_entry",
     "_pack": "DELIBERATE: flattens the outputs of one kernel's own result tuple into the vector its sweep compares",
     "_fallback": "DELIBERATE: the host fallback of one route entry, bound to that module's own host function and argument order",
+    "_sweep_host": "DELIBERATE: the host side of one module's host_device_sweep, bound to that module's own host function, its inputs and its output dtype (the solver twins whose bodies were identical share fit_sweep_pair)",
     "_kernels": "DELIBERATE: module-private compile point of the kernels of one twin (own source, entry names and cache), resolved by the register-pressure test",
     "_mods": "DELIBERATE: module-private get-or-compile cache of the RawModules of one twin (own sources and keys)",
     "_module": "DELIBERATE: module-private compile of one twin's kernel source for the value type, under that module's own lock",

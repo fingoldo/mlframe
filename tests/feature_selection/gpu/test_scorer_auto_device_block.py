@@ -52,6 +52,7 @@ def test_device_block_scores_equal_the_host_scores(monkeypatch):
         monkeypatch.setattr(mod, name, spy)
     table, base, ranks = _table(raw, eng, y)
     assert {"xi_columns_device", "copula_columns_device", "tail_dependence_columns_device"} <= set(ran)
+    assert base and set(base) == set(host_base)
     for s in ("xi", "copula", "tail_dep"):
         np.testing.assert_allclose(table[f"score_{s}"].to_numpy(), host_table[f"score_{s}"].to_numpy(), rtol=1e-4, atol=1e-6, err_msg=s)
         assert ranks[s] == host_ranks[s], s

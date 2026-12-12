@@ -126,6 +126,7 @@ def _row_quantiles(cp: Any, sorted_rows: Any, counts: Any, probs: np.ndarray) ->
     lo_i = cp.clip(lo.astype(cp.int64), 0, last)
     hi_i = cp.minimum(lo_i + 1, last)
     a = cp.take_along_axis(sorted_rows, lo_i, axis=1).astype(
+        # Intentional float64: MI tables and cell counts are double accumulators
         cp.float64
     )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     b = cp.take_along_axis(sorted_rows, hi_i, axis=1).astype(cp.float64)
@@ -165,7 +166,9 @@ def _pointwise_table_kernel(cp: Any) -> Any:
     global _POINTWISE_TABLE
     if _POINTWISE_TABLE is None:
         _POINTWISE_TABLE = cp.ElementwiseKernel(
+            # Intentional float64: MI tables and cell counts are double accumulators
             "float64 joint, float64 px, float64 py, float64 n",
+            # Intentional float64: MI tables and cell counts are double accumulators
             "float64 table",
             """
             const double den = px * py;
@@ -185,6 +188,7 @@ def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = N
     if mask is not None:
         key = cp.where(mask, key, dump)
     # the keys lie in [0, dump] by construction, so the counts go into a buffer of known size: cupy.bincount reads the key max and checks for negatives on the host (two syncs a call)
+    # Intentional float64: MI tables and cell counts are double accumulators
     joint = resident_bincount(cp, key.ravel(), dump + 1, dtype=cp.float64)[:dump].reshape(
         n_cols, n_codes, ky
     )  # Intentional float64: joint counts and their log ratios
@@ -192,6 +196,7 @@ def _pointwise(cp: Any, codes: Any, y: Any, n_codes: int, ky: int, mask: Any = N
     py = joint.sum(axis=1, keepdims=True)
     n = joint.sum(axis=(1, 2), keepdims=True)
     table = _pointwise_table_kernel(cp)(joint, px, py, n)
+    # Intentional float64: MI tables and cell counts are double accumulators
     return cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[
         key
     ]  # Intentional float64: double-precision accumulator / output buffer: sums and statistics keep full precision
@@ -243,6 +248,7 @@ def _block_stats(
     n_bulk = bulk.sum(axis=1)
     use_bulk = n_bulk >= (min_rows // 2)
     n_bulk_f = cp.maximum(n_bulk, 1).astype(
+        # Intentional float64: MI tables and cell counts are double accumulators
         cp.float64
     )  # Intentional float64: statistic / reference vector in double precision (compared exactly with its host twin)
     mo = x_odd.shape[1]
@@ -263,6 +269,7 @@ def _block_stats(
         per_col = n_folds * n_bins
         sx = exact_weighted_bincount(cp, key, cp.where(finite, xr, 0), cells, per_col, m).reshape(n_cols, n_folds, n_bins)
         sy = exact_weighted_bincount(cp, key, cp.where(t_fin, target, 0.0), cells, per_col, m).reshape(n_cols, n_folds, n_bins)
+        # Intentional float64: MI tables and cell counts are double accumulators
         cn = resident_bincount(cp, key, cells + 1, dtype=cp.float64)[:cells].reshape(
             n_cols, n_folds, n_bins
         )  # Intentional float64: exact counts in the table arithmetic
@@ -349,7 +356,9 @@ def warp_scores_device(
         y_odd = resident_operand(np.ascontiguousarray(np.asarray(y_codes)[1::2], dtype=np.int32), "oof_warp_y_odd", dtype=np.int32)
         fold_d = resident_operand(np.ascontiguousarray(fold, dtype=np.int32), "oof_warp_fold", dtype=np.int32)
         targets_d = [
-            cp.asarray(np.ascontiguousarray(t, dtype=np.float64)) for t in targets
+            # Intentional float64: MI tables and cell counts are double accumulators
+            cp.asarray(np.ascontiguousarray(t, dtype=np.float64))
+            for t in targets
         ]  # Intentional float64: the warp target, as the host service takes it
         # the old figure (96 bytes x (targets // 2 + 1) x slack 3) was 4.7 to 9.4 times the measured peak: inside the fit it cut 1000 columns into about 63 blocks per call, and the scan
         # became a stream of small launches with the card at 44%; the slack now covers only the temporaries a pool neighbour allocates beside the block
@@ -398,7 +407,10 @@ def _scan(xs: np.ndarray, y: np.ndarray, device: bool) -> np.ndarray:
     if device and not all(c.get("scored_on") == "device" for c in cands):
         raise RuntimeError("device warp scan unavailable")
     return np.array(
-        [[c["mi_raw"], c["mi_warp"], c["se"], c["bulk_gain"], c["bulk_se"]] for c in cands], dtype=np.float64
+        # Intentional float64: MI tables and cell counts are double accumulators
+        [[c["mi_raw"], c["mi_warp"], c["se"], c["bulk_gain"], c["bulk_se"]] for c in cands],
+        # Intentional float64: MI tables and cell counts are double accumulators
+        dtype=np.float64,
     )  # Intentional float64: statistics compared by the sweep
 
 

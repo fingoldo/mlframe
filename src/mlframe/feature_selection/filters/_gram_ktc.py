@@ -17,6 +17,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 _SWEEP_ROWS_OF_M = 128
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [5_000, 20_000, 100_000, 400_000]  # column counts of the sweep block (the axis is named n_samples)
 _SALT = 1
 DEVICE_FALLBACK_ROWS = 100_000  # pre-sweep rule on the work-equivalent column count: the single-precision crossover measured on the development card
@@ -67,7 +68,7 @@ except Exception as _exc:
     _SPEC = None
 
 
-def use_device_gram(rows: int, n: int, dtype) -> bool:
+def use_device_gram(rows: int, n: int, dtype: "np.dtype | type") -> bool:
     """Whether the Gram matrix of a ``(rows, n)`` block of ``dtype`` is multiplied on the device: never in double precision, ``MLFRAME_GRAM_DEVICE=0|1`` forces a side, else the swept verdict."""
     if np.dtype(dtype) != np.float32:
         return False

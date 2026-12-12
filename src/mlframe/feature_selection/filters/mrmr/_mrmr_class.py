@@ -174,6 +174,7 @@ from ._mrmr_class_shared import _mrmr_y_columns  # noqa: F401 - re-exported for 
 
 from ._mrmr_class_config import _MRMRConfigMixin
 from ._mrmr_class_transform import _MRMRTransformMixin
+from ._mrmr_class_ledger import _MRMRRejectionLedgerMixin
 from ._mrmr_class_fit_helpers import _MRMRFitHelpersMixin
 from ._mrmr_class_fit_body_blocks import _MRMRFitBodyBlocksMixin, _safe_restore
 from ._mrmr_class_fit_stages import _MRMRFitStagesMixin
@@ -224,7 +225,17 @@ def _warn_seed_arguments(random_state: int | None, random_seed: int | None) -> N
         )
 
 
-class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, _MRMRConfigMixin, _MRMRFitHelpersMixin, _MRMRFitBodyBlocksMixin, _MRMRFitStagesMixin):
+class MRMR(
+    _MRMRTransformMixin,
+    _MRMRRejectionLedgerMixin,
+    SelectorMixin,
+    TransformerMixin,
+    BaseEstimator,
+    _MRMRConfigMixin,
+    _MRMRFitHelpersMixin,
+    _MRMRFitBodyBlocksMixin,
+    _MRMRFitStagesMixin,
+):
     """Finds subset of features having highest impact on target and least redundancy.
 
     Parameters
@@ -3327,30 +3338,6 @@ class MRMR(_MRMRTransformMixin, SelectorMixin, TransformerMixin, BaseEstimator, 
                 lock = threading.Lock()
                 self.__dict__["_fit_reentrancy_lock_"] = lock
         return lock
-
-    @property
-    def fe_rejection_ledger_(self) -> "pd.DataFrame":
-        """One row per FE candidate a gate rejected. The fit keeps the raw records; the frame is built on the first read and kept (formatting half a million rows was 1.5 s at the end of a wide
-        fit). An assigned value (including an older pickle's frame) is returned as it is."""
-        from .._fe_rejection_ledger import pending_rejection_ledger
-
-        return pending_rejection_ledger(self)
-
-    @fe_rejection_ledger_.setter
-    def fe_rejection_ledger_(self, value: Any) -> None:
-        """Stores ``value`` as the ledger; a pending build is dropped."""
-        from .._fe_rejection_ledger import PENDING_LEDGER_KEY
-
-        self.__dict__["fe_rejection_ledger_"] = value
-        self.__dict__.pop(PENDING_LEDGER_KEY, None)
-
-    @fe_rejection_ledger_.deleter
-    def fe_rejection_ledger_(self) -> None:
-        """Forgets both the ledger and a pending build."""
-        from .._fe_rejection_ledger import PENDING_LEDGER_KEY
-
-        self.__dict__.pop("fe_rejection_ledger_", None)
-        self.__dict__.pop(PENDING_LEDGER_KEY, None)
 
     def __getstate__(self):
         """Strip the non-picklable lazy re-entrancy lock (see ``_fit_reentrancy_lock`` above) before

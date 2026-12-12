@@ -7,28 +7,32 @@ domain with the replay form of those params, so a recipe replay of the params gi
 
 from __future__ import annotations
 
-from typing import Any
+import threading
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
 # the preprocess family of each orthogonal polynomial basis: 0 z-score, 1 min-max onto [-1, 1], 2 shift onto [0, inf) (``hermite_fe._preprocess_sweep``)
 PREPROCESS_FAMILY = {"hermite": 0, "legendre": 1, "chebyshev": 1, "laguerre": 2}
 _APPLY_KERNELS: dict = {}
+_APPLY_KERNELS_LOCK = threading.Lock()
 
 
 def _apply_kernel(cp: Any) -> Any:
     """``z = clip(s * (x - a) / b + t, lo, hi)`` per column, in double, stored in the output's dtype: the replay form of the three preprocess families (``_apply_zscore`` / ``_apply_minmax`` /
     ``_apply_shift``) with their operation order, so the emitted values are the replay of the params they come with."""
-    kern = _APPLY_KERNELS.get("k")
-    if kern is None:
-        kern = cp.ElementwiseKernel(
-            "T x, float64 a, float64 b, float64 s, float64 t, float64 lo, float64 hi",
-            "O z",
-            "double v = s * ((double)x - a) / b + t; z = (O)fmin(fmax(v, lo), hi);",
-            "mlframe_basis_fit_apply_preprocess",
-        )
-        _APPLY_KERNELS["k"] = kern
+    with _APPLY_KERNELS_LOCK:
+        kern = _APPLY_KERNELS.get("k")
+        if kern is None:
+            kern = cp.ElementwiseKernel(
+                # Intentional float64: the stored preprocess params are doubles and the kernel takes them as such
+                "T x, float64 a, float64 b, float64 s, float64 t, float64 lo, float64 hi",
+                "O z",
+                "double v = s * ((double)x - a) / b + t; z = (O)fmin(fmax(v, lo), hi);",
+                "mlframe_basis_fit_apply_preprocess",
+            )
+            _APPLY_KERNELS["k"] = kern
     return kern
 
 

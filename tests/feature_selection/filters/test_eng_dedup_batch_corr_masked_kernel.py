@@ -13,7 +13,6 @@ reproduction of both, matching the real ``_fit_impl_core.py`` block line for lin
 
 from __future__ import annotations
 
-from functools import cmp_to_key
 
 import numpy as np
 import pandas as pd
@@ -86,19 +85,11 @@ def _old_dedup(X, eng_cols_appended, mig_set, eng_mi):
     Production now walks strongest-first so the survivor set is a function of the values instead. Holding this copy at the old emission
     order would make the comparison below about that policy change rather than about the kernel.
     """
+    from mlframe.feature_selection.filters._mrmr_fit_impl._eng_dedup_scan import _strongest_first_order
+
     eng_keep, eng_drop, eng_arrs, eng_ranks = [], set(), {}, {}
-
-    def _prefer_cmp(a, b):
-        """Strongest-first, with an unscored pair treated as equal so the sort stays stable."""
-        if a == b:
-            return 0
-        if _eng_dedup_prefer(a, b, mig_set, eng_mi):
-            return -1
-        if _eng_dedup_prefer(b, a, mig_set, eng_mi):
-            return 1
-        return 0
-
-    for c in sorted(eng_cols_appended, key=cmp_to_key(_prefer_cmp)):
+    # production's walk order: the net preference count (the predicate is not a strict weak ordering, so a comparison sort over it depends on the input order)
+    for c in _strongest_first_order(list(eng_cols_appended), lambda a, b: _eng_dedup_prefer(a, b, mig_set, eng_mi)):
         if c in eng_drop:
             continue
         arr_c = np.asarray(X[c].to_numpy(), dtype=np.float64)

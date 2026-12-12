@@ -92,16 +92,16 @@ extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {AC
 # a narrow sigmoid amplifies), and the fourier phase ``k * z`` is reduced to [-0.5, 0.5] in double before ``sinpif`` / ``cospif``, so the angle error stays near a
 # float ulp. The per-cell scale is precomputed: fourier 1 / span, rbf sqrt(1 / bandwidth^2), sigmoid the slope, pade 1 / std (0 keeps the degenerate rule).
 _SRC_F32 = r"""
-__device__ __forceinline__ double cell_scale(const int kind, const double p1) {
+__device__ __forceinline__ {ACC} cell_scale(const int kind, const {ACC} p1) {
     if (kind == 1) return sqrt(p1);
     if (kind == 2) return p1;
     return p1 > 0.0 ? 1.0 / p1 : 0.0;
 }
 
-extern "C" __global__ void nonpoly_cells(const float* __restrict__ x, const double* __restrict__ par, const int* __restrict__ cell_col, const int* __restrict__ cell_kind,
-                                         const int* __restrict__ cell_deg, const long long n, const int K, const int C, float* __restrict__ out) {
+extern "C" __global__ void nonpoly_cells(const {REAL}* __restrict__ x, const {ACC}* __restrict__ par, const int* __restrict__ cell_col, const int* __restrict__ cell_kind,
+                                         const int* __restrict__ cell_deg, const long long n, const int K, const int C, {REAL}* __restrict__ out) {
     __shared__ int s_col[256], s_kind[256], s_deg[256];
-    __shared__ double s_p0[256], s_sc[256];
+    __shared__ {ACC} s_p0[256], s_sc[256];
     const bool staged = C <= 256;
     if (staged) {
         for (int t = threadIdx.x; t < C; t += blockDim.x) {
@@ -118,32 +118,32 @@ extern "C" __global__ void nonpoly_cells(const float* __restrict__ x, const doub
         const int kind = staged ? s_kind[c] : cell_kind[c];
         const int col = staged ? s_col[c] : cell_col[c];
         const int d = staged ? s_deg[c] : cell_deg[c];
-        const double p0 = staged ? s_p0[c] : par[4 * c];
-        const double sc = staged ? s_sc[c] : cell_scale(kind, par[4 * c + 1]);
-        const double dv = (double)x[i * K + col] - p0;
-        float r;
+        const {ACC} p0 = staged ? s_p0[c] : par[4 * c];
+        const {ACC} sc = staged ? s_sc[c] : cell_scale(kind, par[4 * c + 1]);
+        const {ACC} dv = ({ACC})x[i * K + col] - p0;
+        {REAL} r;
         switch (kind) {
-        case 0: {   // fourier: sin / cos of 2 pi k z with z = (v - lo) / span; the phase k z is reduced in double
-            const double u = (double)((d + 1) / 2) * (dv * sc);
-            const float t = (float)(2.0 * (u - rint(u)));
+        case 0: {   // fourier: sin / cos of 2 pi k z with z = (v - lo) / span; the phase k z is reduced in {ACC}
+            const {ACC} u = ({ACC})((d + 1) / 2) * (dv * sc);
+            const {REAL} t = ({REAL})(2.0 * (u - rint(u)));
             r = (d & 1) ? sinpif(t) : cospif(t);
             break;
         }
         case 1: {   // rbf: exp(-((v - centre) / bandwidth)^2)
-            const float tt = (float)dv * (float)sc;
+            const {REAL} tt = ({REAL})dv * ({REAL})sc;
             r = expf(-tt * tt);
             break;
         }
         case 2: {   // sigmoid, the sign-split form that never overflows exp
-            const float arg = (float)dv * (float)sc;
-            if (arg >= 0.0f) { r = 1.0f / (1.0f + expf(-arg)); } else { const float e = expf(arg); r = e / (1.0f + e); }
+            const {REAL} arg = ({REAL})dv * ({REAL})sc;
+            if (arg >= 0.0f) { r = 1.0f / (1.0f + expf(-arg)); } else { const {REAL} e = expf(arg); r = e / (1.0f + e); }
             break;
         }
         default: {  // pade: 1 / (1 + z^d), zero within 1e-3 of a pole
-            const float z = (float)dv * (float)sc;
-            float zp = 1.0f;
+            const {REAL} z = ({REAL})dv * ({REAL})sc;
+            {REAL} zp = 1.0f;
             for (int t = 0; t < d; ++t) zp *= z;
-            const float den = 1.0f + zp;
+            const {REAL} den = 1.0f + zp;
             r = fabsf(den) < 1e-3f ? 0.0f : 1.0f / den;
         }
         }
@@ -154,8 +154,10 @@ extern "C" __global__ void nonpoly_cells(const float* __restrict__ x, const doub
 
 _MODULES_BY_REAL = {
     "double": RawModuleCache(_SRC.replace("{REAL}", "double").replace("{ACC}", "double")),
-    "float": RawModuleCache(_SRC_F32),
-    "float_acc64": RawModuleCache(_SRC.replace("{REAL}", "float").replace("{ACC}", "double")),  # version 1 of the float cells (double arithmetic), the reference
+    "float": RawModuleCache(_SRC_F32.replace("{REAL}", "float").replace("{ACC}", "double")),
+    "float_acc64": RawModuleCache(
+        _SRC.replace("{REAL}", "float").replace("{ACC}", "double")
+    ),  # version 1 of the float cells (double arithmetic), the reference
 }
 
 
@@ -167,7 +169,7 @@ def _acc64_forced() -> bool:
 
 
 def _module_key(itemsize: int) -> str:
-    """The module of the element size: double for float64 values, version 2 for float32 (version 1 under ``MLFRAME_NONPOLY_ACC64=1``)."""
+    """The module of the element size: double for double values, version 2 for float32 (version 1 under ``MLFRAME_NONPOLY_ACC64=1``)."""
     if itemsize != 4:
         return "double"
     return "float_acc64" if _acc64_forced() else "float"
@@ -279,7 +281,7 @@ def nonpoly_block_gpu(cp: Any, M: Any, basis: str, degrees: "list[int]", *, with
     par_blocks: list = []
     if basis == "fourier":
         _mean, _std, mn, mx = _col_moments(cp, Mc)
-        lo, hi = mn.astype(f64), mx.astype(f64)  # min / max commute with the widening cast: the same values as on the float64 copy
+        lo, hi = mn.astype(f64), mx.astype(f64)  # min / max commute with the widening cast: the same values as on the double copy
         span = hi - lo
         degenerate = span <= 1e-9 * (cp.abs(lo) + cp.abs(hi) + 1.0)
         p0, p1 = lo, cp.where(degenerate, 0.0, span)

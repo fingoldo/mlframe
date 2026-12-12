@@ -11,16 +11,15 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, cast
 from collections.abc import Sequence
+from typing import Any, cast
 
 import numba
 import numpy as np
+from numba import prange
 
 from ._device_sort_safe import releases_cached_blocks
 from ._fe_frame_device_store import frame_columns
-from numba import prange
-
 from ._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 
 logger = logging.getLogger(__name__)
@@ -475,6 +474,7 @@ def column_variances(columns: Sequence[np.ndarray], device: "bool | None" = None
                 out[positions] = v[idx]
         elif use_device and np.result_type(*[columns[p].dtype for p in positions]) in (
             np.float32,
+            # Intentional float64: a dtype the device scan accepts (dispatch, not a cast)
             np.float64,
         ):  # Intentional float64: the dtypes the device variance kernel accepts
             out[positions] = _loose_variances_device(columns, positions)
@@ -564,7 +564,10 @@ def _all_resident(columns: Sequence[np.ndarray], tags: "Sequence[Any] | None") -
         if dt not in (np.float32, np.float64):  # Intentional float64: the dtypes the device scan accepts
             return False
         return frame_columns(list(columns), dt, None if tags is None else list(tags), lookup_only=True) is not None
-    except Exception:  # a failed lookup leaves the choice to the tuning entry
+    except Exception as exc:  # a failed lookup leaves the choice to the tuning entry
+        from mlframe.utils.log_throttle import log_throttle
+
+        log_throttle(logger, "column_scan.frame_store_lookup_failed", logging.WARNING, "frame-store lookup for the column scan failed (%s: %s); the tuning entry chooses", type(exc).__name__, exc)
         return False
 
 

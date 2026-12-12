@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 JMIM_DEVICE_FALLBACK_CELLS_PER_REFERENCE = 1_000_000
 #: ... and the candidate count from which the host's per-call cost makes the device the choice at any row count.
 JMIM_DEVICE_FALLBACK_CANDIDATES = 50
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [500, 5_000, 30_000, 100_000]
 _SWEEP_CANDIDATES = [5, 20, 80, 210]
 _SWEEP_REFERENCES = 40
@@ -68,19 +69,9 @@ def _device_variant(eng, eks, y, k_y, refs, rks):
 
 def _run_sweep() -> list:
     """Time the host loop and the device pass over the rows x candidates grid; the device must agree with the host to the summation order."""
-    from pyutilz.dev.benchmarking import sweep_backend_grid
+    from ._ktc_fallback import strict_host_device_grid
 
-    return list(
-        sweep_backend_grid(
-            {"host": _host_variant, "device": _device_variant},
-            {"n_samples": list(_SWEEP_ROWS), "n_candidates": list(_SWEEP_CANDIDATES)},
-            _sweep_inputs,
-            reference="host",
-            repeats=3,
-            equiv_rtol=1e-9,
-            equiv_atol=1e-12,
-        )
-    )
+    return strict_host_device_grid(_host_variant, _device_variant, {"n_samples": _SWEEP_ROWS, "n_candidates": _SWEEP_CANDIDATES}, _sweep_inputs)
 
 
 def jmim_device_fallback(n_samples: int, n_candidates: int) -> str:

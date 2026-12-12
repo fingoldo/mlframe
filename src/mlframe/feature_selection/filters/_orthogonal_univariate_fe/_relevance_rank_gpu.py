@@ -18,6 +18,7 @@ import numpy as np
 from mlframe.feature_selection.filters._kernel_types import render
 from mlframe.feature_selection.filters._raw_module_cache import RawModuleCache
 from .._oom_retry import oom_resilient, reraise_oom
+from .._ktc_fallback import equivalent_rows_for
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
 
         if n != yy.shape[0]:
             return None
+        # Intentional float64: relevance scores in double, as the njit twin
         y_dev = cp.asarray(np.ascontiguousarray(yy, dtype=np.float64))
         # column block: the packed keys, their sort scratch and the rewritten keys (about ten 8-byte arrays of the block) stay under _BLOCK_BYTES
         per_block = max(1, _BLOCK_BYTES // max(1, n * 8 * 10))
@@ -140,6 +142,7 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
             e = min(count, s + per_block)
             try:
                 keys = _sorted_keys(cp, block_of(s, e))
+                # Intentional float64: relevance scores in double, as the njit twin
                 score = cp.empty(e - s, dtype=cp.float64)
                 kern(
                     (e - s,), (_THREADS,), (keys, y_dev, score, np.int32(n))
@@ -160,14 +163,13 @@ def _score_blocks(count: int, n: int, block_of: Any, yy: np.ndarray) -> "np.ndar
 
 
 _SWEEP_COLS = 64
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [5_000, 30_000, 50_000]
 _SALT = 2
 DEVICE_FALLBACK_ROWS = 10**12
 
 
-def work_equivalent_rows(n: int, cols: int) -> int:
-    """The row count of the ``_SWEEP_COLS``-wide sweep that holds as many cells as ``n x cols``."""
-    return max(1, (int(n) * int(cols)) // _SWEEP_COLS)
+work_equivalent_rows = equivalent_rows_for(_SWEEP_COLS)  # the sweep row count holding as many cells as an n x cols call
 
 
 def _sweep_inputs(dims: dict) -> tuple:
@@ -179,6 +181,7 @@ def _sweep_inputs(dims: dict) -> tuple:
 def _yy(n: int) -> np.ndarray:
     """The centred fixed target of the sweep."""
     y = np.random.default_rng(1).standard_normal(n)
+    # Intentional float64: relevance scores in double, as the njit twin
     return np.asarray(y - y.mean(), dtype=np.float64)
 
 
@@ -188,6 +191,7 @@ def _sweep_host(x):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     yy = _yy(x.shape[1])
+    # Intentional float64: relevance scores in double, as the njit twin
     return np.array(map_on_edge_pool(lambda row: relevance_score_njit(row, yy), list(x)), dtype=np.float64)
 
 

@@ -12,20 +12,21 @@ referenced here is already on the parent at the time this sibling loads.
 """
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fast_host_ops import stack_columns
-
 import logging
-
-from typing import TYPE_CHECKING, Any, Optional, cast
 from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 import numpy as np
 import pandas as pd
 
+from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 from mlframe.utils.log_throttle import log_throttle
+
 from ._fe_usability_signal import _crit_np_dtype
 
 if TYPE_CHECKING:
+    from collections.abc import Container, Iterable
+
     import polars as pl
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
@@ -148,10 +149,9 @@ def _planned_code_itemsize(self) -> int:
     """Bytes per cell of the binned codes this fit will allocate: the compact code storage plan of its binning settings, resolved from the same strategy keywords the fit passes to the binner (one byte while the codes stay below 128)."""
     import numpy as _np
 
+    from ._binning_spec import spec_from_estimator
     from ._mrmr_fit_impl._fit_impl_stages._binning import _strategy_kwargs
     from .discretization.shared import plan_code_storage
-
-    from ._binning_spec import spec_from_estimator
 
     _binning = spec_from_estimator(self)
     plan = plan_code_storage(
@@ -287,26 +287,46 @@ def _validate_inputs(self, X, y):
     return X
 
 
+def _whole_float_array(X) -> list:
+    """``[("<all>", array)]`` when ``X`` converts to one float array, else ``[]``."""
+    arr = X.to_numpy() if hasattr(X, "to_numpy") else None
+    return [("<all>", arr)] if arr is not None and arr.dtype.kind == "f" else []
+
+
+def _float_column_arrays(X) -> list:
+    """``(name, values)`` of every float column of ``X`` (polars or pandas), or one ``("<all>", array)`` entry for an input that is a single float array."""
+    try:
+        import polars as _pl
+    except ImportError:
+        return _whole_float_array(X)
+    if isinstance(X, _pl.DataFrame):
+        return [(n, X[n].to_numpy()) for n, d in X.schema.items() if d.is_float()]
+    if hasattr(X, "select_dtypes"):
+        _float_df = X.select_dtypes(include=["floating"])
+        return [(c, _float_df[c].to_numpy()) for c in _float_df.columns]
+    return _whole_float_array(X)
+
+
+def _check_object_columns_for_inf(X) -> None:
+    """Raise when an object-dtype column of the pandas frame ``X`` holds a Python float inf (such columns are outside the float scan)."""
+    if not hasattr(X, "select_dtypes"):
+        return
+    _obj = X.select_dtypes(include=["object"])
+    for _obj_col in _obj.columns:
+        # A column pandas infers as purely string-like, integer or boolean cannot hold a float inf; skip it rather than calling a Python predicate per cell.
+        if pd.api.types.infer_dtype(_obj[_obj_col], skipna=True) in ("string", "unicode", "bytes", "empty", "integer", "boolean"):
+            continue
+        _obj_col_arr = _obj[_obj_col].to_numpy()
+        if any(isinstance(v, (float, np.floating)) and np.isinf(v) for v in _obj_col_arr):
+            raise ValueError(
+                f"MRMR.fit: input X contains +/-inf values in object-dtype column {_obj_col!r}. Replace or drop these rows before fitting; the discretization step produces undefined bins on inf."
+            )
+
+
 def _check_input_columns(X):
     """Check the transform input's columns against the fitted schema."""
     try:
-        _float_col_arrays: list = []
-        try:
-            import polars as _pl
-            if isinstance(X, _pl.DataFrame):
-                _float_cols = [n for n, d in X.schema.items() if d.is_float()]
-                _float_col_arrays = [(n, X[n].to_numpy()) for n in _float_cols]
-            elif hasattr(X, "select_dtypes"):
-                _float_df = X.select_dtypes(include=["floating"])
-                _float_col_arrays = [(c, _float_df[c].to_numpy()) for c in _float_df.columns]
-            else:
-                _arr_fallback = X.to_numpy() if hasattr(X, "to_numpy") else None
-                if _arr_fallback is not None and _arr_fallback.dtype.kind == "f":
-                    _float_col_arrays = [("<all>", _arr_fallback)]
-        except ImportError:
-            _arr_fallback = X.to_numpy() if hasattr(X, "to_numpy") else None
-            if _arr_fallback is not None and _arr_fallback.dtype.kind == "f":
-                _float_col_arrays = [("<all>", _arr_fallback)]
+        _float_col_arrays = _float_column_arrays(X)
         # the columns are independent reductions that release the GIL: wide frames are scanned on the edge-jobs pool (2 s serial at 100000 x 1000), the first offending column in order is reported
         from mlframe.feature_selection.filters._edge_pool import map_on_edge_pool
 
@@ -330,24 +350,14 @@ def _check_input_columns(X):
             # (catboost, lightgbm, xgboost histogram tree).
         # Object-dtype columns can smuggle a Python ``float('inf')`` past the float-only scan above (they are excluded from select_dtypes("floating")
         # and the polars float set). Scan them too when present, one column at a time, so the same undefined-bin failure is caught at the boundary.
-        if hasattr(X, "select_dtypes"):
-            _obj = X.select_dtypes(include=["object"])
-            for _obj_col in _obj.columns:
-                # A column pandas infers as purely string-like, integer or boolean cannot hold a float inf; skip it rather than calling a Python predicate per cell.
-                if pd.api.types.infer_dtype(_obj[_obj_col], skipna=True) in ("string", "unicode", "bytes", "empty", "integer", "boolean"):
-                    continue
-                _obj_col_arr = _obj[_obj_col].to_numpy()
-                if any(isinstance(v, (float, np.floating)) and np.isinf(v) for v in _obj_col_arr):
-                    raise ValueError(
-                        f"MRMR.fit: input X contains +/-inf values in object-dtype column {_obj_col!r}. Replace or drop these rows before fitting; the discretization step produces undefined bins on inf."
-                    )
+        _check_object_columns_for_inf(X)
     except ValueError:
         raise  # re-raise our own ValueError
     except Exception as exc:
         logger.warning("MRMR.fit: the +/-inf input scan failed (%s: %s); inf values, if any, were NOT rejected and will produce undefined bins", type(exc).__name__, exc)
 
 
-def recipe_source_names(recipes, present) -> set:
+def recipe_source_names(recipes: "Iterable[Any]", present: "Container[str]") -> set:
     """Names the replay of ``recipes`` can read: the transitive closure of every recipe's ``src_names`` (following ``nested_parent_a/b``, which carry their own
     sources) plus any string, or string inside a list / tuple / set, in a recipe's ``extra`` that is one of ``present`` (a group key, ``entity_cols``, the temporal
     families' ``time_col``). ``src_names`` are kept whether or not they are in ``present`` (an engineered intermediate is one); the caller intersects.

@@ -4,6 +4,7 @@ the median-gate closed-form replay, and the one-best-per-pair selector."""
 from __future__ import annotations
 
 import math
+import threading
 from typing import Sequence
 
 import numpy as np
@@ -136,6 +137,7 @@ PERMUTATION_BIAS_REPS = 8
 #: joint and target again on the serial and the concurrent pass of one fit, so a hit returns the value the computation already produced.
 _PERMUTATION_BIAS_MEMO: dict = {}
 _PERMUTATION_BIAS_MEMO_MAX = 4096
+_PERMUTATION_BIAS_MEMO_LOCK = threading.Lock()
 
 
 def permutation_mi_bias(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = PERMUTATION_BIAS_REPS, seed: int = 12345) -> float:
@@ -145,13 +147,15 @@ def permutation_mi_bias(codes: np.ndarray, y_codes: np.ndarray, *, reps: int = P
     c = np.ascontiguousarray(np.asarray(codes, dtype=np.int64).ravel())
     yy = np.ascontiguousarray(np.asarray(y_codes, dtype=np.int64).ravel())
     key = (c.shape[0], int(reps), int(seed), hashlib.blake2b(c.tobytes() + b"|" + yy.tobytes(), digest_size=16).digest())
-    hit = _PERMUTATION_BIAS_MEMO.get(key)
+    with _PERMUTATION_BIAS_MEMO_LOCK:
+        hit = _PERMUTATION_BIAS_MEMO.get(key)
     if hit is not None:
         return float(hit)
     value = _permutation_mi_bias_uncached(c, yy, reps=reps, seed=seed)
-    if len(_PERMUTATION_BIAS_MEMO) >= _PERMUTATION_BIAS_MEMO_MAX:
-        _PERMUTATION_BIAS_MEMO.clear()
-    _PERMUTATION_BIAS_MEMO[key] = value
+    with _PERMUTATION_BIAS_MEMO_LOCK:
+        if len(_PERMUTATION_BIAS_MEMO) >= _PERMUTATION_BIAS_MEMO_MAX:
+            _PERMUTATION_BIAS_MEMO.clear()
+        _PERMUTATION_BIAS_MEMO[key] = value
     return value
 
 
@@ -320,10 +324,11 @@ def _select_single_best(
         return None
     # Lazy import (parent re-imports this module at its bottom -> avoid a
     # top-level cycle); mirrors the in-function import at the call sites.
-    from ..feature_engineering import get_new_feature_name
     # Leaf module (numpy/stdlib only) -> no cycle; snaps the exact-MI tiebreaker leg to a
     # hardware-independent grid so the CPU and GPU scoring backends pick the SAME form at sub-noise ties.
     from .._fe_mi_contract import quantize_mi_tiebreak
+    from ..feature_engineering import get_new_feature_name
+
     _sec = secondary or {}
     _use = usability or {}
 

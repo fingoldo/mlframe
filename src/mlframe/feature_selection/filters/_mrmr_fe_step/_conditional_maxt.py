@@ -17,6 +17,7 @@ import numpy as np
 from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
@@ -225,7 +226,7 @@ class ConditionalPartnerGate:
             observed = cp.asnumpy(cp.stack([o[0] for _s, o in launched]))
             maxima = cp.asnumpy(cp.stack([o[1:].max(axis=1) for _s, o in launched]))
         except Exception as exc:  # the per-operand path in clears answers
-            logger.debug("conditional gate prefetch failed, operands resolve one by one: %s", exc)
+            log_throttle(logger, "conditional_maxt.prefetch_failed", logging.WARNING, "conditional gate prefetch failed, operands resolve one by one: %s", exc)
             return
         for i, (s, _o) in enumerate(launched):
             # Intentional float64: plug-in MI statistic vector (exact permutation ties), the values _compute keeps

@@ -132,6 +132,7 @@ def _parallel_mi_prange_serial(
 # slower) and n*npermutations>=60000 always a parallel WIN (1.35-4x faster) -- the fallback threshold
 # below (used only pre-sweep / on tuner failure) is deliberately close to the loss side for that reason,
 # but the REAL per-host decision comes from the tuner's measured sweep.
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _MI_PRANGE_SWEEP_N = [500, 15_000, 200_000]
 _MI_PRANGE_SWEEP_NPERM = [10, 100]
 _MI_PRANGE_SALT = 1

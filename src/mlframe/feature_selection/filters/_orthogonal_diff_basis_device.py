@@ -93,6 +93,7 @@ def diff_basis_cells_on_device(
             D = S[:, ia] - S[:, ib]
             del S
             # a constant difference (identical sources after the fill) carries no signal: the host skips the pair before fitting it
+            # Intentional float64: column std is a double accumulator for the constant test
             live = np.flatnonzero(cp.asnumpy(D.std(axis=0, dtype=cp.float64)) > 1e-12)
             if live.size == 0:
                 return []

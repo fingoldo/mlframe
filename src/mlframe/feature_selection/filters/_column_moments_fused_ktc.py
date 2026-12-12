@@ -13,11 +13,14 @@ from typing import Any, Optional
 
 import numpy as np
 
+from ._ktc_entry import host_readback_variant
+
 logger = logging.getLogger(__name__)
 
 _SALT = 1
 # literal-set-ok: the geometry grid and the dims of this kernel's own sweep, chosen from its measured cost curve (8192 x 16 within 3% of the best at 100000 rows)
 _GEOMETRIES = [(2048, 16), (4096, 16), (8192, 16), (16384, 16), (8192, 32), (16384, 32)]
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [20_000, 100_000, 300_000]  # 300000 x 1000 float32 is 1.2 GB, within the 4 GB card beside the sweep copies
 _SWEEP_COLS = [16, 64, 256, 1000]
 
@@ -34,7 +37,8 @@ def _parse(choice: str) -> Optional[tuple]:
     try:
         rows, group = choice[1:].split("_g")
         return int(rows), int(group)
-    except ValueError:
+    except ValueError as exc:
+        logger.debug("unknown column-moments variant %r (%s); host twin used", choice, type(exc).__name__)
         return None
 
 
@@ -43,12 +47,14 @@ def _stack(res: tuple) -> np.ndarray:
     return np.vstack([np.asarray(v.get() if hasattr(v, "get") else v, dtype=np.float64) for v in res])  # Intentional float64: comparison matrix
 
 
-def _host_variant(M: Any) -> np.ndarray:
-    """The host twin, reading a device block back first."""
+def _moments_twin():
+    """The host twin (imported when the sweep runs)."""
     from ._column_moments_fused_gpu import column_moments_host
 
-    a = M.get() if hasattr(M, "get") else np.asarray(M)
-    return _stack(column_moments_host(a))
+    return column_moments_host
+
+
+_host_variant = host_readback_variant(_moments_twin, _stack)
 
 
 def _device_variant(rows: int, group: int):

@@ -69,9 +69,10 @@ def _bare_vars(name: str) -> set:
     """Bare variable tokens (single letters a-e) that appear as arguments, NOT as
     substrings of function names like ``div`` (the 'd') or ``abs`` (no var).
 
-    A bare var is a single a-e letter not flanked by other identifier chars.
+    A bare var is a single a-e letter not flanked by other identifier chars. ``__`` separates the operands of a pair column used as an operand
+    (``a__div__b`` in ``invsquared((a__div__b))``) and of a basis column (``a__He2``), so it counts as a separator.
     """
-    return set(re.findall(r"(?<![A-Za-z_])([a-e])(?![A-Za-z_])", name))
+    return set(re.findall(r"(?<![A-Za-z_])([a-e])(?![A-Za-z_])", name.replace("__", " ")))
 
 
 def _engineered_names(fs: MRMR) -> list:

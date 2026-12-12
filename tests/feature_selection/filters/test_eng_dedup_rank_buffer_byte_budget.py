@@ -57,10 +57,15 @@ def frame():
 _PREFS = {"first-wins": lambda cand, kept: False, "displace": lambda cand, kept: cand > kept}
 
 
-def _scan(frame, monkeypatch, prefer, budget_bytes=None):
-    """Run the scan under an optional byte budget, returning (keep, drop, buffer-shaped allocations)."""
+def _scan(frame, monkeypatch, prefer, budget_bytes=None, table=True):
+    """Run the scan under an optional byte budget, returning (keep, drop, buffer-shaped allocations).
+
+    ``table=False`` turns off the |Spearman| table of the pre-ranked candidates, so every fully finite candidate goes through the rank buffer (the route it
+    keeps for candidates outside the table)."""
     proxy = _NumpyProxy(np)
     monkeypatch.setattr(M, "np", proxy)
+    if not table:
+        monkeypatch.setattr(M, "_precompute_rank_table", lambda *a, **k: (None, {}))
     if budget_bytes is not None:
         monkeypatch.setattr(M, "_RANK_BUF_MAX_BYTES", budget_bytes)
     keep, drop, _arrs, _ranks = M.scan_engineered_duplicates(frame, list(frame.columns), set(), prefer)
@@ -88,14 +93,14 @@ def test_keep_and_drop_are_unchanged_under_a_tight_budget(frame, monkeypatch, pr
 def test_the_rank_buffer_never_exceeds_the_byte_budget(frame, monkeypatch, budget_rows):
     """No buffer allocation may be larger than the budget allows, at any growth step."""
     budget = budget_rows * 8 * len(frame)
-    _keep, _drop, buffers = _scan(frame, monkeypatch, _PREFS["displace"], budget_bytes=budget)
+    _keep, _drop, buffers = _scan(frame, monkeypatch, _PREFS["displace"], budget_bytes=budget, table=False)
     assert buffers, "the fixture has fully-finite admitted columns, so a buffer should have been allocated"
     assert max(rows for rows, _n in buffers) * 8 * len(frame) <= budget
 
 
 def test_a_zero_budget_never_allocates_the_buffer(frame, monkeypatch):
     """With no room for even one row, the scan must fall back to per-pair entirely and allocate nothing."""
-    _keep, _drop, buffers = _scan(frame, monkeypatch, _PREFS["first-wins"], budget_bytes=8 * len(frame) - 1)
+    _keep, _drop, buffers = _scan(frame, monkeypatch, _PREFS["first-wins"], budget_bytes=8 * len(frame) - 1, table=False)
     assert buffers == []
 
 
@@ -105,6 +110,16 @@ def test_allocation_is_lazy_not_sized_by_every_appended_column(frame, monkeypatc
     Many columns here are dropped as duplicates, carry NaNs, or are constant, so fewer fully-finite columns are
     ever admitted than were appended. Reverting to the upfront ``(K, n)`` allocation makes this fail.
     """
-    _keep, _drop, buffers = _scan(frame, monkeypatch, _PREFS["first-wins"], budget_bytes=1 << 40)
+    _keep, _drop, buffers = _scan(frame, monkeypatch, _PREFS["first-wins"], budget_bytes=1 << 40, table=False)
     assert buffers, "expected at least one lazily grown buffer"
     assert max(rows for rows, _n in buffers) < len(frame.columns)
+
+
+@pytest.mark.parametrize("pref_name", list(_PREFS))
+def test_table_and_rank_buffer_routes_keep_and_drop_alike(frame, monkeypatch, pref_name):
+    """The |Spearman| table of the pre-ranked candidates and the rank-buffer route give the same keep and drop sets."""
+    prefer = _PREFS[pref_name]
+    keep_t, drop_t, buffers_t = _scan(frame, monkeypatch, prefer, budget_bytes=1 << 40)
+    keep_b, drop_b, buffers_b = _scan(frame, monkeypatch, prefer, budget_bytes=1 << 40, table=False)
+    assert buffers_t == [] and buffers_b, "the table route must not fill the rank buffer, the buffer route must"
+    assert keep_t == keep_b and drop_t == drop_b

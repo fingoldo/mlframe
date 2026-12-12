@@ -7,10 +7,11 @@ function that drops its cache and returns the bytes it freed; the budget check r
 
 from __future__ import annotations
 
-from mlframe.system import host_memory
 import logging
 import threading
 from typing import Callable
+
+from mlframe.system import host_memory
 from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
@@ -40,10 +41,12 @@ def _run_releaser(release: "Callable[[], int]") -> int:
 
 
 def release_registered_caches() -> int:
-    """Run every registered releaser and return the bytes they report freed (0 when there was nothing to drop)."""
+    """Run every registered releaser and return the bytes they report freed (0 when there was nothing to drop).
+
+    The pools' free blocks go back to the driver last: a cache dropped after them returns its device arrays to the pools as free blocks, which then stayed cached (host commit on WDDM)."""
     with _LOCK:
-        releasers = list(_RELEASERS)
-    freed = sum(_run_releaser(release) for release in releasers)
+        releasers = [r for r in _RELEASERS if r is not _release_cached_device_blocks]
+    freed = sum(_run_releaser(release) for release in releasers) + _run_releaser(_release_cached_device_blocks)
     if freed:
         logger.debug("released %.0f MB of stage caches under memory pressure", freed / 2**20)
     return freed
@@ -87,7 +90,7 @@ def _release_pool_free_blocks(pool: object) -> int:
         pool.free_all_blocks()  # type: ignore[attr-defined]
         return n
     except Exception as exc:
-        logger.debug("pool %r did not release its free blocks (%s)", pool, exc)
+        log_throttle(logger, "cache_release.pool_release_failed", logging.WARNING, "pool %r did not release its free blocks (%s); its cached bytes stay reserved", pool, exc)
         return 0
 
 
@@ -121,10 +124,13 @@ def release_if_memory_low() -> int:
     freed = 0
     for release in releasers:
         freed += _run_releaser(release)
+        if release is not _release_cached_device_blocks:
+            freed += _run_releaser(_release_cached_device_blocks)  # the device arrays the dropped cache held are free pool blocks now: back to the driver too
         try:
             if host_memory()[0] >= _LOW_FREE_BYTES:
                 break
-        except Exception:  # the probe worked a moment ago; without it, keep releasing
+        except Exception as exc:  # the probe worked a moment ago; without it, keep releasing
+            logger.debug("free-memory probe failed between releases (%s: %s); releasing the next cache", type(exc).__name__, exc)
             continue
     if freed:
         log_throttle(logger, "_cache_release.low_memory", logging.INFO, "free RAM %.1f GB: released %.0f MB of stage caches before the next FE family", available / 1e9, freed / 2**20)

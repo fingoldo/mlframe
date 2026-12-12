@@ -119,9 +119,26 @@ def many_level_hists_fused(cp: Any, rk: Any, local: np.ndarray, on_device: bool,
     for j0 in range(0, local.size, g):
         gw = min(g, int(local.size) - j0)
         rows = cp.asarray(rows_all[j0 : j0 + gw])
-        kernel(
-            (gw * n_rep,), (_THREADS,),
-            (src, np.int64(n), rows, idx32, bp16, yd32, lens32, np.int32(m_max), np.int32(n_rep), np.int32(n_bins), np.int32(n_classes), np.int32(nl_pad), scratch, lv_buf, out[j0 : j0 + gw]),
+        kernel(  # launch-ok: _THREADS is measured (1024 threads 0.39 s against 0.61 / 0.84 / 1.07 s at 512 / 256 / 128) and sizes the block-wide scan
+            (gw * n_rep,),
+            (_THREADS,),
+            (
+                src,
+                np.int64(n),
+                rows,
+                idx32,
+                bp16,
+                yd32,
+                lens32,
+                np.int32(m_max),
+                np.int32(n_rep),
+                np.int32(n_bins),
+                np.int32(n_classes),
+                np.int32(nl_pad),
+                scratch,
+                lv_buf,
+                out[j0 : j0 + gw],
+            ),
             shared_mem=shared,
         )
     return cp.asnumpy(out).reshape(local.size, n_rep, int(n_bins), int(n_classes))

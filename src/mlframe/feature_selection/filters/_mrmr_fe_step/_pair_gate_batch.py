@@ -18,6 +18,56 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
 
 @fe_timed("stage:pair_gates_batch")
+def _synergy_prevalence(
+    pairs: "list[tuple]", a: np.ndarray, b: np.ndarray, prev: np.ndarray, base: float, synergy_added_idx: Any, synergy_prev_resolved: float, relax_verdicts: Any
+) -> "tuple[np.ndarray, list[int]]":
+    """``(is_synergy_pair, scalar_idx)``: marks the pairs with a bootstrap (synergy-added) operand and raises their prevalence threshold in ``prev`` (in place); a pair with exactly one
+    such operand takes its pre-computed relaxation verdict, or is listed in ``scalar_idx`` for the scalar code when it has none."""
+    width = int(max(a.max(), b.max(), max(synergy_added_idx))) + 1
+    syn = np.zeros(width, dtype=bool)
+    syn[np.fromiter(synergy_added_idx, dtype=np.int64)] = True
+    b0, b1 = syn[a], syn[b]
+    is_syn = b0 | b1
+    prev[is_syn] = max(base, synergy_prev_resolved)
+    scalar_idx: "list[int]" = []
+    for i in np.flatnonzero(b0 != b1):
+        if relax_verdicts is not None and pairs[i] in relax_verdicts:
+            if relax_verdicts[pairs[i]]:
+                prev[i] = base
+        else:
+            scalar_idx.append(int(i))
+    return is_syn, scalar_idx
+
+
+def _pair_bias(pairs: "list[tuple]", a: np.ndarray, b: np.ndarray, pair_mm_bias: Any) -> np.ndarray:
+    """The Miller-Madow joint-MI bias of every pair (zero without a bias map); a ``PairBiasMap`` answers every pair with one gather."""
+    # Intentional float64: pair-gate statistics (ratios of MI sums)
+    bias = np.zeros(len(pairs), dtype=np.float64)
+    if pair_mm_bias:
+        dense = pair_mm_bias.lookup(a, b) if hasattr(pair_mm_bias, "lookup") else None
+        if dense is not None:
+            return dense
+        for pos, p in enumerate(pairs):
+            bias[pos] = pair_mm_bias.get(tuple(sorted(p)), 0.0)
+    return bias
+
+
+def _conditional_partner_test(
+    pairs: "list[tuple]", a: np.ndarray, b: np.ndarray, s0: np.ndarray, s1: np.ndarray, passes_prev: np.ndarray, passes_maxt: np.ndarray, maxt_floor: float, conditional_gate: Any
+) -> None:
+    """The family-wise partner test of the pairs that clear both gates and have an operand above the floor: ``passes_maxt`` takes the conditional verdict (in place); a failed
+    test keeps the floor verdict, as in the scalar code."""
+    tested = np.flatnonzero(passes_prev & passes_maxt & (np.maximum(s0, s1) >= maxt_floor))
+    if tested.size and hasattr(conditional_gate, "prefetch"):  # every strong operand's null in one device pass, before the per-pair verdicts read them
+        conditional_gate.prefetch(np.where(s0[tested] >= s1[tested], a[tested], b[tested]).tolist())
+    for i in tested:
+        strong, weak = (0, 1) if s0[i] >= s1[i] else (1, 0)
+        try:
+            passes_maxt[i] = bool(conditional_gate.clears(pairs[i][weak], pairs[i][strong]))
+        except Exception as e:  # nosec B110 - best-effort path, the floor verdict stands (as in the scalar code)
+            logger.debug("family-wise partner test failed, keeping the floor verdict: %s", e)
+
+
 def resolve_pair_gates_batch(
     pairs: "list[tuple]", pair_mis: "list", ind_sums: "list", singles: "tuple[list, list]", *, scalar_resolve: Any, self: Any, data: Any, classes_y: Any, _pair_resident: Any, _pair_mm_bias: dict,
     _pair_maxt_floor: float, _synergy_added_idx: Any, fe_min_pair_mi_prevalence: float, _synergy_prev_resolved: float, _prevalence_debias_auto: bool, col_codes_cache: dict, conditional_gate: Any,
@@ -58,41 +108,14 @@ def resolve_pair_gates_batch(
     is_syn = np.zeros(n, dtype=bool)
     scalar_idx: "list[int]" = []
     if _synergy_added_idx:
-        width = int(max(a.max(), b.max(), max(_synergy_added_idx))) + 1
-        syn = np.zeros(width, dtype=bool)
-        syn[np.fromiter(_synergy_added_idx, dtype=np.int64)] = True
-        b0, b1 = syn[a], syn[b]
-        is_syn = b0 | b1
-        prev[is_syn] = max(base, _synergy_prev_resolved)
-        for i in np.flatnonzero(b0 != b1):
-            if relax_verdicts is not None and pairs[i] in relax_verdicts:
-                if relax_verdicts[pairs[i]]:
-                    prev[i] = base
-            else:
-                scalar_idx.append(int(i))
-    # Intentional float64: pair-gate statistics (ratios of MI sums)
-    bias = np.zeros(n, dtype=np.float64)
-    if _pair_mm_bias:
-        dense = _pair_mm_bias.lookup(a, b) if hasattr(_pair_mm_bias, "lookup") else None  # a PairBiasMap answers every pair with one gather
-        if dense is not None:
-            bias = dense
-        else:
-            for pos, p in enumerate(pairs):
-                bias[pos] = _pair_mm_bias.get(tuple(sorted(p)), 0.0)
+        is_syn, scalar_idx = _synergy_prevalence(pairs, a, b, prev, base, _synergy_added_idx, _synergy_prev_resolved, relax_verdicts)
+    bias = _pair_bias(pairs, a, b, _pair_mm_bias)
     floor_cmp = mi - bias
     obs = floor_cmp if _prevalence_debias_auto else mi
     passes_prev = obs > ies * prev
     passes_maxt = floor_cmp >= _pair_maxt_floor
     if conditional_gate is not None and _pair_maxt_floor > 0.0:
-        tested = np.flatnonzero(passes_prev & passes_maxt & (np.maximum(s0, s1) >= _pair_maxt_floor))
-        if tested.size and hasattr(conditional_gate, "prefetch"):  # every strong operand's null in one device pass, before the per-pair verdicts read them
-            conditional_gate.prefetch(np.where(s0[tested] >= s1[tested], a[tested], b[tested]).tolist())
-        for i in tested:
-            strong, weak = (0, 1) if s0[i] >= s1[i] else (1, 0)
-            try:
-                passes_maxt[i] = bool(conditional_gate.clears(pairs[i][weak], pairs[i][strong]))
-            except Exception as e:  # nosec B110 - best-effort path, the floor verdict stands (as in the scalar code)
-                logger.debug("family-wise partner test failed, keeping the floor verdict: %s", e)
+        _conditional_partner_test(pairs, a, b, s0, s1, passes_prev, passes_maxt, _pair_maxt_floor, conditional_gate)
     out = list(zip(passes_prev.tolist(), passes_maxt.tolist(), is_syn.tolist(), prev.tolist(), floor_cmp.tolist()))
     for si in scalar_idx:
         out[si] = _scalar(si)

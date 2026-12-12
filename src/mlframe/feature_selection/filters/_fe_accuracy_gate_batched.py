@@ -75,12 +75,15 @@ def _sweep_gate_batch() -> list:
     """The actual host-vs-device grid sweep (kept separate from :func:`_run_gate_batch_sweep` so a test can call it without the KTC import chain)."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
-    variants = {"host": lambda *a: _gate_batch_host_variant(*a), "device": lambda *a: _gate_batch_device_variant(*a)}
-    return list(
-        sweep_backend_grid(
-            variants, {"n_designs": [8, 24, 64, 160, 400]}, _make_gate_batch_inputs, reference="host", repeats=2, equiv_rtol=0.0, equiv_atol=1e-3  # the device per-row terms run in the crit dtype: uplifts differ from the double host probe by up to about 1e-4 (8.4e-5 at 760 designs), far inside the 0.015 keep bar
-        )
-    )
+    from ._fe_accuracy_gate import _FE_UPLIFT_MIN
+
+    def keep(uplifts: Any) -> np.ndarray:
+        """The gate's view of the uplifts: the keep decision of each candidate (the device per-row terms run in the crit dtype, so the raw uplifts differ from the double host
+        probe by up to about 1e-4, far inside the keep bar; the decisions are compared exactly)."""
+        return (np.asarray(uplifts) >= _FE_UPLIFT_MIN).astype(np.float64)  # Intentional float64: 0/1 decisions compared at the strict tolerance
+
+    variants = {"host": lambda *a: keep(_gate_batch_host_variant(*a)), "device": lambda *a: keep(_gate_batch_device_variant(*a))}
+    return list(sweep_backend_grid(variants, {"n_designs": [8, 24, 64, 160, 400]}, _make_gate_batch_inputs, reference="host", repeats=2, equiv_rtol=1e-9, equiv_atol=1e-12))
 
 
 _GATE_BATCH_SPEC: "Any | None" = None
@@ -94,7 +97,7 @@ try:
         axes={"n_designs": [8, 24, 64, 160, 400]},
         fallback=_gate_batch_fallback_choice,
         gpu_capable=True,
-        salt=3,  # 3: the kernel's per-row work went to the crit dtype (about 3x faster on the GTX 1050 Ti), so the host/device crossover is measured again
+        salt=4,  # 3: the kernel's per-row work went to the crit dtype (about 3x faster on the GTX 1050 Ti); 4: the sweep compares the keep decisions at the strict tolerance
         cli_label="fe_accuracy_gate_batch",
     )
 except Exception as e:  # the dispatcher falls back to the measured heuristic when the registry is unavailable

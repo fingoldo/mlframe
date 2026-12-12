@@ -9,6 +9,7 @@ there (nothing crosses the bus but the 16 bytes per column), any other caller ha
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import numpy as np
@@ -39,6 +40,7 @@ def _row_hashes_njit(rows: np.ndarray, out: np.ndarray) -> None:
     for r in prange(k):
         wide = np.empty(n, dtype=np.float64)  # Intentional float64: the hash reads the bits of the value widened to double precision
         for i in range(n):
+            # Intentional float64: each value is widened to 64 bits so float32 and double columns hash alike
             wide[i] = np.float64(rows[r, i])
         bits = wide.view(np.uint64)
         h1 = np.uint64(0)
@@ -88,24 +90,28 @@ extern "C" __global__ void column_hash_{REAL}(const {REAL}* __restrict__ rows, c
 }
 """
 _MODULES: dict = {}
+_MODULES_LOCK = threading.Lock()
 
 
 def column_hashes_device(rows: Any) -> np.ndarray:
-    """``(k, 2)`` uint64 hashes of the rows of the C-contiguous ``(k, n)`` float32 or float64 device array ``rows`` (each row one column), equal to :func:`column_hashes_host` of the same
+    """``(k, 2)`` uint64 hashes of the rows of the C-contiguous ``(k, n)`` float32 or double device array ``rows`` (each row one column), equal to :func:`column_hashes_host` of the same
     columns; one block per column, 256 threads (the shared reduction is sized for it)."""
     import cupy as cp
 
-    real = "float" if rows.dtype == cp.float32 else "double"
-    mod = _MODULES.get(real)
-    if mod is None:
-        mod = cp.RawModule(code=_SRC.replace("{REAL}", real))
-        _MODULES[real] = mod
-    k, n = int(rows.shape[0]), int(rows.shape[1])
+    block = cp.ascontiguousarray(rows)
+    # Intentional float64: dtype dispatch; double columns hash through the double kernel
+    if block.dtype not in (cp.float32, cp.float64):
+        raise TypeError(f"column_hashes_device: float32 or double rows expected, got {block.dtype}")
+    real = "float" if block.dtype == cp.float32 else "double"
+    with _MODULES_LOCK:
+        mod = _MODULES.get(real)
+        if mod is None:
+            mod = cp.RawModule(code=_SRC.replace("{REAL}", real))
+            _MODULES[real] = mod
+    k, n = int(block.shape[0]), int(block.shape[1])
     out = cp.empty((k, 2), dtype=cp.uint64)
     if k:
-        mod.get_function(f"column_hash_{real}")(
-            (k,), (256,), (cp.ascontiguousarray(rows), np.int64(n), out)
-        )  # launch-ok: the shared reduction is sized for 256 threads
+        mod.get_function(f"column_hash_{real}")((k,), (256,), (block, np.int64(n), out))  # launch-ok: the shared reduction is sized for 256 threads
     return cp.asnumpy(out)
 
 

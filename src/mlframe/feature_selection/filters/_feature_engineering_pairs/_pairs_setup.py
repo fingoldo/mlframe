@@ -26,6 +26,7 @@ import numpy as np
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from numpy.polynomial.hermite import hermval
 
+from .._gpu_resident_operand_build import BATCH_UNARY_NAMES, fill_deferred_columns
 from ._pairs_gates import _GATE_MED_UNARY, _PREWARP_UNARY, _gate_med_apply
 from mlframe.utils.log_throttle import log_throttle
 
@@ -387,8 +388,12 @@ def _build_operand_table(
         log_throttle(_module_logger, "pairs_setup_resident_check", logging.WARNING, "fe_gpu_resident_operands_enabled/_cuda_present check failed, defaulting to non-resident: %s", e)
         _resident_operands_on = False
     _operand_col_specs: list | None = [] if _resident_operands_on else None
+    _table_on_device = _operand_col_specs is not None and _operand_table_fits_vram(transformed_vars)
+    # The plain float unaries the device table rebuilds are not computed on the host first: they are copied back from the device table after its build (one read for all of
+    # them), and computed on the host only where the build does not make them (the upload route, a column it copies from the host, a failed build).
+    _deferred: dict | None = {} if _table_on_device and _device_rebuilds_plain_columns(transformed_vars) else None
     i = 0
-    _materialise_pair_operands(prospective_pairs, _extval_raw_col, _unary_names_eff, unary_transformations, _prewarp_spec_by_var, _gate_med_median_by_var, vars_transformations, transformed_vars, i, gpu_compatible_unary_names, logger, cols, _operand_col_specs)
+    _materialise_pair_operands(prospective_pairs, _extval_raw_col, _unary_names_eff, unary_transformations, _prewarp_spec_by_var, _gate_med_median_by_var, vars_transformations, transformed_vars, i, gpu_compatible_unary_names, logger, cols, _operand_col_specs, _deferred)
 
     # GPU-RESIDENT OPERAND TABLE (phase 1, gated): now that ``transformed_vars`` + ``vars_transformations``
     # are fully built, produce a DEVICE mirror whose bulk plain-unary columns are rebuilt ON the GPU (from
@@ -399,14 +404,20 @@ def _build_operand_table(
     # correctness or availability regression). Any allocated tail columns past the used width (``i`` <
     # n_operands when some (var,tr) raised + were skipped) have no spec -> the builder zero-fills them; the
     # materialise never reads them (operand indices are always < the used width), so their content is moot.
-    if _operand_col_specs is not None and len(vars_transformations) > 0 and _operand_table_fits_vram(transformed_vars):
+    if _table_on_device and len(vars_transformations) > 0:
         try:
             from .._gpu_resident_fe import build_resident_operand_table, register_prebuilt_operand_table
             # Build a FULL-WIDTH (n, n_operands) device mirror keyed on the SAME ``transformed_vars`` object
             # the materialise / _resolve_col paths pass: GPU-build the plain-unary columns from col_specs,
             # copy every other column (incl. any unused tail) from the host. Registered against the full
             # array so ``_resident_operand_table`` matches it by identity + shape.
-            _dev_tv, _n_gpu, _n_cpu = build_resident_operand_table(transformed_vars, _operand_col_specs)
+            _dev_tv, _n_gpu, _n_cpu = build_resident_operand_table(transformed_vars, _operand_col_specs, deferred=_deferred)
+            if _deferred:
+                import cupy as cp
+
+                _cols = np.fromiter(sorted(_deferred), dtype=np.int64, count=len(_deferred))
+                transformed_vars[:, _cols] = cp.asnumpy(_dev_tv[:, cp.asarray(_cols)])
+                _deferred.clear()
             register_prebuilt_operand_table(transformed_vars, _dev_tv)
             if verbose:
                 logger.info(
@@ -416,7 +427,15 @@ def _build_operand_table(
                 )
         except Exception:
             log_throttle(logger, "pairs_setup_resident_table", logging.WARNING, "GPU-resident operand-table build failed; falling back to host H2D.", exc_info=True)
+    fill_deferred_columns(transformed_vars, _deferred)  # whatever the device did not hand back is computed on the host, so every host reader sees a full table
     return vars_transformations
+
+
+def _device_rebuilds_plain_columns(transformed_vars) -> bool:
+    """Whether the device table of this shape rebuilds the plain unary columns (the kernel-tuning choice), rather than uploading the host table."""
+    from .._gpu_resident_operand_build import operand_table_device_chosen
+
+    return bool(operand_table_device_chosen(int(transformed_vars.shape[0]), int(transformed_vars.shape[1])))
 
 
 def _operand_table_fits_vram(transformed_vars) -> bool:
@@ -426,9 +445,55 @@ def _operand_table_fits_vram(transformed_vars) -> bool:
     return fe_gpu_has_vram_cushion(int(transformed_vars.shape[0]) * int(transformed_vars.shape[1]) * 4)
 
 
+def _apply_plain_unary(tr_name, tr_func, vals, transformed_vars, i, gpu_compatible_unary_names) -> None:
+    """Write ``tr_func(vals)`` into ``transformed_vars[:, i]``, on the device when the tuned crossover picks cupy for this op and size."""
+    # WAVE 5 (1/4): if CUDA is available, the
+    # transformation is GPU-compatible, AND the
+    # column is large enough to amortise the H2D
+    # + D2H round trip, run the elementwise op on
+    # GPU via cupy. The numpy-vs-cupy crossover for
+    # this n_samples is resolved per-host via the
+    # shared get_or_tune orchestrator (kernel
+    # "unary_elementwise"), with the old fixed
+    # ~500k-cell breakeven as the measurement-backed
+    # fallback. A "cupy" choice is still gated below
+    # on live CUDA availability + per-op compat.
+    _gpu_used = False
+    from pyutilz.performance.kernel_tuning import array_location
+
+    from mlframe.feature_selection.filters._unary_elementwise_tuning import unary_elementwise_backend_choice
+    # residency-aware: VRAM-resident input skips H2D, which flips the
+    # numpy/cupy crossover (measured), so pass where ``vals`` lives.
+    _want_gpu = unary_elementwise_backend_choice(int(vals.size), array_location(vals), operands=(vals,)) == "cupy"
+    if _want_gpu and tr_name in gpu_compatible_unary_names():
+        try:
+            from mlframe.feature_selection.filters._gpu_policy import cuda_available_for_run
+            if cuda_available_for_run():
+                import cupy as cp
+                _cp_fn = getattr(cp, tr_name, None)
+                if _cp_fn is not None:
+                    d_vals = cp.asarray(vals)
+                    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+                        d_res = _cp_fn(d_vals)
+                    transformed_vars[:, i] = cp.asnumpy(d_res)
+                    _gpu_used = True
+        except Exception as e:
+            log_throttle(_module_logger, "pairs_setup_gpu_unary", logging.WARNING, "GPU unary-transform application failed, falling through to CPU: %s", e)
+            _gpu_used = False  # fall through to CPU
+    if not _gpu_used:
+        # Suppress unary-transform NaN/inf RuntimeWarnings
+        # (eg ``overflow in exp``, ``divide by zero in
+        # log``). The downstream nan_to_num + MI-gate
+        # already filter pathological rows; the bare
+        # numpy emit only spams stderr.
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            transformed_vars[:, i] = tr_func(vals)
+
+
 def _materialise_one_unary(var, tr_name, tr_func, vals, transformed_vars, i, key, _prewarp_spec_by_var, _gate_med_median_by_var,
-                           vars_transformations, gpu_compatible_unary_names, logger, cols, _operand_col_specs) -> bool:
-    """Apply one unary transform to an operand column into ``transformed_vars[:, i]``; True when the column was written."""
+                           vars_transformations, gpu_compatible_unary_names, logger, cols, _operand_col_specs, deferred=None) -> bool:
+    """Apply one unary transform to an operand column into ``transformed_vars[:, i]``; True when the column was written (or, for a plain float unary the device table
+    rebuilds, recorded in ``deferred`` to be copied back from it)."""
     from mlframe.feature_selection.filters.hermite_fe import apply_operand_prewarp
 
     try:
@@ -442,48 +507,10 @@ def _materialise_one_unary(var, tr_name, tr_func, vals, transformed_vars, i, key
             # matching every sibling unary branch here (prewarp above, plain-unary below).
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
                 transformed_vars[:, i] = hermval(vals, c=tr_func)
+        elif deferred is not None and tr_name in BATCH_UNARY_NAMES and np.issubdtype(np.asarray(vals).dtype, np.floating):
+            deferred[i] = (vals, tr_func)
         else:
-            # WAVE 5 (1/4): if CUDA is available, the
-            # transformation is GPU-compatible, AND the
-            # column is large enough to amortise the H2D
-            # + D2H round trip, run the elementwise op on
-            # GPU via cupy. The numpy-vs-cupy crossover for
-            # this n_samples is resolved per-host via the
-            # shared get_or_tune orchestrator (kernel
-            # "unary_elementwise"), with the old fixed
-            # ~500k-cell breakeven as the measurement-backed
-            # fallback. A "cupy" choice is still gated below
-            # on live CUDA availability + per-op compat.
-            _gpu_used = False
-            from pyutilz.performance.kernel_tuning import array_location
-
-            from mlframe.feature_selection.filters._unary_elementwise_tuning import unary_elementwise_backend_choice
-            # residency-aware: VRAM-resident input skips H2D, which flips the
-            # numpy/cupy crossover (measured), so pass where ``vals`` lives.
-            _want_gpu = unary_elementwise_backend_choice(int(vals.size), array_location(vals), operands=(vals,)) == "cupy"
-            if _want_gpu and tr_name in gpu_compatible_unary_names():
-                try:
-                    from mlframe.feature_selection.filters._gpu_policy import cuda_available_for_run
-                    if cuda_available_for_run():
-                        import cupy as cp
-                        _cp_fn = getattr(cp, tr_name, None)
-                        if _cp_fn is not None:
-                            d_vals = cp.asarray(vals)
-                            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                                d_res = _cp_fn(d_vals)
-                            transformed_vars[:, i] = cp.asnumpy(d_res)
-                            _gpu_used = True
-                except Exception as e:
-                    log_throttle(_module_logger, "pairs_setup_gpu_unary", logging.WARNING, "GPU unary-transform application failed, falling through to CPU: %s", e)
-                    _gpu_used = False  # fall through to CPU
-            if not _gpu_used:
-                # Suppress unary-transform NaN/inf RuntimeWarnings
-                # (eg ``overflow in exp``, ``divide by zero in
-                # log``). The downstream nan_to_num + MI-gate
-                # already filter pathological rows; the bare
-                # numpy emit only spams stderr.
-                with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                    transformed_vars[:, i] = tr_func(vals)
+            _apply_plain_unary(tr_name, tr_func, vals, transformed_vars, i, gpu_compatible_unary_names)
     except Exception as e:
         # ``np.isnan`` / ``np.isinf`` / ``np.nanmin`` only work on float dtypes. When ``vals`` is object/string (e.g. a polars Utf8 cat column not encoded
         # before reaching FE), calling them inside the error-log formatter itself raises - masking the real transformation error and aborting MRMR
@@ -524,7 +551,7 @@ def _materialise_one_unary(var, tr_name, tr_func, vals, transformed_vars, i, key
         return True
 
 
-def _materialise_pair_operands(prospective_pairs, _extval_raw_col, _unary_names_eff, unary_transformations, _prewarp_spec_by_var, _gate_med_median_by_var, vars_transformations, transformed_vars, i, gpu_compatible_unary_names, logger, cols, _operand_col_specs):
+def _materialise_pair_operands(prospective_pairs, _extval_raw_col, _unary_names_eff, unary_transformations, _prewarp_spec_by_var, _gate_med_median_by_var, vars_transformations, transformed_vars, i, gpu_compatible_unary_names, logger, cols, _operand_col_specs, deferred=None):
     """Materialise the unary-transformed operand arrays of the prospective pairs."""
     for raw_vars_pair, _pair_mi in prospective_pairs.keys():
         for var in raw_vars_pair:
@@ -565,5 +592,5 @@ def _materialise_pair_operands(prospective_pairs, _extval_raw_col, _unary_names_
                 if key not in vars_transformations:
                     if _materialise_one_unary(var, tr_name, tr_func, vals, transformed_vars, i, key, _prewarp_spec_by_var,
                                               _gate_med_median_by_var, vars_transformations, gpu_compatible_unary_names, logger, cols,
-                                              _operand_col_specs):
+                                              _operand_col_specs, deferred):
                         i += 1

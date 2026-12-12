@@ -9,7 +9,7 @@ Public functions:
 """
 from __future__ import annotations
 
-from ._device_power import small_power
+from ._device_power import nan_sign, small_power, zero_ceiling_power
 import logging
 import threading
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence
@@ -318,19 +318,19 @@ def _gpu_smart_log(cp, x):
 # unary name -> ``op(cp, x)`` on a float32 CuPy array; the keys cover ``gpu_compatible_unary_names()``.
 _GPU_UNARY_OPS = {
     "identity": lambda cp, x: x,
-    "sign": lambda cp, x: cp.sign(x),
+    "sign": lambda cp, x: nan_sign(cp, x),
     "neg": lambda cp, x: -x,
     "abs": lambda cp, x: cp.abs(x),
     "rint": lambda cp, x: cp.rint(x),
     "sqr": lambda cp, x: small_power(cp, x, 2),
     "qubed": lambda cp, x: small_power(cp, x, 3),
-    "reciproc": lambda cp, x: small_power(cp, x, -1),
-    "invsquared": lambda cp, x: small_power(cp, x, -2),
-    "invqubed": lambda cp, x: small_power(cp, x, -3),
+    "reciproc": lambda cp, x: zero_ceiling_power(cp, x, -1),
+    "invsquared": lambda cp, x: zero_ceiling_power(cp, x, -2),
+    "invqubed": lambda cp, x: zero_ceiling_power(cp, x, -3),
     "cbrt": lambda cp, x: cp.cbrt(x),
     "sqrt": lambda cp, x: cp.sqrt(cp.abs(x)),
-    "invcbrt": lambda cp, x: cp.power(x, -1.0 / 3.0),
-    "invsqrt": lambda cp, x: cp.power(x, -0.5),
+    "invcbrt": lambda cp, x: zero_ceiling_power(cp, x, -1.0 / 3.0),
+    "invsqrt": lambda cp, x: zero_ceiling_power(cp, x, -0.5),
     "log": _gpu_smart_log,
     "exp": lambda cp, x: cp.exp(x),
     "sin": lambda cp, x: cp.sin(x),

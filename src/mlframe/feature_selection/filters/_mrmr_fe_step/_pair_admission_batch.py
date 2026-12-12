@@ -1,6 +1,6 @@
 """Permutation-null admission verdicts of every candidate pair at once, grouped by anchor.
 
-``_step_pairs_rank._pair_perm_null_admission`` decides, for a pair that fails the prevalence ratio but clears the max-T floor, whether the weaker operand's
+``_step_pairs_main_loop._pair_perm_null_admission`` decides, for a pair that fails the prevalence ratio but clears the max-T floor, whether the weaker operand's
 ``CMI(candidate; y | anchor)`` clears its conditional null. Pair by pair that is one observed CMI plus one null per pair, each a handful of small device
 kernels and host reads (3567 pairs at about 0.65 ms in a 100000 x 100 every-family fit). The candidates that share an anchor are scored here by ONE
 ``batched_cmi_gpu(..., return_cards=True)`` call per block of candidates, and the null of each candidate is the analytic one from the cardinalities that
@@ -41,7 +41,9 @@ def _block_analytic_nulls(n: int, k_z: Any, k_xz: Any, k_yz: Any, k_xyz: Any, qu
     nf = float(max(1, n))
     cells = np.maximum(1, k_xyz)
     applies = (df > 0) & (
-        (nf / cells.astype(np.float64)) >= _min_expected_cell()
+        # Intentional float64: chi-square thresholds and expected counts in double
+        (nf / cells.astype(np.float64))
+        >= _min_expected_cell()
     )  # Intentional float64: the chi-square quantile and the cell counts are double, as in the scalar gate
     if not (_HAVE_CHI2 and analytic_null_enabled() and n >= _cmi_analytic_null_min_n()):
         applies[:] = False
@@ -50,7 +52,9 @@ def _block_analytic_nulls(n: int, k_z: Any, k_xz: Any, k_yz: Any, k_xyz: Any, qu
     if applies.any():
         d = df[applies]
         floor[applies] = np.maximum(
-            np.asarray(_chi2.ppf(float(_CMI_QUANTILE), d), dtype=np.float64) / (2.0 * nf), 0.0
+            # Intentional float64: chi-square thresholds and expected counts in double
+            np.asarray(_chi2.ppf(float(_CMI_QUANTILE), d), dtype=np.float64) / (2.0 * nf),
+            0.0,
         )  # Intentional float64: the chi-square quantile and the cell counts are double, as in the scalar gate
         mean[applies] = d / (2.0 * nf)
     return floor, mean, applies

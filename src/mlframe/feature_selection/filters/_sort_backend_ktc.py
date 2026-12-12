@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 import os
 
+from typing import Any
+
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -55,21 +57,26 @@ def _torch_variant(x):
     return cp.asnumpy(got)
 
 
-def _run_sweep() -> list:
-    """Time cupy and torch over the length x vectors grid; torch must return cupy's order exactly."""
+def sort_sweep(name: str, variant: Any, sweep_inputs: Any, lengths: Any, vectors: Any) -> list:
+    """Time cupy's argsort and ``variant`` (named ``name``) over the ``lengths`` x ``vectors`` grid; ``variant`` must return cupy's order exactly."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     return list(
         sweep_backend_grid(
-            {"cupy": _cupy_variant, "torch": _torch_variant},
-            {"vector_length": list(_SWEEP_LENGTHS), "n_vectors": list(_SWEEP_VECTORS)},
-            _sweep_inputs,
+            {"cupy": _cupy_variant, name: variant},
+            {"vector_length": list(lengths), "n_vectors": list(vectors)},
+            sweep_inputs,
             reference="cupy",
             repeats=3,
             equiv_rtol=0.0,
             equiv_atol=0.0,
         )
     )
+
+
+def _run_sweep() -> list:
+    """Time cupy and torch over the length x vectors grid; torch must return cupy's order exactly."""
+    return sort_sweep("torch", _torch_variant, _sweep_inputs, _SWEEP_LENGTHS, _SWEEP_VECTORS)
 
 
 try:

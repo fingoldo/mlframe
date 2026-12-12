@@ -54,10 +54,6 @@
    "count": 1,
    "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
   },
-  "module-state-no-test-reset::feature_selection/filters/_family_maxt_cuda_bits.py::module-level `_kernels_v4` is mutated by a function and no test mentions it, so nothing resets it between tests": {
-   "count": 1,
-   "note": "compiled-kernel registry keyed by the tile width and element type; a kernel is a pure function of its key"
-  },
   "module-state-no-test-reset::feature_selection/filters/_fast_host_quantile.py::module-level `_SELF_CHECK` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "compile cache of kernels built from a fixed source and the value type: a pure function of its key, so a stale entry is a valid one and no test needs it cleared"
@@ -83,10 +79,6 @@
    "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
   },
   "module-state-no-test-reset::feature_selection/filters/_fe_placement_ledger.py::module-level `_TALLY` is mutated by a function and no test mentions it, so nothing resets it between tests": {
-   "count": 1,
-   "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
-  },
-  "module-state-no-test-reset::feature_selection/filters/_fe_resident_operands.py::module-level `_CACHE_POOL` is mutated by a function and no test mentions it, so nothing resets it between tests": {
    "count": 1,
    "note": "device-resident cache cleared by the production end-of-step clear (clear_frame_store / clear_fe_resident_operands / ledger reset) that every fit runs; tests that need an empty one call it"
   },

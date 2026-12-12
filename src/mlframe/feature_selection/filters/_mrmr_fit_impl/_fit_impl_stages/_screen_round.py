@@ -91,7 +91,9 @@ def _runtime_budget_exhausted(self, start_time, num_fs_steps, verbose):
 def _sufficient_summary_reached(self, data, nbins, cols, selected_vars, target_indices, X, y, num_fs_steps, verbose):
     """Sufficient-summary early stop: True when the residual of y given the current selection is noise w.r.t. every raw
     feature and small relative to y, so by the Data-Processing Inequality no engineered candidate can add information.
-    Never changes the final selection; it only skips FE steps that could find nothing. Sets ``self.sufficient_summary_``."""
+    Never changes the final selection; it only skips FE steps that could find nothing (byte-identical on multi-signal fixtures).
+    Conservative: both guards must pass (every raw at the maxT permutation null of MI(r; raw), and Var(r)/Var(y) small), so an
+    unfound second signal, including a nonlinear leftover the linear E_hat underfits, blocks the stop. Sets ``self.sufficient_summary_``."""
     if not (bool(getattr(self, "fe_sufficient_summary_early_stop", True)) and len(selected_vars) > 0):
         return False
     from mlframe.feature_selection.filters._fe_sufficient_summary import check_sufficient_summary_for_mrmr

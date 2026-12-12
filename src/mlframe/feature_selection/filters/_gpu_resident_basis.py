@@ -18,28 +18,27 @@ from __future__ import annotations
 import os
 import threading
 
-from mlframe.utils.log_throttle import log_throttle
-
 import numpy as np
-
 from pyutilz.performance.gpu_hw_launch import block_size_for
-from ._fe_gpu_batch._devices import crit_float_dtype
-from ._abs_corr_tiled_gpu import MIN_COLUMNS, abs_corr_tiled
-from .hermite_fe.shared import NONPOLY_BASES
-from .hermite_fe.shared import nonpoly_block_gpu
 
-from mlframe.feature_selection.filters._safe_scale import guarded_scale
 from mlframe.feature_selection.filters._device_sort_safe import device_median, device_percentile  # thrust aborts the process on a short pool
+from mlframe.feature_selection.filters._safe_scale import guarded_scale
+from mlframe.utils.log_throttle import log_throttle
+from mlframe.utils.numeric_floors import ROBUST_SCALE_FLOOR
+
+from ._abs_corr_tiled_gpu import MIN_COLUMNS, abs_corr_tiled
+from ._fe_gpu_batch._devices import crit_float_dtype
 from ._gpu_resident_basis_kernel_src import (  # noqa: F401 - kernel sources moved to the sibling module; re-exported here for the existing importers
-    _CLENSHAW_SRC,
-    _CLENSHAW_FWD_SRC,
-    _ROBUST_SCALE_COMBINE_SRC,
-    _HEAVY_TAIL_STATS_TILED_SRC,
-    _BASIS_PREPROCESS_SRC,
     _BASIS_PREPROCESS_NR_SRC,
+    _BASIS_PREPROCESS_SRC,
+    _CLENSHAW_FWD_SRC,
+    _CLENSHAW_SRC,
     _COL_MEANSTD_TILED_SRC,
     _COL_MINMAX_TILED_SRC,
+    _HEAVY_TAIL_STATS_TILED_SRC,
+    _ROBUST_SCALE_COMBINE_SRC,
 )
+from .hermite_fe.shared import NONPOLY_BASES, nonpoly_block_gpu
 
 # --- GPU port of the per-operand PRE-WARP apply (phase R1) ----------------------------------------------
 # Mirrors hermite_fe.apply_operand_prewarp so the operand-table mirror can BUILD a prewarp operand column on
@@ -257,11 +256,11 @@ def _gpu_robust_scale(cp, xf, med):
     """cupy mirror of _hermite_robust._robust_scale: 1.4826*MAD, IQR/1.349 fallback, 0.0 if degenerate."""
     mad = float(device_median(cp.abs(xf - med)))
     scale = 1.4826 * mad
-    if scale > 1e-12:
+    if scale > ROBUST_SCALE_FLOOR:
         return scale
     q25, q75 = (float(v) for v in device_percentile(xf, cp.asarray([25.0, 75.0])))
     iqr_scale = (q75 - q25) / 1.349
-    return iqr_scale if iqr_scale > 1e-12 else 0.0
+    return iqr_scale if iqr_scale > ROBUST_SCALE_FLOOR else 0.0
 
 
 def _gpu_detect_heavy_tail(cp, xf):
@@ -270,7 +269,7 @@ def _gpu_detect_heavy_tail(cp, xf):
         return False
     med = float(device_median(xf))
     scale = _gpu_robust_scale(cp, xf, med)
-    if scale <= 1e-12:
+    if scale <= ROBUST_SCALE_FLOOR:
         return False
     dev = cp.abs(xf - med)
     thr = _GPU_ROBUST_AXIS_OUTER_K * scale
@@ -286,7 +285,7 @@ def _gpu_detect_heavy_tail(cp, xf):
 def _gpu_robust_lo_hi(cp, x, xf, med):
     """Robust ``[lo, hi]`` bounds around the median for basis-domain rescaling; falls back to ``[min, max]`` when the robust scale collapses to near-zero."""
     scale = _gpu_robust_scale(cp, xf, med)
-    if scale <= 1e-12:
+    if scale <= ROBUST_SCALE_FLOOR:
         return float(cp.min(xf)), float(cp.max(xf))
     return med - _GPU_ROBUST_AXIS_K * scale, med + _GPU_ROBUST_AXIS_K * scale
 
@@ -390,12 +389,12 @@ def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
                      "robust-scale RawKernel failed, falling back to the cupy chain: %s", e)
         scale = 1.4826 * mad
         iqr = (q75 - q25) / 1.349
-        return cp.where(scale > 1e-12, scale, cp.where(iqr > 1e-12, iqr, 0.0))
+        return cp.where(scale > ROBUST_SCALE_FLOOR, scale, cp.where(iqr > ROBUST_SCALE_FLOOR, iqr, 0.0))
 
 
 def _gpu_robust_lo_hi_batched(cp, M, med, scale):
     """Per-column robust ``[lo, hi]`` bounds around ``med``; columns with a degenerate (near-zero) scale fall back to their raw ``[min, max]``."""
-    deg = scale <= 1e-12
+    deg = scale <= ROBUST_SCALE_FLOOR
     lo = cp.where(deg, M.min(axis=0), med - _GPU_ROBUST_AXIS_K * scale)
     hi = cp.where(deg, M.max(axis=0), med + _GPU_ROBUST_AXIS_K * scale)
     return lo, hi
@@ -464,7 +463,7 @@ def _gpu_detect_heavy_tail_batched(cp, M):
         bulk_edge = cp.where(outer, -cp.inf, dev).max(axis=0)
         outer_min = cp.where(outer, dev, cp.inf).min(axis=0)
         gap_ok = (outer_min / cp.maximum(bulk_edge, 1e-12)) >= _GPU_ROBUST_AXIS_GAP
-        return (scale > 1e-12) & (n_outer > 0) & (n_outer <= _GPU_ROBUST_AXIS_MAX_FRAC * n) & gap_ok
+        return (scale > ROBUST_SCALE_FLOOR) & (n_outer > 0) & (n_outer <= _GPU_ROBUST_AXIS_MAX_FRAC * n) & gap_ok
 
 
 _BASIS_PREPROCESS_KERNELS: dict = {}
@@ -536,9 +535,12 @@ def _centred_block(cp, M, out_dtype):
     """``(M - column mean)`` of the ``(n, g)`` block ``M`` with the mean taken and subtracted in double and the result written as ``out_dtype``: one reduction and one elementwise launch, and no
     double-precision copy of the block (the earlier form made one, centred it and narrowed it in four launches)."""
     key = (str(M.dtype), str(np.dtype(out_dtype)))
-    kern = _CENTRE_KERNELS.get(key)
-    if kern is None:
-        kern = _CENTRE_KERNELS.setdefault(key, cp.ElementwiseKernel("T x, float64 m", "O y", "y = (O)((double)x - m)", "basis_centre_block"))
+    with _KERNEL_CACHE_LOCK:
+        kern = _CENTRE_KERNELS.get(key)
+        if kern is None:
+            # Intentional float64: the centring mean is a double accumulator; dtype dispatch
+            kern = _CENTRE_KERNELS.setdefault(key, cp.ElementwiseKernel("T x, float64 m", "O y", "y = (O)((double)x - m)", "basis_centre_block"))
+    # Intentional float64: the centring mean is a double accumulator; dtype dispatch
     mean = _col_moments(cp, cp.ascontiguousarray(M))[0] if _col_moments_fused_on() and M.dtype in (cp.float32, cp.float64) else M.mean(axis=0, dtype=cp.float64)
     return kern(M, mean[None, :], cp.empty(M.shape, dtype=out_dtype))
 
@@ -767,7 +769,7 @@ def _centred_target(cp, y_cont, work_dtype):
     syy = (yc * yc).sum()
     with _TARGET_MOMENTS_LOCK:
         if len(_TARGET_MOMENTS) >= 4:
-            _TARGET_MOMENTS.pop(next(iter(_TARGET_MOMENTS)))
+            _TARGET_MOMENTS.pop(next(iter(_TARGET_MOMENTS)))  # evict-ok: a miss recomputes the centred target from y_cont
         _TARGET_MOMENTS[key] = (y_cont, yc, syy)
     return yc, syy
 

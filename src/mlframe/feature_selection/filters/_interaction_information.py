@@ -257,6 +257,17 @@ def pooled_pair_ii_null_floor(
         row_b = np.array([row_of[int(b)] for b in pb], dtype=np.int64)
         from mlframe._numba_parallel_guard import parallel_kernel_entry
 
+        from ._interaction_information_ktc import null_maxes_prefer_device, null_pair_ii_maxes_auto
+
+        if null_maxes_prefer_device(n):
+            # every shuffle scored in two launches (``_interaction_information_null_gpu``); the shuffles are drawn in the same sequence as the loop below
+            ys = np.empty((int(n_permutations), n), dtype=np.int32)
+            y32 = y0.astype(np.int32)
+            for s in range(int(n_permutations)):
+                rng.shuffle(y32)
+                ys[s] = y32
+            maxes = null_pair_ii_maxes_auto(ys.T, codes, nb_col, row_a, row_b, k_y, bool(miller_madow))
+            return float(np.quantile(maxes, float(quantile)))
         for s in range(int(n_permutations)):
             rng.shuffle(y_perm)
             with parallel_kernel_entry():

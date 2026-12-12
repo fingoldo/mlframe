@@ -487,6 +487,38 @@ def test_no_lock_held_across_io():
 # Accepted check-then-act sites: a cache read, an unlocked compute, then a locked write. A concurrent miss computes the same
 # pure value twice, which is the cost of not holding the lock across the compute. Each entry is (file suffix, function name).
 _CHECK_THEN_ACT_EXEMPT: dict[tuple[str, str], str] = {
+    ("filters/_fe_resident_operands.py", "resident_code_operand"): (
+        "upload memo of candidate bin codes keyed by (role, id) and checked against the array itself and a content probe; the probe, range scan and upload run "
+        "outside the lock (holding it there queued the FE stages: 194 s instead of 90 s at 100000 x 500). Two threads that miss upload equal codes and the "
+        "second store replaces an equal entry; a race costs one repeated upload, never a different result."
+    ),
+    ("_feature_engineering_pairs/_pairs_gates.py", "permutation_mi_bias"): (
+        "permutation MI bias memo keyed by the bytes of both code arrays, reps and seed: deterministic memo: the lookup and the store each take the lock, and "
+        "the value is computed outside it so concurrent FE stages do not queue behind one computation; two threads that miss on the same key both compute the "
+        "same value and the second store replaces an equal entry, so a race costs one repeated computation, never a different result."
+    ),
+    ("filters/_gpu_resident_basis.py", "_centred_target"): (
+        "centred-target memo keyed by the device pointer, shape and dtypes and checked against the target array itself: deterministic memo: the lookup and the "
+        "store each take the lock, and the value is computed outside it so concurrent FE stages do not queue behind one computation; two threads that miss on "
+        "the same key both compute the same value and the second store replaces an equal entry, so a race costs one repeated computation, never a different "
+        "result."
+    ),
+    ("filters/_orthogonal_hsic_fe.py", "_hsic_y_side_prep"): (
+        "HSIC y-side memo keyed by the estimator, sample geometry, seed and sampled target bytes: deterministic memo: the lookup and the store each take the "
+        "lock, and the value is computed outside it so concurrent FE stages do not queue behind one computation; two threads that miss on the same key both "
+        "compute the same value and the second store replaces an equal entry, so a race costs one repeated computation, never a different result."
+    ),
+    ("filters/_permutation_mi_direct_paths.py", "_target_classes"): (
+        "target-class memo keyed by the matrix address, target columns, bins and dtype and checked against a weak reference to the matrix and a content probe: "
+        "deterministic memo: the lookup and the store each take the lock, and the value is computed outside it so concurrent FE stages do not queue behind one "
+        "computation; two threads that miss on the same key both compute the same value and the second store replaces an equal entry, so a race costs one "
+        "repeated computation, never a different result."
+    ),
+    ("filters/_plugin_mi_numpy_twin.py", "quantile_bin_numpy"): (
+        "quantile-bin memo keyed by a BLAKE2 digest of the column bytes, n_bins, dtype and length: deterministic memo: the lookup and the store each take the "
+        "lock, and the value is computed outside it so concurrent FE stages do not queue behind one computation; two threads that miss on the same key both "
+        "compute the same value and the second store replaces an equal entry, so a race costs one repeated computation, never a different result."
+    ),
     ("filters/_mi_greedy_cmi_chunks.py", "_batched_cmi_in_chunks"): (
         "the chunk width that fitted last time is a starting HINT: the lookup and the later store each take the lock, and a concurrent call that stores a different width only changes where the next "
         "attempt starts, because every attempt halves on an out-of-memory error until it fits; no result depends on which width was stored."

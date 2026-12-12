@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import logging
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 import numpy as np
 
@@ -511,6 +511,64 @@ def _null_maxima_device(raw_X_seed: pd.DataFrame, quad_eng: pd.DataFrame, perms:
     return [float(np.max(row[four_leg])) for row in mi]
 
 
+def _quadruplet_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequence[str]], uni_scores: pd.DataFrame, seed_k: int, nbins: int) -> list:
+    """The raw source columns of the quadruplet seed pool (fewer than 4 when the frame has fewer numeric columns).
+
+    Same caveat as Layer 56: on pure 4-way XOR every leg has zero univariate MI to y, so a raw-MI top-k cut would drop signal legs.
+    When the caller explicitly passes ``cols``, respect that order; only fall back to raw-MI ranking when ``cols=None``.
+    """
+    raw_cols_all = [c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
+    if len(raw_cols_all) < 4:
+        return []
+    if cols is not None:
+        return list(raw_cols_all[: int(seed_k)])
+    # Stage 1 (hybrid_orth_mi_fe) already ran a full raw-column MI batch internally and surfaced it per-source in
+    # uni_scores["baseline_mi"] (same y coercion, same raw-column universe when cols=None) - reuse it instead of a second full
+    # _mi_classif_batch pass; only recompute for a raw column uni_scores doesn't cover (skipped source: all-NaN / int-as-cat /
+    # dedup'd), so the ranking stays exactly selection-equivalent to the old always-recompute path.
+    _baseline_map: dict = {}
+    if not uni_scores.empty:
+        _baseline_map = uni_scores.groupby("source_col")["baseline_mi"].first().to_dict()
+    _missing = [c for c in raw_cols_all if c not in _baseline_map]
+    if _missing:
+        from ._fe_usability_signal import _crit_np_dtype
+
+        y_arr = coerce_y_classif(y)
+        _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
+        # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a
+        # scope, shares this residual MI batch with sibling opt-in layers.
+        _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
+    raw_mi_arr = np.array([float(_baseline_map.get(c, 0.0)) for c in raw_cols_all])
+    order = np.argsort(-raw_mi_arr, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
+    return [raw_cols_all[i] for i in order[: int(seed_k)]]
+
+
+def _quadruplet_abs_floor(quad_scores: pd.DataFrame, uni_scores: pd.DataFrame, raw_X_seed: pd.DataFrame, quad_eng: pd.DataFrame, y: np.ndarray, *, min_abs_mi_frac: float, nbins: int, basis: str, null_n_perm: int, null_quantile: float) -> float:
+    """The absolute engineered-MI floor of the quadruplet stage: legacy fraction, noise-aware floors and the permutation-null floor.
+
+    Two-gate selection mirrors Layer 22 / 56. Quadruplet candidate counts are larger (O(seed_k^4 * deg^4)) so the
+    Bonferroni-scaled sigma threshold is correspondingly stricter.
+    """
+    max_raw_baseline = float(quad_scores["baseline_mi"].max()) if not quad_scores.empty else 0.0
+    if not uni_scores.empty:
+        max_raw_baseline = max(max_raw_baseline, float(uni_scores["baseline_mi"].max()))
+    max_quad_engineered = float(quad_scores["engineered_mi"].max()) if not quad_scores.empty else 0.0
+    legacy_floor = float(min_abs_mi_frac) * max(max_raw_baseline, max_quad_engineered)
+    _baselines = quad_scores["baseline_mi"].to_numpy() if not quad_scores.empty else np.array([])
+    n_cands = int(_baselines.size)
+    sigma_thresh = max(5.0, float(np.sqrt(2.0 * np.log(max(2.0, 2.0 * n_cands))) + 1.5))
+    noise_floor = _noise_aware_floor(_baselines, sigma_thresh)
+    _eng_mis = quad_scores["engineered_mi"].to_numpy() if not quad_scores.empty else np.array([])
+    eng_noise_floor = _noise_aware_floor(_eng_mis, sigma_thresh)
+    abs_floor = max(legacy_floor, noise_floor, eng_noise_floor)
+    if int(null_n_perm) > 0 and not quad_scores.empty:
+        abs_floor = max(
+            abs_floor,
+            _quadruplet_null_engineered_mi_floor(raw_X_seed, quad_eng, y, nbins=nbins, basis=basis, n_perm=int(null_n_perm), quantile=float(null_quantile)),
+        )
+    return abs_floor
+
+
 def hybrid_orth_mi_quadruplet_fe(
     X: pd.DataFrame,
     y: np.ndarray,
@@ -564,9 +622,6 @@ def hybrid_orth_mi_quadruplet_fe(
     (X_augmented, univariate_scores, quadruplet_scores)
     """
     # Stage 1: univariate hybrid (Layer 21).
-    from ._fe_usability_signal import _crit_np_dtype
-
-    _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); hoisted so _dt is bound on every branch
     X_aug_uni, uni_scores = hybrid_orth_mi_fe(
         X,
         y,
@@ -579,38 +634,7 @@ def hybrid_orth_mi_quadruplet_fe(
         nbins=nbins,
     )
 
-    # Build the quadruplet seed pool. Same caveat as Layer 56: on pure
-    # 4-way XOR every leg has zero univariate MI to y, so a raw-MI
-    # top-k cut would drop signal legs. When the caller explicitly
-    # passes ``cols``, respect that order; only fall back to raw-MI
-    # ranking when ``cols=None`` AND input width > seed_k.
-    raw_cols_all = [c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
-    seed_sources: list[str] = []
-    if len(raw_cols_all) >= 4:
-        if cols is not None:
-            seed_sources = list(raw_cols_all[: int(top_quadruplet_seed_k)])
-        else:
-            # Stage 1 (hybrid_orth_mi_fe, just above) already ran a full raw-column MI batch
-            # internally and surfaced it per-source in uni_scores["baseline_mi"] (same y coercion,
-            # same raw-column universe when cols=None) - reuse it instead of a second full
-            # _mi_classif_batch pass; only recompute for a raw column uni_scores doesn't cover
-            # (skipped source: all-NaN / int-as-cat / dedup'd), so the ranking stays exactly
-            # selection-equivalent to the old always-recompute path.
-            _baseline_map: dict = {}
-            if not uni_scores.empty:
-                _baseline_map = uni_scores.groupby("source_col")["baseline_mi"].first().to_dict()
-            _missing = [c for c in raw_cols_all if c not in _baseline_map]
-            if _missing:
-                y_arr = coerce_y_classif(y)
-                from ._fe_usability_signal import _crit_np_dtype
-
-                _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-                # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a
-                # scope, shares this residual MI batch with sibling opt-in layers.
-                _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
-            raw_mi_arr = np.array([float(_baseline_map.get(c, 0.0)) for c in raw_cols_all])
-            order = np.argsort(-raw_mi_arr, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
-            seed_sources = [raw_cols_all[i] for i in order[: int(top_quadruplet_seed_k)]]
+    seed_sources = _quadruplet_seed_sources(X, y, cols, uni_scores, top_quadruplet_seed_k, nbins)
 
     if len(seed_sources) < 4 or int(top_quadruplet_count) <= 0:
         return X_aug_uni, uni_scores, pd.DataFrame(columns=_QUADRUPLET_SCORE_EMPTY_COLS)
@@ -640,40 +664,10 @@ def hybrid_orth_mi_quadruplet_fe(
         basis=basis,
     )
 
-    # Two-gate selection mirrors Layer 22 / 56. Quadruplet candidate
-    # counts are larger (O(seed_k^4 * deg^4)) so the Bonferroni-scaled
-    # sigma threshold is correspondingly stricter.
-    max_raw_baseline = float(quad_scores["baseline_mi"].max()) if not quad_scores.empty else 0.0
-    if not uni_scores.empty:
-        max_raw_baseline = max(max_raw_baseline, float(uni_scores["baseline_mi"].max()))
-    max_quad_engineered = float(quad_scores["engineered_mi"].max()) if not quad_scores.empty else 0.0
-    legacy_floor = float(quadruplet_min_abs_mi_frac) * max(
-        max_raw_baseline,
-        max_quad_engineered,
+    abs_floor = _quadruplet_abs_floor(
+        quad_scores, uni_scores, raw_X_seed, quad_eng, y, min_abs_mi_frac=quadruplet_min_abs_mi_frac, nbins=nbins, basis=basis,
+        null_n_perm=quadruplet_null_n_perm, null_quantile=quadruplet_null_quantile,
     )
-    _baselines = quad_scores["baseline_mi"].to_numpy() if not quad_scores.empty else np.array([])
-    n_cands = int(_baselines.size)
-    sigma_thresh = max(
-        5.0,
-        float(np.sqrt(2.0 * np.log(max(2.0, 2.0 * n_cands))) + 1.5),
-    )
-    noise_floor = _noise_aware_floor(_baselines, sigma_thresh)
-    _eng_mis = quad_scores["engineered_mi"].to_numpy() if not quad_scores.empty else np.array([])
-    eng_noise_floor = _noise_aware_floor(_eng_mis, sigma_thresh)
-    abs_floor = max(legacy_floor, noise_floor, eng_noise_floor)
-    if int(quadruplet_null_n_perm) > 0 and not quad_scores.empty:
-        abs_floor = max(
-            abs_floor,
-            _quadruplet_null_engineered_mi_floor(
-                raw_X_seed,
-                quad_eng,
-                y,
-                nbins=nbins,
-                basis=basis,
-                n_perm=int(quadruplet_null_n_perm),
-                quantile=float(quadruplet_null_quantile),
-            ),
-        )
     qualified = quad_scores[(quad_scores["uplift"] >= float(quadruplet_min_uplift)) & (quad_scores["engineered_mi"] >= abs_floor)]
     winners = qualified.head(int(top_quadruplet_count))
     keep_quad = list(winners["engineered_col"])
@@ -689,6 +683,145 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
+
+
+def _quadruplet_cross_recipe(X: pd.DataFrame, name: str, legs: list, basis: str) -> Any:
+    """The replay recipe of a quadruplet cross column ``{i}*{j}*{k}*{l}__{code_a}{deg_a}_..._{code_d}{deg_d}``; None (logged) when its name does not parse."""
+    from ._orthogonal_quadruplet_fe_recipes import build_orth_quadruplet_cross_recipe
+
+    try:
+        suffix = name.rsplit("__", 1)[1]
+        parts = suffix.split("_")
+    except (ValueError, IndexError):
+        log_throttle(
+            logger,
+            "quadruplet_recipe_cannot_parse_suffix",
+            logging.WARNING,
+            "hybrid_orth_mi_quadruplet_fe_with_recipes: cannot parse " "suffix in %r; skipping recipe.",
+            name,
+        )
+        return None
+    if len(parts) != 4:
+        log_throttle(
+            logger,
+            "quadruplet_recipe_bad_parts_count",
+            logging.WARNING,
+            "hybrid_orth_mi_quadruplet_fe_with_recipes: expected 4 deg " "parts in %r; skipping recipe.",
+            name,
+        )
+        return None
+    basis_a, deg_a = parse_code_deg_with_basis(parts[0])
+    basis_b, deg_b = parse_code_deg_with_basis(parts[1])
+    basis_c, deg_c = parse_code_deg_with_basis(parts[2])
+    basis_d, deg_d = parse_code_deg_with_basis(parts[3])
+    if basis_a is None or basis_b is None or basis_c is None or basis_d is None or deg_a is None or deg_b is None or deg_c is None or deg_d is None:
+        log_throttle(
+            logger,
+            "quadruplet_recipe_cannot_parse_code_deg",
+            logging.WARNING,
+            "hybrid_orth_mi_quadruplet_fe_with_recipes: cannot parse " "code/deg from %r; skipping recipe.",
+            name,
+        )
+        return None
+    col_i, col_j, col_k, col_l = legs
+    # Value-construction (recovers the basis preprocess params for recipe replay): always
+    # double precision, matching the fresh-path's own dtype (see generate_quadruplet_cross_basis_features).
+    # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
+    x_i, x_j, x_k, x_l = (_filled_f64(X[c]) for c in (col_i, col_j, col_k, col_l))
+    if basis == "auto":
+        try:
+            basis_a = basis_route_by_moments(x_i)
+            basis_b = basis_route_by_moments(x_j)
+            basis_c = basis_route_by_moments(x_k)
+            basis_d = basis_route_by_moments(x_l)
+        except Exception as e:
+            log_throttle(
+                logger,
+                "quadruplet_recipe_basis_route_failed",
+                logging.WARNING,
+                "hybrid_orth_mi_quadruplet_fe_with_recipes: moment-based basis routing failed for %r (%s: %s); keeping the requested basis.",
+                name,
+                type(e).__name__,
+                e,
+            )
+    # REPLAY-FIDELITY FIX: freeze each leg's fit-time basis-preprocess params so
+    # transform() replays the basis axis byte-exactly (no slice-vs-full refit drift). Guarded.
+    _pp_a = _pp_b = _pp_c = _pp_d = None
+    try:
+        _, _pp_a = _evaluate_basis_column(x_i, basis_a, deg_a, return_params=True)
+        _, _pp_b = _evaluate_basis_column(x_j, basis_b, deg_b, return_params=True)
+        _, _pp_c = _evaluate_basis_column(x_k, basis_c, deg_c, return_params=True)
+        _, _pp_d = _evaluate_basis_column(x_l, basis_d, deg_d, return_params=True)
+    except Exception as e:
+        log_throttle(
+            logger,
+            "quadruplet_recipe_freeze_params_failed",
+            logging.WARNING,
+            "hybrid_orth_mi_quadruplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
+            name,
+            type(e).__name__,
+            e,
+        )
+    return build_orth_quadruplet_cross_recipe(
+        name=name,
+        src_a_name=col_i,
+        src_b_name=col_j,
+        src_c_name=col_k,
+        src_d_name=col_l,
+        basis_i=basis_a,
+        basis_j=basis_b,
+        basis_k=basis_c,
+        basis_l=basis_d,
+        deg_a=deg_a,
+        deg_b=deg_b,
+        deg_c=deg_c,
+        deg_d=deg_d,
+        preprocess_params_i=_pp_a,
+        preprocess_params_j=_pp_b,
+        preprocess_params_k=_pp_c,
+        preprocess_params_l=_pp_d,
+    )
+
+
+def _quadruplet_univariate_recipe(X: pd.DataFrame, name: str, legs: list) -> Any:
+    """The replay recipe of a univariate column ``{col}__{code}{degree}``; None (logged) when its name does not parse."""
+    from .engineered_recipes import build_orth_univariate_recipe
+
+    src = legs[0]
+    suffix = name.rsplit("__", 1)[1] if "__" in name else ""
+    chosen_basis, chosen_degree = parse_code_deg_with_basis(suffix)
+    if chosen_basis is None or chosen_degree is None:
+        log_throttle(
+            logger,
+            "quadruplet_recipe_cannot_parse_basis_degree",
+            logging.WARNING,
+            "hybrid_orth_mi_quadruplet_fe_with_recipes: cannot parse " "basis/degree from %r; skipping recipe.",
+            name,
+        )
+        return None
+    # REPLAY-FIDELITY FIX: freeze the fit-time basis-preprocess params.
+    _pp_u = None
+    try:
+        # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
+        _x_u = X[src].to_numpy(dtype=np.float64)  # value-construction: always float64, see above
+        _, _pp_u = _evaluate_basis_column(_x_u, chosen_basis, chosen_degree, return_params=True)
+    except Exception as e:
+        log_throttle(
+            logger,
+            "quadruplet_recipe_freeze_params_failed_univariate",
+            logging.WARNING,
+            "hybrid_orth_mi_quadruplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
+            src,
+            type(e).__name__,
+            e,
+        )
+    return build_orth_univariate_recipe(
+        name=name,
+        src_name=src,
+        basis=chosen_basis,
+        degree=chosen_degree,
+        preprocess_params=_pp_u,
+    )
 
 
 @fe_timed("quadruplet")
@@ -714,9 +847,6 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
     that ``MRMR.transform`` can replay each engineered column from X
     alone (no y).
     """
-    from .engineered_recipes import build_orth_univariate_recipe
-    from ._orthogonal_quadruplet_fe_recipes import build_orth_quadruplet_cross_recipe
-
     X_aug, uni_scores, quad_scores = hybrid_orth_mi_quadruplet_fe(
         X,
         y,
@@ -740,140 +870,9 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
         head = name.rsplit("__", 1)[0]
         legs = head.split("*")
         if len(legs) == 4:
-            # quadruplet cross: "{i}*{j}*{k}*{l}__{code_a}{deg_a}_{code_b}{deg_b}_{code_c}{deg_c}_{code_d}{deg_d}"
-            try:
-                suffix = name.rsplit("__", 1)[1]
-                parts = suffix.split("_")
-            except (ValueError, IndexError):
-                log_throttle(
-                    logger,
-                    "quadruplet_recipe_cannot_parse_suffix",
-                    logging.WARNING,
-                    "hybrid_orth_mi_quadruplet_fe_with_recipes: cannot parse " "suffix in %r; skipping recipe.",
-                    name,
-                )
-                continue
-            if len(parts) != 4:
-                log_throttle(
-                    logger,
-                    "quadruplet_recipe_bad_parts_count",
-                    logging.WARNING,
-                    "hybrid_orth_mi_quadruplet_fe_with_recipes: expected 4 deg " "parts in %r; skipping recipe.",
-                    name,
-                )
-                continue
-            basis_a, deg_a = parse_code_deg_with_basis(parts[0])
-            basis_b, deg_b = parse_code_deg_with_basis(parts[1])
-            basis_c, deg_c = parse_code_deg_with_basis(parts[2])
-            basis_d, deg_d = parse_code_deg_with_basis(parts[3])
-            if basis_a is None or basis_b is None or basis_c is None or basis_d is None or deg_a is None or deg_b is None or deg_c is None or deg_d is None:
-                log_throttle(
-                    logger,
-                    "quadruplet_recipe_cannot_parse_code_deg",
-                    logging.WARNING,
-                    "hybrid_orth_mi_quadruplet_fe_with_recipes: cannot parse " "code/deg from %r; skipping recipe.",
-                    name,
-                )
-                continue
-            col_i, col_j, col_k, col_l = legs
-            # Value-construction (recovers the basis preprocess params for recipe replay): always
-            # double precision, matching the fresh-path's own dtype (see generate_quadruplet_cross_basis_features).
-            # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
-            x_i, x_j, x_k, x_l = (_filled_f64(X[c]) for c in (col_i, col_j, col_k, col_l))
-            if basis == "auto":
-                try:
-                    basis_a = basis_route_by_moments(x_i)
-                    basis_b = basis_route_by_moments(x_j)
-                    basis_c = basis_route_by_moments(x_k)
-                    basis_d = basis_route_by_moments(x_l)
-                except Exception as e:
-                    log_throttle(
-                        logger,
-                        "quadruplet_recipe_basis_route_failed",
-                        logging.WARNING,
-                        "hybrid_orth_mi_quadruplet_fe_with_recipes: moment-based basis routing failed for %r (%s: %s); keeping the requested basis.",
-                        name,
-                        type(e).__name__,
-                        e,
-                    )
-            # REPLAY-FIDELITY FIX: freeze each leg's fit-time basis-preprocess params so
-            # transform() replays the basis axis byte-exactly (no slice-vs-full refit drift). Guarded.
-            _pp_a = _pp_b = _pp_c = _pp_d = None
-            try:
-                _, _pp_a = _evaluate_basis_column(x_i, basis_a, deg_a, return_params=True)
-                _, _pp_b = _evaluate_basis_column(x_j, basis_b, deg_b, return_params=True)
-                _, _pp_c = _evaluate_basis_column(x_k, basis_c, deg_c, return_params=True)
-                _, _pp_d = _evaluate_basis_column(x_l, basis_d, deg_d, return_params=True)
-            except Exception as e:
-                log_throttle(
-                    logger,
-                    "quadruplet_recipe_freeze_params_failed",
-                    logging.WARNING,
-                    "hybrid_orth_mi_quadruplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
-                    name,
-                    type(e).__name__,
-                    e,
-                )
-            recipes.append(
-                build_orth_quadruplet_cross_recipe(
-                    name=name,
-                    src_a_name=col_i,
-                    src_b_name=col_j,
-                    src_c_name=col_k,
-                    src_d_name=col_l,
-                    basis_i=basis_a,
-                    basis_j=basis_b,
-                    basis_k=basis_c,
-                    basis_l=basis_d,
-                    deg_a=deg_a,
-                    deg_b=deg_b,
-                    deg_c=deg_c,
-                    deg_d=deg_d,
-                    preprocess_params_i=_pp_a,
-                    preprocess_params_j=_pp_b,
-                    preprocess_params_k=_pp_c,
-                    preprocess_params_l=_pp_d,
-                )
-            )
+            recipe = _quadruplet_cross_recipe(X, name, legs, basis)
         elif len(legs) == 1:
-            # univariate: "{col}__{code}{degree}"
-            src = legs[0]
-            suffix = name.rsplit("__", 1)[1] if "__" in name else ""
-            chosen_basis, chosen_degree = parse_code_deg_with_basis(suffix)
-            if chosen_basis is None or chosen_degree is None:
-                log_throttle(
-                    logger,
-                    "quadruplet_recipe_cannot_parse_basis_degree",
-                    logging.WARNING,
-                    "hybrid_orth_mi_quadruplet_fe_with_recipes: cannot parse " "basis/degree from %r; skipping recipe.",
-                    name,
-                )
-                continue
-            # REPLAY-FIDELITY FIX: freeze the fit-time basis-preprocess params.
-            _pp_u = None
-            try:
-                # Intentional float64: value construction is always f64 by design (matches the fresh-path dtype)
-                _x_u = X[src].to_numpy(dtype=np.float64)  # value-construction: always float64, see above
-                _, _pp_u = _evaluate_basis_column(_x_u, chosen_basis, chosen_degree, return_params=True)
-            except Exception as e:
-                log_throttle(
-                    logger,
-                    "quadruplet_recipe_freeze_params_failed_univariate",
-                    logging.WARNING,
-                    "hybrid_orth_mi_quadruplet_fe_with_recipes: could not freeze fit-time basis-preprocess params for %r (%s: %s); the recipe will refit the axis at replay.",
-                    src,
-                    type(e).__name__,
-                    e,
-                )
-            recipes.append(
-                build_orth_univariate_recipe(
-                    name=name,
-                    src_name=src,
-                    basis=chosen_basis,
-                    degree=chosen_degree,
-                    preprocess_params=_pp_u,
-                )
-            )
+            recipe = _quadruplet_univariate_recipe(X, name, legs)
         else:
             log_throttle(
                 logger,
@@ -884,4 +883,6 @@ def hybrid_orth_mi_quadruplet_fe_with_recipes(
                 legs,
             )
             continue
+        if recipe is not None:
+            recipes.append(recipe)
     return X_aug, uni_scores, quad_scores, recipes

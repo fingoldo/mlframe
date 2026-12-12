@@ -17,6 +17,19 @@ from ._ktc_fallback import host_device_sweep, rows_fallback
 logger = logging.getLogger(__name__)
 
 
+def host_readback_variant(load_twin: Callable[[], Callable], stack: Callable[[tuple], Any]) -> Callable[[Any], Any]:
+    """The host variant of a device-resident sweep: reads a device block back, runs the host twin ``load_twin()`` on it and stacks its results with ``stack`` (the comparable
+    form the device variants return). ``load_twin`` is called per run so the twin's module is imported only when the sweep runs."""
+
+    def run(M: Any) -> Any:
+        """The host twin of ``M`` (a device block is read back first), stacked."""
+        a = M.get() if hasattr(M, "get") else np.asarray(M)
+        return stack(load_twin()(a))
+
+    run.__name__ = "host"
+    return run
+
+
 def column_entry(
     module_name: str,
     kernel_name: str,

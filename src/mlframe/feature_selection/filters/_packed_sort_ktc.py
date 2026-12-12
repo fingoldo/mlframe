@@ -14,6 +14,7 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_LENGTHS = [1_000, 15_000, 50_000, 100_000, 200_000]
 _SWEEP_VECTORS = [1, 2, 4, 16, 128, 512]
 _MAX_ELEMENTS = 33_554_432  # the sweep skips cells above this many elements (128 MB of float32): no cell may exhaust a small card
@@ -36,13 +37,6 @@ def _sweep_inputs(dims: dict) -> tuple:
     return (cp.asarray(np.round(rng.random((count, length)) * (length / 4.0)).astype(np.float32)),)
 
 
-def _cupy_variant(x):
-    """cupy's argsort along the last axis, read back for the comparison."""
-    import cupy as cp
-
-    return cp.asnumpy(cp.argsort(x, axis=-1))
-
-
 def _packed_variant(x):
     """The packed-key argsort of the same matrix."""
     import cupy as cp
@@ -57,19 +51,9 @@ def _packed_variant(x):
 
 def _run_sweep() -> list:
     """Time cupy and the packed sort over the length x vectors grid; the packed order must equal cupy's exactly."""
-    from pyutilz.dev.benchmarking import sweep_backend_grid
+    from ._sort_backend_ktc import sort_sweep
 
-    return list(
-        sweep_backend_grid(
-            {"cupy": _cupy_variant, "packed": _packed_variant},
-            {"vector_length": list(_SWEEP_LENGTHS), "n_vectors": list(_SWEEP_VECTORS)},
-            _sweep_inputs,
-            reference="cupy",
-            repeats=3,
-            equiv_rtol=0.0,
-            equiv_atol=0.0,
-        )
-    )
+    return sort_sweep("packed", _packed_variant, _sweep_inputs, _SWEEP_LENGTHS, _SWEEP_VECTORS)
 
 
 try:

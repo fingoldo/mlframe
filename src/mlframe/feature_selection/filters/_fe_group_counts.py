@@ -124,7 +124,8 @@ def fe_step_of(mrmr_self: Any) -> "dict[str, int]":
     for name, st in steps.items():
         try:
             key = simplify_fe_name(name)
-        except Exception:  # a name the simplifier cannot parse keeps its recorded form only
+        except Exception as exc:  # a name the simplifier cannot parse keeps its recorded form only
+            logger.debug("simplify_fe_name could not parse %r (%s: %s)", name, type(exc).__name__, exc)
             continue
         if key not in out or st < out[key]:
             out[key] = st

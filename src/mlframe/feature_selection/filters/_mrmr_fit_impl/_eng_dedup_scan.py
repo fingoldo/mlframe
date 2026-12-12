@@ -114,15 +114,15 @@ class _RankRowBuffer:
 _PRE_RANK_MAX_BYTES = 512 * 1024 * 1024  # the ranks of all fully finite candidates are held until the scan reaches them (it keeps them anyway); more than this are ranked one by one
 
 
-def _precompute_full_ranks(X: pd.DataFrame, scan_order: list, fourier_keep: set) -> "dict[str, np.ndarray]":
-    """Average ranks of every fully finite, non-constant candidate column, computed together by one parallel kernel (the scan ranked them one at a time with pandas, 2.2 s of a 100000-row fit)."""
+def _pre_rank_columns(X: pd.DataFrame, scan_order: list, fourier_keep: set) -> "tuple[list, list]":
+    """``(names, arrays)`` of the fully finite, non-constant candidate columns that are ranked together before the scan (empty when fewer than two qualify)."""
     n = len(X)
     if n < 8 or len(scan_order) < 4:
-        return {}
+        return [], []
     # the batch obeys the rank-buffer byte budget (a column over it is ranked one by one when the scan reaches it), so no allocation here exceeds what the scan itself may hold
     max_cols = min(int(_PRE_RANK_MAX_BYTES), int(_RANK_BUF_MAX_BYTES)) // (8 * n)
     if max_cols < 2:
-        return {}
+        return [], []
     names: list = []
     arrays = []
     for c in scan_order:
@@ -139,11 +139,19 @@ def _precompute_full_ranks(X: pd.DataFrame, scan_order: list, fourier_keep: set)
         if len(names) >= max_cols:
             break
     if len(names) < 2:
-        return {}
-    from .._eng_dedup_batch_corr_ktc import average_ranks_auto
+        return [], []
+    return names, arrays
 
-    ranks = average_ranks_auto(arrays)
-    return {c: ranks[i] for i, c in enumerate(names)}
+
+def _precompute_rank_table(X: pd.DataFrame, scan_order: list, fourier_keep: set) -> "tuple[np.ndarray | None, dict]":
+    """``(table, position)``: the |Spearman rho| of every pair of the pre-ranked candidates (``_eng_dedup_rank_table_gpu``) and each one's row in it; ``(None, {})`` when fewer than
+    two qualify. The scan reads a pair of two such columns from the table instead of correlating the candidate with every kept rank row, a host pass of ``kept x n`` per candidate."""
+    names, arrays = _pre_rank_columns(X, scan_order, fourier_keep)
+    if not names:
+        return None, {}
+    from .._eng_dedup_rank_table_ktc import rank_abs_corr_table_auto
+
+    return rank_abs_corr_table_auto(arrays), {c: i for i, c in enumerate(names)}
 
 
 def _column_1d(X: pd.DataFrame, name: str) -> pd.Series:
@@ -197,7 +205,7 @@ def scan_engineered_duplicates(
 
     _eng_fully_finite: dict[str, bool] = {}
     _scan_order = _strongest_first_order(_eng_cols_appended, _eng_dedup_prefer)
-    _pre_ranks = _precompute_full_ranks(X, _scan_order, _adaptive_fourier_keep)
+    _table, _table_pos = _precompute_rank_table(X, _scan_order, _adaptive_fourier_keep)
     _orders = _CandidateOrderPrefetch(X, _scan_order)
     for _c in _scan_order:
         if _c in _eng_drop:
@@ -229,20 +237,24 @@ def scan_engineered_duplicates(
         # the perfect linear case (e.g. x^2 vs x^2-1); Spearman at 0.99
         # catches the full monotone-equivalent family that MRMR's
         # downstream gate cannot distinguish.
-        # Full-column ranks of the candidate, cached (reused below when a pair is fully finite).
-        _ranks_c = _pre_ranks.pop(_c, None)
-        if _ranks_c is None:
-            _ranks_c = pd.Series(_arr_c).rank(method="average").to_numpy()
-        _eng_ranks[_c] = _ranks_c
         _colliding_kept: list[str] = []
+        _fast_kept_set: set = set()
+        # a pre-ranked candidate reads its pairs with every pre-ranked kept column from the |Spearman| table
+        _i_c = _table_pos.get(_c)
+        if _i_c is not None:
+            _table_hits(_table, _i_c, _table_pos, _eng_keep, _fast_kept_set, _colliding_kept)
+        # Full-column ranks of the candidate, cached: they are read only for a fully finite pair, and a table candidate needs them only for a fully finite kept column outside the table.
+        _ranks_c = None
+        if _eng_fully_finite[_c] and (_i_c is None or any(_eng_fully_finite.get(_k, False) and _k not in _fast_kept_set for _k in _eng_keep)):
+            _ranks_c = _full_ranks(_arr_c)
+            _eng_ranks[_c] = _ranks_c
         # BATCHED FAST PATH: the ``_mask.all()`` fast-path condition below can only ever
         # be True when BOTH the candidate and the kept column are fully finite - so when the candidate
         # itself is fully finite, every currently-kept column that is ALSO fully finite (and hence
         # already has a row in the append-only rank buffer) can be compared in ONE batched+parallel
         # call instead of one ``np.corrcoef`` call per kept column. Kept columns with any NaN (rare
         # per this loop's own comment) fall through to the unchanged per-pair path below, unaffected.
-        _fast_kept_set: set = set()
-        if _eng_fully_finite[_c] and _arr_c.shape[0] >= 8 and _rank_rows.used > 0 and _rank_rows.matrix is not None:
+        if _i_c is None and _eng_fully_finite[_c] and _arr_c.shape[0] >= 8 and _rank_rows.used > 0 and _rank_rows.matrix is not None:
             _active_mask = np.zeros(_rank_rows.used, dtype=np.bool_)
             _row_to_kc: dict[int, str] = {}
             _collect_kept_engineered_rows(_eng_keep, _eng_row_of, _active_mask, _row_to_kc)
@@ -261,14 +273,14 @@ def scan_engineered_duplicates(
                     _eng_arrs.pop(_kept_col, None)
                 _eng_keep.append(_c)
                 _eng_arrs[_c] = _arr_c
-                if _eng_fully_finite[_c]:
+                if _eng_fully_finite[_c] and _ranks_c is not None and _i_c is None:
                     _row_c = _rank_rows.store(_ranks_c)
                     if _row_c is not None:
                         _eng_row_of[_c] = _row_c
         else:
             _eng_keep.append(_c)
             _eng_arrs[_c] = _arr_c
-            if _eng_fully_finite[_c]:
+            if _eng_fully_finite[_c] and _ranks_c is not None and _i_c is None:
                 _row_c = _rank_rows.store(_ranks_c)
                 if _row_c is not None:
                     _eng_row_of[_c] = _row_c
@@ -370,7 +382,7 @@ def _pair_collisions(_colliding_kept, _eng_keep, _fast_kept_set, _arr_c, _fin_c,
         _ranks_a = _ranks_c
         _ranks_b = _eng_ranks.get(_kept_col)
         if _ranks_b is None:
-            _ranks_b = pd.Series(_arr_k).rank(method="average").to_numpy()
+            _ranks_b = _full_ranks(_arr_k)
             _eng_ranks[_kept_col] = _ranks_b
         if _ranks_a.std() <= 1e-12 or _ranks_b.std() <= 1e-12:
             continue
@@ -385,6 +397,25 @@ def _pair_collisions(_colliding_kept, _eng_keep, _fast_kept_set, _arr_c, _fin_c,
             _collides = _kept_col in _masked_hit
         if _collides:
             _colliding_kept.append(_kept_col)
+
+
+def _full_ranks(arr: np.ndarray) -> np.ndarray:
+    """Average 1-based ranks of the fully finite column ``arr`` (pandas' ``rank(method="average")``) from the batched ranking entry, on the side its cache picks."""
+    from .._eng_dedup_batch_corr_ktc import average_ranks_auto
+
+    return average_ranks_auto([np.ascontiguousarray(arr)])[0]
+
+
+def _table_hits(table, i_c, table_pos, eng_keep, fast_kept_set, colliding_kept):
+    """Decide the candidate in row ``i_c`` of the |Spearman| table against every kept column the table holds: each is marked decided, and the colliding ones (|rho| >= 0.99) are appended."""
+    row = table[i_c]
+    for kc in eng_keep:
+        j = table_pos.get(kc)
+        if j is None:
+            continue
+        fast_kept_set.add(kc)
+        if row[j] >= 0.99:
+            colliding_kept.append(kc)
 
 
 def _collect_kept_engineered_rows(_eng_keep, _eng_row_of, _active_mask, _row_to_kc):

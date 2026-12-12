@@ -16,6 +16,8 @@ import weakref
 from typing import Any, Callable, Sequence
 
 import numpy as np
+from pyutilz.performance.gpu_hw_launch import block_size_for
+
 from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
@@ -185,13 +187,13 @@ __device__ __forceinline__ void elementwise_cells_rows(const T* __restrict__ M, 
         out[e] = r;
     }
 }
-extern "C" __global__ void elementwise_cells_rows_f32(const float* M, const long long n, const int* src, const int* kind, const double* arg, const int k, float* out)
+extern "C" __global__ void elementwise_cells_rows_f32(const float* M, const long long n, const int* src, const int* kind, const double* arg, const int k, float* out)  // dtype-ok: arg is the double spec array built here
 { elementwise_cells_rows<float>(M, n, src, kind, arg, k, out); }
-extern "C" __global__ void elementwise_cells_rows_f64(const double* M, const long long n, const int* src, const int* kind, const double* arg, const int k, double* out)
+extern "C" __global__ void elementwise_cells_rows_f64(const double* M, const long long n, const int* src, const int* kind, const double* arg, const int k, double* out)  // dtype-ok: launched only for a double matrix; arg is the double spec array
 { elementwise_cells_rows<double>(M, n, src, kind, arg, k, out); }
-extern "C" __global__ void elementwise_cells_f32(const float* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, float* out, const int w)
+extern "C" __global__ void elementwise_cells_f32(const float* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, float* out, const int w)  // dtype-ok: arg is the double spec array built here
 { elementwise_cells<float>(M, n, ns, src, kind, arg, dst, k, out, w); }
-extern "C" __global__ void elementwise_cells_f64(const double* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, double* out, const int w)
+extern "C" __global__ void elementwise_cells_f64(const double* M, const long long n, const int ns, const int* src, const int* kind, const double* arg, const int* dst, const int k, double* out, const int w)  // dtype-ok: launched only for a double matrix; arg is the double spec array
 { elementwise_cells<double>(M, n, ns, src, kind, arg, dst, k, out, w); }
 """
 
@@ -216,6 +218,7 @@ def _build_elementwise_fused(cp: Any, raw_frame: Any, specs: "list[tuple[str, st
     from ._fe_frame_device_store import frame_matrix
 
     dt = np.dtype(dtype)
+    # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
     if dt not in (np.dtype(np.float32), np.dtype(np.float64)) or out.dtype != dt or not out.flags.c_contiguous:
         return _build_elementwise(cp, raw_frame, specs, out, dtype)
     kernel = _elementwise_module().get(cp).get_function("elementwise_cells_f32" if dt == np.float32 else "elementwise_cells_f64")
@@ -231,10 +234,11 @@ def _build_elementwise_fused(cp: Any, raw_frame: Any, specs: "list[tuple[str, st
         where = {s: i for i, s in enumerate(chunk)}
         js = [j for j in todo if specs[j][0] in where]
         # the rounding step goes in as the criterion-dtype value the host divides by; the digit scale is the double 10.0 ** k the host multiplies by
+        # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
         args = np.array([float(dt.type(specs[j][2])) if specs[j][1] == "round" else 10.0 ** int(specs[j][2]) for j in js], dtype=np.float64)
         meta = cp.asarray(np.array([[where[specs[j][0]] for j in js], [0 if specs[j][1] == "round" else 1 for j in js], js], dtype=np.int32))
         k = len(js)
-        threads = 256
+        threads = block_size_for(kernel, work_items=n * k)
         blocks = int(min(65535, max(1, (n * k + threads - 1) // threads)))
         kernel((blocks,), (threads,), (M, np.int64(n), np.int32(M.shape[1]), meta[0], meta[1], cp.asarray(args), meta[2], np.int32(k), out, np.int32(w)))
         del M
@@ -244,10 +248,12 @@ def _build_elementwise_fused(cp: Any, raw_frame: Any, specs: "list[tuple[str, st
 def elementwise_cells_rows(cp: Any, raw_frame: Any, specs: "list[tuple[str, str, Any]]", dtype: Any) -> Any:
     """The ``(len(specs), n)`` device matrix of rounding and digit cells (every spec of kind ``"round"`` or ``"digit"``), row ``t`` being cell ``specs[t]``: the arithmetic of
     :func:`_build_elementwise_fused`, read from the stored raw columns as ``(sources, rows)`` and written cell row by cell row, so both sides are coalesced and the result copied to the host is the
-    column-major ``(n, len(specs))`` matrix as it stands. ``None`` when a raw column is not stored, a spec is not elementwise or the dtype is not float32 / float64."""
+    column-major ``(n, len(specs))`` matrix as it stands. ``None`` when a raw column is not stored, a spec is not elementwise or the dtype is not float32 / double.
+    """
     from ._fe_frame_device_store import frame_matrix
 
     dt = np.dtype(dtype)
+    # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
     if dt not in (np.dtype(np.float32), np.dtype(np.float64)) or any(k not in _ELEMENTWISE for _s, k, _a in specs):
         return None
     sources = list(dict.fromkeys(s for s, _k, _a in specs))
@@ -256,12 +262,13 @@ def elementwise_cells_rows(cp: Any, raw_frame: Any, specs: "list[tuple[str, str,
         return None
     M = cp.ascontiguousarray(M)
     where = {s: i for i, s in enumerate(sources)}
+    # Intentional float64: dtype dispatch; the per-spec args go to the kernel as double
     args = np.array([float(dt.type(a)) if k == "round" else 10.0 ** int(a) for _s, k, a in specs], dtype=np.float64)
     meta = cp.asarray(np.array([[where[s] for s, _k, _a in specs], [0 if k == "round" else 1 for _s, k, _a in specs]], dtype=np.int32))
     n, k = int(M.shape[1]), len(specs)
     out = cp.empty((k, n), dtype=dt)
     kernel = _elementwise_module().get(cp).get_function("elementwise_cells_rows_f32" if dt == np.float32 else "elementwise_cells_rows_f64")
-    threads = 256
+    threads = block_size_for(kernel, work_items=n * k)
     blocks = int(min(65535, max(1, (n * k + threads - 1) // threads)))
     kernel((blocks,), (threads,), (M, np.int64(n), meta[0], meta[1], cp.asarray(args), np.int32(k), out))
     return out

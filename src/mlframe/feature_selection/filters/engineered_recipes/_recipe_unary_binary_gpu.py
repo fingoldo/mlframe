@@ -25,7 +25,7 @@ try/except logs debug + falls back. NEVER calls
 
 from __future__ import annotations
 
-from .._device_power import small_power
+from .._device_power import nan_sign, small_power
 from .._twin_launch import threads_for
 import logging
 from typing import Any, Optional
@@ -117,7 +117,6 @@ def _vram_f32() -> bool:
 
 _GPU_UNARY_CUPY_FN = {
     "abs": "abs",
-    "sign": "sign",
     "rint": "rint",
     "cbrt": "cbrt",
     "exp": "exp",
@@ -147,6 +146,8 @@ def _gpu_unary(cp, name: str, x, recipe: EngineeredRecipe, side: str):
         return small_power(cp, x, 3)
     if name == "sqrt":
         return cp.sqrt(cp.abs(x))
+    if name == "sign":
+        return nan_sign(cp, x)
     if name in _GPU_UNARY_CUPY_FN:
         return getattr(cp, _GPU_UNARY_CUPY_FN[name])(x)
     if name in _GPU_SAFE_POW_EXPONENT:
@@ -203,7 +204,7 @@ _GPU_BINARY_OPS = {
     "min": lambda cp, a, b: cp.minimum(a, b),
     "abs_diff": lambda cp, a, b: cp.abs(a - b),
     "hypot": lambda cp, a, b: cp.hypot(a, b),
-    "signed": lambda cp, a, b: cp.sign(a) * cp.abs(b),
+    "signed": lambda cp, a, b: nan_sign(cp, a) * cp.abs(b),
     "ratio_abs": lambda cp, a, b: a / (cp.abs(b) + 1.0),
     "pow": lambda cp, a, b: cp.power(a, b),
     "logaddexp": lambda cp, a, b: cp.logaddexp(a, b),

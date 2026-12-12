@@ -173,3 +173,42 @@ def test_resident_code_operand_remembers_the_same_array_and_sees_a_changed_one(m
     c = mod.resident_code_operand(codes, "memo_test")
     assert len(calls) == 2 and bool(cp.array_equal(c, cp.asarray(codes)))
     mod.clear_fe_resident_operands()
+
+
+def test_resident_code_operand_uploads_of_two_threads_overlap(monkeypatch):
+    """Two threads uploading different codes are inside the upload at the same time: the memo lock is not held across the probe, the scan and the upload.
+
+    Holding it there made every concurrent FE stage queue behind one upload (the 100000 x 500 fit went from 90 s to 194 s)."""
+    import threading
+
+    from mlframe.feature_selection.filters import _fe_resident_operands as mod
+
+    mod.clear_fe_resident_operands()
+    inside = threading.Barrier(2, timeout=10.0)
+    real = mod.resident_operand
+
+    def meeting(host, role, dtype=None):
+        """Wait for the other thread to be inside its upload too; a serialized upload breaks the barrier."""
+        inside.wait()
+        return real(host, role, dtype=dtype)
+
+    monkeypatch.setattr(mod, "resident_operand", meeting)
+    arrays = [np.arange(3000, dtype=np.int64) % 5, np.arange(3000, dtype=np.int64) % 9]
+    got: list = [None, None]
+    errors: list = []
+
+    def run(i):
+        """Upload one array."""
+        try:
+            got[i] = mod.resident_code_operand(arrays[i], f"overlap_{i}")
+        except Exception as e:  # swallow-ok: recorded and asserted on below
+            errors.append(e)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30.0)
+    assert errors == []
+    assert len(got) == 2 and all(g is not None and bool(cp.array_equal(g, cp.asarray(a))) for g, a in zip(got, arrays))
+    mod.clear_fe_resident_operands()

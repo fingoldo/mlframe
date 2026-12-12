@@ -320,7 +320,7 @@ def fe_frame_from_columns(cols: dict, index: Any) -> "pd.DataFrame":
     return pd.DataFrame({name: (arr if getattr(arr, "flags", None) is None or arr.flags.writeable else arr.copy()) for name, arr in cols.items()}, index=index, copy=False)
 
 
-_APPENDED_FROM: "dict[int, tuple[weakref.ref, weakref.ref, tuple, Any, object]]" = {}
+_APPENDED_FROM: "dict[int, tuple[weakref.ref, tuple, Any, object]]" = {}  # id(child) -> (child ref, appended names, appended frame, parent token)
 _FRAME_TOKENS: "dict[int, tuple[weakref.ref, _FrameToken]]" = {}
 
 
@@ -340,10 +340,6 @@ def frame_token(frame: Any) -> "_FrameToken | None":
     A cache that kept a frame's result can match the frame's children by this token after the frame itself is gone: the fit rebinds ``X`` to the
     frame with appended columns, which drops the parent before the child is read."""
     key = id(frame)
-    with _APPENDED_LOCK:
-        hit = _FRAME_TOKENS.get(key)
-        if hit is not None and hit[0]() is frame:
-            return hit[1]
 
     def _drop(_ref: Any, key: int = key) -> None:
         """Forget the token of a collected frame (its holders keep the object itself)."""
@@ -353,14 +349,17 @@ def frame_token(frame: Any) -> "_FrameToken | None":
                 _FRAME_TOKENS.pop(key, None)
 
     try:
-        ref = weakref.ref(frame, _drop)
+        ref = weakref.ref(frame, _drop)  # made before the lock: ``frame`` is alive here, so its callback cannot run; an unused ref dies without calling it
     except TypeError:
         return None
-    token = _FrameToken()
     with _APPENDED_LOCK:
+        hit = _FRAME_TOKENS.get(key)
+        if hit is not None and hit[0]() is frame:
+            return hit[1]
+        token = _FrameToken()
         _FRAME_TOKENS[key] = (ref, token)
     return token
-_APPENDED_LOCK = threading.Lock()
+_APPENDED_LOCK = threading.RLock()  # reentrant: a collection inside a locked block runs the weakref callbacks of other frames, which take it on the same thread
 
 
 def _note_appended(child: Any, parent: Any, names: Iterable[str], added: Any = None) -> None:
@@ -377,10 +376,10 @@ def _note_appended(child: Any, parent: Any, names: Iterable[str], added: Any = N
             _APPENDED_FROM.pop(key, None)
 
     try:
-        entry = (weakref.ref(child, _drop), weakref.ref(parent), tuple(names), added, frame_token(parent))
+        entry = (weakref.ref(child, _drop), tuple(names), added, frame_token(parent))
         child_token = frame_token(child)
         if child_token is not None:
-            child_token.parent, child_token.names = entry[4], entry[2]
+            child_token.parent, child_token.names = entry[3], entry[1]
     except TypeError:  # not weakly referenceable: no lineage
         logger.debug("_note_appended: %s cannot be weakly referenced; no appended-column lineage is recorded", type(child).__name__)
         return
@@ -388,23 +387,13 @@ def _note_appended(child: Any, parent: Any, names: Iterable[str], added: Any = N
         _APPENDED_FROM[key] = entry
 
 
-def appended_from(child: Any) -> "tuple[Any, tuple, Any] | None":
-    """``(parent frame, appended column names, frame of the appended columns or None)`` when ``child`` was made by :func:`fe_append_columns` from a parent that is still alive, else ``None``."""
-    with _APPENDED_LOCK:
-        entry = _APPENDED_FROM.get(id(child))
-    if entry is None or entry[0]() is not child:
-        return None
-    parent = entry[1]()
-    return None if parent is None else (parent, entry[2], entry[3])
-
-
 def appended_lineage(child: Any) -> "tuple[object, tuple, Any] | None":
     """``(token of the parent frame, appended column names, frame of the appended columns or None)`` when ``child`` was made by :func:`fe_append_columns`, the parent alive or not, else ``None``."""
     with _APPENDED_LOCK:
         entry = _APPENDED_FROM.get(id(child))
-    if entry is None or entry[0]() is not child or entry[4] is None:
+    if entry is None or entry[0]() is not child or entry[3] is None:
         return None
-    return entry[4], entry[2], entry[3]
+    return entry[3], entry[1], entry[2]
 
 
 @fe_timed("stage:append_columns")

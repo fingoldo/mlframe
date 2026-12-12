@@ -539,6 +539,7 @@ def _compute_mist_calibration(cache_key, device, N, seed, n_calibration_per_rho,
     rng = np.random.default_rng(int(seed))
     raw_truth_pairs: list = []
     if y_kind == "continuous":
+        # literal-set-ok: calibration grid of target correlations, unrelated to the other tuples that share 0.2 and 0.8
         rhos = [0.0, 0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]
         for rho in rhos:
             truth = (-0.5 * math.log(1 - rho * rho)) if rho > 0 else 0.0
@@ -554,6 +555,7 @@ def _compute_mist_calibration(cache_key, device, N, seed, n_calibration_per_rho,
         # x ~ N(0, 1), y = (x + sigma * noise > 0). Sigma controls noise level
         # so MI varies from H(y)=ln(2)=0.693 (sigma=0) down to ~0 (sigma=5).
         from ._ksg import mixed_ksg_mi
+        # literal-set-ok: calibration grid of noise scales, unrelated to the other tuples that share 0.2 and 0.8
         sigmas = [0.0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2.0, 5.0]
         for sigma in sigmas:
             per_sigma_raw = []

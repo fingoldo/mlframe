@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 #: Rows from which the device twin is the default choice before the first sweep (below it the host loop over a few bins is faster than the launches); the per-host sweep of ``cqr_backend`` replaces it.
 DEVICE_MIN_ROWS = 50_000
 DEVICE_FALLBACK_ROWS = DEVICE_MIN_ROWS
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [5_000, 20_000, 50_000, 100_000, 300_000]
 _SWEEP_BINS = 10
 _SALT = 1

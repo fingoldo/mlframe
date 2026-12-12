@@ -113,24 +113,18 @@ def test_probe_exception_is_fail_open(monkeypatch, newton):
     silently evicting a candidate whenever the probe raised."""
     src, eng, y = _quadratic_problem()
 
-    import sklearn.linear_model as _lm
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton_ktc as _newton_ktc
+    from mlframe.feature_selection.filters import _linear_probes
 
-    class _Boom(_lm.LogisticRegression):
-        """Groups tests covering Boom."""
-        def fit(self, *a, **k):
-            """Helper that fit."""
-            raise RuntimeError("simulated probe failure")
-
-    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as _newton
-
-    def _newton_boom(*a, **k):
-        """Newton fit raising like the sklearn stand-in."""
+    def _boom(*a, **k):
+        """A probe fit that raises."""
         raise RuntimeError("simulated probe failure")
 
+    # the bindings the probe reads: both fit routes import the KTC Newton entry at call time, and the fallback fit is ScaledLogistic
     monkeypatch.setenv("MLFRAME_GATE_NEWTON", newton)
     monkeypatch.setattr(gate, "measure_feature_uplift", measure_feature_uplift)
-    monkeypatch.setattr("sklearn.linear_model.LogisticRegression", _Boom)
-    monkeypatch.setattr(_newton, "fit_logistic_ridge_newton", _newton_boom)
+    monkeypatch.setattr(_newton_ktc, "fit_logistic_ridge_newton_auto", _boom)
+    monkeypatch.setattr(_linear_probes.ScaledLogistic, "fit", _boom)
 
     up = measure_feature_uplift(src, eng, y, classification=True)
     assert up is None, "a probe exception must surface as None (the fail-open sentinel)"
@@ -174,10 +168,11 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
     ``_score(X_base)`` CV baseline is deterministic across sibling calls and must be
     computed ONCE, not refit from scratch for every sibling. This pins (1) the cached
     result is bit-identical to an uncached computation and (2) the sklearn baseline
-    fit ``Ridge.fit``/``LogisticRegression.fit`` on ``X_base`` is invoked far fewer times
-    across 4 siblings sharing one base than the naive 4x."""
-    import sklearn.linear_model as _lm
-    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as _newton
+    fit on ``X_base`` is invoked far fewer times across 4 siblings sharing one base than the naive 4x.
+
+    A fit is counted where the probe makes it: the KTC Newton entry (both routes import it at call time) or the L-BFGS fallback of ScaledLogistic."""
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton_ktc as _newton
+    from mlframe.feature_selection.filters import _linear_probes
 
     monkeypatch.setenv("MLFRAME_GATE_NEWTON", newton)
     gate._BASELINE_CV_MEMO.clear()
@@ -195,8 +190,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
     ]
 
     fit_calls = {"n": 0}
-    _orig_fit = _lm.LogisticRegression.fit
-    _orig_newton = _newton.fit_logistic_ridge_newton
+    _orig_fit = _linear_probes.ScaledLogistic._minimise
+    _orig_newton = _newton.fit_logistic_ridge_newton_auto
 
     def _counting_fit(self, *a, **k):
         """Counting fit."""
@@ -209,8 +204,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
         return _orig_newton(*a, **k)
 
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(_lm.LogisticRegression, "fit", _counting_fit)
-        mp.setattr(_newton, "fit_logistic_ridge_newton", _counting_newton)
+        mp.setattr(_linear_probes.ScaledLogistic, "_minimise", _counting_fit)
+        mp.setattr(_newton, "fit_logistic_ridge_newton_auto", _counting_newton)
         ups_cached = [measure_feature_uplift(X_base, eng, y, classification=True, seed=0) for eng in siblings]
     calls_cached = fit_calls["n"]
 
@@ -218,8 +213,8 @@ def test_sibling_baseline_cv_is_cached_and_equivalent(monkeypatch, newton):
     fit_calls["n"] = 0
     ups_uncached = []
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(_lm.LogisticRegression, "fit", _counting_fit)
-        mp.setattr(_newton, "fit_logistic_ridge_newton", _counting_newton)
+        mp.setattr(_linear_probes.ScaledLogistic, "_minimise", _counting_fit)
+        mp.setattr(_newton, "fit_logistic_ridge_newton_auto", _counting_newton)
         for eng in siblings:
             gate._BASELINE_CV_MEMO.clear()
             ups_uncached.append(measure_feature_uplift(X_base, eng, y, classification=True, seed=0))

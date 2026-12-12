@@ -413,6 +413,25 @@ def _fit_basis_once(x: np.ndarray, chosen_basis: str, aux_col: Any) -> tuple:
         return None, None
 
 
+def _basis_cells_for_degrees(col: str, x: np.ndarray, chosen_basis: str, degrees: Sequence[int], z_cached: Any, p_fit: Any, aux_col: Any, code: dict) -> dict:
+    """The ``{name: values}`` cells of one column for every degree; a degree whose evaluation raises is logged and skipped."""
+    cells: dict = {}
+    for d in degrees:
+        try:
+            if z_cached is not None:
+                vals = np.asarray(eval_basis_cell(chosen_basis, z_cached, int(d), p_fit)).astype(_crit_np_dtype(), copy=False)  # one rounding to the output dtype, as the replay's cast
+            else:
+                vals = _evaluate_basis_column(x, chosen_basis, int(d), aux_for_fit=aux_col)
+            cells[f"{col}__{code.get(chosen_basis, chosen_basis)}{d}"] = vals
+        except Exception as exc:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
+            log_throttle(
+                logger, "univariate_basis_eval_raised", logging.WARNING,
+                "generate_univariate_basis_features: basis=%r degree=%d on col=%r raised %r; skipping", chosen_basis, d, col, exc,
+            )
+            continue
+    return cells
+
+
 def _generate_univariate_basis_features_impl(
     X: pd.DataFrame,
     *,
@@ -546,19 +565,7 @@ def _generate_univariate_basis_features_impl(
             # per-degree _evaluate_basis_column (same fit_fn(x) -> same z -> same polyeval). The rare
             # aux-pool path keeps the per-degree call (its fit concatenates the pool; left untouched).
             _z_cached, _p_fit = _fit_basis_once(x, chosen_basis, aux_col)
-        for d in degrees:
-            try:
-                if _z_cached is not None:
-                    vals = np.asarray(eval_basis_cell(chosen_basis, _z_cached, int(d), _p_fit)).astype(_crit_np_dtype(), copy=False)  # one rounding to the output dtype, as the replay's cast
-                else:
-                    vals = _evaluate_basis_column(x, chosen_basis, int(d), aux_for_fit=aux_col)
-                cells[f"{col}__{code.get(chosen_basis, chosen_basis)}{d}"] = vals
-            except Exception as exc:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
-                log_throttle(
-                    logger, "univariate_basis_eval_raised", logging.WARNING,
-                    "generate_univariate_basis_features: basis=%r degree=%d on col=%r raised %r; skipping", chosen_basis, d, col, exc,
-                )
-                continue
+        cells.update(_basis_cells_for_degrees(col, x, chosen_basis, degrees, _z_cached, _p_fit, aux_col, code))
         return cells
 
     _host_cols = [c for c in cols if c not in _device_cells and not (_aux_pool is not None and c in _aux_pool)]

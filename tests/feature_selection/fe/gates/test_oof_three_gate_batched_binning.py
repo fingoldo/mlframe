@@ -123,7 +123,7 @@ def test_cmi_gate_scores_batched_device_pass_equals_the_per_column_route(monkeyp
     pytest.importorskip("cupy")
     import pandas as pd
 
-    from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as m
+    from mlframe.feature_selection.filters import _orthogonal_three_gate_cmi as m
 
     rng = np.random.default_rng(0)
     n = 4000
@@ -147,7 +147,7 @@ def test_cmi_gate_scores_in_column_blocks_equal_one_pass(monkeypatch):
     """The engineered columns are scored in blocks of bounded host memory; a block budget of a few columns gives the same scores, in the same order, as one pass over the matrix."""
     import pandas as pd
 
-    from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as m
+    from mlframe.feature_selection.filters import _orthogonal_three_gate_cmi as m
 
     rng = np.random.default_rng(1)
     n = 3000
@@ -166,7 +166,7 @@ def test_cmi_gate_scores_in_column_blocks_equal_one_pass(monkeypatch):
 
 def test_cmi_gate_block_columns_is_balanced_and_covers_the_matrix():
     """Blocks are balanced (no one-column tail) and one block when the matrix fits the budget."""
-    from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as m
+    from mlframe.feature_selection.filters import _orthogonal_three_gate_cmi as m
 
     assert m._cmi_gate_block_columns(30000, 100) == 100
     b = m._cmi_gate_block_columns(30000, 3018)

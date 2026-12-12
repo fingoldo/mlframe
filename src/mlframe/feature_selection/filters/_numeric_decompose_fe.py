@@ -180,7 +180,13 @@ def _numeric_cols(X: pd.DataFrame, cols: Optional[Sequence[str]]) -> list[str]:
 
 
 def _device_columns(
-    X: pd.DataFrame, cols: Sequence[str], kind: int, params: Sequence[Any], out_dtype: Any = np.float64
+    # Intentional float64: the replay's default output dtype; the fit passes the FE dtype
+    X: pd.DataFrame,
+    cols: Sequence[str],
+    kind: int,
+    params: Sequence[Any],
+    # Intentional float64: the replay's default output dtype; the fit passes the FE dtype
+    out_dtype: Any = np.float64,
 ) -> "np.ndarray | None":  # Intentional float64: the digit columns are emitted in double, as the host builds them
     """``(len(cols), len(params), n)`` columns made on the device when the tuned choice says so (kernel-tuning entry ``numeric_decompose_backend``) and a device is usable, else ``None`` (the host loop runs).
     A device fault falls back to the host with a throttled warning. ``out_dtype`` is the dtype the columns come back in (the rounding columns are emitted in the criterion dtype, the digit columns in double).

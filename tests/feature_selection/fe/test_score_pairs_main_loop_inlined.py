@@ -87,9 +87,43 @@ def test_inlined_loop_matches_reference(seed, cap, rescue_all, caplog):
     assert len(ref[0]) > 0 and len(ref[3]) > 0  # the pool exercises both outcomes
 
 
-def test_part2_routes_to_the_inlined_loop_below_verbose_2():
-    """``_score_prospective_pairs_part2`` hands its loop to ``_score_pairs_main_loop`` when ``verbose < 2`` (the reference loop runs only for the log lines of ``verbose >= 2``)."""
-    import inspect
+@pytest.mark.parametrize("verbose,want", [(0, ["_score_pairs_main_loop"]), (1, ["_score_pairs_main_loop"]), (2, [])])
+def test_part2_routes_to_the_inlined_loop_below_verbose_2(monkeypatch, verbose, want):
+    """``_score_prospective_pairs_part2`` hands its loop to ``_score_pairs_main_loop`` when ``verbose < 2``; at ``verbose >= 2`` the reference loop runs itself for its
+    log lines (with no pairs, nothing is called)."""
+    from collections import Counter
 
-    src = inspect.getsource(R._score_prospective_pairs_part2)
-    assert "if verbose < 2:" in src and "_score_pairs_main_loop(" in src
+    from mlframe.feature_selection.filters._mrmr_fe_step import _pair_admission_batch as B
+
+    called: list = []
+    monkeypatch.setattr(R, "_pair_gate_resident_enabled", lambda **kw: False)
+    monkeypatch.setattr(R, "_maybe_relax_prevalence_for_tail_concentrated_pool", lambda **kw: kw["fe_min_pair_mi_prevalence"])
+    monkeypatch.setattr(R, "_prepass_gate_and_usability_candidates", lambda **kw: ({}, []))
+    monkeypatch.setattr(B, "batched_perm_null_admissions", lambda *a, **kw: None)
+    for name in ("_score_pairs_from_prepass", "_score_pairs_main_loop"):
+        monkeypatch.setattr(R, name, lambda *a, _n=name, **kw: called.append(_n))
+    self = SimpleNamespace(fe_pair_usability_admission_enable=False)
+    R._score_prospective_pairs_part2(
+        np.zeros((4, 2), dtype=np.int32),
+        {0, 1},
+        lambda d: dict(d),
+        {},
+        self,
+        1,
+        verbose,
+        0.5,
+        None,
+        np.zeros(4, dtype=np.int32),
+        None,
+        None,
+        None,
+        None,
+        False,
+        set(),
+        None,
+        Counter(),
+        {},
+        ["a", "b"],
+        {},
+    )
+    assert called == want

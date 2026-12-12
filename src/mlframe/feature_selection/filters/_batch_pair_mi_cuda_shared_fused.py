@@ -42,13 +42,16 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Optional, Any
+from typing import Any, Optional
 
 import numpy as np
-from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from numba import njit, prange
 from pyutilz.performance.gpu_hw_launch import block_size_for
+
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
 from mlframe.utils.log_throttle import log_throttle
+
 from ._kernel_types import render
 
 # Guards the max_dynamic_shared_size_bytes property-set +
@@ -178,7 +181,8 @@ def column_code_bounds(factors_data: np.ndarray) -> tuple[np.ndarray, np.ndarray
     """Per-column ``(min, max)`` int64 vectors of a non-empty 2-D integer code matrix, from one parallel pass."""
     lo = np.empty(factors_data.shape[1], dtype=np.int64)
     hi = np.empty(factors_data.shape[1], dtype=np.int64)
-    _col_min_max_pass(factors_data, lo, hi)
+    with parallel_kernel_entry():  # callers fan out over threads (the binned-agg redundancy pool)
+        _col_min_max_pass(factors_data, lo, hi)
     return lo, hi
 
 
@@ -316,7 +320,7 @@ def _opt_in_shared_mem_budget() -> int:
     own fallback)."""
     try:
         from pyutilz.performance.gpu_hw_launch import launch_device_id
-        from pyutilz.system.gpu_dispatch import gpu_capability_summary, get_shared_mem_budget_per_block
+        from pyutilz.system.gpu_dispatch import get_shared_mem_budget_per_block, gpu_capability_summary
 
         summary = gpu_capability_summary(launch_device_id())
         if summary is None:
@@ -451,7 +455,8 @@ def _launch_pairs(
     gather_on_host: bool = False,
 ) -> np.ndarray:
     """Gather the columns the given pairs reference, upload them column-major with the pair indices remapped into the block, and run the kernel once: the ``(len(pair_a),)`` MI vector."""
-    from .info_theory.shared import host_codes_for_upload as _host_codes_for_upload, widen_on_device as _widen_on_device
+    from .info_theory.shared import host_codes_for_upload as _host_codes_for_upload
+    from .info_theory.shared import widen_on_device as _widen_on_device
 
     n_pairs = int(pair_a.shape[0])
     n_classes_y = int(freqs_y.shape[0])

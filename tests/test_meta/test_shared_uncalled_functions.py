@@ -674,6 +674,7 @@ _TEST_UTILITIES = {
     "_discovery_cache_bytes_total",  # directory-walk ground truth the caching tests compare the incremental _total_bytes accumulator against
     # live-registry reader used by tests/training/composite/test_provenance_formula_coverage.py to check every transform has a formula and description
     "_registered_transform_names",
+    "clear_dependency_memos",  # forgets the per-process numba-cache dependency digests; test_numba_cache_cross_file_invalidation calls it after editing a dependency file in place
 }
 
 #: Superseded implementations kept as runnable references (REJECTED is not DELETED): each was replaced by a faster or
@@ -697,6 +698,8 @@ _KEPT_SUPERSEDED_REFERENCES = {
     "fe_column_blocks",  # the frame twin of ColumnArena.blocks (documented reading seam for frames larger than memory); test_fe_column_blocks pins it
     "masked_abs_spearman_many",  # version 1 of the batched masked Spearman; version 2 (presorted rows) is dispatched, test_eng_dedup_presorted_spearman compares them
     "_bspline_basis_values_numpy",  # the numpy twin kept as the test oracle of the compiled B-spline basis (test_bspline_basis_kernel)
+    "_many_level_hists",  # the cupy chain of the many-level tied bootstrap counts, replaced by the fused kernel of _bootstrap_many_levels_gpu; test_bootstrap_many_levels_fused_identity pins the kernel to it
+    "_order1_candidate_stats",  # the per-candidate order-1 floor stats, replaced by the flat one-pass build; test_order1_stats_flat_identity pins the flat form to it
 }
 
 #: Test-referenced kernels and oracles that have no production caller. Each one is compared by a named test, so deleting it would
@@ -736,6 +739,9 @@ _KEPT_TEST_REFERENCES = {
     "_operand_uplift_null_bar_reference",  # the serial reference of operand_uplift_null_bar (a fresh generator and a Python loop per call), kept for the equivalence test test_operand_uplift_null_bar_bank
     "_oof_gather_into_kernel",  # the elementwise kernel that writes the cast OOF gather into a caller-owned output in one launch; exercised by test_binagg_multi_gather and listed in the offline elementwise sources
     "kernel_small_classes",  # the int8-label instance of the discrete-target KSG kernel, a factory of its own because the register-pressure registry compiles one entry per factory (test_cuda_kernel_register_pressure)
+    "ledger_rows",  # the row-by-row expansion of raw pair rejections; the ledger frame is built column by column, and test_pair_rejection_lazy_row_equals_eager checks it against these rows
+    "median_pair_njit",  # host twin of the median_pair kernel of the fourier axis fit; test_fourier_axis_fit_gpu compares the kernel to it
+    "heldout_moments_njit",  # host twin of the heldout_sums kernel of the held-out cubic gate; test_heldout_gate_gpu compares the kernel to it
 }
 
 #: Opt-in and rejected-by-measurement library functions of 2026-11-21/22 that no production path calls by default: each is kept runnable (new variants are new functions, the old ones stay)
@@ -747,6 +753,7 @@ _KEPT_OPTIN_VARIANTS = {
     "_extra_basis_peak_bytes",  # the host-byte estimate of the extra-basis family, built for a host-budget reservation that was rejected (2026-11-21, see the comment above the family)
     "reserves_host_block_budget",  # the decorator form of the host block budget; the reservation on the extra-basis family was rejected, the decorator stays tested (test_host_block_budget)
     "reset_host_block_budget",  # forgets the process-wide budget so the next use sizes it again; the tests and fits that need the current free RAM call it
+    "_score_pairs_main_loop_arrays",  # array form of the pair screen's admit / reject loop (860f2fe88), measured slower in the fit than the dict loop, kept off
 }
 
 #: Entry points of components that are built and tested but not yet called by the fit. Each one has a named consumer outside the fit and a stated next step; delete the entry when the fit calls it.
@@ -902,6 +909,8 @@ _RETAINED_KERNELS = {
     "smote_synthesize_vectorized",
     # gate for skipping the joint cat prep on linear-only runs; measured a net regression (25.05s to 32.48s), kept for future targeted opts
     "_models_need_pandas_cat_prep",
+    # version 1 of the packed float32 device argsort (keys built by cupy elementwise ops), replaced by the fused key-build / unpack kernels of 353ed9e70 (12.1 -> 8.1 ms at 32 x 100000)
+    "packed_f32_argsort_v1",
 }
 
 #: Error metric used by the benchmarks (``_benchmarks/``) and by its own unit test to compare an implementation against a

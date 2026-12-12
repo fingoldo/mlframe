@@ -269,6 +269,7 @@ def sir_fit_dev_crit(X: Any, slice_ids: Any, n_directions: int) -> Optional[tupl
 
     total = cp.zeros(p, dtype=cp.float64)  # Intentional float64: column sums in double
     for r0, r1 in blocks:
+        # Intentional float64: covariance sums accumulate in double
         total += block_of(r0, r1).sum(axis=0, dtype=cp.float64)
     mean = total / n
     mean32 = mean.astype(cp.float32)
@@ -281,8 +282,11 @@ def sir_fit_dev_crit(X: Any, slice_ids: Any, n_directions: int) -> Optional[tupl
         for c0 in range(0, r1 - r0, _CRIT_CHUNK_ROWS):
             c1 = min(r1 - r0, c0 + _CRIT_CHUNK_ROWS)
             Xc = Xb[c0:c1] - mean32[None, :]
+            # Intentional float64: covariance sums accumulate in double
             Sigma += cp.matmul(Xc.T, Xc).astype(cp.float64)
+            # Intentional float64: covariance sums accumulate in double
             Ssum += cp.matmul((lb[c0:c1][None, :] == hs[:, None]).astype(cp.float32), Xc).astype(cp.float64)
+    # Intentional float64: covariance sums accumulate in double
     delta = mean - mean32.astype(cp.float64)  # the rows were centred at the float32 mean: the exact shift back to the double mean
     Sigma = (Sigma + Sigma.T) * (0.5 / n) - cp.outer(delta, delta)
     D = Ssum / cnt[:, None] - delta[None, :]  # slice means minus the double mean
@@ -351,6 +355,7 @@ def sir_fit_dev_crit_v2(X: Any, slice_ids: Any, n_directions: int, chunk_rows: i
             chunk = view
         with compute:
             axis = 1 if cols_major else 0
+            # Intentional float64: covariance sums accumulate in double
             mc = chunk.sum(axis=axis, dtype=cp.float64) / nb
             mc32 = mc.astype(cp.float32)
             xc = chunk - (mc32[:, None] if cols_major else mc32[None, :])
@@ -358,8 +363,10 @@ def sir_fit_dev_crit_v2(X: Any, slice_ids: Any, n_directions: int, chunk_rows: i
             Sigma += Sigma32
             onehot = (lab[r0:r1][None, :] == hs[:, None]).astype(cp.float32)  # (H, nb)
             part = cp.matmul(xc, onehot.T).T if cols_major else cp.matmul(onehot, xc)  # (H, p) centred slice sums
+            # Intentional float64: covariance sums accumulate in double
             Ssum += part.astype(cp.float64) + cp.bincount(lab[r0:r1], minlength=H).astype(cp.float64)[:, None] * mc32.astype(cp.float64)[None, :]
             means[i] = mc
+            # Intentional float64: covariance sums accumulate in double
             rounding[i] = mc - mc32.astype(cp.float64)
             if Xd is None:
                 done[i % 2] = compute.record()

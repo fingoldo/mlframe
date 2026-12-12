@@ -84,7 +84,9 @@ def test_two_step_fit_reports_the_step_of_each_engineered_column():
     # the per-step new-column counts and the per-column record agree
     stats = m.column_stats_
     eng_stats = stats[stats["is_engineered"].astype(bool)]
-    for row in m.fe_step_counts_[1:]:
+    later_steps = m.fe_step_counts_[1:]
+    assert later_steps, "the fit must record at least one FE step after the cascades"
+    for row in later_steps:
         assert int((eng_stats["fe_step"] == row["stage"]).sum()) == row["new_columns"], row
     assert stats.loc[~stats["is_engineered"].astype(bool), "fe_step"].isna().all()
     hinge = prov[prov["origin"] == "hinge_basis"]

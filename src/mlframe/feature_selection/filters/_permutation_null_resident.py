@@ -88,7 +88,15 @@ def _mi_max_over_candidates() -> Any:
         import cupy as cp
 
         _MI_MAX_KERNEL = cp.ReductionKernel(
-            "float64 hxy, float64 hx, float64 mm, float64 hy", "float64 out", "((hx + hy) - hxy) - mm", "fmax(a, b)", "out = a", "-1.7976931348623157e308", "perm_null_mi_max"
+            # Intentional float64: MI null maxima reduce in double
+            "float64 hxy, float64 hx, float64 mm, float64 hy",
+            # Intentional float64: MI null maxima reduce in double
+            "float64 out",
+            "((hx + hy) - hxy) - mm",
+            "fmax(a, b)",
+            "out = a",
+            "-1.7976931348623157e308",
+            "perm_null_mi_max",
         )
     return _MI_MAX_KERNEL
 
@@ -102,6 +110,7 @@ def _running_max() -> Any:
     if _RUNNING_MAX is None:
         import cupy as cp
 
+        # Intentional float64: MI null maxima reduce in double
         _RUNNING_MAX = cp.ElementwiseKernel("float64 x", "float64 best", "best = fmax(best, x)", "perm_null_running_max")
     return _RUNNING_MAX
 

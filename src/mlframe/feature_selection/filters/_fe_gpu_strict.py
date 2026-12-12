@@ -56,9 +56,11 @@ mid-fit) - see ``_host_bins`` / the ``cand_bins_dev`` truthiness checks througho
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import threading
+from collections.abc import Iterator
 
 # Quiet the intermittent cupy<->numba illegal-address race at interpreter teardown (cosmetic; suppressed ONLY
 # during finalization, never mid-fit - see _gpu_teardown_guard). Cheap import (no cupy), idempotent install.
@@ -144,6 +146,19 @@ def clear_auto_fit_n() -> None:
     """Reset the AUTO fit-row/column-count gate; called in MRMR.fit's finally so a subsequent non-MRMR caller doesn't inherit a stale shape."""
     _auto_fit_state.n = None
     _auto_fit_state.p = None
+
+
+@contextlib.contextmanager
+def auto_fit_shape_unless_set(n: int | None, p: int | None = None) -> Iterator[None]:
+    """Within the block the AUTO gate sees the shape ``(n, p)`` when no fit shape is recorded yet; a shape already recorded (a nested call inside a fit) is kept.
+    The previous state is restored on exit. For work that runs on the input frame before ``MRMR.fit`` records its shape (the degenerate-column audit)."""
+    prev = (getattr(_auto_fit_state, "n", None), getattr(_auto_fit_state, "p", None))
+    if prev[0] is None:
+        set_auto_fit_n(n, p)
+    try:
+        yield
+    finally:
+        _auto_fit_state.n, _auto_fit_state.p = prev
 
 
 def _auto_min_n() -> int:

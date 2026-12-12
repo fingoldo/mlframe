@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from ._binned_agg_linear_usability import _MAX_CLASSES, _MAX_ROWS, _MIN_ROWS, _N_FOLDS, _gains_from_sums, _prepare_from_grams
+from ._binned_agg_linear_usability_batch_gpu import _standardise_rows_device
 from ._cuda_probe import cuda_ok as _cuda
 from ._fe_usability_signal import _crit_np_dtype
 
@@ -34,18 +35,6 @@ from ._fe_usability_signal import _crit_np_dtype
 def pair_device_enabled() -> bool:
     """Whether ``linear_usability_keeps`` builds the pair state on the device (``MLFRAME_BINAGG_USABILITY_PAIR_DEVICE=1``) instead of the host form (the default)."""
     return os.environ.get("MLFRAME_BINAGG_USABILITY_PAIR_DEVICE", "").strip() == "1"
-
-
-def _standardise_rows(cp: Any, block: Any) -> Any:
-    """Each row of ``block`` (double) centred and scaled by the mean and standard deviation of its finite entries; non-finite entries and constant rows become 0
-    (the device form of ``_standardised``)."""
-    finite = cp.isfinite(block)
-    count = finite.sum(axis=1, keepdims=True)
-    safe = cp.where(finite, block, 0.0)
-    mean = safe.sum(axis=1, keepdims=True) / cp.maximum(count, 1)
-    dev = cp.where(finite, block - mean, 0.0)
-    std = cp.sqrt((dev * dev).sum(axis=1, keepdims=True) / cp.maximum(count, 1))
-    return cp.where((std > 0.0) & finite, dev / cp.where(std > 0.0, std, 1.0), 0.0)
 
 
 def observed_gains_dev(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids: Any, pair_key: str) -> "dict | None":
@@ -96,7 +85,7 @@ def observed_gains_dev(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids: Any
     starts = np.concatenate([[0], np.cumsum(counts)])
 
     src_host = np.stack([np.asarray(X[c].to_numpy(), dtype=crit) if rows is None else np.asarray(X[c].to_numpy(), dtype=crit)[rows] for c in srcs])
-    src = _standardise_rows(cp, cp.asarray(src_host).astype(cp.float64))  # Intentional float64: design columns of the normal equations
+    src = _standardise_rows_device(cp, cp.asarray(src_host).astype(cp.float64))  # Intentional float64: design columns of the normal equations
     p = 1 + src.shape[0]
     k = int(classes.size)
     y_dev = cp.asarray(y_rows)
@@ -109,7 +98,10 @@ def observed_gains_dev(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids: Any
     block = cp.stack([v.reshape(-1) for v in values])
     if rows_dev is not None:
         block = block[:, rows_dev]
-    C = _standardise_rows(cp, block.astype(crit, copy=False).astype(cp.float64))[:, order]  # Intentional float64: candidates enter the gains at double precision
+    # Intentional float64: candidates enter the normal equations in double, as in the host form
+    C = _standardise_rows_device(cp, block.astype(crit, copy=False).astype(cp.float64))[
+        :, order
+    ]  # Intentional float64: candidates enter the gains at double precision
 
     n_f = _N_FOLDS
     G = cp.empty((n_f, p + k, p + k), dtype=cp.float64)  # Intentional float64: double-precision accumulator

@@ -165,15 +165,14 @@ def test_arrays_cut_to_the_probe_draw_give_the_uplifts_of_the_full_arrays():
     np.testing.assert_allclose(cut[~np.isnan(cut)], whole[~np.isnan(whole)], rtol=0, atol=0)
 
 
+@needs_device
 def test_crit_dtype_kernel_converges_and_tracks_host():
     """The kernel's per-row work runs in the crit dtype: every design must still converge (a NaN sends the candidate to the 26 ms host probe) and stay within 1e-3 of the double host uplift."""
-    pytest.importorskip("cupy")
     from mlframe.feature_selection.filters import _fe_accuracy_gate_batched as G
 
     srcs, engs, y = G._make_gate_batch_inputs({"n_designs": 64})
     dev = G._gate_batch_device_variant(srcs, engs, y)
-    if dev is None:
-        pytest.skip("no CUDA device")
+    assert dev is not None, "the device variant declined on a host with a usable device"
     host = G._gate_batch_host_variant(srcs, engs, y)
     assert not np.isnan(dev).any()
     np.testing.assert_allclose(dev, host, rtol=0, atol=1e-3)

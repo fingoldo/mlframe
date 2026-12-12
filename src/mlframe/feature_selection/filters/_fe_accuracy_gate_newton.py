@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from numba import config as numba_config
 from numba import get_num_threads, njit, prange
 
 logger = logging.getLogger(__name__)
@@ -137,6 +138,17 @@ def _residual_and_curvature(z: np.ndarray, y: np.ndarray) -> tuple:
     return r, s
 
 
+def _residual_and_curvature_np(z: np.ndarray, y: np.ndarray) -> tuple:
+    """NumPy twin of :func:`_residual_and_curvature` for ``NUMBA_DISABLE_JIT=1`` (the element loop would run in Python): the same values, bit for bit."""
+    mu = 1.0 / (1.0 + np.exp(-z))
+    return mu - y, mu * (1.0 - mu)
+
+
+if numba_config.DISABLE_JIT:
+    # the one-pass kernel is 1.8x the three-temporary expression at 200000 to 2000000 rows (the rows the BLAS path runs at); only the interpreter run takes the twin
+    _residual_and_curvature = _residual_and_curvature_np
+
+
 def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_tol: float, w_out: np.ndarray) -> bool:
     """:func:`_newton_kernel` with the Hessian ``A^T diag(s) A`` formed by one BLAS product per iteration: the kernel's scalar triple loop is O(n p^2) on one core, which loses to BLAS from about
     ``n p^2`` of 1e8 up. The iteration, the line search and the stopping rule are the kernel's; the optimum is written to ``w_out``; False when it does not converge."""
@@ -148,9 +160,7 @@ def _newton_blas(A: np.ndarray, y: np.ndarray, lam: float, max_iter: int, grad_t
     f = n * np.log(2.0)
     tol = grad_tol * max(1.0, float(n)) ** 0.5
     for _ in range(max_iter):
-        mu = 1.0 / (1.0 + np.exp(-z))
-        r = mu - y
-        s = mu * (1.0 - mu)
+        r, s = _residual_and_curvature(z, y)
         grad = A.T @ r + reg * w
         if np.max(np.abs(grad)) < tol:
             w_out[:] = w

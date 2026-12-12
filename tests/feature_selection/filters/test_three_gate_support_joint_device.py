@@ -9,7 +9,7 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 from mlframe.feature_selection.filters import _mi_greedy_cmi_fe_steps as S
-from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as T
+from mlframe.feature_selection.filters import _orthogonal_three_gate_cmi as T
 from mlframe.feature_selection.filters._mi_greedy_cmi_joint import _renumber_joint
 
 

@@ -327,10 +327,10 @@ class TestThePrunedCountSumKernelMatchesTheFullOne:
         one the stable path calls is invisible in the OUTPUT and visible only in the work done. Asserted on
         the parsed function.
         """
-        from mlframe.feature_selection.filters import _binned_numeric_agg_fe
+        from mlframe.feature_selection.filters import _binned_numeric_agg_moments
         from tests._source_ast import called_names, function_ast
 
-        fn = function_ast(_binned_numeric_agg_fe, "_per_cell_moments_stable")
+        fn = function_ast(_binned_numeric_agg_moments, "_per_cell_moments_stable")
         calls = called_names(fn)
         assert "_per_cell_count_sum_njit" in calls, f"the stable path is not calling the pruned kernel; calls={sorted(set(calls))}"
         assert "_per_cell_raw_moments_njit" not in calls, "the stable path still calls the full kernel and discards three of its outputs"

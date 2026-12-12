@@ -35,6 +35,10 @@ from ._hermite_prewarp import (
     _l2_penalty_value as l2_penalty_value,
 )
 from ._hermite_robust import (
+    _ROBUST_AXIS_GAP as ROBUST_AXIS_GAP,
+    _ROBUST_AXIS_K as ROBUST_AXIS_K,
+    _ROBUST_AXIS_MAX_FRAC as ROBUST_AXIS_MAX_FRAC,
+    _ROBUST_AXIS_OUTER_K as ROBUST_AXIS_OUTER_K,
     _detect_heavy_tail as detect_heavy_tail,
     _robust_axis_enabled as robust_axis_enabled,
     _robust_lo_hi as robust_lo_hi,
@@ -50,7 +54,7 @@ from . import (
     warm_start_als_seed,
 )
 
-from ._nonpoly_cells import NONPOLY_BASES, eval_basis_cell, is_nonpoly
+from ._nonpoly_cells import MAX_CENTRE_DEGREE, NONPOLY_BASES, eval_basis_cell, is_nonpoly
 from ._nonpoly_cells_gpu import nonpoly_block_gpu
 
 __all__ = [
@@ -60,10 +64,15 @@ __all__ = [
     "DEFAULT_BIN_FUNCS",
     "HermiteResult",
     "L2_PENALTY_SATURATION_DEFAULT",
+    "MAX_CENTRE_DEGREE",
     "NJIT_FUNCS",
     "NJIT_PAR_FUNCS",
     "NONPOLY_BASES",
     "PAR_THRESHOLD",
+    "ROBUST_AXIS_GAP",
+    "ROBUST_AXIS_K",
+    "ROBUST_AXIS_MAX_FRAC",
+    "ROBUST_AXIS_OUTER_K",
     "POLY_BASES",
     "build_basis_matrix",
     "canonical_seeds",

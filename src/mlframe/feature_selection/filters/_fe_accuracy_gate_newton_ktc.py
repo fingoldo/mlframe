@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from ._ktc_fallback import host_device_sweep, rows_fallback
+from ._ktc_fallback import fit_sweep_pair, host_device_sweep, rows_fallback
 from ._fe_accuracy_gate_newton import fit_logistic_ridge_newton as _host_fit
 from ._fe_accuracy_gate_newton_twin_gpu import fit_logistic_ridge_newton_dev as _dev_fit
 
@@ -40,14 +40,8 @@ def _pack(fit: Any) -> np.ndarray:
     return np.concatenate([np.asarray(w, dtype=np.float64).ravel(), [float(b)]])  # Intentional float64: the sweep compares host and device at double precision, so the result vector is double
 
 
-def _sweep_host(X: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """The host fit."""
-    return _pack(_host_fit(np.asarray(X), np.asarray(y), 1.0))
-
-
-def _sweep_device(X: Any, y: Any) -> np.ndarray:
-    """The device fit of the arrays as placed, returned on the host."""
-    return _pack(_dev_fit(X, y, 1.0))
+#: the host and device fits of the sweep (ridge strength 1.0), flattened by ``_pack``
+_sweep_host, _sweep_device = fit_sweep_pair(_pack, _host_fit, _dev_fit, 1.0)
 
 
 try:

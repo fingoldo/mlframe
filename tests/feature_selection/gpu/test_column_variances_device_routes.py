@@ -67,14 +67,15 @@ def test_loose_columns_and_runs_go_up_without_a_host_stack(monkeypatch):
 
 def test_stored_columns_are_read_in_place(monkeypatch):
     """When the frame store holds every column the variances come from its device copies: nothing is uploaded and the host kernels do not run."""
+    monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "1")
     X = _frame()
     cols = [X[c].to_numpy() for c in X.columns]
-    if S.frame_columns(cols) is None:
-        pytest.skip("the frame store is off on this host")
+    assert S.frame_columns(cols) is not None, "the forced frame store did not take the frame's column views"
     expected = C.column_variances(cols, device=False)
     monkeypatch.setattr(C, "_loose_variances_device", lambda *a, **k: pytest.fail("loose columns uploaded although the store holds them"))
     monkeypatch.setattr(C, "_variance_rows_njit", lambda *a, **k: pytest.fail("host kernel ran although the store holds the columns"))
-    np.testing.assert_allclose(C.column_variances(cols), expected, rtol=1e-12)
+    got = C.column_variances(cols)
+    assert np.allclose(got, expected, rtol=1e-12, atol=0), np.max(np.abs(np.asarray(got) - expected))
 
 
 def test_device_scan_of_loose_columns_builds_nothing_on_the_host(monkeypatch):

@@ -54,3 +54,15 @@ def test_resident_input_equals_host_input():
     w2, b2 = D.fit_logistic_ridge_newton_dev(cp.asarray(X), cp.asarray(y), 1.0)
     np.testing.assert_allclose(cp.asnumpy(w2), cp.asnumpy(w1), rtol=1e-12, atol=1e-12)
     assert b2 == pytest.approx(b1, rel=1e-12, abs=1e-12)
+
+
+def test_residual_and_curvature_twin_is_bit_equal():
+    """The NumPy twin bound under ``NUMBA_DISABLE_JIT=1`` gives the one-pass kernel's residual and curvature bit for bit."""
+    from mlframe.feature_selection.filters import _fe_accuracy_gate_newton as G
+
+    rng = np.random.default_rng(4)
+    z = rng.standard_normal(5003) * 4
+    y = (rng.random(5003) < 0.4).astype(np.float64)
+    r1, s1 = G._residual_and_curvature(z, y)
+    r2, s2 = G._residual_and_curvature_np(z, y)
+    assert np.array_equal(r1, r2) and np.array_equal(s1, s2)

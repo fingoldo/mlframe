@@ -27,6 +27,8 @@ from typing import Any, Optional, TypeVar, cast
 
 from mlframe.utils.log_throttle import log_throttle
 
+from ._device_budget import with_margin
+
 logger = logging.getLogger(__name__)
 
 #: Bytes a thrust sort of ``a`` along an axis needs beyond ``a``: a copy of the values, int64 indices, int64 segment keys, the int64 result and cub's scratch.
@@ -263,14 +265,16 @@ def _torch_route(cp: Any, a: Any, axis: int, argsort: bool) -> Any:
 
 def _packed_route(cp: Any, a: Any, axis: int) -> Any:
     """The order of the rows of the C-contiguous float32 matrix ``a`` from one packed radix sort (``packed_f32_argsort``) when ``a`` is sorted along its last axis, the sort is not longer than ``_PACKED_MAX_LEN`` (above it
-    the per-vector sorts win) and the card holds the keys (24 bytes per element beside the sort's own temporaries); ``None`` otherwise (the per-vector sorts run). ``MLFRAME_PACKED_SORT_ROUTE=0`` turns the route off (an A/B override)."""
+    the per-vector sorts win) and the card holds the keys, the sort's buffers and the order (32 bytes per element, plus the margin); ``None`` otherwise (the per-vector sorts run). ``MLFRAME_PACKED_SORT_ROUTE=0`` turns the route off (an A/B override).
+    """
     if getattr(a, "ndim", 0) != 2 or a.dtype != cp.float32 or axis % 2 != 1 or not a.flags.c_contiguous or int(a.shape[1]) > _PACKED_MAX_LEN:
         return None
     from ._packed_sort_ktc import use_packed_sort
 
     if not use_packed_sort(int(a.shape[1]), int(a.shape[0])):  # the swept per-host verdict over (length, vectors); the fixed rule before the first sweep
         return None
-    if 24 * int(a.size) > device_room(cp) // 2:
+    # 32 bytes an element: the 8-byte keys, the radix sort's alternate key buffer and its scratch (a key width), and the int64 order the unpack writes
+    if with_margin(32 * int(a.size)) > device_room(cp):
         return None
     return packed_f32_argsort(cp, a)
 
@@ -341,27 +345,29 @@ __all__ = ["release_cached_blocks", "releases_cached_blocks", "device_argsort", 
 
 
 _PACK_KERNELS: "dict[Any, tuple]" = {}
+_KERNEL_BUILD_LOCK = threading.Lock()  # one compile per process for the pack and f64 kernel caches
 
 
 def _pack_kernels(cp: Any) -> tuple:
     """The two elementwise kernels of :func:`packed_f32_argsort`, compiled once per process: one that writes the packed 64-bit key of every element in a single coalesced pass (four bytes read and eight written
     per element, where the unfused cupy expression made eleven passes and as many temporaries) and one that reads the row id back from a sorted key."""
-    got = _PACK_KERNELS.get(cp)
-    if got is None:
-        pack = cp.ElementwiseKernel(
-            "float32 x, int64 rows, int32 row_bits",
-            "uint64 out",
-            """
-            unsigned int b = isnan(x) ? 0x7FC00000u : __float_as_uint(x + 0.0f);  // + 0.0 turns -0.0 into 0.0: equal values tie by row, as a numeric sort does; every NaN is one key above +inf (last, as in a numeric sort)
-            unsigned long long key = (unsigned long long)(b ^ ((b >> 31) ? 0xFFFFFFFFu : 0x80000000u));
-            long long col = i / rows;
-            out = ((unsigned long long)col << (32 + row_bits)) | (key << row_bits) | (unsigned long long)(i - col * rows);
-            """,
-            "mlframe_pack_f32_key",
-        )
-        unpack = cp.ElementwiseKernel("uint64 p, uint64 mask", "int64 o", "o = (long long)(p & mask)", "mlframe_unpack_row_id")
-        got = _PACK_KERNELS[cp] = (pack, unpack)
-    return got
+    with _KERNEL_BUILD_LOCK:
+        got = _PACK_KERNELS.get(cp)
+        if got is None:
+            pack = cp.ElementwiseKernel(
+                "float32 x, int64 rows, int32 row_bits",
+                "uint64 out",
+                """
+                unsigned int b = isnan(x) ? 0x7FC00000u : __float_as_uint(x + 0.0f);  // + 0.0 turns -0.0 into 0.0: equal values tie by row, as a numeric sort does; every NaN is one key above +inf (last, as in a numeric sort)
+                unsigned long long key = (unsigned long long)(b ^ ((b >> 31) ? 0xFFFFFFFFu : 0x80000000u));
+                long long col = i / rows;
+                out = ((unsigned long long)col << (32 + row_bits)) | (key << row_bits) | (unsigned long long)(i - col * rows);
+                """,
+                "mlframe_pack_f32_key",
+            )
+            unpack = cp.ElementwiseKernel("uint64 p, uint64 mask", "int64 o", "o = (long long)(p & mask)", "mlframe_unpack_row_id")
+            got = _PACK_KERNELS[cp] = (pack, unpack)
+        return got
 
 
 def packed_f32_argsort(cp: Any, xd: Any) -> Any:
@@ -406,27 +412,29 @@ _F64_KERNELS: "dict[Any, tuple]" = {}
 
 def _f64_kernels(cp: Any) -> tuple:
     """The key, segment and row-id kernels of :func:`two_pass_f64_argsort`, compiled once per process."""
-    got = _F64_KERNELS.get(cp)
-    if got is None:
-        key = cp.ElementwiseKernel(
-            "float64 x",
-            "uint64 k",
-            """
-            // -0.0 reads as 0.0 and every NaN is one key above +inf: equal values keep their row order in the stable sort, as cupy's comparison sort orders them
-            unsigned long long b = isnan(x) ? 0xFFFFFFFFFFFFFFFFULL : (x == 0.0 ? 0x8000000000000000ULL : (unsigned long long)__double_as_longlong(x));
-            k = isnan(x) ? b : (x == 0.0 ? b : ((b >> 63) ? ~b : (b | 0x8000000000000000ULL)));
-            """,
-            "mlframe_f64_order_key",
-        )
-        seg16 = cp.ElementwiseKernel("int64 p, int64 rows", "uint16 s", "s = (unsigned short)(p / rows)", "mlframe_f64_segment_u16")
-        seg32 = cp.ElementwiseKernel("int64 p, int64 rows", "int32 s", "s = (int)(p / rows)", "mlframe_f64_segment_i32")
-        row = cp.ElementwiseKernel("raw int64 p, int64 q, int64 rows", "int64 r", "long long v = p[q]; r = v - (v / rows) * rows", "mlframe_f64_row_id")
-        got = _F64_KERNELS[cp] = (key, seg16, seg32, row)
-    return got
+    with _KERNEL_BUILD_LOCK:
+        got = _F64_KERNELS.get(cp)
+        if got is None:
+            key = cp.ElementwiseKernel(
+                # Intentional float64: the key type of the two-pass sort of 64-bit floats
+                "float64 x",
+                "uint64 k",
+                """
+                // -0.0 reads as 0.0 and every NaN is one key above +inf: equal values keep their row order in the stable sort, as cupy's comparison sort orders them
+                unsigned long long b = isnan(x) ? 0xFFFFFFFFFFFFFFFFULL : (x == 0.0 ? 0x8000000000000000ULL : (unsigned long long)__double_as_longlong(x));
+                k = isnan(x) ? b : (x == 0.0 ? b : ((b >> 63) ? ~b : (b | 0x8000000000000000ULL)));
+                """,
+                "mlframe_f64_order_key",
+            )
+            seg16 = cp.ElementwiseKernel("int64 p, int64 rows", "uint16 s", "s = (unsigned short)(p / rows)", "mlframe_f64_segment_u16")
+            seg32 = cp.ElementwiseKernel("int64 p, int64 rows", "int32 s", "s = (int)(p / rows)", "mlframe_f64_segment_i32")
+            row = cp.ElementwiseKernel("raw int64 p, int64 q, int64 rows", "int64 r", "long long v = p[q]; r = v - (v / rows) * rows", "mlframe_f64_row_id")
+            got = _F64_KERNELS[cp] = (key, seg16, seg32, row)
+        return got
 
 
 def two_pass_f64_argsort(cp: Any, xd: Any) -> Any:
-    """``(width, rows)`` int64 stable ascending order of every row of the float64 matrix ``xd``, equal to ``cupy.argsort(xd, axis=1)`` (ties, ``-0.0``, NaN last included), from two radix sorts.
+    """``(width, rows)`` int64 stable ascending order of every row of the double matrix ``xd``, equal to ``cupy.argsort(xd, axis=1)`` (ties, ``-0.0``, NaN last included), from two radix sorts.
 
     64 bits of value leave none for the column, so the packed single sort of :func:`packed_f32_argsort` cannot hold a double. Two stable least-significant-first passes do: all elements by their
     order-preserving value key, then that order stably by its column. cupy sorts a double through a comparison merge sort (the double keys of the KSG redo blocks were its largest double sort in a
@@ -445,8 +453,11 @@ def two_pass_f64_argsort(cp: Any, xd: Any) -> Any:
 
 
 def _f64_two_pass_route(cp: Any, a: Any, axis: int) -> Any:
-    """:func:`two_pass_f64_argsort` for a 2-D float64 sort along the last axis of at least ``_F64_TWO_PASS_MIN_SIZE`` elements, else ``None``. ``MLFRAME_F64_TWO_PASS_SORT=0`` turns the route off (an A/B override)."""
-    if getattr(a, "ndim", 0) != 2 or a.dtype != cp.float64 or axis % 2 != 1 or int(a.size) < _F64_TWO_PASS_MIN_SIZE:  # Intentional float64: the route is the double one
+    """:func:`two_pass_f64_argsort` for a 2-D double sort along the last axis of at least ``_F64_TWO_PASS_MIN_SIZE`` elements, else ``None``. ``MLFRAME_F64_TWO_PASS_SORT=0`` turns the route off (an A/B override)."""
+    if (
+        # Intentional float64: the key type of the two-pass sort of 64-bit floats
+        getattr(a, "ndim", 0) != 2 or a.dtype != cp.float64 or axis % 2 != 1 or int(a.size) < _F64_TWO_PASS_MIN_SIZE
+    ):  # Intentional float64: the route is the double one
         return None
     if os.environ.get("MLFRAME_F64_TWO_PASS_SORT", "1").strip().lower() in ("0", "false", "off", "no"):
         return None

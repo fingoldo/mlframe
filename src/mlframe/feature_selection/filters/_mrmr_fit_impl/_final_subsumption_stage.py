@@ -197,7 +197,8 @@ def run_final_subsumption_prune(
                     eng_values[name] = replayed
         raw_selected = [raw_names[int(v)] for v in selected_vars if 0 <= int(v) < len(raw_names)]
         candidates = {}
-        for name in raw_selected:
+        # ``fe_drop_redundant_raw_operands`` off keeps every raw column, as in the other drop sweeps of the tail: only engineered columns are candidates then
+        for name in raw_selected if getattr(self, "fe_drop_redundant_raw_operands", True) else ():
             # a string / categorical column is not a continuous candidate: the compounds cannot subsume it, and converting it raised and cancelled the whole pass
             if _is_numeric_column(X, name):
                 candidates[name] = _column_values(X, name)

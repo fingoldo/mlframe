@@ -15,11 +15,11 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ._reject_count import reject_count
 from numba import config as numba_config
 from numba import njit, prange
 
 from ._batch_kernels import _CODES_RANGE_MSG, _mi_from_joint, _plogp_sum, _shuffled_y_matrix, _y_codes_in_range
+from ._reject_count import reject_count
 
 
 @njit(parallel=True, nogil=True, cache=True)
@@ -115,6 +115,7 @@ def _perm_failcount_codes_numpy(col_codes, freqs_k, K_x, locals_mat, freqs_y, n,
     su_denom = 0.0
     if use_su:
         su_denom = _plogp_sum(freqs_k, K_x) + _plogp_sum(freqs_y, K_y)
+    # Intentional float64: frequency products in double
     denom = (np.asarray(freqs_k, dtype=np.float64)[:, None] * np.asarray(freqs_y, dtype=np.float64)[None, :]).ravel()
     col = np.asarray(col_codes, dtype=np.int64)
     nfk = 0
@@ -293,13 +294,15 @@ def batch_mi_with_noise_gate_v3(
     return fe_mi
 
 
+def _transpose_blocked_numpy(src: np.ndarray, dst: np.ndarray) -> None:
+    """``dst[k, r] = src[r, k]`` as one array copy (the interpreter-mode twin of ``_transpose_blocked``)."""
+    dst[:, :] = src.T
+
+
 if numba_config.DISABLE_JIT:
     # Under NUMBA_DISABLE_JIT=1 the njit body would run as a per-cell Python loop; the vectorised twin is bound in its place (same results).
     _perm_failcount_codes = _perm_failcount_codes_numpy
     _observed_column_loop = _observed_column  # the loop body, kept for the equivalence test
     _observed_column = _observed_column_numpy
     _transpose_blocked_loop = _transpose_blocked  # the tile loop, kept for the equivalence test
-
-    def _transpose_blocked(src: np.ndarray, dst: np.ndarray) -> None:
-        """``dst[k, r] = src[r, k]`` as one array copy."""
-        dst[:, :] = src.T
+    _transpose_blocked = _transpose_blocked_numpy

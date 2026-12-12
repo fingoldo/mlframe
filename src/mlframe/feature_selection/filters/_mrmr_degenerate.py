@@ -32,6 +32,7 @@ from __future__ import annotations
 from mlframe.system import host_memory
 from typing import Any, Iterator
 import logging
+import threading
 from typing import Callable, Optional
 
 import numpy as np
@@ -268,7 +269,26 @@ def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.n
         dev = frame_matrix(X, names, _crit_np_dtype())
         if dev is None:
             return None
-        k = len(names)
+        return _gram_of_device_matrix(cp, dev, n_rows)
+    except (
+        Exception
+    ) as exc:  # cupy missing / OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
+        logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
+def _gram_of_device_matrix(cp: Any, dev: Any, n_rows: int) -> "tuple[np.ndarray, np.ndarray] | None":
+    """``(corr, good)`` of the columns of the ``(n, k)`` device matrix ``dev`` (the standardisation and the GEMM of :func:`_gram_on_device`); ``None`` when the standardised copy does not fit the room."""
+    try:
+        from ._device_budget import fits
+
+        k = int(dev.shape[1])
+        if not fits(cp, k * n_rows * int(dev.dtype.itemsize) + k * k * int(dev.dtype.itemsize) + (64 << 20)):
+            return None
+        # Intentional float64: unit columns are standardised from double moments; dtype dispatch
+        if dev.dtype in (cp.float32, cp.float64) and bool(cp.isfinite(dev).all()):
+            return _gram_of_finite_device_matrix(cp, dev, n_rows)
         std = cp.empty((k, n_rows), dtype=dev.dtype)
         good = cp.empty(k, dtype=bool)
         block = max(1, (64 << 20) // (8 * max(1, n_rows)))  # rows per pass: the double-precision temporaries stay within a few 64 MB
@@ -288,17 +308,48 @@ def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.n
             del x, finite
         del dev
         return np.asarray(cp.asnumpy(std @ std.T)), cp.asnumpy(good)
-    except Exception as exc:  # cupy missing / OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+    except (
+        Exception
+    ) as exc:  # OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
         reraise_oom(exc)
         logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
         return None
 
 
-def _gram_and_good(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
-    """``(correlation matrix, well-defined flags)`` of the columns ``names``: from the frame store's device columns when it holds them, else from the row-major host matrix."""
-    got = _gram_on_device(X, names, n_rows)
-    if got is not None:
-        return got
+_UNIT_COLUMNS: dict = {}  # dtype name -> the unit-column ElementwiseKernel
+_UNIT_COLUMNS_LOCK = threading.Lock()
+
+
+def _gram_of_finite_device_matrix(cp: Any, dev: Any, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
+    """``(corr, good)`` of a finite ``(n, k)`` device matrix: the column means and standard deviations in double from one fused pass, each value centred and scaled to a unit column in double and
+    written in the matrix dtype (the rounding of the fill-and-standardise path), and one GEMM of the unit columns (a chain of about ten double-precision passes per 64 MB slice before: 0.31 s of a
+    100000 x 500 audit)."""
+    from ._column_moments_fused_gpu import column_moments
+
+    # Intentional float64: unit columns are standardised from double moments; dtype dispatch
+    real = "float32" if dev.dtype == cp.float32 else "float64"
+    with _UNIT_COLUMNS_LOCK:
+        kern = _UNIT_COLUMNS.get(real)
+        if kern is None:
+            kern = _UNIT_COLUMNS[real] = cp.ElementwiseKernel(
+                # Intentional float64: unit columns are standardised from double moments; dtype dispatch
+                f"{real} x, raw float64 mean, raw float64 inv, int32 k",
+                f"{real} u",
+                "u = (((double)x - mean[i % k]) * inv[i % k])",
+                f"mlframe_degenerate_unit_columns_{real}",
+            )
+    dev = cp.ascontiguousarray(dev)
+    k = int(dev.shape[1])
+    mean, sd, _mn, _mx = column_moments(cp, dev)
+    norm = sd * float(np.sqrt(n_rows))  # the root of the column's centred sum of squares
+    good = norm > 0.0
+    inv = cp.where(good, 1.0 / cp.where(good, norm, 1.0), 0.0)  # a column without spread is zeroed
+    unit = kern(dev, mean, inv, np.int32(k))
+    return np.asarray(cp.asnumpy(unit.T @ unit)), cp.asnumpy(good)
+
+
+def _gram_and_good_host(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
+    """``(correlation matrix, well-defined flags)`` of the columns ``names`` from the row-major host matrix."""
     dt = np.dtype(_crit_np_dtype())
     cols = [np.asarray(_column_values(X, name)) for name in names]
     if cols and all(c.dtype == dt and c.ndim == 1 for c in cols):
@@ -768,8 +819,15 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
     seen_content: dict = {}  # content_key -> first column name
     numeric_cols: list = []  # names of numeric candidates for the collinearity pass; values are re-read from X when the matrix is filled
     n_rows = 0
+    from ._mrmr_degenerate_scan_gpu import device_audit
 
-    for item in _scan_columns(_column_arrays(X)):
+    # the device scan (one fused pass over the frame store's matrix) when the frame is one float dtype and STRICT GPU mode is on for its shape; the host scan otherwise
+    dev_scan = device_audit(X, _crit_np_dtype())
+    if dev_scan is not None:
+        degenerate, numeric_cols, n_rows, dev_matrix = dev_scan
+        dev_names = list(X.columns)
+
+    for item in (() if dev_scan is not None else _scan_columns(_column_arrays(X))):
         # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
         name, verdict, key, n_finite, length = item[0], item[2], item[3], item[4], int(item[1].shape[0])
         del item
@@ -795,7 +853,20 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
     # group is the reference.
     live = [n for n in numeric_cols if n not in degenerate]
     gram_bytes = len(live) * n_rows * np.dtype(_crit_np_dtype()).itemsize
-    if len(live) >= 2 and (len(live) > max_collinearity_cols or gram_bytes > max_collinearity_bytes):
+    got = None
+    if 2 <= len(live) <= max_collinearity_cols:
+        # the device Gram matrix holds no host matrix, so the host-memory cap below does not apply to it (that cap sent a 100000 x 500 audit to the streamed host pass, 10 s cold, when free RAM was low)
+        if dev_scan is not None:
+            import cupy as cp
+
+            pos = {nm: j for j, nm in enumerate(dev_names)}
+            idx = [pos[nm] for nm in live]
+            got = _gram_of_device_matrix(cp, dev_matrix if len(idx) == dev_matrix.shape[1] else dev_matrix[:, cp.asarray(idx)], n_rows)
+        else:
+            got = _gram_on_device(X, live, n_rows)
+    if dev_scan is not None:
+        del dev_matrix, dev_scan
+    if got is None and len(live) >= 2 and (len(live) > max_collinearity_cols or gram_bytes > max_collinearity_bytes):
         # Too wide for the dense Gram matrix (max_collinearity_cols / max_collinearity_bytes): the pass does not stop, it streams. A column that is a +-linear copy of another is the same unit-norm
         # vector up to its sign, so random projections find the candidates in O(p * n) and an exact dot product confirms them; no (p, n) matrix and no p x p Gram matrix is held.
         logger.info(
@@ -814,7 +885,7 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         # ~13ms/column on a 99401x~500 wellbore-shaped frame, 15% of this whole scan's wall). The GEMM
         # below is transposed to match (``M @ M.T`` instead of ``M.T @ M``) - same Gram matrix, same
         # BLAS call, just the operand layout that lets each per-column write stay contiguous.
-        corr, good = _gram_and_good(X, names, n_rows)
+        corr, good = got if got is not None else _gram_and_good_host(X, names, n_rows)
         np.fill_diagonal(corr, 0.0)
         abs_corr = np.abs(corr)
         # the Gram matrix carries the rounding of the dtype it was accumulated in: an exact linear duplicate reads |corr| = 1 within about eps * sqrt(n), so the tolerance is the
@@ -836,8 +907,13 @@ def record_degenerate_column_audit(self: Any, X: Any) -> None:
         self: the estimator the results are recorded on.
         X: the input frame the audit scans.
     """
+    from ._fe_gpu_strict import auto_fit_shape_unless_set
+
+    shape = getattr(X, "shape", None)
     try:
-        self.degenerate_columns_ = audit_degenerate_columns(X)
+        # the audit runs before the fit records its shape, so the AUTO STRICT gate is given the frame's own (else the device scan never ran on an unforced fit)
+        with auto_fit_shape_unless_set(int(shape[0]) if shape else None, int(shape[1]) if shape is not None and len(shape) > 1 else None):
+            self.degenerate_columns_ = audit_degenerate_columns(X)
         self.degenerate_audit_failed_ = False
     except Exception as exc:
         # WARNING, not DEBUG: an empty mapping alone cannot be told apart from "audited, found nothing", which is the answer a reader

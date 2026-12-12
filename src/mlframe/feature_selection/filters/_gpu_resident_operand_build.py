@@ -61,6 +61,7 @@ _BATCH_UNARY_OPS = {
     "arccosh": 26,
     "arctanh": 27,
 }
+BATCH_UNARY_NAMES = frozenset(_BATCH_UNARY_OPS)  # the plain unary names the batch kernel builds on the device
 _BATCH_UNARY_TEMPLATE = r"""
 extern "C" __global__
 void batch_unary(const {REAL}* __restrict__ G, const long long* __restrict__ slot,
@@ -79,17 +80,17 @@ void batch_unary(const {REAL}* __restrict__ G, const long long* __restrict__ slo
         case 1:  r = -x; break;
         case 2:  r = fabs(x); break;
         case 3:  r = x * x; break;
-        case 4:  r = pow(x, ({REAL})-1); break;
+        case 4:  r = (x == ({REAL})0) ? ({REAL})1e9 : pow(x, ({REAL})-1); break;  // 1e9 at an exact zero, as the host _safe_pow
         case 5:  r = sqrt(fabs(x)); break;
         case 6:  r = sin(x); break;
         case 7:  r = isnan(x) ? x : (x > ({REAL})0 ? ({REAL})1 : (x < ({REAL})0 ? ({REAL})-1 : ({REAL})0)); break;
         case 8:  r = rint(x); break;
         case 9:  r = x * x * x; break;
-        case 10: r = ({REAL})1 / (x * x); break;
-        case 11: r = ({REAL})1 / (x * x * x); break;
+        case 10: r = (x == ({REAL})0) ? ({REAL})1e9 : ({REAL})1 / (x * x); break;
+        case 11: r = (x == ({REAL})0) ? ({REAL})1e9 : ({REAL})1 / (x * x * x); break;
         case 12: r = cbrt(x); break;
-        case 13: r = pow(x, ({REAL})(-1.0 / 3.0)); break;
-        case 14: r = pow(x, ({REAL})(-1.0 / 2.0)); break;
+        case 13: r = (x == ({REAL})0) ? ({REAL})1e9 : pow(x, ({REAL})(-1.0 / 3.0)); break;
+        case 14: r = (x == ({REAL})0) ? ({REAL})1e9 : pow(x, ({REAL})(-1.0 / 2.0)); break;
         case 15: r = exp(x); break;
         case 16: { {REAL} pix = ({REAL})3.141592653589793 * x; r = (x == ({REAL})0) ? ({REAL})1 : sin(pix) / pix; break; }
         case 17: r = cos(x); break;
@@ -145,7 +146,20 @@ def _spec_blocks(col_specs: Sequence[Any], fb: Any, n: int, budget_bytes: int) -
     return blocks
 
 
-def build_resident_operand_table(transformed_vars: np.ndarray, col_specs: Sequence[Any], *, fallback_unaries: Sequence[str] = ()) -> Any:
+def fill_deferred_columns(transformed_vars: np.ndarray, deferred: "dict | None", cols: "Any" = None) -> None:
+    """Compute on the host the operand-table columns whose plain unary was left to the device build (``deferred`` maps a column to ``(raw values, unary function)``):
+    the columns ``cols`` (every deferred column when ``None``), each written into ``transformed_vars`` and dropped from ``deferred``."""
+    if not deferred:
+        return
+    for col_idx in list(deferred) if cols is None else [c for c in cols if c in deferred]:
+        vals, tr_func = deferred.pop(col_idx)
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            transformed_vars[:, col_idx] = tr_func(vals)
+
+
+def build_resident_operand_table(
+    transformed_vars: np.ndarray, col_specs: Sequence[Any], *, fallback_unaries: Sequence[str] = (), deferred: "dict | None" = None
+) -> Any:
     """Build a GPU-RESIDENT (n, n_operands) row-major float32 cupy mirror of the host operand table
     ``transformed_vars``, producing the bulk PLAIN-UNARY columns ON the GPU (via ``_unary_apply`` - the
     same math the CPU ``unary_transformations`` applied) and COPYING the rest (prewarp / gate_med /
@@ -159,7 +173,10 @@ def build_resident_operand_table(transformed_vars: np.ndarray, col_specs: Sequen
     received) then cast to float32 (mirroring the CPU's compute-in-f64-then-store-f32) so the GPU column
     matches the host column to fp round-off. Any per-column GPU failure falls that column back to the host
     copy (never a correctness regression). Returns the device array (already row-major C-contiguous f32);
-    the caller registers it via ``register_prebuilt_operand_table``."""
+    the caller registers it via ``register_prebuilt_operand_table``.
+
+    ``deferred`` lists the host columns the caller left uncomputed because the device rebuilds them (see :func:`fill_deferred_columns`); a column this build copies from the
+    host instead is computed there first, and every one of them when the host table is uploaded whole. The deferred columns left in it on return were built on the device."""
     import cupy as cp
 
     from ._gpu_resident_fe import _gpu_apply_prewarp  # lazy: parent-defined, avoids import cycle
@@ -174,6 +191,7 @@ def build_resident_operand_table(transformed_vars: np.ndarray, col_specs: Sequen
     # read by the materialise (operand indices are always < the used width), so their content is irrelevant.
     if not operand_table_device_chosen(int(n), int(n_operands)):
         # the kernel-tuning entry says uploading the host table is faster than rebuilding its plain columns on the device at this size
+        fill_deferred_columns(transformed_vars, deferred)
         return cp.asarray(np.ascontiguousarray(transformed_vars, dtype=np.float32)), 0, int(n_operands)
     g = cp.zeros((n, n_operands), dtype=cp.float32)
     # The raw operands are uploaded a column block of specs at a time (the distinct raws of a block are at most a quarter of the room under this thread's pool limit), so the group
@@ -182,7 +200,7 @@ def build_resident_operand_table(transformed_vars: np.ndarray, col_specs: Sequen
 
     n_gpu = n_cpu = 0
     for block in _spec_blocks(col_specs, fb, int(n), int(device_room(cp) // 4)):
-        _ret_build_resident_operand_table_part1 = _build_resident_operand_table_part1(block, fb, cp, n, n_operands, g, _gpu_apply_prewarp, transformed_vars)
+        _ret_build_resident_operand_table_part1 = _build_resident_operand_table_part1(block, fb, cp, n, n_operands, g, _gpu_apply_prewarp, transformed_vars, deferred)
         n_gpu += int(_ret_build_resident_operand_table_part1[1][1])
         n_cpu += int(_ret_build_resident_operand_table_part1[1][2])
     return cp.ascontiguousarray(g), n_gpu, n_cpu
@@ -282,7 +300,7 @@ def _batched_unary_prepass(cp, col_specs, _raw_slot, _dev_groups, fb, g, n, n_op
 
 
 def _build_resident_operand_table_part1(
-    col_specs: Sequence[Any], fb: Any, cp: Any, n: Any, n_operands: Any, g: Any, _gpu_apply_prewarp: Any, transformed_vars: np.ndarray,
+    col_specs: Sequence[Any], fb: Any, cp: Any, n: Any, n_operands: Any, g: Any, _gpu_apply_prewarp: Any, transformed_vars: np.ndarray, deferred: "dict | None" = None,
 ) -> tuple[Any, ...]:
     """Extracted block of ``build_resident_operand_table`` (part 1); returns the names the caller still uses."""
     # ONE-TRANSFER (phase R0): batch the DISTINCT raw operands referenced by the GPU-buildable
@@ -336,6 +354,7 @@ def _build_resident_operand_table_part1(
         if not gpu_built:
             # Non-plain (prewarp / gate_med / poly) or failed: copy just THIS column from the host (a single
             # (n,) f32 H2D, not the whole table) so the device column equals the CPU bytes exactly.
+            fill_deferred_columns(transformed_vars, deferred, (col_idx,))
             g[:, col_idx] = cp.asarray(np.ascontiguousarray(transformed_vars[:, col_idx], dtype=np.float32))
             n_cpu += 1
         else:
@@ -347,17 +366,16 @@ def _build_resident_operand_table_part1(
 # Host or device for the operand table: the kernel-tuning entry ``operand_table_backend``
 DEVICE_FALLBACK_ROWS = 20_000  # rows from which the plain columns are rebuilt on the device before a sweep has run
 _SWEEP_ROWS = [5_000, 30_000, 100_000]
-_SALT = 1
+_SALT = 2  # 2: the host route computes the plain columns before its upload, the device route copies them back (the fit's deferred operand table)
 _SWEEP_RAWS = 6
-_SWEEP_UNARIES = ("identity", "neg", "abs", "sqr", "sin", "cos", "tanh", "cbrt", "exp")
 
 
 def _sweep_inputs(dims: dict) -> tuple:
-    """``dims["n_samples"]`` rows: ``_SWEEP_RAWS`` raw double precision operands, the host operand table of every plain unary of ``_SWEEP_UNARIES`` over each (float32, as the CPU path stores it) and the column specs."""
+    """``dims["n_samples"]`` rows: ``_SWEEP_RAWS`` raw double precision operands, the host operand table of every plain unary the batch kernel and the host registry share over each (float32, as the CPU path stores it) and the column specs."""
     rng = np.random.default_rng(0)
     n = int(dims["n_samples"])
     raws = [rng.standard_normal(n) for _ in range(_SWEEP_RAWS)]
-    unaries = [u for u in _SWEEP_UNARIES if u in _BATCH_UNARY_OPS]
+    unaries = sorted(BATCH_UNARY_NAMES & set(_host_unaries()))  # every plain unary the fit's table can hold, the reciprocal family included
     specs: list = []
     cols: list = []
     for raw in raws:
@@ -376,25 +394,44 @@ def _table_stats(cp: Any, table: Any) -> np.ndarray:
     return np.asarray(np.concatenate([cp.asnumpy(mean), cp.asnumpy((~finite).sum(axis=0))]), dtype=np.float64)  # Intentional float64: comparison statistic
 
 
+def _host_unaries() -> dict:
+    """The host registry of the unary transforms (the functions the fit's host operand table applies)."""
+    from .feature_engineering import create_unary_transformations
+
+    return create_unary_transformations("maximal")
+
+
 def _sweep_host(table: np.ndarray, specs: list) -> np.ndarray:
-    """The upload path: the host table to the device."""
+    """The upload path as the fit runs it: the plain columns computed on the host with the registry functions, then the host table uploaded."""
     import cupy as cp
 
-    return _table_stats(cp, cp.asarray(np.ascontiguousarray(table, dtype=np.float32)))
+    unaries = _host_unaries()
+    out = np.empty_like(table)
+    with np.errstate(all="ignore"):
+        for col, raw, name in specs:
+            out[:, col] = unaries[name](raw)
+    return _table_stats(cp, cp.asarray(out))
 
 
 def _sweep_device(table: np.ndarray, specs: list) -> np.ndarray:
-    """The rebuild path: the plain columns built on the device from the raw operands (the table is read only for the columns without a recipe)."""
+    """The rebuild path as the fit runs it: every plain column left to the device build, which builds it from the raw operand, then copied back into the host table in one read
+    (the host readers of the table need it)."""
     import cupy as cp
 
     global _FORCE_DEVICE
+    unaries = _host_unaries()
+    out = np.empty_like(table)
+    deferred = {col: (raw, unaries[name]) for col, raw, name in specs}
     _FORCE_DEVICE = True
     try:
-        dev, n_gpu, _n_cpu = build_resident_operand_table(table, specs)
+        dev, n_gpu, _n_cpu = build_resident_operand_table(out, specs, deferred=deferred)
     finally:
         _FORCE_DEVICE = False
     if n_gpu == 0:
         raise RuntimeError("no column was built on the device")
+    if deferred:
+        cols = np.fromiter(sorted(deferred), dtype=np.int64, count=len(deferred))
+        out[:, cols] = cp.asnumpy(dev[:, cp.asarray(cols)])
     return _table_stats(cp, dev)
 
 

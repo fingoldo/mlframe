@@ -9,6 +9,16 @@ import pytest
 import mlframe
 
 
+def _cuda_usable() -> bool:
+    """Whether cupy imports and sees a CUDA device here (the subprocess below runs on the same host)."""
+    try:
+        import cupy
+
+        return int(cupy.cuda.runtime.getDeviceCount()) > 0
+    except Exception:
+        return False
+
+
 def test_distribution_names_are_read_from_directory_names(tmp_path, monkeypatch):
     """dist-info and egg-info names of cupy packages are found and normalised; other packages, and cupy-named non-distributions, are not."""
     for name in ("cupy_cuda12x-13.3.0.dist-info", "cupy-12.0.0.egg-info", "cupyx_helper.py", "cupy", "numpy-1.26.0.dist-info", "cupy_rocm_5_0-13.0.0.dist-info"):
@@ -17,9 +27,9 @@ def test_distribution_names_are_read_from_directory_names(tmp_path, monkeypatch)
     assert mlframe._cupy_distributions_on_path() == {"cupy-cuda12x", "cupy", "cupy-rocm-5-0"}
 
 
+@pytest.mark.skipif(not _cuda_usable(), reason="no usable CUDA device")
 def test_a_fresh_process_preloads_the_environment_and_cupy_still_works():
     """In a new interpreter importing mlframe registers ``cupy._environment`` without importing cupy, and cupy then imports and computes."""
-    pytest.importorskip("cupy")
     code = (
         "import sys, mlframe\n"
         "print('pre', 'cupy._environment' in sys.modules)\n"
@@ -29,8 +39,6 @@ def test_a_fresh_process_preloads_the_environment_and_cupy_still_works():
     )
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=300)
-    if "cupy" in out.stderr and "CUDA" in out.stderr and out.returncode != 0:
-        pytest.skip("no usable CUDA in the subprocess")
     assert out.returncode == 0, out.stderr[-2000:]
     assert "pre True" in out.stdout and "same True" in out.stdout and "sum 6" in out.stdout
 

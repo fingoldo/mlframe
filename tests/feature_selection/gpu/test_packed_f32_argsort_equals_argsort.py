@@ -36,8 +36,10 @@ def test_nan_of_either_sign_sorts_last_in_row_order():
     x[2, 3] = np.inf
     xd = cp.asarray(x.view(np.float32))
     got = cp.asnumpy(packed_f32_argsort(cp, xd))
-    for j in range(x.shape[0]):
-        assert np.array_equal(got[j], np.argsort(x[j], kind="stable")), j
+    want = np.stack([np.argsort(row, kind="stable") for row in x])
+    assert got.shape == want.shape == x.shape
+    bad = np.flatnonzero((got != want).any(axis=1))
+    assert bad.size == 0, f"rows whose order differs from np.argsort: {bad.tolist()}"
 
 
 def test_fused_kernels_equal_the_unfused_expression():

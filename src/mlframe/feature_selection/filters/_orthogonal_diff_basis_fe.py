@@ -191,6 +191,7 @@ def detect_correlated_pairs(
     # one vectorised pass over the upper triangle (row-major, the order of the former double loop); ``< 1 - 1e-12`` guards against literal duplicates (corr = 1.0) where the diff is identically
     # zero, the basis_d(0) value is also a constant and would be dropped downstream
     iu, ju = np.triu_indices(p, 1)
+    # Intentional float64: the correlation is read in double for the 1 - 1e-12 duplicate guard
     c_tri = np.asarray(abs_corr, dtype=np.float64)[
         iu, ju
     ]  # Intentional float64: the correlation threshold comparison of the former loop (float(abs_corr[i, j]))
@@ -293,10 +294,8 @@ def _pair_cells_batched(diff: np.ndarray, basis: str, degrees: tuple) -> Optiona
     try:
         z, params = _POLY_BASES[basis]["fit"](diff)
         cells = batched_cells_auto(diff, z, basis, degrees)
-    except (
-        Exception
-    ) as exc:  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
-        logger.debug("diff-basis batched cells unavailable (%r); per-degree path", exc)
+    except Exception as exc:  # the per-degree path answers
+        log_throttle(logger, "diff_basis.batched_cells_failed", logging.WARNING, "diff-basis batched cells unavailable (%r); per-degree path", exc)
         return None
     if cells is None:
         return None

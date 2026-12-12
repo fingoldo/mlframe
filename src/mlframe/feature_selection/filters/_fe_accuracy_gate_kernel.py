@@ -245,7 +245,7 @@ void gate_logistic_auc(
             }
             __syncthreads();
             const {ACC} f_new = scal_s[2];
-            // the slack of the decrease test: the host's 1e-11 relative in double; float32 per-row terms put noise near 1e-9 relative on the summed loss, so 1e-6 there
+            // the slack of the decrease test: the host's 1e-11 relative in 64-bit; float32 per-row terms put noise near 1e-9 relative on the summed loss, so 1e-6 there
             if (isfinite(f_new) && f_new <= f_cur + ((sizeof({CALC}) == 4) ? 1e-6 : 1e-11) * fabs(f_cur)) { accepted = 1; f_cur = f_new; break; }
             t *= 0.5;
         }
@@ -262,7 +262,7 @@ void gate_logistic_auc(
     }
 
     // every thread scores its own held-out rows and claims slots through a shared counter: the slot order varies from run to run, the AUC does not (it is a sum of 0, 0.5 and 1 over
-    // the positive/negative pairs, exact in double in any order)
+    // the positive/negative pairs, exact in 64-bit arithmetic in any order)
     if (threadIdx.x == 0) va_n = 0;
     __syncthreads();
     for (long long i = threadIdx.x; i < n; i += NTHREADS) {

@@ -113,21 +113,7 @@ def _fit_impl_part9(_ret_fit_impl_part7: Any, self: Any, y: pd.DataFrame | pd.Se
             ran_out_of_time = True
             break
 
-        # SUFFICIENT-SUMMARY EARLY-STOP. The user's
-        # "compare-to-theoretical-max" idea via a DPI residual test. Once the
-        # current selection already captures all the information the observables
-        # carry about y - i.e. the residual r = y - E_hat[y|selected] is pure
-        # noise w.r.t. EVERY raw feature (all raws at the maxT permutation null)
-        # AND small relative to y (Var(r)/Var(y) guard) - any future engineered
-        # candidate is, by the Data-Processing Inequality, a function of the raws
-        # and CANNOT have more MI with r than the raws do, so the remaining FE
-        # search is provably pointless. Skip it. This NEVER changes the final
-        # selection (it only skips work that could find nothing - with it OFF the
-        # loop would run the remaining steps and engineer nothing new); verified
-        # byte-identical on genuine multi-signal fixtures. CONSERVATIVE: stops only
-        # when BOTH guards pass, so a genuine unfound second signal (incl. a
-        # NONLINEAR leftover the linear E_hat underfits, caught by MI(r; raw))
-        # blocks the stop. ``self.sufficient_summary_`` surfaces the verdict.
+        # Sufficient-summary early stop (DPI residual test, never changes the selection): see _sufficient_summary_reached's docstring.
         if _sufficient_summary_reached(self, data, nbins, cols, selected_vars, target_indices, X, y, num_fs_steps, verbose):
             break
 

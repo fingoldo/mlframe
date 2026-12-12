@@ -160,8 +160,13 @@ _RECIPES: dict = {
     "_permutation_shuffle_cuda.py::_SRC_TIGHT": lambda s: [(c, _fill(s, **{"{DT}": c}), ()) for c in ("unsigned char", "short", "int", "long long")],
     "_family_maxt_cuda_bits.py::_SOURCE_V4": lambda s: [(f"{r} TC={tc}", _fill(s, **{"{REAL}": r, "{ACC}": "double"}), (f"-DTC={tc}",)) for r in _REAL_TYPES for tc in (1, 4, 12)],
     "_fe_accuracy_gate_kernel.py::_SRC_TEMPLATE": lambda s: [
-        (r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "__MAXK__": "8", "__WARPS__": "8", "__MAXVA__": "8", "__BLOCK__": "256"}), ("-std=c++11",))
+        (
+            f"{r} CALC={c}",
+            _fill(s, **{"{REAL}": r, "{ACC}": "double", "{CALC}": c, "__MAXK__": "8", "__WARPS__": "8", "__MAXVA__": "8", "__BLOCK__": "256"}),
+            ("-std=c++11",),
+        )
         for r in _REAL_TYPES
+        for c in _REAL_TYPES
     ],
     "_gpu_resident_fe.py::_PREWARP_TRANSFORM_SRC": lambda s: [
         (f"{x}->{r}", _fill(s, **{"{REAL}": r, "{XREAL}": x, "{ACC}": "double"}), ()) for x in _REAL_TYPES for r in _REAL_TYPES
@@ -197,6 +202,46 @@ _RECIPES: dict = {
     "_hsic_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{ACC}": "double", "EXPF": "expf" if r == "float" else "exp"}), ()) for r in _REAL_TYPES],
     "_pair_residual_gpu.py::_SRC": lambda s: [("default", _fill(s, **{"{ACC}": "double"}), ())],
     "_relaxmrmr_pair_gpu.py::_SRC": lambda s: [(ct, _fill(s, **{"{CT}": ct, "{ACC}": "double"}), ()) for ct in ("signed char", "int")],
+    "_column_moments_fused_gpu.py::_SRC": lambda s: [
+        (
+            r,
+            _fill(
+                s,
+                **{
+                    "{REAL}": r,
+                    "{BIG}": "3.402823466e38f" if r == "float" else "1.7976931348623157e308",
+                    "{G}": str(_twin_const("_column_moments_fused_gpu", "DEFAULT_GROUP")),
+                    "{MINB}": str(_twin_const("_column_moments_fused_gpu", "DEFAULT_MIN_BLOCKS")),
+                },
+            ),
+            (),
+        )
+        for r in _REAL_TYPES
+    ],
+    "_parity_prep_gpu.py::_KERNEL_SRC": lambda s: [("float", _fill(s, **{"{REAL}": "float", "{ACC}": "double"}), ())],  # the one build the module makes
+    "_fe_batched_cmi_groups.py::_SEG_XYZ_SRC": lambda s: [
+        (f"{x}/{z}/{y}", _fill(s, **{"{XT}": x, "{ZT}": z, "{YT}": y}), ())
+        for x, z, y in (("long long", "long long", "long long"), ("unsigned char", "short", "unsigned char"))
+    ],
+    "_fe_batched_cmi_groups.py::_SEG_XYZ_SMEM_SRC": lambda s: [
+        (f"{x}/{z}/{y}", _fill(s, **{"{XT}": x, "{ZT}": z, "{YT}": y}), ())
+        for x, z, y in (("long long", "long long", "long long"), ("unsigned char", "short", "unsigned char"))
+    ],
+    "_mrmr_degenerate_scan_gpu.py::_SRC": lambda s: [
+        (
+            r,
+            _fill(
+                s,
+                **{
+                    "{REAL}": r,
+                    "{INF}": "__int_as_float(0x7f800000)" if r == "float" else "__longlong_as_double(0x7ff0000000000000LL)",
+                    "{BITS}": "__float_as_uint" if r == "float" else "__double_as_longlong",
+                },
+            ),
+            (),
+        )
+        for r in _REAL_TYPES
+    ],
     "_rolling_window_gpu.py::_SRC": lambda s: [(tt, _fill(s, **{"{TT}": tt, "{ACC}": "double"}), ()) for tt in ("long long", "double")],
     "_cupy_polynom_optimizer.py::_BF_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{ATAN2}": "atan2f" if r == "float" else "atan2", "{LOG}": "logf" if r == "float" else "log", "{FABS}": "fabsf" if r == "float" else "fabs"}), ("--fmad=false",)) for r in _REAL_TYPES],
     "_fe_batched_mi.py::_MI_FROM_CODES_TILE_SRC": lambda s: [(ct, _fill(s, **{"{ACC}": "double", "{CT}": ct}), ()) for ct in ("long long", "unsigned char")],

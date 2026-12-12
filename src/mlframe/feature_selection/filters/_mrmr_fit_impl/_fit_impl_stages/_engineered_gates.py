@@ -252,6 +252,44 @@ def _gate_base_columns(X, gate_cols, y, seed):
     return surviving_by_src, dropped
 
 
+def _batched_fourier_uplifts(X, fourier_cols, surviving_by_src, y, seed, groups, classification) -> dict:
+    """``{column: uplift}`` of the Fourier / chirp candidates the batched device probe decides; the rest (and every candidate when the batch
+    does not apply: groups, a non-binary target, the kernel-tuning cache picking the host) are probed one by one as before.
+
+    Each candidate's design is its raw source plus that source's surviving base siblings, on the probe's own seeded draw of the rows."""
+    if groups is not None or not classification or len(fourier_cols) == 0:
+        return {}
+    from mlframe.feature_selection.filters._fe_accuracy_gate_batched import _use_device, batched_enabled
+
+    if not batched_enabled() or not _use_device(len(fourier_cols)):
+        return {}
+    from mlframe.feature_selection.filters._fe_accuracy_gate_batched_designs import batched_conditional_uplifts
+
+    n = len(X)
+    rows = np.random.default_rng(seed).choice(n, _BATCH_PROBE_ROWS, replace=False) if n > _BATCH_PROBE_ROWS else np.arange(n)  # the per-column probe's draw
+    cut: dict[str, np.ndarray] = {}
+
+    def _rows_of(name: str) -> np.ndarray:
+        """The drawn rows of one column, memoised by name (a source and its siblings feed several candidates)."""
+        if name not in cut:
+            cut[name] = np.ascontiguousarray(_gate_col_arr(X, name)[rows])
+        return cut[name]
+
+    design_of: dict[tuple, int] = {}
+    designs: list[list[np.ndarray]] = []
+    base_of: list[int] = []
+    for _gc, _src in fourier_cols:
+        key = (_src, *surviving_by_src.get(_src, []))
+        if key not in design_of:
+            design_of[key] = len(designs)
+            designs.append([_rows_of(name) for name in key])
+        base_of.append(design_of[key])
+    got = batched_conditional_uplifts(designs, [_rows_of(_gc) for _gc, _src in fourier_cols], base_of, y, rows, seed=seed)
+    if got is None:
+        return {}
+    return {_gc: float(u) for (_gc, _src), u in zip(fourier_cols, got) if np.isfinite(u)}
+
+
 def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, classification):
     """Pass 2: gate each adaptive-Fourier / chirp column on the uplift over its raw source plus that source's surviving base siblings.
 
@@ -261,6 +299,7 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
     from mlframe.feature_selection.filters._fe_accuracy_gate import _FE_UPLIFT_MIN, measure_feature_uplift
 
     fourier_cols = [(_gc, _src) for _gc, _src, _is_fourier in gate_cols if _is_fourier]
+    batched = _batched_fourier_uplifts(X, fourier_cols, surviving_by_src, y, seed, groups, classification)
 
     def _dropped_name(item: tuple) -> "str | None":
         """The probe of one Fourier / chirp column: its name when it is dropped, else ``None`` (columns are independent: each probe has its own subsample, drawn from the fixed seed)."""
@@ -268,6 +307,8 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
         _src_arr = _gate_col_arr(X, _src)
         if float(np.mean(~np.isfinite(_src_arr))) > 0.02:
             return str(_gc)
+        if _gc in batched:  # decided by the batched device probe on the same rows and folds
+            return _gc if batched[_gc] < _FE_UPLIFT_MIN else None
         _base_sibs = surviving_by_src.get(_src, [])
         _base_mat = stack_columns([_src_arr] + [_gate_col_arr(X, _b) for _b in _base_sibs])
         _eng_arr = _gate_col_arr(X, _gc)

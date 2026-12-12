@@ -270,7 +270,8 @@ def _scan_best_corrs(scan_pks, ya_pre, cached_operand, extra_stride=1):
         from .._orthogonal_univariate_fe._streamed_gpu_mi import _host_free_bytes
 
         # the device share is nearly used up: group by the host share and let the dispatcher admit or decline the device for each group
-        _rows_per_block = max(_rows_per_block, fit_items(_host_free_bytes(), _row_pre))
+        _host_rows = fit_items(_host_free_bytes(), _row_pre)  # slack-ok: host-memory block; this function's sorts are numpy on operand ids
+        _rows_per_block = max(_rows_per_block, _host_rows)
     _chunk = max(1, min(_n_scan_operands, _rows_per_block // 2))
     _groups = _pair_groups_by_chunk(scan_pks, _chunk, _ab.ravel())
     _row_cache: dict = {}

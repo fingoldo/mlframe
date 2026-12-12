@@ -30,9 +30,13 @@ def _batches(n=3000, widths=(5, 1, 9), seed=0, dtypes=(np.int8, np.int8, np.int8
 def test_batches_packed_at_offsets_equal_the_concatenated_matrix(seed, dtypes, free_bytes, monkeypatch):
     """Observed MI, level counts and the next permutation maxima agree, for one memory group and for two (a free-memory figure that makes the group smaller than the 15 columns but still admits them)."""
     if free_bytes is not None:
-        monkeypatch.setattr(cp.cuda.runtime, "memGetInfo", lambda: (free_bytes, 4 << 30))
+        import mlframe.feature_selection.filters._family_maxt_gate_device as fdev
+
+        # the room the sizing reads (free memory plus the pool's cached blocks, which earlier tests in the process leave behind), pinned
+        monkeypatch.setattr(fdev, "device_room", lambda _cp: free_bytes)
     devs, y = _batches(seed=seed, dtypes=dtypes)
     split = _FamilyOnDevice(cp, devs, y, 3)
+    assert (len(split.groups) >= 2) == (free_bytes is not None)
     whole = _FamilyOnDevice(cp, [cp.concatenate([d.astype(cp.int16) for d in devs], axis=1)], y, 3)
     np.testing.assert_array_equal(split.nx_occ, whole.nx_occ)
     np.testing.assert_allclose(split.observed(), whole.observed(), rtol=0, atol=1e-12)
@@ -71,7 +75,10 @@ def test_a_group_boundary_inside_a_batch_is_packed_from_both_sides(monkeypatch):
     cap = max(int(d.max()) for d in devs) + 1
     column_bytes = cap * ((3000 + 63) // 64) * 8
     free = 3 * column_bytes * 22 + 3  # admits the 22 columns; the group is then 3/4 of them (16), which ends inside the second batch (columns 7 to 17)
-    monkeypatch.setattr(cp.cuda.runtime, "memGetInfo", lambda: (free, 4 << 30))
+    import mlframe.feature_selection.filters._family_maxt_gate_device as fdev
+
+    # the room the sizing reads (free memory plus the pool's cached blocks, which earlier tests in the process leave behind), pinned
+    monkeypatch.setattr(fdev, "device_room", lambda _cp: free)
     fam = _FamilyOnDevice(cp, devs, y, 3)
     assert len(fam.groups) >= 2
     whole = _FamilyOnDevice(cp, [cp.concatenate(devs, axis=1)], y, 3)

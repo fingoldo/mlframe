@@ -14,6 +14,7 @@ import numpy as np
 
 from mlframe.feature_selection.filters._ktc_entry import column_entry
 
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [20_000, 100_000, 500_000]
 _SWEEP_COLS = 64
 _SWEEP_BINS = 10

@@ -209,18 +209,6 @@ def record_family_failure(mrmr_self: Any, family: str, exc: BaseException) -> No
     )
 
 
-def fe_rejection_ledger_saturated(mrmr_self: Any) -> bool:
-    """Whether the rejection ledger is past its cap AND already holds its ``ledger_capped`` marker, so a further :func:`record_fe_rejection` call returns at once and records nothing.
-
-    A caller that builds its arguments (the candidate string, the operand names) for every candidate of a wide pool can ask first and skip that work: at 1000 columns the pair screen alone fills the
-    500000-record ledger, and the rest of the pairs formatted their arguments for a call that dropped them. The state at exactly the cap is not saturated: the next call appends the marker."""
-    records = getattr(mrmr_self, "_fe_rejection_records_", None)
-    if records is None:
-        return False
-    _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
-    return len(records) > int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg)
-
-
 def record_fe_rejection(
     mrmr_self: Any,
     *,
@@ -346,7 +334,7 @@ def record_pair_rejection(mrmr_self: Any, pair: Any, gate: str, observed: Any, t
             records.append(tuple.__new__(PairRejection, (pair, gate, observed, threshold, reason, step, cols)))
             return
         if _len > _cap:
-            return  # past the cap marker: nothing more is recorded (what :func:`fe_rejection_ledger_saturated` reports)
+            return  # past the cap marker: nothing more is recorded
     record_fe_rejection(
         mrmr_self, gate=gate, candidate=str(pair), operands=pair, operator="pair", operand_names="(" + ", ".join(str(cols[i]) for i in pair) + ")",
         observed=observed, threshold=threshold, reason=reason, step=step,
@@ -391,7 +379,8 @@ def _pair_ledger_frame_build(mrmr_self: Any, records: Any, columns: "list[str]")
         return None
     try:
         ab = np.fromiter(itertools.chain.from_iterable(pairs), dtype=np.int64, count=2 * len(pairs)).reshape(-1, 2)  # a non-integer entry raises: the per-record builder runs
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError) as exc:
+        logger.debug("pair ledger columnar build skipped (%s); per-record builder used", type(exc).__name__)
         return None
     if int(ab.min()) < 0 or any(type(v) is not int for v in pairs[0]):
         return None
@@ -409,10 +398,14 @@ def _pair_ledger_frame_build(mrmr_self: Any, records: Any, columns: "list[str]")
     idx_txt = np.asarray([str(i) for i in range(top)], dtype=object)
     texts = ["(%s, %s)" % ab_ for ab_ in zip(idx_txt[ia].tolist(), idx_txt[ib].tolist())]
     try:
+        # Intentional float64: ledger statistics are reported as Python floats
         obs_a = np.asarray(obs_v, dtype=np.float64)
+        # Intentional float64: ledger statistics are reported as Python floats
         thr_a = np.asarray(thr_v, dtype=np.float64)
     except (TypeError, ValueError):
+        # Intentional float64: ledger statistics are reported as Python floats
         obs_a = np.asarray([_safe_float(v) for v in obs_v], dtype=np.float64)
+        # Intentional float64: ledger statistics are reported as Python floats
         thr_a = np.asarray([_safe_float(v) for v in thr_v], dtype=np.float64)
     ok = np.isfinite(obs_a) & np.isfinite(thr_a)
     with np.errstate(invalid="ignore"):

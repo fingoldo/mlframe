@@ -11,6 +11,7 @@ the kernels that depend on it, and nothing else. Kernels reaching a callee throu
 from __future__ import annotations
 
 import atexit
+import getpass
 import hashlib
 import os
 import re
@@ -69,7 +70,13 @@ def _facts_file() -> Optional[str]:
     if raw:
         return raw
     tag = hashlib.sha1(_PACKAGES["mlframe"].encode(), usedforsecurity=False).hexdigest()[:12]  # one file per source tree: two checkouts do not share facts
-    return os.path.join(tempfile.gettempdir(), f"mlframe_numba_facts_v1_{tag}.json")
+    # one file per user too: on a shared temp directory another account's file would be read as ours (or block our write)
+    try:
+        user = re.sub(r"[^\w.-]", "_", getpass.getuser())
+    except Exception:  # no login name in this environment (some containers): the numeric id or a fixed name keeps the path usable
+        user = str(os.getuid()) if hasattr(os, "getuid") else "user"
+        logger.debug("numba facts file: no login name, using %s", user)
+    return os.path.join(tempfile.gettempdir(), f"mlframe_numba_facts_v1_{user}_{tag}.json")
 
 
 def _load_facts_from_disk() -> None:
@@ -119,7 +126,8 @@ def _facts_from_disk(path: str, stamp: Tuple[float, int]) -> Optional[_FileFacts
         if entry is None or float(entry[0]) != stamp[0] or int(entry[1]) != stamp[1]:
             return None
         return _FileFacts(frozenset(entry[2]), tuple(_Import(str(i[0]), str(i[1]), str(i[2])) for i in entry[3]))
-    except (TypeError, ValueError, IndexError):
+    except (TypeError, ValueError, IndexError) as exc:
+        logger.debug("numba facts of %s unreadable on disk (%s); recomputed", path, type(exc).__name__)
         return None
 
 
@@ -246,11 +254,12 @@ _WALK_MISSING = object()
 
 def _once(kind: str, key: str, fn: Any) -> Any:
     """``fn(key)`` computed once per process for the dependency walks (``clear_dependency_memos`` forgets it)."""
-    got = _WALK_MEMO.get((kind, key), _WALK_MISSING)
-    if got is _WALK_MISSING:
-        got = fn(key)
-        _WALK_MEMO[(kind, key)] = got
-    return got
+    with _DEPENDENCY_LOCK:
+        got = _WALK_MEMO.get((kind, key), _WALK_MISSING)
+        if got is _WALK_MISSING:
+            got = fn(key)
+            _WALK_MEMO[(kind, key)] = got
+        return got
 
 
 _DEPENDENCY_FILES: dict = {}  # per-process memo: numba asks for the dependency list on every kernel cache load, and the walk stats every file each time
@@ -331,15 +340,16 @@ _LOCATOR_OK: "dict[tuple, bool]" = {}
 
 def _inner_locator(base: Any, py_func: Any, py_file: str) -> Any:
     """``base.from_function(py_func, py_file)``, with the directory probe done once per ``(base, directory)``: a known-good pair builds the locator directly, a known-bad one returns ``None``."""
-    key = (base, os.path.dirname(os.path.abspath(py_file)))
-    ok = _LOCATOR_OK.get(key)
-    if ok is None:
-        inner = base.from_function(py_func, py_file)
-        _LOCATOR_OK[key] = inner is not None
-        return inner
-    if not ok:
-        return None
-    return base(py_func, py_file)
+    with _LOCK:
+        key = (base, os.path.dirname(os.path.abspath(py_file)))
+        ok = _LOCATOR_OK.get(key)
+        if ok is None:
+            inner = base.from_function(py_func, py_file)
+            _LOCATOR_OK[key] = inner is not None
+            return inner
+        if not ok:
+            return None
+        return base(py_func, py_file)
 
 
 def _make_locator_class() -> type:

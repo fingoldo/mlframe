@@ -287,13 +287,17 @@ def _batch_one_scorer(s, Xmat, y_arr, *, nbins, random_state, n_neighbors, copul
                     ]
                 )
                 if sub.shape[1]
+                # Intentional float64: scorer inputs in double, as the scorers compute
                 else np.zeros(0, dtype=np.float64)
             )  # Intentional float64: statistic output kept f64
 
         if complete.all():
             if device_block is not None:
                 return np.asarray(
-                    tail_dependence_columns(None, y_arr, device_block=device_block), dtype=np.float64
+                    # Intentional float64: scorer inputs in double, as the scorers compute
+                    tail_dependence_columns(None, y_arr, device_block=device_block),
+                    # Intentional float64: scorer inputs in double, as the scorers compute
+                    dtype=np.float64,
                 )  # Intentional float64: statistic output kept f64
             return _tail_blocks(Xmat)
         # the complete columns in one kernel call per block, a column with a missing value through the per-column scorer
@@ -541,6 +545,31 @@ def _aggregate_ranks(
     raise ValueError(f"unknown aggregator {aggregator!r}; expected one of " f"{ENSEMBLE_AGGREGATORS}")
 
 
+_ENSEMBLE_RESULT_COLUMNS = (
+    "engineered_col",
+    "source_col",
+    "baseline_mi",
+    "engineered_mi",
+    "uplift",
+    "aggregate_rank",
+    "per_scorer_rank",
+    "per_scorer_score",
+)
+
+
+def _validated_ensemble_scorers(aggregator: str, scorers: Sequence[str]) -> tuple:
+    """The scorers of :func:`score_features_by_ensemble_uplift` as a tuple; raises ValueError on an unknown aggregator or scorer, or none."""
+    if aggregator not in ENSEMBLE_AGGREGATORS:
+        raise ValueError(f"score_features_by_ensemble_uplift: aggregator {aggregator!r} " f"not in {ENSEMBLE_AGGREGATORS}")
+    scorers_tuple = tuple(scorers)
+    if not scorers_tuple:
+        raise ValueError("score_features_by_ensemble_uplift: scorers must be non-empty")
+    for s in scorers_tuple:
+        if s not in SCORER_NAMES:
+            raise ValueError(f"score_features_by_ensemble_uplift: unknown scorer " f"{s!r}; expected one of {SCORER_NAMES}")
+    return scorers_tuple
+
+
 def score_features_by_ensemble_uplift(
     raw_X: pd.DataFrame,
     engineered_X: pd.DataFrame,
@@ -607,27 +636,9 @@ def score_features_by_ensemble_uplift(
       ``reciprocal_rank`` are stored NEGATED so a uniform "lower = better"
       contract holds across aggregators).
     """
-    if aggregator not in ENSEMBLE_AGGREGATORS:
-        raise ValueError(f"score_features_by_ensemble_uplift: aggregator {aggregator!r} " f"not in {ENSEMBLE_AGGREGATORS}")
-    scorers_tuple = tuple(scorers)
-    if not scorers_tuple:
-        raise ValueError("score_features_by_ensemble_uplift: scorers must be non-empty")
-    for s in scorers_tuple:
-        if s not in SCORER_NAMES:
-            raise ValueError(f"score_features_by_ensemble_uplift: unknown scorer " f"{s!r}; expected one of {SCORER_NAMES}")
+    scorers_tuple = _validated_ensemble_scorers(aggregator, scorers)
     if engineered_X.empty:
-        return pd.DataFrame(
-            columns=[
-                "engineered_col",
-                "source_col",
-                "baseline_mi",
-                "engineered_mi",
-                "uplift",
-                "aggregate_rank",
-                "per_scorer_rank",
-                "per_scorer_score",
-            ]
-        )
+        return pd.DataFrame(columns=list(_ENSEMBLE_RESULT_COLUMNS))
 
     score_table, baseline_per_source, rank_per_scorer = _compute_per_scorer_rank_table(
         raw_X,
@@ -777,17 +788,14 @@ def hybrid_orth_mi_ensemble_fe(
     )
     if scores.empty:
         return X, scores
-    # Same two-gate calibration as the auto-scorer path for cross-layer
-    # parity (uplift + MAD floor on baseline_mi and engineered_mi).
+    # Two gates: uplift, and engineered_mi >= max(legacy fraction of the best raw baseline, MAD noise floor of the engineered scores). The
+    # noise band is estimated on the engineered scores only, as the bootstrap layer does: a median + 3.5 MAD floor holds while noise is the
+    # majority of its sample, which the engineered pool keeps (each source yields one useful basis column at most, plus the noise sources),
+    # but the raw baselines do not when most sources carry signal. There the median raw is a signal and the floor rose above every candidate:
+    # 1.28 and 1.91 against a best engineered score of 1.05 on the 3-signal / 2-noise heterogeneous fixture, so the layer emitted nothing.
     raw_baselines = scores["baseline_mi"].to_numpy()
     max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
     legacy_floor = float(min_abs_mi_frac) * max(0.0, max_raw_baseline)
-    if raw_baselines.size >= 4:
-        med = float(np.median(raw_baselines))
-        mad = float(np.median(np.abs(raw_baselines - med)))
-        noise_floor = med + 3.5 * 1.4826 * mad
-    else:
-        noise_floor = 0.0
     eng_mis = scores["engineered_mi"].to_numpy()
     if eng_mis.size >= 4:
         med_e = float(np.median(eng_mis))
@@ -795,7 +803,7 @@ def hybrid_orth_mi_ensemble_fe(
         eng_noise_floor = med_e + 3.5 * 1.4826 * mad_e
     else:
         eng_noise_floor = 0.0
-    abs_floor = max(legacy_floor, noise_floor, eng_noise_floor)
+    abs_floor = max(legacy_floor, eng_noise_floor)
     qualified = scores[(scores["uplift"] >= float(min_uplift)) & (scores["engineered_mi"] >= abs_floor)]
     # Layer 82 mutual_top_k: drop rows the strict-conjunction aggregator
     # disqualified (they carry a sentinel aggregate_rank far above n_cols).
@@ -887,7 +895,10 @@ def hybrid_orth_mi_ensemble_fe_with_recipes(
         _pp = None
         try:
             _col_full = np.asarray(
-                X[src].to_numpy(), dtype=np.float64
+                # Intentional float64: scorer inputs in double, as the scorers compute
+                X[src].to_numpy(),
+                # Intentional float64: scorer inputs in double, as the scorers compute
+                dtype=np.float64,
             )  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as e:

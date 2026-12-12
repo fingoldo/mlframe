@@ -49,6 +49,7 @@ def sync_free_qbin_codes_block(cp: Any, xd: Any, nbins: int, edge_double: bool =
         xhi = xs[:, hi]
         del xs
     if edge_double:  # the numpy path interpolates the edges of a single-precision column in double: the order statistics are exact in both
+        # Intentional float64: bin edges in double
         xlo, xhi = xlo.astype(cp.float64), xhi.astype(cp.float64)
     diff = xhi - xlo
     e = cp.where(frac >= 0.5, xhi - diff * (1 - frac), xlo + diff * frac)  # (k, nbins + 1), ascending per row
@@ -150,6 +151,7 @@ def _count_kernel_narrow(cp, dtype: Any):
     """:func:`_count_kernel` writing int8 / int16 codes (``dtype``): a twelfth or a quarter of the int64 block's memory traffic and no cast afterwards."""
     ctype = {np.dtype(np.int8): "signed char", np.dtype(np.int16): "short"}[np.dtype(dtype)]
     key = "narrow_" + ctype
+    cname = ctype.replace(" ", "_")  # the C type as a kernel-name suffix
     with _COUNT_KERNELS_LOCK:
         kern = _COUNT_KERNELS.get(key)
         if kern is not None:
@@ -164,7 +166,7 @@ def _count_kernel_narrow(cp, dtype: Any):
             if (isnan(v)) c = ne; else for (int t = 0; t < ne; ++t) c += (kept[j * ne + t] <= v) ? 1 : 0;
             out[i] = (O)c;
             """,
-            "qbin_count_kept_edges_" + ctype.replace(" ", "_"),
+            "qbin_count_kept_edges_" + cname,
         )
         _COUNT_KERNELS[key] = kern
     return kern
@@ -188,6 +190,7 @@ def _count_kernel_f32_edges(cp, dtype: Any):
     """:func:`_count_kernel_narrow` for a float32 block with the edges rounded up to float32 (:func:`_edges_rounded_up_f32`): the same counts with single-precision comparisons."""
     ctype = {np.dtype(np.int8): "signed char", np.dtype(np.int16): "short"}[np.dtype(dtype)]
     key = "f32_" + ctype
+    cname = ctype.replace(" ", "_")  # the C type as a kernel-name suffix
     with _COUNT_KERNELS_LOCK:
         kern = _COUNT_KERNELS.get(key)
         if kern is not None:
@@ -202,7 +205,7 @@ def _count_kernel_f32_edges(cp, dtype: Any):
             if (isnan(v)) c = ne; else for (int t = 0; t < ne; ++t) c += (kept[j * ne + t] <= v) ? 1 : 0;
             out[i] = (O)c;
             """,
-            "qbin_count_kept_edges_f32_" + ctype.replace(" ", "_"),
+            "qbin_count_kept_edges_f32_" + cname,
         )
         _COUNT_KERNELS[key] = kern
     return kern

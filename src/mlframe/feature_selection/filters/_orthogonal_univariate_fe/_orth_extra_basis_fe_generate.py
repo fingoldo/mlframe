@@ -54,7 +54,12 @@ from ._orth_extra_basis_fe import (
 )
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
-from .._oom_retry import oom_resilient, reraise_oom
+from ._orth_extra_basis_relevance import (  # noqa: F401 -- carved out of this module (LOC budget); callers and tests reach them here
+    _adaptive_cols_by_relevance,
+    _device_relevance_scores,
+    _relevance_score,
+    _resident_relevance_scores,
+)
 
 if TYPE_CHECKING:
     from ..engineered_recipes import EngineeredRecipe
@@ -123,6 +128,34 @@ def _emit_spline_legs(x, col, spline_knots, out_cols, meta) -> None:
         )
 
 
+def _extra_basis_source_cols(X: pd.DataFrame, cols: Optional[Sequence[str]], dedup_collinear_sources: bool, dedup_corr_threshold: float) -> list:
+    """The scanned source columns: ``cols`` or every numeric column, near-duplicate sources dropped when asked."""
+    if cols is None:
+        cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
+    if not dedup_collinear_sources:
+        return cols
+    from . import _dedup_collinear_source_cols
+
+    return _dedup_collinear_source_cols(X, list(cols), corr_threshold=dedup_corr_threshold)
+
+
+def _adaptive_target(y: Optional[np.ndarray], n_rows: int, wanted: bool) -> tuple:
+    """``(y_adapt, y_adapt_prep)`` of the adaptive Fourier / chirp detectors; ``(None, None)`` when not wanted or y is absent, misaligned or non-finite.
+
+    Adaptive-frequency detection runs only when requested AND y is supplied. The y array is coerced to float once here (Pearson on y is
+    all the phase-invariant periodogram needs); detection is gated per column by the caller.
+    """
+    if not wanted or y is None:
+        return None, None
+    y_adapt = np.asarray(y, dtype=_crit_np_dtype()).ravel()
+    if y_adapt.size != n_rows or not np.all(np.isfinite(y_adapt)):
+        return None, None
+    # Hoist the y-only (x-independent) pieces of the per-column auto-gate ONCE for this fixed y_adapt (cProfile-driven: _heldout_smooth_r2
+    # cost 4.6s/50 calls - same train/val split + val-side sums recomputed every column despite depending only on y). None on degenerate
+    # y -> the per-column function runs unchanged.
+    return y_adapt, _heldout_smooth_r2_prep(y_adapt)
+
+
 @set_doc(GENERATE_EXTRA_BASIS_FEATURES_DOC)
 @fe_timed("extra_basis")
 def generate_extra_basis_features(
@@ -143,38 +176,15 @@ def generate_extra_basis_features(
     max_adaptive_cols: Optional[int] = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Emit the requested extra-basis columns per source column plus the fit metadata needed to build recipes; the full documentation is attached by ``set_doc``."""
-    if cols is None:
-        cols = [c for c in X.columns if pd.api.types.is_numeric_dtype(X[c])]
     extra_bases = tuple(b for b in extra_bases if b in _EXTRA_BASIS_KINDS)
     if not extra_bases:
         return pd.DataFrame(index=X.index), {}
-    if dedup_collinear_sources:
-        from . import _dedup_collinear_source_cols
-
-        cols = _dedup_collinear_source_cols(
-            X,
-            list(cols),
-            corr_threshold=dedup_corr_threshold,
-        )
+    cols = _extra_basis_source_cols(X, cols, dedup_collinear_sources, dedup_corr_threshold)
     out_cols: dict = {}
     meta: dict = {}
     fourier_freqs = tuple(float(f) for f in fourier_freqs)
     spline_knots = max(2, int(spline_knots))
-    # Adaptive-frequency detection runs only when requested AND y is supplied.
-    # The y array is coerced to float once here (Pearson on y is all the
-    # phase-invariant periodogram needs); detection is gated per-column below.
-    _y_adapt = None
-    _y_adapt_prep = None
-    if (fourier_adaptive or fourier_chirp) and y is not None:
-        _y_adapt = np.asarray(y, dtype=_crit_np_dtype()).ravel()
-        if _y_adapt.size != len(X) or not np.all(np.isfinite(_y_adapt)):
-            _y_adapt = None
-        else:
-            # Hoist the y-only (x-independent) pieces of the per-column auto-gate ONCE for this fixed
-            # _y_adapt (cProfile-driven,: _heldout_smooth_r2 cost 4.6s/50 calls - same train/val
-            # split + val-side sums recomputed every column despite depending only on y). None on degenerate
-            # y -> the loop below falls back to the exact original per-column function unchanged.
-            _y_adapt_prep = _heldout_smooth_r2_prep(_y_adapt)
+    _y_adapt, _y_adapt_prep = _adaptive_target(y, len(X), fourier_adaptive or fourier_chirp)
     # Coarse z-space frequency sweep grid for the adaptive detector. Covers a
     # wide period range (0.5 .. 8.0) at 0.5 stride; local refinement then
     # snaps to the true non-integer frequency. The set of frequencies the
@@ -379,7 +389,8 @@ def _prefetch_adaptive_fourier(
         gate = _adaptive_fe_ok_for_col(x, col, y_adapt, y_adapt_prep, fourier_adaptive, fourier_chirp, adaptive_allowed, r2s.get(col))
         if not gate or not fourier_adaptive or _is_int_as_cat_axis(x) or not _spread_ok(x, rng):
             return col, gate, None
-        lo_f, span_f = (axis_fits or {}).get((col, 1)) or _fit_fourier_for_col(x)
+        known_fit = (axis_fits or {}).get((col, 1))
+        lo_f, span_f = known_fit if known_fit is not None else _fit_fourier_for_col(x)
         return col, gate, (x - lo_f) / max(span_f, 1e-12)
 
     r2s = _prefetch_heldout_r2_for(X, cols, y_adapt_prep)
@@ -390,109 +401,6 @@ def _prefetch_adaptive_fourier(
         return gate_cache, {}
     found = detect_fourier_freqs_batch([(z, y_adapt, f_grid) for _c, z in jobs], min_val_corr=float(min_val_corr), min_rows=500, max_freqs=6)
     return gate_cache, {col: freqs for (col, _z), freqs in zip(jobs, found)}
-
-
-def _adaptive_cols_by_relevance(X, cols, y, max_adaptive_cols):
-    """Columns allowed to run the expensive adaptive/chirp detector under ``max_adaptive_cols``: the top ones by a cheap shape-agnostic dependence score
-    (between-bin variance of y over 64 quantile bins of the column, on at most 50k rows), not the first ones by position. None = no restriction."""
-    if max_adaptive_cols is None or y is None or len(cols) <= int(max_adaptive_cols):
-        return None
-    n = len(y)
-    rows = np.arange(n) if n <= 50_000 else np.random.default_rng(0).choice(n, 50_000, replace=False)
-    yy = np.asarray(y, dtype=_crit_np_dtype())[rows]
-    yy = yy - yy.mean()
-    from .._edge_pool import map_on_edge_pool
-
-    # the columns are independent (a sort of 50k rows each: 5 s for 1000 columns on one thread), so they are scored on the edge-jobs pool and folded in column order
-    scored = _device_relevance_scores(X, cols, rows, yy)
-    if scored is None:
-        scored = map_on_edge_pool(lambda c: _relevance_score(X, c, rows, yy), list(cols))
-    scores = {c: score for c, score in zip(cols, scored) if score is not None}
-    ranked = sorted(scores, key=lambda c: -scores[c])
-    return set(ranked[: int(max_adaptive_cols)])
-
-
-def _device_relevance_scores(X, cols, rows, yy) -> "list | None":
-    """The scores of ``cols`` in column order (``None`` for a column the host skips), computed together on the device when the swept verdict says so; ``None`` when the host scores them."""
-    if np.dtype(_crit_np_dtype()) != np.float32:
-        return None
-    from ._relevance_rank_gpu import relevance_scores, use_device_relevance
-
-    if not use_device_relevance(len(rows), len(cols)):
-        return None
-    from .._edge_pool import map_on_edge_pool
-
-    resident = _resident_relevance_scores(X, cols, rows, yy)
-    if resident is not None:
-        return resident
-
-    def gather(c):
-        """The column on ``rows``, or ``None`` for an absent, non-numeric or non-finite column (the host skips these)."""
-        if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
-            return None
-        x = np.asarray(X[c].to_numpy(), dtype=np.float32)[rows]
-        return x if np.isfinite(x).all() else None
-
-    xs = map_on_edge_pool(gather, list(cols))
-    live = [i for i, x in enumerate(xs) if x is not None]
-    got = relevance_scores([xs[i] for i in live], yy) if live else np.empty(0)
-    if got is None:
-        return None
-    out: list = [None] * len(xs)
-    for i, v in zip(live, got):
-        out[i] = float(v)
-    return out
-
-
-@oom_resilient
-def _resident_relevance_scores(X, cols, rows, yy) -> "list | None":
-    """:func:`_device_relevance_scores` for a frame whose columns the device store holds (a tagged copy of the fit's subsample): the rows are cut and the finiteness is read on the device, so no column is
-    gathered or tested on the host; ``None`` when the store does not hold them (the host gather runs)."""
-    try:
-        import cupy as cp
-
-        from .._fe_frame_device_store import frame_columns, frame_tags
-        from ._relevance_rank_gpu import relevance_scores_resident
-
-        names = [c for c in cols if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
-        tags = frame_tags(X, names)
-        if tags is None or not names:
-            return None
-        stored = frame_columns([X[c].to_numpy() for c in names], np.float32, tags)
-        if stored is None:
-            return None
-        rows_d = cp.asarray(np.ascontiguousarray(rows, dtype=np.int64))
-        from .._device_blocks import gather_rows
-
-        cut = gather_rows(cp, stored, rows_d)
-        got = relevance_scores_resident(list(cut), yy)
-        if got is None:
-            return None
-        by_name = dict(zip(names, got))
-        return [by_name.get(c) for c in cols]
-    except Exception as exc:
-        reraise_oom(exc)
-        logger.warning("resident relevance scoring failed (%s: %s); the columns are gathered on the host", type(exc).__name__, exc)
-        return None
-
-
-def _relevance_score(X, c, rows, yy) -> "float | None":
-    """The dependence score of column ``c`` for :func:`_adaptive_cols_by_relevance` (between-bin variance of ``yy`` over 64 quantile bins of the column at ``rows``), ``None`` for a column that is
-    absent, not numeric or not finite on the sample."""
-    if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
-        return None
-    x = np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype())[rows]
-    if not np.isfinite(x).all():
-        return None
-    from ._orth_extra_basis_fe_helpers import cached_stable_argsort
-
-    order = cached_stable_argsort(x)  # shared with the held-out smoothness gate, which sorts the same column
-    rank = np.empty(len(x), dtype=np.int64)
-    rank[order] = np.arange(len(x))  # the inverse permutation is the rank vector (what a second argsort would return), in O(n)
-    bins = np.minimum(rank * 64 // len(x), 63)
-    cnt = np.bincount(bins, minlength=64)
-    sm = np.bincount(bins, weights=yy, minlength=64)
-    return float(np.sum(np.where(cnt > 0, sm * sm / np.maximum(cnt, 1), 0.0)))
 
 
 def _prefetch_chirp_fourier(X, cols, extra_bases, y_adapt, gate_cache, fourier_chirp, chirp_f_grid, min_val_corr) -> dict:
@@ -670,7 +578,7 @@ def _fourier_extra_basis(
 
                 if not _power_axis_usable(_rng, x.size, _xp):
                     continue
-                lo_f, span_f = _fit or _fit_fourier_for_col(_xp())
+                lo_f, span_f = _fit if _fit is not None else _fit_fourier_for_col(_xp())
 
                 def _z(_xp=_xp, lo=lo_f, span=span_f):
                     """The unit axis of the powered column (built where a detector or the host legs read it)."""

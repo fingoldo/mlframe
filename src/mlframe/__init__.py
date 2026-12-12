@@ -193,7 +193,7 @@ def _cupy_distributions_on_path() -> set:
                     m = _CUPY_DIST_RE.match(d.name) if d.name[:4].lower() == "cupy" else None
                     if m:
                         names.add(m.group(1).lower().replace("_", "-"))
-        except OSError:  # an unreadable path entry holds no distribution we can see; cupy's own scan would skip it too
+        except OSError:  # swallow-ok: an unreadable path entry holds no distribution we can see; cupy's own scan would skip it too
             continue
     return names
 

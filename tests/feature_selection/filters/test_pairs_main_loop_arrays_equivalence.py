@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from mlframe.feature_selection.filters._mrmr_fe_step import _step_pairs_main_loop as L
 from mlframe.feature_selection.filters._mrmr_fe_step import _step_pairs_rank as R
 
 
@@ -62,12 +63,55 @@ def test_array_loop_equals_the_per_pair_loop(seed, cap, rescue_all, usability_on
     assert got == want
 
 
-def test_the_step_calls_the_per_pair_loop():
-    """The scoring step runs the per-pair loop: the array form measured slower in the fit (see its docstring)."""
-    import inspect
+def _route(monkeypatch, *, verbose: int, prepass: bool) -> list:
+    """Names of the admit/reject loops ``_score_prospective_pairs_part2`` calls, with every stage before them stubbed (``prepass`` decides whether the pre-pass
+    hands back eligible pairs)."""
+    from mlframe.feature_selection.filters._mrmr_fe_step import _pair_admission_batch as B
 
-    src = inspect.getsource(R._score_prospective_pairs_part2)
-    assert "_score_pairs_main_loop_arrays(" not in src
+    called: list = []
+
+    def prepass_stage(**kw):
+        """The prepass stage stand-in: no gate rows, and an empty zero-marginal list when the prepass runs."""
+        if prepass:
+            kw["prepass_out"]["zero"] = []
+        return {}, []
+
+    monkeypatch.setattr(R, "_pair_gate_resident_enabled", lambda **kw: False)
+    monkeypatch.setattr(R, "_maybe_relax_prevalence_for_tail_concentrated_pool", lambda **kw: kw["fe_min_pair_mi_prevalence"])
+    monkeypatch.setattr(R, "_prepass_gate_and_usability_candidates", prepass_stage)
+    monkeypatch.setattr(B, "batched_perm_null_admissions", lambda *a, **kw: None)
+    for name in ("_score_pairs_from_prepass", "_score_pairs_main_loop", "_score_pairs_main_loop_arrays"):
+        monkeypatch.setattr(R, name, lambda *a, _n=name, **kw: called.append(_n), raising=False)
+    self = SimpleNamespace(fe_pair_usability_admission_enable=False)
+    R._score_prospective_pairs_part2(
+        np.zeros((4, 2), dtype=np.int32),
+        {0, 1},
+        lambda d: dict(d),
+        {},
+        self,
+        1,
+        verbose,
+        0.5,
+        None,
+        np.zeros(4, dtype=np.int32),
+        None,
+        None,
+        None,
+        None,
+        False,
+        set(),
+        None,
+        Counter(),
+        {},
+        ["a", "b"],
+        {},
+    )
+    return called
+
+
+def test_the_step_calls_the_per_pair_loop(monkeypatch):
+    """The scoring step runs the per-pair loop, never the array form (measured slower in the fit, see its docstring)."""
+    assert _route(monkeypatch, verbose=0, prepass=False) == ["_score_pairs_main_loop"]
 
 
 @pytest.mark.parametrize("seed", [0, 3])
@@ -81,7 +125,7 @@ def test_array_loop_equals_the_per_pair_loop_with_the_permutation_admission(monk
         asked.append(pair)
         return (pair[0] + pair[1]) % 3 == 0
 
-    monkeypatch.setattr(R, "_pair_perm_null_admission", fake)
+    monkeypatch.setattr(L, "_pair_perm_null_admission", fake)
     results = []
     for fn in (R._score_pairs_main_loop, R._score_pairs_main_loop_arrays):
         asked.clear()
@@ -120,7 +164,7 @@ def test_prepass_walk_equals_the_per_pair_loop(monkeypatch, seed, cap, perm_on):
         asked.append(pair)
         return (pair[0] * 7 + pair[1]) % 4 == 0
 
-    monkeypatch.setattr(R, "_pair_perm_null_admission", fake)
+    monkeypatch.setattr(L, "_pair_perm_null_admission", fake)
     names = [f"c{i}" for i in range(40)]
     results = []
     for use_walk in (False, True):
@@ -140,8 +184,6 @@ def test_prepass_walk_equals_the_per_pair_loop(monkeypatch, seed, cap, perm_on):
     assert results[1] == results[0]
 
 
-def test_the_step_walks_the_prepass():
-    """The scoring step's fast path is the pre-pass walk."""
-    import inspect
-
-    assert "_score_pairs_from_prepass(" in inspect.getsource(R._score_prospective_pairs_part2)
+def test_the_step_walks_the_prepass(monkeypatch):
+    """The scoring step's fast path is the pre-pass walk when the pre-pass hands back its pairs."""
+    assert _route(monkeypatch, verbose=0, prepass=True) == ["_score_pairs_from_prepass"]

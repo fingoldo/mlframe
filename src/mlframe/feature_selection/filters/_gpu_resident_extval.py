@@ -28,6 +28,7 @@ import threading
 import weakref
 import numpy as np
 
+from ._device_power import nan_sign
 from ._fe_usability_signal import _crit_np_dtype
 
 from mlframe.utils.env_flags import env_flag
@@ -54,7 +55,7 @@ def _extval_op_gpu(cp, op: int, a, b):
     if op == 6:  # abs_diff = |a - b|
         return cp.abs(a - b)
     if op == 7:  # signed = sign(a) * |b| (nan-propagating; sign(0)=0)
-        return cp.sign(a) * cp.abs(b)
+        return nan_sign(cp, a) * cp.abs(b)
     # op == 8: ratio_abs = a / (|b| + 1)
     return a / (cp.abs(b) + 1.0)
 

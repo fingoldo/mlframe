@@ -188,8 +188,8 @@ def adaptive_degree_emit_on_device(X: Any, items: "Sequence[tuple]") -> "dict | 
         from ._fe_gpu_batch._devices import crit_float_dtype
         from ._basis_fit_device import PREPROCESS_FAMILY, fit_apply_device
         from ._gpu_resident_basis import _clenshaw_basis_block_gpu
-        from .hermite_fe._nonpoly_cells import MAX_CENTRE_DEGREE, NONPOLY_BASES
-        from .hermite_fe._nonpoly_cells_gpu import nonpoly_block_gpu
+        from .hermite_fe.shared import MAX_CENTRE_DEGREE, NONPOLY_BASES
+        from .hermite_fe.shared import nonpoly_block_gpu
         from ._gpu_resident_fe import fe_gpu_resident_basis_mi_enabled
         from .hermite_fe.shared import robust_axis_enabled as _robust_axis_enabled
     except Exception as exc:

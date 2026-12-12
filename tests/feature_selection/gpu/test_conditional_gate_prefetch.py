@@ -17,8 +17,7 @@ def test_prefetch_equals_per_operand_nulls(monkeypatch):
     strongs = [0, 3, 7, 11]
     ref = C.ConditionalPartnerGate(data, y, list(range(40)), seed=5)
     want = {s: ref._compute(s) for s in strongs}
-    if any(w is None for w in want.values()):
-        pytest.skip("degenerate target")
+    assert all(w is not None for w in want.values()), "the seeded target is not degenerate: every operand has a null"
     gate = C.ConditionalPartnerGate(data, y, list(range(40)), seed=5)
     gate.prefetch(strongs)
     assert sorted(gate._cache) == strongs

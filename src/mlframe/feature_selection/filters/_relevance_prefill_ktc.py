@@ -12,10 +12,12 @@ import os
 from typing import Any
 
 import numpy as np
+from ._ktc_fallback import equivalent_rows_for
 
 logger = logging.getLogger(__name__)
 
 _SWEEP_COLUMNS = 128
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [5_000, 30_000, 100_000, 300_000]
 _N_BINS = 10
 _N_CLASSES = 3
@@ -23,9 +25,7 @@ _SALT = 1
 DEVICE_FALLBACK_ROWS = 10**12  # host until swept
 
 
-def work_equivalent_rows(n: int, k: int) -> int:
-    """The row count of the ``_SWEEP_COLUMNS``-wide sweep block that holds as many cells as ``n x k``."""
-    return max(1, (int(n) * int(k)) // _SWEEP_COLUMNS)
+work_equivalent_rows = equivalent_rows_for(_SWEEP_COLUMNS)  # the sweep row count holding as many cells as an n x k call
 
 
 def _sweep_inputs(dims: dict) -> tuple:
@@ -44,7 +44,9 @@ def _sweep_host(x, y):
 
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     y = y.get() if hasattr(y, "__cuda_array_interface__") else y
+    # Intentional float64: KTC variant outputs are compared in double
     freqs = np.bincount(y, minlength=_N_CLASSES).astype(np.float64) / y.shape[0]
+    # Intentional float64: KTC variant outputs are compared in double
     return np.array([_relevance_mi_1var_fused(x, j, _N_BINS, y, freqs)[0] for j in range(x.shape[1])], dtype=np.float64)
 
 
@@ -57,6 +59,7 @@ def _sweep_device(x, y):
     x = x.get() if hasattr(x, "__cuda_array_interface__") else x
     y = y.get() if hasattr(y, "__cuda_array_interface__") else y
     observed, _bins = resident_observed_mi_and_bins(cp.asarray(np.ascontiguousarray(x)), y, _N_CLASSES, _N_BINS)
+    # Intentional float64: KTC variant outputs are compared in double
     return np.asarray(observed, dtype=np.float64)
 
 

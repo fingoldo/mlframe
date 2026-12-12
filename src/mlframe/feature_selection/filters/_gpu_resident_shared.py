@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._device_power import small_power
+from ._device_power import nan_sign, small_power, zero_ceiling_power
 import logging
 import os
 import threading
@@ -254,7 +254,7 @@ def _unary_minimal(xp, name, x):
     if name == "sqr":
         return small_power(xp, x, 2)
     if name == "reciproc":
-        return small_power(xp, x, -1)
+        return zero_ceiling_power(xp, x, -1)
     if name == "sqrt":
         return xp.sqrt(xp.abs(x))
     if name == "log":
@@ -270,21 +270,21 @@ def _unary_medium(xp, name, x):
     """Elementwise unary ops of the medium catalog; ``_UNHANDLED`` for any other name."""
     # --- medium ---
     if name == "sign":
-        return xp.sign(x)
+        return nan_sign(xp, x)
     if name == "rint":
         return xp.rint(x)
     if name == "qubed":
         return small_power(xp, x, 3)
     if name == "invsquared":
-        return small_power(xp, x, -2)
+        return zero_ceiling_power(xp, x, -2)
     if name == "invqubed":
-        return small_power(xp, x, -3)
+        return zero_ceiling_power(xp, x, -3)
     if name == "cbrt":
         return xp.cbrt(x)
     if name == "invcbrt":
-        return xp.power(x, -1.0 / 3.0)
+        return zero_ceiling_power(xp, x, -1.0 / 3.0)
     if name == "invsqrt":
-        return xp.power(x, -1.0 / 2.0)
+        return zero_ceiling_power(xp, x, -1.0 / 2.0)
     if name == "exp":
         return xp.exp(x)
     return _UNHANDLED
@@ -462,7 +462,7 @@ _BINARY_APPLY_OPS = {
     # --- medium ---
     "abs_diff": lambda xp, x, y: xp.abs(x - y),
     "hypot": lambda xp, x, y: xp.hypot(x, y),
-    "signed": lambda xp, x, y: xp.sign(x) * xp.abs(y),  # sign(x)*|y| - non-symmetrical
+    "signed": lambda xp, x, y: nan_sign(xp, x) * xp.abs(y),  # sign(x)*|y| - non-symmetrical
     "ratio_abs": lambda xp, x, y: x / (xp.abs(y) + 1.0),  # x/(|y|+1) - non-symmetrical
     # --- maximal ---
     "logaddexp": lambda xp, x, y: xp.logaddexp(x, y),

@@ -320,6 +320,25 @@ def _is_named_frame(arr) -> bool:
     return (isinstance(arr, pd.DataFrame)) or (type(arr).__name__ == "DataFrame" and str(type(arr).__module__).startswith("polars"))
 
 
+def _single_block_matrix(frame) -> "np.ndarray | None":
+    """The ``(n_rows, n_cols)`` numpy VIEW of a pandas frame whose columns are unique and share one numpy numeric dtype, so column ``j`` of it holds the bytes ``frame[name_j].to_numpy()``
+    holds; ``None`` for any other frame, or when pandas would copy (the view is read in place of one pandas column lookup per column, never at the cost of a copy of the frame)."""
+    if not isinstance(frame, pd.DataFrame) or frame.shape[1] < 2 or not frame.columns.is_unique:
+        return None
+    dtypes = set(frame.dtypes)
+    if len(dtypes) != 1:
+        return None
+    dt = next(iter(dtypes))
+    if not isinstance(dt, np.dtype) or dt.kind not in "fiub":
+        return None
+    if getattr(getattr(frame, "_mgr", None), "nblocks", None) != 1:  # columns of one dtype in several blocks: pandas would interleave them into a new matrix
+        return None
+    arr = frame.to_numpy(copy=False)
+    if arr.dtype != dt or arr.ndim != 2 or not np.shares_memory(arr, frame.iloc[:, -1].to_numpy()):
+        return None
+    return arr
+
+
 def _column_values(frame, name, rows=None) -> np.ndarray:
     """One column of a pandas / polars frame as a numpy array, optionally only at positional ``rows``; categoricals come back as codes."""
     if isinstance(frame, pd.DataFrame):
@@ -359,6 +378,11 @@ def _named_frame_signature(arr, col_names) -> tuple:
     _n_samples = 1024
     rows = np.asarray([int(i * (n_rows - 1) / (_n_samples - 1)) for i in range(_n_samples)] if n_rows >= _n_samples else list(range(n_rows)), dtype=np.int64)
     h = hashlib.blake2b(digest_size=16)
+    block = _single_block_matrix(arr)
+    if block is not None:
+        # the column-major copy of the sampled rows is the concatenation of the per-column samples the loop below hashes one at a time: the same digest
+        h.update(np.ascontiguousarray(block[rows].T).view(np.uint8).data)
+        return ((n_rows, n_cols), dtypes, h.digest(), col_names)
     for name in arr.columns:
         vals = _column_values(arr, name, rows)
         if vals.dtype == object:
@@ -659,7 +683,10 @@ def _full_named_frame_hash(X, sh, fresh: bool = False) -> str:
     if hit is not None:
         return hit
     views = []
-    for name in columns:
+    block = _single_block_matrix(X)
+    if block is not None:  # one numeric dtype: the columns are views of the frame's matrix (no categoricals, no objects), read without a pandas lookup per column
+        views = [(name, block[:, j], None) for j, name in enumerate(columns)]
+    for name in columns if block is None else ():
         vals = _column_values(X, name)
         if vals.dtype == object:
             return ""

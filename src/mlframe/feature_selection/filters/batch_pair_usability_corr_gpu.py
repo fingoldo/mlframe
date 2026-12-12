@@ -480,7 +480,9 @@ def _float32_unsafe_columns_device(y: np.ndarray, operand_matrix: np.ndarray) ->
 
         d = resident_operand(operand_matrix, "batch_pair_usability_corr_operand", dtype=np.float32)
         finite = cp.isfinite(d).all(axis=1)
+        # Intentional float64: mean / variance accumulators in double
         mean = d.mean(axis=1, dtype=cp.float64)
+        # Intentional float64: mean / variance accumulators in double
         spread = cp.sqrt(d.var(axis=1, dtype=cp.float64))
         unsafe = ~finite | (cp.abs(mean) > 1000.0 * cp.maximum(spread, np.finfo(np.float64).tiny))  # Intentional float64: the offset-to-spread test runs in double, as on the host
         return bool(_float32_unsafe(y, np.empty((len(y), 0)))), cp.asnumpy(unsafe)

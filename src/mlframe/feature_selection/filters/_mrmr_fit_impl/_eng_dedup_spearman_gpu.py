@@ -347,6 +347,7 @@ def _device_scores(a: np.ndarray, cols: "list[np.ndarray]") -> np.ndarray:
 _run_sweep = host_device_sweep(__name__, _host_scores, _device_scores, repeats=3, rtol=1e-9)
 
 
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [30_000, 100_000, 400_000]
 _SALT = 1
 

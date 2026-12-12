@@ -160,8 +160,18 @@ _FAST_COPY_MIN_ELEMENTS = 1 << 20
 def c_contiguous(a: Any, dtype: Any = None) -> np.ndarray:
     """``np.ascontiguousarray(a, dtype=dtype)``; a large column-major float matrix (what ``DataFrame.to_numpy`` and a transposed C matrix give) is copied in tiles in parallel: numpy's strided copy took 1.9 s
     for 30000 x 4000 single precision, 0.15 s here. Same values."""
-    if isinstance(a, np.ndarray) and a.ndim == 2 and a.size >= _FAST_COPY_MIN_ELEMENTS and a.flags.f_contiguous and not a.flags.c_contiguous and a.dtype in (np.float32, np.float64):
+    # Intentional float64: dtype dispatch, not a cast
+    if (
+        isinstance(a, np.ndarray)
+        and a.ndim == 2
+        and a.size >= _FAST_COPY_MIN_ELEMENTS
+        and a.flags.f_contiguous
+        and not a.flags.c_contiguous
+        # Intentional float64: dtype dispatch, not a cast
+        and a.dtype in (np.float32, np.float64)
+    ):
         out_dt = a.dtype if dtype is None else np.dtype(dtype)
+        # Intentional float64: dtype dispatch, not a cast
         if out_dt in (np.float32, np.float64):
             out = np.empty(a.shape, dtype=out_dt)
             _transpose_blocks_njit(a.T, out)
@@ -230,7 +240,8 @@ def rows_of_columns(columns: "list[np.ndarray]") -> np.ndarray:
             for j, i in zip(rows, idx):
                 out[j] = base[:, i]
             continue
-        _tiled_transpose_rows_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
+        with parallel_kernel_entry():  # callers fan out over threads (the k-fold OOF MI scorer)
+            _tiled_transpose_rows_njit(base, np.asarray(idx, dtype=np.int64), np.asarray(rows, dtype=np.int64), out)  # straight into ``out``: no staging copy of the group
     return out
 
 
@@ -266,21 +277,6 @@ def _tiled_transpose_njit(base, idx, out):
 
 
 @numba.njit(cache=True, nogil=True, parallel=True)
-def _rows_to_row_major_njit(rows, out):
-    """``out[i, j] = rows[j, i]``: the ``(k, n)`` matrix whose rows are columns written as the row-major ``(n, k)`` matrix, in tiles of 2048 rows x 16 columns so each cache line of ``out`` is filled by one thread."""
-    k = rows.shape[0]
-    n = rows.shape[1]
-    for bt in prange((n + 2047) // 2048):
-        r0 = bt * 2048
-        r1 = min(n, r0 + 2048)
-        for j0 in range(0, k, 16):
-            j1 = min(k, j0 + 16)
-            for i in range(r0, r1):
-                for j in range(j0, j1):
-                    out[i, j] = rows[j, i]
-
-
-@numba.njit(cache=True, nogil=True, parallel=True)
 def _scatter_columns_to_rows_njit(base, src, dst, out):
     """``out[dst[j], i] = base[i, src[j]]``: the columns ``src`` of the row-major ``(n, K)`` matrix written as the rows ``dst`` of ``out``, in tiles of 2048 rows x 16 columns (one cache line of ``base`` per
     16 neighbouring columns)."""
@@ -295,15 +291,6 @@ def _scatter_columns_to_rows_njit(base, src, dst, out):
                 d = dst[j]
                 for i in range(r0, r1):
                     out[d, i] = base[i, c]
-
-
-def rows_to_row_major(rows: np.ndarray) -> np.ndarray:
-    """The C-contiguous ``(n, k)`` matrix of the ``(k, n)`` matrix ``rows`` (one column per row), by the tiled parallel transpose (a strided write per column cost a cache line per element: 15 s of the
-    categorisation of 500000 x 3000 codes)."""
-    rows = np.ascontiguousarray(rows)
-    out = np.empty((rows.shape[1], rows.shape[0]), dtype=rows.dtype)
-    _rows_to_row_major_njit(rows, out)
-    return out
 
 
 def column_contiguous_frame(X: Any, free_bytes: int, max_share: float = 0.25) -> Any:
@@ -458,6 +445,7 @@ def finite_any_all(x: Any) -> "tuple[bool, bool]":
     """``(np.isfinite(x).any(), np.isfinite(x).all())`` of a 1-D float array without the boolean temporary and without the interpreter lock (a column scan
     per worker thread inside an edge pool); other dtypes take the numpy expression."""
     a = np.asarray(x)
+    # Intentional float64: dtype dispatch, not a cast
     if a.ndim == 1 and a.dtype in (np.float32, np.float64) and a.size:
         r = _finite_any_all(a)
         return bool(r[0]), bool(r[1])
@@ -473,6 +461,7 @@ def finite_columns(X: Any) -> np.ndarray:
         return np.asarray(np.isfinite(A).all(axis=0))
     if A.dtype.kind in "iub":
         return np.ones(A.shape[1], dtype=np.bool_)
+    # Intentional float64: dtype dispatch, not a cast
     if A.dtype not in (np.float32, np.float64) or A.size == 0:
         return np.asarray(np.isfinite(A).all(axis=0))
     out = np.empty(A.shape[1], dtype=np.bool_)

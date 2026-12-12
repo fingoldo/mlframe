@@ -11,7 +11,6 @@ the draws by dense rank instead. The MI equals the gather-and-argsort path bit f
 
 from __future__ import annotations
 
-import math
 import threading
 from contextlib import contextmanager
 
@@ -22,6 +21,7 @@ from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 from ._cache_release import register_cache_releaser
 from ._fe_frame_device_store import select_columns
+from ._numba_utils_cross_module import _mi_of_hist  # hosted with the shared njit helpers
 
 __all__ = ["bootstrap_rank_mi"]
 
@@ -40,32 +40,6 @@ def _tile_for(k: int, n_rows: int = 0) -> int:
     by_threads = -(-int(k) // max(1, int(numba.get_num_threads())))
     by_bytes = max(1, _TILE_BUFFER_BYTES // (4 * max(int(n_rows), 1))) if n_rows else _TILE
     return max(1, min(_TILE, by_threads, by_bytes))
-
-
-@njit(cache=True, nogil=True)
-def _mi_of_hist(hist: np.ndarray, m: int) -> float:
-    """Plug-in MI (nats) of the ``(bins, classes)`` count table ``hist`` of ``m`` rows, summed as ``_plugin_mi_classif_njit`` sums it."""
-    n_bins, n_classes = hist.shape
-    hist_x = np.zeros(n_bins, dtype=np.int64)
-    hist_y = np.zeros(n_classes, dtype=np.int64)
-    for bb in range(n_bins):
-        for c in range(n_classes):
-            hist_x[bb] += hist[bb, c]
-            hist_y[c] += hist[bb, c]
-    log_n = math.log(m)
-    mi = 0.0
-    for bb in range(n_bins):
-        if hist_x[bb] == 0:
-            continue
-        log_hx = math.log(hist_x[bb])
-        for c in range(n_classes):
-            n_xy = hist[bb, c]
-            if n_xy == 0 or hist_y[c] == 0:
-                continue
-            mi += (n_xy / m) * (math.log(n_xy) + log_n - log_hx - math.log(hist_y[c]))
-    if mi < 0.0:
-        mi = 0.0
-    return mi
 
 
 @njit(cache=True, fastmath=True, nogil=True)

@@ -971,3 +971,29 @@ def _pool_max(pick, ycp, ny, ky_eff, pool_dep, pool_rc, pool_nb, pool_kxe, n_eff
         mi = _mi_codes_njit(pool_rc[t, m], pool_nb[t, m], ycp, ny)
         res = max(res, mi - (pool_kxe[t, m] - 1.0) * (ky_eff - 1.0) / (2.0 * n_eff))
     return res
+
+
+@njit(cache=True, nogil=True)
+def _mi_of_hist(hist: np.ndarray, m: int) -> float:
+    """Plug-in MI (nats) of the ``(bins, classes)`` count table ``hist`` of ``m`` rows, summed as ``_plugin_mi_classif_njit`` sums it."""
+    n_bins, n_classes = hist.shape
+    hist_x = np.zeros(n_bins, dtype=np.int64)
+    hist_y = np.zeros(n_classes, dtype=np.int64)
+    for bb in range(n_bins):
+        for c in range(n_classes):
+            hist_x[bb] += hist[bb, c]
+            hist_y[c] += hist[bb, c]
+    log_n = math.log(m)
+    mi = 0.0
+    for bb in range(n_bins):
+        if hist_x[bb] == 0:
+            continue
+        log_hx = math.log(hist_x[bb])
+        for c in range(n_classes):
+            n_xy = hist[bb, c]
+            if n_xy == 0 or hist_y[c] == 0:
+                continue
+            mi += (n_xy / m) * (math.log(n_xy) + log_n - log_hx - math.log(hist_y[c]))
+    if mi < 0.0:
+        mi = 0.0
+    return mi

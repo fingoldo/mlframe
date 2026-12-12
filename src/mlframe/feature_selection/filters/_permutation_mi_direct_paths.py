@@ -15,13 +15,12 @@ import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 
 from ._cache_release import register_cache_releaser
-
 from .info_theory import (
-    merge_vars,
     compute_relevance_score,
-    use_su_normalization,
-    use_mi_miller_madow,
+    merge_vars,
     use_mi_chao_shen,
+    use_mi_miller_madow,
+    use_su_normalization,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,7 +58,8 @@ def _target_classes(factors_data: np.ndarray, y: tuple, factors_nbins: np.ndarra
             np.dtype(dtype).str,
         )
         probe = _target_probe(factors_data, yk)
-    except Exception:  # an index or a matrix the key cannot describe: computed as before
+    except Exception as exc:  # best-effort: an index or matrix the key cannot describe is merged directly, the memo's own computation, so the value is the same
+        logger.debug("target memo key unavailable (%s: %s); merging the target directly", type(exc).__name__, exc)
         classes_y, freqs_y, _ = merge_vars(factors_data=factors_data, vars_indices=y, var_is_nominal=None, factors_nbins=factors_nbins, dtype=dtype)
         return classes_y, freqs_y
     with _TARGET_MEMO_LOCK:
@@ -69,7 +69,8 @@ def _target_classes(factors_data: np.ndarray, y: tuple, factors_nbins: np.ndarra
     classes_y, freqs_y, _ = merge_vars(factors_data=factors_data, vars_indices=y, var_is_nominal=None, factors_nbins=factors_nbins, dtype=dtype)
     try:
         ref = weakref.ref(factors_data)
-    except TypeError:
+    except TypeError as exc:
+        logger.debug("target classes not memoised: %s", type(exc).__name__)
         return classes_y, freqs_y
     classes_y = np.asarray(classes_y)
     freqs_y = np.asarray(freqs_y)
@@ -110,9 +111,9 @@ def _mi_direct_analytic_null(
     try:
         from ._analytic_mi_null import (
             analytic_mi_null,
+            analytic_null_applicable,
             analytic_null_enabled,
             analytic_null_min_n,
-            analytic_null_applicable,
         )
 
         # The analytic-null fast path returned RAW plug-in

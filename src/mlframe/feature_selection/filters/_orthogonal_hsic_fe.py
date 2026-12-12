@@ -492,7 +492,7 @@ def _hsic_y_side_prep(
     with _Y_SIDE_LOCK:
         _Y_SIDE_MEMO[key] = prep
         while len(_Y_SIDE_MEMO) > _Y_SIDE_MAX:
-            _Y_SIDE_MEMO.popitem(last=False)
+            _Y_SIDE_MEMO.popitem(last=False)  # evict-ok: a miss rebuilds the y-side terms from the sampled targets
     return prep
 
 

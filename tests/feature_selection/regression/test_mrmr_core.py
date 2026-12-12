@@ -454,8 +454,8 @@ def test_regression_quality_objective_exception_is_logged(caplog):
 
 
 def test_regression_meta_scorer_inner_corr_excepts_use_numeric_errors(monkeypatch, caplog):
-    """Post-fix: a numeric failure inside each inner corr probe is logged at debug and the probe falls back to NaN,
-    while a non-numeric fault (not in _NUMERIC_ERRORS) still propagates instead of being swallowed."""
+    """Post-fix: a numeric failure inside each inner corr probe is logged and the probe falls back (NaN for the per-column Pearson probe, 0 for the
+    batched Spearman / symmetric-Pearson proxy), while a non-numeric fault (not in _NUMERIC_ERRORS) still propagates instead of being swallowed."""
     import logging
 
     from mlframe.feature_selection.filters import _orthogonal_meta_scorer_fe as meta_mod
@@ -472,15 +472,30 @@ def test_regression_meta_scorer_inner_corr_excepts_use_numeric_errors(monkeypatc
         """Test double method _numeric_boom."""
         raise ValueError("simulated numeric failure")
 
+    from mlframe.feature_selection.filters import _orthogonal_meta_scorer_nonfinite_ktc as nonfinite_mod
+
+    def _numeric_boom_batch(*_a, **_k):
+        """Test double of the batched Spearman / symmetric-Pearson kernel: a numeric failure."""
+        raise ValueError("simulated numeric failure")
+
     monkeypatch.setattr(pd.Series, "corr", _numeric_boom)
+    monkeypatch.setattr(nonfinite_mod, "nonfinite_column_scores_auto", _numeric_boom_batch)
     with caplog.at_level(logging.DEBUG, logger="mlframe.feature_selection.filters._orthogonal_meta_scorer_fe"):
         fp = fingerprint_signal(X, y)
     assert fp["mean_abs_pearson"] == 0.0
     assert fp["dcor_proxy"] == 0.0
     messages = " | ".join(rec.getMessage() for rec in caplog.records)
     assert "meta_scorer pearson corr failed for column 'a'" in messages
-    assert "meta_scorer spearman corr failed" in messages
-    assert "meta_scorer symmetric-pearson corr failed" in messages
+    assert "meta_scorer dcor_proxy failed numerically" in messages
+
+    def _programming_boom_batch(*_a, **_k):
+        """Test double of the batched kernel: a programming fault."""
+        raise RuntimeError("simulated programming fault")
+
+    monkeypatch.setattr(pd.Series, "corr", lambda self, other, method="pearson", min_periods=None: 0.5)
+    monkeypatch.setattr(nonfinite_mod, "nonfinite_column_scores_auto", _programming_boom_batch)
+    with pytest.raises(RuntimeError):
+        fingerprint_signal(X, y)
 
     def _programming_boom(self, other, method="pearson", min_periods=None):
         """Test double method _programming_boom."""

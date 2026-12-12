@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 from ._oom_retry import oom_resilient, reraise_oom
+from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def _stored_block(cp: Any, piece: np.ndarray) -> Any:
         dev = device_block(piece)
         return None if dev is None else cp.ascontiguousarray(dev.T)
     except Exception as exc:
-        logger.debug("stored block of the tied-edge codes not used (%s: %s)", type(exc).__name__, exc)
+        log_throttle(logger, "quantile_tied_codes.stored_block_unused", logging.WARNING, "stored block of the tied-edge codes not used (%s: %s); the block is uploaded", type(exc).__name__, exc)
         return None
 
 

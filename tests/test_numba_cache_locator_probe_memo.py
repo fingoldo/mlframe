@@ -24,7 +24,7 @@ def test_directory_probe_runs_once_per_directory(monkeypatch, tmp_path):
     ns: dict = {}
     exec(compile(src.read_text(), str(src), "exec"), ns)  # nosec B102 - a two-line module this test just wrote
     locs = [D._inner_locator(caching.InTreeCacheLocator, ns[name], str(src)) for name in ("f", "g")]
-    assert all(loc is not None for loc in locs)
+    assert len(locs) == 2 and all(loc is not None for loc in locs)
     assert len(calls) == 1
     assert locs[0].get_disambiguator() != locs[1].get_disambiguator()
 

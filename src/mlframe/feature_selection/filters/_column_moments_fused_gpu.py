@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from typing import Any
 
 import numpy as np
@@ -43,7 +44,7 @@ __device__ __forceinline__ void chan_merge(double& cnt, double& mean, double& m2
 }
 
 extern "C" __global__ void __launch_bounds__(256, {MINB}) col_moments_fused(const {REAL}* __restrict__ M, const long long n, const int m, const long long rows_per_chunk, double* __restrict__ part) {
-    // part[(chunk * m + col) * 5 + {0..4}] = count, mean, m2, min, max of the chunk's rows of the column
+    // part[(chunk * 5 + {0..4}) * m + col] = count, mean, m2, min, max of the chunk's rows of the column (stat-major per chunk: the finish pass reads it coalesced)
     __shared__ double sh[NSTAT][8][33];
     const int col = blockIdx.x * 32 + threadIdx.x;
     const int ly = threadIdx.y;
@@ -99,8 +100,8 @@ extern "C" __global__ void __launch_bounds__(256, {MINB}) col_moments_fused(cons
             const double a = sh[3][l][threadIdx.x], b = sh[4][l][threadIdx.x];
             lo = a < (double)lo ? ({REAL})a : lo; hi = b > (double)hi ? ({REAL})b : hi;
         }
-        double* __restrict__ o = part + ((long long)blockIdx.y * m + col) * NSTAT;
-        o[0] = cnt; o[1] = mean; o[2] = m2; o[3] = (double)lo; o[4] = (double)hi;
+        double* __restrict__ o = part + (long long)blockIdx.y * NSTAT * m + col;
+        o[0] = cnt; o[m] = mean; o[2LL * m] = m2; o[3LL * m] = (double)lo; o[4LL * m] = (double)hi;
     }
 }
 
@@ -108,11 +109,11 @@ extern "C" __global__ void col_moments_finish(const double* __restrict__ part, c
                                               {REAL}* __restrict__ min_out, {REAL}* __restrict__ max_out) {
     const int col = blockIdx.x * blockDim.x + threadIdx.x;
     if (col >= m) return;
-    double cnt = 0.0, mean = 0.0, m2 = 0.0, lo = part[col * NSTAT + 3], hi = part[col * NSTAT + 4];
+    double cnt = 0.0, mean = 0.0, m2 = 0.0, lo = part[3LL * m + col], hi = part[4LL * m + col];
     for (int c = 0; c < chunks; ++c) {
-        const double* o = part + ((long long)c * m + col) * NSTAT;
-        chan_merge(cnt, mean, m2, o[0], o[1], o[2]);
-        lo = o[3] < lo ? o[3] : lo; hi = o[4] > hi ? o[4] : hi;
+        const double* o = part + (long long)c * NSTAT * m + col;
+        chan_merge(cnt, mean, m2, o[0], o[m], o[2LL * m]);
+        lo = o[3LL * m] < lo ? o[3LL * m] : lo; hi = o[4LL * m] > hi ? o[4LL * m] : hi;
     }
     mean_out[col] = mean;
     std_out[col] = cnt > 0.0 ? sqrt(fmax(m2, 0.0) / cnt) : 0.0;
@@ -122,17 +123,19 @@ extern "C" __global__ void col_moments_finish(const double* __restrict__ part, c
 
 _BIG = {"float": "3.402823466e38f", "double": "1.7976931348623157e308"}
 _MODULES: dict = {}
+_MODULES_LOCK = threading.Lock()  # concurrent fits compile a module once: the get-or-create runs under it
 
 
 def _module(cp: Any, real: str, group: int, min_blocks: int = 0) -> Any:
     """The compiled module of the element type ``real``, the group size ``group`` (a compile-time unroll) and ``min_blocks`` resident blocks of 256 threads per
     multiprocessor the compiler fits the registers to (``__launch_bounds__``; the default asks for 4, half the card's 2048 threads)."""
-    min_blocks = int(min_blocks) or DEFAULT_MIN_BLOCKS
+    min_blocks = int(min_blocks) if int(min_blocks) > 0 else DEFAULT_MIN_BLOCKS
     key = (real, int(group), min_blocks)
-    mod = _MODULES.get(key)
-    if mod is None:
-        src = _SRC.replace("{REAL}", real).replace("{BIG}", _BIG[real]).replace("{G}", str(int(group))).replace("{MINB}", str(min_blocks))
-        mod = _MODULES.setdefault(key, RawModuleCache(src))
+    with _MODULES_LOCK:
+        mod = _MODULES.get(key)
+        if mod is None:
+            src = _SRC.replace("{REAL}", real).replace("{BIG}", _BIG[real]).replace("{G}", str(int(group))).replace("{MINB}", str(min_blocks))
+            mod = _MODULES[key] = RawModuleCache(src)
     return mod.get(cp)
 
 
@@ -164,6 +167,7 @@ def column_moments(cp: Any, M: Any, *, rows_per_chunk: "int | None" = None, grou
         M = cp.ascontiguousarray(M.reshape(M.shape[0], -1))
     n, m = int(M.shape[0]), int(M.shape[1])
     real = "float" if M.dtype == cp.float32 else "double"
+    # Intentional float64: dispatch on the input dtype, not a cast
     if real == "double" and M.dtype != cp.float64:
         M = M.astype(cp.float64)  # Intentional float64: a non-float block is summed as double
     if rows_per_chunk is None or group is None:
@@ -173,7 +177,7 @@ def column_moments(cp: Any, M: Any, *, rows_per_chunk: "int | None" = None, grou
     rows_per_chunk = max(8, int(rows_per_chunk))
     chunks = max(1, (n + rows_per_chunk - 1) // rows_per_chunk)
     module = _module(cp, real, int(group))
-    part = cp.empty((chunks, m, 5), dtype=cp.float64)  # Intentional float64: the per-chunk Chan statistics are double
+    part = cp.empty((chunks, 5, m), dtype=cp.float64)  # Intentional float64: the per-chunk Chan statistics are double
     module.get_function("col_moments_fused")(((m + 31) // 32, chunks), (32, 8), (M, np.int64(n), np.int32(m), np.int64(rows_per_chunk), part))  # launch-ok: the 2-D block is the tile the kernel is written for
     mean = cp.empty(m, dtype=cp.float64)  # Intentional float64: the column mean is returned in double
     std = cp.empty(m, dtype=cp.float64)  # Intentional float64: the column std is returned in double

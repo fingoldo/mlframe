@@ -9,6 +9,7 @@ def _setup(monkeypatch, free_after):
     costly, cheap, mid = (lambda: (calls.append("costly"), 10)[1]), (lambda: (calls.append("cheap"), 10)[1]), (lambda: (calls.append("mid"), 10)[1])
     monkeypatch.setattr(CR, "_RELEASERS", [costly, cheap, mid])
     monkeypatch.setattr(CR, "_COSTS", {costly: 2, cheap: 0, mid: 1})
+    monkeypatch.setattr(CR, "_cupy_pools", lambda: [])  # the pool release after each cache sees no pool: the counts are the three fakes' alone
     readings = iter([CR._LOW_FREE_BYTES - 1, *free_after])
     monkeypatch.setattr(CR, "host_memory", lambda: (next(readings), 16 * 1024**3))
     return calls

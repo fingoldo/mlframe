@@ -11,23 +11,23 @@ identically; the contract is pinned in ``_fe_mi_contract``).
 
 from __future__ import annotations
 
-from ._fe_gpu_vram import current_memory_pool
-
-import logging
-
-from mlframe.utils.log_throttle import log_throttle
-import math
 import contextlib
+import logging
+import math
 import os
 import threading
 import weakref
-
-import numpy as np
-from mlframe.feature_selection.filters._fast_host_ops import take_columns
-from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
-from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
 from types import ModuleType
 from typing import Any
+
+import numpy as np
+
+from mlframe.feature_selection.filters._fast_host_ops import take_columns
+from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
+from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+from mlframe.utils.log_throttle import log_throttle
+
+from ._fe_gpu_vram import current_memory_pool
 
 try:
     from numba import njit, prange
@@ -43,10 +43,12 @@ except ImportError:
 
 
 # The plug-in MI kernels moved to _numba_utils (cross-module @njit invariant); re-imported here for the in-file dispatchers.
-from ._numba_utils import _plugin_mi_classif_njit, _plugin_mi_regression_njit  # noqa: F401 -- used by plugin_mi_classif_dispatch and re-exported
-from mlframe.feature_selection.filters._device_sort_safe import device_percentile  # thrust aborts the process on a short pool
-from mlframe._numba_parallel_guard import parallel_kernel_entry
 from collections.abc import Iterator
+
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.feature_selection.filters._device_sort_safe import device_percentile  # thrust aborts the process on a short pool
+
+from ._numba_utils import _plugin_mi_classif_njit, _plugin_mi_regression_njit  # noqa: F401 -- used by plugin_mi_classif_dispatch and re-exported
 
 logger = logging.getLogger("mlframe.feature_selection.filters.hermite_fe")
 
@@ -179,11 +181,12 @@ def _get_fused_mi_term():
 
 
 try:
-    from numba import njit as _njit, prange as _prange
+    from numba import njit as _njit
+    from numba import prange as _prange
 
     @_njit(parallel=True, cache=True)
     def _offset_dwarfs_spread_njit(x, ratio, tiny):  # pragma: no cover - numba
-        """Whether any column of ``x`` has ``|mean| > ratio * max(std, tiny)``; float64 accumulators, two passes per column, no float64 copy of ``x``."""
+        """Whether any column of ``x`` has ``|mean| > ratio * max(std, tiny)``; double accumulators, two passes per column, no double copy of ``x``."""
         n, k = x.shape
         nb = 64
         step = (n + nb - 1) // nb
@@ -217,8 +220,11 @@ def _binning_dtype(X_cols: np.ndarray):
     columns are binned in double; ordinary columns keep the float32 criterion dtype, so the common case stays fast.
     """
     if isinstance(X_cols, np.ndarray) and X_cols.size:
+        # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
         if _offset_dwarfs_spread_njit is not None and X_cols.ndim == 2 and X_cols.dtype in (np.float32, np.float64):
+            # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
             if _offset_dwarfs_spread_njit(X_cols, 1000.0, float(np.finfo(np.float64).tiny)):
+                # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
                 return np.float64
             return crit_float_dtype()
         x = np.asarray(X_cols, dtype=np.float64)  # Intentional float64: columns with a large offset are binned in double so the edges are not lost to float32 rounding
@@ -234,17 +240,24 @@ _SSQ_KERNEL: dict = {}
 
 def _centred_ssq_kernel(cp: Any) -> Any:
     """Per-column sum of squared deviations from a given double mean, accumulated in double (one reduction launch over the resident block)."""
-    kern = _SSQ_KERNEL.get("k")
-    if kern is None:
-        kern = _SSQ_KERNEL["k"] = cp.ReductionKernel("T x, float64 m", "float64 y", "((double)x - m) * ((double)x - m)", "a + b", "y = a", "0", "fe_centred_ssq")
-    return kern
+    with _CUDA_KERNELS_LOCK:
+        kern = _SSQ_KERNEL.get("k")
+        if kern is None:
+            # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
+            kern = _SSQ_KERNEL["k"] = cp.ReductionKernel(
+                # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
+                "T x, float64 m", "float64 y", "((double)x - m) * ((double)x - m)", "a + b", "y = a", "0", "fe_centred_ssq"
+            )
+        return kern
 
 
 def _offset_dwarfs_spread_device(cp: Any, x_gpu: Any) -> bool:
     """:func:`_binning_dtype`'s offset-to-spread test on the resident (n, K) block: a column whose mean is more than 1000 spreads from zero asks for double precision. The two passes accumulate in double."""
     n = int(x_gpu.shape[0])
+    # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
     mean = x_gpu.sum(axis=0, dtype=cp.float64) / n
     std = cp.sqrt(_centred_ssq_kernel(cp)(x_gpu, mean, axis=0) / n)
+    # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
     return bool((cp.abs(mean) > 1000.0 * cp.maximum(std, float(np.finfo(np.float64).tiny))).any())
 
 
@@ -269,7 +282,10 @@ def _plugin_mi_classif_batch_cuda(X_cols: np.ndarray, y: np.ndarray, n_bins: int
 
         return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
     if isinstance(X_cols, np.ndarray) and X_cols.ndim == 2 and X_cols.size and X_cols.dtype == np.float32:
-        X_gpu = cp.asarray(X_cols)  # the narrow bytes cross the bus; the offset test and a widening to double (exact) run on the card instead of a host pass over the block
+        X_gpu = cp.asarray(
+            X_cols
+        )  # the narrow bytes cross the bus; the offset test and a widening to double (exact) run on the card instead of a host pass over the block
+        # Intentional float64: MI runs in double when an offset dwarfs the spread (precision rescue); double moment accumulators
         X_gpu = X_gpu.astype(cp.float64) if _offset_dwarfs_spread_device(cp, X_gpu) else X_gpu.astype(crit_float_dtype(), copy=False)
     else:
         X_gpu = cp.asarray(X_cols, dtype=_binning_dtype(X_cols))
@@ -524,7 +540,7 @@ def _plugin_mi_classif_batch_cuda_resident(
     # into a single launch. Bin codes equal _searchsorted_codes bit-for-bit (same f64 edges, side='right') ->
     # selection-equivalent (resident-FE recovery is rank/Spearman-checked). Falls back to the codes path when
     # the (n_bins*n_classes) shared tile won't fit.
-    from ._fe_batched_mi import binned_mi_from_values_gpu, binned_mi_from_codes_gpu
+    from ._fe_batched_mi import binned_mi_from_codes_gpu, binned_mi_from_values_gpu
 
     # codes_trusted: y_gpu was shifted to dense 0-based above (y_min subtracted) -> the y-range guard cannot
     # fire; skip its blocking min/max sync on the resident MI hot path (FIX1).
@@ -556,7 +572,9 @@ def plugin_mi_classif_dispatch(x: np.ndarray, y: np.ndarray, n_bins: int = 20) -
     # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
     # this sibling at its bottom, so a top-level ``from .hermite_fe
     # import ...`` would create a hard cycle the meta-test flags.
-    from mlframe.feature_selection.filters.hermite_fe.shared import CUDA_AVAILABLE as _CUDA_AVAILABLE, plugin_mi_classif_cuda as _plugin_mi_classif_cuda
+    from mlframe.feature_selection.filters.hermite_fe.shared import CUDA_AVAILABLE as _CUDA_AVAILABLE
+    from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_classif_cuda as _plugin_mi_classif_cuda
+
     from ._gpu_policy import gpu_globally_disabled
 
     forced = os.environ.get("MLFRAME_MI_BACKEND", "")
@@ -660,12 +678,15 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         # import ...`` would create a hard cycle the meta-test flags.
         from mlframe.feature_selection.filters.hermite_fe.shared import (
             CUDA_AVAILABLE as _CUDA_AVAILABLE,
+        )
+        from mlframe.feature_selection.filters.hermite_fe.shared import (
             plugin_mi_classif_batch_njit as _plugin_mi_classif_batch_njit_jit,
         )
+
         from ._gpu_policy import gpu_globally_disabled
         from ._plugin_mi_numpy_twin import plugin_mi_classif_batch_numpy as _plugin_mi_classif_batch_numpy
 
-        def _plugin_mi_classif_batch_njit(X, y, nb):
+        def _plugin_mi_batch_host(X, y, nb):
             """The njit kernel when numba compiles, else its numpy twin (identical binning; checked by the equivalence test)."""
             import numba
 
@@ -675,7 +696,7 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
 
         forced = os.environ.get("MLFRAME_MI_BACKEND", "")
         if forced == "njit":
-            return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+            return np.asarray(_plugin_mi_batch_host(X_cols, y, n_bins))
         # Honor the global GPU off-switch (MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES="") - cupy's own
         # device detection ignores both, so without this a CPU-only / weak-GPU run still routes this HOT
         # batched orth-FE MI to cupy (37% of a 300k fit: cupy argsort + GPU-sync sleep, CPU idle).
@@ -683,9 +704,9 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
         if forced == "cuda":
             if _CUDA_AVAILABLE:
                 return np.asarray(_plugin_mi_classif_batch_cuda(X_cols, y, n_bins))
-            return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+            return np.asarray(_plugin_mi_batch_host(X_cols, y, n_bins))
         if not _CUDA_AVAILABLE or gpu_globally_disabled():
-            return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+            return np.asarray(_plugin_mi_batch_host(X_cols, y, n_bins))
         # GROUND-TRUTH OVERRIDE: this batched FE-MI path defaults to njit regardless of the per-call tuner.
         # The tuner sweep was upgraded to measure BOTH backends under realistic joblib worker-thread CONTENTION
         # (_run_sweep_mi_classif_dispatch) - and that DID surface a 5-7x cuda contention penalty (n=100k k=20:
@@ -710,7 +731,7 @@ def _plugin_mi_classif_batch_dispatch_uncached(X_cols: np.ndarray, y: np.ndarray
 
         if X_cols.ndim == 2 and use_device_plugin_mi_batch(int(X_cols.shape[0]), int(X_cols.shape[1])):
             return np.asarray(_plugin_mi_classif_batch_cuda(X_cols, y, n_bins))
-        return np.asarray(_plugin_mi_classif_batch_njit(X_cols, y, n_bins))
+        return np.asarray(_plugin_mi_batch_host(X_cols, y, n_bins))
 
 
 # The x column is read as ``{REAL}`` (float or double) and every operation runs in double, so a column uploaded in the criterion dtype needs no float64 copy; the
