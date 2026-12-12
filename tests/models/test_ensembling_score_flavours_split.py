@@ -174,6 +174,31 @@ def test_w14a_collapse_identical_returns_arithm_when_all_close():
     assert res_dict["_diversity"]["collapsed_to_single_flavour"] == "arithm"
 
 
+def test_w14a_collapse_single_survivor_of_auto_drop_collapses_but_a_lone_member_does_not():
+    """A lone member left by the diversity auto-drop (the members were copies) collapses to arithm; a lone member that was never deduplicated is left alone."""
+    from mlframe.models.ensembling.score_flavours import collapse_to_single_flavour_if_identical
+
+    ref = np.array([0.1, 0.2, 0.3])
+
+    def _collapse(members_auto_dropped: bool, res_dict: dict) -> list:
+        """Run the collapse for one surviving member."""
+        return collapse_to_single_flavour_if_identical(
+            ensembling_methods=["arithm", "harm", "quad"],
+            early_exit_if_identical=True,
+            _gate_preds_for_check=[ref],
+            level_models_and_predictions=[1],
+            _gate_source_split="val",
+            res=res_dict,
+            verbose=False,
+            members_auto_dropped=members_auto_dropped,
+        )
+
+    dropped_res: dict = {}
+    assert _collapse(True, dropped_res) == ["arithm"]
+    assert dropped_res["_diversity"]["all_members_identical"] is True
+    assert _collapse(False, {}) == ["arithm", "harm", "quad"]
+
+
 def test_w14a_collapse_identical_disabled_by_default():
     """When early_exit_if_identical=False, the methods list passes through untouched."""
     from mlframe.models.ensembling.score_flavours import collapse_to_single_flavour_if_identical

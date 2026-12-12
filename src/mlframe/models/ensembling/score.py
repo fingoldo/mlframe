@@ -259,6 +259,7 @@ def _apply_diversity_and_flavour_filters(
         _gate_source_split=gate.source_split,
         res=res,
         verbose=verbose,
+        members_auto_dropped=bool(_auto_dropped),
     )
 
 

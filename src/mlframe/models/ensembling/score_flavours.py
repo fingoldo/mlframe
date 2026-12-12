@@ -214,14 +214,17 @@ def collapse_to_single_flavour_if_identical(
     _gate_source_split: Any,
     res: dict,
     verbose: bool,
+    members_auto_dropped: bool = False,
 ) -> list:
     """Collapse to a single 'arithm' flavour when every kept member's gate-source predictions are numerically identical.
 
     NO-GUARD-IDENTICAL: if every kept member's gate-source predictions are numerically identical (Pearson corr == 1.0 within atol AND elementwise close), every flavour collapses to the same arithmetic-mean output. Run just one flavour (arithm) and return early when explicitly enabled.
 
+    ``members_auto_dropped``: the diversity auto-drop already removed duplicate members. When it left a single survivor (the members were all copies of one prediction) there is nothing left to compare, yet every flavour of one member is the same output, so that case collapses too instead of building each flavour for nothing.
+
     P2-7: surface the collapse into res["_diversity"] so finalize can persist it. Operators reading ``ensembles_chosen[tt][tname]=='arithm'`` can then distinguish "arithm won by metric" from "all members were duplicates and arithm was the only viable flavour".
     """
-    if not (early_exit_if_identical and _gate_preds_for_check is not None and len(level_models_and_predictions) > 1):
+    if not (early_exit_if_identical and _gate_preds_for_check is not None and (len(level_models_and_predictions) > 1 or members_auto_dropped)):
         return ensembling_methods
     try:
         _stack = np.vstack([np.asarray(p, dtype=np.float64).ravel() for p in _gate_preds_for_check])
